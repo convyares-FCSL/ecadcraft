@@ -5,7 +5,7 @@
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]) or a page drawn from 3D
 //!   ([`underlay_page`]). It folds itself while something is selected, unless pinned.
 //! - **Device** ([`device`]): what is true of every symbol of the selected device and its Row button (its row in
-//!   Project ▸ Devices); a wire, a cable… fills it with that object's fields. It also holds the Agent panel, the
+//!   Project ▸ Devices) and its images; a wire, a cable, an image ([`images`])… fills it with that object's fields. It also holds the Agent panel, the
 //!   Text panel, a table's selected row and the device about to be placed.
 //! - **Symbol** ([`symbol`]): this one drawing: placement, texts with their position box, connections, the
 //!   contact table, line and colour.
@@ -32,6 +32,7 @@ pub(crate) mod check_card;
 pub(crate) mod details;
 pub(crate) mod device;
 pub(crate) mod fields;
+pub mod images;
 pub mod page;
 pub mod panel_page;
 pub(crate) mod placing_view;
@@ -155,6 +156,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     t.sync_placing();
     if let Some(p) = placing_view::of(t) {
         device_summary = p.summary();
+    } else if let Some(i) = images::picked(t) {
+        device_summary = format!("{} {}", tr!("library.images.image"), i.name);
     }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
@@ -173,6 +176,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
 }
 
+/// A card's fields in `rect`, scrolled when the card is shorter than they are.
+fn in_scroll(ui: &mut egui::Ui, rect: Rect, id: &str, fields: impl FnOnce(&mut egui::Ui)) {
+    crate::shell::in_rect(ui, rect, id, |ui| {
+        egui::ScrollArea::vertical().id_salt("scroll").auto_shrink([false, false]).show(ui, fields);
+    });
+}
+
 /// The Device card's body when it shows something else: the Text panel, the Agent panel, the Library's details or
 /// a table's selected row. Returns whether it drew one.
 fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
@@ -188,9 +198,7 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + space::S), pos2(rect.right() - space::M, rect.bottom()));
-        crate::shell::in_rect(ui, body, crate::library::details::DETAILS, |ui| {
-            egui::ScrollArea::vertical().id_salt("library.details.scroll").auto_shrink([false, false]).show(ui, |ui| t.library_right(ui));
-        });
+        in_scroll(ui, body, crate::library::details::DETAILS, |ui| t.library_right(ui));
         return true;
     }
     // Project workspace: the selected row with its own head, its properties and its own checks (`lists::detail`).
@@ -201,6 +209,13 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
     // One cable selected on a page: the same panel as Wiring ▸ Cables shows for it.
     if let Some(row) = t.draw_cable_row() {
         crate::workspace::detail::show_with(t, ui, rect, Some(crate::workspace::detail::Selected::Cable(row)));
+        return true;
+    }
+    // One image picked on a page.
+    if let Some(v) = images::picked(t) {
+        let writable = t.project_open() && t.writable();
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
+        in_scroll(ui, body, "ecad.image.card", |ui| images::show(t, ui, &v, writable));
         return true;
     }
     false
@@ -248,7 +263,11 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     // The Page card: a generated page's blocks and pages, a panel layout page's sections (nothing or one rail, run
     // or cut-out selected), a page drawn from 3D, else the page's own fields.
     let generated = if card == Card::Page && nothing { page::current(t) } else { None };
+    t.settings.inspector.panel_labels = if card == Card::Device { crate::panels::labels::view(t) } else { None };
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
+    let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
+    let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let mut image_act = None;
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
@@ -302,7 +321,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                             underlay_page::show(t, ui, v, writable, full);
                         } else {
                             let mut cx = cx!();
-                            device::page_fields(ui, &mut cx);
+                            device::page_fields(ui, &mut cx, &mut acts);
                             device::page_defaults(ui, &mut cx, &mut acts);
                             out = cx.panel_out;
                         }
@@ -313,6 +332,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(v) = &device_images {
+                            image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
+                        }
                         out = cx.panel_out;
                     }
                     Card::Symbol => {
@@ -343,6 +365,9 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
     if let Some(i) = slash_pick {
         t.slash_pick(i);
+    }
+    if let Some(a) = image_act {
+        images::run(t, a);
     }
     if row && let Some(c) = device {
         t.show_device_row(c);
@@ -428,6 +453,9 @@ pub fn shows_word(t: &mut App) -> &'static str {
             _ => tr!("commands.actions.properties"),
         };
     }
+    if t.shell.state.workspace == crate::shell::Workspace::Library && t.shell.state.tab() == crate::shell::Tab::Images {
+        return tr!("library.images.image");
+    }
     if t.settings.inspector.device.is_some() {
         return tr!("commands.actions.device");
     }
@@ -476,6 +504,8 @@ pub struct Row {
     /// The object's own choice names no style ("Not found: drawn as
     /// Tag").
     pub dangling: Option<String>,
+    /// The wire's own values, when its category is **Custom**.
+    pub custom: Option<crate::settings::custom_type::Values>,
 }
 
 impl Row {
@@ -663,6 +693,8 @@ pub enum InspectorAction {
     Placements(Vec<RepresentationId>),
     /// The contacts typed for the device being placed.
     PlacingContacts(String),
+    /// Change a label of the device picked on a panel layout page.
+    PanelLabel(ecad_electrical::panel::commands::PanellabelParams),
     /// Contacts being typed for it, not confirmed yet: a click on the page takes them.
     PlacingTyped(Option<String>),
     /// Place this contact of the device's list; `dragged` off its row.
@@ -693,6 +725,8 @@ pub struct Inspector {
     connector_edits: BTreeMap<String, String>,
     /// The values being typed, by key.
     edits: BTreeMap<&'static str, String>,
+    /// What is being typed under a wire's **Custom** category.
+    custom: crate::settings::custom_type::State,
     /// A refusal per key.
     pub errors: BTreeMap<&'static str, String>,
     /// Full builds of the rows (tests: the update map).
@@ -708,6 +742,8 @@ pub struct Inspector {
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
     pub texts: Option<SymbolTexts>,
+    /// The selected device's labels on the panel layout page shown.
+    pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
     /// With nothing selected, the page's number and title (the header).
@@ -753,7 +789,7 @@ fn style_row(
     {
         let draws = styles::wire::WireDraws::new(doc);
         let (id, from) = draws.category(doc, c);
-        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).collect();
+        let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
             (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
@@ -790,6 +826,8 @@ struct Built {
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     main_qty: Option<String>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The project's own part types, for a line's list.
+    part_types: Vec<String>,
     /// The fields the project shows by another name.
     names: crate::reports::report::Names,
     update: Option<SymbolUpdate>,
@@ -928,6 +966,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 },
                 styles,
                 dangling,
+                custom: scope
+                    .conductor
+                    .filter(|_| e.key == ecad_model::connectivity::wiring::WIRE_CATEGORY)
+                    .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
         .collect();
@@ -976,6 +1018,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         parts,
         main_qty,
         lines,
+        part_types: ecad_electrical::styles::parttype::names(doc),
         names: ecad_electrical::required_fields::renamed(doc),
         update,
         device,
@@ -1030,13 +1073,14 @@ fn sync(t: &mut App) {
             i.table = table;
             if what != i.what {
                 i.edits.clear();
+                i.custom = Default::default();
                 i.errors.clear();
             }
             i.what = what;
             let b = rows.unwrap_or_default();
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
-            i.part_store.names = b.names;
+            (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1193,6 +1237,14 @@ impl Inspector {
                     if r.on_hover_text(tr!("inspector.set_in_settings_standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
+                }
+            }
+            if let Some(values) = &row.custom {
+                let id = format!("ecad.inspector.style.{}", row.key);
+                if let Some((on, change)) = crate::settings::custom_type::show(ui, &id, values, &mut self.custom, writable) {
+                    let p = crate::settings::custom_type::params(on, change);
+                    let line = ecad_engine::commands::line::<ecad_electrical::styles::commands::custom::Customtype>(&p).map_err(AppError::from);
+                    out.push(InspectorAction::Run(row.key, line));
                 }
             }
             if let Some(d) = &row.dangling {
@@ -1355,6 +1407,7 @@ impl App {
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
+            InspectorAction::PanelLabel(change) => self.set_panel_label(&change),
             InspectorAction::PlacingContacts(text) => self.set_offer(&text),
             InspectorAction::PlacingTyped(text) => self.shell.tools.placing.offer_typed = text,
             InspectorAction::PlaceContact { contact: c, dragged } => self.place_contact(c.device, &c.contact, c.symbol, dragged),

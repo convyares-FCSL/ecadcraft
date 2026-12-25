@@ -101,9 +101,9 @@ pub enum Write {
 }
 
 impl Write {
-    /// Show branch `branch` (its ID), with nothing unsaved or after saving (`save`).
-    pub fn switch(branch: String, save: bool) -> Write {
-        Write::Switch(SwitchbranchParams { branch, save: save.then_some(true) })
+    /// Show branch `branch` (its ID or name).
+    pub fn switch(branch: String) -> Write {
+        Write::Switch(SwitchbranchParams { branch })
     }
 
     /// Reopen archived branch `branch` (its ID), under its own name or `name`.
@@ -173,12 +173,6 @@ pub enum Dialog {
         params: PointQuery,
         question: String,
     },
-    Switch {
-        branch: String,
-        name: String,
-    },
-    /// Unsaved changes on a file that cannot be written: Save As or Cancel.
-    SwitchReadOnly,
     /// Reopen an archived branch whose name another open branch took, under a new name.
     Reopen {
         branch: String,
@@ -238,9 +232,11 @@ pub struct HistoryPanel {
     pub dialog: Option<Dialog>,
     /// A refusal or note under the header.
     pub note: Option<String>,
-    /// Defaults read with the graph: next version name, next branch name, unsaved count, the
+    /// Defaults read with the graph: next version name, next branch name, the
     /// branch shown's name, whether the project has a version 2 file.
-    defaults: (String, String, u64, String, bool),
+    defaults: (String, String, String, bool),
+    /// Whether the branch shown has changed since this session first showed it.
+    changed_since_open: bool,
     /// How many times the graph was read (tests: only when the update map says so).
     pub builds: u64,
     pub rows_drawn: usize,
@@ -282,6 +278,7 @@ impl HistoryPanel {
                 self.refresh_now(p, key);
             }
         }
+        self.changed_since_open = self.graph.current.and_then(|b| p.session_start(b)).is_some_and(|at| p.ledger.head() > at);
         self.sync_details(p);
         self.sync_steps(p);
     }
@@ -300,7 +297,6 @@ impl HistoryPanel {
         self.defaults = (
             history::checkpoints::default_checkpoint_name(p),
             history::checkpoints::default_branch_name(p),
-            p.unsaved_transactions(),
             history::current_name(p),
             p.storage.file.project().is_some(),
         );
@@ -319,16 +315,11 @@ impl HistoryPanel {
     /// Only the branch shown's Now row and the defaults change (one integer, a label).
     fn refresh_now(&mut self, p: &ecad_engine::Project, key: (u64, u64, u64, u64)) {
         let cur = self.graph.current;
-        let unsaved = p.unsaved_transactions();
         let head = p.ledger.head();
         let name = history::current_name(p);
         if let Some(n) = self.graph.nodes.iter_mut().find(|n| Some(n.branch) == cur && n.kind == NodeKind::Now) {
             n.seq = head;
-            n.label = if unsaved > 0 {
-                tr!("history.panel.now_name_unsaved_unsaved", name = name.to_string(), unsaved = unsaved.to_string())
-            } else {
-                tr!("history.panel.now_name", name = name.to_string())
-            };
+            n.label = tr!("history.panel.now_name", name = name.to_string());
             if let Some(t) = p.ledger.transaction(head) {
                 n.time_ms = t.time_ms;
                 n.author = author_text(&t.author);
@@ -336,9 +327,8 @@ impl HistoryPanel {
         }
         if let Some(b) = self.graph.branches.iter_mut().find(|b| b.current) {
             b.head = head;
-            b.unsaved = unsaved;
+            b.unsaved = p.unsaved_transactions();
         }
-        self.defaults.2 = unsaved;
         self.seen = Some(key);
         if self.details.as_ref().is_some_and(|(s, _)| s.kind == NodeKind::Now) {
             self.details = None;
@@ -407,7 +397,7 @@ impl HistoryPanel {
     /// `writable`: a project that can be changed; `read_only`: its file cannot be written.
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool, read_only: bool, header: &crate::pages::project_panel::Header) -> Vec<Action> {
         let mut out = Vec::new();
-        let (_, next_branch, unsaved, cur_name, has_file) = self.defaults.clone();
+        let (_, next_branch, cur_name, has_file) = self.defaults.clone();
         let s = ecad_widgets::SHELL;
         let r = ui.max_rect();
         // F2 renames the branch shown.
@@ -421,7 +411,7 @@ impl HistoryPanel {
         if let Some(n) = self.note.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(n).small().color(ecad_widgets::color(s.text_2)));
-                if !has_file && ui.small_button(tr!("history.panel.save_as")).clicked() {
+                if (!has_file || read_only) && ui.small_button(tr!("history.panel.save_as")).clicked() {
                     out.push(Action::History(Do::SaveAs));
                 }
             });
@@ -433,12 +423,12 @@ impl HistoryPanel {
             ui.set_max_width(r.width());
             ui.spacing_mut().item_spacing.y = 0.0;
             self.revision_card(ui, header, &mut out);
-            drawn += self.branches(ui, writable, unsaved, read_only, has_file, &cur_name, &next_branch, &mut out);
+            drawn += self.branches(ui, writable, has_file, &cur_name, &next_branch, &mut out);
             drawn += self.changes(ui, writable, &cur_name, &mut out);
             drawn += self.checkpoints(ui, writable, &mut out);
         });
         self.rows_drawn = drawn;
-        self.dialogs(ui, unsaved, &cur_name, &mut out);
+        self.dialogs(ui, &cur_name, &mut out);
         out
     }
 
@@ -531,10 +521,7 @@ impl HistoryPanel {
     /// ahead they are and Merge, merged and archived ones greyed. Double-click switches; a row's
     /// right-click offers switch, merge, update, rename and archive. Returns the rows drawn.
     #[allow(clippy::too_many_arguments)]
-    fn branches(
-        &mut self, ui: &mut egui::Ui, writable: bool, unsaved: u64, read_only: bool, has_file: bool, cur_name: &str, next_branch: &str,
-        out: &mut Vec<Action>,
-    ) -> usize {
+    fn branches(&mut self, ui: &mut egui::Ui, writable: bool, has_file: bool, cur_name: &str, next_branch: &str, out: &mut Vec<Action>) -> usize {
         let (open, new) =
             self.section(ui, "branches", tr!("developer.debugger.branches"), writable.then_some((crate::text::label(NEW_BRANCH), true)));
         if new {
@@ -610,16 +597,10 @@ impl HistoryPanel {
                 }
             }
             if resp.double_clicked() && !b.current && live {
-                if unsaved > 0 && read_only {
-                    self.dialog = Some(Dialog::SwitchReadOnly);
-                } else if unsaved > 0 {
-                    self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
-                } else {
-                    out.push(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
-                }
+                out.push(Action::History(Do::Run(Write::switch(b.id.hex()))));
             }
             resp.context_menu(|ui| {
-                if let Some(a) = self.now_menu(ui, Some(b), writable, unsaved, read_only) {
+                if let Some(a) = self.now_menu(ui, Some(b), writable) {
                     menu = Some(a);
                 }
             });
@@ -669,6 +650,16 @@ impl HistoryPanel {
             }
         });
         ui.add_space(ecad_widgets::tokens::space::XS);
+        if writable && self.changed_since_open {
+            ui.horizontal(|ui| {
+                ui.add_space(INDENT);
+                let b = ui.small_button(tr!("history.panel.back_to_the_start_of_this_session"));
+                if b.on_hover_text(tr!("history.panel.a_new_step_that_undo_takes_back")).clicked() {
+                    out.push(Action::History(Do::AskRestore(PointQuery { opened: Some(true), ..PointQuery::default() })));
+                }
+            });
+            ui.add_space(ecad_widgets::tokens::space::XS);
+        }
         let Some(sel) = self.anchor() else {
             separator(ui);
             return 0;
@@ -943,7 +934,7 @@ impl HistoryPanel {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
             if writable
-                && self.defaults.4
+                && self.defaults.3
                 && with_id(ui.add(ecad_widgets::prim::Button::new(tr!("history.panel.branch_from_here")).small()), "ecad.history.branchfrom")
                     .clicked()
             {
@@ -990,17 +981,11 @@ impl HistoryPanel {
 
     /// The right-click menu of a branch's Now row: switch, merge into the parent, update from
     /// the parent (the branch shown), rename and archive.
-    fn now_menu(&mut self, ui: &mut egui::Ui, row: Option<&BranchRow>, writable: bool, unsaved: u64, read_only: bool) -> Option<Action> {
+    fn now_menu(&mut self, ui: &mut egui::Ui, row: Option<&BranchRow>, writable: bool) -> Option<Action> {
         let b = row?;
         let mut out = None;
         if !b.current && b.status == BranchStatus::Open && ui.button(tr!("history.panel.switch_to_name", name = b.name.to_string())).clicked() {
-            if unsaved > 0 && read_only {
-                self.dialog = Some(Dialog::SwitchReadOnly);
-            } else if unsaved > 0 {
-                self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
-            } else {
-                out = Some(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
-            }
+            out = Some(Action::History(Do::Run(Write::switch(b.id.hex()))));
             ui.close();
         }
         if b.fork.is_none() || !writable {
@@ -1062,7 +1047,7 @@ impl HistoryPanel {
         self.selected.as_ref().filter(|s| s.kind == NodeKind::Fork).map(|s| s.seq)
     }
 
-    fn dialogs(&mut self, ui: &mut egui::Ui, unsaved: u64, cur_name: &str, out: &mut Vec<Action>) {
+    fn dialogs(&mut self, ui: &mut egui::Ui, cur_name: &str, out: &mut Vec<Action>) {
         use ecad_widgets::control::TextEntry;
         use ecad_widgets::prim::{self, Kind, Tone};
         let Some(d) = self.dialog.clone() else { return };
@@ -1075,10 +1060,7 @@ impl HistoryPanel {
             Dialog::Archive { .. } => ("Archive branch", "ecad.archivebranch", "Archive"),
             Dialog::Reopen { .. } => ("Reopen branch", "ecad.reopenbranch", "Reopen"),
             Dialog::Restore { .. } => ("Restore", "ecad.restore", "Restore"),
-            Dialog::Switch { .. } => ("Switch branch", "ecad.switchbranch", "Save and switch"),
-            Dialog::SwitchReadOnly => ("Switch branch", "ecad.switchbranch", "Save As\u{2026}"),
         };
-        let changes = |n: u64| tr!("history.panel.n_unsaved_change", n = n);
         let archive_shown = match &d {
             Dialog::Archive { branch, .. } => self.graph.branches.iter().any(|b| b.current && b.id.hex() == *branch),
             _ => false,
@@ -1115,17 +1097,6 @@ impl HistoryPanel {
                         });
                         let s = prim::Checkbox::new(switch, tr!("history.panel.switch_to_the_new_branch")).show(ui);
                         prim::author_id(&s, "ecad.newbranch.switch");
-                        if unsaved > 0 {
-                            prim::note(
-                                ui,
-                                &tr!(
-                                    "history.panel.cur_name_has_unsaved_they_are",
-                                    cur_name = cur_name.to_string(),
-                                    unsaved = changes(unsaved).to_string()
-                                ),
-                                Tone::Neutral,
-                            );
-                        }
                         error(ui, e);
                     }
                     Dialog::Reopen { old, name, error: e, .. } => {
@@ -1148,29 +1119,6 @@ impl HistoryPanel {
                     Dialog::Restore { question, .. } => {
                         prim::body(ui, question, false);
                     }
-                    Dialog::SwitchReadOnly => {
-                        prim::body(
-                            ui,
-                            &tr!(
-                                "history.panel.cur_name_has_unsaved_and_the",
-                                cur_name = cur_name.to_string(),
-                                unsaved = changes(unsaved).to_string()
-                            ),
-                            false,
-                        );
-                    }
-                    Dialog::Switch { name, .. } => {
-                        prim::body(
-                            ui,
-                            &tr!(
-                                "history.panel.cur_name_has_unsaved_they_are_2",
-                                cur_name = cur_name.to_string(),
-                                unsaved = changes(unsaved).to_string(),
-                                name = name.to_string()
-                            ),
-                            false,
-                        );
-                    }
                 }
             },
             |ui| {
@@ -1181,7 +1129,7 @@ impl HistoryPanel {
             },
         );
         let (ok, cancel) = shown.footer;
-        let mut close = cancel || shown.closed;
+        let close = cancel || shown.closed;
         if ok {
             match &next {
                 Dialog::NewVersion { name, description, .. } => {
@@ -1201,13 +1149,6 @@ impl HistoryPanel {
                 }
                 Dialog::Archive { branch, .. } => out.push(Action::History(Do::Run(Write::Archive(ArchivebranchParams { branch: branch.clone() })))),
                 Dialog::Restore { params, .. } => out.push(Action::History(Do::Run(Write::Restore(RestoreParams::of(params.clone(), false))))),
-                Dialog::SwitchReadOnly => {
-                    out.push(Action::History(Do::SaveAs));
-                    close = true;
-                }
-                Dialog::Switch { branch, .. } => {
-                    out.push(Action::History(Do::Run(Write::switch(branch.clone(), true))));
-                }
             }
         }
         if close {

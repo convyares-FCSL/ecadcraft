@@ -1,6 +1,5 @@
-# Gland types: the standard sizes. The diameters are the cable outer diameters, in millimetres, that every manufacturer
-# compared takes in that size (one of its ordinary inserts), so any of their glands fits; a manufacturer's own gland may
-# take more. No manufacturer's part ships.
+# Gland types: the standard sizes. A size says nothing of the cable: the diameters a gland takes are its manufacturer's,
+# so they come with a type that has its part, or are typed. No manufacturer's part ships.
 # Values only: each field's kind and label stay in `src/styles/gland.rs`. [fields.gland] are a field's built-in,
 # [styles.gland.<id>] a standard size's values.
 
@@ -18,90 +17,54 @@ description = ""
 
 [styles.gland.m12]
 size = "M12"
-diameter_from = "3.5"
-diameter_to = "6"
 
 [styles.gland.m16]
 size = "M16"
-diameter_from = "5.5"
-diameter_to = "9"
 
 [styles.gland.m20]
 size = "M20"
-diameter_from = "9"
-diameter_to = "13"
 
 [styles.gland.m25]
 size = "M25"
-diameter_from = "11"
-diameter_to = "16"
 
 [styles.gland.m32]
 size = "M32"
-diameter_from = "15"
-diameter_to = "20"
 
 [styles.gland.m40]
 size = "M40"
-diameter_from = "20"
-diameter_to = "27"
 
 [styles.gland.m50]
 size = "M50"
-diameter_from = "32"
-diameter_to = "34"
 
 [styles.gland.m63]
 size = "M63"
-diameter_from = "37"
-diameter_to = "42"
 
 [styles.gland.pg7]
 size = "PG7"
-diameter_from = "3.5"
-diameter_to = "6"
 
 [styles.gland.pg9]
 size = "PG9"
-diameter_from = "4"
-diameter_to = "8"
 
 [styles.gland.pg11]
 size = "PG11"
-diameter_from = "6"
-diameter_to = "10"
 
 [styles.gland.pg13_5]
 size = "PG13.5"
-diameter_from = "7"
-diameter_to = "12"
 
 [styles.gland.pg16]
 size = "PG16"
-diameter_from = "10"
-diameter_to = "14"
 
 [styles.gland.pg21]
 size = "PG21"
-diameter_from = "13"
-diameter_to = "18"
 
 [styles.gland.pg29]
 size = "PG29"
-diameter_from = "18"
-diameter_to = "25"
 
 [styles.gland.pg36]
 size = "PG36"
-diameter_from = "24"
-diameter_to = "32"
 
 [styles.gland.pg42]
 size = "PG42"
-diameter_from = "35"
-diameter_to = "38"
 
 [styles.gland.pg48]
 size = "PG48"
-diameter_from = "39"
-diameter_to = "44"

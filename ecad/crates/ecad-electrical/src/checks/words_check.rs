@@ -10,7 +10,7 @@
 //!
 //! It reads the whole document, so it runs on open (and on reload) only, never per commit. It
 //! changes nothing and excludes values that are not words: an out-of-range length or a malformed
-//! style ID still reads as absent.
+//! style ID reads as absent, and is a row of the Checks list ([`super::stored`]).
 
 use ecad_model::document::strict::{UnknownWord, WordPlace};
 use ecad_model::{Document, Properties, RepresentationId};
@@ -44,7 +44,6 @@ pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     }
     for (id, c) in doc.devices() {
         bag(registry, &c.properties, WordPlace::Device(*id), Level::Object, &mut out);
-        old_kind(&c.properties, WordPlace::Device(*id), &mut out);
     }
     for (id, c) in doc.wires() {
         bag(registry, &c.display, WordPlace::Wire(*id), Level::Object, &mut out);
@@ -85,19 +84,6 @@ fn bag(registry: &Registry, props: &Properties, place: WordPlace, level: Level, 
     }
 }
 
-/// The property a device's kind was kept in before the current model: a device has none now (drawing
-/// aids, loose parts and routes are their own types).
-const OLD_KIND_KEY: &str = "kind";
-
-/// A device's stored `kind`, any word: a junction went with routes (a T is a route
-/// landing on a route), so a file holding one opens read-only (pre-v1, no conversion). The old
-/// device forms of drawing aids and loose parts are read errors in ecad-file.
-fn old_kind(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
-    if let Some(kind) = props.get(OLD_KIND_KEY) {
-        out.push(UnknownWord::Value { place, setting: OLD_KIND_KEY.into(), word: kind.clone(), allowed: Vec::new() });
-    }
-}
-
 /// The yes/no keys of [`keys::KEYS`] holding anything but the written words `yes` and `no`.
 fn flags(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
     let written = [words::flag_word(true), words::flag_word(false)];
@@ -125,7 +111,7 @@ fn reserved(props: &Properties, place: WordPlace, out: &mut Vec<UnknownWord>) {
 
 /// The registry entry stored under `key` at `level`: the entry itself, or on an object a
 /// symbol's own value of it (`text.<rep>.tag.show`, [`ecad_model::registry::symbol_key`]).
-fn entry_of(registry: &Registry, key: &str, level: Level) -> Option<(&'static Entry, Level)> {
+pub(super) fn entry_of(registry: &Registry, key: &str, level: Level) -> Option<(&'static Entry, Level)> {
     if let Some(e) = registry.find(key) {
         return Some((e, level));
     }

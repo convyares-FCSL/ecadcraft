@@ -181,6 +181,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
             label: None,
             at: ecad_model::Pt::new(0.0, 0.0),
             accepts: Default::default(),
+            polarity: None,
         })
         .collect();
     let bridged =
@@ -259,7 +260,7 @@ fn wiring_settings_without_the_label_rule_read_with_its_defaults() {
 }
 
 /// The golden project (`tests/golden/project.ecad`, written by this build from the fixture) opens to
-/// the same history and document. Pre-v1 there is no compatibility: when the format changes,
+/// the same history and document. When the format changes,
 /// regenerate it with `ECAD_UPDATE_GOLDEN=1` in the same commit.
 #[test]
 fn the_golden_project_opens() {

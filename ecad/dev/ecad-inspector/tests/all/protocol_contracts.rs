@@ -303,14 +303,7 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
     let rows: Vec<(&str, &str, Vec<u8>, &str, Option<&str>, &str)> = vec![
         ("1 empty", "x.ecad", Vec::new(), "empty", None, "tables"),
         ("1 lock file", "x.ecad.lock", b"pid 7".to_vec(), "empty", None, "tables"),
-        (
-            "2 JSON Lines (the removed version 1 format)",
-            "old.ecad",
-            br#"{"crc":"00000000","rec":{"type":"header"}}"#.to_vec(),
-            "not-ecad",
-            None,
-            "devices",
-        ),
+        ("2 JSON Lines", "lines.ecad", br#"{"crc":"00000000","rec":{"type":"header"}}"#.to_vec(), "not-ecad", None, "devices"),
         ("3 snapshot", "s.json", br#"{"format":"ecad-inspect/2","seq":1}"#.to_vec(), "snapshot", None, "devices"),
         ("4 not ecad", "z.ecad", b"PK\x03\x04 a zip".to_vec(), "not-ecad", None, "tables"),
         ("5 not a project", "lib.ecad", with_meta("format", json!("ecad-library")), "not-project", Some("tables"), "devices"),
@@ -323,7 +316,6 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
             Some("rows"),
             "devices",
         ),
-        ("7b older schema version", "s1.ecad", with_meta("schema_version", json!(1)), "schema-version", Some("rows"), "devices"),
         ("8 unreadable", "r.ecad", redb_junk, "unreadable", None, "tables"),
     ];
     for (case, name, bytes, want, works, refused) in rows {
@@ -348,8 +340,8 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
 
 #[test]
 fn a_damaged_history_opens_read_only_at_the_last_good_transaction() {
-    // Row 11: the summary says where, the model views show the state before it, and the Checks
-    // views (chain, Verify) name it.
+    // Row 11: the summary says which state it is in the app's words (here all of it: the snapshot at the head is
+    // whole), the model views show it, and the Checks views (chain, Verify) name the damaged transaction.
     let dir = TempDir::new("damage");
     let path = rich(&dir, "Main");
     let main = ecad_file::schema::BranchId::main_of(PROJECT.0);
@@ -370,6 +362,8 @@ fn a_damaged_history_opens_read_only_at_the_last_good_transaction() {
     let f = FileSource::from_path(&path);
     let s = ask(src(&f), json!({"op": "summary"}));
     assert_eq!(ok(&s)["open"]["state"], "damaged", "{s:#}");
+    let said = ok(&s)["open"]["said"].as_str().unwrap();
+    assert!(said.starts_with("Opened read-only: the file is damaged") && said.contains("with every change that was saved"), "{said}");
     assert_eq!(ok(&s)["chain"]["ok"], false);
     assert!(ask(src(&f), json!({"op": "devices"})).get("ok").is_some(), "the model views still answer");
     match f.wait_verified(Duration::from_secs(60)) {

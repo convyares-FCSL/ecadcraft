@@ -468,6 +468,10 @@ impl crate::shell::app::App {
         };
         match app {
             App::Select => {}
+            App::Structure(run) => match self.structure_run_enabled(run) {
+                Ok(()) => self.structure_run(run),
+                Err(why) => return Err(AppError::refused(why.0)),
+            },
             App::Properties => {
                 select(self);
                 self.open_card(crate::shell::cards::Card::Device);

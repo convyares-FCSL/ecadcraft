@@ -242,7 +242,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Self-contained.** The file holds the whole history and every definition the project uses.
 - **Opening touches the file.** redb marks the database in use when it opens and clears the mark when it
   closes, so the file's modified time changes on open and close with no edit. ECAD leaves that to redb and never
-  reports it as a save: the bottom bar says "Opened hh:mm" until a save.
+  reports it as a save: the bottom bar says "Opened hh:mm" until ECAD writes.
 - **Deterministic replay.** Replay applies the recorded values and IDs. It never snaps, searches, infers a
   connection or allocates an ID.
 - **History is kept.** Nothing rewrites the file to drop transactions needed for the current state or a named
@@ -251,10 +251,8 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Authorship.** Every transaction records its author and, when known, a wall-clock time. The time never
   affects replay.
 - **Not in the file:** derived results as fact, UI state, drawing handles, a DXF or DWG copy.
-- **Versions.** There is no compatibility before v1: any format change bumps the file's schema version
-  (`ecad_file::SCHEMA_VERSION`), and a file of another version opens read-only with "older format version" (or
-  "newer format version"), or is refused when this build cannot read it to its head. An op of any version but the current
-  one is refused.
+- **Versions.** Any format change bumps the file's schema version (`ecad_file::SCHEMA_VERSION`), and a file of any other
+  version is refused in one sentence. An op of any version but the current one is refused.
 - **Damage.** A file whose history does not replay opens read-only at its last good transaction, and the error
   names the first bad one.
 - **Only `ecad-store` touches the disk.** `ecad-file` works on the handles and bytes that `ecad-store`
@@ -278,10 +276,9 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
   row, a Restore to the point before it; on a branch, for experiments; or by opening read-only to look.
 - **Save As** writes a copy with the full history.
 
-How the code does it today: the `.ecad` file is written on Save. Until then new transactions are held in memory and
-in the recovery journal beside the file, written in batches off the commit path. A crash loses at most one batch, and
-the next open offers recovery ([`../user/recovery.md`](../user/recovery.md)). Saving without Save is planned for 0.2.8
-([`../roadmap.md`](../roadmap.md)).
+How it is built, with the times and what a crash can lose, is in [`../design/saving.md`](../design/saving.md): the
+journal is `ecad-engine/src/project/journal.rs`, the autosave `project/autosave.rs`, a write of the file
+`ecad-file/src/disk.rs`.
 
 ## Panels
 
@@ -465,24 +462,41 @@ Transaction { id, seq, author, label, kind, time_ms, ops }
 - **Programmatic calls never prompt.** The JSON form always runs with its parameters. Only a menu, tool button
   or bare command name starts a command's click-based form, and that form commits through the JSON form.
 
-### Unsaved state
+### What the file does not have yet
 
 - The project has a **head** (the last applied transaction) and a **saved position** (the last transaction
-  known to be durably in the file). It is unsaved exactly when they differ.
+  known to be durably in the file). The file lacks something exactly when they differ.
 - Every transaction moves the head: geometry, properties, cables, other pages, undo and redo. Undoing back to
-  the saved content still leaves the project unsaved, because the history has grown.
+  the saved content still leaves something to write, because the history has grown.
 - UI state (zoom, selection, panels) never moves the head.
-- The saved position moves only after the file confirms the write. A failed save leaves the transactions
-  pending, reports the error and loses nothing in memory; Save retries them.
+- The saved position moves only after the file confirms the write. A failed write leaves the transactions
+  pending and in the journal, and it is tried again.
+- A page counts as unsaved to CADCraft (its close asks) only when closing would lose work.
 
 ### Derived views
 
 A view, list or index (checks, references, reports, strip plans, the device list) is reached through the
-project's `Views`, its one way in. Each rebuilds from scratch after a commit unless a full rebuild costs more
-than about 5 ms per edit on the large bench project; only then does it keep an **update map**, which says which
-effects change what it shows, what it does for each, and that every other effect does nothing. Views stay live:
-there are no refresh buttons. Only the page on screen redraws; other open pages are marked stale and redraw when
-brought to the front. A project opens on demand, and opening does not grow with history.
+project's `Views`, its one way in.
+
+- **A command is the edit and its record.** It writes the transaction, sends it to the journal and draws the page.
+  It works out no check and no report.
+- **Checks follow, for what changed.** Each check belongs to the object it is about, and is read again only when that
+  object changes, straight from the document. A check across the project (one part number with two article numbers) is
+  kept in an index by the value it compares. The rating results and the load tree follow the same way. In the window
+  they are taken in by a frame after the edit's own; an agent's reply is worked out from the changed rows only. The first
+  build runs beside the work and never holds up a command.
+- **Reports are a step of their own.** The BOM, the wire, cable, strip and PLC lists and the pages drawn from them are worked
+  out whole, when somebody reads them: a list or its page on screen, print, PDF, DXF, a release, an agent's command
+  that reads one. Reading them through `Views::reports` is what brings them up to date, so nothing old is ever shown
+  as current, printed or answered. Between those moments only the page numbers after a report go by its last sheet
+  count (`Views::last_reports`).
+- **Cost grows with the project at most.** Work in an edit may take a time in step with the size of the project; it never
+  takes a pass over the project for each thing changed, or a list searched for each row of another. A view keeps an
+  **update map** (which effects change what it shows) only when a full rebuild costs more than about 5 ms per edit on
+  the large bench project.
+
+Views stay live: there are no refresh buttons. Only the page on screen redraws; other open pages are marked stale and
+redraw when brought to the front. A project opens on demand, and opening does not grow with history.
 
 ## Never crash
 

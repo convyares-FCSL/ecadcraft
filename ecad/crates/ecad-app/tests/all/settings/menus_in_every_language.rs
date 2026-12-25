@@ -46,7 +46,10 @@ fn accessory_menu_in(language: &'static str) -> Vec<String> {
     for item in ["At start: end stop", "At end: end plate", "Marker on every position", "Remove every marker", "Clear the ends"] {
         click(&mut h, language, "Accessory \u{25be}");
         click(&mut h, language, item);
-        left.push(format!("{:?}", doc(&mut h).devices()[&x01].device_type.as_strip().unwrap().accessories));
+        let d = doc(&mut h);
+        let items = &d.devices()[&x01].device_type.as_strip().unwrap().items;
+        let on_it: Vec<_> = items.iter().map(|i| (i.as_accessory(), i.as_block().map(|b| (&b.label, b.marker)))).collect();
+        left.push(format!("{on_it:?}"));
     }
     left
 }

@@ -11,6 +11,7 @@ pub mod browser;
 pub mod builder;
 pub mod details;
 pub mod draft;
+pub mod images;
 pub mod parts;
 pub mod review;
 pub mod search;
@@ -212,6 +213,7 @@ impl App {
                             label: tm.label.clone(),
                             at: ecad_model::Pt::new(at.x - o.x, at.y - o.y),
                             accepts: tm.accepts,
+                            polarity: tm.polarity,
                         })
                     })
                     .collect();

@@ -840,13 +840,13 @@ fn branch_switch_merge_and_update_keep_the_index() {
     x.h.run("pageprops", json!({"page": x.pages[1].hex(), "number": "106"})).unwrap();
     index_is_a_rebuild(&mut x.h, "on B");
     let on_b = parts(&mut x.h);
-    raw(&mut x.h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut x.h, "switchbranch", json!({"branch": "main"})).unwrap();
     index_is_a_rebuild(&mut x.h, "back on main");
     // On main: move the coil, so the merge brings B's changes into a moved table.
     let (_, hs) = item_handles(&mut x.h, x.coil);
     x.h.run("move", json!({"handles": hs, "delta": [10, 0]})).unwrap();
     index_is_a_rebuild(&mut x.h, "main moved");
-    x.h.run("qsave", Value::Null).unwrap();
+    x.h.write().unwrap();
     let m = raw(&mut x.h, "merge", json!({"from": "B"}));
     assert!(m.is_ok(), "{m:?}");
     index_is_a_rebuild(&mut x.h, "after merge");
@@ -857,13 +857,13 @@ fn branch_switch_merge_and_update_keep_the_index() {
     raw(&mut x.h, "redo", json!({})).ok();
     index_is_a_rebuild(&mut x.h, "after redoing the merge");
     // Update a second branch from main.
-    x.h.run("qsave", Value::Null).ok();
+    x.h.write().ok();
     raw(&mut x.h, "branch", json!({"name": "C"})).unwrap();
     x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "1NO"})).unwrap();
-    raw(&mut x.h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
+    raw(&mut x.h, "switchbranch", json!({"branch": "main"})).unwrap();
     x.h.run("pageprops", json!({"page": x.pages[2].hex(), "number": "120"})).unwrap();
-    x.h.run("qsave", Value::Null).unwrap();
-    raw(&mut x.h, "switchbranch", json!({"branch": "C", "save": true})).unwrap();
+    x.h.write().unwrap();
+    raw(&mut x.h, "switchbranch", json!({"branch": "C"})).unwrap();
     index_is_a_rebuild(&mut x.h, "on C");
     let u = raw(&mut x.h, "merge", json!({"from": "main", "into": "C"}));
     assert!(u.is_ok(), "{u:?}");
@@ -898,7 +898,7 @@ fn save_reopen_keeps_index_and_texts() {
         h2.check();
     }
     // Nothing of the device references is written on its own: no offer, no placement, and the
-    // project default (`auto`) is left out of the settings. (A qsave always writes a new session
+    // project default (`auto`) is left out of the settings. (A write always gives a new session
     // record, so the file bytes are not compared.)
     let doc = h2.doc();
     assert!(doc.devices().keys().all(|c| ecad_electrical::references::devices::parse::offer_of(&doc, *c).is_none()
@@ -910,7 +910,7 @@ fn save_reopen_keeps_index_and_texts() {
     h2.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+3NO+1NC"})).unwrap();
     h2.run("mirrormove", json!({"device": x.k1.hex(), "at": [60, 120]})).unwrap();
     h2.run("projectprops", json!({"contact_mirror": "below"})).unwrap();
-    h2.run("qsave", Value::Null).unwrap();
+    h2.write().unwrap();
     let parts2 = parts(&mut h2);
     let idx2 = h2.p(|p| p.reference().clone());
     let doc2 = h2.doc();

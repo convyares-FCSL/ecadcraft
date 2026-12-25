@@ -22,6 +22,7 @@ use crate::common::{H, id};
 use crate::styles::contracts::{checks_of, field_text, inject, one_tx, refused, s, save_and_reopen, style_row, styles, undo};
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
+use ecad_electrical::language::Language;
 use ecad_electrical::styles::page as ptype;
 use ecad_model::DeviceId;
 use ecad_model::document::book::{Book, NUMBER_KEY};
@@ -360,87 +361,34 @@ fn the_cover_draws_its_blocks_and_notes() {
 }
 
 #[test]
-fn the_symbol_legend_shows_symbols_used_and_redraws_only_at_zero() {
+fn the_symbol_legend_shows_symbols_used() {
     let mut h = H::new(5421);
     let cover = page(&mut h, json!({"generated": "cover"}));
     let first = h.first_page();
     h.activate(first);
     h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
     let d = h.doc();
-    let tx = d.clone();
-    let _ = tx;
     let cells = ecad_electrical::pages::front::legend_cells(&d);
     assert_eq!(cells.len(), 1, "{cells:?}");
-    // The first copy of a definition changes the cover; a second does not.
-    let last = |h: &mut H| h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
-    let ops = last(&mut h);
-    assert!(ecad_electrical::pages::front::touches(&h.doc(), &ops));
-    h.run("place", json!({"symbol": "coil", "at": [150, 100]})).unwrap();
-    let ops = last(&mut h);
-    assert!(!ecad_electrical::pages::front::touches(&h.doc(), &ops), "a second coil leaves the cover");
-    let name = cells.first().map(|c| c.name().to_string()).unwrap_or_default();
+    let name = cells.first().map(|c| c.name(Language::English)).unwrap_or_default();
     assert!(cover_texts(&mut h, cover).contains(&name));
 }
 
 #[test]
 fn wire_colour_lines_merge_equal_categories() {
     let l = ecad_electrical::pages::front::WireLine {
-        names: vec!["L1".into(), "L2".into(), "L3".into()],
+        names: vec![
+            ecad_electrical::checks::Sentence::subject("L1"),
+            ecad_electrical::checks::Sentence::subject("L2"),
+            ecad_electrical::checks::Sentence::subject("L3"),
+        ],
         cross_section: "2.5".into(),
         colour: ecad_model::objects::wire::Colours::parse("BK"),
         label: None,
     };
-    assert_eq!(l.text(), "L1, L2, L3 · 2.5 mm² · black");
+    assert_eq!(l.text(Language::English), "L1, L2, L3 · 2.5 mm² · black");
     let gnye = ecad_model::objects::wire::Colours::parse("GNYE").expect("GNYE");
-    assert_eq!(ecad_electrical::pages::front::colour_words(&gnye), "green / yellow");
-}
-
-/// Several new copies of a definition in one transaction, and a
-/// definition in use redrawn or renamed, change the cover's legend.
-#[test]
-fn the_legend_sees_several_new_copies_at_once_and_a_redrawn_definition() {
-    use ecad_model::{ItemKind, Op};
-    let mut h = H::new(5422);
-    let first = h.first_page();
-    page(&mut h, json!({"generated": "cover"}));
-    h.activate(first);
-    h.run("place", json!({"symbol": "lamp", "at": [100, 100]})).unwrap();
-    h.run("place", json!({"symbol": "lamp", "at": [150, 100]})).unwrap();
-    let d = h.doc();
-    let copies: Vec<Op> =
-        d.items().iter().filter(|(_, it)| matches!(it.kind, ItemKind::Symbol(_))).map(|(id, it)| Op::AddItem { id: *id, item: it.clone() }).collect();
-    assert_eq!(copies.len(), 2);
-    // Both copies in one transaction: the definition is new to the legend.
-    assert!(ecad_electrical::pages::front::touches(&d, &copies));
-    // One of two copies alone is not.
-    assert!(!ecad_electrical::pages::front::touches(&d, &copies[..1]));
-    // A definition in use redrawn or renamed (Edit symbol embeds it again).
-    let (def_id, def) = d.definitions().iter().next().map(|(i, x)| (*i, x.clone())).unwrap();
-    assert!(ecad_electrical::pages::front::touches(&d, &[Op::EmbedDefinition { id: def_id, definition: def }]));
-}
-
-/// A second wire of a category in use leaves the cover; the first of a new category redraws it.
-#[test]
-fn wire_categories_in_use_cross_zero_only() {
-    let mut h = H::new(5423);
-    let first = h.first_page();
-    page(&mut h, json!({"generated": "cover"}));
-    h.activate(first);
-    let d0 = h.doc();
-    let mut uses = ecad_electrical::pages::front::Uses::build(&d0);
-    let last = |h: &mut H| h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
-    let w: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 0.0), (60.0, 0.0)]).unwrap(), "wire");
-    let ops = last(&mut h);
-    uses.update(&h.doc(), &ops);
-    h.run("category", json!({"wire": w.hex(), "value": "dc24"})).unwrap();
-    let ops = last(&mut h);
-    assert!(uses.update(&h.doc(), &ops), "the first 24 V DC wire");
-    let w2: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 20.0), (60.0, 20.0)]).unwrap(), "wire");
-    let ops = last(&mut h);
-    uses.update(&h.doc(), &ops);
-    h.run("category", json!({"wire": w2.hex(), "value": "dc24"})).unwrap();
-    let ops = last(&mut h);
-    assert!(!uses.update(&h.doc(), &ops), "a second 24 V DC wire changes nothing on the cover");
+    assert_eq!(ecad_electrical::pages::front::colour_words(Language::English, &gnye), "green / yellow");
 }
 
 /// The built-in Plain type has Checks and references off. Its pages get no

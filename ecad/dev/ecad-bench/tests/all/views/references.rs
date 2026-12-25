@@ -48,8 +48,8 @@ fn references_view_agrees(tier: Tier, stride: usize) -> usize {
     }
     assert_eq!(g.ledger.base(), 0, "the corpus replays from the empty document");
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let engine = EngineInputs { look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY };
-    let inputs = Inputs { engine: &engine, frame_page: None, rating: None, power: None };
+    let engine = EngineInputs { lost_images: std::sync::Arc::default(), look: metrics.clone(), registry: &ecad_drawing_style::REGISTRY };
+    let inputs = Inputs { engine: &engine, frame_page: None };
     let mut view = ReferencesView::build(&Document::default());
     // `before` follows `doc` one transaction behind (each transaction applied to both), so no
     // document is copied per transaction: a copy costs time in proportion to the project.

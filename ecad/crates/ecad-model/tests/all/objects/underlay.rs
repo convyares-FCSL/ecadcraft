@@ -26,12 +26,15 @@ fn fx() -> Fx {
     l.commit(
         Author::User,
         "setup",
-        vec![
-            Op::ModifyProject { before, after },
-            Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::CreateDevice { id: k1, device: Device::default() },
-            Op::CreateEnclosure { id: enclosure, enclosure: Enclosure::new(cp1, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
-        ],
+        [
+            Op::of_project(&before, &after),
+            vec![
+                Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
+                Op::CreateDevice { id: k1, device: Device::default() },
+                Op::CreateEnclosure { id: enclosure, enclosure: Enclosure::new(cp1, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     Fx { l, ids, page, enclosure, k1 }
@@ -49,6 +52,7 @@ fn map(e: EnclosureId, d: DeviceId) -> DrawingMap {
             devices: vec![MapDevice { id: d, tag: Some("-K01".parse().unwrap()), outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]] }],
             scale: None,
         }],
+        devices: Vec::new(),
     }
 }
 

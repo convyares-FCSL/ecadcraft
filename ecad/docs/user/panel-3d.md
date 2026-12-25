@@ -62,8 +62,9 @@ to (the plugin reads and writes only there), and first raise SolidCraft's **Max 
    (`paper` picks another size), and writes `+CP1.dxf` and `+CP1.map.json` into the folder (`name` sets another
    file name). The scale fits each whole view, so a box moved past the plate's edge makes the drawing smaller,
    not cut off. The outlines follow the boxes where they are now, and the map names the export it was built from,
-   so ECAD can tell when the panel has changed since. Each drawn device's tag is text in the DXF, centred in its
-   outline on the layer `ECAD-TAGS`, 1.8 to 3.5 mm high on the sheet, for other DXF viewers; ECAD hides that layer
+   so ECAD can tell when the panel has changed since. The map also says what each device was exported as and how it
+   stands in 3D, so ECAD can name one that was moved, resized or given another part. Each drawn
+   device's tag is text in the DXF, centred in its outline on the layer `ECAD-TAGS`, 1.8 to 3.5 mm high on the sheet, for other DXF viewers; ECAD hides that layer
    and draws the tags from the map. Under each view is its title, `Mounting plate` or `Door`, 3.5 mm high on the
    layer `ECAD-TITLES`, which ECAD shows, so the placed drawing says which view is which. SolidCraft draws its
    sheet border round the views (the plugin leaves its title block out); the map's drawing area is the views and
@@ -137,11 +138,28 @@ measure a drawing from 3D yet. `underlayinfo {"page":…}` says the same and rec
 | `changed` | `Changed in <program>` | The DXF or map on disk differs from the kept copy: reload it. |
 | `missing` | `File missing; showing the kept copy` | The DXF is gone; the kept copy is drawn. |
 | `map missing` | `Map file missing; showing the kept map` | The map file is gone; the kept map is used, and **Reload** keeps it. |
-| `out of date` | `Out of date: 2 devices changed` | The panel changed since the 3D program read it; `changes` lists what, by tag (`-K07: tag (was -K01)`, `-K03: removed`). Export again. |
+| `out of date` | `Out of date: 2 devices changed` | The panel changed since the 3D program read it; `changes` lists what, by tag (`-K07: tag (was -K01)`, `-K03: removed`, `-Q02 was 18 × 90 mm, now 36 × 90 mm`). Export again. |
+| `differs` | `2 devices changed in 3D` | The panel is as exported, but devices were moved, resized or given another part in 3D; `changes` lists them. |
 | `out of date` | `Out of date: its enclosure is gone` | The map's enclosure was deleted. |
 | `cannot be checked` | `Cannot be checked: the enclosure is too large to export` | The enclosure is over the export's limits, so the map cannot be compared with it. |
 | `unknown devices` | `1 device not in the project` | The map names devices the project lacks. |
 | `no device map` | `Lines only` | Placed without a map. |
+
+**Changes** counts and lists, a line each, what differs between the 3D and the panel now, by tag:
+
+| Difference | In words |
+| --- | --- |
+| Moved | `-K01 moved from rail 1 to rail 2`; on the same rail or face, `-K01 moved on rail 1 from x 100, y 600 mm to x 140, y 600 mm` |
+| Resized | `-Q02 was 18 × 90 mm, now 36 × 90 mm`; the depth is given only when that is what changed |
+| Another part | `-G01: another part, PSU-5A → PSU-10A`, with the Manufacturer when that is another one too |
+| Added, removed, another tag | `-K07: added`, `-K03: removed`, `-K07: tag (was -K01)` |
+
+- A line on its own is a change made in ECAD since the export. One that says **in 3D** (`-K01 moved in 3D from rail 1 to
+  rail 2`, `-Q02 was 18 × 90 mm, now 36 × 90 mm in 3D`) was made in the 3D program. Which side is right is yours to say:
+  ECAD changes nothing by itself. When both sides have the same value now, nothing is said.
+- Lengths within **0.5 mm** of each other are the same, so rounding is not a difference.
+- A value that one side does not have (no size, no Manufacturer Part No, not in panel yet) is not compared.
+- Rails are named by their numbers now; one deleted since is `a rail that is gone`.
 
 `reloadunderlay {"page":…}` reads the files again (a map whose file is gone is kept): unchanged files record nothing
 (`The drawing has not changed.`); otherwise the new drawing replaces the old in one step, which `u` undoes.
@@ -157,8 +175,11 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 - Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
   There is no **Go to ▸ Drawing from 3D** from a symbol, no **Export again** in the section, and no link from
   its devices to the Devices panel yet.
-- `changes` names tags, additions and removals only. A device resized, re-parted or moved since the export is
-  not named: the list says `something else changed (sizes, parts, places, rails, trunking or the enclosure)`.
+- When the panel changed since the export but no device is named, **Changes** says `something else changed (rails,
+  trunking, the enclosure or a detail of a device)`: a turned device, or one moved by less than 0.5 mm, is such a detail.
+- A device moved, resized or given another part is named only when the 3D program's map says what each device was built
+  from, as ECAD Panel's does. ECAD Panel keeps a device on the face it was imported on, and knows its
+  Manufacturer Part No in 3D but not its Manufacturer.
 - Cropping keeps only the shapes wholly inside the drawing area: a line that crosses its edge is left out, and
   an arc is judged by its whole circle.
 - A DXF over 16 MB, 200,000 shapes or 4,000,000 points, or one whose blocks explode to more than 2,000,000

@@ -165,6 +165,26 @@ MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, t
 `checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
 or its date not given prints `---`.
 
+### Drawing language
+
+**Settings ▸ Sheet and frame ▸ Drawing language** (`print.language`: `english`, `german` or `french`) is the language the
+project's pages and reports print in. It belongs to the project, or to its standard, and has nothing to do with the
+language the app is shown in: work in English and give a German customer German drawings.
+
+- It decides every word ECAD puts on a page: a report's headings and words ("No part chosen", "1 pack of 5"), the built-in
+  title block's captions, the cover, the revision table, the terminal strips, the PLC pages and the panel layout. The page
+  on screen shows the same words, as it is what prints. So does a report's CSV, and each file of a release.
+- What a person typed stays as typed: a device's description, a potential's name, a frame or a heading of your own.
+- A page ECAD named (**BOM by location**, **Panel layout +CP1**) takes its name in the language, and follows it until you
+  rename the page.
+- A location or function shows its description in the drawing language, else the first there is
+  ([Descriptions in more than one language](locations.md#descriptions-in-more-than-one-language)).
+- PLC types (`DI`, `DQ`), colour codes, file names and what a command answers stay English. A word with no translation
+  prints in English.
+
+In the Command window: `setdefault {"key": "print.language", "level": "project", "value": "german"}`; `"level":
+"standard"` sets it for the company standard.
+
 Checks: **The cover's symbol legend does not show every symbol**, **The cover's notes are past 40 notes of
 400 characters**, **Report pages run into another page's number**, **Page type not found**, **Folder start
 number not read**, **A folder's page numbers run into another folder's**.

@@ -23,16 +23,16 @@ pub enum Busy {
 pub enum Dialog {
     Open,
     SaveAs,
-    SaveChanges,
+    /// A close that would lose work asks first.
+    CloseLosingWork,
     Merge,
     Renumber,
+    ImportList,
     Release,
     ProjectProperties,
     PageName,
     IssueRevision,
     UndoAgentSession,
-    /// Recover unsaved work? (the recovery journal's offer when a project opens).
-    RecoverUnsavedWork,
 }
 
 impl Dialog {
@@ -41,15 +41,15 @@ impl Dialog {
         match self {
             Dialog::Open => "Open",
             Dialog::SaveAs => "Save As",
-            Dialog::SaveChanges => "Save changes",
+            Dialog::CloseLosingWork => "Close",
             Dialog::Merge => "Merge",
             Dialog::Renumber => "Renumber",
+            Dialog::ImportList => "Import a list",
             Dialog::Release => "Release",
             Dialog::ProjectProperties => "Project Properties",
             Dialog::PageName => "Page name",
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
-            Dialog::RecoverUnsavedWork => "Recover unsaved work",
         }
     }
 }

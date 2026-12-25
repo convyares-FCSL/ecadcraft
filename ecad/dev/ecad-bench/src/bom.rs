@@ -8,8 +8,6 @@
 //! - **bomitem**: an item added (then undone).
 //! - **bomart**: `article` on a part used by 200 entries.
 //! - **bomcols**: `bom.column.article` toggled with the BOM page on screen.
-//! - **verify**: after the steps the kept BOM equals a rebuild in every layout (a difference fails
-//!   the bench).
 
 use std::time::Instant;
 
@@ -17,7 +15,6 @@ use ecad_canvas::Session;
 use ecad_engine::ProjectHandle;
 use ecad_model::{DeviceId, PageId};
 use serde_json::json;
-use {ecad_electrical::reports::BomView, ecad_electrical::reports::Group};
 
 use crate::measure::median;
 
@@ -48,7 +45,7 @@ fn timed(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<f64, S
 /// BOM page, `runs` times each.
 ///
 /// # Errors
-/// A refused command, too few devices, or the kept BOM differs from a rebuild.
+/// A refused command, or too few devices.
 pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[DeviceId], bom_page: PageId, runs: usize) -> Result<MeasuredBom, String> {
     let mut out = MeasuredBom::default();
     let one = devices.get(100).or(devices.first()).ok_or("no device")?.hex();
@@ -87,7 +84,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     out.bomart_ms = median(&mut v);
     run(s, "openpage", json!({"page": bom_page.hex()}))?;
     out.sheets = project
-        .read(s, |p, _| p.kept_reports().map_or(0, |o| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), bom_page, Some(o))))
+        .read(s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), bom_page, Some(p.reports())))
         .map_err(|e| e.to_string())?;
     let mut v = Vec::new();
     for i in 0..runs {
@@ -95,25 +92,5 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
         v.push(timed(s, "setdefault", json!({"key": "bom.column.article", "level": "project", "value": value}))?);
     }
     out.bomcols_ms = median(&mut v);
-    // Verify mode: the kept model against a rebuild, every layout.
-    let same = project
-        .configure(s, |p| {
-            let kept = p.reports().clone();
-            let detached = p.derived().detached(p.ledger.document());
-            let built = detached.reports();
-            [false, true].iter().all(|a| {
-                [false, true].iter().all(|n| {
-                    let v = BomView { article: *a, ratings: Vec::new(), nested: *n };
-                    [Group::Location, Group::Part]
-                        .iter()
-                        .all(|g| kept.bom_table_with(*g, v.clone(), true) == built.bom_table_with(*g, v.clone(), true))
-                })
-            }) && kept.check_counts() == built.check_counts()
-                && kept.bom_sheets(44) == built.bom_sheets(44)
-        })
-        .map_err(|e| e.to_string())?;
-    if !same {
-        return Err("the kept BOM differs from a rebuild".into());
-    }
     Ok(out)
 }

@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "pcs"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -116,8 +116,11 @@ fn closed_word_sets_are_listed() {
         ("issuerevision", r#"provisional?: "finalise"|"issue""#),
         ("renumber", r#"kind?: "devices"|"cables"|"wires"|"terminal_blocks"|"all""#),
         ("setprop", r#"conflict?: "swap"|"merge"|"next""#),
-        ("plccardtype", r#"type: "DI"|"DQ"|"AI"|"AO"|"RTD"|"IOL"|"PS"|"PM"|"CM""#),
-        ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"RTD"|"IOL""#),
+        (
+            "plccardtype",
+            r#"type: "DI"|"DQ"|"AI"|"AO"|"MIXED"|"IOL"|"POSITION"|"MEASUREMENT"|"STEPPER DRIVE"|"SERVO DRIVE"|"DC MOTOR DRIVE"|"PS"|"PM"|"POTENTIAL"|"FUSING"|"CM"|"SAFETY LOGIC"|"custom: <name>""#,
+        ),
+        ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"IOL""#),
         ("plcaddress", r#"style?: "byte.bit"|"iec"|"percent"|"slot"|"none"|null"#),
         ("connector", r#"halves?: "socket"|"plug"|"both""#),
         ("connector", r#"family?: "plain"|"dsub"|"m12"|"rj45"|"usba"|"usbb""#),
@@ -368,7 +371,11 @@ fn the_output_commands_keep_their_rule_words() {
             r#"`proposal` must be one of "propose", "move", "keep", or null"#,
         ),
         ("bom", json!({"group": "x"}), r#"`group` must be one of "location", "part", or null"#),
-        ("bom", json!({"columns": ["x"]}), "`columns` lists optional columns: \"article\" and \"rating.<word>\" (a rating field word, each once)"),
+        (
+            "bom",
+            json!({"columns": ["x"]}),
+            "`columns` lists optional columns: \"article\", \"part_type\" and \"rating.<word>\" (a rating field word, each once)",
+        ),
         ("printbook", json!({"scope": "some"}), scope),
         ("printbook", json!({"scope": {}}), scope),
         ("printbook", json!({"colour": "pink"}), r#"`colour` must be one of "mono", "colour", or null"#),
@@ -491,7 +498,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -503,13 +510,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -586,7 +593,11 @@ fn the_designation_commands_refuse_input_uniformly() {
         ("designationadd", json!({"aspect": "function"}), "`code` (text) is required"),
         ("designationedit", json!({"aspect": "function", "code": "=F1", "description": 5}), "`description` must be text, or null"),
         ("designationmerge", json!({"aspect": "function", "from": "=F1"}), "`into` (text) is required"),
-        ("designationremove", json!({"unused": true, "x": 1}), "`x` is not a parameter of this command; it takes `aspect`, `code`, `key`, `unused`"),
+        (
+            "designationremove",
+            json!({"unused": true, "x": 1}),
+            "`x` is not a parameter of this command; it takes `aspect`, `children`, `code`, `key`, `unused`",
+        ),
     ];
     let mut h = H::new(7017);
     for (cmd, params, says) in rows {
@@ -623,16 +634,16 @@ fn the_typed_designation_commands_still_work() {
     assert_eq!((&a["changed"], &a["code"]), (&json!(true), &json!("=F1")));
     let key = a["key"].as_str().unwrap_or_default().to_string();
     let e = h.run("designationedit", json!({"aspect": "function", "key": key, "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3"}));
+    assert_eq!(e, json!({"changed": true, "key": key, "code": "=F3", "designation": "=F3"}));
     let same = h.run("designationedit", json!({"aspect": "function", "code": "=F3", "description": "Pumps"})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false));
     assert!(h.run("designationadd", json!({"aspect": "f", "code": "=F4"})).is_ok());
     let m = h.run("designationmerge", json!({"aspect": "function", "from": "=F4", "into": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!((&m["from"], &m["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
+    assert_eq!((&m["merged"][0]["from"], &m["merged"][0]["into"], &m["key"]), (&json!("=F4"), &json!("=F3"), &json!(key)));
     let list = h.run("designations", json!({"aspect": "function"})).unwrap_or(Value::Null);
     assert_eq!(list["functions"]["entries"].as_array().map(Vec::len), Some(1), "{list}");
     let r = h.run("designationremove", json!({"aspect": "function", "code": "=F3"})).unwrap_or(Value::Null);
-    assert_eq!(r, json!({"changed": true, "code": "=F3"}));
+    assert_eq!(r, json!({"changed": true, "removed": ["=F3"]}));
     let none = h.run("designationremove", json!({"unused": true})).unwrap_or(Value::Null);
     assert_eq!(none, json!({"changed": false, "removed": []}));
 }
@@ -876,7 +887,7 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcchannel", json!({"channel": 0}), "`card` (text) is required"),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "text": 5}), "`text` must be text, or null"),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
-        ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", or null"),
+        ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", \"not_used\", or null"),
         ("iolist", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("plcaddress", json!({"card": "-A1", "start": true}), "`start` must be text, or null"),
         ("plcpage", json!({}), "`card` (text) is required"),
@@ -885,7 +896,11 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcexport", json!({"path": 1}), "`path` must be text, or null"),
         ("plcimport", json!({"what": "all"}), "`what` must be one of \"both\", \"tags\", \"descriptions\", or null"),
         ("plcimport", json!({"dry_run": "yes"}), "`dry_run` must be true or false, or null"),
-        ("plccardtype", json!({"card": "-A1"}), r#"`type` (one of "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM") is required"#),
+        (
+            "plccardtype",
+            json!({"card": "-A1"}),
+            r#"`type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
+        ),
         ("plccardtype", json!({"card": "-A1", "type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
     ];
     let mut h = H::new(7030);
@@ -912,11 +927,7 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcchannels", json!({"card": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
         ("plcchannels", json!({"card": "-A1"}), "`from` [x,y] is required"),
         ("plcchannels", json!({"first": "x", "from": [0, 0], "to": [9, 9]}), "A channel is a whole number from 0 to 9999."),
-        (
-            "plcchannels",
-            json!({"type": "ZZ", "from": [0, 0], "to": [9, 9]}),
-            r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL", or null"#,
-        ),
+        ("plcchannels", json!({"type": "ZZ", "from": [0, 0], "to": [9, 9]}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "IOL", or null"#),
         ("plcchannel", json!({"card": "-A1"}), "`channel` (a number as shown) is required"),
         ("plcchannel", json!({"card": "-A1", "channel": 99}), "-A01 has 16 channels (0–15)."),
         ("plcchannel", json!({"card": "-A1", "channel": 0, "move_to": null}), "`move_to` is a channel number"),
@@ -926,7 +937,7 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcmaketags", json!({}), "Give `card` or `rack` (an ID or tag)."),
         ("plcexport", json!({"format": "xml"}), "No tag table format \"xml\"; the formats are: csv."),
         ("plcimport", json!({}), "Give `path` (a file) or `text` (the tag table)."),
-        ("plccardtype", json!({"card": "-A1", "type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL""#),
+        ("plccardtype", json!({"card": "-A1", "type": "XX"}), r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
         ("plccardtype", json!({"card": "-A1", "type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `card`, `type`"),
     ];
     for (cmd, params, says) in rows {
@@ -1052,7 +1063,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `part_number`, `shield`, `supplier`, `tag`, `to`, `type`",
+            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `on_bom`, `pack`, `part_number`, `shield`, `supplied`, `supplier`, `tag`, `to`, `type`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),
@@ -1231,7 +1242,7 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": []}), "`add` names no line"),
         ("partline", json!({"device": k, "add": {"kit": "K"}}), "`kit` is not a part line field. Use part_number,"),
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
-        ("partline", json!({"device": k}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
+        ("partline", json!({"device": k, "set": {"maker": "M"}}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
         ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
@@ -1530,7 +1541,6 @@ fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
-        ("accessory", json!({"strip": "00000000000000000000000000000001", "clear": "acc.start"}), "`clear` must be a list of texts, or null"),
         ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
         ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
         ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),

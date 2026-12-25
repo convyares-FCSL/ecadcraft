@@ -312,20 +312,17 @@ fn an_unopenable_project_argument_is_reported_in_the_window() {
     ecad_engine::install();
     for name in ["nothere.ecad", "CON.ecad"] {
         let typed = d.0.join(name).display().to_string();
-        let mut t = App::with_file(None, &typed).unwrap();
+        let t = App::with_file(None, &typed).unwrap();
         let notice = t.notice().unwrap_or_default().to_string();
         assert!(notice.contains("could not be opened"), "{name}: {notice}");
-        assert!(t.project_open());
-        assert_eq!(t.status().unwrap().file.path, None);
+        assert!(!t.project_open(), "Home shows");
     }
     assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 0, "nothing created");
 }
 
 /// Save and reopen through a UNC path (`\\localhost\C$\...`) when the administrative share is
-/// reachable on this machine; the network itself stays unverified by design. A share may refuse
-/// the folder flush after Save As: the save is then reported as written but unconfirmed (typed
-/// status `unconfirmed`, "could not confirm ... durable"), never as confirmed, and the file must
-/// still be there and reopen read-write with the same document.
+/// reachable on this machine. The save must be a real one, and the file reopen read-write with the same
+/// document.
 #[cfg(windows)]
 #[test]
 fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
@@ -343,29 +340,14 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     let model = t.cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).count();
     let p = t.project().unwrap().clone();
     let history = p.read(&mut t.cad.session, |p, _| p.ledger.head() as usize).unwrap();
-    match save_as(&mut t, &typed) {
-        None => {
-            println!("UNC branch: confirmed");
-            assert!(!t.status().unwrap().file.unconfirmed, "a confirmed save is not marked unconfirmed");
-        }
-        Some(e) => {
-            println!("UNC branch: unconfirmed ({e})");
-            // Only the honest "written but not confirmed" outcome is accepted; any other failure fails.
-            assert!(e.contains("could not confirm") && e.contains("durable"), "{typed}: {e}");
-            let s = t.status().unwrap();
-            assert!(s.file.unconfirmed, "typed status says unconfirmed: {:?}", s.file);
-            assert_eq!(s.file.path.as_deref(), Some(saved_as.as_str()), "bound to the written file");
-        }
-    }
+    // The share does not flush its folders; that is not a failure (`ecad_store::disk::settle_entry`).
+    assert_eq!(save_as(&mut t, &typed), None);
+    let s = t.status().unwrap();
+    assert!(!s.file.unconfirmed, "{:?}", s.file);
+    assert_eq!(s.file.path.as_deref(), Some(saved_as.as_str()), "bound to the written file");
     assert!(d.0.join("over unc.ecad").is_file());
     t.close_project();
-    // After an unconfirmed save, closing asks first (the change is not known to be durable);
-    // the file is already written, so Discard closes without writing again.
-    if t.pending_close().is_some() {
-        println!("UNC close asked: {:?}", t.pending_close());
-        t.answer(ecad_app::shell::app::Answer::Discard);
-        t.after_logic();
-    }
+    assert!(t.pending_close().is_none(), "nothing to ask");
     t.open_project(&saved_as).unwrap();
     let s = t.status().unwrap();
     assert!(s.file.read_only.is_none(), "{:?}", s.file);
@@ -541,7 +523,7 @@ fn the_banner_shows_the_expanded_path_with_one_separator() {
         let s = t.status().unwrap();
         assert_eq!(s.file.path.as_deref(), Some(want.as_str()), "{typed}");
         assert!(!want.contains(foreign), "{want}");
-        assert!(ecad_app::shell::app::status_line(&s).contains(&format!("file {want},")), "{typed}");
+        assert!(ecad_app::shell::app::status_line(&s).contains(&format!("file {want}.")), "{typed}");
         assert!(Path::new(&want).is_file());
     }
 }

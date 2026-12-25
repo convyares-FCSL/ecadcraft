@@ -3,7 +3,7 @@
 //! - `title-value-cut` (Info): a bound value is cut in the title block on at least one page; one
 //!   row per frame and field, counting the pages. Go to: the first page; Fix: **Edit block**.
 //! - `title-binding-unknown` (Info): a frame has fields this build cannot fill (an unknown source
-//!   or key, a newer file), or items past the bounds of a title block, or a title block on a
+//!   or key), or items past the bounds of a title block, or a title block on a
 //!   record that is not a frame. One row per record.
 //! - `frame-sheet-differs` (Warning): a page's own `sheet` differs from its frame's; the frame
 //!   wins. Fix: **Clear the page's sheet**.
@@ -34,11 +34,11 @@ pub const MAX_PAGES: usize = 10_000;
 pub fn touches(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
-        Effect::FieldRule { .. } | Effect::CheckChoice => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
         // The info, the revision rows and the lists the block shows.
-        Effect::Project { .. } => true,
+        Effect::Designation { .. } | Effect::Project { .. } => true,
         Effect::Page { .. } | Effect::Folder { .. } => true,
         Effect::Layer { .. }
         | Effect::Item { .. }
@@ -57,6 +57,8 @@ pub fn touches(effect: &Effect<'_>) -> bool {
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

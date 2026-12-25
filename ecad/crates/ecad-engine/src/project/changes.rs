@@ -89,6 +89,18 @@ impl Project {
         Some(out)
     }
 
+    /// [`Project::changes_since`] for a picture of a page, with the pages drawn from the report models: any change may
+    /// change what these show, and an edit does not work out whether it did.
+    pub fn shown_changes_since(&self, n: u64) -> Option<BTreeSet<PageId>> {
+        let mut out = self.changes_since(n)?;
+        if n < self.counts.change_count {
+            let doc = self.ledger.document();
+            out.extend(doc.pages().keys().filter(|p| ecad_electrical::pages::generated::kind_of(doc, **p).is_some()));
+            out.extend(doc.pages().keys().filter(|p| ecad_electrical::pages::generated::shows_reports(doc, **p)));
+        }
+        Some(out)
+    }
+
     /// What the changes after change `n` could change in the Devices list, together; `None` when
     /// the changes are too old to tell (rebuild the list).
     pub fn device_changes_since(&self, n: u64) -> Option<ecad_electrical::devices::device_list::DeviceTouch> {
@@ -121,6 +133,20 @@ impl Project {
             out.extend(c.props.as_ref()?.iter().copied());
         }
         Some(out)
+    }
+
+    /// The images whose bytes the file lacks are now `lost`: the checks say it. No step, and no page changes.
+    pub(crate) fn set_lost_images(&mut self, lost: ecad_electrical::checks::images::LostImages) {
+        self.derived.set_lost_images(self.ledger.document(), lost);
+        self.counts.change_count += 1;
+        let n = self.counts.change_count;
+        self.counts.changes.push_back(Change {
+            n,
+            pages: Some(BTreeSet::new()),
+            devices: Default::default(),
+            props: Some(BTreeSet::new()),
+            tree: false,
+        });
     }
 
     pub(super) fn record_change(
@@ -191,8 +217,7 @@ impl Project {
         // Recovery path: fresh handles, so the check is by content against the document.
         let result = match result {
             Ok((d, map)) if recovery || !normal => {
-                // Worked out from scratch, so the check does not trust the kept models.
-                let reports = self.derived.report_models(self.ledger.document());
+                let reports = self.drawn_from();
                 let v = crate::dev::verify::verify_page_pending(
                     self.ledger.document(),
                     page,
@@ -235,6 +260,8 @@ impl Project {
                     amended.extend(prev.label_handles().chain(map.label_handles()));
                     // Contact texts and mirror tables follow their device.
                     amended.extend(prev.device_reference_handles().chain(map.device_reference_handles()));
+                    // A panel layout is computed: a label moved or deleted moves the others and the lines they cut.
+                    amended.extend(prev.all_panel_handles().chain(map.all_panel_handles()));
                     let mismatched = fidelity_mismatches(committed, &d, &amended);
                     if !mismatched.is_empty() {
                         self.events.record(
@@ -293,8 +320,8 @@ impl Project {
 
     /// After a commit, undo or redo whose touched pages are `pages` (`None`: any page): redraw the
     /// active page only when the change could alter it. The touched set names the page's own objects, its
-    /// references, its numbered wires and
-    /// the generated pages whose content changed ([`ecad_electrical::views::GeneratedView`]); the kept frame
+    /// references and its numbered wires; a page drawn from the report models follows them
+    /// ([`Project::follow_reports`]); the kept frame
     /// (title block, Total, the pending Rev box) has its own update map, `frame_stale`. A frame
     /// kept for another page means the active page's frame is not kept, so it is drawn.
     pub(super) fn redraw_touched(&mut self, pg: &mut Pages<'_>, command: Option<&str>, pages: Option<&BTreeSet<PageId>>) {
@@ -339,15 +366,18 @@ impl Project {
     }
 
     /// What extends a transaction on the project as it is: the wire numbers of the nets it touched, and the titles of strip
-    /// pages whose strip has a new tag; with `numbering` only (a Restore and a merge record exactly the state they bring back).
-    fn extending(&self, numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
+    /// pages whose strip has a new tag, and of the pages ECAD titled when the drawing language is another; with
+    /// `numbering` only (a Restore and a merge record exactly the state they bring back).
+    pub(super) fn extending(&self, numbering: bool) -> impl Fn(&ecad_model::Document, &[Op]) -> Vec<Op> + use<> {
         let titled = ecad_electrical::terminal_strips::pages::titled_by_strip(self.ledger.document());
+        let in_language = ecad_electrical::language::titled(self.ledger.document());
         move |d: &ecad_model::Document, o: &[Op]| {
             if !numbering {
                 return Vec::new();
             }
             let mut more = ecad_model::connectivity::wiring::assign(d, o);
             more.extend(ecad_electrical::terminal_strips::pages::titles_followed(d, &titled));
+            more.extend(ecad_electrical::language::titles_followed(d, &in_language));
             more
         }
     }
@@ -367,8 +397,8 @@ impl Project {
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
         let ops = self.prepared(pg, ops)?;
-        let pass = self.extending(true);
-        self.ledger.trial(label, &ops, pass, read).map_err(|e| CmdError::refused(e.to_string()))
+        let last = self.extending(true);
+        self.ledger.trial(label, &ops, ecad_electrical::commands::run::passes(&last), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
@@ -377,10 +407,6 @@ impl Project {
     fn prepared(&mut self, pg: &Pages<'_>, ops: Vec<Op>) -> Result<Vec<Op>, ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
-        }
-        // Unsaved work from the last session waits to be recovered or discarded first.
-        if let Some(m) = self.recovery_refusal() {
-            return Err(ProjectError::refused(m));
         }
         // A past state shown read-only takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
@@ -412,14 +438,15 @@ impl Project {
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
         }
-        // The numbering pass and the titles of strip pages extend the same transaction.
-        let pass = self.extending(numbering);
-        let pending = self.derived.begin(self.ledger.document(), &ops);
+        // The passes extend the same transaction.
+        let last = self.extending(numbering);
+        let passes = ecad_electrical::commands::run::passes(&last);
+        let pending = self.note_views(&ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &ops);
         let renewed = self.ledger.nets_renewed();
         let committed = match kind {
-            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
-            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), pass),
+            Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms(), passes),
+            None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), passes),
         };
         let tx = committed
             .map_err(|e| {
@@ -457,19 +484,31 @@ impl Project {
     /// [`Ledger::nets_renewed`] before it: when the kept nets were found wrong, what the views keep by net is built
     /// again.
     pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending, renewed: u32) -> Changes {
+        let start = std::time::Instant::now();
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
         let changes = self.derived.finish(self.ledger.document(), ops, pending);
         if self.ledger.nets_renewed() != renewed {
             self.derived.rebuild(self.ledger.document());
         }
+        self.counts.spent.views += start.elapsed();
         changes
+    }
+
+    /// The Before phase: what `ops` reach is noted by the kept views, on the document before them.
+    pub(super) fn note_views(&mut self, ops: &[Op]) -> ecad_electrical::views::Pending {
+        let start = std::time::Instant::now();
+        let pending = self.derived.begin(self.ledger.document(), ops);
+        self.counts.spent.views += start.elapsed();
+        pending
     }
 
     /// What follows every commit, on all three paths: the change log entry, the
     /// redraw the path calls for, and the lines for the command line.
     pub(super) fn apply_changes(&mut self, pg: &mut Pages<'_>, command: &str, changes: Changes, path: Path<'_>) {
         // The transaction goes to the recovery journal's thread (a copy over a channel; written there).
+        let start = std::time::Instant::now();
         self.journal_sync();
+        self.counts.spent.journal += start.elapsed();
         let Changes { mut pages, named, devices, props, list, frame_stale, echo, problems } = changes;
         // Verify mode: a kept view that differed from a fresh build (it was rebuilt).
         let head = self.ledger.head();
@@ -499,6 +538,7 @@ impl Project {
             Path::Command | Path::Interactive { .. } => None,
         };
         self.record_change(pages.clone(), devices, props, list);
+        let start = std::time::Instant::now();
         match (path, front) {
             (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
             (Path::Interactive { .. }, _) => {}
@@ -514,6 +554,7 @@ impl Project {
             }
             (Path::History { .. }, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
         }
+        self.counts.spent.page += start.elapsed();
         for line in echo {
             pg.echo(line);
         }

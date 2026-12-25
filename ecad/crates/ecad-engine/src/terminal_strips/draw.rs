@@ -21,14 +21,15 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
+use ecad_electrical::pages::generated::{LAYER, MISSING, continued};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::pages::*;
 use ecad_electrical::terminal_strips::strip_model::{BarSide, BlockRow, BridgeLine, SideCell, StripData};
 use ecad_model::look::TextDraw;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
-use {ecad_electrical::pages::generated::LAYER, ecad_electrical::pages::generated::MISSING};
 
 /// Guard: at most this many cable bar lanes; further cables share the last.
 pub(crate) const MAX_CABLE_LANES: usize = 8;
@@ -252,7 +253,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
             let (lo, hi) = (pen.p(l + 1.0, yc - 3.0), pen.p(l + g.tagbox - 1.0, yc + 3.0));
             pen.out.extend(crate::pages::generated::missing_mark(doc, lo, hi, pen.k, lk.table));
         }
-        Ok(None) => pen.text((l, yc), lk.table, NO_STRIPS, HAlign::Left, false, Some(r - l)),
+        Ok(None) => pen.text((l, yc), lk.table, Language::of(doc).say(NO_STRIPS), HAlign::Left, false, Some(r - l)),
         Ok(Some((s, j, _))) => {
             let avail = page_avail(doc, page, o);
             let frame = Frame { l, b, t, yc, lead, x_first: l + g.tagbox + TAG_GAP_MM, shows: shows_of(doc, page) };
@@ -317,7 +318,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
     let style = doc.settings().reference_style();
     let (half, yc) = (g.body / 2.0, fr.yc);
     // The strip tag box.
-    tag_box(pen, s, g, fr, lk);
+    tag_box(Language::of(doc), pen, s, g, fr, lk);
     let bridge_lines = s.bridge_lines();
     let lanes = BarLanes::of(s, &bridge_lines, g, yc);
     // Bodies, labels, leads.
@@ -424,7 +425,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
 }
 
 /// The tag box left of the first column.
-fn tag_box(pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
+fn tag_box(lang: Language, pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
     let (x0, x1) = (fr.l, fr.l + g.tagbox);
     let (y0, y1) = (fr.yc - g.body / 2.0 - 4.0, fr.yc + g.body / 2.0 + 4.0);
     pen.rect((x0, y0), (x1, y1));
@@ -432,13 +433,13 @@ fn tag_box(pen: &mut Pen, s: &StripData, g: &Geometry, fr: &Frame, lk: &Draws) {
     pen.text((x0 + g.tagbox * 0.3, fr.yc), lk.tag, &s.tag, HAlign::Center, true, room);
     let loc = s.location.clone().unwrap_or_else(|| MISSING.into());
     pen.text((x0 + g.tagbox * 0.62, fr.yc), lk.location, &loc, HAlign::Center, true, room);
-    pen.text((x0 + g.tagbox * 0.85, fr.yc), lk.description, &s.counts_text(), HAlign::Center, true, room);
+    pen.text((x0 + g.tagbox * 0.85, fr.yc), lk.description, &lang.said(&s.counts()), HAlign::Center, true, room);
     // The lanes the band uses: jumper bars in its upper half and wire bridges in its lower; at a fuse, each in its clamp's.
     if !s.acc.jumper_bars.is_empty() {
-        pen.text((x0, y1 + 2.0), lk.description, "jumper bars \u{25b8}", HAlign::Left, false, Some(g.tagbox));
+        pen.text((x0, y1 + 2.0), lk.description, lang.say("jumper bars \u{25b8}"), HAlign::Left, false, Some(g.tagbox));
     }
     if s.rows.iter().any(|r| !r.bridges.is_empty()) {
-        pen.text((x0, y0 - 2.0), lk.description, "bridges \u{25b8}", HAlign::Left, false, Some(g.tagbox));
+        pen.text((x0, y0 - 2.0), lk.description, lang.say("bridges \u{25b8}"), HAlign::Left, false, Some(g.tagbox));
     }
 }
 
@@ -867,7 +868,7 @@ fn cables(
         let mid = (box_hi + box_lo) / 2.0;
         let row = o.cable_row(*k);
         let tag_text = match tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            Some(t) if earlier.contains(k) => Some(format!("{t} (cont.)")),
+            Some(t) if earlier.contains(k) => Some(Language::of(doc).said(&continued(t.to_string()))),
             Some(t) => Some(t.to_string()),
             None => None,
         };

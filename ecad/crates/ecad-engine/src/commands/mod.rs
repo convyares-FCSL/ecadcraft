@@ -21,6 +21,7 @@ pub mod reply;
 use ecad_canvas::{CommandSpec, EngineError, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::Request;
+use ecad_electrical::images::commands as images;
 use ecad_model::{Color, PageId, Style};
 use serde_json::Value;
 
@@ -64,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
     v.extend(crate::underlay::specs());
-    v.extend(crate::project::journal::specs());
+    v.extend(crate::images::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -94,6 +95,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<designation::Designationadd>(),
     Entry::of::<designation::Designationedit>(),
     Entry::of::<designation::Designationmerge>(),
+    Entry::of::<designation::Designationmove>(),
     Entry::of::<designation::Designationremove>(),
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),
@@ -115,6 +117,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<style::Styles>(),
     Entry::of::<style::Standard>(),
     Entry::of::<style::Setstyle>(),
+    Entry::of::<ecad_electrical::styles::commands::custom::Customtype>().undoable(),
     Entry::of::<style::Deletestyle>(),
     Entry::of::<style::Promote>(),
     Entry::of::<ecad_drawing_style::title_blocks::commands::Titleblocks>(),
@@ -123,6 +126,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::reports::commands::parts::Partset>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Article>(),
+    Entry::of::<bom::Bomorder>(),
+    Entry::of::<bom::Bomsetup>(),
     Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),
     Entry::of::<ecad_electrical::panel::commands::RailCmd>().interactive(crate::panel::interact::rail),
     Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>().interactive(crate::panel::interact::trunking),
@@ -136,6 +141,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::PanelRotateCmd>().interactive(crate::panel::interact::panelrotate),
     Entry::of::<ecad_electrical::panel::commands::RemoveFootprintCmd>().interactive(crate::panel::interact::removefootprint),
     Entry::of::<ecad_electrical::panel::commands::CloseUpCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::Panellabel>(),
+    Entry::of::<ecad_electrical::panel::commands::Panelautoplace>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<lists::Bom>(),
@@ -156,6 +163,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::tags::Plcmaketags>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
+    Entry::of::<ecad_electrical::lists::commands::Importlist>(),
     Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
     Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::of::<ecad_electrical::terminal_strips::commands::strip::Strippart>(),
@@ -196,6 +204,13 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::sub_part::Subpart>(),
     Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
     Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
+    Entry::of::<images::Images>(),
+    Entry::of::<images::Renameimage>(),
+    Entry::of::<images::Removeimage>(),
+    Entry::of::<images::Placeimage>().interactive(crate::images::interact::placeimage),
+    Entry::of::<images::Modifyplacedimage>(),
+    Entry::of::<images::Deleteplacedimage>(),
+    Entry::of::<images::Deviceimages>(),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
@@ -372,6 +387,26 @@ pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut 
     f(p, &mut Pages(s))
 }
 
+/// Before the drawing of the active page is read: a page drawn from the report models is as the project is now.
+pub(crate) fn follow_reports(s: &mut Session) {
+    let _ = in_any_page(s, |p, pg| {
+        p.follow_reports(pg, true);
+        Ok(())
+    });
+}
+
+/// Put everything the project of the active page has in its file now, and answer once it is there: for whoever hands
+/// the file on (an agent's `save` tool, a test, a bench). Nothing in the window does this; the file is written by itself.
+///
+/// # Errors
+/// No ECAD page is active, the project has no file or is read-only, or the file could not be written.
+pub fn write_project(s: &mut Session) -> Result<(), crate::ProjectError> {
+    let owner = owner_of_active(s)?;
+    let mut guard = try_lock(&owner)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(crate::ProjectError::refused("this page is not owned by an ECAD project"))?;
+    p.save_now(&mut Pages(s))
+}
+
 /// Every command with a typed input: its id, run function and parameter schema.
 pub fn typed_commands() -> Vec<input::Typed> {
     let mut v: Vec<input::Typed> = GENERIC.iter().map(|e| e.typed).collect();
@@ -400,7 +435,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,
             crate::underlay::TYPED,
-            crate::project::journal::TYPED,
+            crate::images::TYPED,
         ]
         .concat(),
     );

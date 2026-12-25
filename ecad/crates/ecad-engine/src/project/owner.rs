@@ -20,10 +20,6 @@ impl DocumentOwner for Project {
         }
         let head = self.ledger.head();
         let Some(page) = self.page_of(c.uid) else { return Verdict::Accept };
-        if let Some(m) = self.recovery_refusal() {
-            self.restore(pg, c.uid, page);
-            return Verdict::Refuse(m.into());
-        }
         if let Some(clip) = c.clipboard
             && clip.uid == c.uid
         {
@@ -116,10 +112,13 @@ impl DocumentOwner for Project {
         }
         // The moved device symbols' contexts before the move.
         let moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
-        let pending = self.derived.begin(self.ledger.document(), &t.ops);
+        let pending = self.note_views(&t.ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
-        // The numbering pass extends the same transaction.
-        if let Err(e) = self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_model::connectivity::wiring::assign) {
+        // The passes extend the same transaction.
+        let last = self.extending(true);
+        if let Err(e) =
+            self.ledger.commit_extended(self.caller.author.clone(), &label, t.ops, now_ms(), ecad_electrical::commands::run::passes(&last))
+        {
             self.restore(pg, c.uid, page);
             let m = format!("not recorded: {e}");
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
@@ -130,6 +129,9 @@ impl DocumentOwner for Project {
         if let Some(v) = self.pages.get_mut(&page) {
             for (id, h) in &t.new_items {
                 v.map.insert_item(*id, *h);
+            }
+            for (id, h) in &t.new_images {
+                v.map.insert_image(*id, *h);
             }
             for ((r, term), h) in &t.new_markers {
                 v.map.insert_marker(*r, *term, *h);
@@ -162,6 +164,9 @@ impl DocumentOwner for Project {
         let pg = &mut Pages(s);
         let head = self.ledger.head();
         if self.storage.persistence == Persistence::File {
+            if !save_as && path.is_none_or(|p| p.trim().is_empty()) {
+                return self.say_saving();
+            }
             return self.save_file(pg, path, save_as);
         }
         if self.storage.persistence == Persistence::Unavailable {
@@ -196,14 +201,13 @@ impl DocumentOwner for Project {
     }
 
     fn is_unsaved(&self) -> bool {
-        self.unsaved()
+        self.closing_loses_work()
     }
 
     fn close_needs_prompt(&self, _uid: u64) -> bool {
-        // Closing the page window closes the project, which
-        // prompts when unsaved; with `keep_open` (the desktop app) it only hides the
-        // page and the project stays open, so nothing is lost and nothing is asked.
-        self.unsaved() && self.open_pages() <= 1 && !self.display.keep_open
+        // Closing the page window closes the project, which writes what is left and asks only when that would lose
+        // work; with `keep_open` (the desktop app) it only hides the page and the project stays open.
+        self.closing_loses_work() && self.open_pages() <= 1 && !self.display.keep_open
     }
 
     fn closed(&mut self, s: &mut Session, uid: u64) -> bool {
@@ -220,9 +224,16 @@ impl DocumentOwner for Project {
         }
         let done = self.open_pages() == 0 && !self.display.keep_open;
         if done {
-            // The project is closed: its journal is deleted (it was saved, or the person chose not
-            // to), then its file and writer lock are let go.
+            // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
+            // the file and its writer lock are let go.
+            if let Err(e) = self.write_last(&mut Pages(s)) {
+                self.journal_flush();
+                // A journal that could not be written beside the file goes to the settings folder now or not at all.
+                self.journal_tend();
+                s.echo(self.left_with(&e));
+            }
             self.journal_close();
+            self.say_journal_left(&mut Pages(s));
             self.storage.file.release();
         }
         done
@@ -238,8 +249,8 @@ impl DocumentOwner for Project {
         let dragged: BTreeSet<Handle> = drag.handles.iter().copied().collect();
         let mut moved: HashMap<ConnectionPointId, Pt> = HashMap::new();
         for (t, rep, at) in ecad_model::connectivity::derive::connection_point_positions(doc, page) {
-            let carried = match doc.representations().get(&rep).map(|r| r.form) {
-                Some(Form::Drawn) => view.map.marker(rep, t).is_some_and(|h| dragged.contains(&h)),
+            let carried = match doc.representations().get(&rep).map(|r| &r.form) {
+                Some(Form::Drawn | Form::Slash { .. }) => view.map.marker(rep, t).is_some_and(|h| dragged.contains(&h)),
                 Some(Form::Symbol) => doc
                     .representations()
                     .get(&rep)
@@ -302,9 +313,6 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
-        if let Some(m) = self.recovery_refusal() {
-            return Err(EngineError::Other(m.into()));
-        }
         // An undo or redo is a write: none while a past state is shown read-only.
         if let Some(m) = self.view_refusal() {
             return Err(EngineError::Other(m));
@@ -349,7 +357,7 @@ impl Project {
             return Err(EngineError::Other(format!("{} Use Undo Merge (`undomerge`) to confirm.", q.replace('\n', " "))));
         }
         self.asks.merge_undo_question = None;
-        let pending = self.derived.begin(self.ledger.document(), &ops);
+        let pending = self.note_views(&ops);
         let renewed = self.ledger.nets_renewed();
         let r =
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };

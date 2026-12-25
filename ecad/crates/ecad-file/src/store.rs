@@ -5,7 +5,9 @@
 //! The only write paths are those of [`Writer`]: append a `transactions` row directly after a
 //! branch's last one, insert a chunk or asset that is not stored yet, and put or remove
 //! `branches`, `versions` and `meta` rows (only the names `meta` allows). No code path updates or
-//! deletes a `transactions` row. Every write of one save happens in one redb write transaction
+//! deletes a `transactions` row in a file; the copy in memory of what a damaged file still gives is made row by row
+//! ([`Writer::put_row`]). An asset no row names may be removed
+//! ([`crate::project::Project::remove_unused_assets`]). Every write of one save happens in one redb write transaction
 //! with quick-repair on, committed durably before [`Writer::commit`] returns.
 //!
 //! Every read and write runs under the database's halt flag ([`ecad_store::Halt`]): a damaged page that makes
@@ -15,7 +17,7 @@
 use std::ops::RangeInclusive;
 
 use ecad_store::Halt;
-use ecad_store::db::{Database, DbError};
+use ecad_store::db::{Database, DbError, View};
 use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend, TableDefinition, TableHandle, WriteTransaction};
 
 use super::pack;
@@ -113,6 +115,15 @@ impl Store {
         Ok(me)
     }
 
+    /// Open the project database at `path` as it is: for writing, but nothing is written yet, and a file that needs
+    /// the engine's repair is refused ([`Database::open_as_is`]).
+    ///
+    /// # Errors
+    /// As [`Store::open`]; the file needs a repair.
+    pub fn open_as_is(path: &std::path::Path) -> Result<Self, StoreError> {
+        Ok(Self { db: Database::open_as_is(path)? })
+    }
+
     /// Open the project database at `path`, for writing or read-only.
     ///
     /// # Errors
@@ -166,6 +177,44 @@ impl Store {
         txn.commit().map_err(engine)
     }
 
+    /// Why a save could not be written to the file at `path`: a damaged page where the storage engine would have to go. A
+    /// save is tried, with one more change on every branch, and nothing of it reaches the file. Then every place where a
+    /// picture or a drawing from 3D can come to stand is looked at, its bytes unread. `None` as well when the file cannot
+    /// be asked now, because another session is writing it. The caller has the file open for reading, which on Windows
+    /// keeps others from locking what is read here.
+    ///
+    /// `ours`: this session has the file's lock, so nothing changes it meanwhile.
+    pub fn unwritable(path: &std::path::Path, ours: bool) -> Option<StoreError> {
+        let stops = |tried: Result<(), StoreError>| tried.err().filter(|e| !matches!(e, StoreError::Busy | StoreError::Denied(_)));
+        let dry = match Database::open_dry(path, ours) {
+            Ok(Some(db)) => stops(Self { db }.try_a_save()),
+            Ok(None) => None,
+            Err(e) => stops(Err(e.into())),
+        };
+        dry.or_else(|| stops(Self { db: Database::open_places(path).ok()? }.reader().and_then(|r| r.places())))
+    }
+
+    /// Write every row that a save writes over, and one new one where a save adds one.
+    fn try_a_save(&self) -> Result<(), StoreError> {
+        let r = self.reader()?;
+        let (meta, branches) = (r.meta_all()?, r.branches()?);
+        let last = branches.iter().map(|(id, _)| Ok((*id, r.last_seq(*id)?.unwrap_or(0)))).collect::<Result<Vec<_>, StoreError>>()?;
+        drop(r);
+        let mut w = self.writer()?;
+        for (name, value) in &meta {
+            w.put_row("meta", name.as_bytes(), value)?;
+        }
+        for (id, rec) in &branches {
+            w.put_branch(*id, rec)?;
+        }
+        for (id, seq) in last {
+            let next = seq.saturating_add(1);
+            w.put_row("transactions", &crate::schema::tx_key(id, next), b"tried")?;
+            w.put_row("versions", &version_key(id, RowKind::Auto, &crate::schema::auto_name(next)), b"tried")?;
+        }
+        w.commit()
+    }
+
     /// Whether this handle may write.
     pub fn writable(&self) -> bool {
         self.db.writable()
@@ -203,6 +252,14 @@ impl Store {
         self.db.settle();
     }
 
+    /// Open the file again on a new handle ([`Database::renew`]).
+    ///
+    /// # Errors
+    /// The file could not be opened, or is still being read.
+    pub fn renew(&self) -> Result<(), StoreError> {
+        Ok(self.db.renew()?)
+    }
+
     /// Engine compaction: returns free pages; drops nothing ECAD stored.
     ///
     /// # Errors
@@ -234,7 +291,7 @@ pub struct TableStat {
 /// makes redb panic returns [`StoreError::Halted`] and halts the database.
 pub struct Reader {
     /// `None` only while it is dropped.
-    txn: Option<ReadTransaction>,
+    txn: Option<View>,
     halt: Halt,
 }
 
@@ -269,6 +326,24 @@ fn table_stat<K: redb::Key + 'static, V: redb::Value + 'static>(txn: &ReadTransa
 }
 
 impl Reader {
+    /// Go to every row that a save may come to stand beside: its key and its length, through all that leads there. The
+    /// steps and the branches need no look: their new rows were tried.
+    fn places(&self) -> Result<(), StoreError> {
+        fn each<K: redb::Key + 'static>(txn: &ReadTransaction, def: TableDefinition<K, &'static [u8]>) -> Result<(), StoreError> {
+            for row in txn.open_table(def).map_err(engine)?.iter().map_err(engine)? {
+                let (key, value) = row.map_err(engine)?;
+                std::hint::black_box((key.value(), value.value().len()));
+            }
+            Ok(())
+        }
+        guard(&self.halt, || {
+            let txn = live(&self.txn)?;
+            each(txn, ASSETS)?;
+            each(txn, VERSIONS)?;
+            each(txn, CHUNKS)
+        })
+    }
+
     /// A `meta` value, as stored (JSON).
     ///
     /// # Errors
@@ -579,6 +654,67 @@ impl Reader {
             Ok(())
         })
     }
+
+    /// The rows of `table` with keys from `lo` to `hi` (of the table's key length), as (key, stored value) and in key
+    /// order, or from the last to the first with `back`: for a damaged file, where `each` has had the rows before the
+    /// place that does not read.
+    ///
+    /// # Errors
+    /// The engine failed, or the rows are not in order.
+    pub(crate) fn rows(&self, table: &str, lo: &[u8], hi: &[u8], back: bool, each: &mut dyn FnMut(&[u8], &[u8])) -> Result<(), StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            // A damaged page can lead the engine round in a circle.
+            let mut last: Option<Vec<u8>> = None;
+            let mut row = |k: &[u8], v: &[u8]| {
+                if last.as_deref().is_some_and(|l| if back { k >= l } else { k <= l }) {
+                    return Err(StoreError::Damaged("the rows are not in order".into()));
+                }
+                each(k, v);
+                last = Some(k.to_vec());
+                Ok(())
+            };
+            macro_rules! walk {
+                ($def:expr, $lo:expr, $hi:expr, $key:expr) => {{
+                    let t = live(&self.txn)?.open_table($def).map_err(engine)?;
+                    let mut rows = t.range($lo..=$hi).map_err(engine)?;
+                    while let Some(r) = if back { rows.next_back() } else { rows.next() } {
+                        let (k, v) = r.map_err(engine)?;
+                        row($key(&k.value()), v.value())?;
+                    }
+                }};
+            }
+            match table {
+                "meta" => {
+                    let t = live(&self.txn)?.open_table(META).map_err(engine)?;
+                    let mut rows = t.iter().map_err(engine)?;
+                    while let Some(r) = if back { rows.next_back() } else { rows.next() } {
+                        let (k, v) = r.map_err(engine)?;
+                        row(k.value().as_bytes(), v.value())?;
+                    }
+                }
+                "branches" => walk!(BRANCHES, key::<16>(lo)?, key::<16>(hi)?, <[u8; 16]>::as_slice),
+                "transactions" => walk!(TRANSACTIONS, key::<24>(lo)?, key::<24>(hi)?, <[u8; 24]>::as_slice),
+                "versions" => {
+                    let t = live(&self.txn)?.open_table(VERSIONS).map_err(engine)?;
+                    let mut rows = t.range(lo..=hi).map_err(engine)?;
+                    while let Some(r) = if back { rows.next_back() } else { rows.next() } {
+                        let (k, v) = r.map_err(engine)?;
+                        row(k.value(), v.value())?;
+                    }
+                }
+                "chunks" => walk!(CHUNKS, key::<32>(lo)?, key::<32>(hi)?, <[u8; 32]>::as_slice),
+                "assets" => walk!(ASSETS, key::<32>(lo)?, key::<32>(hi)?, <[u8; 32]>::as_slice),
+                other => return Err(StoreError::Refused(format!("unknown table {other}"))),
+            }
+            Ok(())
+        })
+    }
+}
+
+/// `k` as a key of `N` bytes.
+fn key<const N: usize>(k: &[u8]) -> Result<[u8; N], StoreError> {
+    k.try_into().map_err(|_| StoreError::Engine(format!("a key of {} bytes where {N} were expected", k.len())))
 }
 
 /// One save: a redb write transaction behind the append-only API. Dropping it without
@@ -702,7 +838,7 @@ impl Writer {
         })
     }
 
-    /// Insert an asset unless it is stored (assets are stored as they are). Returns its hash.
+    /// Insert an asset unless it is stored as it is (a damaged copy is written over). Returns its hash.
     ///
     /// # Errors
     /// A media type over 255 bytes; the engine failed.
@@ -711,11 +847,23 @@ impl Writer {
         guard(&halt, || {
             let hash = asset_hash(bytes);
             let mut t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            if t.get(hash).map_err(engine)?.is_none() {
-                let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
+            let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
+            if t.get(hash).map_err(engine)?.is_none_or(|v| v.value() != value) {
                 t.insert(hash, value.as_slice()).map_err(engine)?;
             }
             Ok(hash)
+        })
+    }
+
+    /// Remove the asset `hash`. Only [`crate::project::Project::remove_unused_assets`] does, for one nothing names.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub(crate) fn remove_asset(&mut self, hash: &Hash) -> Result<(), StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            live(&self.txn)?.open_table(ASSETS).map_err(engine)?.remove(*hash).map_err(engine)?;
+            Ok(())
         })
     }
 
@@ -870,6 +1018,31 @@ impl Writer {
                 e => e,
             })?;
             Ok(bytes)
+        })
+    }
+
+    /// Put a row as it was stored: into the copy in memory a damaged file is read into, which may have gaps. The
+    /// caller has checked the row; nothing else writes this way.
+    ///
+    /// # Errors
+    /// No such table, or a key of another length; the engine failed.
+    pub(crate) fn put_row(&mut self, table: &str, k: &[u8], v: &[u8]) -> Result<(), StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let txn = live(&self.txn)?;
+            match table {
+                "meta" => {
+                    let name = std::str::from_utf8(k).map_err(engine)?;
+                    txn.open_table(META).map_err(engine)?.insert(name, v).map_err(engine)?;
+                }
+                "branches" => drop(txn.open_table(BRANCHES).map_err(engine)?.insert(key::<16>(k)?, v).map_err(engine)?),
+                "transactions" => drop(txn.open_table(TRANSACTIONS).map_err(engine)?.insert(key::<24>(k)?, v).map_err(engine)?),
+                "versions" => drop(txn.open_table(VERSIONS).map_err(engine)?.insert(k, v).map_err(engine)?),
+                "chunks" => drop(txn.open_table(CHUNKS).map_err(engine)?.insert(key::<32>(k)?, v).map_err(engine)?),
+                "assets" => drop(txn.open_table(ASSETS).map_err(engine)?.insert(key::<32>(k)?, v).map_err(engine)?),
+                other => return Err(StoreError::Refused(format!("unknown table {other}"))),
+            }
+            Ok(())
         })
     }
 

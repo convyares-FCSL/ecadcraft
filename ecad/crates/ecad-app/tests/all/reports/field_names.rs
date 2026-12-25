@@ -41,7 +41,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
     p.configure(&mut t.cad.session, |p| {
         p.reports();
         let d = p.ledger.document().clone();
-        let o = p.kept_reports().unwrap();
+        let o = p.reports();
         let csv = ecad_electrical::reports::csv(
             &o.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
             true,
@@ -167,5 +167,5 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     run(&mut h, "setfunction", json!({"device": k.hex(), "value": "=PUMP"}));
     run(&mut h, "bomitem", json!({"description": "Cable ties", "qty": 2, "pack": 100}));
     assert_eq!(release(&mut h, "Pump contactor"), ["=PUMP", "1", "each", ""]);
-    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "pack of 100", "100"]);
+    assert_eq!(release(&mut h, "Cable ties"), ["", "2", "each", "100"]);
 }

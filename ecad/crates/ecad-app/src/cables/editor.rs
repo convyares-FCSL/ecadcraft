@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
 use ecad_electrical::cables::{self, CableField, Side, Source};
 use ecad_electrical::commands::input::TextOrNumber;
+use ecad_electrical::locations::designations::{self, Aspect};
+use ecad_electrical::styles::commands::custom::Customtype;
+use ecad_electrical::styles::custom::On;
 use ecad_model::naming::words::Word;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::styles::cable::Shield;
@@ -24,6 +27,7 @@ use ecad_widgets::prim::Tone;
 use eframe::egui;
 
 use crate::cables::manager::ASSIGN_IN_DRAWING;
+use crate::settings::custom_type::{self, Values};
 
 /// The shield segments, in [`Shield::ALL`] order.
 pub const SHIELDS: [&str; 4] = ["None", "Overall", "Pairs", "Both"];
@@ -37,6 +41,10 @@ pub const READ_ONLY: &str = "This project cannot be changed here (a release, or 
 /// project changed (never per frame).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Copy {
+    /// How it is supplied when it says so itself, and how as its cable type says.
+    pub(crate) supplied: (Option<ecad_model::objects::styles::cable::Supplied>, ecad_model::objects::styles::cable::Supplied),
+    /// Whether the BOM lists it, and whether it does with no tick of its own.
+    pub(crate) on_bom: (bool, bool),
     pub cable: Option<CableId>,
     pub tag: String,
     pub drawn: bool,
@@ -45,10 +53,12 @@ pub struct Copy {
     /// The cable types (ID text, name); the Select's first item is `None`.
     pub types: Vec<(String, String)>,
     pub type_index: usize,
-    /// The project's location and function codes; each planned Select's first item is `—`.
-    pub locations: Vec<String>,
-    pub functions: Vec<String>,
-    pub plans: BTreeMap<CableField, usize>,
+    /// The values typed for this cable alone, when its type is **Custom**.
+    pub custom: Option<Values>,
+    /// The project's locations and functions in tree order, and the full designation each end is planned at (empty: none).
+    pub locations: Vec<designations::Entry>,
+    pub functions: Vec<designations::Entry>,
+    pub plans: BTreeMap<CableField, String>,
     /// The gland types (ID text, name); each end's Select has them after *chosen by rule* and *no gland*.
     pub gland_types: Vec<(String, String)>,
     /// Each end's gland, cabinet then field.
@@ -61,6 +71,8 @@ pub struct Copy {
     pub next_offer: String,
     /// The pages it is drawn on (`2/D1`).
     pub pages: Vec<(PageId, String)>,
+    /// Each slash with the cores it shows (`2/D1: 1, 2`), and each page with none.
+    pub drawn_at: Vec<(PageId, String)>,
     /// Each end drawn away from that end's plan: `planned +FIELD`.
     pub off_plan: [Option<String>; 2],
     /// `=PUMP +CAB1 → =PUMP +FIELD`, the planned ends.
@@ -72,8 +84,10 @@ pub struct Copy {
 /// The gland at one end as the editor shows it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GlandCopy {
-    /// The Select's item: 0 chosen by rule, 1 no gland, then the gland types.
+    /// The Select's item: 0 chosen by rule, 1 no gland, then the gland types and **Custom**.
     pub index: usize,
+    /// The values typed for this gland alone, when it is **Custom**.
+    pub custom: Option<Values>,
     /// Item 0's words: the gland the rule gives (`Chosen by rule: M20`).
     pub by_rule: String,
     /// Why the rule gives none.
@@ -89,22 +103,25 @@ pub struct GlandCopy {
 fn gland_copy(doc: &Document, k: CableId, side: Side, types: &[(String, String)]) -> GlandCopy {
     use ecad_electrical::cables::glands::{self, AtEnd};
     let at = glands::at(doc, k, side);
+    let custom = custom_type::read(doc, On::Gland(k, side));
     let by_rule = match &at {
         Some(AtEnd::Chosen(id)) => tr!("cables.editor.gland_by_rule_g", g = glands::name(doc, id)),
         _ => tr!("cables.editor.gland_by_rule").to_string(),
     };
     let index = match &at {
         Some(AtEnd::None) => 1,
+        Some(AtEnd::Picked(_)) if custom.is_some() => types.len() + 2,
         Some(AtEnd::Picked(id)) => types.iter().position(|(t, _)| *t == id.text()).map_or(0, |i| i + 2),
         _ => 0,
     };
     let why_none = match &at {
-        Some(AtEnd::NotChosen(why)) => Some(tr!("cables.editor.no_gland_chosen_why", why = crate::text::said(&why.said()))),
+        Some(AtEnd::NotChosen(why)) => why.said().map(|why| tr!("cables.editor.no_gland_chosen_why", why = crate::text::said(&why))),
         _ => None,
     };
     let inside = doc.cables().get(&k).is_some_and(|c| side.plan(&c.ends).shield_inside);
     GlandCopy {
         index,
+        custom,
         by_rule,
         why_none,
         unsuited: glands::unsuited(doc, k, side).iter().map(crate::text::said).collect(),
@@ -118,7 +135,6 @@ pub const INHERITED: &str = "inherited";
 
 /// Read cable `k`'s editor copy.
 pub fn copy(doc: &Document, k: CableId) -> Copy {
-    use ecad_electrical::locations::designations::{self, Aspect};
     let mut c = Copy { cable: Some(k), tag: ecad_electrical::cables::cable_title(doc, k), drawn: cables::is_drawn(doc, k), ..Copy::default() };
     c.values.insert(CableField::Tag, (c.tag.clone(), ""));
     c.names = ecad_electrical::required_fields::renamed(doc);
@@ -129,11 +145,13 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
         c.values.insert(CableField::Cores, (v, s.hint()));
     }
     // A part field from the cable type is inherited (PartLine::over), as a strip's part from the project's.
-    for f in [CableField::Maker, CableField::PartNumber, CableField::Description] {
+    for f in [CableField::Maker, CableField::PartNumber, CableField::Description, CableField::Supplier, CableField::ArticleNumber, CableField::Pack] {
         if let Some((v, s)) = cables::part_value(doc, k, f) {
             c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));
         }
     }
+    c.supplied = (doc.cables().get(&k).and_then(|x| x.supplied), cables::supplied_by_type(doc, k));
+    c.on_bom = ecad_electrical::reports::supply::cable_on_bom(doc, k);
     if let Some(v) = cables::read(doc, k, CableField::Length) {
         c.values.insert(CableField::Length, (v.trim().trim_end_matches('m').trim().to_string(), ""));
     }
@@ -144,13 +162,15 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     c.types = ecad_model::registry::styles::rows(doc, catalogue).into_iter().map(|r| (r.id.text(), r.name)).collect();
     let own_type = ecad_electrical::styles::cable::of(doc, k).map(|id| id.text());
     c.type_index = own_type.and_then(|t| c.types.iter().position(|(id, _)| *id == t)).map_or(0, |i| i + 1);
-    c.locations = designations::entries(doc, Aspect::Location).into_iter().map(|e| e.code).collect();
-    c.functions = designations::entries(doc, Aspect::Function).into_iter().map(|e| e.code).collect();
+    c.custom = custom_type::read(doc, On::Cable(k));
+    if c.custom.is_some() {
+        c.type_index = c.types.len() + 1;
+    }
+    c.locations = designations::entries(doc, Aspect::Location);
+    c.functions = designations::entries(doc, Aspect::Function);
     for side in Side::BOTH {
         for (aspect, field) in [(Aspect::Location, CableField::EndLocation(side)), (Aspect::Function, CableField::EndFunction(side))] {
-            let list = if aspect == Aspect::Location { &c.locations } else { &c.functions };
-            let at = cables::planned(doc, k, side, aspect).and_then(|code| list.iter().position(|x| *x == code)).map_or(0, |i| i + 1);
-            c.plans.insert(field, at);
+            c.plans.insert(field, cables::planned(doc, k, side, aspect).unwrap_or_default());
         }
     }
     let (sh, src) = cables::shield(doc, k).unwrap_or((Shield::None, Source::Here));
@@ -167,6 +187,7 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     };
     c.next_offer = ecad_electrical::cables::commands::cables::next_offer(doc, k);
     c.pages = cables::drawn_pages(doc, k);
+    c.drawn_at = cables::drawn_at(doc, k);
     for o in cables::off_plan(doc, k) {
         if let Some(slot) = c.off_plan.get_mut(usize::from(o.side == Side::To)) {
             *slot = cables::plan_words(doc, k, o.side).map(|p| tr!("cables.editor.planned_p", p = p.to_string()));
@@ -190,6 +211,8 @@ pub struct Editor {
     pub focus_tag: bool,
     /// The name being typed for a new cable type (after **New type…**).
     pub new_type: Option<String>,
+    /// What is being typed under each **Custom**: the cable's type, then its two glands, cabinet first.
+    pub custom: [custom_type::State; 3],
 }
 
 impl Editor {
@@ -198,9 +221,11 @@ impl Editor {
         if c.cable != self.copy.cable {
             self.error = None;
             self.refused = None;
+            self.custom = Default::default();
         } else if c != self.copy {
             // The cable changed since: an older refusal no longer applies.
             self.error = None;
+            self.custom.iter_mut().for_each(|s| s.error = None);
         }
         self.bufs = c.values.iter().map(|(f, (v, _))| (*f, v.clone())).collect();
         self.copy = c;
@@ -216,6 +241,8 @@ impl Editor {
 pub enum Ask {
     /// `cableedit {cable, set}`, and the field it changes (for its error).
     Edit(CableField, Box<CablenewParams>),
+    /// Change the values of its own type or gland (**Custom**).
+    Custom(On, custom_type::Change),
     Remove,
     Assign,
     Go(PageId),
@@ -276,26 +303,34 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
     }
 }
 
-/// A planned function or location row: a Select over the project's codes, named `label`, its stable id `name`.
+/// A planned function or location row: the project's list, named `label`, its stable id `name`; its first row plans none.
 fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &str, writable: bool, out: &mut Vec<Ask>) {
-    let list = match field {
-        CableField::EndLocation(_) => &ed.copy.locations,
-        _ => &ed.copy.functions,
+    let (aspect, list) = match field {
+        CableField::EndLocation(_) => (Aspect::Location, &ed.copy.locations),
+        _ => (Aspect::Function, &ed.copy.functions),
     };
-    let mut opts: Vec<&str> = vec![crate::reports::report::DASH];
-    opts.extend(list.iter().map(String::as_str));
-    let mut at = ed.copy.plans.get(&field).copied().unwrap_or(0);
-    let before = at;
-    control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(name).read_only(!writable).show(ui));
-    if at != before {
-        let code = if at == 0 { String::new() } else { opts.get(at).map(|s| (*s).to_string()).unwrap_or_default() };
+    let now = ed.copy.plans.get(&field).map_or("", String::as_str);
+    let shown = if now.is_empty() { crate::reports::report::DASH } else { now };
+    let picked = control::row(ui, label, |ui| {
+        let pick = |ui: &mut egui::Ui| {
+            crate::inspector::fields::tree_select(
+                ui,
+                aspect,
+                list,
+                now,
+                crate::inspector::fields::TreeBox { shown, label, name, none: Some(crate::reports::report::DASH), add: true, open: false },
+            )
+        };
+        ui.add_enabled_ui(writable, pick).inner.value
+    });
+    if let Some(code) = picked.filter(|c| c != now) {
         out.push(Ask::edit(field, CablenewParams::one(field, &code)));
     }
 }
 
 /// One end's gland: a Select of *chosen by rule*, *no gland* and the gland types, what is wrong with it, and the
 /// **Shield connected inside** tick when the cable has a shield to connect.
-fn gland(ui: &mut egui::Ui, ed: &Editor, side: Side, label: &str, writable: bool, out: &mut Vec<Ask>) {
+fn gland(ui: &mut egui::Ui, ed: &mut Editor, side: Side, label: &str, writable: bool, out: &mut Vec<Ask>) {
     let (name, tick, note) = match side {
         Side::From => {
             ("ecad.project.detail.cable.gland.from", "ecad.project.detail.cable.shield_inside.from", "ecad.project.detail.cable.gland.from.note")
@@ -304,17 +339,23 @@ fn gland(ui: &mut egui::Ui, ed: &Editor, side: Side, label: &str, writable: bool
     };
     let field = CableField::Gland(side);
     let Some(g) = ed.copy.glands.get(usize::from(side == Side::To)) else { return };
+    let own = custom_type::item();
     let mut opts: Vec<&str> = vec![&g.by_rule, tr!("cables.editor.no_gland")];
     opts.extend(ed.copy.gland_types.iter().map(|(_, n)| n.as_str()));
+    opts.push(crate::text::label(&own.1));
     let mut at = g.index;
     control::row(ui, label, |ui| Select::new(&mut at, &opts, label).author_id(name).read_only(!writable).show(ui));
     if at != g.index {
         let value = match at {
             0 => String::new(),
             1 => ecad_model::document::doc::cable::NO_GLAND.to_string(),
-            i => i.checked_sub(2).and_then(|i| ed.copy.gland_types.get(i)).map(|(id, _)| id.clone()).unwrap_or_default(),
+            i => i.checked_sub(2).and_then(|i| ed.copy.gland_types.get(i)).map_or(own.0, |(id, _)| id.clone()),
         };
         out.push(Ask::edit(field, CablenewParams::one(field, &value)));
+    } else if let Some(values) = &g.custom
+        && let Some(state) = ed.custom.get_mut(custom_state(values.on()))
+    {
+        out.extend(custom_type::show(ui, name, values, state, writable).map(|(on, c)| Ask::Custom(on, c)));
     }
     // Item 1 is no gland: no shield to join there.
     if (g.shielded && g.index != 1) || g.shield_inside {
@@ -341,13 +382,22 @@ fn gland(ui: &mut egui::Ui, ed: &Editor, side: Side, label: &str, writable: bool
     }
 }
 
+/// Where the typing of `on`'s own values is kept in [`Editor::custom`].
+fn custom_state(on: On) -> usize {
+    match on {
+        On::Cable(_) | On::Wire(_) => 0,
+        On::Gland(_, Side::From) => 1,
+        On::Gland(_, Side::To) => 2,
+    }
+}
+
 fn nonempty(s: &str) -> String {
     if s.trim().is_empty() || s == "?" { crate::reports::report::DASH.into() } else { s.to_string() }
 }
 
-/// The `set` choosing cable type item `i` of the Select (`0`: none, which clears it).
+/// The `set` choosing cable type item `i` of the Select (`0`: none, which clears it; after the types, **Custom**).
 fn type_value(c: &Copy, i: usize) -> CablenewParams {
-    let id = i.checked_sub(1).and_then(|j| c.types.get(j)).map(|(id, _)| TextOrNumber::Text(id.clone()));
+    let id = i.checked_sub(1).map(|j| c.types.get(j).map_or_else(|| custom_type::item().0, |(id, _)| id.clone())).map(TextOrNumber::Text);
     CablenewParams { cable_type: Some(id), ..CablenewParams::default() }
 }
 
@@ -360,9 +410,10 @@ pub fn show(
     // Identity: its tag, the cable type it is (which gives its cores), how long, how it is shielded.
     panel::section_header(ui, true, tr!("cables.editor.identity"), tr!("cables.editor.set_here"));
     entry(ui, ed, CableField::Tag, tr!("cables.editor.tag"), "ecad.project.detail.cable.tag", writable, &mut out);
-    // None, the project's cable types, then New type… (a name box below makes and picks it).
+    // None, the project's cable types, Custom (its boxes are below), then New type… (a name box below makes and picks it).
     let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string())
         .chain(ed.copy.types.iter().map(|(_, n)| n.clone()))
+        .chain(std::iter::once(crate::text::label(&custom_type::item().1).to_string()))
         .chain(std::iter::once(tr!("cables.editor.new_type").to_string()))
         .collect();
     let new_item = names.len() - 1;
@@ -399,6 +450,9 @@ pub fn show(
         ed.new_type = None;
         if ti != ed.copy.type_index {
             out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
+        } else if let (Some(values), [state, ..]) = (&ed.copy.custom, &mut ed.custom) {
+            let id = "ecad.project.detail.cable.cable_type";
+            out.extend(custom_type::show(ui, id, values, state, writable).map(|(on, c)| Ask::Custom(on, c)));
         }
     }
     // Its cores as typed (`7G1.5`, `4x2x0.25`, `BN, BK`), else its type's, shown with where they come from.
@@ -471,7 +525,7 @@ pub fn show(
         });
     } else {
         ui.horizontal_wrapped(|ui| {
-            for (page, words) in &ed.copy.pages {
+            for (page, words) in &ed.copy.drawn_at {
                 if control::link(ui, &format!("\u{2192} {words}")).clicked() {
                     out.push(Ask::Go(*page));
                 }
@@ -574,6 +628,13 @@ impl crate::shell::app::App {
                 let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: Some(*set), swap_ends: false });
                 if let Some(r) = self.dialogs.reports.as_mut() {
                     r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
+                }
+            }
+            Ask::Custom(on, change) => {
+                let res = self.call::<Customtype>(custom_type::params(on, change));
+                let state = self.dialogs.reports.as_mut().and_then(|r| r.cables.edit.custom.get_mut(custom_state(on)));
+                if let Some(s) = state {
+                    s.error = res.err().map(|e| e.to_string());
                 }
             }
             Ask::Remove => {

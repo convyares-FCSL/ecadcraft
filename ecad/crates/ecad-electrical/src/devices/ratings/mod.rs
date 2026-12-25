@@ -24,7 +24,7 @@
 
 use ecad_model::Device;
 use ecad_model::objects::devices::reading::{Reading, read, read_fuse};
-use ecad_model::objects::devices::{DeviceType, FieldSource, PowerSupply, Protection, ProtectionKind, RatingNote};
+use ecad_model::objects::devices::{BlockFunction, DeviceType, FieldSource, PowerSupply, Protection, ProtectionKind, RatingNote};
 
 use crate::error::CmdError;
 
@@ -167,13 +167,16 @@ pub(crate) fn with_position_rating(
     };
     let mut strip = strip.clone();
     match text.map(str::trim).filter(|s| !s.is_empty()) {
-        None => strip.fuses.retain(|l, _| l.as_str() != p),
+        None => {
+            if let Some(ecad_model::objects::devices::TerminalBlock { function: BlockFunction::Fuse(f), .. }) = strip.block_mut(p) {
+                *f = Default::default();
+            }
+        }
         Some(t) => {
             let not_fuse = || format!("{who}:{shown}{more} is not a fuse position; rating.<position> is the rating of a fuse position.");
-            let label = ecad_model::objects::devices::PositionLabel::new(p).ok().filter(|_| fuse_positions.contains(p));
-            let label = label.ok_or_else(|| CmdError::refused(not_fuse()))?;
-            let f = read_fuse(t).map_err(|m| CmdError::refused(format!("{who}:{label}'s rating '{t}': {m}.")))?;
-            strip.fuses.insert(label, f);
+            let block = strip.block_mut(p).filter(|_| fuse_positions.contains(p)).ok_or_else(|| CmdError::refused(not_fuse()))?;
+            let f = read_fuse(t).map_err(|m| CmdError::refused(format!("{who}:{}'s rating '{t}': {m}.", block.label)))?;
+            block.function = BlockFunction::Fuse(f);
         }
     }
     Ok(Device { device_type: DeviceType::TerminalStrip(strip), ..d.clone() })

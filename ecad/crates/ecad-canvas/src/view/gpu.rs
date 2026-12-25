@@ -137,7 +137,8 @@ pub(super) fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisp
             Kind::Polyline if wide_width(prim.lw, lwdisplay).is_some() => quads = quads.saturating_add(n.saturating_sub(1)),
             Kind::Polyline => lines = lines.saturating_add(n.saturating_sub(1).saturating_mul(2)),
             Kind::Point => quads = quads.saturating_add(n.min(1)),
-            Kind::Tris | Kind::Mask => {}
+            // A photo or logo is drawn by itself, below the rest.
+            Kind::Tris | Kind::Mask | Kind::Picture => {}
         }
     }
     let mut m = MeshData {
@@ -192,6 +193,7 @@ pub(super) fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisp
                     push_instance(&mut m.quads, p, p, col, POINT_SIZE, 0.0);
                 }
             }
+            Kind::Picture => {}
         }
     }
     Some(m)
@@ -213,7 +215,7 @@ pub(super) fn build_highlight_mesh(list: &DisplayList, marks: &[usize], origin: 
     for prim in selected() {
         let n = list.points(prim).len();
         match prim.kind {
-            Kind::Polyline => quads = quads.saturating_add(n.saturating_sub(1)),
+            Kind::Polyline | Kind::Picture => quads = quads.saturating_add(n.saturating_sub(1)),
             Kind::Point => quads = quads.saturating_add(n.min(1)),
             Kind::Tris if !dashed => tris = tris.saturating_add(n / 3 * 3),
             Kind::Tris | Kind::Mask => {
@@ -232,7 +234,7 @@ pub(super) fn build_highlight_mesh(list: &DisplayList, marks: &[usize], origin: 
     for prim in selected() {
         let pts = list.points(prim);
         match prim.kind {
-            Kind::Polyline => {
+            Kind::Polyline | Kind::Picture => {
                 let mut run = 0.0;
                 for s in pts.windows(2) {
                     if let [a, b] = s {

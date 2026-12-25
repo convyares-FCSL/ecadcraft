@@ -35,8 +35,11 @@ language has a second word for a part's field.
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
 | Qty | How many, or what length | Quantity |
-| Unit | What Qty counts: `each`, `m`, `pack of 10`, `length of 2 m` | Style; `pcs` |
-| Pack size | Pieces in one pack | Pack |
+| Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
+| Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; `pcs` |
+| Pack size | The sizes a part is sold in: `1, 5, 10`, or a reel's metres | Pack |
+| Include in BOM | Whether the BOM lists it | Exclude from BOM |
+| Supplied | Whether a cable is bought premade or cut from a reel | |
 | Consumable | Whether the BOM lists it with what is cut or used up | |
 | Stock length | The length one piece is sold in, for a part cut to length | Bar length |
 | Cut lengths | The lengths to cut from the pieces bought | |
@@ -48,6 +51,8 @@ language has a second word for a part's field.
 | Size | A conductor's cross-section (a wire's, a core's, a cable type's), as a heading or a field; a sentence may say cross-section | Cross-section |
 | Function | What an object is for, the IEC 81346 `=` aspect; nothing else is a function | |
 | Location | Where it is, the IEC 81346 `+` aspect | |
+| Custom | The choice, on a list of types, for values typed on that one cable, gland or wire; **Save as type** puts them on the list | Other, Manual, Own |
+| Part type | What a part line is on its device: **Main part**, or what an accessory is ([Part type](#part-type)) | Type, on its own; Accessory type |
 | Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
 | Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
@@ -73,14 +78,16 @@ name wherever the field appears.
 | Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
 | Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
+| Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
 | Type text | typed (a strip's type notation reads it) | no |
 | Part of (sub-part's device and name) | typed | no |
 | Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
+| Images | typed (links to the project's images) | no |
 | User fields | user | no |
 
 ### Device main part and accessories
 
-One shape for both (an accessory also has a kit, the sub-items it is counted per and a connector half).
+One shape for both (an accessory also has a kit, the sub-items it is counted per, a connector half and a part type).
 
 | Field | Kind | Required |
 | --- | --- | --- |
@@ -91,10 +98,48 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Description | typed (a main part may use the device's) | no (yes for an accessory) |
 | Qty | typed | yes |
 | Unit (pcs, m) | typed | yes |
-| Pack size | typed | no |
+| Pack size (one or several) | typed | no |
+| Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
+| Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
+
+#### Part type
+
+A device has one main part; every other line is an accessory. Which line is the main part is where it is stored, so its
+part type reads **Main part** and is no choice. An accessory may say what it is:
+
+| Part type | Word | For example |
+| --- | --- | --- |
+| Contact block | `contact_block` | An auxiliary contact block on a contactor |
+| Suppressor | `suppressor` | A coil's diode, varistor or RC unit |
+| Operator or handle | `operator` | A push button's head, a switch's door handle |
+| Fuse | `fuse` | Fuse inserts |
+| Memory card | `memory_card` | A PLC's card |
+| Plug or connector | `plug` | A mating plug, a crimp contact |
+| Marker or label | `marker` | A tag plate |
+| Cover or barrier | `cover` | A terminal cover, a phase barrier |
+| Mounting | `mounting` | A rail adapter, a bracket |
+| Spare | `spare` | One more of a part, kept on the shelf |
+| Custom | `custom:` and the name | Any name typed; **Save as type** puts it on the project's list of part types |
+
+- Blank shows as **Accessory**. Nothing asks for a part type: no check, no `?`.
+- It is chosen, never worked out from a description.
+- It changes no quantity, neither **Consumable** nor **Include in BOM**, and not what is ordered: one part with two part
+  types is one BOM row, whose cell lists both.
+- An accessory of a saved part type is linked to it, so a rename on the list shows on every accessory that has it. Deleting
+  the type leaves them its name as one of their own. A name that is put on the list links the accessories that have it.
+- A terminal strip's end plates, end stops and markers are placed on its rail and have kinds of their own
+  ([Terminal strips](../user/terminal-strips.md#accessories)); on the BOM their part type is Accessory.
+
+### Device connection point
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Takes (how many wires) | typed (two unless its symbol or the device says otherwise) | no |
+| Polarity (+ or - of a DC device) | read from its symbol (blank: it has none) | no |
+| Side (supply side or output) | typed, a power supply's or transformer's only | no |
 
 ## Loose BOM item
 
@@ -102,7 +147,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | --- | --- | --- |
 | Item id | identity | identity |
 | Description | typed | yes |
-| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
+| Part (as above: manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | manufacturer, manufacturer part number, quantity, unit: yes |
 | Location, function | typed | no |
 
 ## Enclosure, rail and trunking run
@@ -110,7 +155,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, pack; a run: consumable, stock length) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM; an enclosure: pack sizes; a run: consumable, stock length) | typed | no |
 
 The BOM row's words come from the size or profile unless the part has its own description.
 
@@ -161,6 +206,12 @@ The BOM row's words come from the size or profile unless the part has its own de
 | For shielded cable, for armoured cable | typed | no |
 | Part (manufacturer, manufacturer part number, supplier, supplier part number, description) | typed | no; a gland used with no manufacturer part number is listed with the parts that have none |
 
+## Part type
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | identity | identity |
+
 ## Terminal strip and terminal
 
 | Field | Kind | Required |
@@ -191,7 +242,8 @@ What each one is: [PLC](../design/plc.md).
 | Slot: node, number | typed | yes |
 | Slot: PLC type, attributes, address, start, size, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
-| Channel: text, address, PLC variable, safe state | typed | text: yes; others no |
+| Channel: signal (its kind and exact name) | typed | no: it has its slot's |
+| Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |
 
 ## Page
 
@@ -202,10 +254,18 @@ What each one is: [PLC](../design/plc.md).
 | Folder, kind, page type, sheet, title block | typed | no |
 | Location, function | typed | no |
 
+## Image
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | typed | identity |
+| Picture: kind (PNG or JPEG), pixels, size in the file | typed (read from the picture) | identity |
+| Original: kind, pixels, size | typed (when it was made smaller) | no |
+| On a page: page, position, width, height, turn, layer | typed | yes |
+
 ## Location and function
 
 | Field | Kind | Required |
 | --- | --- | --- |
 | Code | typed (identity) | identity |
-| Tag | typed | no |
-| Descriptions (one per language) | typed | yes |
+| Description (one per language ECAD draws in) | typed | yes, in one language |

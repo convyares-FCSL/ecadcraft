@@ -33,8 +33,8 @@ fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>, (usi
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let l = Laid::of(d, page, kind, p.kept_reports());
-        let printed = ecad_electrical::pages::generated::sheets_of(d, page, p.kept_reports());
+        let l = Laid::of(d, page, kind, Some(p.reports()));
+        let printed = ecad_electrical::pages::generated::sheets_of(d, page, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows, (printed, l.sheets.len()))
     })
     .unwrap()
@@ -52,12 +52,7 @@ fn col(cols: &[String], name: &str) -> usize {
 fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| {
-        let mut rows: Vec<_> = p.checks().rows().cloned().collect();
-        rows.extend(p.reports().checks());
-        rows
-    })
-    .unwrap()
+    p.configure(&mut t.cad.session, |p| p.checks().rows().cloned().collect::<Vec<_>>()).unwrap()
 }
 
 #[test]
@@ -118,7 +113,9 @@ fn spare_is_the_cores_not_used_and_blank_when_the_count_is_unknown() {
 #[test]
 fn a_long_description_wraps_in_its_column_instead_of_being_cut() {
     let (_tmp, mut h, _) = demo("cable-list-wrap");
-    // As long as a description may be (64 characters), wider than the column.
+    // As long as a description may be (64 characters), wider than the column beside a supplier's two.
+    let columns = "tag, type, description, maker, part_number, supplier, article, cores, used, spare, from, to, length";
+    run(&mut h, "setdefault", json!({"key": "bom.cables.columns", "value": columns}));
     let long = "Mains power cable, 3 cores with earth, 1.5 mm², 450/750 V, grey";
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"description": long}}));
     let cables = page(&mut h, GenKind::Cables, "cables");

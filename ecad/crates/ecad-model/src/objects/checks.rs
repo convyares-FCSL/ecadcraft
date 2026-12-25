@@ -208,6 +208,8 @@ check_kinds! {
     StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
+    /// A DC device's + on a return, or its - on a line.
+    Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
     LonelyContinuation = "lonely-continuation", Wires, Info, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";
@@ -232,8 +234,6 @@ check_kinds! {
     TiedFunctions = "symbol-tied-functions", Devices, Error, "Symbol tied to multiple functions";
     /// A stored function or location names no entry of the project's list.
     DesignationMissing = "designation-missing", Devices, Warning, "Function or location no longer in the list";
-    /// Two entries of one aspect share a code (only a branch merge makes them).
-    DesignationDuplicate = "designation-duplicate", Devices, Warning, "Two entries share a code";
     /// A device with two heads (only a merge makes them).
     TwoHeads = "two-heads", Devices, Warning, "A device with two heads";
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
@@ -244,6 +244,8 @@ check_kinds! {
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
     BoxesOverlap = "boxes-overlap", Devices, Info, "Location boxes overlap without nesting";
+    /// A location box inside a box of another branch of the project's locations.
+    BoxOtherBranch = "box-other-branch", Devices, Info, "Location box inside a box of another branch";
     /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
     RequiredBlank = "required-blank", Parts, Info, "Required fields left blank", count;
     /// A device with more contacts of a kind drawn than its part offers.
@@ -269,7 +271,6 @@ check_kinds! {
     /// A cable reference end with no other end.
     OrphanReference = "orphan-reference", Cables, Warning, "Cable reference with no other end";
     /// An accessory placed after or on a position the strip lacks.
-    AccessoryOrphan = "accessory-orphan", TerminalStrips, Warning, "Accessory at a position the strip lacks";
     /// A jumper bar spanning a partition.
     JumperBarAcrossPartition = "jumper-bar-across-partition", TerminalStrips, Warning, "Jumper bar crosses a partition";
     /// A jumper bar naming positions the strip does not have.
@@ -322,6 +323,8 @@ check_kinds! {
     AddressTwice = "address-twice", Plc, Warning, "Address given twice";
     /// A block past byte 65 535.
     AddressOverflow = "address-overflow", Plc, Warning, "Address block past byte 65535";
+    /// A channel whose range ends at or below where it starts.
+    ChannelRange = "channel-range", Plc, Warning, "Channel range with the same minimum and maximum";
     /// Used channels with no address (one count row).
     NoAddress = "no-address", Plc, Info, "Used channels with no address";
     /// A wire that runs on through a PLC slot to another point.
@@ -352,6 +355,8 @@ check_kinds! {
     /// A connector has a part for the whole and parts for its halves: all of them are on the BOM, so it may be bought twice.
     ConnectorPartTwice = "connector-part-twice", Parts, Warning, "Part on a whole connector and on its halves";
     /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
+    /// An Order qty was typed on a BOM row whose Qty is another one now, or that the BOM does not have now.
+    OrderQtyChanged = "order-qty-changed", Parts, Info, "Order qty typed for another Qty";
     CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
     /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
@@ -360,6 +365,9 @@ check_kinds! {
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
     /// An object's style choice names no style (drawn with the next level's).
     StyleUnknown = "style-unknown", Pages, Info, "Style not found; drawn without it";
+    /// A value the project holds that ECAD cannot use: text it does not read, a number past its limits, a potential or a
+    /// busbar that is gone. What is used instead is the next value down.
+    ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
     StyleLimits = "style-limits", Pages, Info, "Style records past the limits are ignored";
     /// A wire's own category names no category (drawn without one).
@@ -422,6 +430,9 @@ check_kinds! {
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Cables, Warning, "Core landed at one end only";
+    /// A slash names a core whose line it does not meet, even drawn on to it: the wire was moved clear of it, or it was
+    /// moved clear of the wire.
+    SlashMissesCore = "slash-misses-core", Cables, Warning, "Cable slash does not meet a core it shows";
     /// A core's stored place is not where the drawing puts it (a file made elsewhere): reading never
     /// works it out, so it is reported.
     CorePlaceStale = "core-place-stale", Cables, Error, "Core's stored place disagrees with the drawing";
@@ -524,6 +535,8 @@ check_kinds! {
     UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).
     UnderlayUnknownDevice = "underlay-unknown-device", Panel, Info, "Drawing from 3D names a device not in the project";
+    /// An image whose picture's bytes are gone from the project file, or damaged.
+    ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
 }
 
 impl CheckKind {

@@ -19,30 +19,14 @@
 //!   shows them as **free** rows; spare positions come per type from the offer (`12+2PE+4x3`), each
 //!   with its type's levels. Counts (`drawn`, `spare`) and BOM quantities are in positions.
 //!
-//! # Update map
-//! [`strip_model::Strips`] lives inside `crate::reports::kept::ReportModels` and is updated with it from the same
-//! [`crate::reports::Scope`], after the device, wire and cable rows:
-//!
-//! | In scope (from the ops) | Recomputed |
-//! | --- | --- |
-//! | a device that is a strip (its create, delete, terminals, symbols, items, properties) | that strip |
-//! | a device or tagless component (tag, location, continuation name) | the strips whose rows end on it (`Strips::far`) |
-//! | a conductor (create, delete, attach, route, properties) and its net mates (wire numbers) | the strips it was on (kept) and is on now |
-//! | a cable (create, delete, members, properties) | the strips its members were on (kept) and are on now |
-//! | a page whose number or position changed (`SetProperty` number, book order, the sheet) | the strips with terminals on it (their Place) |
-//! | a strip's typed data (jumper bars, accessories, parts, offer, level labels, fuse ratings: its `ModifyDevice`) or its `terminal_block.*` properties: a device in scope | that strip |
-//! | project `terminal_block.level.separator` or `terminal_block.<code>.levels` | the strips inheriting it (`inherits`, recorded only by strips with a multi-level position): rebuilt |
-//! | project `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`strip_model::Strips::recompute_acc`]) |
-//! | `SetProjectSettings` changing the strip defaults (`ProjectSettings.strips`) | every strip: its type part data and accessories only |
-//! | a fuse terminal device created, changed or deleted | the `fuse-device` set ([`strip_model::Strips::note_devices`]) |
-//! | anything else | nothing |
-//!
-//! A full build happens only with the report models: open, reload, first show.
+//! [`strip_model::Strips`] is built with the report models (`crate::reports::kept::ReportModels`); the Checks list reads a
+//! strip's own rows from [`strip_model::strip_data`] when that strip changes.
 
 pub mod accessories;
 pub mod checks;
 pub mod commands;
 pub(crate) mod hover;
+pub mod items;
 pub mod jumper_bars;
 pub mod numbering;
 pub mod pages;
@@ -60,8 +44,6 @@ use strip_model::{BlockRow, StripData};
 
 /// Most positions a strip offers.
 pub(crate) const MAX_POSITIONS: u32 = 999;
-/// The PE starter's key.
-pub(crate) const PE_KEY: crate::symbols::StarterKey = crate::symbols::StarterKey::TerminalBlockPe;
 
 // ---------------------------------------------------------------- strips and terminals
 
@@ -91,10 +73,10 @@ fn drawn_at(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Representati
         let pe = rep_is_pe(doc, r);
         let placement = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl);
         for (t, p) in crate::devices::merge::shown_connection_points(doc, c, r) {
-            let at = match (r.form, placement) {
+            let at = match (&r.form, placement) {
                 (ecad_model::Form::Symbol, Some(pl)) => Some(pl.apply(p)),
                 (ecad_model::Form::Symbol, None) => None,
-                (ecad_model::Form::Drawn, _) => Some(p),
+                (ecad_model::Form::Drawn | ecad_model::Form::Slash { .. }, _) => Some(p),
                 (ecad_model::Form::Footprint(_), _) => None,
             };
             if seen.insert(t) {
@@ -128,7 +110,7 @@ pub(crate) fn bridge_of(doc: &Document, w: WireId) -> Option<DeviceId> {
 }
 
 /// A strip's offer: positions per terminal type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Offer {
     /// Every position, of every type (`12+2PE+4x3`: 18).
     pub positions: u32,
@@ -163,6 +145,13 @@ impl Offer {
     pub fn of(&self, t: &crate::terminal_strips::terminal_blocks::BlockType) -> u32 {
         self.counts.get(crate::terminal_strips::terminal_blocks::index_of(t)).copied().unwrap_or(0)
     }
+
+    /// Whether feed-through and PE terminals are counted together against it: it offers no other type and none is among
+    /// `drawn`, so a PE terminal may take any of its numbers.
+    pub fn counts_together<'a>(&self, mut drawn: impl Iterator<Item = &'a crate::terminal_strips::terminal_blocks::BlockType>) -> bool {
+        let types = crate::terminal_strips::terminal_blocks::TYPES.iter();
+        types.zip(&self.counts).all(|(t, n)| *n == 0 || t.passes_through()) && drawn.all(|t| t.passes_through())
+    }
 }
 
 /// Read an offer: `+`-separated `<count><code>` items (`12+2PE+4x3`), spaces ignored, codes
@@ -189,9 +178,8 @@ pub fn offer_drawn_value(doc: &Document, c: DeviceId) -> String {
         }
     }
     let offer = offer_of(doc, c);
-    let legacy = offer.is_none_or(|o| o.counts.iter().skip(2).all(|n| *n == 0)) && ps.iter().all(|p| p.ty.legacy());
     let mut counts: tt::Counts = [0; tt::TYPE_COUNT];
-    if legacy {
+    if offer.unwrap_or_default().counts_together(ps.iter().map(|p| p.ty)) {
         let total = u32::try_from(ps.len()).unwrap_or(MAX_POSITIONS).min(MAX_POSITIONS);
         let pe = offer.map_or(0, |o| o.pe).max(drawn.get(1).copied().unwrap_or(0)).min(total);
         if let Some(x) = counts.get_mut(0) {

@@ -8,8 +8,8 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 From the left:
 
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
-  project, Open project…, Save, Save As…, Close project; Release, Settings ([Projects](projects.md)). Then **Save**,
-  **Undo** and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
+  project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
+  and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
 - **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
 - At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
@@ -91,7 +91,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 
 ## The bottom bar
 
-- **Status** at the left: the save state and time, the revision (**Rev C D\***, opens History) and
+- **Status** at the left: the save state and time ([Saving](saving.md#the-save-state)), the revision (**Rev C D\***, opens History) and
   the checks counter (opens the Checks tab).
 - **The page well** in the centre: the page shown (number, "/ total", title) between `« ‹` and
   `› »`, the page buttons before it on the left and after it on the right (the open group's pages,

@@ -421,11 +421,8 @@ impl App {
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
             A::OpenProject => self.open_project_dialog(),
-            A::Save => {
-                let _ = self.save();
-            }
             A::SaveAs => self.request_save_as(),
-            A::CloseProject => self.close_project(),
+            A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
@@ -574,8 +571,11 @@ impl App {
             A::AccessoryFix(fix, i) => {
                 let cmd: Option<String> = self.project.clone().and_then(|p| {
                     p.configure(&mut self.cad.session, |p| {
-                        let o = p.reports();
-                        ecad_electrical::reports::accessory_fix_commands(o, fix).into_iter().nth(i).map(|(_, c, v)| format!("{c} {v}"))
+                        let doc = p.ledger.document();
+                        ecad_electrical::reports::accessory_fix_commands(doc, p.derived().plc(doc), fix)
+                            .into_iter()
+                            .nth(i)
+                            .map(|(_, c, v)| format!("{c} {v}"))
                     })
                     .ok()
                     .flatten()
@@ -733,23 +733,12 @@ impl App {
         self.refresh_panel();
     }
 
-    /// Show branch `branch` (named `name`) as the Branch list does: straight away with nothing
-    /// unsaved, else through Save and switch (or Save As on a read-only file).
-    pub fn ask_switch(&mut self, branch: &str, name: &str) {
-        let (unsaved, read_only) = match self.status() {
-            Some(s) => (s.unsaved, s.file.read_only.is_some()),
-            None => return,
-        };
-        if unsaved == 0 {
-            self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
-            return;
+    /// Show branch `branch` (its ID or name); a refusal shows in the History card.
+    pub fn switch_branch(&mut self, branch: &str) {
+        self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string())));
+        if self.panel.history.note.is_some() {
+            self.open_card(crate::shell::cards::Card::History);
         }
-        self.open_card(crate::shell::cards::Card::History);
-        self.panel.history.dialog = Some(if read_only {
-            crate::history::panel::Dialog::SwitchReadOnly
-        } else {
-            crate::history::panel::Dialog::Switch { branch: branch.to_string(), name: name.to_string() }
-        });
     }
 
     /// Act on what the History tab asked for: each write runs its history command.

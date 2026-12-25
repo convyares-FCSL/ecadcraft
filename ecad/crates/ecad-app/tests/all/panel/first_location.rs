@@ -6,6 +6,7 @@
 use crate::common::ById;
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::shell::app::App;
+use ecad_electrical::locations::designations::{Aspect, entries};
 use eframe::egui::{Key, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -52,7 +53,7 @@ fn a_project_with_no_locations_reaches_a_panel_layout_page_by_clicks() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
-    let codes = |h: &mut H| doc(h).project().locations.iter().map(|l| l.code.to_string()).collect::<Vec<_>>();
+    let codes = |h: &mut H| entries(&doc(h), Aspect::Location).into_iter().map(|l| l.designation).collect::<Vec<_>>();
     assert_eq!(codes(&mut h), vec!["+CP1".to_string()], "added: {:?}", h.state().cad.session.log.iter().rev().take(3).collect::<Vec<_>>());
     assert_eq!(head(&mut h), head0 + 1);
     // The ribbon's Add ▸ Location opens the same line.

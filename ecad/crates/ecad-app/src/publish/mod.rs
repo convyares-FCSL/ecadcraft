@@ -293,7 +293,7 @@ impl App {
         }
         let serial = self.seen.project_serial;
         let since = self.publish.thumbs_at.filter(|a| a.0 == serial).map(|a| a.1);
-        let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.changes_since(n))));
+        let read = p.read(&mut self.cad.session, |p, _| (p.change_count(), since.map(|n| p.shown_changes_since(n))));
         let Ok((count, touched)) = read else { return };
         match touched {
             None | Some(None) => {
@@ -322,7 +322,8 @@ impl App {
             drawn += 1;
             // The page's drawing, and for a report of several sheets the window of this sheet in it.
             let read = p.read(&mut self.cad.session, |p, _| {
-                let windows = ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.kept_reports());
+                let windows =
+                    ecad_electrical::pages::generated::sheet_windows_of(p.ledger.document(), *page, p.derived().page_reports(p.ledger.document()));
                 (published_drawing(p, *page, black), (windows.len() > 1).then(|| windows.get(*sheet).copied()).flatten())
             });
             let (d, window) = match read {
@@ -636,9 +637,9 @@ impl App {
         }
         let Some(p) = self.project.clone() else { return };
         let scope = ecad_engine::export::printbook::Scope::Pages(text);
-        let Ok(Ok(r)) =
-            p.read(&mut self.cad.session, |p, _| ecad_engine::export::printbook::resolve_with(p.ledger.document(), &scope, p.kept_reports()))
-        else {
+        let Ok(Ok(r)) = p.read(&mut self.cad.session, |p, _| {
+            ecad_engine::export::printbook::resolve_with(p.ledger.document(), &scope, p.derived().page_reports(p.ledger.document()))
+        }) else {
             return;
         };
         if r.pages.is_empty() {

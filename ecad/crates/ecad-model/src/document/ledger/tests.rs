@@ -34,6 +34,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -45,6 +46,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -56,6 +58,7 @@ fn ledger() -> Ledger {
                     label: None,
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -166,6 +169,7 @@ fn a_failed_revert_on_a_damaged_file_opens_at_the_last_good_transaction() {
                 label: None,
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -293,7 +297,15 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
     let mut l = ledger();
     l.doc.connection_points.insert(
         ConnectionPointId(50),
-        ConnectionPoint { owner: DeviceId(3).into(), label: None, key: None, accepts: Default::default(), protective_earth: false, role: None },
+        ConnectionPoint {
+            owner: DeviceId(3).into(),
+            label: None,
+            key: None,
+            accepts: Default::default(),
+            polarity: None,
+            protective_earth: false,
+            role: None,
+        },
     );
     let doc = json(l.document());
     let r = catch_unwind(AssertUnwindSafe(|| l.with_applied(&three_ops(), |_| ())));
@@ -346,4 +358,34 @@ fn nets_found_wrong_are_built_again_and_said() {
         assert_eq!(l.nets_renewed(), times);
     }
     assert!(l.diagnostics().iter().all(|d| d.contains("after a merge")), "{:?}", l.diagnostics());
+}
+
+/// The comparison with a fresh build passes over the whole project: a step that joins and cuts nothing never pays it.
+#[test]
+fn only_a_step_that_can_change_a_net_has_the_nets_compared() {
+    let mut l = ledger();
+    let device = l.document().devices()[&DeviceId(3)].clone();
+    let described = Device { type_text: Some("text".parse().unwrap()), ..device.clone() };
+    l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: DeviceId(3), before: device, after: described }]).unwrap();
+    l.renew_nets("a merge");
+    l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(77), layer: Layer { name: "L".parse().unwrap() } }]).unwrap();
+    l.renew_nets("a merge");
+    assert_eq!(l.nets_compared(), 0);
+    let wire = l.document().wires()[&WireId(6)].clone();
+    l.commit(
+        Author::User,
+        "cut",
+        vec![Op::DeleteCable { id: CableId(7), cable: l.document().cables()[&CableId(7)].clone() }, Op::DeleteWire { id: WireId(6), wire }],
+    )
+    .unwrap();
+    l.renew_nets("a merge");
+    assert_eq!(l.nets_compared(), 1, "and one that cuts does, once");
+
+    // Read back on opening, the first step and those after it: one comparison for them all, or none.
+    let steps = l.log().to_vec();
+    let mut opened = Ledger::new(3);
+    assert!(opened.extend_prefix(steps[..1].to_vec()).is_none());
+    assert_eq!(opened.nets_compared(), 1);
+    assert!(opened.extend_prefix(steps[1..3].to_vec()).is_none());
+    assert_eq!((opened.head(), opened.nets_compared()), (3, 1));
 }

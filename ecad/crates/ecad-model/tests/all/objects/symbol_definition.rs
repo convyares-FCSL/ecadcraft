@@ -18,6 +18,7 @@ fn def(name: &str) -> Definition {
             label: Some("1".parse().unwrap()),
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
+            polarity: None,
         }],
         ..Definition::new("d".parse().unwrap())
     }

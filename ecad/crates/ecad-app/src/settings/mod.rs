@@ -17,6 +17,7 @@
 
 pub mod agent;
 pub mod checks;
+pub mod custom_type;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
@@ -274,6 +275,8 @@ pub struct Settings {
     pub panel_tab: crate::inspector::panel_page::PanelTab,
     /// The right panel's parts for a drawing from 3D.
     pub underlay_tab: crate::inspector::underlay_page::UnderlayTab,
+    /// The Device card on an image picked on the page.
+    pub images_tab: crate::inspector::images::ImagesTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,

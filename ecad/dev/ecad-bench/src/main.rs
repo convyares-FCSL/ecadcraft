@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|reports|strips|text|wires|plc|panel|underlay|release> <file>`: one group of rows on a written
+    // `--part <measure|container|history|reports|strips|text|wires|plc|panel|underlay|release|calls> <file>`: one group of rows on a written
     // project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
@@ -79,6 +79,31 @@ fn main() -> ExitCode {
             Ok(rows) => {
                 for r in rows {
                     println!("{:<32} {:>9.2} ms", r.view, r.ms);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    // `--saves <file>`: writing 1 to 1000 changes to the file at once, and to the recovery journal.
+    if let [flag, file] = args.as_slice()
+        && flag == "--saves"
+    {
+        let scratch = std::env::temp_dir().join(format!("ecad-bench-saves-{}", std::process::id()));
+        let r = std::fs::create_dir_all(&scratch)
+            .map_err(|e| e.to_string())
+            .and_then(|()| ecad_bench::saves::measure(std::path::Path::new(file), ecad_bench::measure::RUNS, &scratch));
+        let _ = std::fs::remove_dir_all(&scratch);
+        return match r {
+            Ok(rows) => {
+                for r in rows {
+                    println!(
+                        "{:>5} changes: file {:>8.2} ms, of it prepare {:>8.2} ms (worst {:>8.2} ms); journal {:>7.2} ms",
+                        r.changes, r.file_ms, r.prepare_ms, r.prepare_worst_ms, r.journal_ms
+                    );
                 }
                 ExitCode::SUCCESS
             }

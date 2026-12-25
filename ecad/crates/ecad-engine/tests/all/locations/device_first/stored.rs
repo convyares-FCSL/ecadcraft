@@ -233,10 +233,9 @@ fn a_location_counts_the_pages_that_inherit_it() {
     assert_eq!(pages("+CP1"), Some(d.pages().len() as u64 - 2), "every other page takes the project default: {v}");
 }
 
-/// A stored value naming no entry shows `?` and raises `designation-missing`; two entries with one
-/// code raise `designation-duplicate`.
+/// A stored value naming no entry shows `?` and raises `designation-missing`.
 #[test]
-fn missing_and_duplicate_entries_are_listed() {
+fn missing_entries_are_listed() {
     let mut h = H::new(SEED);
     let (k, _, _) = k01(&mut h);
     let mut d = h.doc();
@@ -245,17 +244,10 @@ fn missing_and_duplicate_entries_are_listed() {
             c.location = ecad_model::document::book::Place::Manual(ecad_model::LocationId(0xdead)); // an id the list has no entry for
         }
     });
-    // The ops refuse a code twice; a hand-built document still shows it.
-    for (id, code) in [(0xaa, "=F1"), (0xbb, "=f1")] {
-        d.edit_parts(|parts| {
-            parts.project.functions.push(ecad_model::Function::new(ecad_model::FunctionId(id), ecad_model::ListCode::new(code).unwrap()));
-        });
-    }
     assert_eq!(code(&d, k), None, "a v0.2.0 code shows ?");
     assert!(ecad_electrical::locations::resolve(&d, k).missing());
     let rows = ecad_engine::checks::all(&d, 1e-6);
     assert!(rows.iter().any(|r| r.kind == Kind::DesignationMissing && r.which() == "-K01's location is no longer in the list"), "{rows:?}");
-    assert!(rows.iter().any(|r| r.kind == Kind::DesignationDuplicate && r.which() == "Two functions are called =F1"), "{rows:?}");
 }
 
 /// `two-heads` names both places and points at the second.
@@ -364,11 +356,7 @@ fn same_as_built(h: &mut H, what: &str) {
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "{what}: BOM by location");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
     assert_eq!(kept.wire_table(), built.wire_table(), "{what}: wires");
-    let mut a: Vec<String> = kept.checks().iter().map(|c| format!("{c:?}")).collect();
-    let mut b: Vec<String> = built.checks().iter().map(|c| format!("{c:?}")).collect();
-    a.sort();
-    b.sort();
-    assert_eq!(a, b, "{what}: checks");
+    h.checks_as_built(what);
 }
 
 /// The `designations` answer with the kept use index equals the answer after a rebuild (a reopen).
@@ -631,11 +619,12 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     });
     assert!(texts.iter().any(|t| t == "+CP10"), "{texts:?}");
     assert!(!texts.iter().any(|t| t == "+CP01"), "{texts:?}");
-    // A description edit is drawn on no ordinary page.
+    // A description is drawn on the label of a box, and on no other ordinary page.
     let n = change_n(h);
     h.run("designationedit", json!({"aspect": "location", "code": "+CP10", "description": "Renamed"})).unwrap();
     let pages = changed_pages(h, n);
-    assert!(pages.iter().all(|p| *p == bom), "a description touches no ordinary page: {pages:?}");
+    assert!(pages.contains(&u.p1), "the box's label says the description: {pages:?}");
+    assert!(pages.iter().all(|p| [bom, u.p1].contains(p)), "no page without a box: {pages:?}");
     h.cmdline("u");
     h.cmdline("u");
     assert!(designations::find(&h.doc(), Aspect::Location, "+CP01").is_some());

@@ -83,7 +83,7 @@ ecad-model/src/
                    journal, open, read, edit)
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
-                   plc, power, wire, route, aid, loose_part, panel, underlay, title_block, user, role, styles/
+                   plc, power, wire, route, aid, loose_part, panel, underlay, image, title_block, user, role, styles/
   connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
@@ -121,6 +121,7 @@ ecad-electrical/src/
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
                    rows. Future power budget, short circuit and selectivity go here, nothing else
   locations/       locations, functions, location boxes, designations
+  lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
   pages/           page types, folders, frames, generated pages, the cover, their views
   title_blocks/    what a block's fields show (bind), the checks
@@ -188,6 +189,8 @@ ecad-engine/src/
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
   underlay/        drawings from 3D: session command panelexport
+  images/          a picture made ready to keep (shrink), read when shown, draw, interact (click form); session commands: addimage,
+                   replaceimage, cleanupimages
   import/          reading files from other programs: DXF (title blocks, logos, drawings from 3D)
   releases/        session commands: prerelease, release (renders through export/)
   reports/         draws report pages (device list, tables); session commands: printbook, reports
@@ -225,6 +228,7 @@ Only `lib.rs` at the root. Lines are `wc -l` of each folder.
 | `pages/` | the Project panel's page list, preview | 1,935 |
 | `workspace/` | the list workspace frame and shared detail | 1,151 |
 | `devices/` | Devices tab and list, Renumber dialog | 1,421 |
+| `lists/` | the Import a list dialog | 408 |
 | `cables/` | cable list, editor, manager, cable view | 1,655 |
 | `wires/` | wire list, rating section | 945 |
 | `terminal_strips/` | terminal strip plan | 453 |

@@ -140,8 +140,8 @@ pub struct Row {
     pub varies: bool,
     /// Suggestions (a combo): Status, Sheet; a function's or location's codes from the list.
     pub choices: Vec<String>,
-    /// Beside each choice, in its order: a function's or location's description (empty: none).
-    pub choice_notes: Vec<String>,
+    /// A function's or location's entries, in tree order: what `choices` are the full designations of.
+    pub entries: Vec<crate::locations::designations::Entry>,
     /// An unset function or location's proposal from the selected
     /// symbol's context: the code, and where it comes from (`From the box on 105`). Shown as a
     /// **Use +CP1** link that sets it.
@@ -205,7 +205,7 @@ impl Row {
             inherited: false,
             varies: false,
             choices: Vec::new(),
-            choice_notes: Vec::new(),
+            entries: Vec::new(),
             proposal: None,
             tag_state: None,
             kind: RowKind::Value,
@@ -260,7 +260,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
                 r
             }
         };
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     let mut sheet = Row::rw(
@@ -285,11 +285,11 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     }
 }
 
-/// The codes of `key`'s aspect in the project's list, offered as completions, and their descriptions.
-fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<String>) {
-    crate::locations::designations::Aspect::of_property(key)
-        .map(|a| crate::locations::designations::entries(doc, a).into_iter().map(|e| (e.code, e.description.unwrap_or_default())).unzip())
-        .unwrap_or_default()
+/// The full designations of `key`'s aspect in the project's list, offered as completions, and their entries.
+fn codes(doc: &Document, key: &str) -> (Vec<String>, Vec<crate::locations::designations::Entry>) {
+    let entries = crate::locations::designations::Aspect::of_property(key).map(|a| crate::locations::designations::entries(doc, a));
+    let entries = entries.unwrap_or_default();
+    (entries.iter().map(|e| e.designation.clone()).collect(), entries)
 }
 
 /// A location box: Function and Location (editable, either may
@@ -308,7 +308,7 @@ pub fn box_section(
     let mut rows = Vec::new();
     for (key, label, a) in [(FUNCTION_KEY, "Function", Aspect::Function), (LOCATION_KEY, "Location", Aspect::Location)] {
         let mut r = Row::rw(key, label, shown(a));
-        (r.choices, r.choice_notes) = codes(doc, key);
+        (r.choices, r.entries) = codes(doc, key);
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
@@ -560,7 +560,7 @@ pub fn device_section(
         // An unset function or location is `?`, with the selected
         // symbol's context offered as **Use +CP1**. Only a sub-part's location is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
-            (r.choices, r.choice_notes) = codes(doc, key);
+            (r.choices, r.entries) = codes(doc, key);
             if !varies && r.value.is_empty() {
                 r.proposal = proposal(doc, a, symbol);
             }
@@ -719,7 +719,7 @@ fn override_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             Some(id) => Row::rw(key, label, crate::locations::designations::display(doc, key, &id.hex())),
             None => Row { inherited: true, ..Row::rw(key, label, format!("{device} (device)")) },
         };
-        (r.choices, r.choice_notes) = codes(doc, LOCATION_KEY);
+        (r.choices, r.entries) = codes(doc, LOCATION_KEY);
         r.place = DevicePlace::Identity;
         rows.push(r);
     };
@@ -740,6 +740,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     use crate::references::devices;
     let offered = devices::parse::contacts_of(doc, c).map(|s| s.to_string()).unwrap_or_default();
     rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
+    rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
     if dev.head.is_some() {
         let project = doc.settings().contact_mirror.word();
@@ -765,6 +766,14 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         let value = own.map_or_else(|| "project".to_string(), |t| ecad_model::Word::word(t).to_string());
         let mut r = Row::rw(devices::parse::DESCRIPTIONS_KEY, "Contact descriptions", value);
         r.choices = vec!["project".into(), "shown".into(), "hidden".into()];
+        rows.push(r);
+        // Which contacts it lists: the used ones, all, or the project's choice.
+        let value = match devices::parse::rows_listed(doc, c) {
+            (own, true) => ecad_model::Word::word(own).to_string(),
+            (_, false) => "project".to_string(),
+        };
+        let mut r = Row::rw(devices::parse::ROWS_KEY, "Contact table rows", value);
+        r.choices = vec!["project".into(), "used".into(), "all".into()];
         rows.push(r);
     }
     let Some(sym) = symbol else { return };
@@ -908,7 +917,7 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         if let Some(t) = point.filter(|t| !terminal_strips::terminal_blocks::type_of_connection_point(doc, *t).breaks)
             && let Some(l) = doc.connection_points().get(&t).and_then(|x| x.label.as_ref())
         {
-            let own = s.numbering_at.iter().find(|(p, _)| p.as_str() == l.as_str()).map(|(_, n)| n.word());
+            let own = s.block(l.as_str()).and_then(|b| b.numbering).map(|n| n.word());
             let mut words = vec![terminal_strips::numbering::AS_STRIP];
             words.extend(<ecad_model::objects::devices::TerminalNumbering as Word>::WORDS);
             let key = format!("{}{}", terminal_strips::numbering::NUMBERING_PREFIX, l.as_str());
@@ -949,19 +958,33 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
 fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> String {
     use ecad_model::naming::words::Word;
     let Some(s) = strip else { return String::new() };
-    let items = |v: &[ecad_model::objects::devices::GapItem]| v.iter().map(|i| i.word().replace('_', " ")).collect::<Vec<_>>().join(", ");
-    let mut parts = Vec::new();
-    if !s.accessories.start.is_empty() {
-        parts.push(format!("start: {}", items(&s.accessories.start)));
+    let mut parts: Vec<String> = Vec::new();
+    // The accessories at one place follow each other.
+    let mut place: Option<String> = None;
+    let mut label: Option<&str> = None;
+    for i in &s.items {
+        let Some(a) = i.as_accessory() else {
+            label = i.as_block().map(|b| b.label.as_str()).or(label);
+            continue;
+        };
+        let here = match label {
+            _ if a.closes => "end".to_string(),
+            Some(l) => format!("after {l}"),
+            None => "start".to_string(),
+        };
+        let words = a.item.word().replace('_', " ");
+        match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
+            Some(p) => {
+                p.push_str(", ");
+                p.push_str(&words);
+            }
+            None => parts.push(format!("{here}: {words}")),
+        }
+        place = Some(here);
     }
-    for (label, v) in &s.accessories.after {
-        parts.push(format!("after {label}: {}", items(v)));
-    }
-    if !s.accessories.end.is_empty() {
-        parts.push(format!("end: {}", items(&s.accessories.end)));
-    }
-    if !s.accessories.markers.is_empty() {
-        parts.push(format!("markers: {}", s.accessories.markers.len()));
+    let markers = s.blocks().filter(|(_, b)| b.marker).count();
+    if markers > 0 {
+        parts.push(format!("markers: {markers}"));
     }
     if parts.is_empty() { "No accessories placed.".into() } else { parts.join(" \u{b7} ") }
 }
@@ -1356,7 +1379,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
 pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usize>) -> Section {
     use crate::terminal_strips::parts::{self, Slot};
     use ecad_model::objects::parts::PartField;
-    let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.jumper_bars.get(&n)).map(|j| j.positions.text()).unwrap_or_default();
+    let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some(s.positions_of(s.jumper_bars.get(&n)?).text())).unwrap_or_default();
     let slot = Slot::Jumper(n);
     let line = parts::resolved(doc, c, slot);
     let inherited = parts::inherited(doc, c, slot);

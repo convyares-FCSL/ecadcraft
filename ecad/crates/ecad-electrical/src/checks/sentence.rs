@@ -17,6 +17,7 @@
 //! [`Fill::Word`], so it is translated).
 
 use std::fmt;
+use std::sync::Arc;
 
 use ecad_model::objects::checks::About;
 
@@ -173,6 +174,17 @@ impl Fill {
         Fill::Number(v, digits)
     }
 
+    /// Whether its text holds one of `words`.
+    fn holds(&self, words: &std::collections::BTreeSet<String>) -> bool {
+        match self {
+            Fill::Text(t) => words.iter().any(|w| t.contains(w.as_str())),
+            Fill::Name(f, _) => f.holds(words),
+            Fill::Said(s) => s.holds(words),
+            Fill::Saids(ss) => ss.iter().any(|s| s.holds(words)),
+            Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => false,
+        }
+    }
+
     /// The text it is, when it is text or a name.
     pub fn as_text(&self) -> Option<&str> {
         match self {
@@ -198,22 +210,31 @@ impl Fill {
 }
 
 /// A sentence: English template and its values.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Its values are shared by its copies: the Checks screen copies every row of the project after an edit and compares it
+/// with its last copy, and a row no edit touched costs neither its words nor a look at them.
+#[derive(Debug, Clone)]
 pub struct Sentence {
     template: &'static str,
-    values: Vec<(&'static str, Fill)>,
+    values: Arc<Vec<(&'static str, Fill)>>,
+}
+
+impl PartialEq for Sentence {
+    fn eq(&self, other: &Self) -> bool {
+        self.template == other.template && (Arc::ptr_eq(&self.values, &other.values) || self.values == other.values)
+    }
 }
 
 impl Sentence {
     /// A sentence of `template` (English, with `{name}` placeholders); add each value with [`Sentence::with`].
     pub fn new(template: &'static str) -> Self {
-        Sentence { template, values: Vec::new() }
+        Sentence { template, values: Arc::default() }
     }
 
     /// Placeholder `name` stands for `value`.
     #[must_use]
     pub fn with(mut self, name: &'static str, value: impl Into<Fill>) -> Self {
-        self.values.push((name, value.into()));
+        Arc::make_mut(&mut self.values).push((name, value.into()));
         self
     }
 
@@ -233,6 +254,11 @@ impl Sentence {
     /// The objects it names and the facts it states, added to `about` and `facts`.
     pub fn state(&self, about: &mut Vec<About>, facts: &mut Vec<String>) {
         self.values.iter().for_each(|(_, v)| v.state(about, facts));
+    }
+
+    /// Whether the text of one of its values holds one of `words`.
+    pub(crate) fn holds(&self, words: &std::collections::BTreeSet<String>) -> bool {
+        self.values.iter().any(|(_, v)| v.holds(words))
     }
 
     /// No words at all.

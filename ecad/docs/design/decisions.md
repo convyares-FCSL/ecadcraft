@@ -160,15 +160,16 @@ As in [`layout.md`](layout.md), and:
 - An automatic snapshot is written every 2,000 transactions (`cache.every`, 16 to 1,000,000), as a `versions` row
   of kind `auto`, never a name prefix. Every named point gets a snapshot in the save that writes it. A snapshot
   records at most 1,024 entries of each undo and redo stack.
-- **No compatibility before v1.** Any format change bumps `SCHEMA_VERSION`; the golden file pins it. An older or
-  newer file opens read-only with "older format version" or "newer …" when this build reads it to its head, and is
-  refused, saying how many transactions could be read, when it does not. An unknown `meta` name, field or word opens
-  the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
+- **One file version.** Any format change bumps `SCHEMA_VERSION`; a test pins it to the golden fixture. A file of any other
+  version is refused in one sentence and left as it is: nothing reads or converts it. An unknown `meta` name, field or
+  word opens the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
 - A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the
   lock file (while still holding the lock; a writer counts as holding it only once the file it locked is still at
   the lock path). A crash never locks a project out, and a lock file left by a crash is reported when reclaimed.
-- Save refuses when the file was replaced, moved or removed by something else, and offers Save As.
+- **There is no Save.** Every change goes into the recovery journal at once and into the file by itself; closing
+  and opening ask nothing, and Save As makes a copy ([saving.md](saving.md)).
+- Nothing is written to a file that was replaced, moved or removed by something else; Save As is offered.
 - A drawing from 3D is an `Underlay` record (one per drawn page) whose DXF is a kept copy in `assets`, named by
   hash; the project never reads the DXF from its path again on its own, so it opens the same anywhere. Agents
   pass the drawing as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
@@ -239,6 +240,11 @@ As in [`layout.md`](layout.md), and:
 - A device's location and function are stored on the device as `Place` (`Unset`, `Manual(id)`, `Proposed(id)`),
   never inherited. Location boxes, pages and the project only propose. A conflict is never changed without asking;
   the default answer is Leave; JSON calls never prompt.
+- The project's locations and functions are two trees. An entry stores its own level and its parent; the full
+  designation is derived, shown everywhere and never stored, so a rename or a move changes one entry. Each change is
+  an op on one entry. A code is unique under its parent; there are no kinds of entry and no stored order.
+- A symbol's tag shows its location or function only where the symbol's box, or else its page, says another; the project
+  chooses the full designation, the last level or none for each. Every other text gives the full designation.
 - A connector is one device; its two halves are told apart by their keys, written `-X10.S` and `-X10.P`.
 - A jumper bar is a terminal strip property, never a conductor.
 - A footprint is another representation of the same device (`Role::Footprint`), never a second device; a device

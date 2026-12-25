@@ -25,8 +25,11 @@ pub(crate) fn applied(doc: &Document, ops: &[ecad_model::Op]) -> Document {
 /// touch through the views' pipeline.
 pub(crate) fn devices_touched(before: &Document, after: &Document, ops: &[ecad_model::Op]) -> ecad_electrical::devices::device_list::DeviceTouch {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let pending = views.begin(before, ops);
     views.finish(after, ops, pending).devices
 }
@@ -51,8 +54,11 @@ pub(crate) fn props_touched(
     before: &Document, after: &Document, before_ops: &[ecad_model::Op], tx_ops: &[ecad_model::Op],
 ) -> Option<std::collections::BTreeSet<ecad_model::ObjectRef>> {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
-    let mut views =
-        ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs { look: metrics, registry: &ecad_drawing_style::REGISTRY });
+    let mut views = ecad_electrical::views::Views::new(ecad_electrical::views::EngineInputs {
+        lost_images: std::sync::Arc::default(),
+        look: metrics,
+        registry: &ecad_drawing_style::REGISTRY,
+    });
     let pending = views.begin(before, before_ops);
     views.finish(after, tx_ops, pending).props
 }
@@ -121,9 +127,23 @@ impl H {
         self.project.read(&mut self.s, f).expect("project not busy")
     }
 
-    /// Set up faults or the test medium.
+    /// Set up faults or the test medium. A transaction put straight into the ledger is a file made elsewhere: what is kept
+    /// is built from it as an open does.
     pub(crate) fn cfg<R>(&mut self, f: impl FnOnce(&mut Project) -> R) -> R {
-        self.project.configure(&mut self.s, f).expect("project not busy")
+        let set = |p: &mut Project| {
+            let before = (p.ledger.head(), p.change_count());
+            let out = f(p);
+            if p.ledger.head() != before.0 && p.change_count() == before.1 {
+                let doc = p.ledger.document().clone();
+                let shown = p.views_mut().frame().shown().map(|(page, input)| (page, input.clone()));
+                p.views_mut().rebuild(&doc);
+                if let Some((page, input)) = shown {
+                    p.views_mut().frame_mut().show(page, input);
+                }
+            }
+            out
+        };
+        self.project.configure(&mut self.s, set).expect("project not busy")
     }
 
     pub(crate) fn head(&mut self) -> u64 {
@@ -266,10 +286,26 @@ impl H {
     }
 
     pub(crate) fn check_with(&mut self, allow_mismatch: bool) {
+        // Looked at, a page shows the reports as they are.
+        self.p(|p| p.derived().page_reports(p.ledger.document()).is_some());
+        self.project.follow_reports(&mut self.s, true);
         // Unsaved state as the engine reports it; the project is not locked here (and cannot be:
         // `pv` holds the session).
         let unsaved_per_doc: Vec<(u64, bool)> = self.s.docs.iter().enumerate().map(|(i, d)| (d.uid, self.s.doc_unsaved(i))).collect();
         self.pv(|p, pg| check_project(p, pg, &unsaved_per_doc, allow_mismatch));
+    }
+
+    /// The kept Checks list, which each change updated for what it touched alone, says what one built afresh says.
+    pub(crate) fn checks_as_built(&mut self, what: &str) {
+        let (kept, built) = self.cfg(|p| {
+            let doc = p.ledger.document().clone();
+            let kept = p.checks().sorted(&doc);
+            (kept, ecad_engine::project::engine_views().checks(&doc, p.tolerance).sorted(&doc))
+        });
+        let extra = |a: &[ecad_electrical::checks::Check], b: &[ecad_electrical::checks::Check]| {
+            a.iter().filter(|c| !b.contains(c)).map(|c| format!("{:?}: {}", c.kind, c.which())).collect::<Vec<_>>()
+        };
+        assert!(kept == built, "{what}: only kept {:#?}, only built {:#?}", extra(&kept, &built), extra(&built, &kept));
     }
 
     pub(crate) fn mapped(&mut self, page: PageId, h: Handle) -> Option<Mapped> {
@@ -326,12 +362,28 @@ fn check_project(p: &Project, pg: &PagesRef<'_>, unsaved_per_doc: &[(u64, bool)]
                 assert!(model.contains(h), "mapped handle {h:?} missing from the drawing");
             }
             assert_eq!(model.len(), view.map.len(), "page {page}: unmapped entities in the drawing");
+            // What is checked when a page is rebuilt (another branch is shown, a command failed) finds nothing wrong with
+            // it: a page that fails there is unavailable.
+            let v = ecad_engine::dev::verify::verify_page_pending(
+                doc,
+                *page,
+                &st.doc,
+                &view.map,
+                &p.display.views,
+                p.tolerance,
+                p.display.show_hidden_text,
+                p.frame.pending,
+                p.shown_sheet(*page).0,
+                reports.as_ref(),
+                p.display.sheet,
+            );
+            assert!(v.ok(), "page {page}: {:?}", v.problems);
             // 4. the engine keeps no undo history for owned pages.
             assert!(st.undo.is_empty(), "engine undo stack is not empty");
-            // 5. unsaved state follows head vs persisted, on every page tab.
+            // 5. a page counts as unsaved only when closing would lose work, the same on every page tab.
             let shown = unsaved_per_doc.iter().find(|(u, _)| *u == uid).map(|(_, x)| *x);
-            assert_eq!(shown, Some(p.ledger.is_unsaved()), "page tab unsaved marker");
-            assert_eq!(st.is_dirty(), p.ledger.is_unsaved(), "the saved pointer is out of step");
+            assert_eq!(shown, Some(p.closing_loses_work()), "page tab unsaved marker");
+            assert_eq!(st.is_dirty(), p.closing_loses_work(), "the saved pointer is out of step");
         }
         // 6. no attached end away from its terminal.
         if !allow_mismatch {
@@ -389,6 +441,7 @@ impl H {
                         label: Some((i + 1).to_string().parse().unwrap()),
                         key: None,
                         accepts: Default::default(),
+                        polarity: None,
                         protective_earth: false,
                         role: None,
                     },
@@ -477,6 +530,13 @@ pub(crate) fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> Value {
 
 impl H {
     /// Close every document of this session ([`close_all`]).
+    /// Put everything in the project's file (or the test store) now.
+    pub(crate) fn write(&mut self) -> Result<(), String> {
+        ecad_engine::write_project(&mut self.s).map_err(|e| e.to_string())?;
+        self.check();
+        Ok(())
+    }
+
     pub(crate) fn close_all(&mut self) {
         close_all(&mut self.s);
     }
@@ -528,6 +588,7 @@ pub(crate) fn wired_lines(
                     label: Some(k.to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
+                    polarity: None,
                     protective_earth: false,
                     role: None,
                 },
@@ -580,6 +641,7 @@ pub(crate) fn loose_lines(
                 label: Some(i.to_string().parse().unwrap()),
                 key: None,
                 accepts: Default::default(),
+                polarity: None,
                 protective_earth: false,
                 role: None,
             },
@@ -740,7 +802,7 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
         "plc.slot" => m.slot = num(value).map(|n| u16::try_from(n).unwrap()),
         "plc.addr.start" => m.address.start = num(value),
         "plc.addr.size" => m.address.size = num(value),
-        "plc.channels" => m.function.groups_mut()[0].count = u16::try_from(num(value).unwrap_or(0)).unwrap(),
+        "plc.channels" => m.groups[0].count = u16::try_from(num(value).unwrap_or(0)).unwrap(),
         _ => {
             let rest = k.strip_prefix("plc.ch.").unwrap_or_else(|| panic!("not a module field: {k}"));
             let (i, what) = rest.split_once('.').unwrap();
@@ -769,10 +831,10 @@ pub(crate) fn plc_station(doc: &Document, c: DeviceId) -> ecad_model::objects::p
 /// positions), `start`, `end`, `after.<label>` (the gap's items, `end_plate,end_stop`), `on.<label>` (`marker`),
 /// `level_label.<position>.<level>`, else the device's own value.
 pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<String> {
-    use ecad_model::naming::words::Word;
     let d = doc.devices().get(&c)?;
     let Some(s) = d.device_type.as_strip() else { return d.value(key) };
-    let gaps = |v: &[ecad_model::objects::devices::GapItem]| (!v.is_empty()).then(|| v.iter().map(|g| g.word()).collect::<Vec<_>>().join(","));
+    use ecad_electrical::terminal_strips::accessories::{Spot, positions};
+    let at = |spot: Spot| Some(spot.items(s, &positions(doc, c)).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     if key == "offer" {
         return ecad_electrical::terminal_strips::offer_of(doc, c).map(|o| o.text());
     }
@@ -781,7 +843,7 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         let j = s.jumper_bars.get(&n.parse::<u32>().ok()?)?;
         let part = j.part.as_ref();
         return match field {
-            None => Some(j.positions.text()),
+            None => Some(s.positions_of(j).text()),
             Some("part_number") => part?.part_number().map(str::to_string),
             Some("maker") => part?.maker().map(str::to_string),
             Some("order_code") => part?.order_code().map(str::to_string),
@@ -789,15 +851,15 @@ pub(crate) fn strip_value(doc: &Document, c: DeviceId, key: &str) -> Option<Stri
         };
     }
     match key {
-        "start" => return gaps(&s.accessories.start),
-        "end" => return gaps(&s.accessories.end),
+        "start" => return at(Spot::Start),
+        "end" => return at(Spot::End),
         _ => {}
     }
     if let Some(l) = key.strip_prefix("after.") {
-        return s.accessories.after.iter().find(|(k, _)| k.as_str() == l).and_then(|(_, v)| gaps(v));
+        return at(Spot::After(l.to_string()));
     }
     if let Some(l) = key.strip_prefix("on.") {
-        return s.accessories.markers.iter().any(|k| k.as_str() == l).then(|| "marker".to_string());
+        return at(Spot::On(l.to_string()));
     }
     if let Some((p, n)) = key.strip_prefix("level_label.").and_then(|r| r.rsplit_once('.')) {
         return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());

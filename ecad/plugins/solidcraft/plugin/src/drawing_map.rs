@@ -7,6 +7,8 @@
 //!   outlines of 3 to 64 points inside the sheet, texts at most 256 characters, numbers rounded to 0.001 mm.
 //! - The sheet's `drawing_area`, when given, is where the views lie, so ECAD crops the sheet's border off.
 //! - Each view gives its `scale`, paper millimetres per real millimetre, unrounded.
+//! - `devices` says, for each device of the export, its place, size and part as exported and as it stands in 3D, so
+//!   ECAD can name one that was moved, resized or given another part on either side.
 //! - Devices keep the exchange's ids; a tag is written as the device had it when it was drawn.
 //!
 //! Excludes: reading maps (ECAD does) and the DXF (SolidCraft writes it).
@@ -56,6 +58,50 @@ pub struct MapView {
     pub devices: Vec<MapDevice>,
 }
 
+/// A device's place, size and part on one side; what is not known is left out of the file.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct State {
+    /// The face's word, the centre in face millimetres and the rail's `pni-…` id.
+    pub placement: Option<(String, [f64; 2], Option<String>)>,
+    /// Width, height and depth, before any turn on the face.
+    pub size: Option<[f64; 3]>,
+    pub manufacturer: Option<String>,
+    pub part_number: Option<String>,
+}
+
+impl State {
+    /// The state as the map writes it.
+    pub fn to_json(&self) -> Value {
+        let mut o = json!({});
+        if let Some((face, at, rail)) = &self.placement {
+            o["placement"] = json!({"face": face, "at": [mm(at[0]), mm(at[1])]});
+            if let Some(r) = rail {
+                o["placement"]["rail"] = json!(r);
+            }
+        }
+        if let Some(s) = self.size {
+            o["size"] = json!(s.map(mm));
+        }
+        if let Some(m) = &self.manufacturer {
+            o["manufacturer"] = json!(text(m));
+        }
+        if let Some(n) = &self.part_number {
+            o["part_number"] = json!(text(n));
+        }
+        o
+    }
+}
+
+/// One device of the export.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltDevice {
+    pub id: String,
+    /// Its state in the export, as [`State::to_json`] wrote it when the panel was imported.
+    pub exported: Value,
+    /// Its state in 3D now; `None` when it is no longer there.
+    pub in_3d: Option<State>,
+}
+
 /// One sheet's map.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Map {
@@ -68,6 +114,8 @@ pub struct Map {
     /// crops to. `None` writes no area.
     pub drawing_area: Option<[[f64; 2]; 2]>,
     pub views: Vec<MapView>,
+    /// Every device of the export the panel was built from.
+    pub devices: Vec<BuiltDevice>,
 }
 
 fn mm(v: f64) -> f64 {
@@ -113,6 +161,17 @@ impl Map {
         if let Some([a, b]) = self.drawing_area {
             sheet["drawing_area"] = json!([[mm(a[0]), mm(a[1])], [mm(b[0]), mm(b[1])]]);
         }
+        let devices: Vec<Value> = self
+            .devices
+            .iter()
+            .map(|d| {
+                let mut o = json!({"id": d.id, "exported": d.exported});
+                if let Some(s) = &d.in_3d {
+                    o["in_3d"] = s.to_json();
+                }
+                o
+            })
+            .collect();
         json!({
             "format": FORMAT,
             "version": VERSION,
@@ -121,6 +180,7 @@ impl Map {
             "enclosure": self.enclosure,
             "sheet": sheet,
             "views": views,
+            "devices": devices,
         })
     }
 

@@ -8,8 +8,8 @@
 //! - A [`PartRef`] is a company's code for an item: the manufacturer and its part number, or a supplier and its
 //!   order code (either may be blank; a user may type `generic`).
 //! - A [`PartLine`] is one thing to buy: who makes it (`made_by`), who it is bought from (`bought_from`), what it
-//!   is in words, how many and in what unit, and the pack size when it is bought in packs (the quantity then
-//!   counts packs).
+//!   is in words, how many and in what unit, and the pack sizes it is sold in ([`crate::objects::bom::PackSizes`]). The
+//!   quantity always counts the unit; what to order in packs is the BOM's.
 //! - A device has a main part (`None`: no part chosen yet, its own slot) and [`Accessory`] lines; an accessory may
 //!   come from another maker. There is no shared manufacturer at device level, and nothing fills a company in
 //!   silently.
@@ -20,16 +20,23 @@
 //!   not the default has one); a part number of its own takes them only when the default has the same one. The defaults are stored apart; nothing copies
 //!   them into the part.
 //! - A part cut from stock or used up in the work (DIN rail, ferrules, cable ties) is a **consumable**, listed in the
-//!   BOM's own group for them. `consumable` is the choice typed on the line; blank, what the thing is says it (a rail, a
-//!   trunking run and a busbar are, anything else is not).
+//!   BOM's own group for them; a part somebody else buys is left out of the BOM. `on_bom` is the choice made on the line
+//!   ([`OnBom`]); blank, what the thing is says it (a rail, a trunking run and a busbar are consumables, a cable is listed
+//!   as its type and the BOM's setup say, anything else is listed).
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
+//! - An accessory may say what it is ([`PartType`]): a built-in kind, a type on the project's list, or
+//!   a name typed for it alone. It is told apart from
+//!   the main part by where it is stored, never by its type, and the type changes no quantity, tick or purchase.
+//!   Blank shows as **Accessory** and nothing asks for it.
 //! - `company` is text; a typed company list may replace it later, in this one place.
 
 use serde::{Deserialize, Serialize};
 
+use crate::objects::bom::PackSizes;
 use crate::objects::devices::PartText;
-use crate::objects::loose_part::{ItemUnit, MAX_PACK, MAX_QTY_MILLI, Pack, Qty};
+use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
+use crate::objects::styles::StyleRef;
 
 /// The most characters a part's description has: room for a full catalogue description.
 pub const MAX_PART_DESCRIPTION: usize = 255;
@@ -79,17 +86,32 @@ pub struct PartLine {
     pub quantity: Option<Qty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<ItemUnit>,
-    /// Pieces per pack, when it is bought in packs: `quantity` then counts packs.
+    /// The sizes it is sold in, in what `quantity` counts; left out when not known.
+    #[serde(default, skip_serializing_if = "PackSizes::is_empty")]
+    pub packs: PackSizes,
+    /// Where the BOM lists it; blank: what the thing is says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pack: Option<Pack>,
-    /// Whether the BOM lists it with the Consumables; blank: what the thing is says it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub consumable: Option<bool>,
+    pub on_bom: Option<OnBom>,
     /// The length of one piece as sold, in metres, for a part cut to length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Qty>,
 }
 
+crate::word_enum! {
+    /// Where the BOM lists a part, once somebody chose.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum OnBom {
+        /// With the parts.
+        Listed,
+        /// With the Consumables.
+        Consumables,
+        /// Nowhere: somebody else buys it, or it is there already.
+        LeftOut,
+    }
+}
+
+/// What the tick that puts a part on the BOM is called (an English key; docs/reference/fields.md).
+pub const INCLUDE: &str = "Include in BOM";
 /// What the tick that lists a part with the Consumables is called (an English key; docs/reference/fields.md).
 pub const CONSUMABLE: &str = "Consumable";
 /// What the length one piece is sold in is called.
@@ -185,8 +207,8 @@ impl PartLine {
             description: self.description.clone().or_else(|| named.description.clone()),
             quantity: self.quantity.or(default.quantity),
             unit: self.unit.or(default.unit),
-            pack: self.pack.or(default.pack),
-            consumable: self.consumable.or(default.consumable),
+            packs: if self.packs.is_empty() { default.packs.clone() } else { self.packs.clone() },
+            on_bom: self.on_bom.or(default.on_bom),
             stock_length: self.stock_length.or(named.stock_length),
         }
     }
@@ -207,14 +229,14 @@ impl PartLine {
             PartField::Description => self.description.is_some(),
             PartField::Quantity => self.quantity.is_some(),
             PartField::Unit => self.unit.is_some(),
-            PartField::Pack => self.pack.is_some(),
-            PartField::Consumable => self.consumable.is_some(),
+            PartField::Pack => !self.packs.is_empty(),
+            PartField::OnBom => self.on_bom.is_some(),
             PartField::StockLength => self.stock_length.is_some(),
         }
     }
 
-    /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too large
-    /// or not of pieces. (Blank fields are well formed: Checks judge completeness.)
+    /// Why it is not well formed, if it is not: a quantity out of range, pieces that are not whole, a pack too
+    /// large. (Blank fields are well formed: Checks judge completeness.)
     pub fn problem(&self) -> Option<String> {
         let unit = self.counted_in();
         if let Some(q) = self.quantity {
@@ -228,12 +250,7 @@ impl PartLine {
         if let Some(l) = self.stock_length.filter(|l| l.0 == 0 || l.0 > MAX_QTY_MILLI) {
             return Some(format!("a stock length of {l} m is out of range (more than 0, at most 9999)"));
         }
-        if let Some(p) = self.pack
-            && (p.get() > MAX_PACK || unit != ItemUnit::Pcs)
-        {
-            return Some(format!("a pack of {p} is more than {MAX_PACK} pieces, or not of pieces"));
-        }
-        None
+        self.packs.problem()
     }
 }
 
@@ -249,7 +266,7 @@ crate::word_enum! {
         Quantity,
         Unit,
         Pack,
-        Consumable,
+        OnBom,
         StockLength,
     }
 }
@@ -278,6 +295,112 @@ crate::word_enum! {
     }
 }
 
+/// The key of an accessory's listed part type in the document's index of style users; never a property.
+pub const PART_TYPE_KEY: &str = "part_type";
+
+/// The name typed for a part type of one's own.
+pub type PartTypeName = crate::objects::styles::StyleName;
+
+/// What an accessory is on its device: a built-in kind, a type on the project's list, or a name typed for it alone.
+///
+/// Its text form, for a command: a built-in word (`contact_block`), the listed type's id (`#` and 32 hex digits), or
+/// `custom:` and the name.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::parts::PartType;
+/// let brake = PartType::named("Brake").unwrap();
+/// assert_eq!(brake.to_string(), "custom:Brake");
+/// assert_eq!(serde_json::to_string(&brake).unwrap(), r#"{"custom":"Brake"}"#);
+/// assert_eq!(serde_json::to_string(&PartType::Fuse).unwrap(), r#""fuse""#);
+/// // A built-in's own name is that built-in, so one kind has one type.
+/// assert_eq!(PartType::named("memory card").unwrap(), PartType::MemoryCard);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartType {
+    ContactBlock,
+    Suppressor,
+    Operator,
+    Fuse,
+    MemoryCard,
+    Plug,
+    Marker,
+    Cover,
+    Mounting,
+    Spare,
+    /// One on the project's list of part types: its name is the list's.
+    Listed(StyleRef),
+    /// A name typed for this accessory alone.
+    Custom(PartTypeName),
+}
+
+/// What the type of a part line is called (an English key; docs/reference/fields.md).
+pub const PART_TYPE: &str = "Part type";
+/// What a device's main part shows as its type: it follows from where the part is stored.
+pub const MAIN_PART: &str = "Main part";
+/// What an accessory with no type chosen shows.
+pub const ACCESSORY: &str = "Accessory";
+
+impl PartType {
+    /// Before the name of a type of one's own, in its text form.
+    const CUSTOM: &str = "custom:";
+    /// The built-in kinds, in the order a list shows them, each with its word and its name (an English key).
+    pub const BUILT_IN: [(PartType, &'static str, &'static str); 10] = [
+        (PartType::ContactBlock, "contact_block", "Contact block"),
+        (PartType::Suppressor, "suppressor", "Suppressor"),
+        (PartType::Operator, "operator", "Operator or handle"),
+        (PartType::Fuse, "fuse", "Fuse"),
+        (PartType::MemoryCard, "memory_card", "Memory card"),
+        (PartType::Plug, "plug", "Plug or connector"),
+        (PartType::Marker, "marker", "Marker or label"),
+        (PartType::Cover, "cover", "Cover or barrier"),
+        (PartType::Mounting, "mounting", "Mounting"),
+        (PartType::Spare, "spare", "Spare"),
+    ];
+
+    /// The type a person calls `name`: a built-in by its word or name, in any case, else one of their own.
+    ///
+    /// # Errors
+    /// `name` is empty, too long, or not one line of text.
+    pub fn named(name: &str) -> Result<PartType, crate::naming::text::TextError> {
+        let name = name.trim();
+        PartType::built_in(name).map_or_else(|| PartTypeName::new(name).map(PartType::Custom), Ok)
+    }
+
+    /// The built-in kind `text` is the word or the name of, in any case.
+    pub fn built_in(text: &str) -> Option<PartType> {
+        let t = text.trim();
+        let hit = PartType::BUILT_IN.into_iter().find(|(_, word, name)| t.eq_ignore_ascii_case(word) || t.eq_ignore_ascii_case(name));
+        hit.map(|(kind, ..)| kind)
+    }
+
+    /// The type of text form `text`; `None` for a word that names no built-in.
+    pub fn parse(text: &str) -> Option<PartType> {
+        let t = text.trim();
+        match t.get(..Self::CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(Self::CUSTOM)) {
+            Some(p) => PartType::named(t.get(p.len()..)?).ok(),
+            None if t.starts_with('#') => StyleRef::parse(t).map(PartType::Listed),
+            None => PartType::built_in(t),
+        }
+    }
+
+    /// A built-in kind's name (an English key); `None` for one of the project's or one's own.
+    pub fn label(&self) -> Option<&'static str> {
+        PartType::BUILT_IN.iter().find(|(kind, ..)| kind == self).map(|(.., name)| *name)
+    }
+}
+
+impl std::fmt::Display for PartType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PartType::Listed(id) => write!(f, "{id}"),
+            PartType::Custom(name) => write!(f, "{}{name}", Self::CUSTOM),
+            built_in => f.write_str(PartType::BUILT_IN.iter().find(|(kind, ..)| kind == built_in).map_or("", |(_, word, _)| word)),
+        }
+    }
+}
+
 /// A device's accessory: an aux contact, a handle, a suppressor, a brake, end plates on a strip.
 ///
 /// # Semantics
@@ -288,6 +411,9 @@ crate::word_enum! {
 #[serde(deny_unknown_fields)]
 pub struct Accessory {
     pub line: PartLine,
+    /// What it is; blank: an accessory, nothing more said. A listed type names its entry on the project's list.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub part_type: Option<PartType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<KitName>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -297,9 +423,17 @@ pub struct Accessory {
 }
 
 impl Accessory {
-    /// `line`, with no kit, sub-items or half.
+    /// `line`, with no type, kit, sub-items or half.
     pub fn of(line: PartLine) -> Accessory {
-        Accessory { line, kit: None, applies_to: Vec::new(), half: None }
+        Accessory { line, part_type: None, kit: None, applies_to: Vec::new(), half: None }
+    }
+
+    /// The entry of the project's list its type is, if it is one.
+    pub fn listed_type(&self) -> Option<&StyleRef> {
+        match &self.part_type {
+            Some(PartType::Listed(id)) => Some(id),
+            _ => None,
+        }
     }
 }
 

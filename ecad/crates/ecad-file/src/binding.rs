@@ -290,6 +290,51 @@ impl Binding {
         }
     }
 
+    /// The check of the history the project was opened past ([`crate::project::HistoryCheck`]), if there is any.
+    pub fn history_check(&self) -> Option<crate::project::HistoryCheck> {
+        self.disk.as_ref()?.project().history_check()
+    }
+
+    /// Write nothing more to the file: its history is damaged ([`crate::disk::DiskProject::refuse_damaged_history`]).
+    pub fn refuse_damaged_history(&mut self) {
+        if let Some(d) = self.disk.as_mut() {
+            d.refuse_damaged_history();
+        }
+    }
+
+    /// Write nothing more to a file whose damage stopped the storage engine ([`crate::disk::DiskProject::refuse_if_stopped`]).
+    pub fn refuse_if_stopped(&mut self) -> bool {
+        self.disk.as_mut().is_some_and(|d| d.refuse_if_stopped())
+    }
+
+    /// Whether the history of the file was found damaged.
+    pub fn history_damaged(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.history_damaged())
+    }
+
+    /// Whether somebody else changed the file while its drive was away ([`crate::disk::DiskProject::taken`]).
+    pub fn taken(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.taken())
+    }
+
+    /// The file, to be opened again after a write of it failed ([`crate::disk::DiskProject::again`]).
+    pub fn again(&self) -> Option<crate::disk::DiskAgain> {
+        self.disk.as_ref()?.again()
+    }
+
+    /// The file was opened again, or could not be ([`crate::disk::DiskProject::back`]).
+    ///
+    /// # Errors
+    /// No file, or it cannot be written now.
+    pub fn back(&mut self, ledger: &mut Ledger, back: Result<crate::disk::DiskBack, crate::disk::DiskError>) -> Result<(), BindingError> {
+        Ok(self.disk.as_mut().ok_or(BindingError::NoFileYet)?.back(ledger, back)?)
+    }
+
+    /// The bound file and its writer lock, for what is written beside it.
+    pub fn lock(&self) -> Option<(&std::path::Path, &std::sync::Arc<ecad_store::WriterLock>)> {
+        self.disk.as_ref().and_then(|d| Some((d.path(), d.lock()?)))
+    }
+
     /// Where the file stands.
     pub fn status(&self) -> FileStatus {
         let Some(d) = &self.disk else { return FileStatus::default() };
@@ -308,6 +353,24 @@ impl Binding {
     pub fn save(&mut self, ledger: &mut Ledger) -> Result<(), BindingError> {
         let d = self.disk.as_mut().ok_or(BindingError::NoFileYet)?;
         d.save(ledger).map(|_| ()).map_err(BindingError::Disk)
+    }
+
+    /// Make a save of the bound file, to be written on any thread and then told to [`Binding::finish_save`]; see
+    /// [`crate::disk::DiskProject::prepare_save`].
+    ///
+    /// # Errors
+    /// No file yet, or the save could not be made.
+    pub fn prepare_save(&mut self, ledger: &mut Ledger) -> Result<crate::disk::DiskSave, BindingError> {
+        Ok(self.disk.as_mut().ok_or(BindingError::NoFileYet)?.prepare_save(ledger)?)
+    }
+
+    /// The save `written` is in the file.
+    ///
+    /// # Errors
+    /// No file, or `ledger` is not the one it was made from.
+    pub fn finish_save(&mut self, ledger: &mut Ledger, written: crate::disk::DiskWritten) -> Result<(), BindingError> {
+        self.disk.as_mut().ok_or(BindingError::NoFileYet)?.finish_save(ledger, written)?;
+        Ok(())
     }
 
     /// Save As `path` (already normalised), keeping `project`'s ID; binds to it on success.
@@ -351,6 +414,21 @@ impl Binding {
     /// holds the writer lock and the file is not read-only).
     pub fn journal_path(&self) -> Option<std::path::PathBuf> {
         self.disk.as_ref().filter(|d| d.read_only().is_none()).map(|d| crate::journal::beside(d.path()))
+    }
+
+    /// The recovery journal beside the bound file, whether or not this session may write it.
+    pub fn journal_beside(&self) -> Option<std::path::PathBuf> {
+        self.disk.as_ref().map(|d| crate::journal::beside(d.path()))
+    }
+
+    /// Whether this session may write the bound file.
+    pub fn writable(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.read_only().is_none())
+    }
+
+    /// Whether the last Save As is not confirmed durable yet; the next write confirms it.
+    pub fn unconfirmed(&self) -> bool {
+        self.disk.as_ref().is_some_and(|d| d.unconfirmed())
     }
 
     /// The bound file's head, as a recovery journal must continue it.

@@ -17,6 +17,7 @@ mod entity;
 mod fill;
 mod header;
 pub mod library;
+mod picture;
 mod store;
 mod tables;
 
@@ -27,6 +28,7 @@ pub use entity::{
 };
 pub use fill::{DOT, Fill, FillPattern, MIN_SPACING, fill_dots, fill_lines};
 pub use header::{HVal, Header};
+pub use picture::{Picture, PictureFiles, Source};
 pub use store::EntityStore;
 pub use tables::{Block, Group, Layer, Linetype, NamedList, NamedMap, TextStyle};
 
@@ -53,6 +55,8 @@ pub struct Drawing {
     pub text_styles: NamedList<TextStyle>,
     /// The blocks by name.
     pub blocks: NamedMap<Shared<Block>>,
+    /// The files of the pictures among its shapes; a picture without one is lost.
+    pub picture_files: PictureFiles,
     /// The shapes, in draw order.
     pub model: EntityStore,
     /// The named groups.
@@ -77,6 +81,7 @@ impl Drawing {
             linetypes: vec![named("ByBlock"), named("ByLayer"), Linetype::continuous()].into(),
             text_styles: vec![TextStyle::default()].into(),
             blocks: NamedMap::default(),
+            picture_files: PictureFiles::new(),
             model: EntityStore::new(),
             groups: Vec::new(),
             handseed: 0x100,

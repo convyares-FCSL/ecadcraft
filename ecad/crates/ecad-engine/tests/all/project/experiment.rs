@@ -204,7 +204,7 @@ fn scenario_s1_to_s16() {
 
     // Save; a new edit; a failed save; save again.
     h.activate(p1);
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()));
     let saved_log = h.p(|p| p.ledger.full_log().unwrap());
     let saved_head = h.head();
@@ -212,7 +212,7 @@ fn scenario_s1_to_s16() {
     let i1 = h.page_index(p1).unwrap();
     assert!(h.s.doc_unsaved(i1));
     h.cfg(|p| p.storage.store.fail_next_write());
-    let e = h.run("qsave", Value::Null).unwrap_err();
+    let e = h.write().unwrap_err();
     assert!(e.contains("not saved"), "{e}");
     assert!(h.p(|p| p.ledger.is_unsaved()), "still unsaved after the failure");
     assert_eq!(h.p(|p| p.ledger.persisted()), saved_head);
@@ -222,7 +222,7 @@ fn scenario_s1_to_s16() {
     let mut s0 = ecad_canvas::Session::empty();
     let first = ProjectHandle::open_from(&mut s0, "Demo", after_failure, 1).unwrap();
     assert_eq!(first.read(&mut s0, |p, _| p.ledger.full_log().unwrap()).unwrap(), saved_log, "the first save is untouched");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()));
     assert_eq!(h.p(|p| p.events.count(EventKind::SaveFailed)), 1);
     let medium = h.p(|p| p.storage.store.bytes());
@@ -249,7 +249,7 @@ fn scenario_s1_to_s16() {
     assert_eq!(h.head(), head + 2 * edits as u64, "the log grew by one transaction per undo and redo");
 
     // Reopen from the in-memory project file.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let live = h.doc();
     let id = h.p(|p| p.id);
@@ -279,7 +279,7 @@ fn scenario_s1_to_s16() {
     assert!(h.p(|p| p.ledger.is_unsaved()));
     let i1 = h.page_index(p1).unwrap();
     h.s.active = i1;
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     assert!(!h.p(|p| p.ledger.is_unsaved()), "the project is still saveable");
     h.run("close", json!({"index": i1})).unwrap();
     h.activate(p2);

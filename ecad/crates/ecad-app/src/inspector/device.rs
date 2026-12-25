@@ -79,8 +79,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             if others.is_empty() {
                 w::empty(ui, tr!("inspector.levels.no_device"));
             }
+            if let Some(v) = &cx.insp.panel_labels {
+                let summary = crate::panels::labels::summary(v);
+                w::section(ui, &mut cx.insp.folded, cx.full, "panel-labels", tr!("panels.labels.on_this_page"), &summary, false, |ui| {
+                    out.extend(crate::panels::labels::rows(ui, v, cx.writable).map(InspectorAction::PanelLabel));
+                });
+            }
             for s in others {
-                generic(ui, cx, s);
+                generic(ui, cx, s, out);
             }
         }
     }
@@ -88,10 +94,10 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
 }
 
 /// The Page level's fields (nothing selected on an ordinary page, or a device selected): the page's own section.
-pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+pub(crate) fn page_fields(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAction>) {
     let view = std::mem::take(&mut cx.sh.page_view);
     for s in view.sections.iter().filter(|s| s.kind == SectionKind::Page) {
-        generic(ui, cx, s);
+        generic(ui, cx, s, out);
     }
     cx.sh.page_view = view;
 }
@@ -132,21 +138,31 @@ pub(crate) fn text_label(row: &Row) -> String {
     }
 }
 
-/// Any section: its rows, note and buttons in one folding section; its texts' shown settings in
-/// a second one, folded.
-fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
+/// Whether `r` is a wire's own type, which is in its Wire section rather than among the page's defaults.
+fn is_category(r: &crate::inspector::Row) -> bool {
+    r.key == ecad_model::connectivity::wiring::WIRE_CATEGORY
+}
+
+/// Any section: its rows, note and buttons in one folding section, a wire's type (its category) after its rows; its
+/// texts' shown settings in a second one, folded.
+fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
     // This page: its number and title at the right, as the Browser writes them.
     let summary = match (&cx.insp.page_words, s.kind) {
         (Some(p), SectionKind::Page) => format!("{} \u{b7} {}", crate::shell::left::two_digits(&p.0), p.1),
         (None, SectionKind::Page) => String::new(),
         _ => section_name(s),
     };
-    let full = cx.full;
+    let (full, writable) = (cx.full, cx.writable);
     let sh = &mut *cx.sh;
+    let mut folded = std::mem::take(&mut cx.insp.folded);
+    let insp = &mut *cx.insp;
     let (texts, rows): (Vec<&Row>, Vec<&Row>) = s.rows.iter().partition(|r| is_text(r));
-    w::section(ui, &mut cx.insp.folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
+    w::section(ui, &mut folded, full, s.kind.word(), kind_title(s.kind), &summary, false, |ui| {
         for row in rows {
             fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
+        }
+        if s.kind == SectionKind::Wire {
+            insp.show_rows(ui, writable, out, is_category);
         }
         if let Some(n) = &s.note {
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));
@@ -157,12 +173,13 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
         let set = texts.iter().filter(|r| !r.inherited).count();
         let summary = if set == 0 { tr!("power.detail.default").to_string() } else { tr!("inspector.device.set_set", set = set.to_string()) };
         let id = format!("{}-texts", s.kind.word());
-        w::section(ui, &mut cx.insp.folded, full, &id, tr!("inspector.device.texts_shown"), &summary, true, |ui| {
+        w::section(ui, &mut folded, full, &id, tr!("inspector.device.texts_shown"), &summary, true, |ui| {
             for row in texts {
                 fields::prop(ui, sh, &s.target, s.kind.word(), row, &text_label(row), "");
             }
         });
     }
+    insp.folded = folded;
 }
 
 /// The hint beside an Identity row, in the language shown: a tag's state (`fixed`, else `auto`), `inherited` for a
@@ -244,7 +261,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             // A terminal strip is bought by its terminals: its own part has no supplier or pack here.
             let skip: &[&str] = match (picked, insp.main_qty.is_some()) {
                 (0, true) => &["maker", "part_number", "description", "qty"],
-                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "consumable", "stock_length"],
+                (0, false) => &["maker", "part_number", "description", "qty", "supplier", "article_number", "pack", "on_bom", "stock_length"],
                 _ => &[],
             };
             let lines = crate::workspace::detail::part_lines(("", "", ""), &insp.part_store.part_lines.1);
@@ -272,7 +289,13 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = if n == 0 { "none".to_string() } else { n.to_string() };
     w::section(ui, &mut folded, full, "notes", tr!("inspector.device.notes_and_attributes"), &summary, true, |ui| {
         for row in rest {
-            fields::prop(ui, sh, target, "device", row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
+            let channel = ecad_electrical::plc::channels::parse_ch_key(&row.key);
+            let hint = match channel {
+                _ if !row.inherited => "",
+                Some((_, ecad_electrical::plc::signals::SAFETY)) => tr!("inspector.device.from_its_slot"),
+                Some(_) | None => tr!("inspector.device.from_project"),
+            };
+            fields::prop(ui, sh, target, "device", row, &row.label, hint);
         }
         if let Some(n) = &s.note {
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));
@@ -368,6 +391,9 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         w::text(),
     );
     let mut second = Vec::new();
+    if p.part_type.is_some() {
+        second.push(crate::workspace::part_type::words(p.n, p.part_type.as_ref()));
+    }
     if let Some(m) = &p.maker {
         second.push(m.clone());
     }
@@ -519,11 +545,11 @@ pub(crate) fn page_defaults(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<In
     if cx.insp.device.is_some() || cx.insp.rows.is_empty() {
         return;
     }
-    let rows = cx.insp.rows.len();
+    let rows = cx.insp.rows.iter().filter(|r| !is_category(r)).count();
     let mut folded = std::mem::take(&mut cx.insp.folded);
     let insp = &mut *cx.insp;
     w::section(ui, &mut folded, cx.full, "defaults", tr!("inspector.levels.defaults_on_this_page"), &rows.to_string(), true, |ui| {
-        insp.show_rows(ui, cx.writable, out, |_| true);
+        insp.show_rows(ui, cx.writable, out, |r| !is_category(r));
     });
     cx.insp.folded = folded;
 }

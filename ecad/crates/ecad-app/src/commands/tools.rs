@@ -259,7 +259,7 @@ pub const TOOLS: &[Tool] = &[
         id: "ecad.setprop",
         group: "Edit",
         label: "Set Property",
-        tooltip: "Set a property such as the tag, or a cable's designation or type (opens the ECAD command field)",
+        tooltip: "Set a property such as the tag, or a cable's type (opens the ECAD command field)",
         kind: Kind::Template,
     },
     Tool {
@@ -444,14 +444,14 @@ impl Picked {
                         subjects.insert(Subject::Wire(w));
                     }
                 }
-                // A footprint names its device.
-                Some(Mapped::Panel(ecad_engine::panel::draw::PanelObject::Footprint(r))) => {
-                    if let Some(r) = doc.representations().get(&r) {
+                // A footprint or its label names its device; a face and a panel item name no subject.
+                Some(Mapped::Panel(of)) => {
+                    if let Some(r) = of.footprint().and_then(|r| doc.representations().get(&r)) {
                         subjects.insert(r.subject);
                     }
                 }
-                // The sheet frame, a face and a panel item name no subject.
-                Some(Mapped::Frame(_) | Mapped::Panel(_)) | None => {}
+                // The sheet frame names no subject.
+                Some(Mapped::Image(_) | Mapped::Frame(_)) | None => {}
             }
         }
         Picked {

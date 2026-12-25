@@ -67,6 +67,39 @@ with `set` (the devices that took the value) and `conflicts` (each with `device`
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
 `userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
+## Locations and functions
+
+Every parameter that names a location or function takes its key, its full designation (`+SITE+ROOM+CP1`), or one level
+alone while only one entry has it; several are refused, naming each. `designations` lists both trees in tree order, each row
+with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full one), `devices`, `under` (the devices at it and
+below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
+`parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
+`designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
+answers what went in `removed`. `designationadd` and `designationedit` take the `language` their `description` is in
+(`english`, `german`, `french`; default: the drawing language, `print.language`); `null` clears that one alone. A row's
+`description` is the one the drawing shows, its `descriptions` all of them by language. No device is written by a rename or a move.
+
+## Values for one cable, wire or gland
+
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
+with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
+
+A part type is its name alone: `partline`'s `type` takes a word of its schema, `custom:<name>`, or the name of a saved
+type, and any other word is refused with the list. `partline` with the devices alone answers their `lines` and `types`.
+`customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list. `setstyle` with `rename` renames a saved type wherever it is used; `deletestyle`
+leaves the accessories its name, or gives them the type `replace_with` names.
+
+## Images
+
+`images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
+`placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
+`data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
+`modifyplacedimage` and `deleteplacedimage` put an image on a page, change it and take it off; a placed image is also moved,
+copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
+With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+it is not a step and cannot be undone.
+
 ## Report rows
 
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
@@ -80,13 +113,17 @@ headers, so the keys and the cells always line up.
   `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `maker`, `part_number`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
-  when the type has no allowance).
+  when no length is typed and the type has no allowance).
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
-  known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
+  known), `over`, `from_devices`, `to_devices`, `slashes` (each slash in book order: `representation`, `page`, `at`
+  such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
-  `maker`, `length`, `designation`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+  `maker`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
-  `rating.<word>` per rating column. `consumable` is `yes` on a row of the Consumables; a row cut from
-  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`.
+  `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack` the sizes it is sold in, and `row`
+  names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
+  your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
+  under: with `bomsetup {"roll_up":"2"}`, the one at level 2 above the device's own.

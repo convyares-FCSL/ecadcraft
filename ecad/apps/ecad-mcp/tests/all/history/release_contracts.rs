@@ -181,7 +181,12 @@ fn every_refused_release_leaves_the_file_and_the_folder_untouched() {
     let b = root(&dir).join("release").join("Rev B");
     std::fs::create_dir_all(&b).unwrap();
     std::fs::write(b.join("notes.txt"), "mine").unwrap();
-    let before = on_disk(&dir, &path);
+    // Every change is in the file, so whatever changes on the disk next is the release's doing.
+    let settled = |c: &mut Client| {
+        c.ok("save", json!({}));
+        on_disk(&dir, &path)
+    };
+    let before = settled(&mut c);
     let log = c.log().len();
     let line = |c: &mut Client, msgs: Vec<Value>| -> Vec<Value> {
         let reply = c.s.handle_line(&Value::Array(msgs).to_string()).expect("a reply");
@@ -198,21 +203,23 @@ fn every_refused_release_leaves_the_file_and_the_folder_untouched() {
     let text = r[1]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.contains("Release refused: it records the issue (1 step), and the caller allows no more steps"), "{text}");
     assert_eq!(c.log().len(), log + 1, "only the wire");
-    let mut mid = on_disk(&dir, &path);
-    mid.0 = before.0;
-    mid.1 = before.1;
-    assert_eq!(mid, before, "nothing of the release on disk (the wire is unsaved)");
+    let mid = settled(&mut c);
+    assert_eq!((&mid.2, &mid.3), (&before.2, &before.3), "only the wire went into the file");
     // An error without accept.
     c.exec("place", json!({"symbol": "continuation", "at": [300, 100], "name": "24V"}));
     c.exec("place", json!({"symbol": "continuation", "at": [300, 140], "rotation": 180, "name": "0V"}));
     c.exec("wire", json!({"points": [[300, 100], [300, 140]]}));
+    let before = settled(&mut c);
     let m = c.refused("execute", json!({"command": "release", "params": {"existing": "keep-both"}}));
     assert!(m.contains("give accept: \"errors\""), "{m}");
+    assert_eq!(on_disk(&dir, &path), before, "errors not accepted");
     // Provisional items without a choice; then Finalise after another write on the line.
     c.exec("numbering", json!({"provisional": true}));
     c.exec("place", json!({"symbol": "coil", "at": [250, 150]}));
+    let before = settled(&mut c);
     let m = c.refused("execute", json!({"command": "release", "params": {"existing": "keep-both", "accept": "errors"}}));
     assert!(m.contains("Give provisional:"), "{m}");
+    assert_eq!(on_disk(&dir, &path), before, "provisional items");
     let r = line(
         &mut c,
         vec![
@@ -221,8 +228,8 @@ fn every_refused_release_leaves_the_file_and_the_folder_untouched() {
         ],
     );
     assert_eq!(r[1]["result"]["isError"], json!(true), "{}", r[1]);
-    let after = on_disk(&dir, &path);
-    assert_eq!((after.0, after.1, &after.2, &after.3), (before.0, before.1, &before.2, &before.3), "file and folder untouched");
+    let after = settled(&mut c);
+    assert_eq!((&after.2, &after.3), (&before.2, &before.3), "only the wire went into the file");
     assert!(c.log().iter().all(|t| t.label != "Finalise numbering" && !t.label.starts_with("Issue Rev B")));
     // Allowed on its own: Finalise and the issue, saved, the folder beside the foreign one.
     let v = c.exec("release", json!({"existing": "keep-both", "accept": "errors", "provisional": "finalise"}));

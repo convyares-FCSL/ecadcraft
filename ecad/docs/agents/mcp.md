@@ -29,9 +29,9 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | --- | --- |
 | `--automation-read-root <dir>` | required: the folder the agent's files may be read from |
 | `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
-| `<project.ecad>` | the project to open headless; without one, a new project in memory that cannot be saved |
-| `--write` | let the agent change the project through ECAD commands and save it; without it the server is read-only |
-| `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) and save it before serving |
+| `<project.ecad>` | the project to open headless; without one, a new project in memory, with no file |
+| `--write` | let the agent change the project through ECAD commands; without it the server is read-only |
+| `--create` | create `<project.ecad>` (it must not exist yet, and its folder must) before serving |
 | `--agent <name>` | record the agent's changes under this name instead of the client's own |
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
@@ -55,7 +55,11 @@ The same can go in a project's `.mcp.json`:
 **What the agent is told.** The server's instructions (sent on `initialize`) give a workflow: plan the devices
 and their tags first (a terminal strip is one device: every terminal of `-X1` has the tag `-X1`), place and wire
 them, then run `checks` and fix every error and warning. A command that leaves new Checks errors or warnings lists
-them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20.
+them in its reply as `new_checks`, one line each (`Warning: -X1 has one terminal; …`), at most 20. They are worked
+out from the check rows the command changed, so a reply takes no longer on a large project; a new problem is named
+even when another object already has one in the same words. A server with `--write` starts the first build of the checks
+when it opens the project; a command answered before that is done does not wait for it and says so in `checks_pending`:
+run `checks` when the work is finished.
 
 A headless server holds the project file's writer lock, so the app opens that file read-only meanwhile. A live
 server opens its headless project only at the first headless call, and closes the file after every request until
@@ -70,11 +74,11 @@ answering (closed?)…" until it is back.
 | `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
 | `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `ecad://commands` resource is the offered list too |
 | `inspect_drawing`, `query_entities`, `find_text`, `render` | no | reads of the drawing; `render` returns the image and refuses a `path` |
-| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether it is unsaved and how many transactions are. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
+| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
 | `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), `agent` (`read` or `write`) and `dry_run` |
-| `save` | with `--write` | saves the project to its own file; a `path` is refused |
+| `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Each change is on the disk, in the recovery journal, before its call is answered, and goes into the file by itself shortly after, so it is needed only before the file is handed to another program |
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 
@@ -132,8 +136,8 @@ sensible:
   ``Refused: `wire` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks
   them `dry_run: true`). Nothing was changed.`` A read command answers its reply with no ops.
 - `dry_run` must be `true` or `false`.
-- Not the same as `plcimport`'s own `dry_run` parameter (`params: {dry_run: true}`), which reads the import
-  file and says what it would set; `execute`'s `dry_run` sits beside `params`.
+- Not the same as the `dry_run` parameter of `plcimport` and `importlist` (`params: {dry_run: true}`), which reads the
+  list and says what it would set; `execute`'s `dry_run` sits beside `params`.
 
 ## The gate
 
@@ -165,6 +169,8 @@ serves headless and live, so the same project state gives the same reply text in
   data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` and
   `reloadunderlay` take a drawing from 3D as data: the DXF's text (`dxf`) and the drawing map's JSON (`map`); such
   an underlay has no file and its status is `from data`. A `reloadunderlay` without `map` keeps the kept map.
+  `addimage` and `replaceimage` take a picture as base64 `data` (PNG or JPEG) in place of `path`; a request line's cap
+  holds for it.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line
   (a JSON-RPC batch counts as one line) may record at most one; a call that records more is taken back and
   refused. `undo`, `redo` and `mredo` go one step per call (no count above 1, no `undo` back mode, no `mredo`
@@ -202,6 +208,10 @@ Every refusal says what happened and that nothing changed, in words an agent can
 Live, the window adds its own: Read only, paused by the designer, another agent is the writer, writer role lost
 (this session was quiet for a minute while another agent waited to write: read the project again), the designer is
 in the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
+
+**In a field too.** A call that fails has `isError: true`, its sentence in `content[0].text`, and the same sentence in
+`structuredContent.error`. Most tools answer JSON in `content[0].text` when they succeed (`render` and `screenshot` answer
+an image), so check `isError` before reading that text as JSON.
 
 ## Every command arrives with its agent access
 

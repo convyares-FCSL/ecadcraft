@@ -126,10 +126,10 @@ pub(super) fn bounds(pts: &[Pt]) -> Option<(Pt, Pt)> {
 /// order.
 pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ecad_model::ConnectionPointId, Pt)> {
     let shown = crate::devices::merge::shown_connection_points(doc, c, r);
-    match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+    match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
         (Form::Symbol, Some((_, pl))) if pl.is_valid() => shown.into_iter().map(|(t, p)| (t, pl.apply(p))).filter(|(_, p)| p.is_finite()).collect(),
         (Form::Symbol, _) => Vec::new(),
-        (Form::Drawn, _) => shown,
+        (Form::Drawn | Form::Slash { .. }, _) => shown,
         (Form::Footprint(_), _) => Vec::new(),
     }
 }
@@ -175,6 +175,11 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
     }
     let lead = crate::symbols::reps::lead(doc, c);
     Device { component: c, head, lead, children, poles }
+}
+
+/// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
+pub fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
+    class_in(doc, rep).is_some_and(|(_, c)| c == Class::Head)
 }
 
 /// The class of member `rid` of its group, as the index keeps it.

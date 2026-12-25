@@ -10,6 +10,13 @@
 //! let changes = views.finish(after_doc, tx_ops, pending);
 //! ```
 //!
+//! # What a commit pays for
+//! `finish` updates the indexes the next command and the shown page need. Everything else follows after the command:
+//! - The Checks list, the rating results and the load tree only note what changed; [`Views::catch_up`] works that out, for
+//!   what changed alone, in a later frame or before an agent's answer.
+//! - The report models are no part of a commit. [`Views::reports`] brings them up to date when they are read, whole, so
+//!   nobody can read old ones; [`Views::last_reports`] is what sheet counts and page numbers go by in between.
+//!
 //! Every derived view has one way in: this set. Another document state (an
 //! issued or finalised revision) is read through [`Views::detached`].
 //!
@@ -19,26 +26,30 @@
 
 pub(crate) mod changes;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ecad_model::document::effect::{Effect, Effects};
-use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase};
+use ecad_model::document::view::{DerivedView, NoteCx, Outcome, PageSet, Phase};
 use ecad_model::{Document, Op};
 
-pub use crate::checks::view::{ChecksScope, ChecksView};
-pub use crate::circuits::power_view::{PowerScope, PowerView};
-pub use crate::circuits::view::{RatingScope, RatingView};
+pub use crate::checks::view::ChecksView;
+use crate::circuits::power_view::PowerScope;
+pub use crate::circuits::power_view::PowerView;
+pub use crate::circuits::view::RatingView;
 pub use crate::connectors::view::{ConnectorsScope, ConnectorsView};
 pub(crate) use crate::devices::view::{DevicesFeed, DevicesScope};
 pub use crate::pages::frame_view::{FrameScope, FrameView};
-pub use crate::pages::generated_view::{GeneratedScope, GeneratedView};
 pub use crate::pages::tree_view::{TreeFeed, TreeScope};
 pub use crate::pages::view::{PagesScope, PagesView, points_pages};
 pub use crate::properties::view::{PropsFeed, PropsScope};
 pub use crate::references::view::{ReferencesScope, ReferencesView};
-pub use crate::reports::view::{ReportsScope, ReportsView};
 pub use changes::Changes;
 
+use crate::checks::kept::{Checks, Moved};
+use crate::plc::kept::Plc;
+use crate::reports::kept::ReportModels;
+
+use crate::circuits::kept::Touch;
 use ecad_model::look::Look;
 
 /// What the engine supplies to the views: the text look, and any later
@@ -49,6 +60,8 @@ pub struct EngineInputs {
     pub look: Arc<dyn Look + Send + Sync>,
     /// Every crate's defaults and style catalogues.
     pub registry: &'static ecad_model::registry::data::Registry,
+    /// The pictures whose bytes are lost, as far as the engine knows ([`Views::set_lost_images`]).
+    pub lost_images: Arc<crate::checks::images::LostImages>,
 }
 
 impl std::fmt::Debug for EngineInputs {
@@ -64,14 +77,42 @@ pub struct Inputs<'a> {
     pub engine: &'a EngineInputs,
     /// The page whose frame is kept (`FrameView`), if any.
     pub frame_page: Option<ecad_model::PageId>,
-    /// The rating results, already updated for the commit (for the Checks list), if kept.
-    pub rating: Option<&'a RatingView>,
-    /// The load tree, already updated for the commit (for the rating results and the Checks list),
-    /// if kept.
-    pub power: Option<&'a PowerView>,
 }
 
-/// A view built on first show (the checks list, the report models): skipped by the pipeline
+/// A model worked out whole from the document when it is read, and kept until a change reaches it: reading it is what
+/// brings it up to date.
+#[derive(Debug)]
+struct Whole<T> {
+    now: OnceLock<T>,
+    last: Option<T>,
+}
+
+impl<T> Default for Whole<T> {
+    fn default() -> Self {
+        Whole { now: OnceLock::new(), last: None }
+    }
+}
+
+impl<T> Whole<T> {
+    /// The model as the document is.
+    fn read(&self, build: impl FnOnce() -> T) -> &T {
+        self.now.get_or_init(build)
+    }
+
+    /// The model as last worked out, which may be of an earlier state.
+    fn last(&self) -> Option<&T> {
+        self.now.get().or(self.last.as_ref())
+    }
+
+    /// The document changed.
+    fn stale(&mut self) {
+        if let Some(was) = self.now.take() {
+            self.last = Some(was);
+        }
+    }
+}
+
+/// A view built on first show (the checks list, the rating results): skipped by the pipeline
 /// until then, at no cost.
 #[derive(Debug)]
 pub struct Lazy<V>(Option<V>);
@@ -116,14 +157,71 @@ pub struct Pending {
     connectors: ConnectorsScope,
     pages: PagesScope,
     frame: FrameScope,
-    generated: GeneratedScope,
-    reports: ReportsScope,
-    rating: RatingScope,
-    power: PowerScope,
-    checks: ChecksScope,
+    after: Option<After>,
+    plc: bool,
     tree: TreeScope,
     devices: DevicesScope,
     props: PropsScope,
+}
+
+/// What the changes since the Checks list, the rating results and the load tree were last caught up with reach, each noted
+/// on the state before its commit and on the state after it.
+#[derive(Debug, Clone, Default)]
+struct After {
+    rating: Touch,
+    power: PowerScope,
+    checks: crate::checks::Scope,
+}
+
+impl After {
+    fn note(&mut self, doc: &Document, effects: &Effects<'_>) {
+        for effect in effects {
+            self.rating.note(doc, effect);
+            self.power.note(doc, effect);
+            self.checks.note(doc, effect);
+        }
+    }
+
+    fn extend(&mut self, other: After) {
+        self.rating.extend(other.rating);
+        self.power.extend(other.power);
+        self.checks.extend(other.checks);
+    }
+}
+
+/// The Checks list with the rating results and the load tree its rows read, built together: for a first build off the
+/// thread ([`Views::start_checks`], [`Views::install_checks`]).
+#[derive(Debug)]
+pub struct ChecksBuild {
+    rating: RatingView,
+    power: PowerView,
+    checks: ChecksView,
+}
+
+impl ChecksBuild {
+    /// All three of `doc`, from scratch, with tolerance `tol`.
+    pub fn of(doc: &Document, tol: f64, inputs: &EngineInputs) -> ChecksBuild {
+        let look = &*inputs.look;
+        let power = PowerView::build(doc);
+        let rating = RatingView::build(doc, &power);
+        let plc = Plc::read(doc, look);
+        let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), power.tree(), &plc);
+        ChecksBuild { rating, power, checks }
+    }
+}
+
+/// How much was gone through to follow the changes, counted since the views were made: what a test holds against the size
+/// of the project ([`Views::work`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Work {
+    /// Objects and values whose check rows were read again.
+    pub checks: u64,
+    /// Wires and cables whose rating was worked out again.
+    pub rated: u64,
+    /// Power sources whose circuits were walked again.
+    pub walked: u64,
+    /// PLC slots read again.
+    pub slots: u64,
 }
 
 /// The views worked out for another document state ([`Views::detached`]): not kept, not
@@ -131,30 +229,28 @@ pub struct Pending {
 #[derive(Debug)]
 pub struct Detached {
     inputs: EngineInputs,
-    reports: ReportsView,
+    reports: OnceLock<ReportModels>,
 }
 
 impl Detached {
-    /// The views of state `doc` built with `inputs` ([`Views::inputs`]), on any thread.
-    pub fn build(inputs: EngineInputs, doc: &Document) -> Detached {
-        let reports = ReportsView::build(doc, &*inputs.look);
-        Detached { inputs, reports }
+    /// The views of a state, worked out with `inputs` ([`Views::inputs`]) as they are read, on any thread.
+    pub fn new(inputs: EngineInputs) -> Detached {
+        Detached { inputs, reports: OnceLock::new() }
     }
 
-    /// The report models of that state.
-    pub fn reports(&self) -> &crate::reports::kept::ReportModels {
-        self.reports.model()
+    /// The report models of that state, `doc`.
+    pub fn reports(&self, doc: &Document) -> &ReportModels {
+        self.reports.get_or_init(|| ReportModels::build_with(doc, &*self.inputs.look))
     }
 
-    /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, the report
-    /// models' rows included, in book order.
+    /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, in book order.
     pub fn checks(&self, doc: &Document, tol: f64) -> Vec<crate::checks::Check> {
         self.listed_checks(doc, tol).open
     }
 
     /// As [`Detached::checks`], with the ignored rows.
     pub fn listed_checks(&self, doc: &Document, tol: f64) -> crate::checks::Listed {
-        crate::checks::listed(doc, tol, self.reports(), &*self.inputs.look, self.inputs.registry)
+        crate::checks::listed(doc, tol, &*self.inputs.look, self.inputs.registry, &self.inputs.lost_images)
     }
 }
 
@@ -165,25 +261,35 @@ pub struct Views {
     // Stage 1: indexes that depend only on the document.
     references: ReferencesView,
     connectors: ConnectorsView,
-    // Stage 2: the report models, built on first show.
-    reports: Lazy<ReportsView>,
-    // Stage 3: pages.
+    // Stage 2: pages.
     pages: PagesView,
     frame: FrameView,
-    generated: GeneratedView,
-    // The rating results, built on first show (the Wires and Cables tabs, or the Checks list), and
-    // the load tree, built with them (their current from Power) and with the Checks list; then the Checks list, built on first show (its
-    // rating rows follow the rating results, its Power and Heat rows the load tree, its cover rows
-    // the cover).
+    // Worked out whole when read.
+    reports: Whole<ReportModels>,
+    plc: Whole<Plc>,
+    // Followed after the command: the rating results, built on first show (the Wires and Cables tabs, or the Checks list),
+    // and the load tree, built with them (their current from Power) and with the Checks list; then the Checks list, built
+    // on first show (its rating rows follow the rating results, its Power and Heat rows the load tree).
     rating: Lazy<RatingView>,
     power: Lazy<PowerView>,
     checks: Lazy<ChecksView>,
-    // Stage 4: feeds for the change log.
+    /// The mark of a Checks list forgotten while it was marked, for the one built next.
+    checks_mark: Option<crate::checks::kept::Marked>,
+    /// What changed since those three were last caught up with.
+    after: After,
+    /// Something changed since then.
+    behind: bool,
+    /// What changed since a first build of them was started off the thread.
+    building: Option<After>,
+    /// The rows about the generated pages may be of an earlier state.
+    pages_stale: bool,
+    work: Work,
+    // Stage 3: feeds for the change log.
     tree: TreeFeed,
     devices: DevicesFeed,
     props: PropsFeed,
     /// Counts every [`Views::rebuild`]: a view built off the thread for an earlier count is not
-    /// installed ([`Views::install_reports`]).
+    /// installed ([`Views::install_checks`]).
     epoch: u64,
 }
 
@@ -195,13 +301,19 @@ impl Views {
             inputs,
             references: ReferencesView::default(),
             connectors: ConnectorsView::default(),
-            reports: Lazy::default(),
+            reports: Whole::default(),
+            plc: Whole::default(),
             pages: PagesView::new(registry),
             frame: FrameView::default(),
-            generated: GeneratedView::default(),
             rating: Lazy::default(),
             power: Lazy::default(),
             checks: Lazy::default(),
+            checks_mark: None,
+            after: After::default(),
+            behind: false,
+            building: None,
+            pages_stale: true,
+            work: Work::default(),
             tree: TreeFeed,
             devices: DevicesFeed::default(),
             props: PropsFeed::default(),
@@ -214,35 +326,49 @@ impl Views {
         self.epoch
     }
 
-    /// Put in the report models built elsewhere (off the UI thread) for the state `epoch` and the
-    /// document the caller checked is the current one. Refused (`false`) when they are already kept
-    /// or the views were rebuilt since.
-    pub fn install_reports(&mut self, epoch: u64, view: ReportsView) -> bool {
-        if epoch != self.epoch || self.reports.get().is_some() {
-            return false;
-        }
-        self.reports.set(view);
-        true
+    /// Put in report models built elsewhere (off the window's thread) of the current document. Refused (`false`) when they
+    /// are up to date already.
+    pub fn install_reports(&mut self, models: ReportModels) -> bool {
+        self.reports.now.set(models).is_ok()
     }
 
-    /// As [`Views::install_reports`], for the Checks list and the rating results and load tree it
-    /// was built with (kept unless already kept).
-    pub fn install_checks(&mut self, epoch: u64, rating: RatingView, power: PowerView, view: ChecksView) -> bool {
+    /// A first build of the Checks list starts off the thread, on a copy of the document as it is now: what changes from
+    /// here on is caught up with once it is put in ([`Views::install_checks`]).
+    pub fn start_checks(&mut self) {
+        self.building = Some(After::default());
+    }
+
+    /// Put in the Checks list, rating results and load tree of the document as it was at [`Views::start_checks`], when
+    /// this set was built `epoch` times. Refused (`false`) when the list is there already or the views were built again.
+    pub fn install_checks(&mut self, epoch: u64, built: ChecksBuild) -> bool {
+        let Some(since) = self.building.take() else { return false };
         if epoch != self.epoch || self.checks.get().is_some() {
             return false;
         }
-        if self.rating.get().is_none() {
-            self.rating.set(rating);
-        }
-        if self.power.get().is_none() {
-            self.power.set(power);
-        }
-        self.checks.set(view);
+        let ChecksBuild { rating, power, checks } = built;
+        self.rating.set(rating);
+        self.power.set(power);
+        self.put_checks(checks);
+        self.after = since;
+        self.behind = true;
         true
     }
 
+    fn put_checks(&mut self, mut view: ChecksView) {
+        if let Some(mark) = self.checks_mark.take() {
+            view.model_mut().set_mark(mark);
+        }
+        self.pages_stale = true;
+        self.checks.set(view);
+    }
+
+    /// What following the changes has gone through so far.
+    pub fn work(&self) -> Work {
+        self.work
+    }
+
     /// The text look the views are built with, to build one off the thread
-    /// ([`ReportsView::build`], [`ChecksView::build`]).
+    /// ([`ReportModels::build_with`]).
     pub fn look(&self) -> Arc<dyn Look + Send + Sync> {
         self.inputs.look.clone()
     }
@@ -277,55 +403,165 @@ impl Views {
         self.connectors.index()
     }
 
-    /// The report models, built on their first show and kept after that.
-    pub fn reports(&mut self, doc: &Document) -> &crate::reports::kept::ReportModels {
-        let look = &*self.inputs.look;
-        self.reports.get_or_build(|| ReportsView::build(doc, look)).model()
+    /// The report models of `doc`, the current document: brought up to date by being read.
+    pub fn reports(&self, doc: &Document) -> &ReportModels {
+        self.reports.read(|| ReportModels::build_with(doc, &*self.inputs.look))
     }
 
-    /// The report models, if shown once.
-    pub fn kept_reports(&self) -> Option<&crate::reports::kept::ReportModels> {
-        self.reports.get().map(ReportsView::model)
+    /// Whether the report models are up to date, so reading them costs nothing.
+    pub fn reports_current(&self) -> bool {
+        self.reports.now.get().is_some()
     }
 
-    /// The report models' view, if shown once, to put it out of step on purpose (tests of verify
-    /// mode only).
-    pub fn reports_view_mut(&mut self) -> Option<&mut ReportsView> {
-        self.reports.get_mut()
+    /// The report models as they were last brought up to date, if they ever were: what sheet counts and page numbers go by
+    /// between those moments. Never for a value somebody reads: that is [`Views::reports`].
+    pub fn last_reports(&self) -> Option<&ReportModels> {
+        self.reports.last()
     }
 
-    /// Forget the report models: they are built again on their next show.
-    pub fn forget_reports(&mut self) {
-        self.reports.reset();
+    /// The report models, brought up to date, when a page of `doc` is drawn from them: what page numbers are checked with.
+    pub fn page_reports(&self, doc: &Document) -> Option<&ReportModels> {
+        crate::pages::generated::has_bom_page(doc).then(|| self.reports(doc))
+    }
+
+    /// What an answer about `page` reads: the report models brought up to date when the page is drawn from them, as last
+    /// brought up to date for any other.
+    pub fn reports_of(&self, doc: &Document, page: ecad_model::PageId) -> Option<&ReportModels> {
+        if crate::pages::generated::shows_reports(doc, page) { self.page_reports(doc) } else { self.last_reports() }
+    }
+
+    /// The PLC model of `doc`, the current document.
+    pub fn plc(&self, doc: &Document) -> &Plc {
+        self.plc.read(|| Plc::read(doc, &*self.inputs.look))
+    }
+
+    /// Work out what changed since the load tree, the rating results and the Checks list were last caught up with: for the
+    /// objects that changed alone. The rows about the generated pages wait for the reports ([`Views::checks`]).
+    pub fn catch_up(&mut self, doc: &Document) {
+        if !std::mem::take(&mut self.behind) {
+            return;
+        }
+        let After { rating, power, checks } = std::mem::take(&mut self.after);
+        let Some(tree) = self.power.get_mut() else { return };
+        tree.update(doc, power);
+        self.work.walked += tree.rewalked() as u64;
+        let Some(results) = self.rating.get_mut() else { return };
+        results.update(doc, &rating, tree);
+        self.work.rated += results.kept().evaluated as u64;
+        if self.checks.get().is_none() {
+            return;
+        }
+        let slots = &mut self.work.slots;
+        let plc = self.plc.read(|| {
+            let plc = Plc::read(doc, &*self.inputs.look);
+            *slots += plc.cards.len() as u64;
+            plc
+        });
+        if let Some(view) = self.checks.get_mut() {
+            let before = view.model().read_again();
+            view.update(doc, checks, &self.inputs, results, tree, plc);
+            self.work.checks += view.model().read_again() - before;
+            view.set_lost_images(doc, &self.inputs.lost_images);
+        }
     }
 
     /// The rating results, built on their first show (with the load tree their current from Power
     /// comes from, if not kept yet) and kept after that.
     pub fn rating(&mut self, doc: &Document) -> &crate::circuits::kept::Kept {
-        let power = self.power.get_or_build(|| PowerView::build(doc));
-        self.rating.get_or_build(|| RatingView::build(doc, power)).kept()
+        self.follow_rating(doc);
+        self.rating.get_or_build(RatingView::default).kept()
     }
 
-    /// The Checks list, built on its first show with tolerance `tol` (with the rating results and
-    /// the load tree, if not kept yet) and kept after that.
-    pub fn checks(&mut self, doc: &Document, tol: f64) -> &crate::checks::kept::Checks {
-        let (look, registry) = (&*self.inputs.look, self.inputs.registry);
+    fn follow_rating(&mut self, doc: &Document) {
+        self.catch_up(doc);
         let power = self.power.get_or_build(|| PowerView::build(doc));
-        let rating = self.rating.get_or_build(|| RatingView::build(doc, power));
-        self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept(), power.tree())).model()
+        self.rating.get_or_build(|| RatingView::build(doc, power));
+    }
+
+    /// The Checks list as the document is, the rows about the generated pages too: built on its first show with tolerance
+    /// `tol` (with the rating results and the load tree, if not kept yet) and kept after that.
+    pub fn checks(&mut self, doc: &Document, tol: f64) -> &Checks {
+        if self.checks.get().is_none() {
+            self.follow_rating(doc);
+            let plc = self.plc.read(|| Plc::read(doc, &*self.inputs.look));
+            if let (Some(rating), Some(power)) = (self.rating.get(), self.power.get()) {
+                let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power.tree(), plc);
+                view.set_lost_images(doc, &self.inputs.lost_images);
+                self.put_checks(view);
+            }
+        }
+        self.catch_up(doc);
+        self.check_pages(doc);
+        static NONE: std::sync::LazyLock<Checks> = std::sync::LazyLock::new(Checks::default);
+        self.checks.get().map_or(&NONE, ChecksView::model)
+    }
+
+    /// Read the rows about the generated pages again if the document changed since: this brings the reports up to date when
+    /// a page or an order needs them.
+    pub fn check_pages(&mut self, doc: &Document) {
+        if self.checks.get().is_none() || !std::mem::take(&mut self.pages_stale) {
+            return;
+        }
+        let reports = crate::checks::follow_reports(doc).then(|| self.reports(doc));
+        let rows = crate::checks::page_rows(doc, reports, &*self.inputs.look);
+        if let Some(view) = self.checks.get_mut() {
+            view.model_mut().set_pages(rows);
+        }
+    }
+
+    /// Whether the rows about the generated pages are of the document as it is.
+    pub fn pages_checked(&self) -> bool {
+        !self.pages_stale
+    }
+
+    /// Mark the check rows as they are on `doc`: [`Views::moved_checks`] tells what changed after it. `false` when the list
+    /// is not built yet, and nothing is marked.
+    pub fn mark_checks(&mut self, doc: &Document) -> bool {
+        self.checks_mark = None;
+        self.catch_up(doc);
+        let Some(view) = self.checks.get_mut() else { return false };
+        view.model_mut().mark();
+        true
+    }
+
+    /// The open check rows, before and now, of what changed since [`Views::mark_checks`]: only the changed objects are
+    /// read, so it costs what the change did, whatever the size of the project. `None` when the list is not built.
+    pub fn moved_checks(&mut self, doc: &Document) -> Option<Moved> {
+        self.catch_up(doc);
+        self.checks.get_mut().map(|v| v.model_mut().moved())
+    }
+
+    /// What changed in the Checks list since this was last asked ([`Checks::follow`]).
+    pub fn follow_checks(&mut self) -> Option<crate::checks::kept::Followed> {
+        self.checks.get_mut().and_then(|v| v.model_mut().follow())
+    }
+
+    /// Say which pictures of the project are lost: the kept Checks list names their images.
+    pub fn set_lost_images(&mut self, doc: &Document, lost: crate::checks::images::LostImages) {
+        self.inputs.lost_images = Arc::new(lost);
+        if let Some(view) = self.checks.get_mut() {
+            view.set_lost_images(doc, &self.inputs.lost_images);
+        }
     }
 
     /// The load tree, built on its first show and kept after that (Project ▸ Power reads it).
     pub fn power(&mut self, doc: &Document) -> &PowerView {
+        self.catch_up(doc);
         self.power.get_or_build(|| PowerView::build(doc))
     }
 
-    /// The load tree, if kept (with the Checks list).
+    /// The load tree, if kept (with the Checks list) and caught up with every change.
     pub fn kept_power(&self) -> Option<&PowerView> {
-        self.power.get()
+        self.power.get().filter(|_| !self.behind)
     }
 
-    /// The Checks list, if shown once.
+    /// The current each net carries and each device draws as last caught up with ([`Views::catch_up`]), if the load tree
+    /// is kept: for a list that follows in the frame the window catches up in.
+    pub fn last_loads(&self) -> Option<&Arc<crate::circuits::load::NetLoads>> {
+        self.power.get().map(PowerView::loads)
+    }
+
+    /// The Checks list as last caught up with ([`Views::catch_up`]), if built.
     pub fn kept_checks(&self) -> Option<&crate::checks::kept::Checks> {
         self.checks.get().map(ChecksView::model)
     }
@@ -339,109 +575,71 @@ impl Views {
         // The end of the references' Before phase: what they show before the ops.
         self.references.take(before, &mut pending.references, &*self.inputs.look);
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut pending.connectors);
-        if let Some(reports) = self.reports.get() {
-            note_view::<_, Inputs<'_>>(reports, &cx, &mut pending.reports);
-            // The end of the report models' Before phase.
-            reports.close_before(before, &mut pending.reports);
-        }
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pending.pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut pending.frame);
-        note_view::<_, Inputs<'_>>(&self.generated, &cx, &mut pending.generated);
-        if let Some(rating) = self.rating.get() {
-            note_view::<_, Inputs<'_>>(rating, &cx, &mut pending.rating);
-            rating.close_before(&mut pending.rating);
+        if self.follows() {
+            pending.after.get_or_insert_default().note(before, &effects);
         }
-        if let Some(power) = self.power.get() {
-            note_view::<_, Inputs<'_>>(power, &cx, &mut pending.power);
-            power.close_before(&mut pending.power);
-        }
-        if let Some(checks) = self.checks.get() {
-            note_view::<_, Inputs<'_>>(checks, &cx, &mut pending.checks);
-            checks.close_before(&mut pending.checks);
-        }
+        pending.plc = effects.iter().any(|e| crate::plc::kept::touches(before, e));
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
         pending
     }
 
+    /// Whether something here is followed after the command.
+    fn follows(&self) -> bool {
+        self.power.get().is_some() || self.building.is_some()
+    }
+
     /// After phase on the committed transaction's ops, then update every kept view, stage by
     /// stage, and merge their outcomes.
     pub fn finish(&mut self, after: &Document, tx_ops: &[Op], pending: Pending) -> Changes {
-        let Pending {
-            mut references,
-            mut connectors,
-            mut reports,
-            mut pages,
-            mut frame,
-            mut generated,
-            mut rating,
-            mut power,
-            mut checks,
-            mut tree,
-            mut devices,
-            mut props,
-        } = pending;
+        let Pending { mut references, mut connectors, mut pages, mut frame, after: noted, plc, mut tree, mut devices, mut props } = pending;
         let effects = Effects::of(tx_ops);
         let cx = NoteCx { doc: after, phase: Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut references);
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut connectors);
-        if let Some(view) = self.reports.get() {
-            note_view::<_, Inputs<'_>>(view, &cx, &mut reports);
-        }
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
-        note_view::<_, Inputs<'_>>(&self.generated, &cx, &mut generated);
-        if let Some(view) = self.rating.get() {
-            note_view::<_, Inputs<'_>>(view, &cx, &mut rating);
+        if let Some(mut noted) = noted {
+            noted.note(after, &effects);
+            if let Some(building) = &mut self.building {
+                building.extend(noted.clone());
+            }
+            self.after.extend(noted);
+            self.behind = true;
         }
-        if let Some(view) = self.power.get() {
-            note_view::<_, Inputs<'_>>(view, &cx, &mut power);
-        }
-        if let Some(view) = self.checks.get() {
-            note_view::<_, Inputs<'_>>(view, &cx, &mut checks);
+        self.reports.stale();
+        self.pages_stale = true;
+        if plc || effects.iter().any(|e| crate::plc::kept::touches(after, e)) {
+            self.plc.stale();
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut props);
-        let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p), rating: None, power: None };
+        let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p) };
         let mut changes = Changes::default();
         // Stage 1: the indexes.
         merge(&mut changes, self.references.update(after, references, &inputs));
         merge(&mut changes, self.connectors.update(after, connectors, &inputs));
-        // Stage 2: the report models.
-        if let Some(view) = self.reports.get_mut() {
-            merge(&mut changes, view.update(after, reports, &inputs));
-        }
-        // Stage 3: pages.
+        // Stage 2: pages.
         merge(&mut changes, self.pages.update(after, pages, &inputs));
         changes.named = self.pages.take_named();
         merge(&mut changes, self.frame.update(after, frame, &inputs));
-        merge(&mut changes, self.generated.update(after, generated, &inputs));
-        let cover = self.generated.take_cover();
-        // The load tree, then the rating results (their current from Power follows the tree), then
-        // the Checks list: its rating rows follow the results, its Power and Heat rows the tree, the cover's rows the cover (a cover page added
-        // or removed too).
-        if let Some(view) = self.power.get_mut() {
-            merge(&mut changes, view.update(after, power, &inputs));
-        }
-        if let Some(view) = self.rating.get_mut() {
-            let inputs = Inputs { power: self.power.get(), ..inputs };
-            merge(&mut changes, view.update(after, rating, &inputs));
-        }
-        if let Some(view) = self.checks.get_mut() {
-            let inputs = Inputs { rating: self.rating.get(), power: self.power.get(), ..inputs };
-            merge(&mut changes, view.update(after, checks, &inputs));
-            if cover {
-                view.set_cover(after, inputs.engine.look.as_ref());
-            }
-        }
-        // Stage 4: the feeds, merged in field order.
+        // Stage 3: the feeds, merged in field order.
         merge(&mut changes, self.tree.update(after, tree, &inputs));
         merge(&mut changes, self.devices.update(after, devices, &inputs));
         changes.devices = self.devices.take();
         merge(&mut changes, self.props.update(after, props, &inputs));
         changes.props = self.props.take();
+        // Another drawing language: every word ECAD writes on a page is another.
+        if crate::language::touched(&effects) {
+            self.rebuild(after);
+            changes.pages.union(PageSet::All);
+            changes.frame_stale = true;
+            changes.list = true;
+        }
         if ecad_model::document::ledger::verify_mode() {
             changes.problems.extend(self.verify(after));
         }
@@ -451,16 +649,12 @@ impl Views {
     /// Verify mode: every kept view against a fresh build; one line per disagreement (the view
     /// is rebuilt).
     pub fn verify(&mut self, doc: &Document) -> Vec<String> {
-        let inputs = Inputs { engine: &self.inputs, frame_page: None, rating: None, power: None };
-        let generated = self.generated.verify(doc, &inputs);
-        if generated.is_some() {
-            self.generated.forget();
-        }
-        let power = self.power.get().and_then(|v| v.verify(doc, &inputs));
+        self.catch_up(doc);
+        let power = self.power.get().and_then(|v| v.verify(doc));
         if power.is_some() {
             self.power.set(PowerView::build(doc));
         }
-        self.references.check(doc).into_iter().chain(generated).chain(power).collect()
+        self.references.check(doc).into_iter().chain(power).collect()
     }
 
     /// Open, reload, branch switch: rebuild every kept view from `doc`.
@@ -468,26 +662,33 @@ impl Views {
         self.epoch += 1;
         self.references = ReferencesView::build(doc);
         self.connectors = ConnectorsView::build(doc);
-        self.reports.reset();
+        self.reports = Whole::default();
+        self.plc = Whole::default();
+        self.after = After::default();
+        self.behind = false;
+        self.building = None;
+        self.pages_stale = true;
         self.rating.reset();
         self.power.reset();
+        if let Some(mark) = self.checks.get_mut().and_then(|v| v.model_mut().take_mark()) {
+            self.checks_mark = Some(mark);
+        }
         self.checks.reset();
         self.frame.forget();
-        self.generated.forget();
     }
 
-    /// The views of another document state (an issued or finalised revision), built with the
+    /// The views of another document state (an issued or finalised revision), worked out with the
     /// same engine inputs.
-    pub fn detached(&self, doc: &Document) -> Detached {
-        Detached::build(self.inputs.clone(), doc)
+    pub fn detached(&self) -> Detached {
+        Detached::new(self.inputs.clone())
     }
 
     /// The report models of another state `doc`, worked out from scratch, when it has a page drawn
     /// from them ([`crate::pages::generated::has_bom_page`]); `None` otherwise. For drawing a state the
     /// project does not keep (debugger, verification, a revision, tests): the project passes its
     /// kept models instead.
-    pub fn report_models(&self, doc: &Document) -> Option<crate::reports::kept::ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| ReportsView::build(doc, &*self.inputs.look).into_model())
+    pub fn report_models(&self, doc: &Document) -> Option<ReportModels> {
+        crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build_with(doc, &*self.inputs.look))
     }
 }
 

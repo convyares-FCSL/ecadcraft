@@ -180,15 +180,19 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Standard { .. }
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
+            | Effect::BomOrder
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
-            | Effect::Underlay { .. } => {}
-            // An entry's code changed: the devices storing it show that code.
-            Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, device_keys};
-                let changed: BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_codes(before, after, a)).collect();
+            | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. } => {}
+            Effect::Project { .. } => {}
+            // An entry reads otherwise: the devices storing it, or one under it, show that.
+            Effect::Designation { .. } => {
+                use crate::locations::designations::{Aspect, changed_entries, device_keys};
+                let changed: BTreeSet<String> = Aspect::ALL.into_iter().flat_map(|a| changed_entries(doc, effect, a)).collect();
                 if !changed.is_empty() {
                     for (c, x) in doc.devices() {
                         if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {

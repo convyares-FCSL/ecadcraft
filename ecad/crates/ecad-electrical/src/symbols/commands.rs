@@ -112,6 +112,7 @@ pub(crate) struct PointInput {
     pub label: Option<String>,
     pub at: Option<Pt>,
     pub wires: Option<u64>,
+    pub polarity: Option<ecad_model::Polarity>,
 }
 
 /// A text slot as given.
@@ -157,7 +158,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
         let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         let accepts = p.wires.map(|n| crate::devices::commands::point_wires::wires_taken(&format!("Point {key}"), n)).transpose()?;
-        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default() });
+        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity });
     }
     for s in input.slots {
         let word = s.text.map(|t| t.trim().to_string()).ok_or(CmdError::refused("Each slot needs a `text`."))?;
@@ -513,6 +514,12 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                 if nd.accepts != td.accepts && t.and_then(|t| doc.connection_points().get(&t)).is_some_and(|x| x.accepts == td.accepts) {
                     changes.push(format!("{k} takes {}", crate::cables::slash::wires(nd.accepts.get())));
                 }
+                if nd.polarity != td.polarity && t.is_some() {
+                    changes.push(match nd.polarity {
+                        Some(p) => format!("{k} is a {} point", p.sign()),
+                        None => format!("{k} is neither + nor -"),
+                    });
+                }
                 if nd.label != td.label {
                     let (a, b) = (
                         td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
@@ -552,6 +559,11 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     if old.texts != new.texts {
         changes.push("text slots move".into());
+    }
+    match (old.defaults.has_polarity, new.defaults.has_polarity) {
+        (false, true) => changes.push("has a polarity".into()),
+        (true, false) => changes.push("has no polarity".into()),
+        (true, true) | (false, false) => {}
     }
     let builtin = !symbols::project::is_project_symbol(old);
     Some(Row { rep: rid, item, page: r.page, component: c, tag: crate::devices::tags::tag_words(doc, c), from: old_id, changes, clash, builtin })
@@ -611,11 +623,12 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     cps.remove(&t);
                 }
                 Some(nd) => {
-                    // A label or a number of wires set on the device itself stays.
+                    // A label or a number of wires set on the device itself stays; which is + and - is the symbol's.
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
-                    if (*label != term.label || accepts != term.accepts) && rewritten.insert(t) {
-                        let after = ConnectionPoint { label: label.clone(), accepts, ..term.clone() };
+                    let polarity = nd.polarity;
+                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity) && rewritten.insert(t) {
+                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
                         ops.push(Op::AddConnectionPoint { id: t, connection_point: after });
                     }
@@ -643,6 +656,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     label: nd.label.clone(),
                     key: Some(key),
                     accepts: nd.accepts,
+                    polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
                     role: crate::symbols::seeds_role(
                         doc.devices().get(&c).map(|d| &d.device_type),
@@ -1173,7 +1187,13 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         if term.key.as_ref() != Some(&key) {
             rekey.push((*t, key.clone()));
         }
-        points.push(ConnectionPointDef { key, label: term.label.clone(), at: Pt::new(at.x - origin.x, at.y - origin.y), accepts: term.accepts });
+        points.push(ConnectionPointDef {
+            key,
+            label: term.label.clone(),
+            at: Pt::new(at.x - origin.x, at.y - origin.y),
+            accepts: term.accepts,
+            polarity: term.polarity,
+        });
     }
     content.points = points;
     for sl in &mut content.slots {
@@ -1272,6 +1292,9 @@ pub fn plan_place(
             // device has is that same point, shown again.
             let additional = (def.part_role == ecad_model::PartRole::Head || symbols::project::join_of(def) == Join::Device)
                 && crate::symbols::reps::main_symbol(doc, c).is_some();
+            let first = crate::devices::first_symbol(doc, c, def_id, &def.device_type);
+            let device_type = if first.is_some() { Some(&def.device_type) } else { doc.devices().get(&c).map(|d| &d.device_type) };
+            ops.extend(first.iter().cloned());
             let mut cps = BTreeMap::new();
             let mut shared = Vec::new();
             let mut placed = Vec::new();
@@ -1295,8 +1318,9 @@ pub fn plan_place(
                         label: td.label.clone(),
                         key: Some(td.label.as_ref().map_or_else(|| td.key.clone(), |l| PointKey::Def(l.to_string()))),
                         accepts: td.accepts,
+                        polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(doc.devices().get(&c).map(|d| &d.device_type), &label),
+                        role: crate::symbols::seeds_role(device_type, &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1363,6 +1387,7 @@ pub fn plan_place(
                         label: td.label.clone(),
                         key: Some(td.key.clone()),
                         accepts: td.accepts,
+                        polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         role: crate::symbols::seeds_role(
                             Some(&device_type),

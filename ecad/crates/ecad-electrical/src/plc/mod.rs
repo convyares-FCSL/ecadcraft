@@ -32,9 +32,12 @@ use crate::CmdError;
 use ecad_model::geometry::units::Degrees;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::objects::plc::{ChannelSafety, Direction, Signal};
+use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
-use crate::checks::{Check, Fix, Kind, Object};
+use crate::checks::{Check, Fix, Kind, Object, Sentence};
+use crate::language::{Language, Prints};
 use rack::{CardType, RackRef};
 
 /// What a PLC Checks row's buttons do, with [`Fix::Plc`].
@@ -127,8 +130,8 @@ const MAX_REACHED: usize = 64;
 pub struct ChannelData {
     /// (role, terminal, pin), roles in cell order; a role twice when the channel is drawn twice.
     pub points: Vec<(ecad_model::ChannelRole, ecad_model::ConnectionPointId, String)>,
-    /// The symbols drawing it: (representation, page, the symbol's card type).
-    pub cells: Vec<(ecad_model::RepresentationId, PageId, Option<CardType>)>,
+    /// The symbols drawing it: (representation, page, how the channel each draws is wired).
+    pub cells: Vec<(ecad_model::RepresentationId, PageId, Option<points::Wiring>)>,
     /// A point is on a net with another connection point.
     pub used: bool,
     /// The connection points its nets hold, the first [`MAX_REACHED`] of each, and how many there are.
@@ -139,6 +142,12 @@ pub struct ChannelData {
     /// Its PLC tag and its own safe state.
     pub tag: Option<String>,
     pub safe: Option<String>,
+    /// What its value stands for.
+    pub range: Option<SignalRange>,
+    /// Its own safety, when it is not its slot's to say.
+    pub safety: Option<ChannelSafety>,
+    /// Stated not to be used: its checks are quiet.
+    pub not_used: bool,
 }
 
 impl ChannelData {
@@ -148,9 +157,9 @@ impl ChannelData {
         self.text.as_deref().or(self.tag.as_deref())
     }
 
-    /// Used, reserved or spare: the one rule every count and list reads.
+    /// Used, reserved, spare or not used: the one rule every count and list reads.
     pub fn state(&self) -> ChannelState {
-        ChannelState::of(self.used, self.mark())
+        ChannelState::of(self.used, self.mark(), self.not_used)
     }
 }
 
@@ -164,45 +173,61 @@ pub enum ChannelState {
     Reserved,
     /// Neither.
     Spare,
+    /// Neither, and stated not to be used.
+    #[serde(rename = "not_used")]
+    NotUsed,
 }
 
 impl ChannelState {
-    /// The state of a channel `used` or not, named by `text`.
-    pub(crate) fn of(used: bool, text: Option<&str>) -> ChannelState {
+    /// The state of a channel `used` or not, named by `text`, stated `not_used` or not.
+    pub(crate) fn of(used: bool, text: Option<&str>, not_used: bool) -> ChannelState {
         match (used, text.is_some_and(|t| !t.is_empty())) {
             (true, _) => ChannelState::Used,
             (false, true) => ChannelState::Reserved,
+            (false, false) if not_used => ChannelState::NotUsed,
             (false, false) => ChannelState::Spare,
         }
     }
 
-    /// Its word: `used`, `reserved` or `spare`.
+    /// Whether nothing is wired to it or said of it: a spare channel, or one not used.
+    pub fn is_free(self) -> bool {
+        matches!(self, ChannelState::Spare | ChannelState::NotUsed)
+    }
+
+    /// Its word: `used`, `reserved`, `spare` or `not used`.
     pub fn word(self) -> &'static str {
         match self {
             ChannelState::Used => "used",
             ChannelState::Reserved => "reserved",
             ChannelState::Spare => "spare",
+            ChannelState::NotUsed => "not used",
         }
     }
 }
 
-/// How many channels are used, reserved and spare, of those there are.
+/// How many channels are used, reserved, spare and not used, of those there are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ChannelCounts {
     pub used: u32,
     pub reserved: u32,
     pub spare: u32,
+    pub not_used: u32,
 }
 
 impl ChannelCounts {
     /// Every channel counted.
     pub fn total(self) -> u32 {
-        self.used.saturating_add(self.reserved).saturating_add(self.spare)
+        self.used.saturating_add(self.reserved).saturating_add(self.spare).saturating_add(self.not_used)
     }
 
-    /// `9 used, 1 reserved, 6 spare`.
-    pub fn words(self) -> String {
-        format!("{} used, {} reserved, {} spare", self.used, self.reserved, self.spare)
+    /// `9 used, 1 reserved, 6 spare`, and `, 1 not used` when one is.
+    pub fn words(self) -> Sentence {
+        let said = if self.not_used > 0 {
+            Sentence::new("{used} used, {reserved} reserved, {spare} spare, {not_used} not used").with("not_used", self.not_used)
+        } else {
+            Sentence::new("{used} used, {reserved} reserved, {spare} spare")
+        };
+        said.with("used", self.used).with("reserved", self.reserved).with("spare", self.spare)
     }
 }
 
@@ -212,6 +237,7 @@ impl std::iter::Sum for ChannelCounts {
             used: a.used.saturating_add(b.used),
             reserved: a.reserved.saturating_add(b.reserved),
             spare: a.spare.saturating_add(b.spare),
+            not_used: a.not_used.saturating_add(b.not_used),
         })
     }
 }
@@ -225,8 +251,9 @@ pub struct SlotCount {
 
 impl SlotCount {
     /// `32 slots, 6 used`.
-    pub fn words(self) -> String {
-        format!("{} {}, {} used", self.of, if self.of == 1 { "slot" } else { "slots" }, self.used)
+    pub fn words(self) -> Sentence {
+        let said = if self.of == 1 { Sentence::new("1 slot, {used} used") } else { Sentence::new("{n} slots, {used} used").with("n", self.of) };
+        said.with("used", self.used)
     }
 }
 
@@ -270,9 +297,13 @@ pub struct CardData {
     pub id: DeviceId,
     pub tag: String,
     pub ty: CardType,
+    /// Its PLC type as a person reads it ([`rack::type_name_of`]).
+    pub type_name: String,
     pub rack: RackRef,
     pub slot: Option<u32>,
     pub channels: u32,
+    /// Whether it has channels at all, whatever its type ([`rack::has_channels`]).
+    pub has_channels: bool,
     pub page: Option<PageId>,
     pub part_number: Option<String>,
     pub maker: Option<String>,
@@ -286,31 +317,81 @@ pub struct CardData {
     pub description: Option<String>,
     /// What it is: `16 outputs, relay`.
     pub kind: crate::checks::Sentence,
-    /// Each channel's signal, by index.
-    pub signals: Vec<Option<ecad_model::objects::plc::Signal>>,
-    /// How its addresses are written, its own style or its rack's (`None`: in no rack), and the bytes one of its
-    /// analogue channels or IO-Link ports takes.
+    /// Each channel's signal and where it is among the slot's inputs and outputs, by index: those it has, and any drawn or
+    /// described beyond them.
+    pub signals: Vec<Option<Signal>>,
+    pub places: Vec<address::Places>,
+    /// How its addresses are written, its own style or its rack's (`None`: in no rack).
     pub style: Option<address::Style>,
-    pub word: u32,
-    /// The safe state its outputs take when they have none of their own (`None`: inputs).
-    pub safe_default: Option<String>,
+    /// The safe states its outputs take when they have none of their own.
+    pub safe_defaults: signals::SafeDefaults,
 }
 
 impl CardData {
-    /// Used, reserved or spare: channel `i`.
+    /// Used, reserved, spare or not used: channel `i`.
     pub fn state(&self, i: u32) -> ChannelState {
         self.chans.get(&i).map_or(ChannelState::Spare, ChannelData::state)
     }
 
-    /// Its channels counted: those it has, not one drawn beyond them. None for a slot whose type has no channels.
+    /// `DI 16`, or what it has where its channels are not all of its type's kind: `4 DI, 2 DQ, 2 AI`.
+    pub fn summary(&self) -> String {
+        self.summary_in(Language::English)
+    }
+
+    /// [`CardData::summary`] in `lang`.
+    pub(crate) fn summary_in(&self, lang: Language) -> String {
+        let has = usize::try_from(self.channels).unwrap_or(usize::MAX);
+        rack::summary(lang, self.ty, self.type_shown(lang), self.has_channels, self.signals.iter().take(has).flatten())
+    }
+
+    /// Its type's name in `lang`; one of a person's own as they typed it.
+    pub(crate) fn type_shown(&self, lang: Language) -> &str {
+        if self.ty == CardType::Custom { &self.type_name } else { lang.say(&self.type_name) }
+    }
+
+    /// Its type's code, as a call names it; a type without one by its name.
+    pub fn type_code(&self) -> String {
+        if CardType::ALL.contains(&self.ty) { self.ty.code().to_string() } else { self.type_name.clone() }
+    }
+
+    /// What channel `i` carries.
+    pub fn signal(&self, i: u32) -> Option<&Signal> {
+        self.signals.get(usize::try_from(i).ok()?)?.as_ref()
+    }
+
+    /// Whether its channels are of more than one kind, so that a list says each one's.
+    pub fn is_mixed(&self) -> bool {
+        let mut kinds = self.signals.iter().flatten().map(Signal::kind);
+        let first = kinds.next();
+        kinds.any(|k| Some(k) != first)
+    }
+
+    /// Whether channel `i` is a safety channel: its own, else its slot's. `None`: nobody says.
+    pub fn safety_of(&self, i: u32) -> Option<ChannelSafety> {
+        let own = self.chans.get(&i).and_then(|c| c.safety);
+        own.or_else(|| self.safety.is_rated().then_some(ChannelSafety::Safety))
+    }
+
+    /// Whether channel `i`'s range ends where it starts; never of one stated not to be used.
+    pub fn has_flat_range(&self, i: u32) -> bool {
+        self.chans.get(&i).is_some_and(|c| !c.not_used && c.range.as_ref().is_some_and(SignalRange::is_flat))
+    }
+
+    /// Whether channel `i` is stated not to be used.
+    pub fn is_not_used(&self, i: u32) -> bool {
+        self.chans.get(&i).is_some_and(|c| c.not_used)
+    }
+
+    /// Its channels counted: those it has, not one drawn beyond them. None for a slot without channels.
     pub fn counts(&self) -> ChannelCounts {
-        if !self.ty.has_channels() {
+        if !self.has_channels {
             return ChannelCounts::default();
         }
         // Only the stored channels can be other than spare.
         let n = |s: ChannelState| u32::try_from(self.chans.range(..self.channels).filter(|(_, ch)| ch.state() == s).count()).unwrap_or(u32::MAX);
-        let (used, reserved) = (n(ChannelState::Used), n(ChannelState::Reserved));
-        ChannelCounts { used, reserved, spare: self.channels.saturating_sub(used).saturating_sub(reserved) }
+        let (used, reserved, not_used) = (n(ChannelState::Used), n(ChannelState::Reserved), n(ChannelState::NotUsed));
+        let spare = self.channels.saturating_sub(used).saturating_sub(reserved).saturating_sub(not_used);
+        ChannelCounts { used, reserved, spare, not_used }
     }
 }
 
@@ -385,9 +466,10 @@ pub(crate) fn pages_modified(
         ecad_model::DeviceType::PlcRack(_) => Some(c),
         _ => None,
     };
-    // A module's own channel data and attributes show on its own pages only.
+    // A module's own channel data and attributes show on its own pages only; what its channels are moves its block.
+    let kinds = |m: &ecad_model::objects::plc::PlcModule| -> Vec<_> { (0..m.channel_count()).map(|i| m.signal_of(i).map(Signal::kind)).collect() };
     let place = |d: &ecad_model::Device| match &d.device_type {
-        ecad_model::DeviceType::PlcModule(m) => Some((m.rack, m.slot, m.address, m.channel_count(), CardType::of_type(&d.device_type))),
+        ecad_model::DeviceType::PlcModule(m) => Some((m.rack, m.slot, m.address, m.channel_bytes, kinds(m))),
         _ => None,
     };
     if place(before).is_some() && place(before) == place(after) {
@@ -490,7 +572,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         inherited,
         varies: false,
         choices,
-        choice_notes: Vec::new(),
+        entries: Vec::new(),
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
@@ -518,7 +600,7 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
     };
     rows.push(row(rack::RACK_KEY, "Node", rack_value, false, choices));
     rows.push(row(rack::SLOT_KEY, "Slot", rack::slot_of(doc, c).map(|s| s.to_string()).unwrap_or_default(), false, Vec::new()));
-    if ty.has_channels() {
+    if rack::has_channels(doc, c) {
         rows.push(row(rack::CHANNELS_KEY, "Channels", rack::channel_count(doc, c).to_string(), false, Vec::new()));
     }
 }
@@ -586,6 +668,9 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
             ch.tag = x.tag.as_ref().map(ToString::to_string);
             ch.safe = x.safe.as_ref().map(ToString::to_string);
             ch.typed = x.address.as_ref().map(ToString::to_string);
+            ch.range = x.range.clone();
+            ch.safety = x.safety;
+            ch.not_used = x.not_used;
         }
     }
     for ch in out.values_mut() {
@@ -595,7 +680,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
 }
 
 /// The channel texts of cell `rid` (representation `r` at `pl`) of card `c`: its
-/// channel number, its address and its description (`Spare` for a drawn spare), at the cell's
+/// channel number, its address and its description (`Spare` for a drawn spare, `Not used` for one stated so), at the cell's
 /// anchors. `cache` holds the racks' blocks for one page draw.
 pub(crate) fn channel_texts(
     doc: &Document, c: DeviceId, rid: ecad_model::RepresentationId, r: &ecad_model::Representation, pl: &ecad_model::Placement,
@@ -620,11 +705,11 @@ pub(crate) fn channel_texts(
     let variable = own.and_then(|x| x.tag.as_ref()).map(ToString::to_string);
     let conn = doc.connectivity();
     let used = doc.connection_points_of(c).filter(|(t, _)| channels::point_of(doc, *t).is_some_and(|x| x.0 == i)).any(|(t, _)| is_wired(conn, t));
-    let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()))) {
+    let word = |e| Some(crate::language::Language::of(doc).own(doc, e));
+    let description = match (&text, ChannelState::of(used, text.as_deref().or(variable.as_deref()), false)) {
         (Some(t), _) => Some(t.clone()),
-        (None, ChannelState::Spare) => {
-            Some(ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, ecad_model::registry::Scope::project()).text())
-        }
+        (None, _) if own.is_some_and(|x| x.not_used) => word(&crate::defaults::plc::NOT_USED_TEXT),
+        (None, ChannelState::Spare | ChannelState::NotUsed) => word(&crate::defaults::plc::SPARE_TEXT),
         (None, ChannelState::Used | ChannelState::Reserved) => None,
     };
     let rotated =
@@ -743,7 +828,7 @@ pub(crate) fn channel_rows(
         inherited,
         varies: false,
         choices: Vec::new(),
-        choice_notes: Vec::new(),
+        entries: Vec::new(),
         proposal: None,
         tag_state: None,
         place: crate::properties::DevicePlace::Notes,
@@ -758,6 +843,24 @@ pub(crate) fn channel_rows(
     let auto = address::of_channel(doc, c, i, kept, &mut BTreeMap::new()).0.unwrap_or_default();
     let inherited = typed.is_none();
     rows.push(row(channels::ch_key(i, "address"), "Address", typed.unwrap_or(auto), true, inherited));
+    let module = edit::module_of(doc, c);
+    if let Some(m) = module.filter(|m| m.signal_of(i).is_some_and(|s| s.kind().has_range())) {
+        let range = m.channel(i).and_then(|x| x.range.as_ref()).map(SignalRange::text);
+        rows.push(row(channels::ch_key(i, signals::RANGE), "Range", range.unwrap_or_default(), true, false));
+    }
+    if let Some(m) = module {
+        let safety = m.safety_of(i, signals::safety_of(doc, c) == signals::SafetyRated::Part);
+        let from_slot = own.is_none_or(|x| x.safety.is_none());
+        let words = safety.map(signals::safety_choice).unwrap_or_default();
+        let mut row = row(channels::ch_key(i, signals::SAFETY), "Safety", words.into(), true, from_slot && safety.is_some());
+        row.choices = <ChannelSafety as ecad_model::Word>::ALL
+            .iter()
+            .map(|s| signals::safety_choice(*s))
+            .chain([signals::AS_ITS_SLOT])
+            .map(Into::into)
+            .collect();
+        rows.push(row);
+    }
     for (t, _) in &shown {
         if let (Some((_, role)), Some(term)) = (channels::point_of(doc, *t), doc.connection_points().get(t)) {
             rows.push(row(

@@ -28,10 +28,11 @@ Build options, environments and graphics fall-backs are in [the build guide](../
 
 ## Open a project
 
-- `cargo run --release -p ecad-desktop` starts with a new, unsaved project.
-- `cargo run --release -p ecad-desktop -- C:\dev\ecad-projects\demo.ecad` opens a saved one.
+- `cargo run --release -p ecad-desktop` starts on Home: **New project** asks a name and a
+  folder, and makes the project's file there.
+- `cargo run --release -p ecad-desktop -- C:\dev\ecad-projects\demo.ecad` opens an existing one.
 - **Project menu ▸ Open project…** (click the project name at the far left of the top bar) shows the
-  system's Open dialog; once you choose a file, the open project closes (asking about unsaved changes)
+  system's Open dialog; once you choose a file, the open project closes
   and the chosen one opens.
 
 To try a filled project first, `cargo xtask demo` writes a small motor control panel to
@@ -40,7 +41,7 @@ replaced only with `cargo xtask demo --force`.
 
 ## The window
 
-- **Top bar:** the project name (its menu: New, Open, Save, Save As, Close, Settings,
+- **Top bar:** the project name (its menu: New, Open, Save As, Close, Settings,
   Standards), the workspaces **Draw / Project / Library /
   Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+K) for pages, tags, symbols and actions.
 - **Tool strip** (left, in Draw): the **Book**, **Devices** and **History** panels, then the
@@ -74,16 +75,12 @@ replaced only with `cargo xtask demo --force`.
 The same steps in typed form, and drawing a device from plain lines instead of a library symbol,
 are in [Devices](devices.md#make-a-device-from-a-drawing).
 
-## Save and reopen
+## Close and reopen
 
-1. Press Ctrl+S (or **Project menu ▸ Save**). A new project asks for a file name in the system's Save
-   dialog, which starts in `C:\dev\ecad-projects` (`~/ecad-projects` on Linux): name it `demo` and save.
-   `.ecad` is added, and the command line says **Saved to** and the file.
-2. The bottom bar says **Saved**. After an edit it says **Unsaved changes** with a count.
-3. **Project menu ▸ Close project.** With unsaved changes it asks: **Save**, **Discard** or
-   **Cancel**.
-4. Start the program again with the file. The pages, devices, wires and undo history are as you
-   left them.
+1. There is nothing to save. A moment after each change the bottom bar says **Saved** and the time: the project's
+   file has everything ([Saving](saving.md)).
+2. **Project menu ▸ Close project.** It closes at once, with nothing to answer.
+3. Start the program again with the file. The pages, devices, wires and undo history are as you left them.
 
 Locks, read-only files and project settings are in [Projects](projects.md).
 

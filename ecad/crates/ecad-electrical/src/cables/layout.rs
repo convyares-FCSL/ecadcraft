@@ -5,7 +5,7 @@
 //!
 //! # Semantics
 //! - Everything here is computed from the document every time a page is projected and is never
-//!   stored. It reads the members' `core`, the cable's `tag`, `designation`
+//!   stored. It reads the members' `core`, the cable's `tag`
 //!   and `type`, the conductors' `tag`, the routes, the slashes and the cable's `reference`
 //!   representations (one Point item each).
 //! - Sizes are drawing units, laid out from the `CableText` text style's height ([`label_height`],
@@ -19,6 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::cables::slash::ShownSlash;
 use crate::cables::words::{FlagShape, FlagSide, MAX_CORE_CHARS, flag_shape, label_height, shorten};
 use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteEnd, RouteId, Subject, WireId};
@@ -294,6 +295,8 @@ pub enum Role {
     ReferenceText,
     /// A core label just past a slash crossing (traditional view).
     CoreAtSlash,
+    /// A slash drawn on past its own line to a core it shows (traditional view).
+    SlashReach,
     /// The cable's tag, with its type and length under it, at a slash's end (traditional view).
     TagAtSlash,
     /// A dash of a screen's oval round a slash's crossings (traditional view).
@@ -733,7 +736,6 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
     let cab = doc.cables().get(&cable);
     let get = |k: &str| cab.and_then(|c| c.get(k)).filter(|v| !v.is_empty()).map(|v| shorten(v, MAX_SHOWN_CHARS));
     let mut lines = vec![get("tag").unwrap_or_else(|| "?".to_string())];
-    lines.extend(get("designation"));
     lines.extend(get("type"));
     let h = label_height(doc, look);
     let widths: Vec<f64> = lines.iter().map(|l| measure(l) * h).collect();
@@ -763,8 +765,8 @@ fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &d
     parts
 }
 
-/// Core labels just past the slash crossings.
-fn slash_labels(doc: &Document, idx: &PageIndex<'_>, cable: CableId, tol: f64, look: &dyn ecad_model::look::Look) -> Vec<Part> {
+/// Core labels just past where each of `slashes` meets the cores it shows.
+fn slash_labels(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     // A drain core shows the drain label where its core label goes.
     let drain = crate::defaults::wires::drain_label(doc);
@@ -781,17 +783,7 @@ fn slash_labels(doc: &Document, idx: &PageIndex<'_>, cable: CableId, tol: f64, l
     }
     let h = label_height(doc, look);
     let mut out = Vec::new();
-    let slashes: Vec<(Pt, Pt)> = idx
-        .cable_reps(cable)
-        .iter()
-        .flat_map(|(_, r)| r.items.iter())
-        .filter_map(|i| match doc.items().get(i).map(|x| &x.kind) {
-            Some(ItemKind::Primitive(Primitive::Line { a, b })) => Some((*a, *b)),
-            _ => None,
-        })
-        .collect();
-    let crossings = crate::cables::slash::member_crossings_with(c, &slashes, |w| idx.route_prims(w), tol);
-    for (w, p, dir) in crossings {
+    for (w, p, dir) in slashes.iter().flat_map(|s| s.crossings.iter().copied()) {
         let Some(text) = core_of.get(&key(w)) else { continue };
         let len = dir.x.hypot(dir.y);
         if !(len.is_finite() && len > 0.0 && p.is_finite()) {
@@ -813,7 +805,7 @@ const MAX_SLASH_TYPE_CHARS: usize = 64;
 
 /// The cable's tag, with its type under it (its `type`, else its cores as typed), beside each slash's right-hand
 /// end, upright, at the label height.
-fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
+fn slash_tag(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let Some(tag) = c.tag_shown() else { return Vec::new() };
     let kind = c
@@ -827,30 +819,23 @@ fn slash_tag(doc: &Document, idx: &PageIndex<'_>, cable: CableId, look: &dyn eca
         .map(|m| format!("LEN = {}m", crate::cables::marks::metres(m)));
     let h = label_height(doc, look);
     let mut out = Vec::new();
-    for (_, r) in idx.cable_reps(cable) {
-        for i in &r.items {
-            let Some(ItemKind::Primitive(Primitive::Line { a, b })) = doc.items().get(i).map(|x| &x.kind) else { continue };
-            let end = if (b.x, b.y) >= (a.x, a.y) { *b } else { *a };
-            if !end.is_finite() {
-                continue;
-            }
-            let at = Pt::new(end.x + 0.5 * h, end.y + 0.2 * h);
-            out.push(Part::new(Role::TagAtSlash, Shape::Text { at, rotation: 0.0, value: tag.clone() }, Weight::Text));
-            let mut lines = 0.0;
-            if let Some(k) = &kind {
-                lines += 1.0;
-                let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
-                out.push(Part::new(
-                    Role::TagAtSlash,
-                    Shape::Text { at: under, rotation: 0.0, value: shorten(k, MAX_SLASH_TYPE_CHARS) },
-                    Weight::Text,
-                ));
-            }
-            if let Some(len) = &length {
-                lines += 1.0;
-                let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
-                out.push(Part::new(Role::TagAtSlash, Shape::Text { at: under, rotation: 0.0, value: len.clone() }, Weight::Text));
-            }
+    for (a, b) in slashes.iter().map(|s| (s.from, s.to)) {
+        let end = if (b.x, b.y) >= (a.x, a.y) { b } else { a };
+        if !end.is_finite() {
+            continue;
+        }
+        let at = Pt::new(end.x + 0.5 * h, end.y + 0.2 * h);
+        out.push(Part::new(Role::TagAtSlash, Shape::Text { at, rotation: 0.0, value: tag.clone() }, Weight::Text));
+        let mut lines = 0.0;
+        if let Some(k) = &kind {
+            lines += 1.0;
+            let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
+            out.push(Part::new(Role::TagAtSlash, Shape::Text { at: under, rotation: 0.0, value: shorten(k, MAX_SLASH_TYPE_CHARS) }, Weight::Text));
+        }
+        if let Some(len) = &length {
+            lines += 1.0;
+            let under = Pt::new(at.x, at.y - lines * box_line_pitch(h));
+            out.push(Part::new(Role::TagAtSlash, Shape::Text { at: under, rotation: 0.0, value: len.clone() }, Weight::Text));
         }
     }
     out
@@ -991,10 +976,19 @@ fn cable_unfiltered(
             }
         }
         None => {
-            out.parts = slash_labels(doc, idx, cable, tol, look);
-            out.parts.extend(slash_tag(doc, idx, cable, look));
+            let c = doc.cables().get(&cable);
+            let slashes: Vec<ShownSlash> = c
+                .into_iter()
+                .flat_map(|c| {
+                    idx.cable_reps(cable).iter().flat_map(|(_, r)| crate::cables::slash::shown_slashes(doc, c, r, |m| idx.core_prims(doc, m), tol))
+                })
+                .collect();
+            out.parts = slash_labels(doc, &slashes, cable, look);
+            out.parts.extend(slash_tag(doc, &slashes, cable, look));
+            let reach = slashes.iter().flat_map(|s| &s.reach);
+            out.parts.extend(reach.map(|(a, b)| Part::new(Role::SlashReach, Shape::Path { points: vec![*a, *b], closed: false }, Weight::Wire)));
             out.parts.extend(length_beside(doc, cable, &members, measure, look));
-            let marks = crate::cables::marks::at_slashes(doc, idx, cable, tol);
+            let marks = crate::cables::marks::at_slashes(doc, idx, &slashes, cable, tol);
             out.parts.extend(marks.parts);
             out.bent = marks.bent;
         }
@@ -1196,6 +1190,24 @@ pub fn fan_ends(
         .collect()
 }
 
+/// Each cable's drawing on `page` as the page shows it ([`cables_on_page`]), and the items it is drawn instead of. A cable
+/// drawn as text has no fan and no slash, with the slash's own texts and marks: its cores read their core lines instead
+/// (`wires::labels`).
+pub fn cables_drawn(
+    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look,
+) -> (BTreeMap<CableId, CableDrawing>, BTreeSet<ItemId>) {
+    let as_text: BTreeSet<CableId> =
+        doc.cables().keys().copied().filter(|k| crate::defaults::wires::cable_form(doc, *k) == ecad_model::CableForm::Text).collect();
+    let fan: BTreeSet<CableId> = fan.difference(&as_text).copied().collect();
+    let mut drawn = cables_on_page(doc, page, &fan, tol, measure, look);
+    for (_, d) in drawn.iter_mut().filter(|(k, _)| as_text.contains(k)) {
+        d.parts.retain(|part| !matches!(part.role, Role::CoreAtSlash | Role::TagAtSlash | Role::Shield | Role::Drain | Role::SlashReach));
+    }
+    let mut hidden: BTreeSet<ItemId> = drawn.values().flat_map(|d| d.hidden.iter().copied()).collect();
+    hidden.extend(as_text.iter().flat_map(|k| crate::cables::slash::slashes_of(doc, page, *k)).map(|(i, _, _)| i));
+    (drawn, hidden)
+}
+
 /// Every cable's computed drawing on `page` (cables in `fan` drawn as fans where they can be),
 /// leaving out cables with nothing computed there.
 pub fn cables_on_page(
@@ -1282,12 +1294,29 @@ impl<'a> PageIndex<'a> {
     pub(crate) fn route_prims(&self, w: CorePosition) -> &[&'a Primitive] {
         self.prims.get(&key(w)).map(Vec::as_slice).unwrap_or_default()
     }
+    /// The lines on the page that carry core `m`: its position's, else those landing on a named point it goes on through.
+    pub(crate) fn core_prims(&self, doc: &'a Document, m: &ecad_model::Core) -> Vec<&'a Primitive> {
+        let own = self.route_prims(m.position);
+        if !own.is_empty() {
+            return own.to_vec();
+        }
+        let items = m.through.iter().flat_map(|t| doc.routes_at(*t)).flat_map(|r| self.route_reps(r)).flat_map(|r| &r.items);
+        let line = |i: &ItemId| match &doc.items().get(i)?.kind {
+            ItemKind::Primitive(p) => Some(p),
+            ItemKind::Symbol(_) => None,
+        };
+        items.filter_map(line).collect()
+    }
     /// The items drawing the route of `w` on the page, with their primitives.
     pub(crate) fn route_items(&self, w: CorePosition) -> &[(ItemId, &'a Primitive)] {
         self.items.get(&key(w)).map(Vec::as_slice).unwrap_or_default()
     }
     fn route_reps(&self, r: RouteId) -> &[&'a ecad_model::Representation] {
         self.lines.get(&r).map(Vec::as_slice).unwrap_or_default()
+    }
+    /// Each cable with a representation on the page.
+    pub(crate) fn cables(&self) -> impl Iterator<Item = (CableId, &[(RepresentationId, &'a ecad_model::Representation)])> {
+        self.cables.iter().map(|(k, reps)| (*k, reps.as_slice()))
     }
     pub(crate) fn cable_reps(&self, k: CableId) -> &[(RepresentationId, &'a ecad_model::Representation)] {
         self.cables.get(&k).map(Vec::as_slice).unwrap_or_default()

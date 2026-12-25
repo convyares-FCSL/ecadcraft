@@ -31,6 +31,10 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 /// off until the user adds it.
 pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.article", "Supplier Part No column", Kind::Flag);
 
+/// `bom.column.part_type`: the Part type column of the BOM window, the BOM page as a list and the CSV: off until the
+/// user adds it (the ruled page has its own list, `bom.page.columns`).
+pub(crate) static COLUMN_PART_TYPE: Entry = entry("bom.column.part_type", "Part type column", Kind::Flag);
+
 /// `bom.column.rating`: the rating columns of the BOM window, BOM page and CSV, as rating field
 /// words separated by commas (`current, power`), or `none` (built in).
 pub(crate) static COLUMN_RATING: Entry =
@@ -46,6 +50,76 @@ pub(crate) static ITEM_UNIT: Entry =
 
 /// `bom.saw_cut`: what one saw cut takes from a piece of a part with a stock length; 0 (built in) counts none.
 pub(crate) static SAW_CUT: Entry = entry("bom.saw_cut", "Lost at each saw cut", Kind::Length { min: 0.0, max: 20.0 });
+
+ecad_model::word_enum! {
+    /// Which cables the BOM lists, when neither the cable nor its type says.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum CablesOnBom {
+        #[default]
+        Premade,
+        All,
+        None,
+    }
+}
+
+ecad_model::word_enum! {
+    /// Whether the BOM lists the wire, when its type does not say.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum WiresOnBom {
+        #[default]
+        Out,
+        In,
+    }
+}
+
+ecad_model::word_enum! {
+    /// The level the BOM by location is rolled up to: every location its own rows, or the locations under one of that
+    /// level listed as that one.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum RollUp {
+        #[default]
+        All,
+        #[strum(serialize = "1")]
+        One,
+        #[strum(serialize = "2")]
+        Two,
+        #[strum(serialize = "3")]
+        Three,
+        #[strum(serialize = "4")]
+        Four,
+        #[strum(serialize = "5")]
+        Five,
+        #[strum(serialize = "6")]
+        Six,
+        #[strum(serialize = "7")]
+        Seven,
+        #[strum(serialize = "8")]
+        Eight,
+    }
+}
+
+impl RollUp {
+    /// The level it stops at, from 1; `None`: every one.
+    pub fn level(self) -> Option<usize> {
+        <RollUp as ecad_model::Word>::ALL.iter().position(|r| *r == self).filter(|n| *n > 0)
+    }
+
+    /// The full designation a row at `location` is listed under.
+    pub fn place(self, location: &str) -> &str {
+        let Some(level) = self.level() else { return location };
+        let levels = crate::locations::designations::levels(location);
+        levels.get(level - 1).copied().unwrap_or(location)
+    }
+}
+
+/// `bom.roll_up`: the level of locations the BOM is rolled up to.
+pub(crate) static ROLL_UP: Entry = entry("bom.roll_up", "Roll up to level", Kind::Choice(<RollUp as ecad_model::Word>::WORDS));
+
+/// `bom.cables`: the cables listed.
+pub(crate) static CABLES: Entry = entry("bom.cables", "Cables on the BOM", Kind::Choice(<CablesOnBom as ecad_model::Word>::WORDS));
+
+/// `bom.wires`: whether the wire is listed.
+pub(crate) static WIRES: Entry = entry("bom.wires", "Wires on the BOM", Kind::Choice(<WiresOnBom as ecad_model::Word>::WORDS));
 
 ecad_model::word_enum! {
     /// How the generated BOM page draws: today's list, or a ruled table per group with the parts' columns.
@@ -92,10 +166,14 @@ ecad_model::word_enum! {
     /// A column of the ruled BOM page ([`PAGE_COLUMNS`]), named by its word.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum PageColumn {
+        /// The row's number on the page, which a BOM ref on a drawing points to.
+        Item,
         /// The tags that use the part.
         Tag,
         /// The part's own words.
         Description,
+        /// What the part is on its device: its main part, or what an accessory is.
+        PartType,
         /// Its manufacturer.
         Maker,
         /// The manufacturer's part number.
@@ -105,24 +183,32 @@ ecad_model::word_enum! {
         /// The article number: the order code the part is bought by.
         Article,
         Qty,
-        /// `m`, `each`, `pack of 10`.
+        /// What to buy.
+        Order,
+        /// `m`, `each`.
         Unit,
         Location,
         Function,
     }
 }
 
+/// The heading of what to buy, beside Qty (an English key).
+pub const ORDER_QTY: &str = "Order qty";
+
 impl PageColumn {
     /// Its heading, in English (the key the translation system and a renamed field take it by).
     pub fn heading(self) -> &'static str {
         match self {
+            PageColumn::Item => "Item",
             PageColumn::Tag => "Tag",
             PageColumn::Description => "Description",
+            PageColumn::PartType => ecad_model::objects::parts::PART_TYPE,
             PageColumn::Maker => FieldId::PartMaker.label(),
             PageColumn::PartNumber => FieldId::PartNumber.label(),
             PageColumn::Supplier => FieldId::PartSupplier.label(),
             PageColumn::Article => FieldId::PartOrderCode.label(),
             PageColumn::Qty => FieldId::PartQuantity.label(),
+            PageColumn::Order => ORDER_QTY,
             PageColumn::Unit => FieldId::PartUnit.label(),
             PageColumn::Location => "Location",
             PageColumn::Function => "Function",
@@ -146,13 +232,16 @@ impl PageColumn {
     /// Its width on A3 in millimetres; Description takes what is left.
     pub fn width(self) -> Option<f64> {
         match self {
+            PageColumn::Item => Some(12.0),
             PageColumn::Tag => Some(50.0),
             PageColumn::Description => None,
+            PageColumn::PartType => Some(35.0),
             PageColumn::Maker => Some(35.0),
             PageColumn::PartNumber => Some(45.0),
             PageColumn::Supplier => Some(30.0),
             PageColumn::Article => Some(35.0),
             PageColumn::Qty => Some(15.0),
+            PageColumn::Order => Some(48.0),
             PageColumn::Unit => Some(20.0),
             PageColumn::Location | PageColumn::Function => Some(22.0),
         }
@@ -173,8 +262,8 @@ pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
     columns_words(text, PageColumn::Description)
 }
 
-/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`tag, description, maker, part_number,
-/// supplier, article, qty, unit` built in; `location` and `function` can be added).
+/// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, maker, part_number,
+/// supplier, article, qty, order, unit` built in; `part_type`, `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
 
@@ -212,7 +301,6 @@ ecad_model::word_enum! {
         FromLocation,
         ToLocation,
         Length,
-        Designation,
     }
 }
 
@@ -235,7 +323,6 @@ impl CableListColumn {
             CableListColumn::FromLocation => "From location",
             CableListColumn::ToLocation => "To location",
             CableListColumn::Length => "Length (m)",
-            CableListColumn::Designation => "Designation",
         }
     }
 
@@ -266,7 +353,6 @@ impl CableListColumn {
             CableListColumn::Spare => Some(14.0),
             CableListColumn::From | CableListColumn::To | CableListColumn::FromLocation | CableListColumn::ToLocation => Some(55.0),
             CableListColumn::Length => Some(18.0),
-            CableListColumn::Designation => Some(35.0),
         }
     }
 
@@ -388,10 +474,14 @@ pub fn cable_type_columns(doc: &ecad_model::Document) -> Vec<CableTypeColumn> {
 /// The BOM entries, in Standards order.
 pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_ARTICLE,
+    &COLUMN_PART_TYPE,
     &COLUMN_RATING,
     &LINES,
     &ITEM_UNIT,
     &SAW_CUT,
+    &CABLES,
+    &WIRES,
+    &ROLL_UP,
     &PAGE_FORM,
     &PAGE_GROUP,
     &PAGE_TAGS,

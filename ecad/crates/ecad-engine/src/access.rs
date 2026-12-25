@@ -100,6 +100,102 @@ impl ProjectHandle {
         Ok(f(&mut p))
     }
 
+    /// Draw the page in the window again when the report models it is drawn from were brought up to date since. With
+    /// `read`, a page drawn from them brings them up to date first: before an agent or a picture reads the drawing.
+    pub fn follow_reports(&self, s: &mut Session, read: bool) {
+        if let Ok(mut p) = self.lock(s) {
+            p.follow_reports(&mut Pages(s), read);
+        }
+    }
+
+    /// Write the project's file when it is due ([`crate::project::autosave`]): the window calls it each frame.
+    /// Returns when to call again; `None` when nothing waits. A busy project is looked at again shortly.
+    pub fn autosave(&self, s: &mut Session, now: std::time::Instant) -> Option<std::time::Duration> {
+        match self.lock(s) {
+            Ok(mut p) => p.autosave(&mut Pages(s), now),
+            Err(ProjectError::Busy) => Some(std::time::Duration::from_millis(50)),
+            Err(_) => None,
+        }
+    }
+
+    /// Wait until the opened file's history is checked, at most `timeout` (tests; the app never waits).
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn settle_history_check(&self, s: &mut Session, timeout: std::time::Duration) -> Result<(), ProjectError> {
+        self.lock(s)?.settle_history_check(&mut Pages(s), timeout);
+        Ok(())
+    }
+
+    /// Wait until what was changed is on the disk, flushed ([`crate::project::journal`]): an agent is told that a call is
+    /// done after this. It does not wait for the file, unless no journal can be written.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or why the changes are only
+    /// in memory.
+    pub fn keep_changes(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.keep_changes(&mut Pages(s))
+    }
+
+    /// Whether what was changed is on the disk: [`ProjectHandle::keep_changes`] for the window, which looks again next frame
+    /// and never waits. A project that was closed is in its file.
+    pub fn keeping(&self, s: &mut Session) -> crate::Keeping {
+        match self.lock(s) {
+            Ok(p) => p.keeping(),
+            Err(ProjectError::Busy) => crate::Keeping::Coming,
+            Err(_) => crate::Keeping::Kept,
+        }
+    }
+
+    /// The bytes of a kept picture, read now ([`Project::picture`]); what is wrong with them when they are lost.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn picture(
+        &self, s: &mut Session, hash: &ecad_model::objects::image::AssetHash,
+    ) -> Result<Result<Arc<[u8]>, ecad_electrical::checks::images::Lost>, ProjectError> {
+        Ok(self.lock(s)?.picture(hash))
+    }
+
+    /// Put everything in the file now, as closing does.
+    ///
+    /// # Errors
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]; or the file could
+    /// not be written (the changes stay in the journal).
+    pub fn write_rest(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.write_rest(&mut Pages(s))
+    }
+
+    /// Start putting everything in the file, as closing does, and go on: [`ProjectHandle::still_writing`] says when it is
+    /// done. A busy project does nothing.
+    pub fn start_rest(&self, s: &mut Session) {
+        if let Ok(mut p) = self.lock(s) {
+            p.start_rest(&mut Pages(s));
+        }
+    }
+
+    /// Whether what [`ProjectHandle::start_rest`] began is still under way, after at most `wait`. Not so once the file has
+    /// everything, or cannot be written and the journal is as safe as it will be.
+    pub fn still_writing(&self, s: &mut Session, wait: std::time::Duration) -> bool {
+        match self.lock(s) {
+            Ok(mut p) => p.still_writing(&mut Pages(s), wait),
+            Err(e) => e == ProjectError::Busy,
+        }
+    }
+
+    /// [`ProjectHandle::write_rest`] for a close, which does not try a file again that could not be written a moment ago.
+    ///
+    /// # Errors
+    /// As [`ProjectHandle::write_rest`].
+    pub fn write_last(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.write_last(&mut Pages(s))
+    }
+
+    /// What to say when the project is left though [`ProjectHandle::write_rest`] failed with `e`: where the changes are.
+    pub fn left_with(&self, s: &mut Session, e: &ProjectError) -> String {
+        self.lock(s).map_or_else(|_| e.to_string(), |p| p.left_with(e))
+    }
+
     /// Commit `ops` as one transaction labelled `label`, exactly as an ECAD command's JSON form
     /// does (validation, undo, refresh of the open pages). For tests only (the `test-ops` feature):
     /// they commit ops no command makes with it, such as a cable's reference end on a second page

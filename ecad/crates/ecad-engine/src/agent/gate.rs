@@ -315,10 +315,13 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     if let Some(owned) = call.owned.as_deref() {
         check_own_step(s, p, &id, &params, owned)?;
     }
-    // A command that may change the project: the Checks errors and warnings before it, so its reply can name
-    // the ones it leaves (an agent does not otherwise read Checks back).
+    // A command that may change the project: the check rows are marked as they are before it, so its reply can name
+    // the errors and warnings it leaves (an agent does not otherwise read Checks back).
     let writes = policy::offered(&id) == Some(policy::Offered::Write) && !policy::reads_only(&id, &params);
-    let checks_before = if writes { check_lines(s, p).ok() } else { None };
+    // One that reads may read the drawing.
+    if !writes {
+        p.follow_reports(s, true);
+    }
     // Fail closed: a call whose transactions cannot be counted does not run.
     let before = log_len(s, p)?;
     // What this call may still record, told to the project before it runs: a command that
@@ -326,7 +329,11 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     // below would take back.
     let line_used = *call.line_transactions;
     set_budget(s, p, Some(MAX_TRANSACTIONS_PER_CALL.saturating_sub(line_used)))?;
+    // Only what the command changed is read: a list not built yet is built off the thread, and the reply says so.
+    let marked = writes && p.configure(s, |p| p.pump_checks() && p.mark_checks()).unwrap_or(false);
     let r = s.execute(&given, &params).map_err(|e| e.to_string());
+    // Read at once, so the rows are never left marked.
+    let moved = if marked { p.configure(s, crate::project::Project::moved_checks).ok().flatten() } else { None };
     set_budget(s, p, None)?;
     let name = id.to_ascii_uppercase();
     let new = log_since(s, p, &before)
@@ -370,63 +377,57 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         return Ok(v);
     }
     let txs: Vec<Value> = new.iter().map(tx_summary).collect();
-    let left: Vec<String> = match (checks_before, check_lines(s, p).ok()) {
-        (Some(was), Some(now)) => now.into_iter().filter(|l| !was.contains(l)).collect(),
-        _ => Vec::new(),
-    };
+    let mut left = moved.and_then(|m| new_checks(s, p, m).ok()).unwrap_or_default();
     // Only a bounded few are named; the Checks list has them all.
-    let mut left = left;
     if left.len() > MAX_NEW_CHECKS {
         let more = left.len() - MAX_NEW_CHECKS;
         left.truncate(MAX_NEW_CHECKS);
         left.push(format!("+{more} more: run checks"));
     }
-    Ok(match v {
-        Value::Object(mut o) => {
-            o.insert("ecadTransactions".into(), Value::Array(txs));
-            if !left.is_empty() {
-                o.insert("new_checks".into(), json!(left));
-            }
-            Value::Object(o)
-        }
-        other if left.is_empty() => json!({ "result": other, "ecadTransactions": txs }),
-        other => json!({ "result": other, "ecadTransactions": txs, "new_checks": left }),
-    })
+    let mut o = match v {
+        Value::Object(o) => o,
+        other => serde_json::Map::from_iter([("result".to_string(), other)]),
+    };
+    o.insert("ecadTransactions".into(), Value::Array(txs));
+    if !left.is_empty() {
+        o.insert("new_checks".into(), json!(left));
+    }
+    if writes && !marked {
+        o.insert("checks_pending".into(), json!(CHECKS_PENDING));
+    }
+    Ok(Value::Object(o))
 }
+
+/// Said in a reply that cannot name the problems its command made.
+pub const CHECKS_PENDING: &str =
+    "The project's checks are still being worked out, so this reply cannot name the problems this change made: run checks to read them all.";
 
 /// The most new Checks rows one reply names.
 const MAX_NEW_CHECKS: usize = 20;
 
-/// The project's Checks errors and warnings, one line each (`Warning: -X1: Terminal strip with one position`), in
-/// list order, from the kept Checks list.
-fn check_lines(s: &mut Session, p: &ProjectHandle) -> Result<Vec<String>, ProjectError> {
-    p.configure(s, |proj| {
-        let shown = |c: &&ecad_electrical::checks::Check| {
-            matches!(c.severity(), ecad_electrical::checks::Severity::Error | ecad_electrical::checks::Severity::Warning)
-        };
-        // The kept list, and the rows the kept report models add (strips, PLC), as `checks` lists them.
-        let mut rows: Vec<ecad_electrical::checks::Check> = proj.checks().rows().filter(shown).cloned().collect();
-        rows.extend(proj.reports().checks().iter().filter(shown).cloned());
-        let doc = proj.ledger.document();
-        let mut out: Vec<String> = Vec::new();
-        for c in ecad_electrical::checks::sort(doc, rows) {
-            let r = c.row(doc);
-            // `Warning`, `Error`: the severity word, capitalised.
-            let mut sev = r.severity.clone();
-            if let Some(first) = sev.get_mut(..1) {
-                first.make_ascii_uppercase();
-            }
-            let line = if r.which.is_empty() || r.text.contains(&r.which) {
-                format!("{sev}: {}", r.text)
-            } else {
-                format!("{sev}: {}: {}", r.which, r.text)
-            };
-            if !out.contains(&line) {
-                out.push(line);
-            }
-        }
-        out
+/// The errors and warnings among the rows a command changed (`moved`) that were not there before it, one line each
+/// (`Warning: -X1: Terminal strip with one position`), in list order. A row that says what one of the changed rows said
+/// before is not new.
+fn new_checks(s: &mut Session, p: &ProjectHandle, moved: ecad_electrical::checks::kept::Moved) -> Result<Vec<String>, ProjectError> {
+    use ecad_electrical::checks::{Check, Severity, sort};
+    p.read(s, |proj, _| {
+        let shown = |c: &Check| matches!(c.severity(), Severity::Error | Severity::Warning);
+        let mut said: BTreeSet<String> = moved.before.iter().filter(|c| shown(c)).map(line).collect();
+        let now = moved.now.into_iter().filter(shown).collect();
+        // Each line once.
+        sort(proj.ledger.document(), now).iter().map(line).filter(|l| said.insert(l.clone())).collect()
     })
+}
+
+/// A row as one line: its severity, what it is about and what it says.
+fn line(c: &ecad_electrical::checks::Check) -> String {
+    let (which, text) = (c.which(), c.what());
+    // `Warning`, `Error`: the severity word, capitalised.
+    let mut sev = c.severity().name().to_string();
+    if let Some(first) = sev.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    if which.is_empty() || text.contains(&which) { format!("{sev}: {text}") } else { format!("{sev}: {which}: {text}") }
 }
 
 /// Run generic command `given` as a dry run. A dry run that recorded anything (never expected) is

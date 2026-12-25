@@ -8,9 +8,9 @@ use super::draw::{self, Dragged, Highlight, Look, draw_drag_gpu, draw_highlight,
 use super::list::{ensure_list, preview};
 use super::theme::Tokens;
 use super::xf::Xf;
-use super::{CadApp, grid, grip_values, grips, state::CanvasState, typing, value_boxes};
+use super::{CadApp, grid, grip_values, grips, pictures, state::CanvasState, typing, value_boxes};
 use crate::own::doc::color::Rgb;
-use crate::own::geom::Vec2;
+use crate::own::geom::{Mat3, Vec2};
 use crate::own::render::DisplayList;
 
 use crate::own::session::{Mark, MarkShape, SelectKind, Session};
@@ -32,6 +32,10 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     ensure_list(app, xf, ui.ctx());
     grid::draw_grid(app, p, xf);
     let lineweights = app.session.settings.lwdisplay;
+    app.canvas.pictures.begin();
+    if let Some(list) = &app.canvas.list {
+        pictures::draw(&mut app.canvas.pictures, p, xf, &pictures::of(list), &Mat3::IDENTITY);
+    }
     if app.canvas.gpu.is_some() {
         draw_list_gpu(&mut app.canvas, p, xf, bg, lineweights);
     } else if let Some(list) = &app.canvas.list {
@@ -106,6 +110,7 @@ fn commands_drawing(app: &mut CadApp, p: &egui::Painter, xf: &Xf, bg: Rgb) {
         None => app.session.preview(c),
     };
     let list: DisplayList = preview(&st.doc, &shapes, xf.scale);
+    pictures::draw(&mut app.canvas.pictures, p, xf, &pictures::of(&list), &Mat3::IDENTITY);
     draw_list(p, xf, &list, bg, false);
 }
 

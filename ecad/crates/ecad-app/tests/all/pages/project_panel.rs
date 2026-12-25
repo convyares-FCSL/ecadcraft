@@ -619,7 +619,8 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     if let (Some(img), Some(rect)) = (&shot_img, h.state().dialogs.preview.as_ref().and_then(|v| v.image_rect)) {
         let v = h.state().dialogs.preview.as_ref().unwrap();
         let at = v.to_screen(rect, ecad_model::Pt::new(20.0, 5.0));
-        assert!(magenta_near(img, at + egui::vec2(10.0, 0.0), 3), "the ring around the other end");
+        let ring = crate::common::sheet_colour(&mut h, ecad_model::palette::Meaning::Selection);
+        assert!(crate::common::colour_near(img, at + egui::vec2(10.0, 0.0), 3, ring), "the ring around the other end");
     }
 
     // Edits elsewhere do not redraw it; a change on its page or of its texts does.
@@ -736,20 +737,6 @@ fn five_hundred_pages_cost_only_the_visible_rows() {
     if shots().is_some() {
         assert!(large.is_some(), "016-large.png needs a wgpu adapter");
     }
-}
-
-fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
-    let (x, y) = (at.x.round() as usize, at.y.round() as usize);
-    img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
-}
-
-fn magenta_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            c.r() > 180 && c.b() > 180 && c.g() < 90
-        })
-    })
 }
 
 /// Check I: a read-only project (another session holds the file) lists and switches pages, but

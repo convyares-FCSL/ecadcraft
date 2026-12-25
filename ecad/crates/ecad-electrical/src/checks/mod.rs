@@ -18,8 +18,9 @@
 //! | the same | the supplies that go nowhere: at the devices touched, and at those whose last trace visited a net it changed (the nets are kept) |
 //! | the same | the potentials joined on a strip: at that net, and at those whose last trace visited it |
 //! | the same | the terminals not linked: at the strips on the changed nets, and at those whose last trace visited one |
+//! | the same | the device connected the wrong way round: at the devices touched, and at those whose last trace visited a net it changed |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role and polarity) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -29,6 +30,8 @@
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
+//! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
+//! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -48,19 +51,23 @@ use crate::commands::input::Point;
 use crate::wires::{self, ON_WIRE};
 use ecad_model::look::Look;
 
+pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
 pub(crate) mod devices;
 mod grid;
+pub mod images;
 mod joined;
 pub mod kept;
 pub(crate) mod miswired;
 pub mod nets;
+mod reversed;
 mod sentence;
 pub(crate) use sentence::KNOWN_LOADS_ONLY;
 pub use sentence::{English, Fill, Sentence, Tongue, placeholders};
 pub mod commands;
 pub(crate) mod places;
+pub mod stored;
 pub(crate) mod view;
 pub mod words_check;
 
@@ -121,9 +128,6 @@ pub enum Fix {
     NextFreeCore(WireId),
     /// Open Reports on the Cables tab with Only ? on.
     ShowCables,
-    /// The strip's orphan key (index into its kept orphans): **Move to end** (items
-    /// appended to `acc.end`, key cleared) or **Remove** (key cleared).
-    AccessoryOrphan(DeviceId, u16),
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
     /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
@@ -311,6 +315,7 @@ impl Check {
             | Kind::CableDrainUnshielded
             | Kind::StripOnePosition
             | Kind::DefaultsDamaged
+            | Kind::ValueUnread
             | Kind::RailFull
             | Kind::RailOverlap
             | Kind::TrunkingFill
@@ -328,6 +333,7 @@ impl Check {
             | Kind::LooseAndDrawn
             | Kind::ConnectorPartTwice
             | Kind::CutTooLong
+            | Kind::OrderQtyChanged
             | Kind::PowerOver
             | Kind::PowerAboveWarn
             | Kind::PowerPeakOver
@@ -354,9 +360,11 @@ impl Check {
             | Kind::LoadShorted
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
+            | Kind::Reversed
             | Kind::StripNotLinked
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
+            | Kind::ImageLost
                 if !self.said.is_empty() =>
             {
                 Some(&self.said)
@@ -369,11 +377,12 @@ impl Check {
 
     /// Where the row is, as references name a place (`3-D-5`, or `/3.D` in that style); the page
     /// number alone when it has no point; empty when it has no page.
-    pub fn locator(&self, doc: &Document) -> String {
-        let Some(page) = self.page else { return String::new() };
-        match self.at.and_then(|a| ecad_model::connectivity::wiring::place(doc, page, a)) {
-            Some(p) => p.text(doc.settings().reference_style()),
-            None => ecad_model::document::book::page_number(doc, page),
+    /// `places` is shared by every row of a list, so the book is read once for them all.
+    pub fn locator(&self, places: &mut Places<'_>) -> String {
+        match (self.page, self.at) {
+            (None, _) => String::new(),
+            (Some(page), Some(at)) => places.text(page, at),
+            (Some(page), None) => places.page_number(page),
         }
     }
 
@@ -384,8 +393,8 @@ impl Check {
         (self.severity(), page, y, x, self.kind, self.object)
     }
 
-    /// The row as `checks` answers it.
-    pub fn row(&self, doc: &Document) -> CheckRow {
+    /// The row as `checks` answers it; `places` as for [`Check::locator`].
+    pub fn row(&self, places: &mut Places<'_>) -> CheckRow {
         let object = match self.object {
             Object::Wire(c) => Some(RowObject::Wire(c)),
             Object::Route(r) => Some(RowObject::Route(r)),
@@ -398,18 +407,18 @@ impl Check {
             Object::PanelItem(i) => Some(RowObject::PanelItem(i)),
             Object::None => None,
         };
-        let place = self.page.zip(self.at).and_then(|(p, a)| ecad_model::connectivity::wiring::place(doc, p, a));
+        let place = self.page.zip(self.at).and_then(|(p, a)| places.place(p, a));
         CheckRow {
             kind: self.kind.name().to_string(),
             severity: self.severity().name().to_string(),
-            page: self.page.map(|p| ecad_model::document::book::page_number(doc, p)),
+            page: self.page.map(|p| places.page_number(p)),
             column: place.as_ref().map(|p| p.column_label.clone()),
             row: place.as_ref().map(|p| p.row_label.clone()),
             at: self.at.map(Point),
             object,
             text: self.what(),
             which: self.which(),
-            place: self.locator(doc),
+            place: self.locator(places),
             finding: self.finding(),
             fix: match self.fix {
                 Some(Fix::Page(f)) => {
@@ -422,8 +431,8 @@ impl Check {
     }
 
     /// [`Check::row`] as JSON, for the release check's report.
-    pub fn to_json(&self, doc: &Document) -> Value {
-        serde_json::to_value(self.row(doc)).unwrap_or(Value::Null)
+    pub fn to_json(&self, places: &mut Places<'_>) -> Value {
+        serde_json::to_value(self.row(places)).unwrap_or(Value::Null)
     }
 }
 
@@ -505,6 +514,8 @@ pub enum Key {
     Miswired(DeviceId),
     /// A device's poles where a supply goes nowhere ([`miswired`]).
     DeadEnd(DeviceId),
+    /// A DC device connected the wrong way round ([`reversed`]).
+    Reversed(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
     StripLinks(DeviceId),
     /// A continuation's rows (no partner).
@@ -517,14 +528,13 @@ pub enum Key {
     Page(PageId),
     /// The style rows (unknown styles, old settings, limits).
     Styles,
-    /// The cover's rows (legend cut, notes cut), refreshed when the cover changes.
-    Cover,
+    /// The rows about the generated pages (a table grown over another page's number, a cover's cut legend, an order typed
+    /// for another quantity), read with the reports.
+    ReportPages,
     /// A rated subject's own rows.
     Rating(crate::circuits::RatedSubject),
     /// The count rows, unread devices and the rating table's own rows.
     RatingSummary,
-    /// The project's list of functions and locations (duplicate codes).
-    Designations,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
@@ -533,6 +543,55 @@ pub enum Key {
     Power,
     /// The drawings from 3D's rows (out of date, unknown devices).
     Underlays,
+    /// The images whose picture is lost ([`images`]).
+    Images,
+    /// An object's or the project's stored values the program cannot use ([`stored`]).
+    Stored(stored::Holder),
+    /// A device's parts ([`bought`]).
+    Bought(DeviceId),
+    /// A loose part's.
+    Item(ecad_model::LoosePartId),
+    /// An enclosure's parts, and those of the runs on it.
+    Enclosure(ecad_model::EnclosureId),
+    /// A cable's cores against its type, its length and its glands.
+    Cores(CableId),
+    /// A terminal strip's positions, offer and accessories.
+    Strip(DeviceId),
+    /// A page's location boxes.
+    Boxes(PageId),
+    /// One part number under two supplier part numbers, kept under the first that buys it.
+    Article(crate::reports::Owner, u8),
+    /// The parts' rows that count over the project.
+    BoughtCounts,
+    /// One row per required field left blank.
+    Required,
+    /// A PLC node's or slot's rows, and those of all of them together.
+    Plc(DeviceId),
+    PlcProject,
+}
+
+impl Key {
+    /// Whether its rows stay on pages whose type has checks and references off: they are about the project's own records,
+    /// not the drawing.
+    fn kept_on_pages_off(self) -> bool {
+        matches!(
+            self,
+            Key::Images
+                | Key::Stored(_)
+                | Key::ReportPages
+                | Key::Bought(_)
+                | Key::Item(_)
+                | Key::Enclosure(_)
+                | Key::Cores(_)
+                | Key::Strip(_)
+                | Key::Boxes(_)
+                | Key::Article(..)
+                | Key::BoughtCounts
+                | Key::Required
+                | Key::Plc(_)
+                | Key::PlcProject
+        ) || PROJECT_SOURCES.iter().any(|s| s.key() == self && s.kept_on_pages_off())
+    }
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -553,10 +612,8 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
     &crate::styles::checks::StyleRows,
-    &crate::pages::front::CoverRows,
-    &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
     &crate::panel::checks::UnderlayRows,
@@ -583,16 +640,25 @@ pub struct Scope {
     cable_references: BTreeSet<CableId>,
     /// Cables to re-check (provisional and shared tags).
     cables: BTreeSet<ecad_model::CableId>,
+    /// Pages with a line changed, their slashes' cables already in `cables`.
+    slash_pages: BTreeSet<PageId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
-    /// The list's rows (an entry's code changed, added or removed).
-    pub(crate) designations: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
     /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
+    /// The rows of lost pictures ([`images`]).
+    pub(crate) images: bool,
+    /// The holders of stored values to check again.
+    stored: stored::Touched,
+    /// What the project buys, its strips, its cores and its PLC nodes and slots.
+    bought: bought::Scope,
+    /// The codes, with no sign, of the locations and functions that read otherwise: a row whose text holds one names it,
+    /// whatever the row is about.
+    renamed: BTreeSet<String>,
 }
 
 impl Scope {
@@ -600,6 +666,88 @@ impl Scope {
     /// checks off, changed.
     pub fn is_all(&self) -> bool {
         self.all
+    }
+
+    /// Add what `other`, a later change, names.
+    pub fn extend(&mut self, other: Scope) {
+        self.all |= other.all;
+        self.relocate |= other.relocate;
+        self.nodes.extend(other.nodes);
+        self.old_nets.extend(other.old_nets);
+        self.numbers.extend(other.numbers);
+        self.wires.extend(other.wires);
+        self.routes.extend(other.routes);
+        self.connection_points.extend(other.connection_points);
+        self.devices.extend(other.devices);
+        self.aids.extend(other.aids);
+        self.cable_references.extend(other.cable_references);
+        self.cables.extend(other.cables);
+        self.slash_pages.extend(other.slash_pages);
+        self.styles |= other.styles;
+        self.title_blocks |= other.title_blocks;
+        self.panel |= other.panel;
+        self.power |= other.power;
+        self.images |= other.images;
+        self.stored.all |= other.stored.all;
+        self.stored.holders.extend(other.stored.holders);
+        self.bought.extend(other.bought);
+        self.renamed.extend(other.renamed);
+    }
+
+    /// Read again whatever has a row under `key`, whose text names something that is called otherwise now.
+    fn reread(&mut self, key: Key) {
+        match key {
+            Key::Net(id) => _ = self.old_nets.insert(id),
+            Key::Wire(w) => _ = self.wires.insert(w),
+            Key::Route(r) => _ = self.routes.insert(r),
+            Key::ConnectionPoint(t) => _ = self.connection_points.insert(t),
+            Key::Device(c) => _ = self.devices.insert(c),
+            Key::Aid(a) => _ = self.aids.insert(a),
+            Key::CableReferences(k) => _ = self.cable_references.insert(k),
+            Key::Cable(k) => _ = self.cables.insert(k),
+            Key::Styles => self.styles = true,
+            Key::TitleBlocks => self.title_blocks = true,
+            Key::Panel | Key::Underlays => self.panel = true,
+            Key::Power => self.power = true,
+            Key::Images => self.images = true,
+            Key::Stored(h) => _ = self.stored.holders.insert(h),
+            Key::Bought(c) | Key::Strip(c) => _ = self.bought.devices.insert(c),
+            Key::Item(i) => _ = self.bought.loose.insert(i),
+            Key::Enclosure(e) => _ = self.bought.enclosures.insert(e),
+            Key::Cores(k) => _ = self.bought.cables.insert(k),
+            Key::Boxes(p) => _ = self.bought.boxes.insert(p),
+            // Traced rows and rating rows are read again by their key ([`kept::Checks::update`]); the others name no
+            // location or function, or are read again whenever the list is.
+            Key::Miswired(_)
+            | Key::DeadEnd(_)
+            | Key::Reversed(_)
+            | Key::StripLinks(_)
+            | Key::Rating(_)
+            | Key::RatingSummary
+            | Key::Project
+            | Key::Page(_)
+            | Key::ReportPages
+            | Key::Article(..)
+            | Key::BoughtCounts
+            | Key::Required
+            | Key::Plc(_)
+            | Key::PlcProject => {}
+        }
+    }
+
+    /// Devices with another shown name: their rows, those of the nets at their points, and those of the cables with a core
+    /// on a line there, which say where it is landed.
+    fn renamed_with(&mut self, doc: &Document, devices: impl IntoIterator<Item = DeviceId>) {
+        let conn = doc.connectivity();
+        for c in devices {
+            self.component(doc, c);
+            self.stored.holders.insert(stored::Holder::Device(c));
+            for (t, _) in doc.connection_points_of(c) {
+                self.cables.extend(doc.routes_at(t).flat_map(|r| doc.cables_on_route(r)));
+                self.old_nets.extend(conn.net_of_connection_point(t));
+                self.nodes.insert(ecad_model::Node::ConnectionPoint(t));
+            }
+        }
     }
 
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
@@ -619,6 +767,8 @@ impl Scope {
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
+        stored::note(&mut self.stored, effect);
+        self.bought.note(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -676,6 +826,15 @@ impl Scope {
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
                     node(self, Node::ConnectionPoint(t));
+                }
+                // Its name is its tag, or its name in the device or the slot it is in; its sub-parts and the cards in its
+                // slots are named by its tag.
+                if let (Some(before), Some(after)) = (before, after) {
+                    if before.tag != after.tag {
+                        self.renamed_with(doc, std::iter::once(*id).chain(crate::devices::tags::named_by(doc, *id)));
+                    } else if before.part_of != after.part_of || before.device_type != after.device_type {
+                        self.renamed_with(doc, [*id]);
+                    }
                 }
                 // A device's location and function are fields, where the cables
                 // at its points are drawn (as the property arm below).
@@ -744,6 +903,16 @@ impl Scope {
                 self.routes.insert(*id);
                 // The cables with a core on it: their core rows.
                 self.cables.extend(doc.cables_on_route(*id));
+                // A slash on its page may meet it, or miss it, now.
+                for page in before.iter().chain(after.iter()).map(|r| r.page) {
+                    if self.slash_pages.insert(page) {
+                        let slashes = doc.representations_on(page).filter(|(_, r)| r.form.slash().is_some());
+                        self.cables.extend(slashes.filter_map(|(_, r)| match r.subject {
+                            Subject::Cable(k) => Some(k),
+                            _ => None,
+                        }));
+                    }
+                }
                 for t in before.iter().chain(after.iter()).flat_map(|r| cables::route_points(doc, r)) {
                     self.connection_points.insert(t);
                     node(self, Node::ConnectionPoint(t));
@@ -795,13 +964,24 @@ impl Scope {
                     self.devices_on(doc, *p);
                 }
             }
-            // A removed page's reference ends go with it (a page moved too: it is
-            // removed and added).
+            // A removed page's reference ends go with it. A page moved is removed and added, and an object drawn on several
+            // pages is at the first of them.
             Effect::Page { id, before: Some(_), .. } => {
                 self.relocate = true;
                 for (_, r) in doc.representations_on(*id) {
-                    if let Subject::Cable(k) = r.subject {
-                        self.cable_references.insert(k);
+                    match r.subject {
+                        Subject::Cable(k) => {
+                            self.cable_references.insert(k);
+                            self.cables.insert(k);
+                        }
+                        Subject::Device(c) => {
+                            self.devices.insert(c);
+                        }
+                        Subject::Wire(w) => {
+                            self.wires.insert(w);
+                        }
+                        Subject::Route(r) => self.wires.extend(crate::wires::routes::wires_of_route(doc, r)),
+                        Subject::Aid(_) => {}
                     }
                 }
             }
@@ -811,6 +991,17 @@ impl Scope {
             {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
+            }
+            // How cables are drawn: a cable drawn as text has no slash to check.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::CABLE_FORM.key => {
+                self.relocate = true;
+                self.cables.extend(doc.cables().keys().copied());
+            }
+            // How a sub-part and a card in a slot are named.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if crate::devices::tags::names_by_device(key.raw) => {
+                self.relocate = true;
+                let named = |d: &ecad_model::Device| d.part_of.is_some() || matches!(d.device_type, ecad_model::DeviceType::PlcModule(_));
+                self.renamed_with(doc, doc.devices().iter().filter(|(_, d)| named(d)).map(|(c, _)| *c));
             }
             // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.
@@ -834,24 +1025,30 @@ impl Scope {
                     }
                 }
             }
-            // A loose part's checks (an item with no part number) are the BOM's,
-            // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
+            // What it buys (`bought` above).
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
-            // The project's default context for every device (rare);
-            // the list's codes for the objects storing that entry, and the duplicate rows.
+            // The rows of lost pictures say what the images are called and where they are.
+            Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
+            // The project's default context for every device (rare).
             Effect::Project { before, after } => {
-                use crate::locations::designations::{Aspect, changed_codes, default_key};
+                use crate::locations::designations::{Aspect, default_key};
+                if Aspect::ALL.into_iter().any(|a| default_key(before, a) != default_key(after, a)) {
+                    self.relocate = true;
+                    self.devices.extend(doc.devices().keys().copied());
+                }
+            }
+            // The objects storing an entry that reads otherwise, with their boxes.
+            Effect::Designation { before, after } => {
+                use crate::locations::designations::{Aspect, changed_entries};
+                if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
+                    self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
+                }
                 for a in Aspect::ALL {
-                    if default_key(before, a) != default_key(after, a) {
-                        self.relocate = true;
-                        self.devices.extend(doc.devices().keys().copied());
-                    }
-                    let changed = changed_codes(before, after, a);
+                    let changed = changed_entries(doc, effect, a);
                     if !changed.is_empty() {
                         self.relocate = true;
-                        self.designations = true;
                     }
                     for entry in &changed {
                         // The cables planning an end there (their rows name its code).
@@ -877,7 +1074,7 @@ impl Scope {
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {}
+            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         }
     }
 
@@ -972,7 +1169,7 @@ impl Scope {
 /// `rows` in book order.
 pub fn sort(doc: &Document, mut rows: Vec<Check>) -> Vec<Check> {
     let order = book_order(doc);
-    rows.sort_by_key(|c| c.order_key(&order));
+    rows.sort_by_cached_key(|c| c.order_key(&order));
     rows
 }
 
@@ -981,12 +1178,10 @@ pub fn book_order(doc: &Document) -> HashMap<PageId, usize> {
     doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect()
 }
 
-/// Every open row of the project with the report models already kept, in book order, measuring text with `m`
-/// (ecad-engine's `crate::checks::all` and `crate::checks::all_with` pass the canvas's fonts).
-pub fn all_measured(
-    doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
-) -> Vec<Check> {
-    listed(doc, tol, reports, m, registry).open
+/// Every open row of `doc`, worked out from scratch, in book order, measuring text with `m`
+/// (ecad-engine's `crate::checks::all` passes the canvas's fonts).
+pub fn all_measured(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry) -> Vec<Check> {
+    listed(doc, tol, m, registry, &images::LostImages::new()).open
 }
 
 /// The rows of a document: the open ones and the ignored ones, each in book order.
@@ -1015,16 +1210,31 @@ impl Listed {
     }
 }
 
-/// As [`all_measured`], with the ignored rows.
-pub fn listed(
-    doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
-) -> Listed {
+/// As [`all_measured`], with the rows of the pictures in `lost` and the ignored rows.
+pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::registry::data::Registry, lost: &images::LostImages) -> Listed {
     let rating = crate::circuits::kept::Kept::build(doc);
     let tree = crate::circuits::load_tree::tree(doc);
-    let kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree);
+    let plc = crate::plc::kept::Plc::read(doc, m);
+    let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree, &plc);
+    kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
+    let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));
+    kept.set_pages(page_rows(doc, reports.as_ref(), m));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
-    out.open.extend(reports.checks());
-    out.ignored.extend(reports.ignored_checks());
     out.sort(doc);
+    out
+}
+
+/// Whether some row of `doc` reads the reports: a page is drawn from them, or an order is typed on a row of the BOM.
+pub fn follow_reports(doc: &Document) -> bool {
+    !doc.bom_orders().is_empty() || crate::pages::generated::has_bom_page(doc)
+}
+
+/// The rows about the generated pages, as the report models `reports` have them ([`Key::ReportPages`]).
+pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::reports::kept::ReportModels>, m: &dyn Look) -> Vec<Check> {
+    let mut out = match reports {
+        Some(o) => o.page_checks().to_vec(),
+        None => crate::pages::generated::continuation_checks(doc, None),
+    };
+    out.extend(crate::pages::front::check_rows(doc, m));
     out
 }

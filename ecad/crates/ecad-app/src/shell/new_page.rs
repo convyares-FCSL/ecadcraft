@@ -70,17 +70,17 @@ impl KindRow {
     }
 }
 
-/// Panel layout's second list: each location by its code and description (`+CP1 · Control panel`), with the
+/// Panel layout's second list: each location by its full designation and description (`+CP1 · Control panel`), with the
 /// number of its page when it has one, then **New location…**.
 fn location_rows(doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
-    let mut out: Vec<KindRow> = doc
-        .project()
-        .locations
-        .iter()
+    use ecad_electrical::locations::designations::{Aspect, entries};
+    let mut out: Vec<KindRow> = entries(doc, Aspect::Location)
+        .into_iter()
         .map(|l| {
-            let code = l.code.to_string();
-            let label = l.description().map_or_else(|| code.clone(), |d| format!("{code} \u{b7} {d}"));
-            let page = ecad_electrical::panel::enclosure_at(doc, l.id).and_then(|e| ecad_electrical::panel::page_of(doc, e));
+            let code = l.designation;
+            let label = l.description.map_or_else(|| code.clone(), |d| format!("{code} \u{b7} {d}"));
+            let id = ecad_model::hex_id(&l.key).map(ecad_model::LocationId);
+            let page = id.and_then(|id| ecad_electrical::panel::enclosure_at(doc, id)).and_then(|e| ecad_electrical::panel::page_of(doc, e));
             KindRow { label, kind: KindOf::Location(code), style: None, in_book: page.map(|p| book.number(doc, p)).into_iter().collect() }
         })
         .collect();
@@ -158,7 +158,7 @@ impl App {
             let after = after.filter(|a| doc.pages().contains_key(a));
             let folder = folder.filter(|f| doc.folders().contains_key(f));
             let (f, _, place) = ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, after).ok()?;
-            let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.kept_reports());
+            let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.derived().page_reports(doc));
             let rows: Vec<TypeRow> = ptype::ordered(doc)
                 .into_iter()
                 .map(|r| {

@@ -43,6 +43,8 @@ pub enum Mapped {
     /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
     /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
     Panel(crate::panel::draw::PanelObject),
+    /// An image on the page.
+    Image(ecad_model::PlacedImageId),
 }
 
 /// ECAD ID ⇄ canvas handle for one page. Session-only, never saved.
@@ -94,6 +96,8 @@ pub struct HandleMap {
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
     /// A panel layout page's parts: (what it draws, index) → handle.
     panel: BTreeMap<(crate::panel::draw::PanelObject, u32), Handle>,
+    /// The images on the page.
+    images: BTreeMap<ecad_model::PlacedImageId, Handle>,
 }
 
 impl HandleMap {
@@ -117,6 +121,14 @@ impl HandleMap {
     pub fn insert_piece(&mut self, id: ecad_model::ItemId, index: u32, h: Handle) {
         self.pieces.insert((id, index), h);
         self.by_handle.insert(h, Mapped::Item(id));
+    }
+    /// The handle of a placed image.
+    pub fn image(&self, id: ecad_model::PlacedImageId) -> Option<Handle> {
+        self.images.get(&id).copied()
+    }
+    pub fn insert_image(&mut self, id: ecad_model::PlacedImageId, h: Handle) {
+        self.images.insert(id, h);
+        self.by_handle.insert(h, Mapped::Image(id));
     }
     pub fn insert_marker(&mut self, rep: RepresentationId, t: ConnectionPointId, h: Handle) {
         self.markers.insert((rep, t), h);
@@ -244,6 +256,10 @@ impl HandleMap {
         self.panel.insert((of, index), h);
         self.by_handle.insert(h, Mapped::Panel(of));
     }
+    /// Every handle of a panel layout page's drawing.
+    pub fn all_panel_handles(&self) -> impl Iterator<Item = Handle> + '_ {
+        self.panel.values().copied()
+    }
     /// The handles of what `of` draws on a panel layout page.
     pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
         self.panel.range((of, 0)..=(of, u32::MAX)).map(|(_, h)| *h).collect()
@@ -329,6 +345,7 @@ impl HandleMap {
                 + self.dashes.len()
                 + self.tees.len()
                 + self.panel.len()
+                + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
             && self.jumper_bars.iter().all(|((c, n, _), h)| self.by_handle.get(h) == Some(&Mapped::JumperBar(*c, *n)))
@@ -347,6 +364,7 @@ impl HandleMap {
             && self.labels.values().all(|(c, h)| self.by_handle.get(h) == Some(&Mapped::Label(*c)))
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
+            && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }
 }

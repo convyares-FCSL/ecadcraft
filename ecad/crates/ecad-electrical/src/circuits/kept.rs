@@ -52,6 +52,21 @@ pub struct Touch {
 }
 
 impl Touch {
+    /// Add what `other`, a later change, reaches.
+    pub fn extend(&mut self, other: Touch) {
+        self.subjects.extend(other.subjects);
+        self.retrace.extend(other.retrace);
+        self.nets.extend(other.nets);
+        self.devices.extend(other.devices);
+        self.styles.extend(other.styles);
+        self.locations.extend(other.locations);
+        self.boxes.extend(other.boxes);
+        self.moved.extend(other.moved);
+        self.pages.extend(other.pages);
+        self.all_results |= other.all_results;
+        self.table |= other.table;
+    }
+
     /// Add what `ops` reach in `doc`: [`Touch::note`] for each of their effects.
     pub fn collect(&mut self, doc: &Document, ops: &[Op]) {
         for effect in &ecad_model::document::effect::Effects::of(ops) {
@@ -112,11 +127,12 @@ impl Touch {
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
-            // A location entry's code changed (or the entry came or went): the rows
-            // naming it are worded again.
-            Effect::Project { before, after } => {
-                self.locations.extend(crate::locations::designations::changed_codes(before, after, crate::locations::designations::Aspect::Location));
+            // A location reads otherwise (or came or went): the rows naming it, or one under it, are worded again.
+            Effect::Designation { .. } => {
+                let changed = crate::locations::designations::changed_entries(doc, effect, crate::locations::designations::Aspect::Location);
+                self.locations.extend(changed);
             }
+            Effect::Project { .. } => {}
             Effect::Style { catalogue, id, .. } => {
                 if *catalogue == ecad_model::StyleCatalogue::RatingTable {
                     self.all_results = true;
@@ -129,7 +145,7 @@ impl Touch {
                     }
                 }
             }
-            Effect::FieldRule { .. } | Effect::CheckChoice => {}
+            Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
             Effect::Standard { .. } => {
                 self.all_results = true;
                 self.table = true;
@@ -222,6 +238,8 @@ impl Touch {
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
             | Effect::Underlay { .. }
+            | Effect::Image { .. }
+            | Effect::PlacedImage { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }
@@ -397,6 +415,7 @@ impl Kept {
                 && !self.results.is_empty()
                 && is_panel_wire(doc, c)
                 && doc.wires().contains_key(&c)
+                && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
                 let f = found.unwrap_or_else(|| {
                     self.retraced += 1;
@@ -555,6 +574,7 @@ impl Kept {
             results.extend(subjects(doc, &ctx));
         }
         let mut changed = BTreeSet::new();
+        let rated = !self.results.is_empty();
         for s in &retrace {
             self.put(doc, &mut ctx, *s, true);
             changed.insert(*s);
@@ -563,7 +583,8 @@ impl Kept {
             self.put(doc, &mut ctx, *s, false);
             changed.insert(*s);
         }
-        if touch.all_results || touch.table {
+        // The project's first rated wire, or its last one gone: the others count as unrated from here on, or no more.
+        if touch.all_results || touch.table || rated == self.results.is_empty() {
             self.unrated_pass(doc, &mut ctx);
         }
         if touch.table || touch.all_results {

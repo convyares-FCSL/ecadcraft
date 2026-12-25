@@ -1,5 +1,5 @@
 //! The PLC signal list (no live sync with a PLC tool: export and a one-way import): tags and safe
-//! states, Drives, Make PLC variables, the generic CSV tag table, Import an I/O list, Export PLC variables, the card
+//! states, Drives, Make PLC variables, the generic CSV tag table, Import PLC variables, Export PLC variables, the card
 //! type, the rack page in the book, Checks, and hostile files.
 
 use ecad_electrical::plc::tagtable::{self, Caps, TagFormat};
@@ -191,7 +191,7 @@ fn export_then_import_round_trips_and_counts_untagged() {
     assert_eq!(v["left_out"]["no_tag"], 1, "{v}");
     assert!(v["message"].as_str().unwrap().contains("left out 1 without a PLC variable"), "{v}");
     let text = v["text"].as_str().unwrap().to_string();
-    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page\r\n"), "{text}");
+    assert!(text.starts_with("name,address,type,comment,card,channel,safe,drives,page,range,safety\r\n"), "{text}");
     // Device tags start with `-`, which a spreadsheet reads as a formula: written as text.
     assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
     // Importing the project's own export changes nothing.
@@ -228,7 +228,7 @@ fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["written"], true);
     let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone()));
-    assert_eq!(label.as_deref(), Some("Import an I/O list"));
+    assert_eq!(label.as_deref(), Some("Import PLC variables"));
     let p = crate::common::plc_view(&h.doc(), a03);
     assert_eq!(p.get("plc.ch.2.tag").map(String::as_str), Some("Valve_In"));
     assert_eq!(p.get("plc.ch.2.text").map(String::as_str), Some("Inlet valve"));
@@ -380,7 +380,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     let v = h.run("plccardtype", json!({"card": "-A05", "type": "DQ"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("Its channels become digital outputs (they were analogue outputs)"), "{v}");
     let e = h.run("plccardtype", json!({"card": "-A03", "type": "CPU"})).unwrap_err();
-    assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "RTD", "IOL", "PS", "PM", "CM""#), "{e}");
+    assert!(e.contains(r#"`type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
     let e = h.run("plccardtype", json!({"card": "-A01", "type": "DI"})).unwrap_err();
     assert!(e.contains("not one of its slots"), "{e}");
     let v = h.run("plccardtype", json!({"card": "-A03", "type": "dq"})).unwrap();

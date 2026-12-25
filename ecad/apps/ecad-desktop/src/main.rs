@@ -186,7 +186,7 @@ fn main() -> eframe::Result {
             }
             // The craft-ui runtime the page view runs on, before the first pass, with the
             // frame decided above. The runtime's close path runs in `App::logic` with ECAD's quit as
-            // its decision: unsaved work is asked about first.
+            // its decision: what is left goes into the file first.
             let draws_buttons = window::draws_buttons(frame.as_ref(), cc.egui_ctx.os().is_mac());
             ecad_app::shell::runtime::install(&cc.egui_ctx, window::APP_ID, frame)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;

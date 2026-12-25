@@ -17,11 +17,22 @@ impl ReportModels {
     /// and `Consumable` and `Cut lengths` are columns only while a row has them.
     pub fn bom_table_with(&self, group: Group, view: BomView, csv: bool) -> Table {
         let nested = view.nested && group == Group::Location;
-        let rows = self.bom_with(group, nested);
-        let mut columns = BomColumn::columns(group, &view, csv);
+        self.bom_table_of(self.bom_with(group, nested), false, group, &view, csv)
+    }
+
+    /// [`ReportModels::bom_table_with`] with its `Item` column: the number each row has on the BOM page.
+    pub fn bom_table_numbered(&self, doc: &Document, group: Group, view: BomView, csv: bool) -> Table {
+        let mut rows = self.bom_with(group, view.nested && group == Group::Location);
+        self.number(doc, &mut rows);
+        self.bom_table_of(rows, true, group, &view, csv)
+    }
+
+    fn bom_table_of(&self, rows: Vec<BomRow>, numbered: bool, group: Group, view: &BomView, csv: bool) -> Table {
+        let mut columns = BomColumn::columns(group, view, csv);
+        columns.retain(|c| numbered || *c != BomColumn::Field(BomField::Item));
         if !csv {
             columns.retain(|c| match c {
-                BomColumn::Field(BomField::Consumable) => rows.iter().any(|r| r.consumable),
+                BomColumn::Field(BomField::Consumable) => rows.iter().any(BomRow::consumable),
                 BomColumn::Field(BomField::CutLengths) => rows.iter().any(|r| r.stock.is_some()),
                 _ => true,
             });
@@ -70,15 +81,15 @@ impl ReportModels {
         wire_types::table(rows).with_names(wire_types::WireTypeColumn::ALL, &self.field_names)
     }
 
-    /// The cable report as a table; `Manufacturer`, `Length` and `Designation` follow when any cable
+    /// The cable report as a table; `Manufacturer` and `Length` follow when any cable
     /// has them. Cables not drawn are listed; see
     /// [`ReportModels::cable_table_with`].
     pub fn cable_table(&self) -> Table {
         self.cable_table_with(true)
     }
 
-    /// The columns of the cable report, in order: the nine every report has, then `Manufacturer`, `Length` and
-    /// `Designation` when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
+    /// The columns of the cable report, in order: the nine every report has, then `Manufacturer` and `Length`
+    /// when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
     /// when any has them, and `Drawn` when one is not drawn.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
@@ -142,12 +153,7 @@ impl ReportModels {
                     crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
                     crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                         let pe_before = gap_pe(s, gap);
-                        let words = if acc == crate::terminal_strips::accessories::Acc::StripLabel {
-                            format!("strip label {}", s.tag)
-                        } else {
-                            acc.words().to_string()
-                        };
-                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(words)];
+                        let mut row = vec![Cell::ok(s.tag.clone()), Cell::said(s.gap_words(acc))];
                         row.extend(std::iter::repeat_n(Cell::default(), 3));
                         row.push(Cell::ok(acc.mark()));
                         row.extend(std::iter::repeat_n(Cell::default(), 5));
@@ -163,10 +169,10 @@ impl ReportModels {
                 // A PE mark only on a one-level PE terminal (an L/N/PE level shows `1.PE`).
                 let pe_mark = r.pe && !r.ty.multi();
                 if r.connection_point.is_none() {
-                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::ok(r.state())];
+                    let mut row = vec![Cell::ok(s.tag.clone()), Cell::word(r.state())];
                     row.extend(std::iter::repeat_n(Cell::default(), 3));
                     row.push(Cell::ok(if pe_mark { format!("{} PE{marker}", r.shown) } else { format!("{}{marker}", r.shown) }));
-                    row.push(Cell::ok(s.joins_cell(ri)));
+                    row.push(Cell::said(s.joins_cell(ri)));
                     row.extend(std::iter::repeat_n(Cell::default(), 5));
                     t.rows.push(row);
                     go.push(None);
@@ -198,7 +204,7 @@ impl ReportModels {
                         core(c1),
                         side(c1, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
                         Cell::ok(if pe_mark { format!("{label} PE") } else { label }),
-                        Cell::ok(if i == 0 { s.joins_cell(ri) } else { String::new() }),
+                        if i == 0 { Cell::said(s.joins_cell(ri)) } else { Cell::default() },
                         side(c2, crate::terminal_strips::strip_model::SideCell::number_shown, "The wire has no number."),
                         cable(c2),
                         core(c2),
@@ -254,9 +260,9 @@ impl ReportModels {
                     crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                         let mut row =
                             vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
-                        row.extend([Cell::default(), Cell::default(), Cell::ok("accessory")]);
+                        row.extend([Cell::default(), Cell::default(), Cell::word("accessory")]);
                         row.extend(std::iter::repeat_n(Cell::default(), 10));
-                        row.extend([Cell::ok("accessory"), Cell::ok(acc.words()), Cell::ok(gap)]);
+                        row.extend([Cell::word("accessory"), Cell::word(acc.words()), Cell::ok(gap)]);
                         let pe = gap_pe(s, gap);
                         row.push(opt(s.acc.gap_maker(acc, pe)));
                         row.push(Cell::ok(s.acc.gap_part(acc, pe).cloned().unwrap_or_else(|| "?".into())));
@@ -291,8 +297,8 @@ impl ReportModels {
                         opt(s.location.as_ref()),
                         Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default()),
                         Cell::ok(label),
-                        Cell::ok(r.ty.type_word()),
-                        Cell::ok(r.state()),
+                        r.ty.type_cell(),
+                        Cell::word(r.state()),
                         opt(c1.and_then(|c| c.target.as_ref())),
                         cable(c1),
                         opt(c1.and_then(|c| c.core.as_ref())),
@@ -303,12 +309,12 @@ impl ReportModels {
                         opt(c2.and_then(|c| c.core.as_ref())),
                         opt(c2.and_then(|c| c.target.as_ref())),
                         Cell::ok(if i == 0 { r.place.as_ref().map(|p| p.text(style)).unwrap_or_default() } else { String::new() }),
-                        Cell::ok("terminal"),
+                        Cell::word("terminal"),
                         Cell::default(),
                         Cell::default(),
                         Cell::default(),
                         Cell::default(),
-                        Cell::ok(marker),
+                        Cell::word(marker),
                         Cell::ok(jumper_bars.join("; ")),
                     ]);
                 }
@@ -344,10 +350,10 @@ impl ReportModels {
             for row in self.core_table(r.cable).rows {
                 let mut line = head.to_vec();
                 // core_table: Core, Wire number, From, To, State; a spare core has no From.
-                let get = |i: usize| row.get(i).map(|c| c.text.clone()).unwrap_or_default();
+                let get = |i: usize| row.get(i).map(|c| Cell { flag: None, ..c.clone() }).unwrap_or_default();
                 let state = get(4);
-                let from = if state == "spare" { String::new() } else { get(2) };
-                line.extend([Cell::ok(get(0)), Cell::ok(state), Cell::ok(get(1)), Cell::ok(from), Cell::ok(get(3))]);
+                let from = if state.text == "spare" { Cell::default() } else { get(2) };
+                line.extend([get(0), state, get(1), from, get(3)]);
                 t.rows.push(line);
             }
         }
@@ -404,7 +410,7 @@ impl ReportModels {
                 Cell::ok(w.and_then(|w| w.wire_number.clone()).unwrap_or_default()),
                 Cell::ok(from.unwrap_or_default()),
                 Cell::ok(to.unwrap_or_default()),
-                Cell::ok(state.word()),
+                Cell::word(state.word()),
             ]
         };
         match &r.count.offer {
@@ -419,9 +425,9 @@ impl ReportModels {
                             t.rows.push(vec![
                                 Cell::ok(label.clone()),
                                 Cell::default(),
-                                Cell::ok(CoreState::Spare.word()),
+                                Cell::word(CoreState::Spare.word()),
                                 Cell::default(),
-                                Cell::ok(CoreState::Spare.word()),
+                                Cell::word(CoreState::Spare.word()),
                             ]);
                             states.push(CoreState::Spare);
                         }

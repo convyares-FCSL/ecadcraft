@@ -7,15 +7,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::checks::{Check, Kind, Object};
+use ecad_electrical::defaults::bom::WiresOnBom;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::supply::Supply;
 use ecad_electrical::reports::{Agreed, BomRow, BomView, Group};
 use ecad_electrical::symbols::Side;
 use ecad_electrical::terminal_strips::strip_model::Strips;
 use ecad_electrical::terminal_strips::{parts, terminal_blocks};
 use ecad_electrical::{connectors, locations, panel};
+use ecad_model::objects::bom::Section;
 use ecad_model::objects::devices::{Protection, StripPart};
 use ecad_model::objects::loose_part::ItemUnit;
-use ecad_model::objects::parts::{Half, PartLine};
+use ecad_model::objects::parts::{Half, OnBom, PartLine};
 use ecad_model::{CableId, DeviceId, DeviceType, Document, LoosePartId, PanelItemId, WireId};
 use serde_json::{Value, json};
 
@@ -28,7 +31,6 @@ use crate::common::H;
 enum Counts {
     Each,
     Metres,
-    Packs(u32),
     /// Whole pieces of one length, in thousandths of a metre.
     Stock(u64),
 }
@@ -46,8 +48,7 @@ struct Need {
     supplier: Option<String>,
     order_code: Option<String>,
     counts: Counts,
-    /// Whether it is listed with the Consumables.
-    consumable: bool,
+    section: Section,
     /// Of a stock length: the cuts made from it, in thousandths of a metre.
     cuts: Vec<u64>,
     least: u64,
@@ -75,13 +76,17 @@ impl Count {
         self.buy_times(whose, tag, at, line, qty, 1);
     }
 
-    /// `each` of a part, `times` over: of a stock length, that many cuts.
+    /// `each` of a part, `times` over: of a stock length, that many cuts. One ticked off the BOM is not bought.
     fn buy_times(&mut self, whose: String, tag: Option<String>, at: Option<String>, line: &PartLine, each: u64, times: usize) {
-        let counts = match (line.counted_in(), line.stock_length, line.pack) {
-            (ItemUnit::Metres, Some(l), _) => Counts::Stock(l.0),
-            (ItemUnit::Metres, None, _) => Counts::Metres,
-            (ItemUnit::Pcs, _, Some(p)) => Counts::Packs(p.get()),
-            (ItemUnit::Pcs, _, None) => Counts::Each,
+        let section = match line.on_bom {
+            Some(OnBom::LeftOut) => return,
+            Some(OnBom::Consumables) => Section::Consumables,
+            Some(OnBom::Listed) | None => Section::Parts,
+        };
+        let counts = match (line.counted_in(), line.stock_length) {
+            (ItemUnit::Metres, Some(l)) => Counts::Stock(l.0),
+            (ItemUnit::Metres, None) => Counts::Metres,
+            (ItemUnit::Pcs, _) => Counts::Each,
         };
         let (cuts, qty) = match counts {
             // How many pieces is said for all the cuts of a part together.
@@ -97,7 +102,7 @@ impl Count {
             supplier: line.supplier().map(str::to_string),
             order_code: line.order_code().map(str::to_string),
             counts,
-            consumable: line.consumable == Some(true),
+            section,
             cuts,
             least: qty,
             most: qty,
@@ -122,6 +127,7 @@ fn count(doc: &Document, plans: &Strips) -> Count {
     for (id, e) in doc.enclosures() {
         match e.part.is_bought() {
             true => out.buy(format!("enclosure {}", id.hex()), None, code(doc, &e.location), &e.part, 1000),
+            false if e.part.on_bom == Some(OnBom::LeftOut) => {}
             false => out.left_out.push((format!("enclosure {}", id.hex()), Some(Object::Enclosure(*id)))),
         }
     }
@@ -131,11 +137,12 @@ fn count(doc: &Document, plans: &Strips) -> Count {
         match (part.is_bought(), panel::cut_length(doc, it)) {
             (true, Some(mm)) => {
                 // A run is a consumable by what it is; a cut is never shorter than it is drawn.
-                let consumable = Some(part.consumable.unwrap_or(true));
-                let metres = PartLine { unit: Some(ItemUnit::Metres), pack: None, consumable, ..part.clone() };
+                let on_bom = Some(part.on_bom.unwrap_or(OnBom::Consumables));
+                let metres = PartLine { unit: Some(ItemUnit::Metres), on_bom, ..part.clone() };
                 let length = if part.stock_length.is_some() { mm.ceil() } else { mm.round() };
                 out.buy(format!("run {}", id.hex()), None, at, &metres, length as u64);
             }
+            (false, _) if part.on_bom == Some(OnBom::LeftOut) => {}
             _ => out.left_out.push((format!("run {}", id.hex()), Some(Object::PanelItem(*id)))),
         }
     }
@@ -162,6 +169,10 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
     let at = locations::resolve(doc, c).value;
     let main = d.main.as_deref().filter(|m| m.is_bought());
+    // Where the BOM lists it is ticked once, for a connector and both its halves. One ticked off buys nothing itself, nor
+    // its halves, and is asked for nothing.
+    let on_bom = d.main.as_deref().and_then(|m| m.on_bom);
+    let off = on_bom == Some(OnBom::LeftOut);
     let mut halves: Vec<Side> = Vec::new();
     match &d.device_type {
         DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
@@ -172,31 +183,37 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                 let half = x.half(side == Side::Plug);
                 let part = PartLine {
                     made_by: Some(ecad_model::objects::parts::PartRef { company: half.manufacturer.clone(), part_number: half.part_number.clone() }),
+                    on_bom,
                     ..PartLine::default()
                 };
                 let tag = connectors::half_tag(doc, c, side);
                 // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
+                    if off {
+                        continue;
+                    }
                     out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
                 } else if drawn(&side) {
                     halves.push(side);
                     bare = true;
                 }
             }
-            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+            // Left out, neither is bought.
+            if !off && main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
                 out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
             halves.sort_by_key(|s| !drawn(s));
             match main {
                 Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
-                None if bare || halves.is_empty() => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
+                None if !off && (bare || halves.is_empty()) => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
                 None => {}
             }
         }
         _ => match main {
             Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
+            None if off => {}
             None => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
         },
     }
@@ -240,15 +257,15 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if most == 0 {
             return;
         }
-        // A strip's parts are counted in pieces, whatever pack they come in, and are listed with the devices, ticked
-        // Consumable or not.
-        let line = PartLine { pack: None, unit: None, quantity: None, stock_length: None, consumable: None, ..line };
+        // A strip's parts are counted in pieces.
+        let line = PartLine { unit: None, quantity: None, stock_length: None, ..line };
         if line.is_bought() {
+            let before = out.needs.len();
             out.buy(format!("{tag} {what}"), Some(tag.to_string()), at.clone(), &line, pieces(least));
-            if let Some(n) = out.needs.last_mut() {
+            if let Some(n) = out.needs.get_mut(before) {
                 n.most = pieces(most);
             }
-        } else {
+        } else if line.on_bom != Some(OnBom::LeftOut) {
             out.left_out.push((format!("{tag} {what}"), None));
         }
     };
@@ -270,30 +287,31 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
     }
     let place = |l: &str| positions.iter().position(|p| p.0 == l);
     let pe = |l: Option<&str>| l.and_then(place).is_some_and(|i| positions[i].2);
-    let last = positions.last().map(|p| p.0);
     let mut gaps: BTreeMap<StripPart, usize> = BTreeMap::new();
-    let placed = s.accessories.after.iter().filter(|(l, _)| place(l.as_str()).is_some());
-    let spots = [(None, &s.accessories.start), (last, &s.accessories.end)].into_iter().chain(placed.map(|(l, v)| (Some(l.as_str()), v)));
-    for (after, items) in spots {
-        for item in items {
-            let own = StripPart::of_gap(*item, pe(after));
+    // An accessory stands after the terminal block before it on the rail.
+    let mut after = None;
+    for item in &s.items {
+        if let Some(b) = item.as_block() {
+            after = Some(b.label.as_str());
+        }
+        if let Some(a) = item.as_accessory() {
+            let own = StripPart::of_gap(a.item, pe(after));
             // The PE end plate only where one is chosen by number.
-            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(*item, false) };
+            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(a.item, false) };
             *gaps.entry(one).or_default() += 1;
         }
     }
     for (p, n) in gaps {
         buy(format!("{p:?}"), parts::resolved(doc, c, Slot::Part(p)), n, n);
     }
-    let marked = s.accessories.markers.iter().filter_map(|l| place(l.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
+    let marked = s.blocks().filter(|(_, b)| b.marker).filter_map(|(_, b)| place(b.label.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
     let card = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
     buy("markers".into(), parts::resolved(doc, c, Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
     // The bars, per part: at least their positions end to end, at most each cut from bars of its own.
     let bar = s.bar_length.or(doc.settings().strips.bar_length).unwrap_or(10) as usize;
-    let order: Vec<String> = positions.iter().map(|p| p.0.to_string()).collect();
     for (n, j) in &s.jumper_bars {
         // Checks names a bar whose terminals are gone.
-        if j.positions.select(&order).is_empty() {
+        if !s.blocks().any(|(i, b)| j.ends.iter().any(|e| e.item == i) && place(b.label.as_str()).is_some()) {
             continue;
         }
         let line = parts::resolved(doc, c, Slot::Jumper(*n));
@@ -303,19 +321,18 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
 
 // ------------------------------------------------------------------------------------------------ the comparison
 
-/// Where it is listed (its location, and whether among the Consumables), its part and what its quantity counts.
-type Key = (Option<Option<String>>, String, String, Counts, bool);
+/// Where it is listed (its location and section), its part and what its quantity counts.
+type Key = (Option<Option<String>>, String, String, Counts, Section);
 
-fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts, consumable: bool) -> Key {
-    (at, maker.to_string(), pn.to_string(), counts, consumable)
+fn key(at: Option<Option<String>>, maker: &str, pn: &str, counts: Counts, section: Section) -> Key {
+    (at, maker.to_string(), pn.to_string(), counts, section)
 }
 
 fn row_counts(r: &BomRow) -> Counts {
-    match (&r.stock, r.metres, r.pack) {
-        (Some(s), ..) => Counts::Stock(s.length.0),
-        (None, true, _) => Counts::Metres,
-        (None, false, Some(p)) => Counts::Packs(p.get()),
-        (None, false, None) => Counts::Each,
+    match (&r.stock, r.metres) {
+        (Some(s), _) => Counts::Stock(s.length.0),
+        (None, true) => Counts::Metres,
+        (None, false) => Counts::Each,
     }
 }
 
@@ -348,7 +365,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     let mut cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for r in rows {
         enough_pieces(r).map_err(|e| format!("{what}: {e}"))?;
-        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r), r.consumable);
+        let k = key(at(&r.location), &low(r.maker.as_deref()), &low(r.part_number.as_deref()), row_counts(r), r.section);
         if let Some(s) = &r.stock {
             cut.entry(k.clone()).or_default().extend(s.cuts.iter().map(|c| c.0));
         }
@@ -357,7 +374,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
     let mut wanted: BTreeMap<Key, (u64, u64, Vec<&str>)> = BTreeMap::new();
     let mut to_cut: BTreeMap<Key, Vec<u64>> = BTreeMap::new();
     for n in &c.needs {
-        let k = key(at(&n.at), &n.maker, &n.part_number, n.counts, n.consumable);
+        let k = key(at(&n.at), &n.maker, &n.part_number, n.counts, n.section);
         if let Counts::Stock(_) = n.counts {
             to_cut.entry(k.clone()).or_default().extend(&n.cuts);
         }
@@ -402,7 +419,7 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
                 && low(r.maker.as_deref()) == n.maker
                 && low(r.part_number.as_deref()) == n.part_number
                 && row_counts(r) == n.counts
-                && r.consumable == n.consumable
+                && r.section == n.section
         };
         // A nested line shows no tag of its own: it is under its device's row.
         let tagged = |r: &&BomRow| n.tag.as_ref().is_none_or(|t| r.tags.contains(t) || r.line.is_some());
@@ -425,7 +442,7 @@ fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
     for g in [Group::Location, Group::Part] {
         let rows = o.bom_with(g, false);
         for csv in [false, true] {
-            let t = o.bom_table_with(g, BomView { article: true, ratings: Vec::new(), nested: false }, csv);
+            let t = o.bom_table_with(g, BomView { article: true, ratings: Vec::new(), nested: false, ..o.view.clone() }, csv);
             let at = t.headers.iter().position(|h| *h == "Qty").ok_or("no Qty column")?;
             let cells: Vec<String> = t.rows.iter().map(|r| r[at].text.clone()).collect();
             let own: Vec<String> = rows.iter().map(|r| if csv && !r.no_qty() { r.qty.to_string() } else { r.qty_text() }).collect();
@@ -458,12 +475,9 @@ fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
                 return Err(format!("{g:?} nested {nested}: kept {:#?}\nbuilt {:#?}", odd(&a, &b), odd(&b, &a)));
             }
         }
-        if o.bom_count(g) + o.wire_bom().len() != o.bom_with(g, o.view.nested).len() {
+        if o.bom_count(g) != o.bom_with(g, o.view.nested).len() {
             return Err(format!("{g:?}: {} rows counted, {} listed", o.bom_count(g), o.bom_with(g, o.view.nested).len()));
         }
-    }
-    if o.check_counts() != built.check_counts() {
-        return Err(format!("checks kept {:?}, built {:?}", o.check_counts(), built.check_counts()));
     }
     Ok(())
 }
@@ -472,21 +486,20 @@ fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
 fn judge(h: &mut H) -> Result<(), String> {
     let (doc, kept, built, checks) = h.cfg(|p| {
         let kept = p.reports().clone();
-        let mut checks: Vec<Check> = p.checks().rows().cloned().collect();
-        checks.extend(kept.checks());
-        checks.extend(kept.required_checks());
+        let checks: Vec<Check> = p.checks().rows().cloned().collect();
         let doc = p.ledger.document().clone();
         let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
         (doc, kept, built, checks)
     });
     as_built(&kept, &built)?;
+    h.checks_as_built("bought once");
     let c = count(&doc, &built.strips);
-    let wires = |v: Vec<BomRow>| -> Vec<BomRow> { v.into_iter().filter(|r| !kept.wire_bom().contains(r)).collect() };
-    compare("by location", &wires(kept.bom_with(Group::Location, false)), &c, true)?;
-    compare("by location, nested", &wires(kept.bom_with(Group::Location, true)), &c, true)?;
-    compare("by part", &wires(kept.bom_with(Group::Part, false)), &c, false)?;
+    let parts = |v: Vec<BomRow>| -> Vec<BomRow> { v.into_iter().filter(|r| r.section != Section::WiresAndCables).collect() };
+    compare("by location", &parts(kept.bom_with(Group::Location, false)), &c, true)?;
+    compare("by location, nested", &parts(kept.bom_with(Group::Location, true)), &c, true)?;
+    compare("by part", &parts(kept.bom_with(Group::Part, false)), &c, false)?;
     for by in [ecad_electrical::defaults::bom::PageGroup::Function, ecad_electrical::defaults::bom::PageGroup::Type] {
-        compare("on the page", &wires(kept.bom_page(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
+        compare("on the page", &parts(kept.bom_page(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
     }
     written(&doc, &kept)?;
     wire_metres(&doc, &kept)?;
@@ -511,10 +524,14 @@ fn judge(h: &mut H) -> Result<(), String> {
     Ok(())
 }
 
-/// The wire by the metre: per part number, colour and size, each wire that is no cable's core and no busbar's run times
-/// its type's allowance, up to the next half metre.
+/// The wire by the metre, when the BOM lists it: per part number, colour and size, each wire that is no cable's core and no
+/// busbar's run at its type's allowance (none has a length typed), up to the next half metre.
 fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
     let mut want: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+    let wire = || o.wires_and_cables().into_iter().filter(|r| matches!(r.supply, Some(Supply::Wire { .. })));
+    if o.view.setup.wires == WiresOnBom::Out {
+        return if wire().next().is_some() { Err("wire is listed, and the setup leaves it out".into()) } else { Ok(()) };
+    }
     for (w, wire) in doc.wires() {
         if wire.busbar.is_some() || !doc.cables_of(*w).is_empty() {
             continue;
@@ -530,14 +547,14 @@ fn wire_metres(doc: &Document, o: &ReportModels) -> Result<(), String> {
         e.1 += 1;
     }
     for (pn, (metres, n)) in &want {
-        let rows: Vec<BomRow> = o.wire_bom().into_iter().filter(|r| r.part_number.as_ref() == Some(pn)).collect();
+        let rows: Vec<BomRow> = wire().filter(|r| r.part_number.as_ref() == Some(pn)).collect();
         let got = rows.iter().map(|r| r.qty.0 as f64 / 1000.0).sum::<f64>();
         // Rounded up to 0.5 m per colour and size.
         if got < *metres - 1e-6 || got > metres + 0.5 * rows.len() as f64 {
             return Err(format!("{n} wires of {pn} need {metres} m, {got} m listed"));
         }
     }
-    match o.wire_bom().iter().find(|r| !want.contains_key(r.part_number.as_deref().unwrap_or_default())) {
+    match wire().find(|r| !want.contains_key(r.part_number.as_deref().unwrap_or_default())) {
         Some(r) => Err(format!("no wire is of {r:?}")),
         None => Ok(()),
     }
@@ -606,10 +623,10 @@ impl Rng {
         v
     }
 
-    /// The tick **Consumable** set, cleared or left alone.
+    /// Where the BOM lists it: chosen, or left alone.
     fn tick(&mut self, v: &mut Value) {
         if self.chance(30) {
-            v["consumable"] = json!(self.chance(70));
+            v["on_bom"] = json!(self.one(&["listed", "consumables", "consumables", "left_out"]));
         }
     }
 
@@ -870,6 +887,7 @@ impl Hand {
             20 => {
                 let mut p = self.r.fields();
                 p["location"] = json!(self.r.one(&LOCATIONS[..2]));
+                self.r.tick(&mut p);
                 if self.r.chance(30) {
                     p["pack"] = json!(2);
                 }
@@ -968,7 +986,22 @@ impl Hand {
             }
             30 => self.symbol(h),
             31 => self.wire(h),
-            32 => match self.r.below(4) {
+            32 => match self.r.below(6) {
+                4 => {
+                    let p = json!({
+                        "cables": self.r.one(&["premade", "all", "none"]),
+                        "wires": self.r.one(&["in", "out"]),
+                    });
+                    self.log.run(h, "bomsetup", p);
+                }
+                5 => {
+                    let g = *self.r.one(&[Group::Location, Group::Part]);
+                    let ids: Vec<_> = h.cfg(|p| p.reports().bom_with(g, false).into_iter().filter_map(|r| r.id).collect());
+                    if !ids.is_empty() {
+                        let order = self.r.one(&[json!("7"), json!("packs of 10"), json!("1 x 25 m reel"), Value::Null]).clone();
+                        self.log.run(h, "bomorder", json!({"row": self.r.one(&ids), "order": order}));
+                    }
+                }
                 3 => {
                     self.log.run(h, "setdefault", json!({"key": "bom.saw_cut", "value": self.r.one(&[0, 2, 3])}));
                 }

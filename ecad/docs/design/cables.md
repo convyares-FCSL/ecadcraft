@@ -59,8 +59,14 @@ A slash across a cable that is **not drawn** (built in the cable list, no wires 
 crossed wires to it. A slash across wires of a cable that is drawn continues it. A wire already in a
 cable cannot join a second one.
 
-A slash is stored as a drawn representation of the cable (role slash); it is the only thing on the
+A slash is stored as a representation of the cable (role slash); it is the only thing on the
 page that says "these wires are one cable".
+
+Its record holds the cores it shows, by core id, set by the crossing rule when it is drawn. Everything that says what a
+slash shows reads that list, never the geometry: geometry only places the dots and labels. A listed core whose line has
+moved off the slash is reached by drawing the slash on in its own direction (worked out, nothing stored); one that cannot be
+met is a check. A pass at the end of each edit takes off a core that has gone, or has no line on the slash's page.
+Two branches' changes to one list combine.
 
 ## Traditional and fan view are presentation only
 
@@ -98,7 +104,7 @@ only turns its shapes into entities. The reasons behind its shape:
   straight tail per core, entered through a quarter bend capped at half the core pitch, so close
   cores never overlap.
 - **A label box on the trunk** shows the tag (or `?` for an unnamed cable, so it shows on a plot),
-  then the designation and the type when present.
+  then the type when present.
 - **Labels at the tail start.** In fan view each tail shows its core label and then its wire number,
   separated by a gap, reading left to right or bottom to top. In traditional view the core label sits
   just past the slash crossing, along the wire.

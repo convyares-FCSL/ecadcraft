@@ -3,10 +3,10 @@
 use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::terminal_strips::terminal_blocks::*;
 
-/// Every starter key of the current terminal types, level symbols first.
+/// Every starter key of the terminal types with numbered clamps, level symbols first.
 fn starter_keys() -> Vec<StarterKey> {
     let mut out = Vec::new();
-    for t in TYPES.iter().filter(|t| !t.legacy()) {
+    for t in TYPES.iter().filter(|t| !t.passes_through()) {
         if t.multi() {
             out.extend((1..=t.count()).map(|n| t.starter_key(Some(n))));
         }

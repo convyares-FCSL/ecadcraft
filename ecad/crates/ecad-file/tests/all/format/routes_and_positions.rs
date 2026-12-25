@@ -34,6 +34,7 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
     // A core's label, colours, purpose, size and group come back as written too.
     let on_line = Core { position: CorePosition::Route { route: r, landed: None }, ..Core::unplaced(CoreLabel::new("1").ok()) };
     let spare = Core {
+        id: f.ids.fresh(),
         label: CoreLabel::new("2").ok(),
         colours: ecad_model::objects::wire::Colours::parse("BN"),
         purpose: Purpose::Spare,
@@ -102,6 +103,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: Accepts::new(12).unwrap(),
+        polarity: None,
         protective_earth: false,
         role: None,
     };

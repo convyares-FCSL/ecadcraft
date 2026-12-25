@@ -21,12 +21,14 @@ use std::sync::Arc;
 use ecad_canvas::doc::{Drawing, Entity, Handle};
 use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
+use ecad_model::objects::panel_labels::LabelKey;
 use ecad_model::{
     ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Ledger,
-    Op, PageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
+    Op, PageId, PlacedImage, PlacedImageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
 };
 
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, item_from, marker_entity, marker_position};
+use crate::panel::draw::PanelObject;
 use crate::project::{ClipSnapshot, HandleMap, Mapped};
 use {
     ecad_electrical::wires::ON_WIRE, ecad_electrical::wires::label_rule::ShownOnce, ecad_electrical::wires::label_rule::first_near,
@@ -55,7 +57,12 @@ pub(crate) const MOVE_TEXT: &str = "Move text";
 /// The label of a contact table dragged as one object.
 pub(crate) const MOVE_TABLE: &str = "Move contact table";
 /// The History label of a wire label moved along its wire.
+pub(crate) const MOVE_PANEL_LABEL: &str = "Move panel label";
+pub(crate) const DELETE_PANEL_LABEL: &str = "Delete panel label";
 pub(crate) const MOVE_WIRE_LABEL: &str = "Move wire label";
+pub(crate) const CHANGE_IMAGE: &str = "Change image";
+pub(crate) const COPY_IMAGE: &str = "Copy image";
+pub(crate) const DELETE_IMAGE: &str = "Delete image";
 
 /// The result: ops plus the handles of objects the engine created.
 #[derive(Debug, Default)]
@@ -63,6 +70,7 @@ pub(crate) struct Translation {
     pub ops: Vec<Op>,
     pub new_items: Vec<(ItemId, Handle)>,
     pub new_markers: Vec<((RepresentationId, ConnectionPointId), Handle)>,
+    pub new_images: Vec<(PlacedImageId, Handle)>,
     /// Handles whose geometry the owner changed beyond what the engine committed (M2, M3).
     pub amended: BTreeSet<Handle>,
     pub summary: String,
@@ -176,6 +184,8 @@ impl Scope {
                 Op::AddRoute { id, .. } | Op::RemoveRoute { id, .. } | Op::ModifyRoute { id, .. } => {
                     s.routes.insert(*id);
                 }
+                // An image carries nothing with it.
+                Op::CreatePlacedImage { .. } | Op::ModifyPlacedImage { .. } | Op::DeletePlacedImage { .. } => {}
                 // New objects; a definition the document lacks cannot be shown by anything in it.
                 Op::CreateDevice { id, .. } if !doc.devices().contains_key(id) => {}
                 Op::AddConnectionPoint { id, .. } if !doc.connection_points().contains_key(id) => {}
@@ -500,6 +510,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut erased_references: Vec<RepresentationId> = Vec::new();
     let mut erased_jumper_bars: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
     let mut erased_links: BTreeSet<(ecad_model::DeviceId, u32)> = BTreeSet::new();
+    // Panel labels deleted, and dragged with what of each moved.
+    let mut erased_labels: BTreeSet<LabelKey> = BTreeSet::new();
+    let mut dragged_labels: BTreeMap<LabelKey, Vec<Handle>> = BTreeMap::new();
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
@@ -518,6 +531,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::Panel(PanelObject::Label(k))) => {
+                erased_labels.insert(k);
+            }
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
                 return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
@@ -534,6 +550,11 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 erased_links.insert((c, g));
             }
             Some(Mapped::Frame(_)) => {}
+            Some(Mapped::Image(id)) => {
+                let placed = placed_image(cx.ledger.document(), id)?.clone();
+                t.ops.push(Op::DeletePlacedImage { id, placed: Box::new(placed) });
+                counts[2] += 1;
+            }
             // Erasing a device's tag text or terminal label erases that symbol.
             Some(Mapped::Tag(rid)) => erased_references.push(rid),
             Some(Mapped::Marker(rid, term)) => {
@@ -558,13 +579,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         let doc = cx.ledger.document();
         let Some(d) = doc.devices().get(&c) else { continue };
         let Some(s) = d.device_type.as_strip() else { continue };
+        let was = s;
         let mut s = s.clone();
         for n in ns {
             if let Some(j) = s.jumper_bars.remove(&n) {
                 t.notes.push(format!(
                     "Deleted jumper bar {} {} (Hide, under Jumper bar, keeps a jumper bar and stops drawing it).",
                     ecad_electrical::devices::tags::tag_words(doc, c),
-                    j.positions.text()
+                    was.positions_of(&j).text()
                 ));
             }
         }
@@ -622,6 +644,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::Panel(PanelObject::Label(k))) => dragged_labels.entry(k).or_default().push(*h),
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
                 return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
@@ -629,6 +652,17 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(cx.map, k))),
             Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
             Some(Mapped::Frame(_)) => {}
+            Some(Mapped::Image(id)) => {
+                let doc = cx.ledger.document();
+                let placed = placed_image(doc, id)?;
+                let after = crate::images::draw::edited(doc, placed, new).map_err(|e| ProjectError::refused(e.to_string()))?;
+                if after != *placed {
+                    t.ops.push(Op::ModifyPlacedImage { id, before: Box::new(placed.clone()), after: Box::new(after) });
+                    counts[1] += 1;
+                }
+                // Its turn is drawn from the quarter turns it is stored in.
+                t.amended.insert(*h);
+            }
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
             Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
             Some(Mapped::SymbolLink(..)) if skipped.contains(h) => {}
@@ -647,6 +681,41 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
             }
             None => return Err(ProjectError::refused("an object this page does not know about changed")),
         }
+    }
+
+    if !erased_labels.is_empty() || !dragged_labels.is_empty() {
+        let doc = cx.ledger.document();
+        let page = doc.pages().get(&cx.page).ok_or(ProjectError::refused("page missing"))?;
+        let mut labels = page.panel_labels.clone();
+        let of_panel = |h: &Handle| matches!(cx.map.get(*h), Some(Mapped::Panel(_)));
+        let only = added_handles.is_empty() && removed.iter().map(|(h, _)| h).chain(changed.iter().map(|(h, _)| h)).all(of_panel);
+        for (k, moved) in &dragged_labels {
+            let to = moved_text(moved, &before, &after).ok_or(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED))?;
+            ecad_electrical::panel::commands::drag_label(doc, cx.page, &mut labels, *k, to)
+                .ok_or(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED))?;
+        }
+        for k in &erased_labels {
+            labels.set(*k, None);
+        }
+        if labels != page.panel_labels {
+            t.ops.push(Op::ModifyPage { id: cx.page, before: page.clone(), after: ecad_model::Page { panel_labels: labels, ..page.clone() } });
+        }
+        if only {
+            t.label = Some(if erased_labels.is_empty() { MOVE_PANEL_LABEL } else { DELETE_PANEL_LABEL });
+        }
+        counts[1] += dragged_labels.len();
+        counts[2] += erased_labels.len();
+    }
+
+    // Images alone, or with others: a step that touches nothing else says what it did to them.
+    let of_images = |h: &Handle| matches!(cx.map.get(*h), Some(Mapped::Image(_)));
+    let image_copied = |h: &Handle| copied_source(h, &|m, x| matches!(m.get(x), Some(Mapped::Image(_))));
+    if touched > 0 && removed.iter().map(|(h, _)| h).chain(changed.iter().map(|(h, _)| h)).all(of_images) && added_handles.iter().all(image_copied) {
+        t.label = Some(match (removed.is_empty(), added_handles.is_empty()) {
+            (false, _) => DELETE_IMAGE,
+            (true, false) => COPY_IMAGE,
+            (true, true) => CHANGE_IMAGE,
+        });
     }
 
     // Added entities: with provenance (copies, pastes) or new drawing; copies of left-out parts
@@ -721,6 +790,22 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     Ok(t)
 }
 
+/// Where the middle of a panel label's text was moved to, `moved` being the label's parts that changed; `None` when its text
+/// was not moved or something else of it changed.
+fn moved_text(moved: &[Handle], before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>) -> Option<Pt> {
+    use ecad_canvas::doc::{EntityKind as K, VAlign};
+    moved.iter().find_map(|h| match (&before.get(h)?.kind, &after.get(h)?.kind) {
+        (K::Text(a), K::Text(b)) => {
+            let as_it_was = ecad_canvas::doc::Text { insert: a.insert, align_pt: a.align_pt, ..b.clone() };
+            let at = b.align_pt.unwrap_or(b.insert);
+            // A tag over a second line stands on its point; every other label has its middle there.
+            let up = if b.valign == VAlign::Bottom { b.height * 5.0 / 6.0 } else { 0.0 };
+            (as_it_was == *a && at.x.is_finite() && at.y.is_finite()).then(|| Pt::new(at.x, at.y + up))
+        }
+        _ => None,
+    })
+}
+
 /// The `ModifyRoute` that keeps route points equal to a changed item's vertices, when the item
 /// draws a route (none when it draws something else or the points are the same).
 ///
@@ -768,12 +853,13 @@ pub(crate) struct ClipPage {
     connection_points: BTreeMap<DeviceId, Vec<(ConnectionPointId, ConnectionPoint)>>,
     definitions: BTreeMap<DefinitionId, Definition>,
     routes: BTreeMap<RouteId, Route>,
+    images: BTreeMap<PlacedImageId, PlacedImage>,
 }
 
 impl ClipPage {
     /// The objects of `page` in `doc` a paste reads.
     pub(crate) fn of(doc: &Document, page: PageId) -> ClipPage {
-        let mut c = ClipPage::default();
+        let mut c = ClipPage { images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(), ..ClipPage::default() };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Device(d) => {
@@ -838,12 +924,23 @@ impl<'a> CopyFrom<'a> {
         }
     }
 
+    fn image(self, id: PlacedImageId) -> Option<&'a PlacedImage> {
+        match self {
+            CopyFrom::Live(d) => d.placed_images().get(&id),
+            CopyFrom::Clip(c) => c.images.get(&id),
+        }
+    }
+
     fn route(self, id: RouteId) -> Option<&'a Route> {
         match self {
             CopyFrom::Live(d) => d.routes().get(&id),
             CopyFrom::Clip(c) => c.routes.get(&id),
         }
     }
+}
+
+fn placed_image(doc: &Document, id: PlacedImageId) -> Result<&PlacedImage, ProjectError> {
+    doc.placed_images().get(&id).ok_or(ProjectError::refused("mapped image missing"))
 }
 
 /// One copy operation's new entities.
@@ -964,7 +1061,7 @@ fn copy_batch(
                 description: r.description.clone(),
                 subject: Subject::Device(new_comp),
                 page: cx.page,
-                form: r.form,
+                form: r.form.clone(),
                 role: r.role,
                 items,
                 connection_points: cps,
@@ -1049,6 +1146,18 @@ fn copy_batch(
             return Err(ProjectError::refused("copying connection point markers without their whole component is not supported yet"));
         }
         let e = after.get(new).ok_or(ProjectError::refused("copied entity missing"))?;
+        if let Some(Mapped::Image(id)) = smap.get(sh) {
+            let doc = cx.ledger.document();
+            let from = sdoc.image(id).filter(|p| doc.images().contains_key(&p.image));
+            let from = from.ok_or(ProjectError::refused("That image is no longer in the project."))?;
+            let placed = crate::images::draw::edited(doc, from, e).map_err(|e| ProjectError::refused(e.to_string()))?;
+            let id: PlacedImageId = cx.ids.fresh();
+            t.ops.push(Op::CreatePlacedImage { id, placed: Box::new(placed) });
+            t.new_images.push((id, *new));
+            t.amended.insert(*new);
+            counts[0] += 1;
+            continue;
+        }
         let item = item_from(cx.ledger.document(), cx.page, e)?;
         if matches!(item.kind, ItemKind::Symbol(_)) {
             return Err(ProjectError::refused("a symbol copied without its component; this is not supported yet"));

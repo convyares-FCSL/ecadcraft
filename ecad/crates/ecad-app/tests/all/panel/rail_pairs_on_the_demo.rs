@@ -152,12 +152,14 @@ fn a_tag_too_wide_for_its_footprint_is_written_beside_it() {
     run(&mut h, "pageprops", json!({"page": overview.hex(), "scale": "1:10"}));
     let d = doc(&mut h);
     let cut = parts(&mut h, overview);
+    use ecad_model::objects::panel_labels::{LabelKey, LabelShows, Labelled};
+    let tag_of = |rep| PanelObject::Label(LabelKey { of: Labelled::Footprint(rep), shows: LabelShows::Tag });
     let mut outside = 0;
     for f in ecad_electrical::panel::footprints(&d, d.enclosures().keys().copied().next().unwrap()) {
         let tag = ecad_electrical::devices::tags::tag_words(&d, f.device);
         let tags: Vec<&ecad_canvas::doc::Text> = cut
             .iter()
-            .filter(|p| p.of == PanelObject::Footprint(f.rep) && p.text == Some(TextKind::Tag))
+            .filter(|p| p.of == tag_of(f.rep) && p.text == Some(TextKind::Tag))
             .filter_map(|p| match &p.kind {
                 EntityKind::Text(t) => Some(t),
                 _ => None,
@@ -179,7 +181,7 @@ fn a_tag_too_wide_for_its_footprint_is_written_beside_it() {
         let at = t.align_pt.unwrap_or(t.insert);
         if !(within(outline.iter().map(|p| p.0).collect(), at.x) && within(outline.iter().map(|p| p.1).collect(), at.y)) {
             outside += 1;
-            let led = cut.iter().any(|p| p.of == PanelObject::Footprint(f.rep) && matches!(p.kind, EntityKind::Line(_)));
+            let led = cut.iter().any(|p| p.of == tag_of(f.rep) && matches!(p.kind, EntityKind::Line(_)));
             assert!(led, "{tag}: a leader line goes to its footprint");
         }
     }

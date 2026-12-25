@@ -85,7 +85,7 @@ pub struct Node {
     pub kind: NodeKind,
     /// A version's or revision's name.
     pub name: Option<String>,
-    /// What the row says (`Now · main · 2 unsaved`, `Rev B`, `Auto · 11-09 16:02`).
+    /// What the row says (`Now · main`, `Rev B`, `Auto · 11-09 16:02`).
     pub label: String,
     pub time_ms: Option<u64>,
     pub author: String,

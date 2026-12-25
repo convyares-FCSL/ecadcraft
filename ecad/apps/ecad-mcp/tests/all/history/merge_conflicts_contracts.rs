@@ -126,7 +126,7 @@ fn merging_an_already_merged_branch_is_never_a_second_copy_of_its_changes() {
     // main changes the merged property afterwards; the branch changes something else. The merge
     // back starts from the first merge, so main's later change is no conflict and stays.
     if current(&mut c) != "main" {
-        c.exec("switchbranch", json!({"branch": "main", "save": true}));
+        c.exec("switchbranch", json!({"branch": "main"}));
     }
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     c.ok("save", json!({}));
@@ -204,7 +204,7 @@ fn a_value_conflict_offers_main_branch_and_edit_and_each_merges() {
     let (mut c, coil, _, path) = project(&dir, "value.ecad");
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     let pv = c.exec("merge", json!({"from": "Option C", "preview": true}));
     let k = &pv["conflicts"][0];
@@ -233,7 +233,7 @@ fn a_device_removed_on_main_and_changed_on_the_branch_offers_a_way_through() {
     let (mut c, coil, _, path) = project(&dir, "removed.ecad");
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("devicedelete", json!({"device": coil}));
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true}));
     eprintln!("removed vs changed preview: {pv}");
@@ -253,7 +253,7 @@ fn the_same_new_tag_on_both_sides_is_renumbered_and_tags_stay_unique() {
     let (mut c, _, _, path) = project(&dir, "tag.ecad");
     c.exec("branch", json!({"name": "Option T"}));
     c.exec("place", json!({"symbol": "coil", "at": [0, 80]}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("place", json!({"symbol": "coil", "at": [0, 120]}));
     let pv = c.exec("merge", json!({"from": "Option T", "preview": true}));
     eprintln!("duplicate tag preview: {}", pv["conflicts"]);
@@ -283,7 +283,7 @@ fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option W"}));
     c.exec("connect", json!({"route": w, "connection_point": t[1], "end": "B"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("connect", json!({"route": w, "connection_point": t[0], "end": "B"}));
     let pv = c.exec("merge", json!({"from": "Option W", "preview": true}));
     let k = pv["conflicts"]
@@ -336,7 +336,7 @@ fn a_branch_wire_attached_to_a_point_main_removed_offers_bring_back_or_leave_loo
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option X"}));
     c.exec("connect", json!({"route": w, "connection_point": t0, "end": "B"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("devicedelete", json!({"device": coil}));
     let pv = c.exec("merge", json!({"from": "Option X", "preview": true}));
     eprintln!("bring-back preview: {}", pv["conflicts"]);
@@ -377,7 +377,7 @@ fn undo_and_redo_step_across_a_merge_exactly() {
     let (mut c, coil, _, path) = project(&dir, "undo.ecad");
     c.exec("branch", json!({"name": "Option U"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     let s0 = c.doc();
     c.exec("wire", json!({"points": [[0, 200], [60, 200]]}));
     let s1 = c.doc();
@@ -414,7 +414,7 @@ fn update_from_main_undo_and_redo_on_the_branch_and_save() {
     let (mut c, coil, _, path) = project(&dir, "update.ecad");
     c.exec("branch", json!({"name": "Option D"}));
     c.exec("wire", json!({"points": [[0, 120], [60, 120]]}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     c.ok("save", json!({}));
     c.exec("switchbranch", json!({"branch": "Option D"}));
@@ -450,7 +450,7 @@ fn keeping_main_for_every_conflict_still_merges_and_closes_the_branch() {
     let (mut c, coil, _, path) = project(&dir, "keepmain.ecad");
     c.exec("branch", json!({"name": "Option K"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     let pv = c.exec("merge", json!({"from": "Option K", "preview": true}));
     let id = pv["conflicts"][0]["id"].as_str().unwrap().to_string();

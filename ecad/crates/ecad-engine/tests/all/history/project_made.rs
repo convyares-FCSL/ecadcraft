@@ -38,7 +38,7 @@ fn undo_stops_at_the_new_project() {
         h.cmdline("undo 1");
     }
     assert_eq!((h.head(), h.doc()), (3, made.clone()), "the drawing undone, and no step more");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let mut h = opened_again(h, &path);
     h.run("u", Value::Null).unwrap();
     assert_eq!(h.doc(), made, "nor once it is opened again");

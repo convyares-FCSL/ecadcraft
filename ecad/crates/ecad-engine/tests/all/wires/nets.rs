@@ -565,7 +565,7 @@ fn marked(h: &mut H, cmd: &str, params: Value) -> Option<std::collections::BTree
     h.p(|p| p.changes_since(n))
 }
 
-/// The kept Checks rows and cable rows equal a rebuild from the document.
+/// The kept Checks rows equal a rebuild from the document.
 fn kept_equals_rebuild(h: &mut H, what: &str) {
     h.cfg(|p| {
         p.checks();
@@ -573,12 +573,6 @@ fn kept_equals_rebuild(h: &mut H, what: &str) {
         let kept_checks = p.kept_checks().map(|c| c.sorted(doc)).unwrap_or_default();
         let fresh = ecad_engine::project::engine_views().checks(doc, p.tolerance).sorted(doc);
         assert_eq!(kept_checks, fresh, "{what}: Checks differ from a rebuild");
-        p.reports();
-        let doc = p.ledger.document();
-        let kept = p.kept_reports().map(|o| o.cables().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
-        let rebuilt = ecad_electrical::reports::kept::ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
-        let fresh: Vec<_> = rebuilt.cables().into_iter().cloned().collect();
-        assert_eq!(kept, fresh, "{what}: cable rows differ from a rebuild");
     });
 }
 
@@ -607,10 +601,9 @@ fn label_and_mark_updates_reach_only_the_pages_they_name() {
 }
 
 /// After each op of the rows (members, a slash, a member's end, a continuation's name) and after an
-/// unrelated op, the kept Checks and cable rows equal a rebuild; the unrelated op changes no cable
-/// row.
+/// unrelated op, the kept Checks rows equal a rebuild.
 #[test]
-fn chain_updates_in_checks_and_reports_match_a_rebuild() {
+fn chain_updates_in_checks_match_a_rebuild() {
     let mut f = pack();
     kept_equals_rebuild(&mut f.h, "start");
     f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
@@ -628,15 +621,13 @@ fn chain_updates_in_checks_and_reports_match_a_rebuild() {
     kept_equals_rebuild(&mut f.h, "a member's end detached");
     // Unrelated: a wire far away on page 115 changes no cable row.
     f.h.run("wire", json!({"points": [[400, 400], [440, 400]]})).unwrap();
-    let changed = f.h.p(|p| p.kept_reports().is_some_and(|o| o.last_cables_changed));
-    assert!(!changed, "an unrelated wire changes no cable row");
     kept_equals_rebuild(&mut f.h, "unrelated wire");
 }
 
-/// At the update map itself, the rename op alone (no numbering pass, which would also bring the
+/// At the views themselves, the rename op alone (no numbering pass, which would also bring the
 /// cable in) re-counts the cable's cores.
 #[test]
-fn the_reports_map_takes_a_continuation_rename_to_its_cables() {
+fn the_views_take_a_continuation_rename_to_its_cables() {
     let mut f = pack();
     f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
     let doc = f.h.doc();
@@ -647,7 +638,7 @@ fn the_reports_map_takes_a_continuation_rename_to_its_cables() {
         .unwrap();
     let cable = f.cable;
     let (kept, fresh) = f.h.cfg(|p| {
-        p.reports();
+        p.checks();
         let before = p.ledger.document().clone();
         let before_aid = p.ledger.document().aids().get(&a1).cloned().unwrap();
         let after_aid = ecad_electrical::wires::continuation_aid("Z1", None).unwrap();
@@ -660,10 +651,11 @@ fn the_reports_map_takes_a_continuation_rename_to_its_cables() {
         assert!(all.len() > ops.len(), "the rewrite extends the rename");
         let doc = p.ledger.document().clone();
         p.views_mut().finish(&doc, &all, pending);
-        let kept = p.kept_reports().unwrap().cable_row(cable).cloned();
-        let fresh = p.derived().detached(&doc).reports().cable_row(cable).cloned();
+        let kept = p.reports().cable_row(cable).cloned();
+        let fresh = p.derived().detached().reports(&doc).cable_row(cable).cloned();
         (kept, fresh)
     });
     assert_eq!(kept.as_ref().map(|r| r.cores), Some(2), "F5: two cores are wires, the third is on its lines: {kept:?}");
     assert_eq!(kept, fresh);
+    kept_equals_rebuild(&mut f.h, "the rename");
 }

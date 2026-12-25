@@ -128,6 +128,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
+| Ctrl+S | Says in the bottom bar how the work is kept; it saves by itself ([Saving](saving.md)) |
 
 A copied device takes the next free tag and has the same parts. Its symbols copied together are one new device; a symbol
 copied by itself is a device of its own.
@@ -144,7 +145,7 @@ connection point follows it.
 | Ctrl+Space, Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
-| Alt+Left, Alt+Right | Back and forward over pages and workspaces |
+| Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |

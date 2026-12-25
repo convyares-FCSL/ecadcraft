@@ -35,12 +35,13 @@ pub const PART: &str = "ecad.strip_defaults.part";
 pub const SIZE: &str = "ecad.strip_defaults.size";
 
 /// The part fields shown, each with its entry's width.
-const FIELDS: [(PartField, f32); 5] = [
+const FIELDS: [(PartField, f32); 6] = [
     (PartField::Maker, 120.0),
     (PartField::PartNumber, 130.0),
     (PartField::Supplier, 110.0),
     (PartField::OrderCode, 120.0),
-    (PartField::Description, 180.0),
+    (PartField::Description, 140.0),
+    (PartField::Pack, 80.0),
 ];
 /// The item name column.
 const ITEM_W: f32 = 170.0;
@@ -141,7 +142,7 @@ fn field_name(names: &Names, f: PartField) -> String {
         PartField::Quantity => FieldId::PartQuantity,
         PartField::Unit => FieldId::PartUnit,
         PartField::Pack => FieldId::PartPack,
-        PartField::Consumable => return tr!("workspace.detail.consumable").to_string(),
+        PartField::OnBom => return tr!("workspace.detail.include_in_bom").to_string(),
         PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
     };
     crate::reports::report::field_name(names, field)
@@ -154,7 +155,8 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::Supplier => line.supplier(),
         PartField::OrderCode => line.order_code(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
-        PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => None,
+        PartField::Pack => return line.packs.to_string(),
+        PartField::Quantity | PartField::Unit | PartField::OnBom | PartField::StockLength => None,
     };
     v.unwrap_or_default().to_string()
 }
@@ -300,7 +302,8 @@ fn write(t: &mut App, id: String, todo: Do) {
                 PartField::Supplier => p.supplier = value(v),
                 PartField::OrderCode => p.order_code = value(v),
                 PartField::Description => p.description = value(v),
-                PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => return,
+                PartField::Pack => p.pack = value(v),
+                PartField::Quantity | PartField::Unit | PartField::OnBom | PartField::StockLength => return,
             }
             t.run_typed::<Strippart>(&p)
         }

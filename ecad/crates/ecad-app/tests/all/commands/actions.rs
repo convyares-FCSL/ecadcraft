@@ -81,6 +81,16 @@ const ECAD_COMMANDS: &[&str] = &[
     "exportdxf",
     "reports",
     "locationbox",
+    "images",
+    "addimage",
+    "cleanupimages",
+    "deleteplacedimage",
+    "deviceimages",
+    "modifyplacedimage",
+    "placeimage",
+    "removeimage",
+    "renameimage",
+    "replaceimage",
     "mainsymbol",
     "busbar",
     "terminalblocks",
@@ -139,12 +149,15 @@ const ECAD_COMMANDS: &[&str] = &[
     "partline",
     "partset",
     "bomitem",
+    "bomorder",
+    "bomsetup",
     "article",
     // PLC pages.
     "plcpage",
     // Standards and styles.
     "standard",
     "setstyle",
+    "customtype",
     "deletestyle",
     "promote",
     "styles",
@@ -171,9 +184,6 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablenew",
     "cableedit",
     "cableremove",
-    // The Recover unsaved work? dialog.
-    "recoverjournal",
-    "discardjournal",
     // Locations, functions and designations.
     "setlocation",
     "setfunction",
@@ -181,6 +191,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "designationadd",
     "designationedit",
     "designationmerge",
+    "designationmove",
     "designationremove",
     "conflicts",
     "functionbox",
@@ -188,6 +199,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "plcmaketags",
     "plcexport",
     "plcimport",
+    "importlist",
     "plccardtype",
     // Title blocks.
     "titleblocks",
@@ -223,6 +235,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "removefootprint",
     "deleteenclosure",
     "closeup",
+    "panellabel",
+    "panelautoplace",
     // The link to a 3D program.
     "panelexport",
     "underlay",
@@ -325,7 +339,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
         names,
         [
             vec!["Select"],
-            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc"],
+            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image"],
             vec!["Text", "Note", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
@@ -395,6 +409,17 @@ fn ctrl_k_finds_the_3d_link_by_its_words() {
     for (words, command) in [("export 3d", "panelexport"), ("place drawing from 3d", "underlay"), ("reload drawing", "reloadunderlay")] {
         let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.command).collect();
         assert!(found.contains(&command), "{words}: {found:?}");
+    }
+}
+
+/// The two moves in a tree of locations are found by the names people know them by.
+#[test]
+fn ctrl_k_finds_the_moves_of_a_location() {
+    for (words, id) in
+        [("promote", "structure.moveup"), ("outdent", "structure.moveup"), ("demote", "structure.moveunder"), ("indent", "structure.moveunder")]
+    {
+        let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.id).collect();
+        assert!(found.contains(&id), "{words}: {found:?}");
     }
 }
 

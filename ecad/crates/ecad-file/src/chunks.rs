@@ -20,9 +20,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
-    Cable, CableId, ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, Folder, FolderId, Item, ItemId, Layer,
-    LayerId, ObjectRef, Op, Page, PageId, PointName, Project, ProjectSettings, Representation, RepresentationId, Route, RouteId, Standard,
-    StyleCatalogues, Touched, Wire, WireId,
+    Cable, CableId, ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, DocumentParts, Folder, FolderId, Item,
+    ItemId, Layer, LayerId, ObjectRef, Op, Page, PageId, PointName, Project, ProjectSettings, Representation, RepresentationId, Route, RouteId,
+    Standard, StyleCatalogues, Touched, Wire, WireId,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -51,8 +51,21 @@ pub struct ModelMeta {
 pub(crate) const MAX_BUCKETS: u32 = 1 << 20;
 
 /// The model kinds split into chunks, by their key name.
-pub const KINDS: [&str; 11] =
-    ["layer", "device", "connection_point", "wire", "cable", "definition", "aid", "loose_part", "enclosure", "panel_item", "underlay"];
+pub const KINDS: [&str; 13] = [
+    "layer",
+    "device",
+    "connection_point",
+    "wire",
+    "cable",
+    "definition",
+    "aid",
+    "loose_part",
+    "enclosure",
+    "panel_item",
+    "underlay",
+    "image",
+    "placed_image",
+];
 
 /// A model kind that is split into chunks (the entries of [`KINDS`], as a type).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -68,6 +81,8 @@ pub enum ModelKind {
     Enclosure,
     PanelItem,
     Underlay,
+    Image,
+    PlacedImage,
 }
 
 impl ModelKind {
@@ -85,6 +100,8 @@ impl ModelKind {
             "enclosure" => Self::Enclosure,
             "panel_item" => Self::PanelItem,
             "underlay" => Self::Underlay,
+            "image" => Self::Image,
+            "placed_image" => Self::PlacedImage,
             _ => return None,
         })
     }
@@ -174,7 +191,9 @@ raw_id!(
     ecad_model::LoosePartId,
     ecad_model::EnclosureId,
     ecad_model::PanelItemId,
-    ecad_model::UnderlayId
+    ecad_model::UnderlayId,
+    ecad_model::ImageId,
+    ecad_model::PlacedImageId
 );
 
 /// A version row's `chunks`: key → hex hash.
@@ -247,6 +266,8 @@ impl Dirty {
         add("enclosure", t.enclosures.iter().map(|i| i.0).collect());
         add("panel_item", t.panel_items.iter().map(|i| i.0).collect());
         add("underlay", t.underlays.iter().map(|i| i.0).collect());
+        add("image", t.images.iter().map(|i| i.0).collect());
+        add("placed_image", t.placed_images.iter().map(|i| i.0).collect());
         for op in ops {
             match op {
                 Op::AddPage { id, .. } | Op::RemovePage { id, .. } | Op::ModifyPage { id, .. } => {
@@ -318,6 +339,9 @@ struct ProjectChunkRef<'a> {
     /// Left out while empty.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "ecad_model::objects::checks::as_list")]
     ignored: &'a ecad_model::objects::checks::Ignored,
+    /// Left out while empty.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "ecad_model::objects::bom::as_list")]
+    bom_orders: &'a ecad_model::objects::bom::BomOrders,
     folders: &'a BTreeMap<FolderId, Folder>,
     folder_order: &'a [FolderId],
     /// Left out while empty.
@@ -341,6 +365,8 @@ struct ProjectChunk {
     device_links: BTreeMap<ecad_model::LinkId, ecad_model::DeviceLink>,
     #[serde(default, with = "ecad_model::objects::checks::as_list")]
     ignored: ecad_model::objects::checks::Ignored,
+    #[serde(default, with = "ecad_model::objects::bom::as_list")]
+    bom_orders: ecad_model::objects::bom::BomOrders,
     folders: BTreeMap<FolderId, Folder>,
     folder_order: Vec<FolderId>,
     #[serde(default)]
@@ -378,6 +404,8 @@ fn model_chunk(doc: &Document, kind: &str, b: u32, count: u32) -> Result<NewChun
         "enclosure" => encode(&pick(doc.enclosures(), b, count)),
         "panel_item" => encode(&pick(doc.panel_items(), b, count)),
         "underlay" => encode(&pick(doc.underlays(), b, count)),
+        "image" => encode(&pick(doc.images(), b, count)),
+        "placed_image" => encode(&pick(doc.placed_images(), b, count)),
         other => Err(FileError::ModelKind(other.to_string())),
     }
 }
@@ -395,6 +423,8 @@ fn kind_len(doc: &Document, kind: &str) -> usize {
         "enclosure" => doc.enclosures().len(),
         "panel_item" => doc.panel_items().len(),
         "underlay" => doc.underlays().len(),
+        "image" => doc.images().len(),
+        "placed_image" => doc.placed_images().len(),
         _ => 0,
     }
 }
@@ -444,6 +474,7 @@ fn project_chunk(doc: &Document) -> Result<NewChunk, FileError> {
         project: doc.project(),
         device_links: doc.device_links(),
         ignored: doc.ignored(),
+        bom_orders: doc.bom_orders(),
         folders: doc.folders(),
         folder_order: doc.folder_order(),
         standard: doc.standard(),
@@ -523,6 +554,18 @@ fn merge<K: Ord + Copy + std::fmt::Display, V>(into: &mut BTreeMap<K, V>, from: 
     Ok(())
 }
 
+/// One map of the objects of `maps`, the chunks of one kind. IDs are spread over the chunks at random, so they are
+/// sorted together and the map is built in one go, not key by key.
+fn union<K: Ord + Copy + Send + std::fmt::Display, V: Send>(maps: Vec<BTreeMap<K, V>>, what: &'static str) -> Result<BTreeMap<K, V>, FileError> {
+    let mut all: Vec<(K, V)> = Vec::with_capacity(maps.iter().map(BTreeMap::len).sum());
+    all.extend(maps.into_iter().flatten());
+    all.par_sort_unstable_by_key(|(k, _)| *k);
+    match all.windows(2).find_map(|w| if let [(a, _), (b, _)] = w { (a == b).then_some(a) } else { None }) {
+        Some(k) => Err(FileError::InTwoChunks { what, id: k.to_string() }),
+        None => Ok(all.into_iter().collect()),
+    }
+}
+
 /// Check that every ID of a chunk belongs in it.
 fn check_bucket<K: RawId, V>(map: &BTreeMap<K, V>, key: &str, b: u32, count: u32) -> Result<(), FileError> {
     match map.keys().find(|k| bucket(k.raw(), count) != b) {
@@ -549,6 +592,8 @@ enum Parsed {
     Enclosure(BTreeMap<ecad_model::EnclosureId, ecad_model::Enclosure>),
     PanelItem(BTreeMap<ecad_model::PanelItemId, ecad_model::PanelItem>),
     Underlay(BTreeMap<ecad_model::UnderlayId, ecad_model::Underlay>),
+    Image(BTreeMap<ecad_model::ImageId, ecad_model::Image>),
+    PlacedImage(BTreeMap<ecad_model::PlacedImageId, ecad_model::PlacedImage>),
 }
 
 /// A model chunk's objects, checked to belong in bucket `b` of `count`.
@@ -608,17 +653,19 @@ fn parse_chunk(set: &ChunkSet, key: &str, body: &[u8]) -> Result<Parsed, FileErr
         "enclosure" => Parsed::Enclosure(typed(body, key, b, count)?),
         "panel_item" => Parsed::PanelItem(typed(body, key, b, count)?),
         "underlay" => Parsed::Underlay(typed(body, key, b, count)?),
+        "image" => Parsed::Image(typed(body, key, b, count)?),
+        "placed_image" => Parsed::PlacedImage(typed(body, key, b, count)?),
         other => return Err(FileError::ChunkKind { key: key.to_string(), kind: other.to_string() }),
     })
 }
 
 /// The document a chunk set describes, from its chunks as stored (key, hash, flag, stored body):
 /// each is decompressed, checked against its hash and parsed in parallel (rayon, one task per
-/// chunk; the results keep the chunks' order), then merged in that order.
+/// chunk; the results keep the chunks' order), then merged. Neither indexed nor checked yet.
 ///
 /// # Errors
 /// As [`assemble`], or a chunk that does not decompress or match its hash.
-pub(crate) fn assemble_stored(set: &ChunkSet, stored: Vec<(String, Hash, u8, Vec<u8>)>) -> Result<(Document, Option<ModelMeta>), FileError> {
+pub(crate) fn assemble_stored(set: &ChunkSet, stored: Vec<(String, Hash, u8, Vec<u8>)>) -> Result<(DocumentParts, Option<ModelMeta>), FileError> {
     let parsed = stored
         .into_par_iter()
         .map(|(key, hash, flag, body)| {
@@ -642,11 +689,15 @@ pub(crate) fn assemble_stored(set: &ChunkSet, stored: Vec<(String, Hash, u8, Vec
 /// A chunk that does not parse, an object in the wrong chunk or in two chunks, or a missing
 /// project chunk.
 pub fn assemble(set: &ChunkSet, bodies: Vec<(String, Vec<u8>)>) -> Result<(Document, Option<ModelMeta>), FileError> {
-    merge_parsed(bodies.iter().map(|(k, b)| parse_chunk(set, k, b)).collect())
+    let (parts, meta) = merge_parsed(bodies.iter().map(|(k, b)| parse_chunk(set, k, b)).collect())?;
+    Ok((Document::from_parts(parts), meta))
 }
 
-fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Option<ModelMeta>), FileError> {
-    let mut doc = ecad_model::DocumentParts::default();
+fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(DocumentParts, Option<ModelMeta>), FileError> {
+    let mut doc = DocumentParts::default();
+    // The kinds a project has most of: each made into its map beside the others.
+    let (mut items, mut representations, mut routes) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut devices, mut points, mut wires) = (Vec::new(), Vec::new(), Vec::new());
     let mut project = false;
     let mut meta = None;
     for p in parsed {
@@ -660,6 +711,7 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Opt
                 doc.project = p.project;
                 doc.device_links = p.device_links;
                 doc.ignored = p.ignored;
+                doc.bom_orders = p.bom_orders;
                 doc.folders = p.folders;
                 doc.folder_order = p.folder_order;
                 doc.standard = p.standard;
@@ -670,14 +722,14 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Opt
                 if doc.pages.insert(id, p.page).is_some() {
                     return Err(FileError::InTwoChunks { what: "page", id: id.to_string() });
                 }
-                merge(&mut doc.items, p.items, "item")?;
-                merge(&mut doc.representations, p.representations, "representation")?;
-                merge(&mut doc.routes, p.routes, "route")?;
+                items.push(p.items);
+                representations.push(p.representations);
+                routes.push(p.routes);
             }
             Parsed::Layer(m) => merge(&mut doc.layers, m, "layer")?,
-            Parsed::Device(m) => merge(&mut doc.devices, m, "device")?,
-            Parsed::ConnectionPoint(m) => merge(&mut doc.connection_points, m, "connection_point")?,
-            Parsed::Wire(m) => merge(&mut doc.wires, m, "wire")?,
+            Parsed::Device(m) => devices.push(m),
+            Parsed::ConnectionPoint(m) => points.push(m),
+            Parsed::Wire(m) => wires.push(m),
             Parsed::Cable(m) => merge(&mut doc.cables, m, "cable")?,
             Parsed::Definition(m) => merge(&mut doc.definitions, m, "definition")?,
             Parsed::Aid(m) => merge(&mut doc.aids, m, "aid")?,
@@ -685,18 +737,31 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(Document, Opt
             Parsed::Enclosure(m) => merge(&mut doc.enclosures, m, "enclosure")?,
             Parsed::PanelItem(m) => merge(&mut doc.panel_items, m, "panel item")?,
             Parsed::Underlay(m) => merge(&mut doc.underlays, m, "underlay")?,
+            Parsed::Image(m) => merge(&mut doc.images, m, "image")?,
+            Parsed::PlacedImage(m) => merge(&mut doc.placed_images, m, "placed_image")?,
         }
     }
     if !project {
         return Err(FileError::NoProjectChunk);
     }
+    let ((items, representations), ((routes, wires), (devices, points))) = rayon::join(
+        || rayon::join(|| union(items, "item"), || union(representations, "representation")),
+        || {
+            rayon::join(
+                || rayon::join(|| union(routes, "route"), || union(wires, "wire")),
+                || rayon::join(|| union(devices, "device"), || union(points, "connection_point")),
+            )
+        },
+    );
+    (doc.items, doc.representations, doc.routes) = (items?, representations?, routes?);
+    (doc.devices, doc.connection_points, doc.wires) = (devices?, points?, wires?);
     // Every page in the order has its chunk, and every chunk's page is in the order.
     let ordered: BTreeSet<PageId> = doc.page_order.iter().copied().collect();
     let chunked: BTreeSet<PageId> = doc.pages.keys().copied().collect();
     if ordered != chunked || ordered.len() != doc.page_order.len() {
         return Err(FileError::PageOrder);
     }
-    Ok((Document::from_parts(doc), meta))
+    Ok((doc, meta))
 }
 
 #[cfg(test)]
@@ -746,5 +811,13 @@ mod tests {
         assert_eq!(changed, vec![&model_key("device", bucket(0x9_9999, 8))]);
         // The same set as building everything again.
         assert_eq!(next, build_full(&doc, &meta).unwrap().0);
+    }
+
+    #[test]
+    fn an_object_held_by_two_pages_is_damage() {
+        let page = |ids: &[u128]| ids.iter().map(|i| (LayerId(*i), *i)).collect::<BTreeMap<_, _>>();
+        let whole = union(vec![page(&[1, 7]), page(&[4])], "item").unwrap();
+        assert_eq!(whole.into_values().collect::<Vec<_>>(), [1, 4, 7]);
+        assert!(matches!(union(vec![page(&[1, 7]), page(&[4]), page(&[7])], "item"), Err(FileError::InTwoChunks { .. })));
     }
 }

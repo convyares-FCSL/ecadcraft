@@ -13,15 +13,14 @@ its cross, Esc or the house button again goes back.
 - **Side list**: **New project**, **Open project…** and **Import…** (greyed, not built yet); then the views
   **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
   release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
-  foot, **Recover** (greyed: unsaved work is offered by itself, see [Recovery](recovery.md)) and the
-  standard a new project starts on.
+  foot, the standard a new project starts on.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
   **Fix checks** opens Checks of the open project. **Lay out the panel** opens Panels, and **Release a revision** opens Release ▸ Revisions; both are
   greyed while no project is open.
 - **Recent projects**: the project files opened or saved on this computer, newest first, at most 12, with
-  the date (`30-Nov-2026`), the pages and the checks at the last save here (`—` until it is saved here).
+  the date (`30-Nov-2026`), the pages and the checks when its file was last written here (`—` until then).
   A click picks a row, a double click opens it. The list is kept with ECAD's own settings, never in a
   project file.
 - **Samples**: the demo project, when `demo.ecad` is in the default projects folder.
@@ -38,21 +37,20 @@ in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the
 selector's order; **Ctrl+K** searches commands. In ECAD these three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
 
-## New, open, save, close
+## New, open, close
 
 All of these are in **File** in the title bar; New and Open are on Home too. **File** also has **Release**
 and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and saves it there as *name*`.ecad`; with the folder left empty it stays unsaved. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
-| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first (asking about unsaved changes). **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
-| **Save** (Ctrl+S) | Saves; asks for a file name the first time, or when the project is read-only |
-| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and saves under the new name; the old file keeps its last saved state. The command line says **Saved to** and the file |
-| **Close project** | Closes; with unsaved changes it asks first. Home shows again |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`. A name that is taken gets a number (`Panel 2.ecad`); with the folder left empty the file goes in the default projects folder. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
+| **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and goes on under the new name; the old file stays as it was. The command line says **Saved to** and the file |
+| **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
 
-The window title names the open project: `Panel A – ECAD` (a new project is `Untitled`
-until it is saved).
+The window title names the open project: `Panel A – ECAD` (`Untitled` until
+you name it).
 
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 `ecad-desktop` alone starts on Home.
@@ -67,25 +65,19 @@ asks for Open and Save As (type a path and press Enter), and the path fields tak
 missing. In its **Open project…** the `.ecad` files of the folder in the path are listed below it: click one to
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). The dialog suggests
-`C:\dev\ecad-projects` on Windows and `~/ecad-projects` elsewhere, and the first save into that
+`C:\dev\ecad-projects` on Windows and `~/ecad-projects` elsewhere, and the first project made in that
 folder creates it. No other missing folder is created: saving into one fails with a message and
 writes nothing. On Windows, names Windows reserves (`CON`, `NUL`, `COM1`…) and drive-relative
 paths such as `C:demo` are refused.
 
-**The save state** is at the left of the bottom bar: **Opened hh:mm** (nothing changed since the
-project was opened), **Saved hh:mm** (the time of the last save in this session), **Unsaved
-changes (n)**, **Not saved yet** or **Read-only**.
+**There is no Save.** Your work goes into the file by itself, and the left of the bottom bar shows how it is kept
+([Saving](saving.md)).
 
 **The file's time changes on open and close**, even with no edit. The project's database marks the
 file as in use while it is open and clears the mark when it closes; that touches the file, but
-nothing of the project changes and nothing is saved. Only Save (or Save As) writes your work.
+nothing of the project changes.
 
-**Closing with unsaved changes** asks `Save changes to project "<name>"?`: **Save** writes them
-then closes, **Discard** closes and the file keeps its last saved state, **Cancel** keeps
-everything open. Closing the window asks the same.
-
-**Undo history is saved.** After reopening, Ctrl+Z steps back through edits made before the save.
-Each undo and redo is itself a change to save.
+**Undo history is kept.** After reopening, Ctrl+Z steps back through the edits of earlier sessions.
 
 ## Locks and a second window
 
@@ -94,14 +86,14 @@ Closing the project (or the program) cleanly deletes it. A lock file still there
 the project open was left by a crash.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
-  another session is editing it. Save is refused there; Save As saves a copy under another name.
+  another session is editing it. Nothing it changes goes into that file; Save As makes a copy under another name.
   On Windows it cannot name the other session.
 - If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  file opens at its last save and offers the unsaved edits back from the recovery journal
-  ([Recovering unsaved work](recovery.md)).
+  edits that were not in the file yet are put back from the recovery journal ([Recovery](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
-- A file replaced or deleted behind an open project is detected, and Save is refused.
+- A file replaced or deleted behind an open project is detected, and ECAD does not write to it
+  ([Saving](saving.md), "When the file cannot be written").
 
 ## Read-only projects
 
@@ -111,9 +103,8 @@ A project opens read-only, with the reason, when:
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
   reported as another session;
 - the file itself cannot be written (a read-only file, or one you may not change);
-- the file is damaged: it is kept exactly as it is;
-- it is of **another format version** than this build's (older or newer), and this build can read all of it;
-- it holds words this build does not know (for example a kind of object that no longer exists);
+- the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
+- it holds words this build does not know;
   the message names the word, the setting and where it is.
 
 On a read-only project edits still work in memory. Save asks for another file name, so Save As
@@ -121,30 +112,44 @@ keeps your work in a new file and leaves the original untouched.
 
 A project does not open at all, and the file is kept as it is, when:
 
-- it is of another format version and this build cannot read all of it. When it can read part of the history, the
-  message says how much, for example "older format version (file 4, this build 6): only 4 of its 18 transactions
-  could be read by this build"; when it cannot read the file's records at all, it says "older format version
-  (file 5, this build 6); this build cannot read it", never "damaged". A failed open leaves the file exactly as it
-  was. Open it with a build that reads its format;
-- the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
-  If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
-  branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
-  saved: keep a backup copy of your projects.
+- it was saved by an older or a newer ECAD in another file version: each ECAD opens only files of its own version, and
+  the message says which it is ("it was saved by an older ECAD in file version 12, and this ECAD opens only file
+  version 13"). Open it with the ECAD that saved it
+  ([File format](../reference/file-format.md));
+- it is so damaged that nothing of the project in it can be read. Open a copy of it: from a backup, or from OneDrive's
+  version history if its folder is in OneDrive. ECAD makes no backups of its own, so keep a copy of your projects.
 
-## Older and newer files
+### A damaged file
 
-The `.ecad` format is a development format: before version 1.0 ECAD does not convert files from
-other format versions. Such a file opens read-only, or does not open when this build cannot read all of it
-(see above). Locations and functions from projects made
-before they became a project list show `?`; see [Locations](locations.md).
-Details of the format: [File format](../reference/file-format.md).
+A file can lose a part, for example to a bad disk sector. ECAD then opens it read-only at the newest state it can prove, and
+says which one that is:
+
+> Opened read-only: the file is damaged and is kept as it is; this is the project as it was on (date and time), without
+> the 3 changes after it. Save As makes a sound new file from it.
+
+- Often nothing is missing, and the sentence says **with every change that was saved**.
+- When the file no longer says how many changes there were, the sentence says that this is not known.
+- When the branch you had open cannot be read, another one is shown, and the sentence names it.
+- When the kept drawing of an underlay is lost, the sentence names its page. The new file is made without that underlay.
+- When a picture is lost, the sentence names it. In the new file its place on the page is kept, and **Replace** in
+  Library ▸ Images puts the picture back.
+- **Save As** first, then compare the new file with your last print or backup. The damaged file is never changed.
+- The new file has the history, branches and named versions when all of them can be read. Otherwise it holds the drawing
+  alone, and the command line says so.
+
+ECAD checks the drawing as it opens the file, and the whole history in the background after that, so on a large project damage
+to the history is said some seconds after the project is shown.
 
 ## Where to keep projects
 
 Keep projects in a local folder: `C:\dev\ecad-projects` (NTFS) on Windows, your Linux home folder
 on Linux and under WSL. Other places are unverified, and file locking and the save guarantees are
-not known to hold there: FAT and exFAT drives (USB sticks), network shares, ReFS (including Dev
+not known to hold there: FAT and exFAT drives (USB sticks), ReFS (including Dev
 Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
+
+A **network drive** (a Windows share) can be used, but is not proved yet with two computers on a real server: keep a copy
+elsewhere. What ECAD does when the drive goes away and comes back is in [Saving](saving.md), "When the file cannot be
+written".
 
 ## Project info and project settings
 
@@ -203,7 +208,8 @@ the revisions are in **Release ▸ Revisions** and in History.
   is, and where its value comes from, level by level.
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
-  no restart, and the project is not touched. `ui.language auto|en|fr|de` in the Text panel's Commands tab does
+  no restart, and the project is not touched: what it prints follows its own
+  [drawing language](pages.md#drawing-language). `ui.language auto|en|fr|de` in the Text panel's Commands tab does
   the same. The French and German are first drafts that no one has checked yet; any text without a
   translation shows in English. The Checks list's kinds and counts and the History steps follow the language; a check
   that says a sentence of its own (a connector's halves, a rating's values) and the names a person typed stay as
@@ -221,4 +227,4 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 - Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
-- No conversion between format versions, and no checkpoints.
+- No conversion between file versions, and no checkpoints.

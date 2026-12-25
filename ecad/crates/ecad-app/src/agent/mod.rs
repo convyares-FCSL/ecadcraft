@@ -32,7 +32,7 @@ pub mod status;
 pub mod undo_session;
 
 use crate::AppError;
-use ecad_engine::ProjectError;
+use ecad_engine::{Keeping, ProjectError};
 use ecad_text_macros::tr;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{SyncSender, TryRecvError};
@@ -54,6 +54,8 @@ pub use status::{AgentState, AgentView, Change, Refusal, RefusalKind, Row};
 
 /// How long a call that may change the project waits while the person is busy.
 pub(crate) const AGENT_HOLD: Duration = Duration::from_secs(5);
+/// How soon to look again whether an agent's change is on the disk.
+const LOOK_AGAIN: Duration = Duration::from_millis(2);
 /// Most agent requests answered in one frame, so a burst cannot freeze the window.
 pub(crate) const MAX_AGENT_CALLS_PER_FRAME: usize = 8;
 /// A bridge session without a call for this long is finished (its writer role released).
@@ -170,6 +172,12 @@ struct Forwarded {
     pending: PendingReply,
 }
 
+/// An answered call whose change is not on the disk yet: its reply goes out once it is.
+struct Unkept {
+    req: Request,
+    reply: Value,
+}
+
 /// What the ECAD Dev row shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listen {
@@ -201,6 +209,7 @@ pub struct Agent {
     cad_tx: Option<SyncSender<ControlRequest>>,
     waiting: VecDeque<Waiting>,
     forwarded: Vec<Forwarded>,
+    unkept: Vec<Unkept>,
     pub sessions: BTreeMap<String, BridgeSession>,
     pub writer: Option<String>,
     pub paused: bool,
@@ -252,6 +261,7 @@ impl Agent {
             cad_tx: None,
             waiting: VecDeque::new(),
             forwarded: Vec::new(),
+            unkept: Vec::new(),
             sessions: BTreeMap::new(),
             writer: None,
             paused: false,
@@ -787,12 +797,15 @@ impl App {
                 continue;
             }
             let reply = self.agent_answer(w.req);
-            if let Some((req, v)) = reply {
-                req.reply(v);
+            match reply {
+                Some((req, reply)) if k == Kind::Write => self.agent.unkept.push(Unkept { req, reply }),
+                Some((req, v)) => req.reply(v),
+                None => {}
             }
             answered += 1;
         }
         self.agent.waiting = kept;
+        self.agent_reply_kept(ctx);
         if let Some(v) = &mut self.agent.view
             && v.live()
         {
@@ -814,6 +827,26 @@ impl App {
         }
         self.agent_sync_session();
         self.agent_announce(ctx);
+    }
+
+    /// Send the replies of the calls whose changes are on the disk now. The frame does not wait for the others: they are looked
+    /// at again in a moment.
+    fn agent_reply_kept(&mut self, ctx: &egui::Context) {
+        if self.agent.unkept.is_empty() {
+            return;
+        }
+        let keeping = self.project.clone().map_or(Keeping::Kept, |p| p.keeping(&mut self.cad.session));
+        let why = match keeping {
+            Keeping::Coming => return ctx.request_repaint_after(LOOK_AGAIN),
+            Keeping::Kept => None,
+            Keeping::Nowhere(why) => Some(why),
+        };
+        for Unkept { req, mut reply } in std::mem::take(&mut self.agent.unkept) {
+            if let Some(why) = &why {
+                tools::say_not_kept(&mut reply, why);
+            }
+            req.reply(reply);
+        }
     }
 
     /// The frame invariant: the person is the author and no budget is set.
@@ -983,17 +1016,17 @@ impl App {
             });
         }
         if self.files.held.is_some() || self.cad.closing.is_some() {
-            return Some(Dialog::SaveChanges);
+            return Some(Dialog::CloseLosingWork);
         }
         let open = [
             (self.dialogs.merge.is_some(), Dialog::Merge),
             (self.dialogs.renumber.is_some(), Dialog::Renumber),
+            (self.dialogs.import_list.is_some(), Dialog::ImportList),
             (self.dialogs.release.is_some(), Dialog::Release),
             (self.dialogs.project_props.is_some(), Dialog::ProjectProperties),
             (self.dialogs.name_box.is_some(), Dialog::PageName),
             (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
             (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
-            (self.dialogs.recovery.is_some(), Dialog::RecoverUnsavedWork),
         ];
         open.into_iter().find_map(|(is, d)| is.then_some(d))
     }

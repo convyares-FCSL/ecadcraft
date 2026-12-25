@@ -139,7 +139,13 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "fed by")]
     pub fed_by: Option<crate::DeviceId>,
+    /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PotentialText>,
 }
+
+/// What a person says of a potential, one line.
+pub type PotentialText = crate::naming::text::Text<255>;
 
 crate::word_enum! {
     /// What a potential is in a circuit.
@@ -327,6 +333,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         checked: true,
         kind: Some(kind),
         fed_by: None,
+        description: None,
     }
 }
 
@@ -697,6 +704,21 @@ fn unit_of(net: &NetData, id: WireId, w: &crate::objects::wire::Wire) -> NetData
     u
 }
 
+/// The number each wire of `net` shows ([`wire_number`]), the net's groups worked out once for all of them.
+pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
+    let run = |c: &WireId| doc.wires.get(c).is_some_and(|w| w.busbar.is_some());
+    match doc.settings.wiring.number_by {
+        NumberBy::Net => units(doc, net)
+            .into_iter()
+            .filter_map(|u| Some((net_number(doc, &u)?, u)))
+            .flat_map(|(n, u)| u.wires.iter().filter(|c| !run(c)).map(|c| (*c, n.clone())).collect::<Vec<_>>())
+            .collect(),
+        NumberBy::Conductor => {
+            net.wires.iter().filter(|c| !run(c)).filter_map(|c| Some((*c, doc.wires.get(c)?.number_text()?.to_string()))).collect()
+        }
+    }
+}
+
 /// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
 /// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
@@ -836,7 +858,7 @@ fn carries(net: &NetData, number: &str, fixed: bool) -> bool {
 fn numbering_changed(before: &crate::Device, after: &crate::Device) -> bool {
     use crate::objects::devices::DeviceType;
     match (&before.device_type, &after.device_type) {
-        (DeviceType::TerminalStrip(a), DeviceType::TerminalStrip(b)) => a.numbering != b.numbering || a.numbering_at != b.numbering_at,
+        (DeviceType::TerminalStrip(a), DeviceType::TerminalStrip(b)) => a.numbering != b.numbering || a.own_numbering() != b.own_numbering(),
         _ => false,
     }
 }
@@ -876,9 +898,8 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
             // A jumper bar edit touches the nets of its old and new terminals, so the
             // numbering pass merges or splits their numbers in the same transaction.
             Op::ModifyDevice { id, before, after } => {
-                let bars = crate::connectivity::jumper_bars::changed(before, after)
-                    .into_iter()
-                    .chain(crate::connectivity::jumper_bars::changed(after, before));
+                let mut bars = crate::connectivity::jumper_bars::changed(before, after);
+                bars.extend(crate::connectivity::jumper_bars::changed(after, before));
                 for t in crate::connectivity::jumper_bars::connection_points_named(doc, *id, bars) {
                     add(Node::ConnectionPoint(t), &mut nets);
                 }
@@ -1110,7 +1131,7 @@ pub(crate) fn unnumbered(doc: &Document, c: WireId) -> bool {
     doc.wires.get(&c).is_some_and(|x| x.number.is_none())
 }
 
-/// How many nets with conductors carry no number at all (projects saved before numbering existed).
+/// How many nets with conductors carry no number at all.
 pub fn unnumbered_nets(doc: &Document) -> usize {
     doc.connectivity().nets().filter(|(_, n)| !n.wires.is_empty() && n.numbers.is_empty() && !units(doc, n).is_empty()).count()
 }

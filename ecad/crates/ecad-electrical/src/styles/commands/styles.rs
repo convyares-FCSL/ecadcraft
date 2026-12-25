@@ -163,6 +163,7 @@ fn field_value(doc: &Document, f: &ecad_model::registry::styles::Field, v: Field
         ecad_model::registry::Value::Margins(m) => ecad_model::document::sheet::margins_text(&m),
         ecad_model::registry::Value::CoreColours(c) => c.to_string(),
         ecad_model::registry::Value::CoreOffer(c) => c.to_string(),
+        ecad_model::registry::Value::Packs(p) => p.to_string(),
     }))
 }
 
@@ -275,6 +276,10 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
         if doc.standard().is_some() {
             put(ObjectRef::Standard, e.key);
         }
+    }
+    // An accessory's part type is its field.
+    if cat.catalogue == ecad_model::StyleCatalogue::PartType {
+        out.extend(styles::parttype::move_users(doc, id, to));
     }
     // A location box's own style is its field.
     for a in styles::box_users(doc, cat.catalogue, id) {
@@ -544,6 +549,9 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     let (fields, row) = potential_ids(doc, cat, fields(doc, cat, edit.fields)?)?;
     if edit.new {
         let name = name.filter(|n| is_name(n)).ok_or(CmdError::refused(STYLE_NEEDS_NAME))?;
+        if styles::custom::offered(cat) && styles::custom::is_word(&name) {
+            return Err(CmdError::refused(super::custom::RESERVED));
+        }
         if !ecad_model::registry::styles::called(doc, cat, &name).is_empty() {
             return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
         }
@@ -579,6 +587,9 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
     if let Some(n) = rename {
         if !is_name(n) {
             return Err(CmdError::refused(STYLE_NEEDS_NAME));
+        }
+        if styles::custom::offered(cat) && styles::custom::is_word(n) {
+            return Err(CmdError::refused(super::custom::RESERVED));
         }
         if id.is_builtin() {
             return Err(CmdError::refused("A built-in style keeps its name; make a new style from it (`new`, `copy_of`) instead."));
@@ -645,7 +656,8 @@ pub(crate) struct DeletePlan {
     pub moved: usize,
 }
 
-/// Delete own style `id`; its users move to `replace_with`.
+/// Delete own style `id`; its users move to `replace_with`. The accessories of a part type may be left without: they keep
+/// its name ([`styles::parttype::follow`]).
 ///
 /// # Errors
 /// A built-in style, or a used style with no (or the same) replacement.
@@ -657,7 +669,8 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
     let users = styles::explicit_users(doc, cat, &id);
     let boxes = styles::box_users(doc, cat.catalogue, &id).len();
     let mut ops = Vec::new();
-    if !users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id) {
+    let keeps_name = cat.catalogue == ecad_model::StyleCatalogue::PartType && replace_with.is_none();
+    if !keeps_name && (!users.is_empty() || boxes > 0 || chosen_by_levels(doc, cat, &id)) {
         let Some(w) = replace_with.map(str::trim) else {
             // A cable type in use names its cables.
             if cat.catalogue == ecad_model::StyleCatalogue::Cable {
@@ -677,7 +690,7 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
             ops.push(Op::SetStyle { layer: l, catalogue: cat.catalogue, id: id.clone(), before: Some(r.clone()), after: None });
         }
     }
-    Ok(DeletePlan { ops, id, name, moved: users.len() + boxes })
+    Ok(DeletePlan { ops, id, name, moved: if keeps_name { 0 } else { users.len() + boxes } })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -733,6 +746,9 @@ pub(crate) fn plan_promote_style(doc: &Document, cat: &Catalogue, id: &StyleRef)
         return Err(CmdError::refused(
             "A built-in style is in every standard; set its fields at standard level instead (setstyle … layer: \"standard\").",
         ));
+    }
+    if ecad_model::registry::styles::is_custom(doc, cat, id) {
+        return Err(CmdError::refused("These are one object's own values; save them as a type first (`customtype` with `save_as`)."));
     }
     if ecad_model::registry::styles::record(doc, StyleLayer::Standard, cat.catalogue, id).is_some() {
         return Err(CmdError::refused(format!("{} is already in the standard.", ecad_model::registry::styles::name(doc, cat, id))));

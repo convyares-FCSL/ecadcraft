@@ -87,8 +87,9 @@ fn the_demo_nets_and_wire_numbers() {
         labels.dedup();
         shown.extend(labels);
     }
+    let mut places = ecad_model::naming::numbering::Places::new(&doc);
     let checks: Vec<String> =
-        ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&doc), c.which())).collect();
+        ecad_engine::checks::all(&doc, 1e-9).iter().map(|c| format!("{:?} {} {}", c.kind, c.locator(&mut places), c.which())).collect();
     // Recorded from the build. Page 1: L1-L3 on each side of the isolator -Q01, N and PE on their buses, L1 and N
     // through the control supply breaker -Q02, and the PSU outputs, which run through continuations 24V and 0V.
     // Page 2: L1-L3 through the motor breaker, contactor and overload, to the cable reference. Page 3: 24V-01 on to
@@ -185,11 +186,8 @@ fn the_demo_nets_and_wire_numbers() {
             "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
-            // -W01's cable type gives the diameter its glands are chosen for; a typed cable is rated, and the demo has chosen no rating table.
+            // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
             "RatingNoTable 2/D1 -W01: No rating table chosen",
-            // They are standard sizes, with no part.
-            "NoPart 2/D1 -W01's gland M20, cabinet end",
-            "NoPart 2/D1 -W01's gland M20, field end",
             // -W01 has no length: its own row (the cable type's used length leaves it out).
             "CableNoLength 2/D1 -W01",
             "NoPart 3/A1 -Q03",

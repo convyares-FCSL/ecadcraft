@@ -295,7 +295,9 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Supplier => p.supplier = Some(v),
         PartField::OrderCode => p.order_code = Some(v),
         PartField::Description => p.description = Some(v),
-        PartField::Quantity | PartField::Unit | PartField::Pack | PartField::Consumable | PartField::StockLength => return None,
+        PartField::Pack => p.pack = Some(v),
+        PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
+        PartField::Quantity | PartField::Unit | PartField::StockLength => return None,
     }
     line::<Strippart>(&p).ok()
 }
@@ -338,40 +340,4 @@ pub fn moved_project_key(key: &str) -> Option<&'static str> {
     key.trim()
         .starts_with("strip_")
         .then_some("The project's strip defaults are written with `strippart {project: true}` and `strip {project: true}`.")
-}
-
-/// Whether a change of the project's strip defaults from `before` to `after` changes what strip `c` reads: a part
-/// it buys (an accessory it has placed, a jumper part when it has jumper bars, one of `types`, the terminal types it
-/// has) that takes a field from the default, or a size it uses and has none of its own of.
-pub fn defaults_reach<'a>(
-    doc: &Document, c: DeviceId, types: impl IntoIterator<Item = &'a BlockType>, before: &ecad_model::objects::devices::StripDefaults,
-    after: &ecad_model::objects::devices::StripDefaults,
-) -> bool {
-    let Some(d) = doc.devices().get(&c) else { return false };
-    let Some(s) = d.device_type.as_strip() else { return false };
-    let blank = PartLine::default();
-    let differs =
-        |own: &PartLine, b: Option<&PartLine>, a: Option<&PartLine>| b != a && own.over(b.unwrap_or(&blank)) != own.over(a.unwrap_or(&blank));
-    let a = &s.accessories;
-    let mut used: std::collections::BTreeSet<StripPart> = std::collections::BTreeSet::new();
-    for g in a.start.iter().chain(a.end.iter()).chain(a.after.values().flatten()) {
-        // An end plate is bought as the PE end plate after a PE position: either may be read.
-        used.insert(StripPart::of_gap(*g, false));
-        used.insert(StripPart::of_gap(*g, true));
-    }
-    if !a.markers.is_empty() {
-        used.insert(StripPart::Marker);
-    }
-    if !s.jumper_bars.is_empty() {
-        used.insert(StripPart::Jumper);
-    }
-    let parts = used.iter().any(|p| differs(s.parts.get(p).unwrap_or(&blank), before.parts.get(p), after.parts.get(p)));
-    let types = types.into_iter().any(|t| {
-        let r = tt::type_ref(t);
-        let own = if *t == *tt::feedthrough() { d.main.as_deref() } else { s.terminal_part(r) };
-        differs(own.unwrap_or(&blank), before.terminal_part(r), after.terminal_part(r))
-    });
-    let bar = !s.jumper_bars.is_empty() && s.bar_length.is_none() && before.bar_length != after.bar_length;
-    let card = !a.markers.is_empty() && s.marker_card.is_none() && before.marker_card != after.marker_card;
-    parts || types || bar || card
 }

@@ -10,6 +10,7 @@ use ecad_model::Word;
 use ecad_model::objects::fields::FieldId;
 
 use super::ReportModels;
+use crate::checks::Sentence;
 use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
 ecad_model::word_enum! {
@@ -52,7 +53,7 @@ impl WireColumn {
     pub(crate) fn cell(self, m: &ReportModels, r: &WireRow) -> Cell {
         let style = m.style;
         let end_loc = |e: &EndCell| match (&e.device, &e.location) {
-            (Some(_), None) => Cell { text: "?".into(), flag: Some(format!("{} has no location.", e.text(style).unwrap_or_default())) },
+            (Some(_), None) => Cell::unknown(format!("{} has no location.", e.text(style).unwrap_or_default())),
             (_, Some(l)) => Cell::ok(l.clone()),
             (None, None) => Cell::default(),
         };
@@ -70,11 +71,12 @@ impl WireColumn {
             WireColumn::ToLocation => end_loc(&r.to),
             // The wire's own value or its category's.
             WireColumn::CrossSection => Cell::opt(&r.cross_section, || "No cross-section, and its category gives none.".into()),
-            WireColumn::Colour => Cell::opt(&r.colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(m.colour_style, c)), || {
-                "No colour, and its category gives none.".into()
-            }),
+            WireColumn::Colour => match &r.colour {
+                Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
+                None => Cell::unknown("No colour, and its category gives none.".into()),
+            },
             WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),
-            WireColumn::Category => Cell::ok(r.category.as_ref().map(|c| c.1.clone()).unwrap_or_default()),
+            WireColumn::Category => r.category.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
             WireColumn::Cable => Cell::ok(r.cable.clone()),
             WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
         }
@@ -120,7 +122,6 @@ ecad_model::word_enum! {
         To,
         Maker,
         Length,
-        Designation,
         Glands,
         Shield,
         PlannedFrom,
@@ -144,7 +145,6 @@ impl CableColumn {
             CableColumn::To => "To",
             CableColumn::Maker => FieldId::CableMaker.label(),
             CableColumn::Length => "Length",
-            CableColumn::Designation => "Designation",
             CableColumn::Glands => "Glands",
             CableColumn::Shield => "Shield",
             CableColumn::PlannedFrom => "Planned from",
@@ -168,7 +168,6 @@ impl CableColumn {
             | CableColumn::To => true,
             CableColumn::Maker => rows.iter().any(|r| r.maker.is_some()),
             CableColumn::Length => rows.iter().any(|r| r.length.is_some()),
-            CableColumn::Designation => rows.iter().any(|r| r.designation.is_some()),
             CableColumn::Glands => rows.iter().any(|r| r.glands.iter().any(Option::is_some)),
             CableColumn::Shield => rows.iter().any(|r| r.shield.is_some()),
             CableColumn::PlannedFrom | CableColumn::PlannedTo => rows.iter().any(|r| r.planned.iter().any(Option::is_some)),
@@ -180,10 +179,12 @@ impl CableColumn {
     pub(crate) fn cell(self, r: &CableRow) -> Cell {
         let loc = |v: &Option<String>| match v {
             Some(l) => Cell::ok(l.clone()),
-            None => Cell { text: "?".into(), flag: Some(r.location_reason.clone().unwrap_or_default()) },
+            None => Cell::unknown(r.location_reason.clone().unwrap_or_default()),
         };
         let dash = |v: &Option<String>| v.clone().unwrap_or_else(|| "\u{2014}".into());
-        let planned = |i: usize| r.planned[i].as_ref().map(|p| format!("{p} (planned)")).unwrap_or_default();
+        let planned = |i: usize| {
+            r.planned[i].as_ref().map(|p| Cell::said(Sentence::new("{location} (planned)").with("location", p.as_str()))).unwrap_or_default()
+        };
         match self {
             CableColumn::Tag => Cell::opt(&r.tag, || "The cable has no tag.".into()),
             CableColumn::Type => Cell::opt(&r.kind, || "The cable has no type.".into()),
@@ -191,17 +192,17 @@ impl CableColumn {
             CableColumn::FromLocation => loc(&r.from_location),
             CableColumn::ToLocation => loc(&r.to_location),
             CableColumn::Used => Cell::ok(r.count.used().to_string()),
+            CableColumn::Spare if r.custom => Cell::ok(r.count.spare_text().unwrap_or_default()),
             CableColumn::Spare => Cell::opt(&r.count.spare_text(), || "Set the cable's cores or type (7G1.5) to count spares.".into()),
             CableColumn::From => Cell::ok(ends_text(&r.from_location, &r.from_devices)),
             CableColumn::To => Cell::ok(ends_text(&r.to_location, &r.to_devices)),
             CableColumn::Maker => Cell::ok(r.maker.clone().unwrap_or_default()),
             CableColumn::Length => Cell::ok(r.length.clone().unwrap_or_default()),
-            CableColumn::Designation => Cell::ok(r.designation.clone().unwrap_or_default()),
             CableColumn::Glands => Cell::ok(format!("{}, {}", dash(&r.glands[0]), dash(&r.glands[1]))),
             CableColumn::Shield => Cell::ok(r.shield.clone().unwrap_or_default()),
-            CableColumn::PlannedFrom => Cell::ok(planned(0)),
-            CableColumn::PlannedTo => Cell::ok(planned(1)),
-            CableColumn::Drawn => Cell::ok(if r.drawn { "yes" } else { "no" }),
+            CableColumn::PlannedFrom => planned(0),
+            CableColumn::PlannedTo => planned(1),
+            CableColumn::Drawn => Cell::word(if r.drawn { "yes" } else { "no" }),
         }
     }
 }
@@ -263,6 +264,8 @@ ecad_model::word_enum! {
     /// key in the agent's rows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum BomField {
+        /// The Item number of the row, or rows, that list it on the BOM page ([`ReportModels::bom_table_numbered`]).
+        Item,
         /// By location: the row's location.
         Location,
         /// By part: the locations the part is in, with how many in each.
@@ -270,15 +273,20 @@ ecad_model::word_enum! {
         /// The CSV: the functions of the devices the row counts.
         Function,
         Qty,
+        /// What to buy: typed on the row, else worked out.
+        #[strum(serialize = "order")]
+        OrderQty,
         /// `m` or `pcs` (the CSV, where `Qty` is a plain number).
         Unit,
-        /// The CSV: the pieces in one pack.
+        /// The CSV: the sizes the part is sold in.
         #[strum(serialize = "pack")]
         PackSize,
         Tags,
         /// The CSV of the nested layout: `0` a main part, `1`… a part line, blank for an item.
         Line,
         Description,
+        /// What the part is on its device: its main part, or what an accessory is.
+        PartType,
         Maker,
         PartNumber,
         /// Who the part is ordered from (shown with its number for the part).
@@ -297,15 +305,18 @@ impl BomField {
     /// The column's header.
     pub fn header(self) -> &'static str {
         match self {
+            BomField::Item => "Item",
             BomField::Location => "Location",
             BomField::Locations => "Locations",
             BomField::Function => FieldId::DeviceFunction.label(),
             BomField::Qty => FieldId::PartQuantity.label(),
+            BomField::OrderQty => crate::defaults::bom::ORDER_QTY,
             BomField::Unit => FieldId::PartUnit.label(),
             BomField::PackSize => FieldId::PartPack.label(),
             BomField::Tags => "Tags",
             BomField::Line => "Line",
             BomField::Description => FieldId::PartDescription.label(),
+            BomField::PartType => ecad_model::objects::parts::PART_TYPE,
             BomField::Maker => FieldId::PartMaker.label(),
             BomField::PartNumber => FieldId::PartNumber.label(),
             BomField::ArticleNumber => FieldId::PartOrderCode.label(),
@@ -323,9 +334,12 @@ impl BomField {
             BomField::Location => group == Group::Location,
             BomField::Locations => group == Group::Part,
             BomField::Unit | BomField::PackSize | BomField::Function | BomField::StockLength => csv,
+            BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::ArticleNumber | BomField::Supplier => view.article,
-            BomField::Qty
+            BomField::PartType => view.part_type,
+            BomField::Item
+            | BomField::Qty
             | BomField::Tags
             | BomField::Description
             | BomField::Maker
@@ -354,8 +368,13 @@ impl BomColumn {
     /// The cell of BOM row `r` of `m`; `who` names the row in a `?`'s hover; `csv` the CSV form.
     pub(crate) fn cell(self, m: &ReportModels, r: &BomRow, who: &str, csv: bool) -> Cell {
         match self {
+            BomColumn::Field(BomField::Item) => Cell::ok(super::rows::runs(&r.items)),
             BomColumn::Field(BomField::Function) => Cell::ok(m.functions_of(r)),
-            BomColumn::Field(BomField::PackSize) => Cell::ok(r.pack.map(|p| p.to_string()).unwrap_or_default()),
+            BomColumn::Field(BomField::PackSize) => Cell::ok(r.packs.to_string()),
+            // The wires and cables are the whole project's: no location is missing.
+            BomColumn::Field(BomField::Location | BomField::Locations) if r.section == ecad_model::objects::bom::Section::WiresAndCables => {
+                Cell::ok(r.location.clone().unwrap_or_default())
+            }
             BomColumn::Field(BomField::Location | BomField::Locations) => Cell::opt(&r.location, || format!("{who} has no location.")),
             BomColumn::Field(BomField::Qty) => {
                 let qty = if r.no_qty() {
@@ -365,24 +384,26 @@ impl BomColumn {
                 } else {
                     r.qty_text()
                 };
-                if r.overflow { Cell { text: qty, flag: Some("The quantity is too large to add up.".into()) } } else { Cell::ok(qty) }
+                if r.overflow { Cell { flag: Some("The quantity is too large to add up.".into()), ..Cell::ok(qty) } } else { Cell::ok(qty) }
             }
-            BomColumn::Field(BomField::Unit) => Cell::ok(r.unit_text()),
+            BomColumn::Field(BomField::OrderQty) => {
+                let changed = r.order_changed().map(|_| "The Qty is not the one this Order qty was typed for.".to_string());
+                Cell { flag: changed, ..Cell::said(r.order_printed()) }
+            }
+            BomColumn::Field(BomField::Unit) => Cell::said(r.unit_said()),
             BomColumn::Field(BomField::Tags) => Cell::ok(r.tags.join(", ")),
             BomColumn::Field(BomField::Line) => Cell::ok(match (r.line, r.item) {
                 (Some(n), _) => n.to_string(),
                 (None, true) => String::new(),
                 (None, false) => "0".into(),
             }),
-            BomColumn::Field(BomField::Description) => {
-                let description = if csv { r.description_said() } else { r.description_text() };
-                Cell::ok(description.unwrap_or_default())
-            }
+            BomColumn::Field(BomField::Description) => Cell::said(if csv { r.description_words() } else { r.description_shown() }),
+            BomColumn::Field(BomField::PartType) => Cell::said(r.part_type_said()),
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no {}.", FieldId::PartMaker.label())),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no {}.", FieldId::PartNumber.label())),
             BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
-            BomColumn::Field(BomField::Consumable) => Cell::ok(if r.consumable { "yes" } else { "" }),
+            BomColumn::Field(BomField::Consumable) => Cell::word(if r.consumable() { "yes" } else { "" }),
             BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
             BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
             BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
@@ -420,7 +441,7 @@ impl ReportColumn for BomColumn {
         }
     }
     fn number(self) -> bool {
-        matches!(self, BomColumn::Field(BomField::Qty | BomField::PackSize | BomField::StockLength))
+        matches!(self, BomColumn::Field(BomField::Qty | BomField::StockLength))
     }
 }
 
@@ -436,8 +457,8 @@ mod tests {
     /// The ids each report's rows carry (`WireRowIds`, `CableRowIds`, `BomRowIds`), which no cell
     /// key may hide; `flags` is in every row.
     const WIRE_IDS: &[&str] = &["wire", "flags"];
-    const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "flags"];
-    const BOM_IDS: &[&str] = &["devices", "entries", "accessory", "strip", "kit", "flags"];
+    const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "slashes", "flags"];
+    const BOM_IDS: &[&str] = &["row", "devices", "entries", "accessory", "strip", "kit", "flags"];
 
     /// Every list of columns a report can show: each column has one header and one key, no two alike, and no
     /// key hides a row id.
@@ -458,7 +479,7 @@ mod tests {
         let ratings = vec!["current", "power"];
         for group in [Group::Location, Group::Part] {
             for (article, nested, csv) in [(false, false, false), (true, true, true), (true, false, true), (false, true, false)] {
-                let view = BomView { article, ratings: ratings.clone(), nested };
+                let view = BomView { article, part_type: article, ratings: ratings.clone(), nested, ..BomView::default() };
                 distinct("bom", &BomColumn::columns(group, &view, csv), BOM_IDS);
             }
         }

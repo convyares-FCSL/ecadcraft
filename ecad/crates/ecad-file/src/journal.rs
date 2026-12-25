@@ -1,15 +1,15 @@
-//! The recovery journal: a side file that holds a project's unsaved transactions until Save writes
-//! them to the `.ecad` file, so a session that ends without saving can be recovered on the next open.
+//! The recovery journal: a side file that holds a project's newest transactions until they are written
+//! to the `.ecad` file, so a session that stops before that loses nothing.
 //!
 //! # Semantics
 //! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
-//!   file yet, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
+//!   file, or whose file is not where it was, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
 //!   holding the project's writer lock writes or reads it.
 //! - **Header.** One line: `ecad-journal/1`, the project ID, the branch ID, and the base (the
 //!   `seq` and chain value of the file's head when the journal started; seq 0 and the project's
 //!   chain seed with no file).
 //! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
-//!   endian), the canonical transaction record exactly as Save writes it to the file, its chain
+//!   endian), the canonical transaction record exactly as it is written to the file, its chain
 //!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
 //!   op of its own: a journal holds `.ecad` transaction records and nothing else.
 //! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its
@@ -18,21 +18,27 @@
 //!   prefix. A torn last frame (the session ended in the middle of a write) is the normal crash
 //!   case and is not called damage; a frame whose length reaches past the end while a whole frame
 //!   follows its record is damage.
-//! - **Writing** ([`Writer`]) never empties a journal it has written to: a refused batch
-//!   ([`JournalError::Full`], [`JournalError::Encode`]) leaves the frames before it, and after a
-//!   failed write [`Writer::reopen`] goes on after the last bytes confirmed.
+//!   What was written and never flushed can be lost in a power cut, and some systems leave zeros for it: a last frame
+//!   that reaches into zeros up to the journal's end is torn too, and a journal of nothing but zeros is empty.
+//! - **Writing** ([`Writer`]) hands frames to the operating system, which keeps them if this program ends; a flush
+//!   ([`Writer::flush`]), on any thread and while more is written, puts them on the disk. Frames are only ever added at
+//!   the end, so whatever reaches the disk first, reading gives a run of them from the first: at least those flushed.
+//! - A journal written to is never emptied: a refused batch ([`JournalError::Full`], [`JournalError::Encode`]) leaves
+//!   the frames before it, and after a failed write or flush [`Writer::reopen`] writes the same bytes again over those
+//!   after the last flush.
 //! - **Caps.** Header [`MAX_HEADER`] bytes, one record [`MAX_RECORD`] bytes, [`MAX_FRAMES`] frames,
 //!   the whole journal [`MAX_JOURNAL`] bytes; a larger journal is refused without being read.
 //!
 //! The chain is the file's unkeyed SHA-256: it catches damage, mix-ups and journals of another
-//! project, branch or base, not deliberate forgery. What a journal offers is checked again by the
-//! ledger when it is recovered, as any commit is.
+//! project, branch or base, not deliberate forgery. What a journal holds is checked again by the
+//! ledger when it is put back, as any commit is.
 //!
-//! Excludes: when to write (the caller batches), and the offer to recover (the engine and app).
+//! Excludes: when to write, and putting the work back (the engine).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use ecad_store::disk::{self, AppendFile};
+use ecad_store::disk::{self, AppendFile, FlushFile};
 
 use ecad_model::{ProjectId, Transaction};
 use serde_json::Value;
@@ -44,8 +50,6 @@ use crate::record;
 pub const MAGIC: &str = "ecad-journal/1";
 /// Appended to the project file's name for its journal.
 pub const SUFFIX: &str = ".journal";
-/// Appended to a journal's name when the person discards it (one is kept, replaced next time).
-pub const DISCARDED: &str = ".discarded";
 /// Appended to a journal's name when it cannot be read; the open says why.
 pub const REFUSED: &str = ".refused";
 /// Most bytes of the header line, its line feed included.
@@ -169,38 +173,52 @@ impl From<std::io::Error> for JournalError {
     }
 }
 
-/// Writes a journal: the header when created, then frames appended in batches.
+/// Writes a journal: frames appended in batches, the header in one write with the first.
 #[derive(Debug)]
 pub struct Writer {
     file: AppendFile,
     path: PathBuf,
-    prev: Hash,
-    head: u64,
-    frames: u64,
-    bytes: u64,
+    header: Header,
+    /// Where the journal ends, as written.
+    at: Mark,
+    /// How much of it is flushed.
+    safe: Mark,
     /// Most frames this journal may hold ([`MAX_FRAMES`] unless lowered for a test).
     max_frames: u64,
 }
 
+/// A flush of what a [`Writer`] had written when it was made, to be run on any thread and then told to
+/// [`Writer::flushed`].
+#[derive(Debug)]
+pub struct Flush {
+    file: Arc<FlushFile>,
+    to: Mark,
+}
+
+impl Flush {
+    /// Put it on the disk.
+    ///
+    /// # Errors
+    /// [`JournalError::Io`]: [`Writer::reopen`] writes it again.
+    pub fn run(&self) -> Result<(), JournalError> {
+        Ok(self.file.flush()?)
+    }
+
+    /// The last transaction it covers.
+    pub fn head(&self) -> u64 {
+        self.to.seq
+    }
+}
+
 impl Writer {
-    /// Create (or replace) the journal at `path` with `header` and no frames, making its folder
-    /// if needed.
+    /// Create (or replace) the journal at `path`, empty until the first [`Writer::write`] writes `header` and its
+    /// frames in one write. Its folder is made if needed.
     ///
     /// # Errors
     /// [`JournalError::Io`].
     pub fn create(path: &Path, header: &Header) -> Result<Writer, JournalError> {
-        let mut file = AppendFile::create(path)?;
-        let line = header.line();
-        file.append(line.as_bytes())?;
-        Ok(Writer {
-            file,
-            path: path.to_path_buf(),
-            prev: header.base_chain,
-            head: header.base_seq,
-            frames: 0,
-            bytes: line.len() as u64,
-            max_frames: MAX_FRAMES,
-        })
+        let start = Mark { end: 0, seq: header.base_seq, chain: header.base_chain, frames: 0 };
+        Ok(Writer { file: AppendFile::create(path)?, path: path.to_path_buf(), header: *header, at: start, safe: start, max_frames: MAX_FRAMES })
     }
 
     /// Hold at most `frames` transactions (never more than [`MAX_FRAMES`]): a test of a full
@@ -209,13 +227,14 @@ impl Writer {
         self.max_frames = frames.min(MAX_FRAMES);
     }
 
-    /// After a failed write: open the journal again after the last bytes confirmed, cutting off
-    /// whatever part of the failed write reached it.
+    /// After a failed write or flush: open the journal again and go back to the last flush. The transactions after it
+    /// are to be written again; their bytes are the same, and those there already stay until they are written over.
     ///
     /// # Errors
     /// [`JournalError::Io`]; the writer stays as it was, to try again.
     pub fn reopen(&mut self) -> Result<(), JournalError> {
-        self.file = AppendFile::resume(&self.path, self.bytes)?;
+        self.file = AppendFile::again(&self.path, self.safe.end)?;
+        self.at = self.safe;
         Ok(())
     }
 
@@ -224,26 +243,31 @@ impl Writer {
         &self.path
     }
 
+    /// How long the journal is, as far as its writes went well.
+    pub fn written_bytes(&self) -> u64 {
+        self.at.end
+    }
+
     /// The last transaction written (the base when none).
     pub fn head(&self) -> u64 {
-        self.head
+        self.at.seq
     }
 
     /// Append the transactions of `txs` after [`Writer::head`] (those at or before it are skipped),
-    /// in one write, then flush it to disk. Returns how many were written.
+    /// in one write, without a flush. Returns how many were written.
     ///
     /// # Errors
     /// A gap in `seq`, a record that does not encode, or [`JournalError::Full`]: nothing of the
     /// batch is written and the journal is as before. [`JournalError::Io`]: the write failed and how
-    /// much of it reached the file is unknown; [`Writer::reopen`] goes on after what was confirmed.
-    pub fn append(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
-        let mut buf = Vec::new();
-        let (mut prev, mut head, mut frames) = (self.prev, self.head, self.frames);
-        for tx in txs.iter().filter(|t| t.seq > self.head) {
-            if Some(tx.seq) != head.checked_add(1) {
-                return Err(JournalError::Gap { after: head, got: tx.seq });
+    /// much of it reached the file is unknown; [`Writer::reopen`] goes on after what was flushed.
+    pub fn write(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
+        let mut buf = if self.at.end == 0 { self.header.line().into_bytes() } else { Vec::new() };
+        let mut to = self.at;
+        for tx in txs.iter().filter(|t| t.seq > self.at.seq) {
+            if Some(tx.seq) != to.seq.checked_add(1) {
+                return Err(JournalError::Gap { after: to.seq, got: tx.seq });
             }
-            let value = record::tx_value(tx, &prev).map_err(|e| JournalError::Encode(e.to_string()))?;
+            let value = record::tx_value(tx, &to.chain).map_err(|e| JournalError::Encode(e.to_string()))?;
             let rec = crate::canonical::canonical(&value).map_err(|e| JournalError::Encode(e.to_string()))?;
             let len = u32::try_from(rec.len()).ok().filter(|n| *n <= MAX_RECORD).ok_or(JournalError::Full)?;
             let hash = chain::tx_hash(&rec);
@@ -253,20 +277,41 @@ impl Writer {
             buf.extend_from_slice(&hash);
             let crc = crate::crc32c(buf.get(start..).unwrap_or_default());
             buf.extend_from_slice(&crc.to_le_bytes());
-            prev = hash;
-            head = tx.seq;
-            frames += 1;
+            to = Mark { end: 0, seq: tx.seq, chain: hash, frames: to.frames + 1 };
         }
-        let written = usize::try_from(frames - self.frames).unwrap_or(usize::MAX);
+        let written = usize::try_from(to.frames - self.at.frames).unwrap_or(usize::MAX);
         if written == 0 {
             return Ok(0);
         }
-        let bytes = self.bytes.saturating_add(buf.len() as u64);
-        if frames > self.max_frames || bytes > MAX_JOURNAL {
+        to.end = self.at.end.saturating_add(buf.len() as u64);
+        if to.frames > self.max_frames || to.end > MAX_JOURNAL {
             return Err(JournalError::Full);
         }
-        self.file.append(&buf)?;
-        (self.prev, self.head, self.frames, self.bytes) = (prev, head, frames, bytes);
+        self.file.write(&buf)?;
+        self.at = to;
+        Ok(written)
+    }
+
+    /// The flush of everything written so far; `None` when all of it is flushed.
+    pub fn flush(&self) -> Option<Flush> {
+        (self.safe != self.at).then(|| Flush { file: self.file.flusher(), to: self.at })
+    }
+
+    /// `f`, made since the last [`Writer::reopen`], went well.
+    pub fn flushed(&mut self, f: &Flush) {
+        self.safe = f.to;
+    }
+
+    /// [`Writer::write`], then the flush, in one.
+    ///
+    /// # Errors
+    /// As [`Writer::write`]; [`JournalError::Io`] when the flush failed too.
+    pub fn append(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
+        let written = self.write(txs)?;
+        if let Some(f) = self.flush() {
+            f.run()?;
+            self.flushed(&f);
+        }
         Ok(written)
     }
 }
@@ -296,7 +341,8 @@ struct Mark {
 }
 
 /// Read and check the journal at `path` against the file's head `file`. `Ok(None)` when there is
-/// no journal there.
+/// no journal there, or an empty one: its writer ended before the first change was written, or the power went before it was
+/// flushed.
 ///
 /// # Errors
 /// [`JournalError`] when nothing can be offered: the journal cannot be read, is too large, has no
@@ -305,6 +351,7 @@ struct Mark {
 /// the prefix ends.
 pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, JournalError> {
     let len = match disk::len(path) {
+        Ok(0) => return Ok(None),
         Ok(n) => n,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
@@ -316,6 +363,9 @@ pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, Journal
     let bytes = disk::retry_transient(|| disk::read_up_to(path, MAX_JOURNAL.saturating_add(1)))?;
     if bytes.len() as u64 > MAX_JOURNAL {
         return Err(JournalError::TooLarge);
+    }
+    if bytes.iter().all(|b| *b == 0) {
+        return Ok(None);
     }
     check(&bytes, file).map(Some)
 }
@@ -361,6 +411,7 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
         match frame(rest, &mark.chain, mark.seq) {
             Frame::Torn => break,
+            Frame::Bad(_) if ends_in_zeros(rest) => break,
             Frame::Bad(why) => {
                 cut = Some(format!("the journal is damaged at transaction {}: {why}", mark.seq.saturating_add(1)));
                 break;
@@ -404,8 +455,16 @@ impl Writer {
             None => r.start,
         };
         let file = AppendFile::resume(path, m.end)?;
-        Ok(Writer { file, path: path.to_path_buf(), prev: m.chain, head: m.seq, frames: m.frames, bytes: m.end, max_frames: MAX_FRAMES })
+        Ok(Writer { file, path: path.to_path_buf(), header: r.header, at: m, safe: m, max_frames: MAX_FRAMES })
     }
+}
+
+/// Whether the frame at the start of `rest` reaches into zeros that go on to the journal's end: the power went before its
+/// bytes were on the disk. As many zeros as follow a whole frame by chance do not count.
+fn ends_in_zeros(rest: &[u8]) -> bool {
+    let zeros = rest.iter().rev().take_while(|b| **b == 0).count();
+    let used = le32(rest, 0).map_or(0, |n| n as usize).saturating_add(FRAME_OVERHEAD);
+    zeros >= 8 && used > rest.len() - zeros
 }
 
 /// Whether the record at the start of the frame `rest` (after its length) ends well before the
@@ -477,7 +536,7 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     }
 }
 
-/// Set the journal at `path` aside by appending `suffix` ([`DISCARDED`] or [`REFUSED`]) to its
+/// Set the journal at `path` aside by appending `suffix` ([`REFUSED`]) to its
 /// name, replacing an earlier one. Returns the new path.
 ///
 /// # Errors
@@ -488,11 +547,11 @@ pub fn set_aside(path: &Path, suffix: &str) -> std::io::Result<PathBuf> {
     Ok(to)
 }
 
-/// What to say of the journal at `path` that could not be read now (`e`): it is left as it is, to
-/// be offered on the next open.
+/// What to say of the journal at `path` that could not be read now (`e`): it is left as it is, for
+/// the next open.
 pub fn left_unread(path: &Path, e: &JournalError) -> String {
     format!(
-        "A recovery journal was found but could not be read ({e}); it was left as it is at {} and will be offered when the          project is opened again. Save to keep this session's work.",
+        "A recovery journal was found but could not be read now ({e}); it was left as it is at {} and is read again when the project is next opened.",
         path.display()
     )
 }

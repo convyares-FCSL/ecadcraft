@@ -56,10 +56,9 @@ fn listed(h: &mut H) -> [Option<String>; 2] {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| {
-        p.reports();
         let d = p.ledger.document().clone();
         let fresh = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
-        let kept = p.kept_reports().unwrap();
+        let kept = p.reports();
         let of = |m: &ecad_electrical::reports::kept::ReportModels| m.cables().into_iter().find(|r| r.cable == k).unwrap().glands.clone();
         assert_eq!(of(kept), of(&fresh), "the list follows the edit");
         let bom = |m: &ecad_electrical::reports::kept::ReportModels| {
@@ -90,11 +89,33 @@ fn both(g: &str) -> [Option<String>; 2] {
     [Some(g.into()), Some(g.into())]
 }
 
+/// The project's stock glands, one of each size: the diameters are their maker's.
+fn stock(h: &mut H) {
+    for (size, from, to) in [("M16", 5, 10), ("M20", 7, 13), ("M25", 10, 17)] {
+        gland_type(h, &format!("Stock {size}"), json!({"size": size, "diameter_from": from, "diameter_to": to}));
+    }
+}
+
+/// A standard size is a size: with nobody's diameters there is no fit to judge, and nothing is said of it.
 #[test]
-fn an_end_takes_the_smallest_standard_gland_for_the_cable_and_follows_its_type() {
+fn a_standard_size_says_nothing_of_the_cable() {
+    let (_tmp, mut h, _) = demo("gland-size-only");
+    cable_type(&mut h, json!({"outer_diameter": "100"}));
+    assert_eq!(listed(&mut h), [None, None], "there is nothing to choose from");
+    end(&mut h, "from", json!({"gland": "M12"}));
+    assert_eq!(listed(&mut h), [Some("M12".into()), None]);
+    assert!(noted(&mut h, "no-gland").is_empty() && noted(&mut h, "gland-unsuited").is_empty());
+    let k = w01(&mut h);
+    let shown = editor::copy(&doc(&mut h), k).glands;
+    assert!(shown.iter().all(|g| g.why_none.is_none() && g.unsuited.is_empty()), "{shown:?}");
+}
+
+#[test]
+fn an_end_takes_the_smallest_gland_for_the_cable_and_follows_its_type() {
     let (_tmp, mut h, _) = demo("gland-fits");
+    stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "11"}));
-    assert_eq!(listed(&mut h), both("M20"), "11 mm fits M20 and M25, and PG sizes are not chosen");
+    assert_eq!(listed(&mut h), both("M20"), "11 mm fits M20 and M25");
     // A decimal comma reads as a point.
     cable_type(&mut h, json!({"outer_diameter": "7,5"}));
     assert_eq!(listed(&mut h), both("M16"));
@@ -102,19 +123,21 @@ fn an_end_takes_the_smallest_standard_gland_for_the_cable_and_follows_its_type()
     assert_eq!(listed(&mut h), both("M20"));
     let k = w01(&mut h);
     let d = doc(&mut h);
-    assert_eq!(cables::gland(&d, k, Side::To), Some(("M20".into(), Source::Rule)));
+    assert_eq!(cables::gland(&d, k, Side::To), Some(("Stock M20".into(), Source::Rule)));
     assert!(d.cables()[&k].ends.to.gland.is_chosen(), "nothing is stored on the cable");
     assert!(noted(&mut h, "no-gland").is_empty() && noted(&mut h, "gland-unsuited").is_empty());
 }
 
 #[test]
-fn a_gland_type_with_a_part_is_chosen_before_a_standard_size() {
+fn a_gland_type_with_a_part_is_chosen_before_one_without() {
     let (_tmp, mut h, _) = demo("gland-own");
+    stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "11"}));
-    gland_type(&mut h, "Stock M25", json!({"size": "M25", "diameter_from": 9, "diameter_to": 17, "maker": "Gland Works", "part_number": "GW-25"}));
+    gland_type(&mut h, "Works M25", json!({"size": "M25", "diameter_from": 9, "diameter_to": 17, "maker": "Gland Works", "part_number": "GW-25"}));
     assert_eq!(listed(&mut h), both("M25"));
-    // A PG size the project has given a part is one it uses.
-    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "PG16", "fields": {"maker": "Gland Works", "part_number": "GW-PG16"}}));
+    // A standard size the project has given a part and its diameters is one it uses.
+    let fields = json!({"diameter_from": 10, "diameter_to": 14, "maker": "Gland Works", "part_number": "GW-PG16"});
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "PG16", "fields": fields}));
     assert_eq!(listed(&mut h), both("PG16"));
 }
 
@@ -122,18 +145,19 @@ fn a_gland_type_with_a_part_is_chosen_before_a_standard_size() {
 #[test]
 fn a_picked_gland_is_warned_about_as_soon_as_the_cable_no_longer_suits_it() {
     let (_tmp, mut h, _) = demo("gland-suits");
+    stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "11"}));
-    end(&mut h, "from", json!({"gland": "M20"}));
+    end(&mut h, "from", json!({"gland": "Stock M20"}));
     assert!(noted(&mut h, "gland-unsuited").is_empty());
 
     cable_type(&mut h, json!({"shield": "overall"}));
     let rows = noted(&mut h, "gland-unsuited");
     assert_eq!(rows.len(), 1, "only the end where one was picked: {rows:?}");
     assert!(rows[0].contains("shielded") && rows[0].contains("M20"), "{rows:?}");
-    assert_eq!(listed(&mut h), [Some("M20".into()), None], "picked stays; no standard size is for shielded cable");
+    assert_eq!(listed(&mut h), [Some("M20".into()), None], "picked stays; no gland here is for shielded cable");
     assert!(noted(&mut h, "no-gland").iter().all(|r| r.contains("shielded")), "the other end says what is missing");
 
-    // Connected inside, a standard gland is right, picked or chosen.
+    // Connected inside, an ordinary gland is right, picked or chosen.
     end(&mut h, "from", json!({"shield_inside": true}));
     end(&mut h, "to", json!({"shield_inside": true}));
     assert!(noted(&mut h, "gland-unsuited").is_empty());
@@ -146,13 +170,14 @@ fn a_picked_gland_is_warned_about_as_soon_as_the_cable_no_longer_suits_it() {
     let rows = noted(&mut h, "gland-unsuited");
     assert!(rows.len() == 1 && rows[0].contains("14.5 mm") && rows[0].contains("13 mm"), "{rows:?}");
     // A gland type edited to take it clears the row; the cable is not touched.
-    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"diameter_to": "15"}}));
+    run(&mut h, "setstyle", json!({"catalogue": "gland", "name": "Stock M20", "fields": {"diameter_to": "15"}}));
     assert!(noted(&mut h, "gland-unsuited").is_empty());
 }
 
 #[test]
 fn a_gland_for_shielded_cable_is_chosen_for_a_shielded_cable_only() {
     let (_tmp, mut h, _) = demo("gland-shield");
+    stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "11", "shield": "overall"}));
     gland_type(&mut h, "EMC M20", json!({"size": "M20 EMC", "diameter_from": 7, "diameter_to": 12, "for_shielded": true}));
     assert_eq!(listed(&mut h), both("M20 EMC"));
@@ -165,6 +190,7 @@ fn a_gland_for_shielded_cable_is_chosen_for_a_shielded_cable_only() {
 #[test]
 fn an_end_without_a_gland_and_a_cable_without_a_diameter_are_not_faults() {
     let (_tmp, mut h, _) = demo("gland-none");
+    stock(&mut h);
     cable_type(&mut h, json!({"outer_diameter": "100"}));
     let rows = noted(&mut h, "no-gland");
     assert!(rows.len() == 2 && rows.iter().all(|r| r.contains("100 mm")), "says the diameter no gland type takes: {rows:?}");
@@ -187,7 +213,8 @@ fn an_end_without_a_gland_and_a_cable_without_a_diameter_are_not_faults() {
 #[test]
 fn a_gland_with_a_part_is_on_the_bom_for_each_end_that_has_one() {
     let (_tmp, mut h, _) = demo("gland-bom");
-    cable_type(&mut h, json!({"outer_diameter": "11"}));
+    end(&mut h, "from", json!({"gland": "M20"}));
+    end(&mut h, "to", json!({"gland": "M20"}));
     assert!(on_bom(&mut h).is_empty(), "a standard size has no part");
     assert_eq!(noted(&mut h, "no-part").iter().filter(|r| r.contains("M20")).count(), 2, "each end's gland is listed as having no part");
 
@@ -204,6 +231,7 @@ fn a_gland_with_a_part_is_on_the_bom_for_each_end_that_has_one() {
 #[test]
 fn a_gland_type_whose_diameters_do_not_read_is_refused() {
     let (_tmp, mut h, _) = demo("gland-bad");
+    stock(&mut h);
     for bad in [
         json!({"diameter_from": "13", "diameter_to": "9"}),
         json!({"diameter_to": "-3"}),
@@ -213,7 +241,7 @@ fn a_gland_type_whose_diameters_do_not_read_is_refused() {
         refused(&mut h, "setstyle", json!({"catalogue": "gland", "new": true, "name": "Bad", "fields": bad}));
     }
     // One of the two changed past the other it inherits.
-    refused(&mut h, "setstyle", json!({"catalogue": "gland", "name": "M20", "fields": {"diameter_from": "14"}}));
+    refused(&mut h, "setstyle", json!({"catalogue": "gland", "name": "Stock M20", "fields": {"diameter_from": "14"}}));
     let k = w01(&mut h).hex();
     let e = refused(&mut h, "cableedit", json!({"cable": k, "set": {"to": {"gland": "M21"}}}));
     assert!(e.contains("M21"), "{e}");
@@ -337,7 +365,7 @@ fn glands_are_one_row_per_part_and_those_without_one_are_named_at_the_end() {
         p.configure(&mut t.cad.session, |p| {
             let o = p.reports();
             assert_eq!(o.unbought(&d).len(), o.unbought_count(), "the count is what is named");
-            let named = o.unbought(&d).into_iter().filter(|(_, what)| what.contains("gland")).count();
+            let named = o.unbought(&d).into_iter().filter(|(_, what)| what.english().contains("gland")).count();
             let rows: Vec<_> =
                 o.bom(ecad_electrical::reports::Group::Part).into_iter().filter(|r| r.part_number.as_deref() == Some("GW-20")).collect();
             (named, rows.iter().map(|r| r.qty_text()).collect::<Vec<_>>())

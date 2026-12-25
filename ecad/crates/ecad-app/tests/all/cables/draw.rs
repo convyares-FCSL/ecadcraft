@@ -170,25 +170,6 @@ fn pixel(img: &egui::ColorImage, at: Pos2) -> egui::Color32 {
     img.pixels.get(y * img.size[0] + x).copied().unwrap_or_default()
 }
 
-fn magenta_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            c.r() > 180 && c.b() > 180 && c.g() < 90
-        })
-    })
-}
-
-/// Anything brighter than the background (a drawn line) within `r` px.
-fn drawn_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
-    (-r..=r).any(|dx| {
-        (-r..=r).any(|dy| {
-            let c = pixel(img, at + egui::vec2(dx as f32, dy as f32));
-            u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b()) > 300
-        })
-    })
-}
-
 /// A drawn component at `x`: a closed rectangle typed, converted (JSON form), terminals at
 /// y = 0, 5, 10, 15.
 fn component(h: &mut Harness<'static, App>, rectangle: &str, x: f64) {
@@ -235,9 +216,7 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
     }
     let r = h.state_mut().cad.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap();
     let cable = r["cable"].as_str().unwrap().to_string();
-    for (k, v) in [("designation", "MOTOR M1"), ("type", "4/C #10")] {
-        h.state_mut().cad.run("setprop", json!({"cable": cable, "key": k, "value": v})).unwrap();
-    }
+    h.state_mut().cad.run("setprop", json!({"cable": cable, "key": "type", "value": "4/C #10"})).unwrap();
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);
@@ -278,17 +257,6 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
     ];
     p.apply_ops(&mut t.cad.session, "Cable reference", ops).unwrap();
     h.run_steps(2);
-}
-
-/// Pixels of `img` along a vertical line at `x` from `y0` to `y1` that are magenta.
-fn magenta_run(img: &egui::ColorImage, x: f32, y0: f32, y1: f32) -> usize {
-    let (a, b) = (y0.min(y1).round() as i32, y0.max(y1).round() as i32);
-    (a..=b)
-        .filter(|y| {
-            let c = pixel(img, Pos2::new(x, *y as f32));
-            c.r() > 180 && c.b() > 180 && c.g() < 90
-        })
-        .count()
 }
 
 /// A project opened in the app shows lineweights.
@@ -341,6 +309,7 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     h.run_steps(2);
     pointer_to(&mut h, away);
     h.run_steps(3);
+    let labels = ["1", "2", "3", "4"].map(|core| common::drawn_text(&mut h, core));
     let trad_img = out.as_ref().and_then(|d| shot(&h, &deltas, &d.join("009-traditional-cores.png")));
     // Fan view by clicking Cable View and the slash.
     common::press(&mut h, "Cable View");
@@ -365,23 +334,31 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
         h.run_steps(3);
         out.as_ref().and_then(|d| shot(h, &deltas, &d.join("009-fan-small-zoom.png")))
     };
-    // Traditional: magenta core labels just past the slash crossings.
-    for y in [0.0, 5.0, 10.0, 15.0] {
-        let x = 58.0 + 4.0 * (y + 3.0) / 21.0;
-        assert!(magenta_near(&trad, screen(&h, x + 2.0, y + 2.0), 6), "core label at y {y}");
+    // The cable is drawn in the drawing's ink.
+    let ink = common::drawn_colour(&mut h);
+    let paper = common::sheet_colour(&mut h, ecad_model::palette::Meaning::Sheet);
+    // Traditional: core labels just past the slash crossings.
+    for ((at, _), y) in labels.into_iter().zip([0.0, 5.0, 10.0, 15.0]) {
+        let crossing = screen(&h, 58.0 + 4.0 * (y + 3.0) / 21.0, y);
+        assert!(at.x > crossing.x && at.y < crossing.y && at.distance(crossing) < 30.0, "core label just past the crossing at y {y}");
+        assert!(common::colour_near(&trad, at, 6, ink), "core label at y {y}");
+        // The lowest route lies on the sheet's edge, under the backdrop.
+        if y > 0.0 {
+            assert!(common::colour_near(&trad, screen(&h, 82.0, y), 1, ink), "route at y {y} drawn in traditional");
+        }
     }
-    // Fan: the routes hidden between the spines (x = 80, clear of the label box, which now sits on
-    // the wires' rows); the trunk (thick) at y = 7.5 left of the box; the spines; tails (thin) at
-    // y = 5 near x = 10.
+    // Fan: the routes hidden between the spines (x = 82, clear of the label box, which now sits on
+    // the wires' rows, and of the grid's dots, which are drawn over the lines); the trunk (thick) at
+    // y = 7.5 left of the box; the spines; tails (thin) at y = 5 near x = 12.
     for y in [0.0, 5.0, 10.0, 15.0] {
-        assert!(!drawn_near(&fan, screen(&h, 80.0, y), 1), "route at y {y} hidden");
+        assert!(!common::colour_near(&fan, screen(&h, 82.0, y), 1, ink), "route at y {y} hidden");
     }
     // The trunk joins the middle of each spine: y = 7.5.
-    assert!(magenta_near(&fan, screen(&h, 35.0, 7.5), 1), "trunk");
-    assert!(magenta_near(&fan, screen(&h, 22.5, 10.0), 1), "left spine");
-    assert!(magenta_near(&fan, screen(&h, 97.5, 10.0), 1), "right spine");
-    let thick = magenta_run(&fan, screen(&h, 35.0, 7.5).x, screen(&h, 35.0, 9.0).y, screen(&h, 35.0, 6.0).y);
-    let thin = magenta_run(&fan, screen(&h, 10.0, 5.0).x, screen(&h, 10.0, 6.0).y, screen(&h, 10.0, 4.0).y);
+    assert!(common::colour_near(&fan, screen(&h, 35.0, 7.5), 1, ink), "trunk");
+    assert!(common::colour_near(&fan, screen(&h, 22.5, 10.0), 1, ink), "left spine");
+    assert!(common::colour_near(&fan, screen(&h, 97.5, 10.0), 1, ink), "right spine");
+    let thick = common::thickness(&fan, screen(&h, 35.0, 7.5), 6, ink, paper);
+    let thin = common::thickness(&fan, screen(&h, 12.0, 5.0), 6, ink, paper);
     assert!(thin >= 1 && thick > thin, "thick trunk ({thick} px) and thin tail ({thin} px)");
     // "The picked wire is highlighted." W3 (y = 10) must look different from
     // W2 (y = 5) somewhere between x = 20 and x = 50 while the prompt is shown.
@@ -423,13 +400,23 @@ fn one_sided_fan_reference_screenshot() {
         eprintln!("ECAD_TESTER_SHOTS not set or no wgpu adapter: screenshot skipped");
         return;
     };
-    // Left side fans (spine at x = 22.5); the trunk runs on to the flag at x ≈ 123.75; no spine on
-    // the right; the routes are hidden at x = 110.
-    assert!(magenta_near(&img, screen(&h, 22.5, 10.0), 1), "left spine");
-    assert!(magenta_near(&img, screen(&h, 110.0, 22.5), 1), "trunk to the reference");
-    assert!(!magenta_near(&img, screen(&h, 97.5, 10.0), 1), "no right spine");
+    // Left side fans (spine at x = 22.5); the trunk runs on to the middle of the flag's flat side, half a text height
+    // above the reference point; no spine on the right; the routes are hidden at x = 112.
+    let ink = common::drawn_colour(&mut h);
+    let flag = {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let markers = |doc: &ecad_model::Document| {
+            ecad_electrical::references::cables::markers_on_page(doc, doc.page_order()[0], &ecad_engine::styles::draw::LOOK)
+        };
+        let found = p.read(&mut t.cad.session, |p, _| markers(p.ledger.document())).unwrap();
+        found.first().map(|m| m.at.y + m.height / 2.0).expect("the reference end")
+    };
+    assert!(common::colour_near(&img, screen(&h, 22.5, 10.0), 1, ink), "left spine");
+    assert!(common::colour_near(&img, screen(&h, 112.0, flag), 1, ink), "trunk to the reference");
+    assert!(!common::colour_near(&img, screen(&h, 97.5, 10.0), 1, ink), "no right spine");
     for y in [0.0, 5.0, 10.0, 15.0] {
-        assert!(!drawn_near(&img, screen(&h, 110.0, y), 1), "route at y {y} hidden near the reference end");
+        assert!(!common::colour_near(&img, screen(&h, 112.0, y), 1, ink), "route at y {y} hidden near the reference end");
     }
 }
 
@@ -461,9 +448,10 @@ fn moved_join_reference_screenshot() {
         return;
     };
     // The trunk leaves the left spine at the top core (y = 15) and the right one at the bottom
-    // core (y = 0): magenta at both junction rows next to their spines.
-    assert!(magenta_near(&img, screen(&h, 25.0, 15.0), 1), "left join at the top");
-    assert!(magenta_near(&img, screen(&h, 95.0, 0.0), 1), "right join at the bottom");
+    // core (y = 0): drawn at both junction rows next to their spines.
+    let ink = common::drawn_colour(&mut h);
+    assert!(common::colour_near(&img, screen(&h, 26.0, 15.0), 1, ink), "left join at the top");
+    assert!(common::colour_near(&img, screen(&h, 94.0, 0.0), 1, ink), "right join at the bottom");
 }
 
 /// The app turns lineweights on at the first project it opens, but a user

@@ -57,6 +57,27 @@ Fewer drawn than offered is normal.
 Where the table goes is set on the device (`mirrormove`, or its Properties), else by the project's default,
 else automatically below the head. It can be switched off while the texts under contacts stay.
 
+**Which contacts it lists** is a choice, read by the engineer who is finding a fault: which contact, where it is, and
+which are free.
+
+- **All**: every contact the device has, drawn or not. One that is not drawn has its numbers and its symbol, greyed,
+  and `—` for its place, so a spare reads as a spare and not as a place that is missing. A device whose contacts
+  nobody has listed shows the drawn ones and says nothing more: no guess and no reminder.
+- **Used**: the drawn contacts only, each with its place. Contacts drawn beyond the offer are drawn, so they are
+  listed. With no contact drawn there is no table.
+
+The project's choice is `print.contact_table_rows`; a switching device may say otherwise (`contact_table_rows`), as it
+may for its descriptions. It is a choice of what is printed and nothing else: the device's own list of contacts, its
+hover, the `contacts` command and the Checks tab always know every contact. All is the default.
+
+A **change-over contact is one row**, with its common, break and make numbers (`11`, `12`, `14`), the change-over
+symbol and its place. An engineer often draws only the side the circuit uses, as a plain contact: an NC 11/12 or an
+NO 11/14 drawn on a device that offers 11/12/14 is that change-over contact, so it takes its row, with all three
+numbers. It is not a contact beyond the offer, and the change-over is not spare: its common is taken. Only the listed
+contacts say so; two numbers alone never make a change-over.
+
+Rows run main contacts first, then auxiliary, each in number order, whatever is listed.
+
 Why derived: the table is the electrician's answer to "where are this relay's contacts used?". It must follow
 every move and renumber at once, and it must show spare contacts, which only the part data knows.
 
@@ -90,7 +111,7 @@ nothing and is not compared across pages: each end has its own.
   its ops name: at most a few members for a cable, a handful for a device.
 - Per commit, the references view finds the pages whose texts, tables or caption runs differ before and after,
   and only those pages are redrawn. A change to the reference style, the sheet, the length unit or the table
-  defaults redraws every page that has a reference.
+  defaults (where it goes, which contacts it lists) redraws every page that has a reference.
 - A group's sorted list of places is worked out once per drawing, so a group of many arrows costs the sort of
   that group, never a pass over all pages per arrow.
 - Verify mode checks each reused result against a fresh derivation, and the index against a build.

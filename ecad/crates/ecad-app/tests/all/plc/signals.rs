@@ -1,5 +1,5 @@
 //! In the app, Project ▸ PLC as the signal list: the rack heading, the tiles' kind words, the card
-//! header, the signal columns with free channels folded, Import an I/O list, Export PLC variables, the card
+//! header, the signal columns with free channels folded, Import PLC variables, Export PLC variables, the card
 //! editor in the right panel, and the footer's overview page. Screenshots when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
@@ -143,7 +143,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
             "Address",
             "PLC variable",
             "Description",
-            "PLC type",
+            "Channel type",
             "Signal",
             "Min",
             "Max",
@@ -164,7 +164,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert_eq!(list::edit_line(r9, list::TAG, ecad_electrical::plc::iolist::FREE), None, "the placeholder is not a tag");
     assert!(h.query_by_id("ecad.plc.card.editor.tag").is_some(), "the right panel edits the card");
 
-    // G: Import an I/O list fills tags and descriptions, one transaction.
+    // G: Import PLC variables fills tags and descriptions, one transaction.
     let before = head_of(&mut h);
     import(&mut h);
     assert_eq!(head_of(&mut h), before + 1, "one transaction");
@@ -289,7 +289,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     use ecad_electrical::plc::rack::CardType;
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
-    assert_eq!(view(&h).card_editor.pending_type, Some(CardType::Ao));
+    assert_eq!(view(&h).card_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
     let confirm = "Change -A03 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");

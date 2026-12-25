@@ -1,5 +1,5 @@
 //! The app without a window: Save, Save As and Open through the app's own file
-//! dialog, the Save/Discard/Cancel close dialog (one page, two pages, quitting), read-only
+//! dialog, the question of a close that would lose work (one page, two pages, quitting), read-only
 //! projects, snapshot export, and frames laid out headless. What these tests cannot show is how it
 //! looks and feels on a display.
 
@@ -66,11 +66,10 @@ fn one_frame(t: &mut App, ctx: &eframe::egui::Context) {
     out.textures_delta.clear();
 }
 
-/// Save through the dialog the way a person does: Save (Ctrl+S), type a path, confirm.
+/// Give the project a file the way a person does: Save As, type a path, confirm.
 fn save_via_dialog(t: &mut App, path: &str) {
-    let _ = t.cad.run("qsave", Value::Null);
-    t.after_logic();
-    assert!(matches!(t.dialog(), Some((DialogKind::SaveAs, ..))), "Save of a new project asks for a file name");
+    t.request_save_as();
+    assert!(matches!(t.dialog(), Some((DialogKind::SaveAs, ..))));
     t.set_dialog_path(path);
     t.confirm_dialog();
     assert!(t.dialog().is_none(), "saved: {:?}", t.dialog());
@@ -94,13 +93,12 @@ fn starts_with_one_new_project_and_nothing_to_lose() {
 }
 
 #[test]
-fn save_asks_for_a_file_name_once_then_saves_to_it() {
+fn save_as_gives_a_file_and_later_changes_go_there_by_themselves() {
     let d = TempDir::new("save");
     let mut t = new_app(None);
     edit(&mut t);
     // The dialog suggests the default folder.
-    let _ = t.cad.run("qsave", Value::Null);
-    t.after_logic();
+    t.request_save_as();
     let (kind, suggested, _) = t.dialog().unwrap();
     assert_eq!(kind, DialogKind::SaveAs);
     let sep = std::path::MAIN_SEPARATOR;
@@ -114,12 +112,17 @@ fn save_asks_for_a_file_name_once_then_saves_to_it() {
     assert_eq!((s.name.as_str(), s.unsaved, s.file.path.as_deref()), ("demo", 0, Some(path.as_str())));
     assert!(!t.cad.session.doc_unsaved(0));
     assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
-    // Later saves go to the same file, with no dialog.
+    // Later changes go to the same file while the window only draws frames.
     edit(&mut t);
     assert_eq!(t.status().unwrap().unsaved, 1);
-    t.save().unwrap();
-    assert!(t.dialog().is_none());
-    assert_eq!(t.status().unwrap().unsaved, 0);
+    let ctx = eframe::egui::Context::default();
+    let start = std::time::Instant::now();
+    while t.status().unwrap().unsaved > 0 && start.elapsed() < std::time::Duration::from_secs(60) {
+        one_frame(&mut t, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(t.status().unwrap().unsaved, 0, "written by itself");
+    assert!(t.dialog().is_none() && t.notice().is_none());
     // Save As from the menu asks again, suggesting the current file.
     let _ = t.cad.run("saveas", Value::Null);
     t.after_logic();
@@ -188,8 +191,10 @@ fn a_failed_save_keeps_the_dialog_open_with_the_reason() {
     assert!(t.dialog().unwrap().2.unwrap_or_default().contains(".ecad"));
 }
 
+/// A project with a file closes without a question, with everything in it. Here a project with no file has no
+/// settings folder for its journal either, so closing it would lose work: that is asked.
 #[test]
-fn closing_with_unsaved_changes_offers_save_discard_or_cancel() {
+fn closing_asks_only_when_it_would_lose_work() {
     let d = TempDir::new("close");
     let mut t = new_app(None);
     edit(&mut t);
@@ -197,30 +202,22 @@ fn closing_with_unsaved_changes_offers_save_discard_or_cancel() {
     assert!(t.pending_close().is_some(), "the app asks");
     assert!(t.cad.close_prompt().is_none(), "the page view's own prompt is not shown");
     t.answer(Answer::Cancel);
-    assert!(t.project_open() && t.cad.session.doc_unsaved(0), "cancel keeps the project and its edit");
-    // Save on a project with no file: the Save As dialog, then the close goes on.
+    assert!(t.project_open() && t.status().unwrap().unsaved > 0, "cancel keeps the project and its edit");
+    // Save As: the dialog, then the close goes on.
     t.close_project();
-    t.answer(Answer::Save);
+    t.answer(Answer::SaveAs);
     assert!(t.project_open(), "still open while the file name is asked");
     t.set_dialog_path(&d.path("closing.ecad"));
     t.confirm_dialog();
     assert!(!t.project_open(), "saved, then closed");
-    // Reopen, edit, close with Save: saved to its file without a dialog.
+    // With a file: an edit and a close, nothing asked, nothing lost.
     t.open_project(&d.path("closing.ecad")).unwrap();
     edit(&mut t);
     t.close_project();
-    t.answer(Answer::Save);
-    assert!(t.dialog().is_none() && !t.project_open());
+    assert!(t.pending_close().is_none() && t.dialog().is_none() && !t.project_open());
     t.open_project(&d.path("closing.ecad")).unwrap();
-    assert_eq!(doc(&mut t).routes().len(), 2, "both lines were saved");
-    // Discard: closed; the file keeps its last saved state.
-    edit(&mut t);
-    t.close_project();
-    t.answer(Answer::Discard);
-    assert!(!t.project_open());
-    assert!(t.cad.session.log.iter().any(|l| l.contains("keeps its last saved state")));
-    t.open_project(&d.path("closing.ecad")).unwrap();
-    assert_eq!(doc(&mut t).routes().len(), 2);
+    assert!(t.notice().is_none(), "{:?}", t.notice());
+    assert_eq!(doc(&mut t).routes().len(), 2, "both lines are there");
 }
 
 #[test]
@@ -228,7 +225,7 @@ fn cancelling_the_save_as_of_a_close_keeps_the_project_open() {
     let mut t = new_app(None);
     edit(&mut t);
     t.close_project();
-    t.answer(Answer::Save);
+    t.answer(Answer::SaveAs);
     t.cancel_dialog();
     assert!(t.project_open() && t.pending_close().is_none());
     assert!(t.cad.session.log.iter().any(|l| l.contains("Close cancelled")));
@@ -267,7 +264,7 @@ fn the_page_tab_closes_quietly_and_closing_the_project_asks() {
 }
 
 #[test]
-fn quitting_with_unsaved_changes_asks_then_saves_or_discards() {
+fn quitting_that_would_lose_work_asks_and_otherwise_just_quits() {
     let d = TempDir::new("quit");
     let mut t = new_app(None);
     edit(&mut t);
@@ -278,17 +275,26 @@ fn quitting_with_unsaved_changes_asks_then_saves_or_discards() {
     assert!(!t.cad.quit_requested && t.project_open(), "cancel keeps the app and the project");
     assert!(t.request_quit());
     t.after_logic();
-    t.answer(Answer::Save);
+    t.answer(Answer::SaveAs);
     t.set_dialog_path(&d.path("quit.ecad"));
     t.confirm_dialog();
     assert!(t.cad.quit_requested, "saved, then the app quits");
-    assert!(std::path::Path::new(&d.path("quit.ecad")).exists());
+    // A project with a file: the quit writes what is left and is not held.
+    let mut t = App::with_file(None, &d.path("quit.ecad")).unwrap();
+    edit(&mut t);
+    let live = doc(&mut t);
+    assert!(!t.request_quit(), "nothing to ask");
+    assert!(t.pending_close().is_none());
+    drop(t);
+    let mut t = App::with_file(None, &d.path("quit.ecad")).unwrap();
+    assert_eq!(doc(&mut t), live);
+    drop(t);
     let mut t = new_app(None);
     edit(&mut t);
     assert!(t.request_quit());
     t.after_logic();
-    t.answer(Answer::Discard);
-    assert!(t.cad.quit_requested, "discard lets the app quit");
+    t.answer(Answer::Close);
+    assert!(t.cad.quit_requested, "closing without the changes lets the app quit");
 }
 
 #[test]
@@ -317,17 +323,47 @@ fn open_reopens_a_saved_project_with_its_history() {
     assert_eq!(doc(&mut t).page_order().len(), 1);
     // A file that is not a project is refused in the dialog.
     t.close_project();
-    t.answer(Answer::Discard);
     let junk = d.path("junk.ecad");
     std::fs::write(&junk, b"hello\n").unwrap();
     t.request_open();
     t.set_dialog_path(&junk);
     t.confirm_dialog();
     assert!(t.dialog().unwrap().2.unwrap_or_default().contains("could not open"));
-    // Starting the app with a file that cannot be opened starts a new project and says why.
+    // Starting the app with a file that cannot be opened shows Home and says why: no project nobody asked for.
     let t2 = App::with_file(None, &junk).unwrap();
-    assert!(t2.project_open());
+    assert!(!t2.project_open() && t2.home_shown());
     assert!(t2.notice().unwrap_or_default().contains("could not be opened"));
+}
+
+/// A file of another version: the Open dialog, Home's list and starting with the file each say so, and nothing opens.
+#[test]
+fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
+    let d = TempDir::new("other-version");
+    let path = d.path("old.ecad");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    let older = ecad_file::SCHEMA_VERSION - 1;
+    {
+        let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
+        let mut w = store.writer().unwrap();
+        w.set_meta("schema_version", &serde_json::json!(older)).unwrap();
+        w.commit().unwrap();
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    let want = format!("an older ECAD in file version {older}");
+    t.request_open();
+    t.set_dialog_path(&path);
+    t.confirm_dialog();
+    assert!(t.dialog().unwrap().2.unwrap_or_default().contains(&want));
+    t.cancel_dialog();
+    t.open_project_in_background(&path);
+    assert!(!t.wait_opened(std::time::Duration::from_secs(20)));
+    assert!(t.notice().unwrap_or_default().contains(&want), "{:?}", t.notice());
+    let t2 = App::with_file(None, &path).unwrap();
+    assert!(!t2.project_open() && t2.notice().unwrap_or_default().contains(&want), "{:?}", t2.notice());
+    assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
 }
 
 #[test]
@@ -343,13 +379,12 @@ fn a_second_window_on_the_same_file_is_read_only() {
     second.dismiss_notice();
     edit(&mut second);
     let before = std::fs::read(&path).unwrap();
-    assert!(second.save().is_err());
-    assert!(second.notice().unwrap_or_default().contains("another session is editing it"));
+    let said = second.save_state().sentence();
+    assert!(said.contains("another session is editing it") && said.contains("Save As"), "{said}");
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    // Closing with Save asks for another file name.
-    second.dismiss_notice();
+    // Closing would lose the change: Save As puts it in another file.
     second.close_project();
-    second.answer(Answer::Save);
+    second.answer(Answer::SaveAs);
     assert!(matches!(second.dialog(), Some((DialogKind::SaveAs, ..))));
     second.set_dialog_path(&d.path("mine.ecad"));
     second.confirm_dialog();
@@ -368,9 +403,9 @@ fn snapshots_are_exported_as_diagnostics_only() {
     assert_eq!(snap["format"], "ecad-inspect/2");
     assert_eq!(snap["seq"], snap["head"]);
     assert!(t.cad.session.log.iter().any(|l| l.contains(SNAPSHOT_NOTE)));
-    // Discarding exports one more first.
+    // Closing without the changes exports one more first.
     t.close_project();
-    t.answer(Answer::Discard);
+    t.answer(Answer::Close);
     let files: Vec<_> = std::fs::read_dir(&snaps).unwrap().filter_map(Result::ok).map(|e| e.file_name()).collect();
     assert_eq!(files.len(), 2, "{files:?}");
     assert!(files.iter().any(|f| f.to_string_lossy().ends_with("-discarded.json")));
@@ -387,7 +422,7 @@ fn frames_lay_out_headless_with_every_dialog() {
     let mut t = new_app(Some(d.0.join("snaps")));
     one_frame(&mut t, &ctx);
     edit(&mut t);
-    let _ = t.cad.run("qsave", Value::Null);
+    t.request_save_as();
     one_frame(&mut t, &ctx);
     assert!(t.dialog().is_some(), "the Save As dialog is up");
     t.set_dialog_path(&d.missing_folder("p"));
@@ -398,14 +433,13 @@ fn frames_lay_out_headless_with_every_dialog() {
     one_frame(&mut t, &ctx);
     assert!(t.pending_close().is_some(), "the close dialog is up");
     one_frame(&mut t, &ctx);
-    t.answer(Answer::Discard);
+    t.answer(Answer::Close);
     one_frame(&mut t, &ctx);
-    assert!(!t.project_open(), "after discard the Project panel offers New and Open");
+    assert!(!t.project_open(), "closed: Home offers New and Open");
     t.request_open();
     one_frame(&mut t, &ctx);
     t.cancel_dialog();
     t.new_project().unwrap();
-    t.save().unwrap_or_default();
     one_frame(&mut t, &ctx);
 }
 
@@ -510,8 +544,8 @@ fn the_quick_start_runs_headless() {
     let path = home.0.join("ecad-projects").join("demo.ecad").display().to_string();
     assert_eq!(
         ecad_app::shell::app::status_line(&t.status().unwrap()),
-        format!("Project \"demo\": 2 pages, file {path}, no unsaved changes."),
-        "the status line: project name, page count, file, no unsaved changes"
+        format!("Project \"demo\": 2 pages, file {path}."),
+        "the status line: project name, page count, file"
     );
     assert!(t.cad.session.docs.iter().any(|d| d.title == "demo - page 1: 1"), "the page's drawing is named after the project and page");
     assert!(t.cad.session.log.iter().any(|l| l.starts_with("Saved to ")));
@@ -580,24 +614,24 @@ fn the_file_dialog_takes_typed_text_and_enter() {
     assert_eq!(t.status().unwrap().file.path, Some(d.path("typed.ecad")));
 }
 
-/// New and Open from the Project menu with a project open close it first, as Close does: an
-/// edited project is asked about, Discard closes it and the Open dialog (or a new project)
-/// follows; Cancel keeps the project and nothing follows. No notice sends the person elsewhere.
+/// New and Open from the Project menu with a project open close it first, as Close does: a
+/// project whose changes would be lost is asked about, and closing it all the same brings the Open dialog (or a new
+/// project); Cancel keeps the project and nothing follows. No notice sends the person elsewhere.
 #[test]
 fn new_and_open_close_the_open_project_first() {
     use ecad_app::pages::project_panel::Action;
     let mut t = new_app(None);
     edit(&mut t);
     t.panel_action(Action::OpenProject);
-    assert!(t.pending_close().is_some(), "unsaved changes are asked about first");
+    assert!(t.pending_close().is_some(), "work that would be lost is asked about first");
     assert!(t.dialog().is_none() && t.notice().is_none());
     // Cancel: the project stays and Open does not follow.
     t.answer(Answer::Cancel);
     t.after_logic();
     assert!(t.project_open() && t.dialog().is_none() && t.notice().is_none());
-    // Discard: the project closes, then the Open dialog shows.
+    // Without the changes: the project closes, then the Open dialog shows.
     t.panel_action(Action::OpenProject);
-    t.answer(Answer::Discard);
+    t.answer(Answer::Close);
     t.after_logic();
     assert!(!t.project_open());
     assert!(matches!(t.dialog(), Some((DialogKind::Open, ..))), "{:?}", t.dialog());
@@ -749,9 +783,9 @@ fn the_interface_scale_is_stored_and_comes_back() {
 }
 
 /// Right after opening, the bottom bar says when the project was opened, never that ECAD saved it;
-/// after a save it says when it was saved.
+/// after a write it says when that was. Ctrl+S answers and writes nothing.
 #[test]
-fn the_status_says_opened_until_a_save_says_saved() {
+fn the_status_says_opened_until_a_write_says_saved() {
     use ecad_app::shell::status_bar::{SaveState, Since};
     let d = TempDir::new("opened");
     let path = d.path("p.ecad");
@@ -764,14 +798,27 @@ fn the_status_says_opened_until_a_save_says_saved() {
     assert_eq!(t.save_state(), SaveState::Saved);
     assert_eq!(t.shell.saved_at.as_ref().map(|s| s.1), Some(Since::Opened), "opening saved nothing");
     edit(&mut t);
-    assert!(matches!(t.save_state(), SaveState::Unsaved(_)));
-    t.save().unwrap();
+    assert_eq!(t.save_state(), SaveState::Saving);
+    let before = std::fs::read(&path).unwrap();
+    let ctx = eframe::egui::Context::default();
+    let ctrl_s = eframe::egui::Event::Key {
+        key: eframe::egui::Key::S,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: eframe::egui::Modifiers::COMMAND,
+    };
+    one_frame(&mut t, &ctx);
+    frame_with(&mut t, &ctx, vec![ctrl_s]);
+    assert_eq!(std::fs::read(&path).unwrap(), before, "Ctrl+S writes nothing");
+    assert!(t.dialog().is_none() && t.notice().is_none());
+    t.write_rest().unwrap();
     assert_eq!(t.save_state(), SaveState::Saved);
     assert_eq!(t.shell.saved_at.as_ref().map(|s| s.1), Some(Since::Saved));
 }
 
 /// Opening a saved project and closing it with nothing changed leaves its file as it was: not one byte, and not its
-/// modified time (a close or a save with no change writes nothing).
+/// modified time (a close with no change writes nothing).
 #[test]
 fn closing_an_unchanged_project_writes_nothing() {
     let d = TempDir::new("untouched");
@@ -790,8 +837,6 @@ fn closing_an_unchanged_project_writes_nothing() {
     std::thread::sleep(std::time::Duration::from_millis(1100));
     t.open_project(&path).unwrap();
     assert_eq!(t.status().unwrap().unsaved, 0);
-    let _ = t.cad.run("qsave", json!(null));
-    t.after_logic();
     t.close_project();
     assert!(!t.project_open(), "nothing to ask about");
     let after = stamp(&path);

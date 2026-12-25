@@ -1,6 +1,6 @@
 //! Acceptance checks for printing, from outside. They drive JSON
 //! commands and the public print, frame, generated-page and xref functions. The checks
-//! guard what printing must not change (pixels of a printed page, old projects).
+//! guard what printing must not change (pixels of a printed page).
 //!
 //! Coordinates are paper coordinates on A3 (checked on the build): the title block runs from
 //! y 10 to its top line at y 50, the frame from x 10 to 410 and up to y 280, so the free area of
@@ -517,7 +517,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     assert!(has(&mut h, "A*"));
     assert_eq!(h.doc().display().get("revisions.pending").map(String::as_str), Some("star"), "the pending-revision mark");
     // Save and reopen: the same state, computed on open.
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s2 = ecad_canvas::Session::empty();
     let r = ecad_engine::ProjectHandle::open_from(&mut s2, "Demo", medium, 1).unwrap();
@@ -676,7 +676,7 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
     for w in ["Rev", "Date", "Description", "Drawn", "Checked", "Approved", "A", "First issue"] {
         assert!(texts.iter().any(|t| t == w), "{w}: {texts:?}");
     }
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
     let doc = h.doc();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s2 = ecad_canvas::Session::empty();

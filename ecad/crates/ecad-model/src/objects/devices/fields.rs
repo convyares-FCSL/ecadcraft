@@ -205,6 +205,19 @@ pub fn put_after<T: FieldValue>(prefixes: &[&str], field: &mut Option<T>, text: 
     Ok(())
 }
 
+/// [`put`] for a current that may be none at all (`0 mA`), which is not the same as not known.
+///
+/// # Errors
+/// [`FieldError::Bad`] with the type's reason.
+pub fn put_draw(field: &mut Option<MilliAmps>, text: Option<&str>) -> Result<(), FieldError> {
+    let none = text.and_then(number_unit).is_some_and(|(x, unit)| x == 0.0 && ["", "ma", "a"].contains(&unit.as_str()));
+    if none {
+        *field = Some(MilliAmps(0.0));
+        return Ok(());
+    }
+    put(field, text)
+}
+
 /// `field` shown, when set.
 pub fn shown<T: FieldValue>(field: Option<T>) -> Option<String> {
     field.map(T::show)

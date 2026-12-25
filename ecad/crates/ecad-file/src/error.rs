@@ -111,8 +111,7 @@ pub enum FileError {
     /// An object key longer than [`MAX_STRING`] bytes.
     #[error("a key longer than {MAX_STRING} bytes")]
     LongKey,
-    /// An op stored in a version other than [`OP_VERSION`], the only one this build reads (pre-v1:
-    /// no upcasts).
+    /// An op stored in a version other than [`OP_VERSION`], the only one this build reads.
     #[error("op {name} version {version} is not version {OP_VERSION}, the only one this build reads")]
     OpVersion { name: String, version: u64 },
     /// A value without canonical form.

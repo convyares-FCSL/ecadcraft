@@ -43,7 +43,13 @@ macro_rules! by_word {
         })*
     };
 }
-by_word!(crate::objects::styles::cable::Shield, crate::CableForm, Mounting, crate::connectivity::wiring::PotentialKind);
+by_word!(
+    crate::objects::styles::cable::Shield,
+    crate::objects::styles::cable::Supplied,
+    crate::CableForm,
+    Mounting,
+    crate::connectivity::wiring::PotentialKind
+);
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {
@@ -251,6 +257,13 @@ pub(crate) fn potential(v: &Option<crate::naming::id::PotentialId>, docs: &[&Doc
             let name = docs.iter().find_map(|d| d.settings().wiring.by_id(*id).map(|p| p.name.as_str().to_string()));
             format!("\"{}\"", name.unwrap_or_else(|| "?".into()))
         }
+    }
+}
+
+impl Shown for Vec<crate::ImageId> {
+    /// The images' names.
+    fn shown(&self, docs: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.iter().map(|i| name_of(docs, Obj::Image(*i))).collect::<Vec<_>>().join(", ") }
     }
 }
 

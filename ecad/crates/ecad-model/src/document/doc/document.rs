@@ -53,12 +53,21 @@ pub struct Document {
     /// The underlays: drawings from another program, at most one per page.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
+    /// The images kept in the project; their bytes are assets.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The images placed on pages.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     /// The ignored findings of Checks.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::checks::as_list")]
     pub(crate) ignored: crate::objects::checks::Ignored,
+    /// The Order qty typed on rows of the BOM.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", with = "crate::objects::bom::as_list")]
+    pub(crate) bom_orders: crate::objects::bom::BomOrders,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -116,9 +125,15 @@ pub(super) struct DocumentData {
     #[serde(default)]
     underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     #[serde(default)]
+    images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    #[serde(default)]
+    placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
+    #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     #[serde(default, with = "crate::objects::checks::as_list")]
     ignored: crate::objects::checks::Ignored,
+    #[serde(default, with = "crate::objects::bom::as_list")]
+    bom_orders: crate::objects::bom::BomOrders,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -155,8 +170,11 @@ impl From<DocumentData> for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -183,8 +201,11 @@ impl From<DocumentData> for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -221,8 +242,11 @@ impl PartialEq for Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -250,8 +274,11 @@ impl PartialEq for Document {
             && *enclosures == other.enclosures
             && *panel_items == other.panel_items
             && *underlays == other.underlays
+            && *images == other.images
+            && *placed_images == other.placed_images
             && *device_links == other.device_links
             && *ignored == other.ignored
+            && *bom_orders == other.bom_orders
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -289,10 +316,16 @@ pub struct DocumentParts {
     pub panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
     /// The underlays: drawings from another program, at most one per page.
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
+    /// The images kept in the project.
+    pub images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,
+    /// The images placed on pages.
+    pub placed_images: BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     /// The ignored findings of Checks.
     pub ignored: crate::objects::checks::Ignored,
+    /// The Order qty typed on rows of the BOM.
+    pub bom_orders: crate::objects::bom::BomOrders,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -321,6 +354,26 @@ impl Document {
     /// this crate does: nothing else needs to rebuild them.
     #[must_use]
     pub fn from_parts(parts: DocumentParts) -> Document {
+        let mut doc = Self::unindexed(parts);
+        doc.rebuild_index();
+        doc
+    }
+
+    /// [`Document::from_parts`] of a state that must be sound, with every invariant checked ([`Document::check`]) beside
+    /// the building of the nets, which the check does not read.
+    ///
+    /// # Errors
+    /// The first violation, as [`Document::check`] says it.
+    pub fn from_parts_checked(parts: DocumentParts) -> crate::error::Result<Document> {
+        let mut doc = Self::unindexed(parts);
+        doc.index = Index::build(&doc);
+        let (nets, sound) = rayon::join(|| crate::connectivity::Connectivity::build(&doc), || doc.check());
+        sound?;
+        doc.conn = nets;
+        Ok(doc)
+    }
+
+    fn unindexed(parts: DocumentParts) -> Document {
         let DocumentParts {
             pages,
             page_order,
@@ -337,8 +390,11 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -349,7 +405,7 @@ impl Document {
             standard,
             styles,
         } = parts;
-        let mut doc = Document {
+        Document {
             pages,
             page_order,
             layers,
@@ -365,8 +421,11 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -378,9 +437,7 @@ impl Document {
             styles,
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
-        };
-        doc.rebuild_index();
-        doc
+        }
     }
 
     /// Take the document apart into its stored objects.
@@ -402,8 +459,11 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -432,8 +492,11 @@ impl Document {
             enclosures,
             panel_items,
             underlays,
+            images,
+            placed_images,
             device_links,
             ignored,
+            bom_orders,
             definitions,
             settings,
             versions,
@@ -548,6 +611,16 @@ impl Document {
         &self.panel_items
     }
 
+    /// The images kept in the project; their bytes are assets.
+    pub fn images(&self) -> &BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image> {
+        &self.images
+    }
+
+    /// The images placed on pages.
+    pub fn placed_images(&self) -> &BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage> {
+        &self.placed_images
+    }
+
     /// The `underlays` of the document.
     pub fn underlays(&self) -> &BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay> {
         &self.underlays
@@ -556,6 +629,11 @@ impl Document {
     /// The underlay on page `page`, if it has one.
     pub fn underlay_on(&self, page: crate::naming::id::PageId) -> Option<(crate::naming::id::UnderlayId, &crate::objects::underlay::Underlay)> {
         self.underlays.iter().find(|(_, u)| u.page == page).map(|(id, u)| (*id, u))
+    }
+
+    /// The Order qty typed on rows of the BOM.
+    pub fn bom_orders(&self) -> &crate::objects::bom::BomOrders {
+        &self.bom_orders
     }
 
     /// The ignored findings of Checks.
@@ -705,6 +783,15 @@ impl Document {
         referrers(&self.index.subject_reps, &subject).filter_map(|id| self.representations.get(&id).map(|r| (id, r)))
     }
 
+    /// Representations of `subject` on `page`, in ID order. It goes through the shorter of the two lists: a terminal
+    /// strip can be drawn on every page of the project.
+    pub fn representations_of_on(&self, subject: Subject, page: PageId) -> impl Iterator<Item = (RepresentationId, &Representation)> {
+        let (of, on) = (self.index.subject_reps.get(&subject), self.index.page_reps.get(&page));
+        let (short, long) = if of.map_or(0, |m| m.len()) <= on.map_or(0, |m| m.len()) { (of, on) } else { (on, of) };
+        let both = short.into_iter().flat_map(|m| m.keys()).filter(move |id| long.is_some_and(|m| m.contains_key(id)));
+        both.filter_map(|id| self.representations.get(id).map(|r| (*id, r)))
+    }
+
     /// Representations on `page`, in ID order (through the page index, without going through the
     /// whole document).
     pub fn representations_on(&self, page: PageId) -> impl Iterator<Item = (RepresentationId, &Representation)> {
@@ -778,10 +865,20 @@ impl Document {
         referrers(&self.index.tags, key).collect()
     }
 
-    /// The sub-parts of device `parent` ([`crate::objects::sub_part`]), in ID order. A scan of the
-    /// devices: for commands, Checks and reports, never per drawn symbol.
+    /// The sub-parts of device `parent` ([`crate::objects::sub_part`]), in ID order, through the
+    /// index.
     pub fn sub_parts_of(&self, parent: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
-        self.devices.iter().filter(move |(_, d)| d.part_of.as_ref().is_some_and(|p| p.device == parent)).map(|(id, _)| *id)
+        referrers(&self.index.sub_parts, &parent)
+    }
+
+    /// The links naming device `d`, in ID order, through the index.
+    pub fn links_of(&self, d: DeviceId) -> impl Iterator<Item = (crate::naming::id::LinkId, &crate::objects::user::DeviceLink)> {
+        referrers(&self.index.device_links, &d).filter_map(|id| self.device_links.get(&id).map(|l| (id, l)))
+    }
+
+    /// The wires that are runs of busbar `bar`, in ID order, through the index.
+    pub fn runs_of(&self, bar: DeviceId) -> impl Iterator<Item = WireId> + '_ {
+        referrers(&self.index.busbar_runs, &bar)
     }
 
     /// Every tagged device through the tag index, by tag key, then ID: no scan of the

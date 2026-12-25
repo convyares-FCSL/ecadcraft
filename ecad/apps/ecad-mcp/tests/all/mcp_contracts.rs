@@ -116,6 +116,7 @@ impl Client {
                                 label: Some((i + 1).to_string().parse().unwrap()),
                                 key: None,
                                 accepts: Default::default(),
+                                polarity: None,
                                 protective_earth: false,
                                 role: None,
                             },
@@ -443,6 +444,26 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     assert_eq!(second.ok("ecad_project", json!({}))["writes"], json!(false));
 }
 
+#[test]
+fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
+    let dir = TempDir::new("other-version");
+    let path = dir.file("newer.ecad");
+    drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let newer = ecad_file::SCHEMA_VERSION + 1;
+    {
+        let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
+        let mut w = store.writer().unwrap();
+        w.set_meta("schema_version", &json!(newer)).unwrap();
+        w.commit().unwrap();
+    }
+    let bytes = std::fs::read(&path).unwrap();
+    for write in [true, false] {
+        let e = EcadMcp::open(&path, Options { write, agent: None }).err().expect("refused");
+        assert!(e.contains(&format!("a newer ECAD in file version {newer}")), "{e}");
+    }
+    assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
+}
+
 // ---------- the canvas's own commands ----------
 
 #[test]
@@ -603,7 +624,7 @@ fn an_oversized_or_non_utf8_line_is_answered_and_skipped() {
 
 /// The binary started with `args` after the two automation roots: the project's folder (the settings folder when
 /// no project is given).
-fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
+pub(crate) fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
         .args(roots(args, settings.path()))
         .args(args)
@@ -1318,4 +1339,26 @@ fn list_commands_lists_what_the_gate_offers_each_marked() {
 /// Revs by letter (A, B …) for a test written with letter revs: the project's scheme set through `projectprops`.
 pub(crate) fn letters(c: &mut Client) {
     c.exec("projectprops", json!({"rev_scheme": {"stages": [{"kind": "letters"}]}}));
+}
+
+/// A failed call says its sentence in a field too, so an agent reads `structuredContent.error` and need not parse prose; a
+/// call that succeeds keeps its shape.
+#[test]
+fn a_failed_call_says_its_sentence_in_a_field_too() {
+    let mut c = writer(91);
+    let failing = [
+        ("execute", json!({"command": "open", "params": {"path": "x.ecad"}})),
+        ("execute", json!({"command": "wire", "params": {"points": [[0, 0]]}})),
+        ("execute", json!({"command": "wire", "params": {"points": [[0, 0], [10, 0]]}, "dry_run": true})),
+        ("save", json!({"path": "y.ecad"})),
+        ("render", json!({"path": "z.png"})),
+    ];
+    for (tool, args) in failing {
+        let r = c.call(tool, args.clone());
+        assert_eq!(r["isError"], json!(true), "{tool} {args}: {r}");
+        assert!(!r["content"][0]["text"].as_str().unwrap().is_empty(), "{r}");
+        assert_eq!(r["structuredContent"], json!({"error": r["content"][0]["text"]}), "{tool} {args}: {r}");
+    }
+    let r = c.call("execute", json!({"command": "place", "params": {"symbol": "fuse", "at": [50, 50]}}));
+    assert!(r.get("isError").is_none() && r.get("structuredContent").is_none(), "{r}");
 }

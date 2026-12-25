@@ -181,7 +181,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
             }
         }
         // Styles and the standard show in the property views of the project.
-        Effect::Version { .. } | Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice => {
+        Effect::Version { .. } | Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {
             out.insert(ObjectRef::Project);
         }
         // A project symbol's new or removed version changes whether the
@@ -205,11 +205,12 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         Effect::Enclosure { .. } => {
             out.insert(ObjectRef::Project);
         }
-        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
+        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } | Effect::Image { .. } | Effect::PlacedImage { .. } => {}
         Effect::Page { .. }
         | Effect::Folder { .. }
         | Effect::Settings { .. }
         // A code renamed in the project's list shows on every object storing it.
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         // An aid has no `ObjectRef`: the panel reads its selection again.
         | Effect::Aid { .. }
@@ -247,12 +248,16 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<ObjectRef>)
         | Effect::Standard { .. }
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => {}
     }
 }

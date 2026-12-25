@@ -56,6 +56,14 @@ fn points(v: &Value) -> Vec<String> {
     v["connection_points"].as_array().unwrap_or_else(|| panic!("no connection points in {v}")).iter().map(|p| s(p, "connection_point")).collect()
 }
 
+/// One white pixel, as a PNG file in base64.
+const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// An image added as an agent does.
+fn image(c: &mut Client) -> Value {
+    c.exec("addimage", json!({"data": DOT, "name": "Dot"}))["image"].clone()
+}
+
 fn fixture() -> (Client, Fx) {
     let mut c = writer(SEED);
     let page = c.doc().page_order()[0].hex();
@@ -161,6 +169,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
+    ("customtype", |_, f| json!({"cable": f.cable, "fields": {"size": "1.5"}})),
     ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
     ("connectpoints", |_, f| json!({"from": f.coil_points[1], "to": f.strip_points[0]})),
@@ -190,6 +199,13 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"part_number": "AB-1NO", "article_number": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
+    ("bomorder", |c, _| {
+        c.exec("bomitem", json!({"description": "Cable ties", "part_number": "TIE-100"}));
+        let rows = c.exec("bom", json!({}))["rows"].as_array().unwrap().clone();
+        let ties = rows.iter().find(|r| r["part_number"] == "TIE-100").unwrap();
+        json!({"row": ties["row"], "order": "1 bag"})
+    }),
+    ("bomsetup", |_, _| json!({"cables": "all"})),
     ("devicedelete", |_, f| json!({"device": f.contact})),
     ("drawtable", |_, _| json!({"at": [20, 250], "columns": [30, 40], "rows": [8], "cells": [["A", "B"]]})),
     ("ecaddelete", |_, f| json!({"device": f.contact})),
@@ -260,6 +276,7 @@ const DEVICES: &[(&str, Params)] = &[
         c.exec("linksymbols", json!({"symbols": [f.coil_rep, again["representation"]]}));
         json!({"representation": again["representation"]})
     }),
+    ("importlist", |_, _| json!({"text": "Tag,Description\nM71,Feed pump\n"})),
     ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
 ];
 
@@ -275,6 +292,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("plccardtype", |_, f| json!({"card": f.card, "type": "DQ"})),
     ("plcchannel", |_, f| json!({"card": f.card, "channel": 1, "text": "Door closed"})),
     ("plcimport", |_, _| json!({"text": PLC_TAGS})),
+    ("importlist", |_, _| json!({"kind": "io", "text": "Slot,Channel,Type,Tag\n7,0,DI,B71\n"})),
     ("plcmaketags", |c, f| {
         c.exec("plcchannel", json!({"card": f.card, "channel": 1, "text": "Door closed"}));
         json!({"card": f.card})
@@ -309,6 +327,11 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("designationadd", json!({"aspect": "location", "code": "+CP2"}));
         json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})
     }),
+    ("designationmove", |c, _| {
+        c.exec("designationadd", json!({"aspect": "location", "code": "+R1"}));
+        c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+        json!({"aspect": "location", "from": "+CP1", "parent": "+R1"})
+    }),
     ("designationremove", |c, _| {
         c.exec("designationadd", json!({"aspect": "function", "code": "=SPARE"}));
         json!({"aspect": "function", "code": "=SPARE"})
@@ -342,10 +365,31 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let b = json!({"face": {"face": "plate", "point": "bottom-right"}});
         json!({"location": "+CP1", "a": a, "b": b, "offset": 15})
     }),
+    ("renameimage", |c, _| json!({"image": image(c), "name": "Works logo"})),
+    ("removeimage", |c, _| json!({"image": image(c)})),
+    ("placeimage", |c, _| json!({"image": image(c), "at": [100, 100], "width": 20})),
+    ("modifyplacedimage", |c, _| {
+        let of = image(c);
+        json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"], "turn": "90"})
+    }),
+    ("deleteplacedimage", |c, _| {
+        let of = image(c);
+        json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
+    }),
+    ("deviceimages", |c, f| json!({"device": f.coil, "images": [image(c)]})),
     ("panelnote", |c, _| {
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
         json!({"item": rail["item"], "note": "Motor starters"})
+    }),
+    ("panellabel", |c, f| {
+        place_coil(c, f);
+        let page = panel_page(c);
+        json!({"page": page, "devices": [f.coil], "shows": "tag", "look": "balloon", "place": {"by_hand": {"x": 20, "y": 15}}})
+    }),
+    ("panelautoplace", |c, _| {
+        let page = panel_page(c);
+        json!({"page": page, "labels": "both"})
     }),
     ("panelbusbar", |c, f| {
         let page = panel_page(c);

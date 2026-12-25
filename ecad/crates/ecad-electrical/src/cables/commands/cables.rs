@@ -29,7 +29,7 @@ use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect};
 use crate::styles::{self, cable};
-use ecad_model::objects::styles::cable::Shield;
+use ecad_model::objects::styles::cable::{Shield, Supplied};
 
 /// Why a value is refused.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +93,9 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
         (CableField::Gland(_), _) => {
             format!("No gland type {shown:?}: pick one of the project's gland types, or none for an end without a gland.")
         }
+        (CableField::Pack, _) => crate::reports::bom::pack_words(),
+        (CableField::Supplied, _) => "Supplied is reel or premade.".to_string(),
+        (CableField::OnBom, _) => format!("{} is yes or no.", field.label()),
         (CableField::ShieldInside(_), _) => "Shield connected inside is yes or no.".to_string(),
         (_, BadReason::UnknownEntry) => format!("{}: no entry {shown:?}.", field.label()),
         (_, _) => format!("{}: {shown:?} is not a value ECAD reads.", field.label()),
@@ -128,18 +131,34 @@ pub struct CableInput {
     pub supplier: Option<Option<String>>,
     pub article_number: Option<Option<String>>,
     pub description: Option<Option<String>>,
+    pub pack: Option<Option<String>>,
+    pub supplied: Option<Option<String>>,
+    pub on_bom: Option<Option<String>>,
     pub from: Option<EndInput>,
     pub to: Option<EndInput>,
 }
 
 impl CableInput {
-    /// The slot of a part field or the length (`setprop` on a cable gives one of these).
+    /// The plan and gland of end `side`.
+    pub fn end_mut(&mut self, side: Side) -> &mut EndInput {
+        match side {
+            Side::From => self.from.get_or_insert_default(),
+            Side::To => self.to.get_or_insert_default(),
+        }
+    }
+
+    /// The slot of a part field, a gland or the length (`setprop` on a cable gives one of these).
     pub fn slot(&mut self, f: CableField) -> &mut Option<Option<String>> {
         match f {
             CableField::Maker => &mut self.maker,
             CableField::PartNumber => &mut self.part_number,
             CableField::Supplier => &mut self.supplier,
             CableField::ArticleNumber => &mut self.article_number,
+            CableField::Pack => &mut self.pack,
+            CableField::Supplied => &mut self.supplied,
+            CableField::OnBom => &mut self.on_bom,
+            CableField::Gland(side) => &mut self.end_mut(side).gland,
+            CableField::ShieldInside(side) => &mut self.end_mut(side).shield_inside,
             _ => &mut self.length,
         }
     }
@@ -162,6 +181,9 @@ impl CableInput {
         push(&mut v, CableField::Supplier, &self.supplier);
         push(&mut v, CableField::ArticleNumber, &self.article_number);
         push(&mut v, CableField::Description, &self.description);
+        push(&mut v, CableField::Pack, &self.pack);
+        push(&mut v, CableField::Supplied, &self.supplied);
+        push(&mut v, CableField::OnBom, &self.on_bom);
         push(&mut v, CableField::Length, &self.length);
         for (side, end) in [(Side::From, &self.from), (Side::To, &self.to)] {
             if let Some(e) = end {
@@ -205,10 +227,25 @@ fn checked(
             }
             None => Err(bad(BadReason::NotANumber)),
         },
+        CableField::Gland(_) if styles::custom::is_word(&t) => {
+            Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Gland(Default::default()), ops).text()))
+        }
         CableField::Gland(_) => gland_named(doc, &t).map(|g| g.text()).ok_or_else(|| bad(BadReason::UnknownEntry)),
         CableField::ShieldInside(_) => {
             let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
             Ok(on.then(|| ecad_model::naming::words::flag_word(true).to_string()))
+        }
+        CableField::Pack => {
+            let p = ecad_model::objects::bom::PackSizes::parse(&t).ok_or_else(|| bad(BadReason::NotANumber))?;
+            Ok((!p.is_empty()).then(|| p.to_string()))
+        }
+        CableField::Supplied => {
+            let s = <Supplied as Word>::parse(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
+            Ok(Some(s.word().to_string()))
+        }
+        CableField::OnBom => {
+            let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
+            Ok(Some(ecad_model::naming::words::flag_word(on).to_string()))
         }
         CableField::Shield => <Shield as Word>::parse(&t).map(|s| Some(s.word().to_string())).ok_or_else(|| bad(BadReason::NotAWord)),
         CableField::Maker
@@ -228,6 +265,9 @@ fn checked(
         CableField::Cores => crate::cables::cores::parse_core_offer(&t)
             .map(|o| Some(crate::cables::cores::offer_record(&o)))
             .map_err(|e| bad(BadReason::BadOffer(e.to_string()))),
+        CableField::CableType if styles::custom::is_word(&t) => {
+            Ok(Some(styles::custom::make(ids, ecad_model::objects::styles::StyleBody::Cable(Default::default()), ops).text()))
+        }
         CableField::CableType => match styles::find(doc, &styles::cable::CATALOGUE, &t) {
             Ok(id) => Ok(Some(id.text())),
             // A name that is no cable type makes one, its cores and size read from the name.
@@ -235,6 +275,15 @@ fn checked(
         },
         CableField::EndLocation(_) => pending.store(doc, ids, Aspect::Location, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
         CableField::EndFunction(_) => pending.store(doc, ids, Aspect::Function, &t, ops).map(Some).map_err(|_| bad(BadReason::UnknownEntry)),
+    }
+}
+
+/// The values typed for cable `k` where `field` picks a type, when it has its own (**Custom**).
+fn own_values(doc: &Document, k: CableId, field: CableField) -> Option<StyleRef> {
+    match field {
+        CableField::CableType => styles::custom::On::Cable(k).values(doc),
+        CableField::Gland(side) => styles::custom::On::Gland(k, side).values(doc),
+        _ => None,
     }
 }
 
@@ -360,11 +409,12 @@ fn refuse_taken(doc: &Document, typed: &str, except: Option<CableId>) -> Result<
     }
 }
 
-/// `cable` with the shield, the core offer, the cable type, its planned ends and designation moved from its properties (where the checked inputs
+/// `cable` with the shield, the core offer, the cable type, and its planned ends moved from its properties (where the checked inputs
 /// put them) to their fields: a field is cleared when the properties hold none.
 /// The tag's `state` is given, never read off the text.
 fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::TagState) -> ecad_model::Cable {
     cable.shield = cable.properties.remove(CableField::Shield.key()).and_then(|w| <Shield as Word>::parse(&w));
+    cable.supplied = cable.properties.remove(CableField::Supplied.key()).and_then(|w| <Supplied as Word>::parse(&w));
     cable.cable_type = cable.properties.remove(CableField::CableType.key()).and_then(|v| StyleRef::parse(&v));
     cable.offer = cable.properties.remove(CableField::Cores.key()).and_then(|v| crate::cables::cores::parse_core_offer(&v).ok());
     // The tag, its state and the description, likewise.
@@ -375,18 +425,12 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
         .remove(CableField::Description.key())
         .and_then(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()))
         .and_then(|d| ecad_model::objects::devices::Description::new(&d).ok());
-    // The planned ends and the designation: their fields (the inputs are checked before).
-    cable.ends = ecad_model::CableEnds::default();
-    cable.designation = None;
+    // The planned ends: their fields (the inputs are checked before).
+    cable.ends = Box::default();
     let moved: Vec<(String, String)> = cable
         .properties
         .iter()
-        .filter(|(k, _)| {
-            k.starts_with("gland.")
-                || k.starts_with("end.")
-                || k.as_str() == ecad_model::document::doc::cable::DESIGNATION_KEY
-                || k.as_str() == ecad_model::document::doc::cable::TYPE_KEY
-        })
+        .filter(|(k, _)| k.starts_with("gland.") || k.starts_with("end.") || k.as_str() == ecad_model::document::doc::cable::TYPE_KEY)
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     cable.type_text = None;
@@ -412,6 +456,7 @@ fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Resul
     let mut take = |k: &str| cable.properties.remove(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let (maker, number, supplier, article) = (take(MAKER_KEY), take(PART_NUMBER_KEY), take(SUPPLIER_KEY), take(ARTICLE_KEY));
     let length = take(CableField::Length.key());
+    let (packs, on_bom) = (take(CableField::Pack.key()), take(CableField::OnBom.key()));
     cable.length = length.as_deref().and_then(length_of).map(|m| Qty((m * 1000.0).round() as u64));
     let text = |v: Option<String>| -> Result<Option<PartText>, CmdError> {
         v.map(|v| PartText::new(&v).map_err(|e| said(format!("A cable's part text is refused ({e}): one line of at most 64 characters."))))
@@ -425,13 +470,15 @@ fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Resul
     let mut line = old.cloned().unwrap_or_else(|| PartLine { unit: Some(ItemUnit::Metres), ..PartLine::default() });
     line.made_by = half(maker, number)?;
     line.bought_from = half(supplier, article)?;
+    line.packs = packs.and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default();
+    line.on_bom = on_bom.and_then(|v| ecad_model::naming::words::flag(&v)).map(crate::styles::listed);
     // The ordered length follows the run until one is typed.
     let followed = old.is_none_or(|o| o.quantity == before.length);
     if followed {
         line.quantity = cable.length;
     }
-    cable.part = (line.made_by.is_some() || line.bought_from.is_some() || old.is_some_and(|o| o.description.is_some() || o.pack.is_some()))
-        .then(|| Box::new(line));
+    let bought = line.made_by.is_some() || line.bought_from.is_some() || line.description.is_some();
+    cable.part = (bought || !line.packs.is_empty() || line.on_bom.is_some()).then(|| Box::new(line));
     Ok(())
 }
 
@@ -442,6 +489,9 @@ fn put_part(after: &mut ecad_model::Properties, cab: &ecad_model::Cable) {
         if let Some(v) = cab.get(k) {
             after.insert(k.to_string(), v.to_string());
         }
+    }
+    for (f, v) in cab.part.as_deref().into_iter().flat_map(|p| [CableField::Pack, CableField::OnBom].map(|f| (f, crate::cables::bom_text(p, f)))) {
+        after.extend(v.map(|v| (f.key().to_string(), v)));
     }
     if let Some(l) = cab.length {
         after.insert(CableField::Length.key().to_string(), l.to_string());
@@ -520,17 +570,17 @@ pub(crate) fn edit_ops(
     put_part(&mut after, cab);
     // The typed fields are read back from the properties at the end (`take_fields`, `take_part`).
     after.extend(cab.cable_type.as_ref().map(|t| (CableField::CableType.key().to_string(), t.text())));
+    after.extend(cab.supplied.map(|s| (CableField::Supplied.key().to_string(), s.word().to_string())));
     after.extend(cab.shield.map(|s| (CableField::Shield.key().to_string(), s.word().to_string())));
     after.extend(cab.offer.as_ref().map(|o| (CableField::Cores.key().to_string(), crate::cables::cores::offer_record(o))));
     after.extend(cab.tag().map(|t| (CableField::Tag.key().to_string(), t.to_string())));
     after.extend(cab.description().map(|d| (CableField::Description.key().to_string(), d.to_string())));
-    // Its planned ends and designation, likewise.
+    // Its planned ends, likewise.
     for side in [Side::From, Side::To] {
         for f in [CableField::EndLocation(side), CableField::EndFunction(side), CableField::Gland(side), CableField::ShieldInside(side)] {
             after.extend(cab.value(f.key()).map(|v| (f.key().to_string(), v)));
         }
     }
-    after.extend(cab.designation.as_ref().map(|d| (ecad_model::document::doc::cable::DESIGNATION_KEY.to_string(), d.to_string())));
     after.extend(cab.type_text.as_ref().map(|d| (ecad_model::document::doc::cable::TYPE_KEY.to_string(), d.to_string())));
     // The tag's state is kept beside the bag, never in it.
     let mut state = cab.tag.state().unwrap_or_default();
@@ -569,6 +619,9 @@ pub(crate) fn edit_ops(
                     Some(given.text)
                 }
             }
+        } else if let Some(own) = v.filter(|v| styles::custom::is_word(v)).and_then(|_| own_values(doc, k, field)) {
+            // Custom already: its values stay.
+            Some(own.text())
         } else {
             checked(doc, ids, &mut pending, field, v, &mut ops)?
         };
@@ -835,8 +888,9 @@ pub struct EndParams {
     /// The planned function (=PUMP); null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub function: Option<Option<TextOrNumber>>,
-    /// The gland: a gland type's ID or name (M20), which stays when the cable changes, or `none` for an end without one
-    /// (a connector, a trunking entry); null has it chosen for the cable's diameter, shield and armour.
+    /// The gland: a gland type's ID or name (M20), which stays when the cable changes, `custom` for values of its own
+    /// (`customtype` types them), or `none` for an end without one (a connector, a trunking entry); null has it chosen
+    /// for the cable's diameter, shield and armour.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub gland: Option<Option<TextOrNumber>>,
     /// The cable's shield is connected inside, so a gland for a cable without a shield is right.
@@ -852,7 +906,8 @@ pub struct CablenewParams {
     /// The tag (-W05).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub tag: Option<Option<TextOrNumber>>,
-    /// The cable type: a style ID or name from the project's standards.
+    /// The cable type: a style ID or name from the project's standards, or `custom` for values of its own (`customtype`
+    /// types them).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub cable_type: Option<Option<TextOrNumber>>,
     /// The type notation (H07RN-F 4G1.5).
@@ -882,6 +937,15 @@ pub struct CablenewParams {
     /// The description.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<TextOrNumber>>,
+    /// The sizes it is sold in: reel lengths in metres, or pieces of a premade cable (`50, 100`).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Option<TextOrNumber>>,
+    /// Bought ready made or cut from a reel (null: as its cable type says).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub supplied: Option<Option<Supplied>>,
+    /// Whether the BOM lists it (null: as its cable type says, else the BOM's setup).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub on_bom: Option<Option<bool>>,
     /// The from end's plan and gland.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<EndParams>,
@@ -908,6 +972,9 @@ impl CablenewParams {
             CableField::Supplier => p.supplier = Some(v),
             CableField::ArticleNumber => p.article_number = Some(v),
             CableField::Description => p.description = Some(v),
+            CableField::Pack => p.pack = Some(v),
+            CableField::Supplied => p.supplied = Some(ecad_model::Word::parse(text.trim())),
+            CableField::OnBom => p.on_bom = Some(ecad_model::naming::words::flag(text)),
             CableField::Gland(s) => *p.end_mut(s) = end(EndParams { gland: Some(v), ..EndParams::default() }),
             CableField::ShieldInside(s) => {
                 let on = ecad_model::naming::words::flag(text).unwrap_or(false);
@@ -1056,6 +1123,9 @@ impl From<CablenewParams> for CableInput {
             supplier: TextOrNumber::nullable_text(p.supplier),
             article_number: TextOrNumber::nullable_text(p.article_number),
             description: TextOrNumber::nullable_text(p.description),
+            pack: TextOrNumber::nullable_text(p.pack),
+            supplied: p.supplied.map(|s| s.map(|s| ecad_model::Word::word(s).to_string())),
+            on_bom: p.on_bom.map(|on| on.map(|on| ecad_model::naming::words::flag_word(on).to_string())),
             from: p.from.map(EndInput::from),
             to: p.to.map(EndInput::from),
         }

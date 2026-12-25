@@ -8,6 +8,7 @@
 //! - Placing reads the DXF (and `<same name>.map.json` beside it when there is one), keeps its bytes in the
 //!   project, and adds a drawn page of type `plain` after the enclosure's panel layout page with the underlay on
 //!   it, fitted inside the frame above the title block, in one transaction; or puts it on an empty drawn page given as `page`.
+//! - The DXF's bytes and the step go into the file before the command answers.
 //! - Reload reads the files (or the data) again: unchanged bytes record nothing; otherwise one `ModifyUnderlay`.
 //! - A DXF that is not there yet is refused with the file's path and the steps that make it (the 3D program
 //!   writes it), not as a file that cannot be read.
@@ -52,7 +53,7 @@ fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
 }
 
 /// `path` read from the project's folder when relative.
-pub(super) fn resolve(p: &Project, path: &str) -> PathBuf {
+pub(crate) fn resolve(p: &Project, path: &str) -> PathBuf {
     let given = Path::new(path.trim());
     match p.path.as_deref().map(Path::new).and_then(Path::parent) {
         Some(folder) if given.is_relative() => folder.join(given),
@@ -271,6 +272,7 @@ impl Command for Place {
             ops.push(Op::CreateUnderlay { id, underlay: Box::new(u) });
             keep(p, inp.dxf);
             p.apply_edit(pg, Place::ID, &format!("Place {title}"), ops)?;
+            p.write_bytes_now(pg);
             p.pages.entry(page).or_default();
             let doc = p.ledger.document();
             let number = ecad_model::document::book::page_number(doc, page);
@@ -402,6 +404,7 @@ impl Command for Reloadunderlay {
                 &format!("Reload {title}"),
                 vec![Op::ModifyUnderlay { id, before: Box::new(u), after: Box::new(after) }],
             )?;
+            p.write_bytes_now(pg);
             let message = format!("Reloaded {title}.");
             pg.echo(message.clone());
             Ok(ReloadunderlayReply { changed: true, message })
@@ -538,8 +541,10 @@ impl Command for Deleteunderlay {
 /// What a drawing from 3D shows and its status (`{underlay | page}`). Records nothing.
 ///
 /// The status is `current`, `changed` (its file differs from the kept copy), `missing` (its file is gone),
-/// `out of date` (the panel changed since the map was built), `unknown devices`, `no device map` or `from data`.
-/// `changes` lists what differs since the map was built, by tag.
+/// `out of date` (the panel changed since the map was built), `differs` (devices changed in 3D only),
+/// `unknown devices`, `no device map` or `from data`.
+/// `changes` lists what differs between the 3D and the panel now, by tag: added, removed, another tag, moved, resized
+/// or another part, here since the export or `in 3D`. A length within 0.5 mm is the same.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UnderlayinfoParams {
@@ -582,6 +587,7 @@ pub struct UnderlayinfoReply {
     pub devices: Vec<MapDeviceInfo>,
     /// Shapes the DXF holds that are not drawn, in words (`412 hatches`).
     pub skipped: String,
+    /// What differs between the 3D and the panel now, one line each (`-K01 moved from rail 1 to rail 2`).
     pub changes: Vec<String>,
 }
 impl Reply for UnderlayinfoReply {}
@@ -622,7 +628,7 @@ pub fn status_of(p: &Project, u: &Underlay) -> rules::Status {
 }
 
 /// The status of underlay `u` now and what changed since its map was built, from one export.
-pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<String>) {
+pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<rules::Change>) {
     rules::status_and_changes(p.ledger.document(), u, on_disk(p, u))
 }
 
@@ -667,7 +673,7 @@ impl Command for Underlayinfo {
                 built_from: u.map.as_ref().map(|m| m.built_from.hex()),
                 devices,
                 skipped,
-                changes: rules::changes(doc, &u),
+                changes: rules::changes(doc, &u).iter().map(|c| c.said.english()).collect(),
             })
         })
     }

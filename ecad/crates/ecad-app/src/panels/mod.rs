@@ -7,8 +7,10 @@
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod labels;
 pub mod three_d;
 
+use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
 use ecad_model::objects::panel::{CutOutShape, Face, PanelItemKind};
 use ecad_model::{EnclosureId, PageId};
@@ -290,13 +292,12 @@ impl PanelsView {
 
     /// Read every location again.
     fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<(f64, bool)>, number: &dyn Fn(PageId) -> String) {
-        let mut rows: Vec<Row> = doc
-            .project()
-            .locations
-            .iter()
+        let mut rows: Vec<Row> = designations::entries(doc, designations::Aspect::Location)
+            .into_iter()
             .map(|l| {
-                let mut row = Row { code: l.code.to_string(), name: l.description().map(ToString::to_string).unwrap_or_default(), ..Row::default() };
-                let Some(e) = panel::enclosure_at(doc, l.id) else { return row };
+                let mut row = Row { code: l.designation, name: l.description.unwrap_or_default(), ..Row::default() };
+                let id = ecad_model::hex_id(&l.key).map(ecad_model::LocationId);
+                let Some(e) = id.and_then(|id| panel::enclosure_at(doc, id)) else { return row };
                 let Some(enc) = doc.enclosures().get(&e) else { return row };
                 row.enclosure = Some(e);
                 row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));
@@ -782,6 +783,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
         key: "door",
         value: if has { "door" } else { "none" }.into(),
         choices: DOORS,
+        placeholder: String::new(),
     }];
     if has {
         out.push(FieldEdit {
@@ -790,6 +792,7 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
             key: "door",
             value: door.to_string(),
             choices: &[],
+            placeholder: String::new(),
         });
     }
     out
@@ -804,7 +807,14 @@ pub(crate) fn enclosure_detail(
     use ecad_model::Word;
     let card = crate::power::list::CardSize::of(enc);
     let on = FieldOn::Enclosure(id, code.to_string());
-    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit { label: label.into(), on: on.clone(), key, value, choices: &[] };
+    let typed = |label: &'static str, key: &'static str, value: String| FieldEdit {
+        label: label.into(),
+        on: on.clone(),
+        key,
+        value,
+        choices: &[],
+        placeholder: String::new(),
+    };
     let mut sections = vec![Section {
         title: ecad_text_macros::tr!("cables.editor.identity"),
         hint: card.dims.clone(),
@@ -829,6 +839,7 @@ pub(crate) fn enclosure_detail(
                 key: "scale",
                 value: scale.word().to_string(),
                 choices: SCALES,
+                placeholder: String::new(),
             }],
             ..Section::default()
         });

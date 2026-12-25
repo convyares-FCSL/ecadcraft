@@ -34,6 +34,10 @@ pub enum Obj {
     PanelItem(crate::naming::id::PanelItemId),
     /// An underlay.
     Underlay(crate::naming::id::UnderlayId),
+    /// An image kept in the project.
+    Image(crate::naming::id::ImageId),
+    /// An image placed on a page.
+    PlacedImage(crate::naming::id::PlacedImageId),
     Project,
 }
 
@@ -57,6 +61,8 @@ impl Obj {
             Obj::Enclosure(i) => i.hex(),
             Obj::PanelItem(i) => i.hex(),
             Obj::Underlay(i) => i.hex(),
+            Obj::Image(i) => i.hex(),
+            Obj::PlacedImage(i) => i.hex(),
             Obj::Project => "project".into(),
         }
     }
@@ -80,6 +86,8 @@ impl Obj {
             Obj::Enclosure(_) => "enclosure",
             Obj::PanelItem(_) => "panel item",
             Obj::Underlay(_) => "drawing from 3D",
+            Obj::Image(_) => "image",
+            Obj::PlacedImage(_) => "placed image",
             Obj::Project => "project",
         }
     }
@@ -104,10 +112,14 @@ impl Scope {
                     | Op::SetProjectSettings { .. }
                     | Op::SetStyle { .. }
                     | Op::SetStandard { .. }
+                    | Op::AddDesignation(_)
+                    | Op::RemoveDesignation(_)
+                    | Op::ModifyDesignation { .. }
                     | Op::ModifyProject { .. }
                     | Op::AddDeviceLink { .. }
                     | Op::RemoveDeviceLink { .. }
                     | Op::SetIgnore { .. }
+                    | Op::SetBomOrder { .. }
                     | Op::SetCheckSwitch { .. }
             ) {
                 self.project = true;
@@ -133,6 +145,8 @@ impl Scope {
             + t.enclosures.len()
             + t.panel_items.len()
             + t.underlays.len()
+            + t.images.len()
+            + t.placed_images.len()
             + t.definitions.len()
             + t.folders.len()
             + usize::from(self.project)
@@ -255,6 +269,9 @@ pub struct Plan {
     pub ignored: Vec<String>,
     /// Why Make them one is not offered, per tag conflict ID.
     pub unavailable: BTreeMap<String, String>,
+    /// The locations and functions of one code on both sides that the merge makes one entry, by their full
+    /// designations; what is under one named here is not named again.
+    pub joined: Vec<String>,
     /// Provisional tags of the source given the next provisional number.
     pub provisional_renumbered: usize,
 }
@@ -304,6 +321,8 @@ pub(super) enum Use {
     FolderParent,
     RepItem,
     DeviceDefinition,
+    /// A picture a device links to: without it the link goes.
+    DeviceImage,
     /// A footprint sits on the rail.
     FootprintRail,
     /// The object cannot exist without it: removed with it.
@@ -440,6 +459,13 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
         Obj::Underlay(x) => format!("Drawing from 3D {}", x.short()),
+        Obj::Image(x) => {
+            docs.iter().find_map(|d| d.images.get(&x)).map_or_else(|| format!("Image {}", x.short()), |i| format!("Image \"{}\"", i.name))
+        }
+        Obj::PlacedImage(x) => match docs.iter().find_map(|d| d.placed_images.get(&x)) {
+            Some(p) => format!("{} on {}", name_of(docs, Obj::Image(p.image)), page_of(p.page)),
+            None => format!("Placed image {}", x.short()),
+        },
         Obj::Page(p) => match docs.iter().find_map(|d| d.pages.get(&p)) {
             Some(page) => format!("{} \"{}\"", page_of(p), page.title),
             None => page_of(p),
@@ -516,6 +542,8 @@ pub(super) fn scope_objects(scope: &Scope) -> Vec<Obj> {
     out.extend(t.enclosures.iter().map(|x| Obj::Enclosure(*x)));
     out.extend(t.panel_items.iter().map(|x| Obj::PanelItem(*x)));
     out.extend(t.underlays.iter().map(|x| Obj::Underlay(*x)));
+    out.extend(t.images.iter().map(|x| Obj::Image(*x)));
+    out.extend(t.placed_images.iter().map(|x| Obj::PlacedImage(*x)));
     if scope.project {
         out.push(Obj::Project);
     }
@@ -541,6 +569,8 @@ pub(super) fn differs(a: &Document, b: &Document, obj: Obj) -> bool {
         Obj::Enclosure(i) => a.enclosures.get(&i) != b.enclosures.get(&i),
         Obj::PanelItem(i) => a.panel_items.get(&i) != b.panel_items.get(&i),
         Obj::Underlay(i) => a.underlays.get(&i) != b.underlays.get(&i),
+        Obj::Image(i) => a.images.get(&i) != b.images.get(&i),
+        Obj::PlacedImage(i) => a.placed_images.get(&i) != b.placed_images.get(&i),
         Obj::Project => {
             a.display != b.display || a.project != b.project || a.settings != b.settings || a.standard != b.standard || a.styles != b.styles
         }
@@ -566,6 +596,8 @@ pub fn holds(doc: &Document, obj: Obj) -> bool {
         Obj::Enclosure(i) => doc.enclosures.contains_key(&i),
         Obj::PanelItem(i) => doc.panel_items.contains_key(&i),
         Obj::Underlay(i) => doc.underlays.contains_key(&i),
+        Obj::Image(i) => doc.images.contains_key(&i),
+        Obj::PlacedImage(i) => doc.placed_images.contains_key(&i),
         Obj::Project => true,
     }
 }
@@ -595,6 +627,8 @@ pub(super) fn copy(to: &mut Document, from: &Document, obj: Obj) {
         Obj::Enclosure(i) => put(&mut to.enclosures, &from.enclosures, i),
         Obj::PanelItem(i) => put(&mut to.panel_items, &from.panel_items, i),
         Obj::Underlay(i) => put(&mut to.underlays, &from.underlays, i),
+        Obj::Image(i) => put(&mut to.images, &from.images, i),
+        Obj::PlacedImage(i) => put(&mut to.placed_images, &from.placed_images, i),
         Obj::Project => {}
     }
 }

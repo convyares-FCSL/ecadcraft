@@ -68,7 +68,7 @@ fn main() -> ExitCode {
         };
         let writes = if write { "allowed" } else { "off" };
         eprintln!("ecad-mcp: live on 127.0.0.1:{port} when the ECAD window answers, headless until then; writes {writes}");
-        return match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+        return match server.serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("ecad-mcp: {e}");
@@ -79,8 +79,9 @@ fn main() -> ExitCode {
     let opened = match (&project, create) {
         (Some(p), true) => EcadMcp::create(p, options).map(|s| (s, format!("Created {p}."))),
         (Some(p), false) => EcadMcp::open(p, options),
-        (None, _) => EcadMcp::in_memory("Untitled", ecad_engine::session_seed(), options)
-            .map(|s| (s, "A new project in memory; it cannot be saved.".to_string())),
+        (None, _) => {
+            EcadMcp::in_memory("Untitled", ecad_engine::session_seed(), options).map(|s| (s, "A new project in memory, with no file.".to_string()))
+        }
     };
     let mut server = match opened {
         Ok((s, summary)) => {
@@ -93,7 +94,7 @@ fn main() -> ExitCode {
         }
     };
     eprintln!("ecad-mcp: writes {}", if server.writes() { "on" } else { "off" });
-    match server.serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+    match server.serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("ecad-mcp: {e}");

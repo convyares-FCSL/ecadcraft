@@ -14,6 +14,7 @@
 
 use ecad_model::{Document, PageId};
 
+use crate::language::{Language, Prints};
 use crate::plc::overview::{self, Tile, TileKind};
 use crate::plc::{CardData, iolist, kept::Plc};
 
@@ -129,12 +130,12 @@ fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
 
 /// `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
 /// left out.
-pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
-    let Some(n) = node else { return "In no node".to_string() };
-    let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{name} {v}"));
+pub fn node_heading(lang: Language, node: Option<&crate::plc::RackData>) -> String {
+    let Some(n) = node else { return lang.say("In no node").to_string() };
+    let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{} {v}", lang.say(name)));
     joined([
-        Some(format!("Node {}", n.tag)),
-        Some(format!("Head {}", n.ty.shown())),
+        Some(format!("{} {}", lang.say("Node"), n.tag)),
+        Some(format!("{} {}", lang.say(overview::HEAD), lang.say(n.ty.shown()))),
         said("Location", &n.location),
         said("Network", &n.network),
         said("Address", &n.address),
@@ -143,14 +144,14 @@ pub fn node_heading(node: Option<&crate::plc::RackData>) -> String {
 }
 
 /// `Slot 2 · -A03 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
-pub fn slot_heading(plc: &Plc, card: &CardData) -> String {
+pub fn slot_heading(lang: Language, plc: &Plc, card: &CardData) -> String {
     joined([
-        plc.node_of(card).map(|_| card.slot.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"))),
+        plc.node_of(card).map(|_| card.slot.map_or_else(|| lang.say("No slot").to_string(), |s| lang.said(&overview::slot_words(s)))),
         Some(card.tag.clone()),
-        Some(format!("{} {}", card.ty.code(), card.channels)),
+        Some(card.summary_in(lang)),
         card.maker.clone(),
         card.part_number.clone(),
-        Some(card.counts().words()),
+        Some(lang.said(&card.counts().words())),
     ])
 }
 
@@ -219,12 +220,12 @@ pub(crate) fn rack_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
 }
 
 /// `-A01 · CPU · <part number> · 32 slots, 6 used`.
-pub fn rack_heading(plc: &Plc, rack: &crate::plc::RackData) -> String {
-    let mut parts = vec![rack.tag.clone(), rack.ty.shown().to_string()];
+pub fn rack_heading(lang: Language, plc: &Plc, rack: &crate::plc::RackData) -> String {
+    let mut parts = vec![rack.tag.clone(), lang.say(rack.ty.shown()).to_string()];
     if let Some(p) = &rack.part_number {
         parts.push(p.clone());
     }
-    parts.push(plc.slot_count(rack).words());
+    parts.push(lang.said(&plc.slot_count(rack).words()));
     parts.join(" \u{b7} ")
 }
 
@@ -234,88 +235,6 @@ pub const ADD_RACKS_PAGE: &str = "Add the PLC nodes page from Project \u{25b8} P
 /// What the `plcrack` page says when the project has no PLC racks or cards.
 pub const NO_RACKS: &str = "No PLC nodes.";
 
-/// Whether `effects` (just committed; `doc` is after them) move a place the `plcrack` sheet prints:
-/// a PLC card's or rack's symbol moved, or a page holding one renumbered,
-/// resized, or any page moved in the book. Only the effects' own items and the pages they name are
-/// read.
-pub fn rack_places_touched(doc: &Document, plc: &Plc, effects: &ecad_model::document::effect::Effects<'_>) -> bool {
-    let mut places = RackPlaces::default();
-    for effect in effects {
-        places.note(effect);
-    }
-    places.touched(doc, plc)
-}
-
-/// What one commit's effects name that can move a place the `plcrack` sheet prints, noted effect
-/// by effect ([`RackPlaces::note`]) and read against the PLC model after its update
-/// ([`RackPlaces::touched`]).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct RackPlaces {
-    /// Items changed in place (a symbol moved).
-    items: Vec<ecad_model::ItemId>,
-    /// Pages changed in place whose number, sheet or folder changed.
-    pages: Vec<PageId>,
-    /// A page moved in the book.
-    book_moved: bool,
-}
-
-impl RackPlaces {
-    /// Note what one effect names.
-    pub(crate) fn note(&mut self, effect: &ecad_model::document::effect::Effect<'_>) {
-        use ecad_model::document::effect::Effect;
-        self.book_moved |= ecad_model::document::book::moves_pages_by_one(effect);
-        match effect {
-            Effect::Item { id, before: Some(_), after: Some(_) } => self.items.push(*id),
-            // A page changed in place (`ModifyPage` states no index).
-            Effect::Page { id: p, before: Some(before), after: Some(after), index_before: None, index_after: None } => {
-                let ch = before.change(after);
-                if ch.number || ch.sheet || ch.folder {
-                    self.pages.push(*p);
-                }
-            }
-            Effect::Item { .. }
-            | Effect::Page { .. }
-            | Effect::Layer { .. }
-            | Effect::Device { .. }
-            | Effect::DeviceDefinition { .. }
-            | Effect::ConnectionPoint { .. }
-            | Effect::Rep { .. }
-            | Effect::Wire { .. }
-            | Effect::Route { .. }
-            | Effect::Cable { .. }
-            | Effect::Prop { .. }
-            | Effect::Definition { .. }
-            | Effect::Settings { .. }
-            | Effect::Version { .. }
-            | Effect::Folder { .. }
-            | Effect::Style { .. }
-            | Effect::Standard { .. }
-            | Effect::FieldRule { .. }
-            | Effect::CheckChoice
-            | Effect::Project { .. }
-            | Effect::Aid { .. }
-            | Effect::LoosePart { .. }
-            | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. }
-            | Effect::Underlay { .. }
-            | Effect::DeviceLink { .. } => {}
-        }
-    }
-
-    /// Whether what was noted moves a place of a card or rack of `plc` on `doc`, the state after.
-    pub(crate) fn touched(&self, doc: &Document, plc: &Plc) -> bool {
-        use ecad_model::Subject;
-        let ours = |c: ecad_model::DeviceId| plc.cards.contains_key(&c) || plc.racks.contains_key(&c);
-        let page_holds = |p: PageId| doc.representations_on(p).any(|(_, r)| matches!(r.subject, Subject::Device(c) if ours(c)));
-        let item_ours =
-            |id: &ecad_model::ItemId| doc.representation_of_item(*id).is_some_and(|(_, r)| matches!(r.subject, Subject::Device(c) if ours(c)));
-        self.items.iter().any(item_ours)
-            || self.pages.iter().any(|p| page_holds(*p))
-            // A page moved in the book (rare): every place may change its page number.
-            || (self.book_moved && !(plc.cards.is_empty() && plc.racks.is_empty()))
-    }
-}
-
 /// The release's PLC racks list (in the release like the I/O list): one row per
 /// tile, racks by tag and then the cards in no rack. `None` when the project has no PLC racks or
 /// cards; the release then names [`NO_RACKS`].
@@ -324,30 +243,32 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     if plc.racks.is_empty() && plc.cards.is_empty() {
         return None;
     }
-    let c = |t: String| Cell { text: t, flag: None };
+    let lang = Language::of(doc);
+    let c = |t: String| Cell::ok(t);
     let mut rows = Vec::new();
     let mut push = |rack: &str, t: &Tile| {
         // What it is and what it is for, each on its own: a tile shows one or the other.
         let (ty, description) = match t.kind {
-            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (r.ty, r.description.clone())),
-            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.ty, x.description.clone())),
+            TileKind::Rack(r) => plc.racks.get(&r).map(|r| (lang.say(r.ty.shown()).to_string(), r.description.clone())),
+            TileKind::Card(x) => plc.cards.get(&x).map(|x| (x.type_shown(lang).to_string(), x.description.clone())),
             TileKind::Free => None,
         }
-        .map_or_else(Default::default, |(ty, d)| (ty.shown(), d.unwrap_or_default()));
+        .map_or_else(Default::default, |(ty, d)| (ty, d.unwrap_or_default()));
         rows.push(vec![
             c(rack.to_string()),
             c(match t.kind {
-                TileKind::Rack(_) => t.head.clone(),
+                TileKind::Rack(_) => lang.say(&t.head).to_string(),
                 TileKind::Card(_) | TileKind::Free => t.slot.map(|s| s.to_string()).unwrap_or_default(),
             }),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),
-            c(ty.to_string()),
+            c(ty),
             c(description),
             c(t.range.clone()),
             c(t.counts.total().to_string()),
             c(t.counts.used.to_string()),
             c(t.counts.reserved.to_string()),
             c(t.counts.spare.to_string()),
+            c(t.counts.not_used.to_string()),
             c(t.place.clone().unwrap_or_default()),
         ]);
     };
@@ -361,7 +282,7 @@ pub(crate) fn rack_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     }
     Some(Table {
         names: Vec::new(),
-        headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Place"],
+        headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Not used", "Place"],
         rows,
     })
 }

@@ -11,6 +11,7 @@ use ecad_canvas::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::language::Prints;
 use ecad_electrical::pages::commands::sheets as rules;
 use ecad_electrical::panel::commands as panel_rules;
 use ecad_model::{DeviceId, FolderId, PageId};
@@ -147,7 +148,8 @@ impl Command for Newpage {
                 _ => ecad_electrical::terminal_strips::pages::Style::Table,
             };
             let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
-            let title = params.title.or(type_title).or(of_strip).unwrap_or_else(|| default_title.to_string());
+            let title = params.title.or(type_title).or(of_strip);
+            let title = title.unwrap_or_else(|| ecad_electrical::language::Language::of(p.ledger.document()).say(default_title).to_string());
             // A new folder for it: added first, in the same transaction.
             let (folder, before) = match &params.new_folder {
                 Some(_) if params.folder.is_some() || params.after.is_some() => {

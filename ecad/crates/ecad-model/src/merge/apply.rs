@@ -8,7 +8,7 @@ use crate::naming::id::{ConnectionPointId, DeviceId, PageId};
 use crate::naming::tag::{self};
 use crate::{Document, End, Properties, Subject};
 
-use super::{conflicts::*, rules::*, state::*};
+use super::{conflicts::*, one_place, rules::*, state::*};
 
 /// The source's changes since the ancestor, for the preview.
 pub(super) fn changes(inp: &Inputs<'_>, objects: &[Obj]) -> (Vec<Change>, Vec<PageId>) {
@@ -159,10 +159,15 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
 
 /// Work out the merge of `inp` with `choices` (module docs).
 pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
-    let mut ctx =
-        Ctx { inp, choices, conflicts: Vec::new(), seen: BTreeSet::new(), problems: Vec::new(), unavailable: BTreeMap::new(), provisional: 0 };
     let objects = scope_objects(inp.scope);
     let (changes, pages) = changes(inp, &objects);
+    // The merge works on the sides with their locations and functions of one code made one; its ops start from the
+    // target as it is.
+    let one = one_place::of(inp);
+    let real = inp.target;
+    let inp = &Inputs { target: one.target.as_ref().unwrap_or(inp.target), source: one.source.as_ref().unwrap_or(inp.source), ..*inp };
+    let mut ctx =
+        Ctx { inp, choices, conflicts: Vec::new(), seen: BTreeSet::new(), problems: one.problems, unavailable: BTreeMap::new(), provisional: 0 };
     let mut m = inp.target.clone();
     merge_objects(&mut ctx, &mut m, &objects);
     let kept_devices = keep_devices(&mut ctx, &mut m);
@@ -192,6 +197,8 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
     all.extend(renumbered);
     let folders = resolve_folder_names(&mut ctx, &mut m, &all);
     all.extend(folders);
+    let slashes = slash_cores(&mut m, s, &all);
+    all.extend(slashes);
     // Page order lists every page exactly once.
     m.page_order.retain(|p| m.pages.contains_key(p));
     for p in m.pages.keys() {
@@ -224,6 +231,11 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                     break 'objects;
                 }
             }
+        }
+        // Two entries of one name under one parent, or one whose parent the other side took out.
+        if let Some(p) = m.project.problem() {
+            ctx.problems
+                .push(format!("The merged locations and functions do not fit together: {p}. Choose differently, or change one on its branch first."));
         }
     }
     let problem = ctx.problems.first().cloned();
@@ -290,12 +302,18 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                 Obj::Underlay(i) => {
                     scope.underlays.insert(i);
                 }
+                Obj::Image(i) => {
+                    scope.images.insert(i);
+                }
+                Obj::PlacedImage(i) => {
+                    scope.placed_images.insert(i);
+                }
                 Obj::Project => {}
             }
         }
         scope.page_order = true;
         scope.folder_order = true;
-        diff::ops_between_in(inp.target, &m, inp.keep_project_key, Some(&scope), inp.scope.project || all.contains(&Obj::Project))
+        diff::ops_between_in(real, &m, inp.keep_project_key, Some(&scope), inp.scope.project || all.contains(&Obj::Project))
     } else {
         Vec::new()
     };
@@ -308,6 +326,7 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
         problem,
         ignored,
         unavailable: ctx.unavailable,
+        joined: one.joined,
         provisional_renumbered: ctx.provisional,
     }
 }

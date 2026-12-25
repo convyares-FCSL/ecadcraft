@@ -8,7 +8,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks screen from anywhere.
+  `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
@@ -140,6 +140,7 @@ right.** What each one does not see is listed under the table.
 | Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 | Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. Joined on a terminal strip with its potentials named, the bar has the row instead. |
+| DC device connected the wrong way round | `reversed` | Error | On a device that [has a polarity](wires.md#which-points-are--and--), a + point is on a return potential (such as 0V), or a - point is on a line (such as 24V). The row names the device, the point and the potential. Terminals, plugs, fuses and breakers in between are followed. A coil or a lamp is judged only when **Has polarity** is on for it, as a plain one works either way round. |
 | Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
@@ -155,6 +156,13 @@ What they do not see:
   need, so it stays quiet. A line that also goes on to a breaker is still reported.
 - Terminals not joined that go to a sensor, a PLC slot, a breaker or a general device, and terminals with no wire or no
   potential.
+
+- A device connected the wrong way round when it has no polarity, when a contact or a switch is between it
+  and its supply, or when its potential has no kind in the potentials table or an AC supply typed.
+
+A supply that gives a negative voltage (its + on 0V, its - on -24V) is reported as reversed, because the potentials table
+does not say that a line is negative: ignore the row, or switch **Has polarity** off on that supply. A supply standing on another one (its - on 24V, its + on a higher
+line) is not reported.
 
 Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
 drawn straight to the terminals. Give the two supplies different potential names.
@@ -185,7 +193,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
 | Wire category not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
 | Two wire categories are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
-| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type with a manufacturer part number has no allowance, so its BOM row has no length. |
+| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
 
 #### Two potentials joined on a strip
 
@@ -223,13 +231,13 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Function used by none of its symbols | `function-unused` | Warning | |
 | Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
 | Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
-| Function or location no longer in the list | `designation-missing` | Warning | |
-| Two entries share a code | `designation-duplicate` | Warning | Only a branch merge makes these. |
+| Function or location no longer in the list | `designation-missing` | Warning | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry that is gone. |
 | A device with two heads | `two-heads` | Warning | Only a merge makes these. |
 | Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
 | Busbar not drawn | `busbar-not-drawn` | Info | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
 | Location box outline crosses itself | `box-crosses` | Warning | |
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
+| Location box inside a box of another branch | `box-other-branch` | Note | The box round it is of a location that is neither above nor under its own (`+R2+CP4` in `+R1`). One row a box. Not said between locations that have none above or under them. |
 | More contacts than the part offers | `too-many-contacts` | Warning | |
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
@@ -245,6 +253,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
 | No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 | Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
+| Order qty typed for another Qty | `order-qty-changed` | Note | The BOM row's Qty is not the one its [Order qty](reports.md#how-it-is-bought) was typed for, or the row is gone. Type the order again to keep it, or clear it. |
 
 ### Ratings
 
@@ -288,7 +297,6 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Position mixes terminal types | `position-mixed` | Warning |
 | Jumper bar names a level the position lacks | `level-missing` | Warning |
 | Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
-| Accessory at a position the strip lacks | `accessory-orphan` | Warning |
 | Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
 | Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
 | Fuse terminals that are devices of their own | `fuse-device` | Note |
@@ -304,6 +312,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Cable core open at an end (mark it spare if it is one) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
 | Core landed at one end only | `core-one-end` | Warning |
 | Core's stored place disagrees with the drawing | `core-place-stale` | Error |
+| Cable slash does not meet a core it shows | `slash-misses-core` | Warning |
 | Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
 | Cable with no length (its cable type's used length leaves it out) | `cable-no-length` | Note (one row per cable, while the project requires `cable.length`) |
 | Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
@@ -324,6 +333,7 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Channel drawn twice | `channel-twice` | Error |
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
+| Channel range with the same minimum and maximum | `channel-range` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
@@ -360,7 +370,13 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Page sheet differs from its frame's; the frame wins | `frame-sheet-differs` | Warning |
 | Style not found; drawn without it | `style-unknown` | Note |
 | Style records past the limits are ignored | `style-limits` | Note |
+| Stored value ECAD cannot use | `value-unread` | Warning |
 | Built-in defaults damaged: safe values used | `defaults-damaged` | Warning |
+
+`value-unread` names the object, the field and the stored value, and says what is used instead: a separator that is too
+long, a list of revision columns that does not read, a sheet past its limits, or a potential or a busbar that is no longer in the
+project. The app refuses such a value when it is typed, so these come from a merge of branches or from another program. A blank
+field is never a row.
 
 ### Panel layout
 
@@ -368,7 +384,8 @@ The panel rows are worked out again for every enclosure after each change that c
 estimate: a wire counts for a trunking run when a device at either end is placed within the reach
 (`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
 a drawn rail, trunking run or enclosure also carries, since the BOM then counts both. A drawing from 3D is out of
-date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag); a changed or
+date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag), and the same row says when
+devices were moved, resized or given another part in 3D (`+CP1's drawing from 3D: 2 devices changed in 3D`); a changed or
 missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.md)).
 
 | Check | Kind | Severity | Fix |
@@ -379,7 +396,7 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
 | Off the plate or door | `off-face` | Warning | |
 | Footprints overlap | `footprint-overlap` | Warning | |
-| Placed in another location's panel | `footprint-location` | Warning | **Move to this panel** (the enclosure's location), **Remove from panel** |
+| Placed in another location's panel | `footprint-location` | Warning: the device is not in the enclosure, which holds its location's devices and those of the locations under it | **Move to this panel** (the enclosure's location), **Remove from panel** |
 | Placed device with no size | `no-size` | Note | |
 | Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
@@ -388,8 +405,9 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
 | Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
-| Drawing from 3D out of date | `underlay-out-of-date` | Warning | |
+| Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
+| Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
 
 ### Power and heat
 

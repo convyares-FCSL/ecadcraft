@@ -33,7 +33,7 @@ pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x 
 pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm, e.g. 530x730.";
 
 /// Makes the enclosure of a location, or changes it (`{location, size?, plate?, door?, part_number?,
-/// maker?, supplier?, article_number?, description?, pack?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
+/// maker?, supplier?, article_number?, description?, pack?, on_bom?}`). A new enclosure takes the standard's size, a plate the plate margin smaller
 /// each side and a door of its outer width and height. One transaction.
 ///
 /// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
@@ -70,9 +70,12 @@ pub struct EnclosureParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Pieces per pack, 1 to 10000; null or empty clears it.
+    /// The sizes it is sold in, `10` or `1, 5, 10`; null or empty clears them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack: Option<Option<TextOrNumber>>,
+    /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     /// How it stands: which of its back and floor lose heat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<StandWord>,
@@ -205,14 +208,13 @@ impl Request for EnclosureCmd {
     type Reply = EnclosureReply;
 }
 
-/// The location with `code` (`+CP1`, without case).
+/// The location `code` names: its full designation, or its own code where no other location has it.
 pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
     let code = code.trim();
-    doc.project()
-        .locations
-        .iter()
-        .find(|l| l.code.as_str().eq_ignore_ascii_case(code))
-        .map(|l| l.id)
+    use crate::locations::designations::{Aspect, lookup, raw};
+    lookup(doc, Aspect::Location, code)?
+        .and_then(|e| raw(&e.key))
+        .map(LocationId)
         .ok_or_else(|| CmdError::refused(format!("{code} is not in the project's location list.")))
 }
 
@@ -245,8 +247,8 @@ pub(crate) struct PartTyped<'a> {
     pub(crate) supplier: Option<&'a str>,
     pub(crate) article_number: Option<&'a str>,
     pub(crate) description: Option<&'a str>,
-    /// Listed with the Consumables; cleared: what the thing is says it.
-    pub(crate) consumable: Option<Option<bool>>,
+    /// Where the BOM lists it; cleared: what the thing is says it.
+    pub(crate) on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     pub(crate) stock_length: Option<Option<&'a TextOrNumber>>,
 }
 
@@ -277,8 +279,8 @@ pub(crate) fn set_part(part: &mut PartLine, typed: &PartTyped<'_>) -> Result<(),
     if let Some(v) = typed.description {
         part.description = part_text(v)?;
     }
-    if let Some(v) = typed.consumable {
-        part.consumable = v;
+    if let Some(v) = typed.on_bom {
+        part.on_bom = v;
     }
     if let Some(v) = typed.stock_length {
         let text = v.map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
@@ -319,12 +321,13 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         supplier: p.supplier.as_deref(),
         article_number: p.article_number.as_deref(),
         description: p.description.as_deref(),
+        on_bom: p.on_bom,
         ..PartTyped::default()
     };
     set_part(&mut e.part, &typed)?;
     if let Some(v) = &p.pack {
         let text = v.as_ref().map(TextOrNumber::text).unwrap_or_default();
-        e.part.pack = if text.trim().is_empty() { None } else { Some(crate::reports::bom::parse_pack(&text)?) };
+        e.part.packs = crate::reports::bom::parse_packs(&text)?;
     }
     with_heat(doc, &mut e, p)?;
     if let Some(why) = e.problem() {
@@ -349,9 +352,10 @@ impl Generic for EnclosureCmd {
             return Ok(Outcome::answer(EnclosureReply { enclosure, changed: false, message: format!("{code}'s enclosure is already so.") }));
         };
         let (label, message) = match &op {
-            Op::CreateEnclosure { enclosure: e, .. } => {
-                (format!("Add enclosure {code}"), format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).to_lowercase()))
-            }
+            Op::CreateEnclosure { enclosure: e, .. } => (
+                format!("Add enclosure {code}"),
+                format!("Added {code}'s enclosure, {}.", crate::panel::enclosure_description(e).english().to_lowercase()),
+            ),
             _ => (format!("Change enclosure {code}"), format!("Changed {code}'s enclosure.")),
         };
         let mut ops = vec![op];

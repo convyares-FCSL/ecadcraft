@@ -15,14 +15,11 @@ fn run(h: &mut H, id: &str, p: Value) -> Value {
     r
 }
 
-/// The required-blank rows' words, kept (the report models updated commit by commit) and from scratch.
+/// The required-blank rows' words, kept (updated commit by commit) and from scratch.
 fn rows(h: &mut H) -> (Vec<String>, Vec<String>) {
     let p = h.state().project().cloned().unwrap();
     let kept = p
-        .configure(&mut h.state_mut().cad.session, |p| {
-            p.reports();
-            p.kept_reports().map(|o| o.required_checks()).unwrap_or_default()
-        })
+        .configure(&mut h.state_mut().cad.session, |p| p.checks().rows().filter(|c| c.kind == Kind::RequiredBlank).cloned().collect::<Vec<Check>>())
         .unwrap();
     let fresh: Vec<Check> = ecad_engine::checks::all(&doc(h), 0.01).into_iter().filter(|c| c.kind == Kind::RequiredBlank).collect();
     let words = |v: Vec<Check>| -> Vec<String> {
@@ -86,9 +83,8 @@ fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| {
-        p.reports();
         let d = p.ledger.document().clone();
-        let o = p.kept_reports().unwrap();
+        let o = p.reports();
         let table = o.bom_table(ecad_electrical::reports::Group::Location);
         let heads = (0..table.headers.len()).map(|i| table.heading(i).to_string()).collect();
         let csv = ecad_electrical::reports::csv(&table, true).lines().next().unwrap_or_default().to_string();

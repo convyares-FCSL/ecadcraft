@@ -5,7 +5,7 @@
 //!   as the model writes them: a device's type (`DeviceType`, with its ratings), tag (`TagSlot`), location and
 //!   function (`Place`) and user values (`UserValue`), whose words and fields are strict already; a second copy
 //!   of them would only have to be kept in step. Ops are written flat, `{"op": name, "v": n, ...}`; any op
-//!   version but the current one is refused (no upcasts before v1).
+//!   version but the current one is refused.
 //! - **What the schema version pins**: two hashes of the golden fixture (`tests/all/common`), checked by
 //!   `the_schema_version_is_bumped_with_every_format_change`: the head of its transaction records (record
 //!   fields, op names and versions, the canonical form, the chain), and its snapshot (every chunk key and the
@@ -38,6 +38,7 @@
 // Every byte read here may come from a hostile file: no indexing or slicing that can panic.
 #![deny(clippy::indexing_slicing)]
 
+mod batch;
 pub mod binding;
 pub mod canonical;
 pub mod chain;
@@ -58,6 +59,6 @@ pub mod verify;
 pub use crc::crc32c;
 pub use disk::{JUST_ENDED, ReadOnly};
 pub use error::FileError;
-pub use project::{BranchError, Damage, OpenError, Opened, Project, Report, SaveError, Saved, StoreHistory};
+pub use project::{BranchError, Damage, OpenError, Opened, Prepared, Project, Report, SaveError, Saved, StoreHistory, Written};
 pub use record::{SCHEMA_VERSION, definition_hash};
 pub use store::{Reader, Store, StoreError, TableStat, Writer};

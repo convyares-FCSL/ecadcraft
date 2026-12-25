@@ -2,7 +2,7 @@
 //!
 //! The rules for adding, editing and removing part lines (`partline`, `setprop part.<n>.<field>`, `article`) are
 //! written over a line's fields by number (`part.<n>.<field>`). Those numbered keys are never stored: the commands
-//! run on a scratch copy of the document where each device's accessories are written out as them ([`keyed`]), and
+//! run on the document with the accessories of the devices they are about written out as them ([`keyed`]), and
 //! what they would set is read back into typed accessories, one `ModifyDevice` per device ([`fold`]). Line `n` is
 //! the device's `n`th accessory.
 
@@ -40,10 +40,11 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::Supplier, l.supplier().map(str::to_string));
         put(Field::ArticleNumber, l.order_code().map(str::to_string));
         put(Field::Description, l.description.as_ref().map(ToString::to_string));
-        put(Field::Pack, l.pack.map(|p| p.to_string()));
+        put(Field::Type, a.part_type.as_ref().map(ToString::to_string));
+        put(Field::Pack, (!l.packs.is_empty()).then(|| l.packs.to_string()));
         put(Field::Qty, l.quantity.map(|q| q.to_string()));
         put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
-        put(Field::Consumable, l.consumable.map(|t| ecad_model::naming::words::flag_word(t).to_string()));
+        put(Field::OnBom, l.on_bom.map(|t| ecad_model::Word::word(t).to_string()));
         put(Field::StockLength, l.stock_length.map(|q| q.to_string()));
         put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
         // The sub-items in their short form (`1, 5-6`).
@@ -80,8 +81,8 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 } else {
                     ecad_model::objects::loose_part::ItemUnit::Pcs
                 }),
-                pack: l.pack,
-                consumable: l.consumable,
+                packs: l.packs,
+                on_bom: l.on_bom,
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
             };
             let applies_to = l
@@ -90,7 +91,7 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 .map(|s| SubName::new(s).map_err(|e| CmdError::refused(format!("{s:?} is no sub-item name ({e})"))))
                 .collect::<Result<_, _>>()?;
             let half = l.half.map(|s| if s == crate::symbols::Side::Plug { Half::Plug } else { Half::Socket });
-            Ok(Accessory { line, kit: text(l.kit.as_deref())?, applies_to, half })
+            Ok(Accessory { line, part_type: l.part_type, kit: text(l.kit.as_deref())?, applies_to, half })
         })
         .collect()
 }
@@ -108,42 +109,53 @@ pub fn line_props(doc: &Document, c: DeviceId) -> Properties {
         .unwrap_or_default()
 }
 
-/// A scratch copy of `doc` where every device in `cs` (all devices when `None`) has its accessories written out as
-/// numbered part-line keys, for the part-line rules to read.
-pub(crate) fn keyed(doc: &Document, cs: Option<&[DeviceId]>) -> Document {
-    let mut scratch = doc.clone();
-    let ids: Vec<DeviceId> = match cs {
-        Some(cs) => cs.to_vec(),
-        None => doc.devices().iter().filter(|(_, d)| !d.accessories.is_empty()).map(|(c, _)| *c).collect(),
-    };
-    for c in ids {
-        let Some(d) = doc.devices().get(&c) else { continue };
-        if d.accessories.is_empty() {
-            continue;
-        }
-        let mut after = d.clone();
-        after.properties.extend(as_keys(&d.accessories));
-        after.accessories.clear();
-        let _ = Op::ModifyDevice { id: c, before: d.clone(), after }.apply(&mut scratch);
-    }
-    scratch
+/// The project with the accessories of some devices written out as numbered part-line keys, for the part-line rules to
+/// read. Only those devices are copied.
+pub(crate) struct Keyed<'a> {
+    pub(crate) doc: &'a Document,
+    devices: BTreeMap<DeviceId, ecad_model::Device>,
 }
 
-/// `ops` (planned on `scratch`, [`keyed`] from `real`) read back onto `real`: every op on a device (its numbered
+impl Keyed<'_> {
+    /// Device `c` as the rules read it.
+    pub(crate) fn device(&self, c: DeviceId) -> Option<&ecad_model::Device> {
+        self.devices.get(&c).or_else(|| self.doc.devices().get(&c))
+    }
+}
+
+/// `doc` with the accessories of the devices in `cs` (all devices when `None`) as numbered part-line keys.
+pub(crate) fn keyed<'a>(doc: &'a Document, cs: Option<&[DeviceId]>) -> Keyed<'a> {
+    let of = |(c, d): (DeviceId, &ecad_model::Device)| {
+        (!d.accessories.is_empty()).then(|| {
+            let mut d = d.clone();
+            d.properties.extend(as_keys(&d.accessories));
+            d.accessories.clear();
+            (c, d)
+        })
+    };
+    let devices = match cs {
+        Some(cs) => cs.iter().filter_map(|c| Some((*c, doc.devices().get(c)?))).filter_map(of).collect(),
+        None => doc.devices().iter().map(|(c, d)| (*c, d)).filter_map(of).collect(),
+    };
+    Keyed { doc, devices }
+}
+
+/// `ops` (planned on `keyed`) read back onto the project: every op on a device (its numbered
 /// part-line keys and any `ModifyDevice` planned on the keyed copy) is replayed on that device's keyed copy, and the
 /// result is one `ModifyDevice` from the real device, its keys read back into typed accessories; other ops pass as
 /// they are.
 ///
 /// # Errors
 /// A part line that does not read.
-pub(crate) fn fold(real: &Document, scratch: &Document, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
+pub(crate) fn fold(keyed: &Keyed<'_>, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
+    let real = keyed.doc;
     let mut work: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
     let mut out = Vec::new();
     let mut order: Vec<DeviceId> = Vec::new();
     for op in ops {
         let c = match &op {
             Op::SetProperty { object: ObjectRef::Device(c), key, .. } if key.starts_with(PART_PREFIX) => *c,
-            Op::ModifyDevice { id, .. } if scratch.devices().get(id) != real.devices().get(id) => *id,
+            Op::ModifyDevice { id, .. } if keyed.devices.contains_key(id) => *id,
             _ => {
                 out.push(op);
                 continue;
@@ -152,7 +164,7 @@ pub(crate) fn fold(real: &Document, scratch: &Document, ops: Vec<Op>) -> Result<
         let d = match work.entry(c) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::btree_map::Entry::Vacant(e) => {
-                let Some(d) = scratch.devices().get(&c) else { continue };
+                let Some(d) = keyed.device(c) else { continue };
                 order.push(c);
                 e.insert(d.clone())
             }
@@ -189,12 +201,12 @@ pub(crate) fn fold(real: &Document, scratch: &Document, ops: Vec<Op>) -> Result<
 /// # Errors
 /// The part-line rules' refusals.
 pub(crate) fn key_record(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
-    let scratch = keyed(doc, Some(&[c]));
-    let after = crate::reports::bom::setprop_rule(&scratch, c, key, value)?;
-    let before = scratch.devices().get(&c).and_then(|d| d.properties.get(key)).cloned();
+    let keyed = keyed(doc, Some(&[c]));
+    let after = crate::reports::bom::setprop_rule(&keyed, c, key, value)?;
+    let before = keyed.device(c).and_then(|d| d.properties.get(key)).cloned();
     if before == after {
         return Ok(None);
     }
     let op = Op::SetProperty { object: ObjectRef::Device(c), key: key.to_string(), before, after };
-    Ok(fold(doc, &scratch, vec![op])?.into_iter().next())
+    Ok(fold(&keyed, vec![op])?.into_iter().next())
 }

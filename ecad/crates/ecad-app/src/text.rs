@@ -6,7 +6,7 @@
 //! as one file in `locales/pending/` (`{locale: {id: text}}`); the build folds those in, so they work at
 //! once, and `cargo xtask i18n fold-pending` later moves them into the catalogs. Whether a translation
 //! has been checked by a person is kept beside it (`fr.status.json`), for the tools; it changes
-//! nothing here.
+//! nothing here. The files are read by `ecad_electrical::language::catalog`, which the words a page prints use too.
 //!
 //! - [`tr!`](ecad_text_macros::tr) reads a message whose id is written at the call; the build checks the
 //!   id and its placeholder names against `en.json`.
@@ -20,99 +20,11 @@
 //! shows as itself. The language is this thread's, set around every frame ([`scope`]).
 
 use std::cell::Cell;
-use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use ecad_canvas::view::i18n;
 use ecad_electrical::checks::{Sentence, Tongue};
-use serde_json::Value;
-
-/// One message.
-#[derive(Debug)]
-enum Message {
-    Text(String),
-    Plural { one: String, other: String, joined: String },
-}
-
-impl Message {
-    fn read(v: &Value) -> Option<Message> {
-        match v {
-            Value::String(s) => Some(Message::Text(s.clone())),
-            Value::Object(m) => {
-                let one = m.get("one")?.as_str()?.to_string();
-                let other = m.get("other")?.as_str()?.to_string();
-                let joined = format!("{one}|{other}");
-                Some(Message::Plural { one, other, joined })
-            }
-            _ => None,
-        }
-    }
-}
-
-/// The catalogs' files: each language's JSON, and the pending files folded by the build.
-const SOURCES: [(&str, &str); 3] =
-    [("en", include_str!("../locales/en.json")), ("fr", include_str!("../locales/fr.json")), ("de", include_str!("../locales/de.json"))];
-const PENDING: &str = include_str!(concat!(env!("OUT_DIR"), "/pending.json"));
-/// The English each id was made from by the re-key tool: which id English-keyed reads take where two
-/// ids share an English text (a word with two meanings).
-const REKEY_MAP: &str = include_str!("../locales/rekey-map.json");
-
-struct Catalogs {
-    languages: Vec<(&'static str, HashMap<String, Message>)>,
-    /// English text → its id: the one id that carries it, else the re-key map's.
-    by_english: HashMap<String, String>,
-    /// A plural's English for one → its id, likewise.
-    by_one: HashMap<String, String>,
-}
-
-fn catalogs() -> &'static Catalogs {
-    static CATALOGS: OnceLock<Catalogs> = OnceLock::new();
-    CATALOGS.get_or_init(|| {
-        let pending: Value = serde_json::from_str(PENDING).unwrap_or(Value::Null);
-        let languages: Vec<(&'static str, HashMap<String, Message>)> = SOURCES
-            .iter()
-            .map(|(code, text)| {
-                let file: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-                let mut map = HashMap::new();
-                for part in [file.as_object(), pending.get(code).and_then(Value::as_object)].into_iter().flatten() {
-                    map.extend(part.iter().filter_map(|(id, v)| Some((id.clone(), Message::read(v)?))));
-                }
-                (*code, map)
-            })
-            .collect();
-        // English only one id carries; then the re-key map's choice where two ids share it.
-        let mut by_english: HashMap<String, Option<String>> = HashMap::new();
-        let mut by_one: HashMap<String, Option<String>> = HashMap::new();
-        let en = languages.first().map(|(_, m)| m);
-        for (id, m) in en.into_iter().flatten() {
-            let (into, english) = match m {
-                Message::Text(t) => (&mut by_english, t),
-                Message::Plural { one, .. } => (&mut by_one, one),
-            };
-            into.entry(english.clone()).and_modify(|e| *e = None).or_insert_with(|| Some(id.clone()));
-        }
-        let mut by_english: HashMap<String, String> = by_english.into_iter().filter_map(|(e, id)| Some((e, id?))).collect();
-        let mut by_one: HashMap<String, String> = by_one.into_iter().filter_map(|(e, id)| Some((e, id?))).collect();
-        let map: Value = serde_json::from_str(REKEY_MAP).unwrap_or(Value::Null);
-        for (key, id) in map.as_object().into_iter().flatten() {
-            let Some(id) = id.as_str().filter(|id| en.is_some_and(|en| en.contains_key(*id))) else { continue };
-            match key.strip_prefix("@plural\t") {
-                Some(forms) => {
-                    let one = forms.split_once('|').map_or(forms, |(one, _)| one);
-                    by_one.entry(one.to_string()).or_insert_with(|| id.to_string());
-                }
-                None => {
-                    by_english.entry(key.clone()).or_insert_with(|| id.to_string());
-                }
-            }
-        }
-        Catalogs { languages, by_english, by_one }
-    })
-}
-
-fn message(language: &str, id: &str) -> Option<&'static Message> {
-    catalogs().languages.iter().find(|(c, _)| *c == language).and_then(|(_, m)| m.get(id))
-}
+pub use ecad_electrical::language::catalog::template_id;
+use ecad_electrical::language::catalog::{Message, catalogs, fill, message};
 
 /// The message in the language shown, else in English.
 fn shown(id: &str) -> Option<&'static Message> {
@@ -240,41 +152,6 @@ pub fn install() {
     let _ = i18n::set_overlay(overlay);
 }
 
-/// `text` with each `{name}` replaced by its value once; an unknown `{name}` and an unclosed `{` stay.
-fn fill(text: &str, values: &[(&str, String)]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, tail)) = rest.split_once('{') {
-        out.push_str(before);
-        match tail.split_once('}') {
-            Some((name, after)) => {
-                match values.iter().find(|(n, _)| *n == name) {
-                    Some((_, v)) => out.push_str(v),
-                    None => {
-                        out.push('{');
-                        out.push_str(name);
-                        out.push('}');
-                    }
-                }
-                rest = after;
-            }
-            None => {
-                out.push('{');
-                rest = tail;
-                break;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The ids of the sentences checks say, by their English template: the `checks.which.*` messages.
-fn which_ids() -> &'static HashMap<&'static str, &'static str> {
-    static IDS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    IDS.get_or_init(|| messages("en").into_iter().filter(|(id, _)| id.starts_with("checks.which.")).map(|(id, english)| (english, id)).collect())
-}
-
 /// The language shown, for a [`Sentence`]'s words and the sentences inside it.
 struct Shown;
 
@@ -296,12 +173,6 @@ pub fn said(sentence: &Sentence) -> String {
         _ => sentence.template(),
     };
     sentence.render(template, &Shown)
-}
-
-/// The message id that carries sentence template `template` (English): a `checks.which.*` message, else the one
-/// message with that English.
-pub fn template_id(template: &str) -> Option<&'static str> {
-    which_ids().get(template).copied().or_else(|| id_of(template))
 }
 
 /// What the catalog tests read: every language's messages as (id, text) pairs, a plural as its forms

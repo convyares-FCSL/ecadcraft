@@ -444,7 +444,7 @@ fn the_text_is_derived_erasing_it_erases_the_reference_and_moving_it_is_refused(
 #[test]
 fn save_reopen_and_replay_keep_cable_drawings_and_references() {
     let mut r = connected();
-    r.h.run("qsave", Value::Null).unwrap();
+    r.h.write().unwrap();
     let doc = r.h.doc();
     let references = r.h.run("cablereferences", json!({})).unwrap();
     let medium = r.h.p(|p| p.storage.store.bytes());
@@ -930,7 +930,7 @@ fn fan_view_keeps_the_reference_drawn() {
 /// A cable of `MAX_CABLE_MEMBERS` (10 000) loose lines with a reference is
 /// continued on another page in one transaction, in bounded time, with a stub per line.
 #[test]
-#[ignore = "slow: ten-thousand-wire cable, about 7 s"]
+#[ignore = "slow: ten-thousand-wire cable, over a minute in a debug build"]
 fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     use ecad_model::Author;
     let n = ecad_electrical::cables::slash::MAX_CABLE_MEMBERS;
@@ -942,10 +942,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
         // Loose lines landed on the left only: a line with a free end carries no wire, and only
         // such a line can continue on another page.
         let (mut ops, made) = crate::common::loose_lines(&mut p.ids, supply, style.clone(), n, |i| (Pt::new(0.0, i as f64), Pt::new(60.0, i as f64)));
-        let cores = made
-            .into_iter()
-            .map(|(route, landed)| Core { position: ecad_model::CorePosition::Route { route, landed: Some(landed) }, ..Core::unplaced(None) })
-            .collect();
+        let cores = made.into_iter().map(|(route, landed)| Core::at(ecad_model::CorePosition::Route { route, landed: Some(landed) }, None)).collect();
         ops.push(Op::CreateCable { id: cable, cable: Cable { cores, ..Cable::default() } });
         let (it, r): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
         ops.push(Op::AddItem { id: it, item: Item { page: supply, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 0.0) }) } });
@@ -965,10 +962,10 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
         (cable, ops)
     });
     let (cable, ops) = ops;
-    // The page is not reprojected after this direct commit: save and reopen, and use the reopened
-    // project (as other bulk tests do).
+    // The page is not reprojected after this direct commit: write the file and open it, and use the reopened project (as
+    // other bulk tests do). `H::write` would check the drawing, which is behind until then.
     h.cfg(|p| p.ledger.commit(Author::User, "bulk cable", ops)).unwrap();
-    h.s.execute("qsave", &Value::Null).unwrap();
+    ecad_engine::write_project(&mut h.s).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, SEED + 7).unwrap();
@@ -1931,7 +1928,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     if !w {
         assert!(cr.is_err(), "cablereference refused like wire on a read-only project: {cr:?}");
     }
-    assert!(h.run("qsave", Value::Null).is_err(), "Save refused read-only");
+    assert!(h.write().is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
 }
 

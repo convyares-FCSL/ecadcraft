@@ -1,20 +1,6 @@
-//! The device checks: a device's tag and parts, the designations list.
+//! The device checks: a device's tag, parts, function and location.
 
 use super::*;
-/// The project's list of functions and locations ([`designation_rows`]).
-pub(crate) struct DesignationRows;
-
-impl CheckSource for DesignationRows {
-    fn key(&self) -> Key {
-        Key::Designations
-    }
-    fn touched(&self, scope: &Scope) -> bool {
-        scope.designations
-    }
-    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
-        designation_rows(doc)
-    }
-}
 
 /// The checks of component `c`, reading the book and grids through `places`, shared across a Checks
 /// pass so the book is built at most once.
@@ -100,9 +86,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         out.push(Check { kind: Kind::NoRating, page, at, object: Object::Device(c), said, fix: None });
     }
     // A busbar is drawn by its runs: one with none is in the BOM but on no page.
-    if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_)))
-        && !doc.wires().values().any(|w| w.busbar == Some(c))
-    {
+    if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_))) && doc.runs_of(c).next().is_none() {
         let said = Sentence::new("{tag} has no runs drawn").with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)));
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
@@ -278,31 +262,4 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             fix: Some(Fix::MainSymbol(*first)),
         });
     }
-}
-
-/// The rows of the project's list: two entries of one aspect sharing a code.
-pub(crate) fn designation_rows(doc: &Document) -> Vec<Check> {
-    use crate::locations::designations::{self as d, Aspect};
-    let mut out = Vec::new();
-    for a in Aspect::ALL {
-        let mut seen: BTreeMap<String, Vec<About>> = BTreeMap::new();
-        for e in d::entries(doc, a) {
-            seen.entry(e.code.to_uppercase()).or_default().extend(d::about_key(a, &e.key));
-        }
-        for (code, same) in seen {
-            if same.len() > 1 {
-                out.push(Check {
-                    kind: Kind::DesignationDuplicate,
-                    page: None,
-                    at: None,
-                    object: Object::None,
-                    said: Sentence::new("Two {aspects} are called {code}")
-                        .with("aspects", Fill::Word(a.plural()))
-                        .with("code", Fill::names(same, code)),
-                    fix: Some(Fix::ShowDesignations),
-                });
-            }
-        }
-    }
-    out
 }

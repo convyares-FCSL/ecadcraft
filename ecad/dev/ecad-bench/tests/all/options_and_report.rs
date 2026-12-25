@@ -2,7 +2,7 @@
 //! `cargo xtask bench` documents them.
 
 use ecad_bench::measure::Measured;
-use ecad_bench::report::{Row, compare, json, table};
+use ecad_bench::report::{Row, compare, json};
 use ecad_bench::{TIERS, parse};
 
 fn args(a: &[&str]) -> Vec<String> {
@@ -39,6 +39,7 @@ fn row(variant: &str, open_ms: f64) -> Row {
         release: None,
         text: None,
         wires: None,
+        calls: None,
         plc: None,
         measured: Measured {
             bytes: 1000,
@@ -105,21 +106,4 @@ fn compare_says_whether_both_runs_measured_the_same_project() {
     assert!(other.contains("small lean: DIFFERENT projects: 120 bytes, was 100"), "{other}");
     let unknown = compare(&[with("aa", 100)], &json(&[row("lean", 10.0)], 5, "abc1234", "2026-11-07T00:00:00Z", None)).unwrap();
     assert!(unknown.contains("the projects may differ"), "{unknown}");
-}
-
-/// The report compares the version 2 container with its targets only, never with the version 1
-/// file it was converted from: no `v1 MB` or `convert ms` column, no
-/// `convert_ms` in the JSON or in `--compare`.
-#[test]
-fn the_report_has_no_version_1_comparison() {
-    let rows = [row("lean", 10.0)];
-    let t = table(&rows, 5, None);
-    assert!(t.contains("Container version 2"), "{t}");
-    for gone in ["v1 MB", "convert ms"] {
-        assert!(!t.contains(gone), "{gone}: {t}");
-    }
-    let j = json(&rows, 5, "abc1234", "2026-11-13T00:00:00Z", None);
-    assert!(j["rows"][0].get("convert_ms").is_none(), "{j}");
-    let c = compare(&rows, &j).unwrap();
-    assert!(!c.contains("convert"), "{c}");
 }

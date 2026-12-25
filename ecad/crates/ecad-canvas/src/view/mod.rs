@@ -29,6 +29,7 @@ pub mod i18n;
 mod list;
 mod outline;
 mod paint;
+mod pictures;
 mod press;
 mod rebuild;
 mod shortcuts;

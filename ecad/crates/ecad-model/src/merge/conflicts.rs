@@ -1,12 +1,13 @@
 //! Finding conflicts: per object and per property, the three-way pick.
 
+use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use std::collections::BTreeSet;
 
 use crate::naming::id::DeviceId;
 use crate::naming::tag::{self};
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-use crate::{ConnectionPoint, Core, CorePosition, Device, Document, Item, Properties, Representation, Subject};
+use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
 use super::fields::{Fields, Merge3};
 use super::state::*;
@@ -200,6 +201,20 @@ fn merge_ignored([a, t, s]: [&Ignored; 3]) -> Ignored {
     all.into_iter().filter_map(|f| if t.get(f) == a.get(f) { s.get(f) } else { t.get(f) }.map(|i| (f.clone(), i.clone()))).collect()
 }
 
+/// Merge the BOM orders (`[ancestor, target, source]`), each row's on its own.
+fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomOrders {
+    let mut out = BomOrders::new();
+    for row in sides.iter().flat_map(|x| x.keys()).collect::<BTreeSet<_>>() {
+        let [a, t, s] = sides.map(|x| x.get(row).cloned());
+        // The whole row names the conflict, so an answer finds it again.
+        let id = format!("bom_order.{row:?}");
+        let what = format!("BOM \u{b7} Order qty of {}", row.part.words());
+        let v = field(ctx, obj, &id, what, &a, &t, &s, &|x| opt_text(x, |o| o.text(row.part.metres())));
+        out.extend(v.map(|o| (row.clone(), o)));
+    }
+    out
+}
+
 /// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
 fn merge_enclosure(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
@@ -255,8 +270,8 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
 /// A device's user fields.
 pub(super) type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
 
-/// Merge a device's type: a PLC station's and module's fields one by one when all three keep the
-/// same group (a station is shown by its tag); otherwise the type whole.
+/// Merge a device's type: a PLC station's and module's fields one by one, and a terminal strip's items and jumper bars
+/// (`strips`), when all three keep the same group (a station is shown by its tag); otherwise the type whole.
 pub(super) fn merge_device_type(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, docs: &[&Document], a: &crate::DeviceType, t: &crate::DeviceType, s: &crate::DeviceType,
 ) -> crate::DeviceType {
@@ -268,8 +283,11 @@ pub(super) fn merge_device_type(
             T::PlcModule(crate::objects::plc::PlcModule {
                 rack: field(ctx, obj, "plc.rack", format!("{what} · node"), &a.rack, &t.rack, &s.rack, &rack_name),
                 slot: field(ctx, obj, "plc.slot", format!("{what} · slot"), &a.slot, &t.slot, &s.slot, &|x| words(&|| x.map(|n| n.to_string()))),
-                function: field(ctx, obj, "plc.function", format!("{what} · function and channels"), &a.function, &t.function, &s.function, &|f| {
-                    f.word().replace('_', " ")
+                plc_type: field(ctx, obj, "plc.type", format!("{what} · PLC type"), &a.plc_type, &t.plc_type, &s.plc_type, &|x| {
+                    x.word().replace('_', " ")
+                }),
+                groups: field(ctx, obj, "plc.channels", format!("{what} · channels"), &a.groups, &t.groups, &s.groups, &|x| {
+                    x.iter().map(|g| format!("{} × {}", g.count, g.signal.label())).collect::<Vec<_>>().join(", ")
                 }),
                 attributes: field(ctx, obj, "plc.attributes", format!("{what} · attributes"), &a.attributes, &t.attributes, &s.attributes, &|x| {
                     format!("{x:?}")
@@ -369,6 +387,7 @@ pub(super) fn merge_device_type(
                 )
             }),
         }),
+        (T::TerminalStrip(a), T::TerminalStrip(t), T::TerminalStrip(s)) => T::TerminalStrip(super::strips::merge_strip(ctx, obj, what, a, t, s)),
         _ => field(ctx, obj, "device_type", format!("{what} · type"), a, t, s, &|d| d.group().label().into()),
     }
 }
@@ -497,6 +516,18 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 });
                 set(&mut m.underlays, id, v);
             }
+            Obj::Image(id) => {
+                let v = object(ctx, obj, &what, a.images.get(&id), t.images.get(&id), s.images.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "image", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.images, id, v);
+            }
+            Obj::PlacedImage(id) => {
+                let v = object(ctx, obj, &what, a.placed_images.get(&id), t.placed_images.get(&id), s.placed_images.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "placed_image", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.placed_images, id, v);
+            }
             Obj::Route(id) => {
                 let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| {
                     Merge3::merge3(&mut Fields::new(ctx, obj, &what, ""), a, t, s)
@@ -519,7 +550,12 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 let v =
                     object(ctx, obj, &what, a.representations.get(&id), t.representations.get(&id), s.representations.get(&id), |ctx, a, t, s| {
                         let show = |r: &Representation| format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
-                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), a, t, s, &show)
+                        // The cores a slash shows are never a question: both sides' changes combine.
+                        let with = |r: &Representation| match merge_shown(a, t, s) {
+                            Some(form) => Representation { form, ..r.clone() },
+                            None => r.clone(),
+                        };
+                        field(ctx, obj, "placement", format!("{what} · placed differently on both"), &with(a), &with(t), &with(s), &show)
                     });
                 set(&mut m.representations, id, v);
             }
@@ -576,6 +612,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                         format!("{} device links", x.len())
                     });
                 m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
+                m.bom_orders = merge_orders(ctx, obj, [&a.bom_orders, &t.bom_orders, &s.bom_orders]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
@@ -617,8 +654,8 @@ pub(super) fn revision_clash(ctx: &mut Ctx<'_, '_>, obj: Obj) -> Option<bool> {
     Some(matches!(ctx.ask(c), Some(Choice::Source)))
 }
 
-/// The project's own data: each list merges entry by entry (an entry changed on
-/// both sides differently is a conflict), the defaults field by field, the revision rows whole.
+/// The project's own data: each tree merges entry by entry and field by field (an entry's code, parent or
+/// description in one language changed on both sides differently is a conflict), the defaults field by field, the revision rows whole.
 pub(super) fn merge_project(
     ctx: &mut Ctx<'_, '_>, obj: Obj, a: &crate::Project, t: &crate::Project, s: &crate::Project, clash: Option<bool>,
 ) -> crate::Project {
@@ -661,21 +698,52 @@ pub(super) fn merge_project(
     }
 }
 
-/// One list of the project, merged by entry id: the target's order, then the source's new entries.
+/// One tree of the project, merged by entry id: an entry on all three sides field by field, one that a side added or
+/// took out whole.
 pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &[crate::ListEntry<I>], t: &[crate::ListEntry<I>], s: &[crate::ListEntry<I>],
 ) -> Vec<crate::ListEntry<I>> {
     let find = |l: &[crate::ListEntry<I>], id: I| l.iter().find(|e| e.id == id).cloned();
-    let mut ids: Vec<I> = t.iter().map(|e| e.id).collect();
-    ids.extend(s.iter().map(|e| e.id).filter(|id| !t.iter().any(|e| e.id == *id)));
-    ids.extend(a.iter().map(|e| e.id).filter(|id| !t.iter().chain(s).any(|e| e.id == *id)));
+    let ids: BTreeSet<I> = a.iter().chain(t).chain(s).map(|e| e.id).collect();
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        let v = field(ctx, obj, &format!("{what}.{id}"), format!("Project · {what} {id}"), &find(a, id), &find(t, id), &find(s, id), &|x| {
-            x.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
+        let (x, y, z) = (find(a, id), find(t, id), find(s, id));
+        let (key, name) =
+            (format!("{what}.{id}"), format!("Project · {what} {}", y.as_ref().or(z.as_ref()).or(x.as_ref()).map_or("", |e| e.code.as_str())));
+        // Added on both sides ([`super::one_place`]): the same place, described on each.
+        let x = x.or_else(|| {
+            y.clone()
+                .zip(z.as_ref())
+                .filter(|(y, z)| y.code == z.code && y.parent == z.parent)
+                .map(|(y, _)| crate::ListEntry { descriptions: crate::Descriptions::new(), ..y })
         });
-        out.extend(v);
+        let (Some(x), Some(y), Some(z)) = (&x, &y, &z) else {
+            out.extend(field(ctx, obj, &key, name, &x, &y, &z, &|e| {
+                e.as_ref().map_or_else(|| "(removed)".to_string(), |e| format!("\"{}\"", e.code))
+            }));
+            continue;
+        };
+        // A parent is shown by its full designation on the side that has it.
+        let under = |p: &Option<I>| {
+            p.map_or_else(
+                || "(top level)".to_string(),
+                |p| [t, s, a].into_iter().find_map(|l| crate::document::project::designation(l, p)).unwrap_or_else(|| p.to_string()),
+            )
+        };
+        let code = field(ctx, obj, &format!("{key}.code"), format!("{name} · code"), &x.code, &y.code, &z.code, &|c| format!("\"{c}\""));
+        let parent = field(ctx, obj, &format!("{key}.parent"), format!("{name} · parent"), &x.parent, &y.parent, &z.parent, &under);
+        // Each language on its own: two branches that describe it in two languages keep both.
+        let mut descriptions = crate::Descriptions::new();
+        for l in <crate::Language as crate::Word>::ALL {
+            let word = crate::Word::word(*l);
+            let of = |e: &crate::ListEntry<I>| e.descriptions.get(l).cloned();
+            let what = format!("{name} \u{b7} description ({word})");
+            let v = field(ctx, obj, &format!("{key}.descriptions.{word}"), what, &of(x), &of(y), &of(z), &|d| shown_value(d.as_ref()));
+            descriptions.extend(v.map(|d| (*l, d)));
+        }
+        out.push(crate::ListEntry { id, parent, code, descriptions });
     }
+    super::one_place::ask_whose_code(ctx, obj, what, [a, t, s], &mut out);
     out
 }
 
@@ -754,10 +822,12 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Location => "Location box style",
         C::Frame => "Frame style",
         C::Wire => "Wire type",
+        C::PartType => "Part type",
         C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),
+        None if record.is_some_and(|r| !r.kind.is_listed()) => format!("{kind} {}", crate::registry::styles::CUSTOM),
         None => format!("{kind} {id}"),
     }
 }
@@ -920,12 +990,17 @@ pub(super) fn off_line(cores: &mut Vec<Core>, gone: impl Fn(&Core) -> bool) {
     *cores = out;
 }
 
+/// Whether two cores are at the same place: on the same line, or, unplaced, with the same label.
+pub(super) fn same_place(a: &Core, b: &Core) -> bool {
+    a.position == b.position && (a.position != CorePosition::Unplaced || a.label == b.label)
+}
+
 /// Cable cores: adds and removes from both sides combine. A core is the same core
-/// on both sides when it is on the same line, or, unplaced, has the same label. Each of its fields
-/// is the side that changed it (the target's when both did).
+/// on both sides when it has the same id, or is at the same place ([`same_place`]). Each of its fields
+/// is the side that changed it (the target's when both did). Of two cores the sides put on one line, the first stays.
 pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     fn has<'a>(l: &'a [Core], c: &Core) -> Option<&'a Core> {
-        l.iter().find(|m| m.position == c.position && (c.position != CorePosition::Unplaced || m.label == c.label))
+        l.iter().find(|m| m.id == c.id).or_else(|| l.iter().find(|m| same_place(m, c)))
     }
     fn field<T: PartialEq + Clone>(am: Option<&Core>, m: &Core, sm: Option<&Core>, f: fn(&Core) -> &T) -> T {
         pick(am.map(f), Some(f(m)), sm.map(f)).flatten().unwrap_or_else(|| f(m).clone())
@@ -937,10 +1012,11 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
             continue; // removed by the source
         }
         out.push(Core {
+            id: m.id,
             label: field(am, m, sm, |x| &x.label),
             colours: field(am, m, sm, |x| &x.colours),
             purpose: field(am, m, sm, |x| &x.purpose),
-            position: m.position,
+            position: field(am, m, sm, |x| &x.position),
             through: field(am, m, sm, |x| &x.through),
             size: field(am, m, sm, |x| &x.size),
             group: field(am, m, sm, |x| &x.group),
@@ -949,6 +1025,45 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
     for m in s {
         if has(t, m).is_none() && has(a, m).is_none() {
             out.push(m.clone()); // added by the source
+        }
+    }
+    let mut held: Vec<Core> = Vec::with_capacity(out.len());
+    for m in out {
+        if m.position == CorePosition::Unplaced || !held.iter().any(|h| h.position == m.position) {
+            held.push(m);
+        } else if let Some(k) = m.off_line(&held) {
+            held.push(k);
+        }
+    }
+    held
+}
+
+/// The cores a slash shows: what each side added and took off combine.
+fn merge_shown(a: &Representation, t: &Representation, s: &Representation) -> Option<Form> {
+    let (a, t, s) = (a.form.slash()?, t.form.slash()?, s.form.slash()?);
+    let gone = |c: &&CoreId| a.contains(c) && !(t.contains(c) && s.contains(c));
+    Some(Form::Slash { cores: t.union(s).filter(|c| !gone(c)).copied().collect() })
+}
+
+/// The slashes of the cables in `all` name the cores the merge kept: a core both sides put at one place is one core now,
+/// and a core that went leaves them. The slashes changed.
+pub(super) fn slash_cores(m: &mut Document, source: &Document, all: &BTreeSet<Obj>) -> Vec<Obj> {
+    let mut out = Vec::new();
+    let cables = &m.cables;
+    for (id, r) in &mut m.representations {
+        let (Subject::Cable(k), Form::Slash { cores }) = (r.subject, &mut r.form) else { continue };
+        if !all.contains(&Obj::Cable(k)) && !all.contains(&Obj::Representation(*id)) {
+            continue;
+        }
+        let Some(c) = cables.get(&k) else { continue };
+        let now = |x: CoreId| {
+            let theirs = || source.cables.get(&k)?.core(x);
+            c.core(x).or_else(|| theirs().and_then(|t| c.cores.iter().find(|m| same_place(m, t)))).map(|m| m.id)
+        };
+        let after: BTreeSet<CoreId> = cores.iter().filter_map(|x| now(*x)).collect();
+        if after != *cores {
+            *cores = after;
+            out.push(Obj::Representation(*id));
         }
     }
     out

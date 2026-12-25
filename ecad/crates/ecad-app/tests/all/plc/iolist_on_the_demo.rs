@@ -11,7 +11,7 @@ const LONG: &str = "Coolant pump 1 running, from the auxiliary contact of its co
 
 /// Two nodes: a CPU with a wired input slot, a safety-rated output slot, an analogue and an IO-Link slot; and a bus
 /// coupler with one output slot.
-struct Nodes {
+pub(crate) struct Nodes {
     cpu: DeviceId,
     coupler: DeviceId,
     di: DeviceId,
@@ -31,7 +31,7 @@ fn part(h: &mut H, d: DeviceId, maker: &str, number: &str) {
     run(h, "partset", json!({"device": d.hex(), "made_by": {"company": maker, "part_number": number}})).unwrap();
 }
 
-fn nodes(h: &mut H) -> Nodes {
+pub(crate) fn nodes(h: &mut H) -> Nodes {
     let place = doc(h).project().locations[0].code.to_string();
     let cpu = node(h, "plccpu", 8);
     let coupler = node(h, "plcim", 4);
@@ -79,7 +79,7 @@ fn nodes(h: &mut H) -> Nodes {
 }
 
 /// The I/O list page, and the book's PDF of it when screenshots are asked for.
-fn page_of(h: &mut H, pdf: &str) -> PageId {
+pub(super) fn page_of(h: &mut H, pdf: &str) -> PageId {
     let page = run(h, "newpage", json!({"generated": "iolist"})).unwrap()["page"].as_str().unwrap().to_string();
     if let Some(dir) = crate::pages::project_panel::shots() {
         let page = PageId::parse(&page).unwrap();
@@ -91,17 +91,17 @@ fn page_of(h: &mut H, pdf: &str) -> PageId {
 }
 
 /// The texts printed on `page`, every sheet of it.
-fn printed(h: &mut H, page: PageId) -> Vec<String> {
+pub(super) fn printed(h: &mut H, page: PageId) -> Vec<String> {
     placed(h, page).into_iter().map(|t| t.0).collect()
 }
 
 /// The same with how high each stands on its sheet.
-fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
+pub(super) fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
     use ecad_canvas::doc::EntityKind;
     let d = doc(h);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, p.kept_reports()))
+    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports())))
         .unwrap()
         .into_iter()
         .filter_map(|x| match x.kind {
@@ -112,12 +112,12 @@ fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
 }
 
 /// The release's I/O list as rows by heading.
-fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
+pub(super) fn csv(h: &mut H) -> Vec<BTreeMap<String, String>> {
     let d = doc(h);
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.kept_reports().unwrap())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
     table.rows.iter().map(|r| table.headers.iter().map(|x| (*x).to_string()).zip(r.iter().map(|c| c.text.clone())).collect()).collect()
 }
 
@@ -240,7 +240,7 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let kept = p.kept_reports().unwrap();
+            let kept = p.reports();
             let fresh = ecad_electrical::plc::kept::Plc::build_with(&d, &ecad_engine::styles::draw::LOOK);
             let per = ecad_electrical::pages::generated::rows_per_sheet(&d, id);
             (kept.plc.iolist_sheets(per), fresh.iolist_sheets(per))

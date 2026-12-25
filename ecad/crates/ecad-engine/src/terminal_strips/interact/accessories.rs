@@ -72,7 +72,8 @@ impl StripAccessory {
                         "end" => Spot::End,
                         l => Spot::After(l.to_string()),
                     };
-                    Ok(ecad_electrical::terminal_strips::strip_of(doc, c).map(|x| spot.items(x)).unwrap_or_default())
+                    let order = ecad_electrical::terminal_strips::accessories::positions(doc, c);
+                    Ok(ecad_electrical::terminal_strips::strip_of(doc, c).map(|x| spot.items(x, &order)).unwrap_or_default())
                 })
                 .unwrap_or_default();
                 match doc_items.last().map(|a| a.key()) {
@@ -220,11 +221,9 @@ impl Jumper {
                         let found = read(s, |p, _| {
                             let doc = p.ledger.document();
                             let tag = ecad_electrical::devices::tags::tag_words(doc, c);
-                            let order = ecad_electrical::terminal_strips::accessories::positions(doc, c);
-                            let n = doc.devices().get(&c).and_then(|x| {
-                                ecad_model::connectivity::jumper_bars::of(x)
-                                    .find(|(_, j)| j.positions.select(&order).contains(&&label))
-                                    .map(|(n, _)| n)
+                            let n = ecad_electrical::terminal_strips::strip_of(doc, c).and_then(|x| {
+                                let (item, _) = x.blocks().find(|(_, b)| b.label.as_str() == label)?;
+                                x.jumper_bars.iter().find(|(_, j)| j.ends.iter().any(|e| e.item == item)).map(|(n, _)| *n)
                             });
                             Ok((tag, n))
                         })

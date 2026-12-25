@@ -8,8 +8,8 @@ placed, so a project never depends on a library file.
 
 **Library** in the top bar (Ctrl+3) opens the browser.
 
-- **Tabs** in the ribbon: **Symbols**, **Parts** and **Title blocks**. Title blocks are described in
-  [Pages](pages.md).
+- **Tabs** in the ribbon: **Symbols**, **Parts**, **Title blocks** and **Images**. Title blocks are described in
+  [Pages](pages.md), images in [Images](images.md).
 - **The ribbon** holds the commands: **Symbol** (a new one), **Edit** and **Place** for the picked symbol,
   **Find symbol**.
 - **Search**, at the left of the filter row: "Find a symbol by name, tag letter or pin". A family word finds a family:
@@ -72,7 +72,9 @@ its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overlo
    heading.
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
-   for none. In Details, each point's row also says how many wires it takes (two unless you change it).
+   for none. In Details, each point's row also says how many wires it takes (two unless you change it) and
+   whether it is the + or the - of a DC device. Switch **Has polarity** on when a device of the symbol works one way round
+   only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
    and **V** step its alignment.
@@ -113,8 +115,8 @@ update and **Save**: the new version and the updates are one undo step.
 
 A copy left on the older version shows **update available** in the inspector, with **Update** and
 **Compare**. An update keeps every device, connection point and wire ID; a wire end on a moved
-point follows it. A connection point label, or a number of wires, that was the old default takes the new one; one set
-by hand on the device stays.
+point follows it. A connection point label or a number of wires that was the old default takes the new one; one set
+by hand on the device stays. Which points are + and - is always the symbol's.
 
 ## Updating built-in symbols
 
@@ -140,9 +142,10 @@ and built-ins you edited into project symbols, are not touched: update those wit
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's (key, both content hashes, copies) and, without `preview`, updates them in one step; `keys` limits it to those built-ins |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
-Each of `points` is `{key, label?, at, wires?}`; `wires` is how many wires it takes, two when left out.
+Each of `points` is `{key, label?, at, wires?, polarity?}`; `wires` is how many wires it takes, two when left out, and
+`polarity` is `plus` or `minus` on a DC device's point.
 
-A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases` and `family`: its type,
+A symbol's `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: its type,
 one of `basic`, `contacts`, `protection`, `sensors`, `actuators`, `connectors`, `plc` or `other`; another word is
 refused and the reply lists these. A copy of a built-in (`symbolnew` with `from`) takes the built-in's type unless it is
 given one; a symbol with no type is listed under Other in the Symbol library.

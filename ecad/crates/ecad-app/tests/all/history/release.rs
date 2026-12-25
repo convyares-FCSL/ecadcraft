@@ -110,7 +110,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     // As the desktop runs it: an issued revision's check is worked out on the background pool,
     // the dialog saying Running… until it lands.
     h.state_mut().dialogs.release = None;
-    h.state_mut().warm.set_inline(false);
+    h.state_mut().builds_inline = false;
     h.state_mut().open_release(Some("1".into()));
     assert!(h.state().dialogs.release.as_ref().is_some_and(|d| d.view.is_none() && d.error.is_none()), "Running… first");
     assert!(h.state_mut().release_build.wait(std::time::Duration::from_secs(60)), "the build ends");
@@ -131,7 +131,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
         assert!(rows.len() <= (*total).min(5), "{g:?}");
         assert!(rows.iter().all(|(c, place)| c.page.is_none() || !place.is_empty()), "the shown rows are worded");
     }
-    h.state_mut().warm.set_inline(true);
+    h.state_mut().builds_inline = true;
 }
 
 /// Ticking `Release with 1 error` takes the warning away but keeps its room: Release stays where the pointer

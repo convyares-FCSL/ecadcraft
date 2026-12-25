@@ -90,8 +90,6 @@ const HEAD: usize = 4_096;
 
 /// The meta names this build reads, and what it reads (`summary`).
 const CONTAINER_VERSION: u64 = 2;
-/// The format number this reads (raw rows are shown for any other).
-const SCHEMA_VERSION: u64 = ecad_file::SCHEMA_VERSION;
 const CODEC: &str = "json/1";
 
 /// A `.ecad` file, read-only.
@@ -180,13 +178,20 @@ fn classify_meta(store: &Store) -> Option<Problem> {
             format!("Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
         ));
     }
-    let sv = meta(store, "schema_version").and_then(|v| v.as_u64()).unwrap_or(0);
+    let file = meta(store, "schema_version").and_then(|v| v.as_u64()).unwrap_or(0);
+    if file != ecad_file::SCHEMA_VERSION {
+        return Some(Problem::new(
+            "schema-version",
+            format!("Not opened: {}.", ecad_file::OpenError::OtherVersion { file }),
+            format!("The Tables tab shows its stored rows. Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
+        ));
+    }
     let codec = meta(store, "codec");
-    if sv != SCHEMA_VERSION || codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
+    if codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
         let c = codec.as_ref().and_then(Value::as_str).unwrap_or("none");
         return Some(Problem::new(
             "schema-version",
-            format!("Written by another ECAD version (schema {sv}, this reads {SCHEMA_VERSION}; codec {c}): rows shown raw, model not opened."),
+            format!("Its rows are in the codec {c}; this inspector reads {CODEC}: rows shown raw, model not opened."),
             format!("Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
         ));
     }
@@ -216,7 +221,7 @@ impl FileSource {
             return me;
         }
         let open = || Store::open(path, false);
-        me.load(open);
+        me.load(open, &|| Store::unwritable(path, false));
         me
     }
 
@@ -231,7 +236,7 @@ impl FileSource {
         }
         // One copy into the database; a second only if the project does not open (below).
         let bytes = Arc::new(bytes);
-        me.load(|| Store::from_bytes(bytes.as_ref().clone()));
+        me.load(|| Store::from_bytes(bytes.as_ref().clone()), &|| None);
         me
     }
 
@@ -251,9 +256,9 @@ impl FileSource {
     }
 
     /// Open the store, classify its meta, run the chain check, open the project on the same store
-    /// (a second handle only when the project does not open, for the raw views), and start
-    /// Verify.
-    fn load(&mut self, open: impl Fn() -> Result<Store, ecad_file::StoreError>) {
+    /// (a second handle only when the project does not open whole, for the raw views), and start
+    /// Verify. `unwritable` says why the app could not write to the file ([`Store::unwritable`]).
+    fn load(&mut self, open: impl Fn() -> Result<Store, ecad_file::StoreError>, unwritable: &dyn Fn() -> Option<ecad_file::StoreError>) {
         let first = match open() {
             Ok(s) => s,
             Err(e) => {
@@ -271,11 +276,19 @@ impl FileSource {
             return;
         }
         self.chain = Some(verify_chain(&first));
-        let store = match Project::open(first, 0x1A5_EC7, "ecadinspect") {
+        let store = match Project::open_sound(first, &open, unwritable, 0x1A5_EC7, "ecadinspect") {
             Ok(o) => {
                 let branch = o.project.branch_record().name.clone();
                 self.opened = Ok(Opened { doc: o.ledger.document().clone(), report: o.report, branch });
-                o.project.store().clone()
+                if o.project.salvaged() {
+                    // The raw views and Verify are of the file as it is, not of what was read from it.
+                    match open() {
+                        Ok(s) => Arc::new(s),
+                        Err(_) => return,
+                    }
+                } else {
+                    o.project.store().clone()
+                }
             }
             Err(e) => {
                 self.opened = Err(Problem::new("unavailable", format!("The project did not open: {e}."), OPEN_WAY_OUT));

@@ -42,6 +42,7 @@ use serde_json::{Map, Value, json};
 use crate::releases::commands::{
     CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
 };
+use ecad_electrical::language::Prints;
 use ecad_electrical::releases::release::{Existing, Provisional};
 
 use crate::access::Pages;
@@ -53,7 +54,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -88,18 +89,8 @@ pub fn check_rows(p: &mut Project) -> Listed {
 
 /// [`check_rows`] in no order.
 fn kept_rows(p: &mut Project) -> Listed {
-    p.reports();
-    p.checks();
-    let mut out = Listed::default();
-    if let Some(c) = p.kept_checks() {
-        out.open.extend(c.rows().cloned());
-        out.ignored.extend(c.ignored());
-    }
-    if let Some(o) = p.kept_reports() {
-        out.open.extend(o.checks());
-        out.ignored.extend(o.ignored_checks());
-    }
-    out
+    let c = p.checks();
+    Listed { open: c.rows().cloned().collect(), ignored: c.ignored().collect() }
 }
 
 // ---------------------------------------------------------------- numbering seam
@@ -366,6 +357,8 @@ pub struct Staged {
 /// The inputs of a build: the state as issued, its report models, its check rows.
 pub struct Build<'a> {
     pub doc: &'a Document,
+    /// The files of the images on its pages.
+    pub images: ecad_canvas::doc::PictureFiles,
     pub reports: &'a ReportModels,
     pub rows: &'a Listed,
     pub fan: &'a BTreeSet<ecad_model::CableId>,
@@ -397,7 +390,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
     let pages = printbook::resolve(b.doc, &printbook::Scope::All)?.pages;
-    let done = printbook::print(b.doc, &pages, &Default::default(), b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
+    let done = printbook::print(b.doc, &pages, &Default::default(), &b.images, b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
     st.sheets = done.sheets;
     for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
         let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };
@@ -406,6 +399,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             w.sheets = Some(*sheets);
         }
     }
+    let lang = ecad_electrical::language::Language::of(b.doc);
     for slot in &LISTS {
         if b.chosen.as_ref().is_some_and(|c| !c.contains(slot.id)) {
             st.not_included.push((slot.id.into(), "Not chosen.".into()));
@@ -413,10 +407,11 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
         match (slot.build)(b.doc, b.reports) {
             Some(t) => {
-                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+                let (rows, flagged) = (t.rows.len(), t.flagged());
+                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
                 if let Some(w) = st.files.last_mut() {
-                    w.rows = Some(t.rows.len());
-                    w.flagged = Some(t.flagged());
+                    w.rows = Some(rows);
+                    w.flagged = Some(flagged);
                 }
                 st.lists += 1;
             }
@@ -424,9 +419,10 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
     }
     let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc), b.accepted);
-    put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+    let rows = t.rows.len();
+    put(dir, "checks", format!("{base} checks.csv"), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
     if let Some(w) = st.files.last_mut() {
-        w.rows = Some(t.rows.len());
+        w.rows = Some(rows);
     }
     Ok(st)
 }
@@ -760,7 +756,7 @@ pub(crate) fn pending_refusal(p: &Project, rows: &[Check], accepted: bool, provi
 /// The refusals [`pending_refusal`] tries before the errors: never saved, read-only, the branch.
 fn refusal_before_errors(p: &Project) -> Option<String> {
     if p.path.is_none() {
-        return Some(SAVE_FIRST.into());
+        return Some(NEEDS_FILE.into());
     }
     if let Some(why) = read_only(p) {
         return Some(format!(
@@ -924,7 +920,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     let (inputs, tolerance) = (p.derived().inputs().clone(), p.tolerance);
     Ok(move || {
         if let Some(then) = then {
-            let detached = ecad_electrical::views::Detached::build(inputs, &then);
+            let detached = ecad_electrical::views::Detached::new(inputs);
             let rows = detached.listed_checks(&then, tolerance);
             v.left_out = rows.left_out(&then);
             fill_rows(&rows.open, limit, &mut v);
@@ -947,10 +943,11 @@ impl View {
             return self;
         }
         self.unfinished = false;
-        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(doc)).collect()).collect();
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(&mut places)).collect()).collect();
         for (_, _, rows) in &mut self.groups {
             for (c, place) in rows {
-                *place = c.locator(doc);
+                *place = c.locator(&mut places);
             }
         }
         if let Some(r) = self.pending.take() {
@@ -1019,17 +1016,15 @@ pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<Prerelea
 }
 
 /// What the Release dialog's view of the pending revision depends on:
-/// the rows (only when some row changed, `Checks::changed` and the report models'
-/// check key), the pending revision's fields, the refusal's inputs (file, read-only, branch,
+/// the rows (only when some row changed, `Checks::changed`), the pending revision's fields, the refusal's inputs (file, read-only, branch,
 /// provisional items) and the nothing-changed warning, with the tick. An edit that changes none of
 /// these leaves it, and the dialog takes no new view. `None` until the Checks are kept.
 pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     let checks = p.kept_checks()?;
-    let reports = p.kept_reports()?;
     let doc = p.ledger.document();
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (checks.changed, reports.checks_key(), accept).hash(&mut h);
+    (checks.changed, accept).hash(&mut h);
     revisions::pending(doc).map(|r| r.fields).hash(&mut h);
     revisions::issued(doc).len().hash(&mut h);
     (&p.path, read_only(p), crate::pages::commands::sheets::release_line_refusal(p, true), nothing_changed(p)).hash(&mut h);
@@ -1083,7 +1078,7 @@ fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> 
             let path = PathBuf::from(f.trim());
             Ok(if path.is_absolute() { path } else { project_dir(p).map_or(path.clone(), |d| d.join(&path)) })
         }
-        _ => default.ok_or(ProjectError::refused(SAVE_FIRST)),
+        _ => default.ok_or(ProjectError::refused(NEEDS_FILE)),
     }
     .and_then(|f| check_target(p, &f).map(|()| f))
 }
@@ -1134,7 +1129,7 @@ pub(crate) fn release_pending(
     // With Finalise, the lists and the check are those of the finalised state (built on this
     // copy, as for a re-release); otherwise the kept ones (the issue changes no list or check).
     let finalised = finalise.as_ref().map(|_| {
-        let detached = p.derived().detached(&issued_doc);
+        let detached = p.derived().detached();
         let r = detached.listed_checks(&issued_doc, p.tolerance);
         (detached, r)
     });
@@ -1149,11 +1144,10 @@ pub(crate) fn release_pending(
     let stem = stem(p);
     let staged = {
         let fail = injected(p, Step::Partial);
-        p.reports();
-        let kept = p.kept_reports().ok_or(ProjectError::refused("the report models could not be built"))?;
-        let reports = finalised.as_ref().map_or(kept, |(o, _)| o.reports());
+        let reports = finalised.as_ref().map_or_else(|| p.reports(), |(o, _)| o.reports(&issued_doc));
         let b = Build {
             doc: &issued_doc,
+            images: p.images_for(&issued_doc, issued_doc.page_order()),
             reports,
             rows: &rows,
             fan: &p.display.views,
@@ -1193,7 +1187,7 @@ pub(crate) fn release_pending(
     // 5. Save.
     let saved = injected(p, Step::Save).and_then(|()| p.save_now(pg));
     if let Err(e) = &saved {
-        problems.push(format!("The project could not be saved: {e}. Save it before closing, or Rev {rev} is not kept."));
+        problems.push(format!("The project's file could not be written: {e}. Rev {rev} is kept in the recovery journal until it can."));
     }
     // 6. Manifest, 7. rename.
     let chain = p
@@ -1206,10 +1200,21 @@ pub(crate) fn release_pending(
     let iss = Issued { branch: crate::history::current_name(p), transaction: tx, point: plan.head, chain };
     let doc = p.ledger.document().clone();
     let row = revisions::list(&doc).into_iter().find(|r| r.n == plan.n).unwrap_or_default();
-    let reports = p.kept_reports().cloned().unwrap_or_default();
+    let reports = p.reports().clone();
     let fan = p.display.views.clone();
-    let b =
-        Build { doc: &doc, reports: &reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem, rev: rev.clone(), accepted, chosen: None };
+    let b = Build {
+        doc: &doc,
+        images: Default::default(),
+        reports: &reports,
+        rows: &rows,
+        fan: &fan,
+        tol: p.tolerance,
+        options: o,
+        stem,
+        rev: rev.clone(),
+        accepted,
+        chosen: None,
+    };
     let m = manifest(&doc, &row, &iss, &b, &st, &rows, &ecad_electrical::releases::release::fan_tags(&doc, &fan));
     let finished = injected(p, Step::Manifest)
         .and_then(|()| write_manifest(&staging, &m))
@@ -1283,13 +1288,24 @@ pub(crate) fn release_issued(
     let default = row.released.as_deref().and_then(|v| from_recorded(p, v)).or_else(|| default_folder(p, &rev));
     let target = folder_param(p, params.folder.as_deref(), default)?;
     let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?;
-    let detached = p.derived().detached(&then);
-    let reports = detached.reports();
+    let detached = p.derived().detached();
+    let reports = detached.reports(&then);
     let rows = detached.listed_checks(&then, p.tolerance);
     let staging = partial_of(&target);
     let fan = p.display.views.clone();
-    let b =
-        Build { doc: &then, reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem: stem(p), rev: rev.clone(), accepted: false, chosen };
+    let b = Build {
+        doc: &then,
+        images: p.images_for(&then, then.page_order()),
+        reports,
+        rows: &rows,
+        fan: &fan,
+        tol: p.tolerance,
+        options: o,
+        stem: stem(p),
+        rev: rev.clone(),
+        accepted: false,
+        chosen,
+    };
     let built =
         injected(p, Step::Partial).and_then(|()| stage(&b, &staging, progress)).and_then(|st| landing(&target, &st, existing).map(|l| (st, l)));
     let (st, l) = match built {

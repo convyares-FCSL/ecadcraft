@@ -4,7 +4,7 @@
 //! - **import** reads one panel exchange file, refuses a design that already holds an imported panel, makes
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
 //!   of the export in the design's plugin data: the fingerprint, the enclosure, the plate and door and each
-//!   device's id and tag. Every component carries `ecad.role`; a device's also `ecad.device` (its ECAD id),
+//!   device's id, tag, turn, place, size and part. Every component carries `ecad.role`; a device's also `ecad.device` (its ECAD id),
 //!   `ecad.face` and, for a 50 mm placeholder, `ecad.placeholder`. One run is one undo step.
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines
 //!   follow the 3D layout, not the export. It makes a drawing `Panel <location>` (replacing one of that name)
@@ -15,7 +15,8 @@
 //!   and writes `<name>.dxf` and `<name>.map.json` into the approved folder. The map's `built_from` is the
 //!   fingerprint of the export the panel was imported from; a device with no tag has no tag in the map. Its
 //!   `message` says in words how many devices it drew, which placed devices it could not, and any view that runs
-//!   past its place. Each map view gives the scale `drawing.view.inspect` reports for it. The map's drawing area
+//!   past its place. The map also says, for each device of the export, its place, size and part as exported and as
+//!   they are in 3D now, so ECAD can name what was changed on either side. Each map view gives the scale `drawing.view.inspect` reports for it. The map's drawing area
 //!   is the views and their titles with a little paper round them, inside SolidCraft's sheet border, so ECAD
 //!   crops the border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
 //! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
@@ -29,7 +30,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::drawing_map::{LooksAt, Map, MapDevice, MapView};
+use crate::drawing_map::{BuiltDevice, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
 use crate::exchange::{self, Exchange, Face};
 use crate::layout::{self, Block, Role};
@@ -109,9 +110,21 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
     }
 }
 
+/// Device `d` as the export gives it.
+fn exported(d: &exchange::Device) -> State {
+    State {
+        placement: d.placement.as_ref().map(|p| (face_word(Some(p.face)).to_string(), p.at, p.rail.clone())),
+        size: d.size,
+        manufacturer: d.part.manufacturer.clone(),
+        part_number: d.part.part_number.clone(),
+    }
+}
+
 /// What the design keeps of the export it was built from.
 fn summary(x: &Exchange) -> Value {
-    let devices: Vec<Value> = x.devices.iter().map(|d| json!({"id": d.id, "tag": d.tag})).collect();
+    let turn = |d: &exchange::Device| d.placement.as_ref().map_or(0, |p| p.turn);
+    let devices: Vec<Value> =
+        x.devices.iter().map(|d| json!({"id": d.id, "tag": d.tag, "turn": turn(d), "exported": exported(d).to_json()})).collect();
     json!({
         "fingerprint": x.fingerprint,
         "enclosure": x.enclosure.id,
@@ -219,6 +232,39 @@ struct Built {
     device: Option<String>,
     face: Option<String>,
     bodies: Vec<String>,
+    part_number: Option<String>,
+}
+
+/// Every device of the export kept in `panel` ([`summary`]), with its state in 3D now: its box from `block_of`, on the
+/// face it was imported on, and its part number.
+fn built_devices(panel: &Value, built: &[Built], block_of: &dyn Fn(&Built) -> Option<Block>) -> Vec<BuiltDevice> {
+    let side = |v: &Value| Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]);
+    let plate = side(&panel["plate"]).unwrap_or_default();
+    let door = side(&panel["door"]).unwrap_or(plate);
+    let state = |d: &Value, c: &Built| -> Option<State> {
+        let b = block_of(c)?;
+        let face = match c.face.as_deref() {
+            Some("plate") => Some(Face::Plate),
+            Some("door") => Some(Face::Door),
+            _ => None,
+        };
+        let [x, y, z] = b.size();
+        // The box as it stands is the device's own size turned; a placeholder's size says nothing.
+        let (w, h) = if d["turn"].as_u64().is_some_and(|t| t % 180 == 90) { (z, x) } else { (x, z) };
+        Some(State {
+            placement: face.map(|f| (face_word(Some(f)).to_string(), layout::centre_on(f, &b, plate, door), None)),
+            size: d["exported"]["size"].is_array().then_some([w, h, y]),
+            manufacturer: None,
+            part_number: c.part_number.clone(),
+        })
+    };
+    let kept = panel["devices"].as_array().into_iter().flatten();
+    kept.filter_map(|d| {
+        let id = d["id"].as_str()?;
+        let c = built.iter().find(|c| c.device.as_deref() == Some(id));
+        Some(BuiltDevice { id: id.to_string(), exported: d.get("exported")?.clone(), in_3d: c.and_then(|c| state(d, c)) })
+    })
+    .collect()
 }
 
 /// The file name a drawing is written under: `name` without anything a file name may not hold.
@@ -283,6 +329,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             device: props["ecad.device"].as_str().map(str::to_string),
             face: props["ecad.face"].as_str().map(str::to_string),
             bodies: c["bodies"].as_array().map(|a| a.iter().filter_map(|b| b.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            part_number: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
         });
     }
     let measured = host.run("inspect.measure", &json!({}))?;
@@ -425,7 +472,16 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         ]
     });
     let drawing_area = drawing_area.filter(|[a, b]| b[0] > a[0] && b[1] > a[1]);
-    let map = Map { made_by: MADE_BY.into(), built_from: fingerprint, enclosure, sheet_name: name.clone(), sheet_size: size, drawing_area, views };
+    let map = Map {
+        made_by: MADE_BY.into(),
+        built_from: fingerprint,
+        enclosure,
+        sheet_name: name.clone(),
+        sheet_size: size,
+        drawing_area,
+        views,
+        devices: built_devices(&panel, &built, &block_of),
+    };
     let exported = host.run("drawing.export", &json!({"sheet": sheet_id, "format": "dxf"}))?;
     let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?;
     let dxf = dxf_tags::add(dxf, &tag_texts, &titles)?;

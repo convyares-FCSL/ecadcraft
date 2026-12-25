@@ -75,7 +75,7 @@ fn listed(h: &mut H, tag: &str) -> std::collections::BTreeMap<String, String> {
     let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.kept_reports().unwrap())).unwrap().unwrap();
+    let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
     let row = table.rows.iter().find(|r| r.iter().any(|c| c.text == tag)).unwrap();
     table.headers.iter().map(|x| (*x).to_string()).zip(row.iter().map(|c| c.text.clone())).collect()
 }
@@ -138,20 +138,24 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 1, "address": "I0.0"})).unwrap();
     run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 2, "text": "Door closed"})).unwrap();
     run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 3, "tag": "Door_Locked"})).unwrap();
+    // Ticked not used: 2 is described, so it stays reserved; 4 has nothing, so it is neither spare nor any other.
+    for i in [2, 4] {
+        run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": i, "not_used": true})).unwrap();
+    }
     pick(&mut h, n);
     take(&h, &deltas, "counts-channels.png");
-    same_everywhere(&mut h, n, di, [2, 2, 4]);
+    same_everywhere(&mut h, n, di, [2, 2, 3, 1]);
 
     // The part has fewer channels than were drawn: a count is of the channels there are.
     let before = doc(&mut h).devices()[&di].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
-    m.function.groups_mut()[0].count = 1;
+    m.groups[0].count = 1;
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.apply_ops(&mut t.cad.session, "a smaller part", vec![ecad_model::Op::ModifyDevice { id: di, before, after }]).unwrap();
     h.run_steps(4);
-    same_everywhere(&mut h, n, di, [1, 0, 0]);
+    same_everywhere(&mut h, n, di, [1, 0, 0, 0]);
 }
 
 #[test]
@@ -169,28 +173,30 @@ fn the_slots_csv_has_the_plc_type_and_the_description_each_in_its_own_column() {
     }
 }
 
-/// Slot `c`, alone in node `n`, is counted `[used, reserved, spare]` by everything that counts.
-fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare]: [u64; 3]) {
+/// Slot `c`, alone in node `n`, is counted `[used, reserved, spare, not used]` by everything that counts.
+fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare, not_used]: [u64; 4]) {
     let words = format!("{used} used, {reserved} reserved, {spare} spare");
+    let words = if not_used > 0 { format!("{words}, {not_used} not used") } else { words };
     assert!(view(h).totals.ends_with(&words), "the node's total: {}", view(h).totals);
     let squares = &view(h).tiles.iter().find(|t| t.card() == Some(c)).unwrap().squares;
     let state = |s: ChannelState| squares.iter().filter(|q| q.state == s).count() as u64;
     assert_eq!(
-        [ChannelState::Used, ChannelState::Reserved, ChannelState::Spare].map(state),
-        [used, reserved, spare],
+        [ChannelState::Used, ChannelState::Reserved, ChannelState::Spare, ChannelState::NotUsed].map(state),
+        [used, reserved, spare, not_used],
         "the squares, a check on one or not"
     );
-    let of = |v: &Value| [v["used"].as_u64().unwrap(), v["reserved"].as_u64().unwrap(), v["spare"].as_u64().unwrap()];
+    let of = |v: &Value| ["used", "reserved", "spare", "not_used"].map(|k| v[k].as_u64().unwrap());
     let list = run(h, "iolist", json!({"card": c.hex()})).unwrap();
-    assert_eq!(of(&list["cards"][0]), [used, reserved, spare], "iolist");
+    assert_eq!(of(&list["cards"][0]), [used, reserved, spare, not_used], "iolist");
     let racks = run(h, "plcracks", json!({"rack": n.hex()})).unwrap();
     let plan = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|x| x["card"] == c.hex().as_str()).unwrap().clone();
-    assert_eq!(of(&plan), [used, reserved, spare], "plcracks");
+    assert_eq!(of(&plan), [used, reserved, spare, not_used], "plcracks");
     let t = tag(h, c);
     let row = listed(h, &t);
-    assert_eq!([&row["Used"], &row["Reserved"], &row["Spare"]], [&used.to_string(), &reserved.to_string(), &spare.to_string()], "the CSV");
+    let csv = ["Used", "Reserved", "Spare", "Not used"].map(|k| row[k].clone());
+    assert_eq!(csv, [used, reserved, spare, not_used].map(|n| n.to_string()), "the CSV");
     let page = printed(h, "plcrack");
-    assert!(page.contains(&format!("{used} of {} used", used + reserved + spare)), "the node on the page: {page:?}");
+    assert!(page.contains(&format!("{used} of {} used", used + reserved + spare + not_used)), "the node on the page: {page:?}");
     let page = printed(h, "iolist");
     assert!(page.iter().any(|x| x.contains(&t) && x.ends_with(&words)), "the I/O list's heading: {page:?}");
     pick(h, n);

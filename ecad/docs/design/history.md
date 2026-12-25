@@ -48,8 +48,8 @@ are caches, never versions; the History tab hides them unless its toggle shows t
 7. **One self-contained file.** Everything needed to open, replay, compare and merge is in the `.ecad` file.
    Snapshots only make opening faster; none is needed to share the file.
 8. **Open reads only what is needed:** the active branch's latest snapshot and the steps after it. Other
-   branches, older points and full histories are read when used. Save writes only what is new.
-9. **Every named point has a snapshot.** The save that writes a version or an issued revision writes a
+   branches, older points and full histories are read when used. A write adds only what is new.
+9. **Every named point has a snapshot.** The write that stores a version or an issued revision writes a
    snapshot at that point, so showing it, or comparing two named points, is state to state and never replays a
    noisy log.
 10. **History is never dropped because a revision was issued.** What large organisations need is

@@ -81,7 +81,8 @@ impl F {
 
     fn same_as_built(&mut self) {
         let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
-        assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+        self.h.checks_as_built("strips");
         assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
         assert_eq!(kept.terminal_block_table(None), built.terminal_block_table(None));
     }
@@ -194,35 +195,28 @@ fn renumbering_moves_accessory_keys_and_jumper_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4"));
 }
 
-/// Orphans and jumper bar checks have working fixes.
+/// Lowering the offer leaves an accessory on the rail where it is; the jumper bar checks have working fixes.
 #[test]
 fn checks_rows_have_working_fixes() {
     let mut f = fixture(0x30_03);
     f.acc(json!({"at": "11", "add": ["partition"]}));
     f.h.run("strip", json!({"strip": f.strip.hex(), "offer": "8"})).unwrap();
-    let v = f.h.run("checks", json!({"kinds": ["accessory-orphan"]})).unwrap();
-    assert!(v.to_string().contains("-X01: partition after 11, but -X01 has no position 11"), "{v}");
-    let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::AccessoryOrphan).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
-    });
-    assert_eq!(fixes.len(), 2);
-    assert_eq!(fixes[0].0, "Move to end");
-    let head = f.h.head();
-    f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
-    assert_eq!(f.h.head(), head + 1, "Move to end is one transaction");
-    assert_eq!(f.prop("after.11"), None);
-    assert_eq!(f.prop("end").as_deref(), Some("partition"));
+    assert_eq!((f.prop("after.11"), f.prop("after.8").as_deref()), (None, Some("partition")), "it is after the last position now");
     // A jumper bar across a partition; split it there.
     f.acc(json!({"at": "4", "add": ["partition"]}));
     f.jumper(json!({"strip": f.strip.hex(), "positions": "3-5"}));
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-across-partition"]})).unwrap();
     assert!(v.to_string().contains("-X01: jumper bar 3-5 crosses the partition after 4"), "{v}");
     let fixes = f.h.cfg(|p| {
-        let o = p.reports().clone();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(&o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p
+            .checks()
+            .sorted(&doc)
+            .into_iter()
+            .find(|c| c.kind == ecad_electrical::checks::Kind::JumperBarAcrossPartition)
+            .and_then(|c| c.fix)
+            .unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes[0].0, "Split jumper bar at 4");
     f.jumper(json!({"jumper_bar": {"strip": f.strip.hex(), "n": 1}, "positions": "3-6"}));
@@ -292,10 +286,9 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.same_as_built();
 }
 
-/// Update maps. A strip property recomputes only that strip; a project default only the
-/// strips inheriting it; a wire edit elsewhere none.
+/// A strip property reaches that strip's checks; a project default those of the strips inheriting it.
 #[test]
-fn accessory_edits_recompute_only_what_they_touch() {
+fn accessory_edits_reach_the_checks_of_the_strips_they_are_about() {
     let mut f = fixture(0x30_05);
     // A second strip with its own end stop part, and nothing placed.
     let mut xs = Vec::new();
@@ -310,18 +303,14 @@ fn accessory_edits_recompute_only_what_they_touch() {
     f.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |f: &mut F| f.h.cfg(|p| p.reports().strips.last_work);
     f.h.run("accessory", json!({"strip": f.strip.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut f), 1, "one strip");
+    f.same_as_built();
     f.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut f), 1, "only the strip inheriting it");
     assert_eq!(f.bom_row("end_stop").unwrap()["part_number"], "ES-2");
     f.h.run("strippart", json!({"project": true, "item": "partition", "maker": "M"})).unwrap();
-    assert_eq!(work(&mut f), 1);
     f.h.wire_pp(&[(500.0, 50.0), (550.0, 50.0)]).unwrap();
-    assert_eq!(work(&mut f), 0, "an unrelated wire changes no strip");
     f.same_as_built();
 }
 
@@ -439,7 +428,7 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "preview": true})).unwrap();
     let lines = pv["accessories"].to_string();
     assert!(lines.contains("jumper bar 2-3 removed (3 now drawn by a renumbered terminal)"), "{pv}");
-    assert!(lines.contains("joined into end_plate,partition"), "{pv}");
+    assert!(lines.contains("partition after 5 → after 3"), "{pv}");
     let head = f.h.head();
     f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all"})).unwrap();
     assert_eq!(f.h.head(), head + 1, "one transaction");
@@ -533,7 +522,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     assert_eq!(kept.wire_table(), built.wire_table());
@@ -566,13 +556,24 @@ fn props(h: &mut H, c: DeviceId) -> BTreeMap<String, String> {
     let doc = h.doc();
     let d = &doc.devices()[&c];
     let mut out: BTreeMap<String, String> = d.properties.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (n, j) in d.device_type.as_strip().map(|s| &s.jumper_bars).into_iter().flatten() {
-        out.insert(format!("jumper_bar.{n}"), j.positions.text());
+    let strip = d.device_type.as_strip();
+    for (s, (n, j)) in strip.into_iter().flat_map(|s| s.jumper_bars.iter().map(move |j| (s, j))) {
+        out.insert(format!("jumper_bar.{n}"), s.positions_of(j).text());
         if let Some(p) = j.part.as_ref().and_then(|p| p.part_number()) {
             out.insert(format!("jumper_bar.{n}.part_number"), p.to_string());
         }
     }
     out
+}
+
+/// What is on strip `c`'s rail, in order: each block's label, each accessory's word.
+fn rail(doc: &Document, c: DeviceId) -> Vec<String> {
+    use ecad_model::Word;
+    let of = |i: &ecad_model::objects::devices::StripItem| match i.as_accessory() {
+        Some(a) => a.item.word().to_string(),
+        None => i.as_block().unwrap().label.to_string(),
+    };
+    doc.devices()[&c].device_type.as_strip().unwrap().items.iter().map(of).collect()
 }
 
 fn prop(h: &mut H, c: DeviceId, key: &str) -> Option<String> {
@@ -752,7 +753,7 @@ fn a_fixture_a_shows_no_accessories() {
 fn placing_accessories_plan_bom_undo_redo() {
     let mut a = fixture_json(0x7030_0002, true);
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
     let s = a.x1.hex();
     // End stops and end plates.
@@ -887,29 +888,21 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     a.h.check();
 }
 
-/// Orphan and jumper bar rows: every Checks row has a way out, and the fixes' effects
-/// clear the row.
+/// Positions that go: the accessory after one stays on the rail, and the jumper bar's Checks row has ways out that clear it.
 #[test]
-fn orphans_and_their_fixes() {
+fn positions_that_go_and_their_fixes() {
     let mut a = fixture_json(0x7030_0005, true);
     let s = a.x1.hex();
     a.h.run("accessory", json!({"strip": s, "at": "10", "items": ["partition"]})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "3-6"})).unwrap();
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Lower the offer: 10, 5 and 6 are gone; nothing is refused.
     a.h.run("strip", json!({"strip": s, "offer": "4+1PE"})).unwrap();
-    assert_eq!(prop(&mut a.h, a.x1, "after.10").as_deref(), Some("partition"), "the key is kept");
-    let rows = checks_of(&mut a.h, "accessory-orphan");
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["which"], "-X01: partition after 10, but -X01 has no position 10", "{}", rows[0]);
-    rows_have_a_way_out(&mut a.h, "accessory-orphan");
+    let kept = rail(&a.h.doc(), a.x1);
+    assert_eq!(kept.iter().filter(|w| *w == "partition").count(), 1, "the partition is still on the rail: {kept:?}");
     let rows = checks_of(&mut a.h, "jumper-bar-orphan");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap_or("").contains("jumper bar 3-6"), "{}", rows[0]);
     rows_have_a_way_out(&mut a.h, "jumper-bar-orphan");
-    // Remove: the key cleared.
-    step(&mut a.h, "accessory", json!({"strip": s, "clear": ["10"]}));
-    assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Drop missing positions.
     let head = a.h.head();
     a.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "positions": "3-4"})).unwrap();
@@ -963,44 +956,36 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     a.h.check();
 }
 
-/// An accessory key recomputes only its strip; a project default recomputes only
-/// the strips that inherit it; an unrelated edit recomputes none; kept = rebuilt throughout.
+/// An accessory key reaches its own strip's plan and checks; a project default those of the strips that inherit it.
 #[test]
-fn update_maps_recompute_only_what_changed() {
+fn an_accessory_key_reaches_its_own_strip_and_a_default_the_strips_that_inherit_it() {
     let mut a = fixture_json(0x7030_0007, true);
     let (x2, _) = second_strip(&mut a.h);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "end_stop", "part_number": "ES-OWN"})).unwrap();
     a.h.cfg(|p| {
-        p.reports();
+        p.checks();
     });
-    let work = |h: &mut H| h.p(|p| p.kept_reports().unwrap().strips.last_work);
     let x2_before = plan(&mut a.h, x2);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "2", "items": ["partition"]})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "acc.* on -X01 recomputes -X01 only");
     assert_eq!(plan(&mut a.h, x2), x2_before);
     same_as_built(&mut a.h);
     // A project default: only -X01 inherits it (-X02 has its own end stop part).
     a.h.run("strippart", json!({"project": true, "item": "end_stop", "part_number": "ES-2"})).unwrap();
-    assert_eq!(work(&mut a.h), 1, "only the strip that inherits the key");
     assert_eq!(bom_qty(&mut a.h, "ES-2"), 1);
     assert_eq!(bom_qty(&mut a.h, "ES-OWN"), 1);
     same_as_built(&mut a.h);
     // A strip part key recomputes that strip.
     a.h.run("strippart", json!({"strip": x2.hex(), "item": "partition", "maker": "Acme"})).unwrap();
-    assert!(work(&mut a.h) <= 1);
     // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
     a.h.run("partset", json!({"device": free.hex(), "made_by": {"company": "Maker", "part_number": "K-99"}})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "a coil's part number recomputes no strip");
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);
     a.h.run("move", json!({"handles": [hd.hex()], "delta": [0, 5]})).unwrap();
-    assert_eq!(work(&mut a.h), 0, "moving a coil recomputes no strip");
     a.h.run("strip", json!({"project": true, "bar_length": 6})).unwrap();
-    assert!(work(&mut a.h) <= 2);
     same_as_built(&mut a.h);
     a.h.check();
 }

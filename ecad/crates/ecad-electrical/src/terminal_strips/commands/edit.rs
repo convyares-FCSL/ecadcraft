@@ -2,9 +2,9 @@
 //! new strip needs no drawing; a position is inserted as a spare, deleted, or moved past its neighbour.
 //!
 //! # Semantics
-//! - A strip's order is the order of its position labels, so inserting, deleting and moving **relabel** the terminals
-//!   after the change. What a position holds (its rating, own numbering, level labels, marker, the accessory after it,
-//!   its place in a jumper bar or a part line's list) goes with its terminal, so no net changes.
+//! - Inserting, deleting and moving **relabel** the terminals after the change, so the labels count on along the rail. What
+//!   a position holds (its rating, own numbering, level labels, marker, the accessory after it, its place in a jumper bar
+//!   or a part line's list) goes with its terminal, so no net changes.
 //! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up.
 //! - **Delete** takes the position off: its symbols go from every page and its wires stay with an open end, as erasing
 //!   them does; the labels that follow without a gap count down.
@@ -12,10 +12,8 @@
 //!   ([`crate::terminal_strips::strip_model::spare_positions`]). An edit whose spares would not come out where the
 //!   person put them is refused.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::connectivity::jumper_bars::plan_order;
-use ecad_model::objects::devices::{GapItem, PositionLabel, TerminalStrip};
 use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, Op, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
@@ -23,7 +21,8 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::commands::input::Said;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
-use crate::terminal_strips::accessories::{MAX_ITEMS, Moves, renumber_strip};
+use crate::terminal_strips::accessories::{MAX_ITEMS, Spot};
+use crate::terminal_strips::items;
 use crate::terminal_strips::strip_model::spare_positions;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Counts};
 use crate::terminal_strips::{MAX_POSITIONS, Offer, offer_of, parse_offer};
@@ -48,6 +47,8 @@ struct Held {
     offer: Option<Offer>,
     drawn: Vec<(String, &'static BlockType)>,
     spare: Vec<(String, &'static BlockType)>,
+    /// Every label, in rail order.
+    order: Vec<String>,
 }
 
 impl Held {
@@ -55,12 +56,7 @@ impl Held {
         let offer = offer_of(doc, c);
         let drawn: Vec<(String, &'static BlockType)> = tt::positions(doc, c).into_iter().map(|p| (p.label, p.ty)).collect();
         let spare = spares(offer.as_ref(), &drawn);
-        Held { tag: crate::devices::tags::tag_words(doc, c), offer, drawn, spare }
-    }
-
-    /// Every label in plan order.
-    fn order(&self) -> Vec<String> {
-        plan_order(self.drawn.iter().chain(&self.spare).map(|(l, _)| l.clone()))
+        Held { tag: crate::devices::tags::tag_words(doc, c), offer, drawn, spare, order: crate::terminal_strips::accessories::positions(doc, c) }
     }
 
     fn is_spare(&self, label: &str) -> bool {
@@ -130,7 +126,7 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
     let Some(typed) = crate::terminal_strips::strip_of(doc, c) else {
         return Err(CmdError::refused(format!("{tag} is not a terminal strip.")));
     };
-    let order = held.order();
+    let order = &held.order;
     let at = at.map(str::trim).filter(|a| !a.is_empty());
     if let Some(a) = at
         && !order.iter().any(|o| o == a)
@@ -142,7 +138,9 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
     }
     let here = |what: &str| at.map(str::to_string).ok_or_else(|| CmdError::input(format!("Name the position to {what} with `at`.")));
     let index = |l: &str| order.iter().position(|o| o == l);
-    let mut moves = Moves { why: "deleted", ..Moves::default() };
+    // Old label to new label, and the position that goes.
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    let mut gone: BTreeSet<String> = BTreeSet::new();
     let mut counts: Option<Counts> = None;
     let mut ops = Vec::new();
     let mut strip = typed.clone();
@@ -164,7 +162,7 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
                         ))
                     })?;
                     for l in held.run_after(a) {
-                        moves.map.insert(l.to_string(), (l + 1).to_string());
+                        map.insert(l.to_string(), (l + 1).to_string());
                     }
                     k + 1
                 }
@@ -172,7 +170,6 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
                 None => (1..=MAX_POSITIONS).find(|m| held.type_of(&m.to_string()).is_none()).ok_or(CmdError::refused("No number is free."))?,
             }
             .to_string();
-            moves.added = Some(new.clone());
             wanted = Some((new.clone(), ty));
             (format!("Insert position {tag}:{new}"), format!("Inserted {tag}:{new}, a spare {}.", ty.name.to_lowercase()), Some(new))
         }
@@ -185,8 +182,8 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
             if held.is_spare(&a) && held.is_spare(b) {
                 return Err(CmdError::refused(format!("{tag}:{a} and {tag}:{b} are both spare, so there is nothing to move.")));
             }
-            moves.map.insert(a.clone(), b.clone());
-            moves.map.insert(b.clone(), a.clone());
+            map.insert(a.clone(), b.clone());
+            map.insert(b.clone(), a.clone());
             (format!("Move position {tag}:{a}"), format!("{tag}:{a} is now {tag}:{b}, and {tag}:{b} is {tag}:{a}."), Some(b.clone()))
         }
         PositionEdit::Delete => {
@@ -199,18 +196,17 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
                 counts = Some(n);
             }
             for l in held.run_after(&a) {
-                moves.map.insert(l.to_string(), (l - 1).to_string());
+                map.insert(l.to_string(), (l - 1).to_string());
             }
-            moves.gone.insert(a.clone());
+            gone.insert(a.clone());
             let before = index(&a).and_then(|i| i.checked_sub(1)).and_then(|i| order.get(i));
-            drop_position(&mut strip, &a, before.map(String::as_str))?;
             let points: BTreeSet<ConnectionPointId> =
                 tt::positions(doc, c).iter().filter(|p| p.label == a).flat_map(tt::Position::connection_points).collect();
             let open: usize = points.iter().map(|t| doc.routes_at(*t).count()).sum();
             let (off, pages) = remove_points(doc, c, &points);
             ops.extend(off);
             // The position that takes its place, else the next one, else the one before it.
-            let follows = moves.map.values().any(|n| *n == a).then(|| a.clone());
+            let follows = map.values().any(|n| *n == a).then(|| a.clone());
             let next = index(&a).and_then(|i| order.get(i + 1)).cloned();
             let mut words = format!("Deleted {tag}:{a}.");
             // The table does not show the drawing, so the pages that lose a symbol are named.
@@ -233,9 +229,9 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
         strip.offer = tt::count_entries(&n);
         strip.offer.extend(unknown);
     }
-    let moved = |l: &String| moves.map.get(l).cloned().unwrap_or_else(|| l.clone());
+    let moved = |l: &String| map.get(l).cloned().unwrap_or_else(|| l.clone());
     let stay = |v: &[(String, &'static BlockType)]| -> Vec<(String, &'static BlockType)> {
-        v.iter().filter(|(l, _)| !moves.gone.contains(l)).map(|(l, t)| (moved(l), *t)).collect()
+        v.iter().filter(|(l, _)| !gone.contains(l)).map(|(l, t)| (moved(l), *t)).collect()
     };
     // Where the spares come out, by number and by type.
     let mut now = spares(Offer::of_entries(&strip.offer).as_ref(), &stay(&held.drawn));
@@ -254,59 +250,38 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
     }
     // The terminals relabelled.
     for p in tt::positions(doc, c) {
-        if let Some(to) = moves.map.get(&p.label) {
+        if let Some(to) = map.get(&p.label) {
             let ts: Vec<ConnectionPointId> = p.connection_points().collect();
             ops.extend(super::levels::relabel_ops(doc, &ts, &crate::devices::point_label(to)?));
         }
     }
-    // The part lines that name its positions, on the strip's own keyed copy.
+    // The part lines that name its positions, on the strip with its accessories written out as numbered keys.
     let mut lines = Vec::new();
-    let scratch = crate::reports::accessories::keyed(doc, Some(&[c]));
+    let keyed = crate::reports::accessories::keyed(doc, Some(&[c]));
     let mut for_ops = Vec::new();
-    let emptied = crate::reports::bom::moved_for_ops(&scratch, c, &moves.map, &moves.gone, &mut for_ops, &mut lines);
+    let emptied = crate::reports::bom::moved_for_ops(&keyed, c, &map, &gone, &mut for_ops, &mut lines);
     if let Some(n) = emptied.first() {
         return Err(CmdError::refused(format!("Part line {n} of {tag} is only for this position. Remove the line or change what it is for first.")));
     }
     let mut after = device.clone();
-    if let Some(Op::ModifyDevice { after: x, .. }) = crate::reports::accessories::fold(doc, &scratch, for_ops)?.into_iter().next() {
+    if let Some(Op::ModifyDevice { after: x, .. }) = crate::reports::accessories::fold(&keyed, for_ops)?.into_iter().next() {
         after = x;
     }
+    items::relabel(&mut strip, &map, &gone);
+    if let Some(a) = gone.first() {
+        let left: Vec<String> = order.iter().filter(|l| *l != a).map(moved).collect();
+        let before = order.iter().position(|l| l == a).and_then(|i| i.checked_sub(1)).and_then(|i| order.get(i));
+        let gap = before.map_or(Spot::Start, |b| Spot::After(moved(b))).items(&strip, &left).len();
+        if gap > MAX_ITEMS {
+            return Err(CmdError::refused(format!("The gap left would hold {gap} accessories; it holds at most {MAX_ITEMS}. Remove some first.")));
+        }
+    }
+    lines.extend(items::change_lines(&tag, typed, &strip, "deleted"));
     after.device_type = ecad_model::DeviceType::TerminalStrip(strip);
-    let mut follow = Vec::new();
-    renumber_strip(doc, c, Some(&after), &moves, &mut follow, &mut lines);
-    if let Some(Op::ModifyDevice { after: x, .. }) = follow.into_iter().next() {
-        after = x;
-    }
     if after != *device {
         ops.push(Op::ModifyDevice { id: c, before: device.clone(), after });
     }
     Ok(Plan { ops, label, message, position, lines })
-}
-
-/// Take position `label`'s own data off `strip`: the accessory after it stays where it is on the rail, after `before`
-/// (none: at the start). Its place in a jumper bar goes with [`renumber_strip`].
-///
-/// # Errors
-/// More accessories in one gap than it holds.
-fn drop_position(strip: &mut TerminalStrip, label: &str, before: Option<&str>) -> Result<(), CmdError> {
-    let Ok(l) = PositionLabel::new(label) else { return Ok(()) };
-    strip.fuses.remove(&l);
-    strip.numbering_at.remove(&l);
-    strip.level_labels.remove(&l);
-    strip.accessories.markers.remove(&l);
-    let Some(items) = strip.accessories.after.remove(&l) else { return Ok(()) };
-    let gap: &mut Vec<GapItem> = match before.and_then(|b| PositionLabel::new(b).ok()) {
-        Some(b) => strip.accessories.after.entry(b).or_default(),
-        None => &mut strip.accessories.start,
-    };
-    gap.extend(items);
-    if gap.len() > MAX_ITEMS {
-        return Err(CmdError::refused(format!(
-            "The gap left would hold {} accessories; it holds at most {MAX_ITEMS}. Remove some first.",
-            gap.len()
-        )));
-    }
-    Ok(())
 }
 
 /// The ops taking `points` of strip `c` off: their routes end free, the symbols showing them go, then the points.

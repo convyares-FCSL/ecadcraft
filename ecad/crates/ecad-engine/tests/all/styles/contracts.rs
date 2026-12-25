@@ -460,10 +460,12 @@ fn a_category_with_a_part_number_puts_wire_on_the_bom() {
         wire(&mut h, y, Some("24V"));
     }
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"part_number": "W-05-BU"}})).unwrap();
-    let rows = ecad_engine::checks::all(&h.doc(), 0.01);
-    assert!(rows.iter().any(|c| c.kind == ecad_electrical::checks::Kind::WireAllowance), "no allowance: the BOM check");
+    let asked = |h: &mut H| ecad_engine::checks::all(&h.doc(), 0.01).iter().any(|c| c.kind == ecad_electrical::checks::Kind::WireAllowance);
+    assert!(!asked(&mut h), "the BOM lists no wire unless it is set up to");
+    h.run("bomsetup", json!({"wires": "in"})).unwrap();
+    assert!(asked(&mut h), "no allowance: the BOM check");
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
-    let bom = h.cfg(|p| p.reports().wire_bom());
+    let bom = h.cfg(|p| p.reports().wires_and_cables());
     assert_eq!(bom.len(), 1);
     assert_eq!(bom[0].part_number.as_deref(), Some("W-05-BU"));
     assert_eq!(bom[0].qty_text(), "4.5 m", "3 wires × 1.5 m");

@@ -1191,12 +1191,15 @@ fn bom_one_row_per_device() {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `entries` among them.
+    // The BOM's columns, its CSV's `function`, `unit`, `pack`, `consumable` and lengths and the rows' `row` and `entries` among them.
     let allowed = [
+        "item",
         "flags",
+        "row",
         "location",
         "function",
         "qty",
+        "order",
         "unit",
         "pack",
         "tags",
@@ -1378,29 +1381,29 @@ fn hostile_input_never_panics() {
 
 /// No content hash of an existing starter changes unless its definition does. The pinned hashes
 /// cover each starter's declared `device_type` in its definition, and `di` and `do` carry their
-/// module function.
+/// PLC type and channels.
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[
-        ("coil", "5ba65deb8035eb52f274bbd45fe5c7a7df8400197a2fa501a33caceae0f6c973"),
+        ("coil", "3feb5c0e926b8c054e8a10e45bbc422bbdad023b6b79b4e214a2e31b4cc3ca03"),
         ("no", "9f3afa690b6aa667b36eaf209f13467a6eac97fa5b848305993fcf48f02d0022"),
         ("nc", "8b9835845f2c3e9df1ac77d8597592a9df6756d16a01585bb5ed957f9f9a6a73"),
         ("power3", "dfcc731a0b3de1df9d163fff1c1e5a0523cf04d13f5ec5c63c2639b165a4a8b2"),
         ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
         ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
         ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
-        ("psu", "b7c6f1224e2b12473b63d26fa7bf7b6f308dab7d519965d952d919ce4a5d5cf5"),
+        ("psu", "9090cb5961baf543ac2b221e7ca595d78c8712f347ebf4fc6d719bccfef3ebed"),
         ("pbno", "64bca5481c21a0cbf715097b4ad29b33b4813e0f6c4c9e559442c7b092fa56ea"),
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
-        ("lamp", "c6aeb045a7b01cefc90859cf9840429bff4354bb89a34fd15a5270d36aa80703"),
+        ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
         ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
-        ("di", "ff9461723031db3de576373b4a19614c8b238fdb7c2a7fc3a35ddd8d3eaacc53"),
-        ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
+        ("di", "b009a223fdd83baf31c361f73f8db24a4e9cd8071427f44eb29b4e765cce6005"),
+        ("do", "e7e11b85e67c5e94dac3aa35074c9526adce7503357fbd608ddcdd856e97e35e"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];

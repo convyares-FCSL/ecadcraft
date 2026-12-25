@@ -352,13 +352,22 @@ impl<'a> Places<'a> {
         Order { none: false, page: pos, column, row, ny: -at.y, x: at.x }
     }
 
+    /// The number `page` is shown with ([`Book::number`]).
+    pub fn page_number(&mut self, page: PageId) -> String {
+        let doc = self.doc;
+        self.book().number(doc, page)
+    }
+
+    /// Where `at` lies on `page`, as [`crate::connectivity::wiring::place`] answers it.
+    pub fn place(&mut self, page: PageId, at: Pt) -> Option<crate::connectivity::derive::Place> {
+        let label = self.page_number(page);
+        crate::connectivity::derive::place_on(self.grid(page), &label, at)
+    }
+
     /// `101-A-2` for `at` on `page`, in the project's reference style.
     pub fn text(&mut self, page: PageId, at: Pt) -> String {
-        let doc = self.doc;
-        let label = self.book().number(doc, page);
         let style = self.doc.settings.reference_style();
-        let g = self.grid(page);
-        crate::connectivity::derive::place_on(g, &label, at).map_or(label, |p| p.text(style))
+        self.place(page, at).map_or_else(|| self.page_number(page), |p| p.text(style))
     }
 
     /// The anchor of a representation: its symbol's origin, its path's midpoint, its point.

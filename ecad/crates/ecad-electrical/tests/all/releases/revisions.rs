@@ -134,7 +134,7 @@ fn the_registry_and_ecad_model_read_the_tag_style_alike() {
 
 #[test]
 fn widths_narrow_rather_than_refuse() {
-    let cols = |w: &[Option<f64>]| w.iter().map(|w| Column { field: "f".into(), header: "F".into(), width: *w }).collect::<Vec<_>>();
+    let cols = |w: &[Option<f64>]| w.iter().map(|w| Column { field: "f".into(), header: "F".into(), ecads: false, width: *w }).collect::<Vec<_>>();
     let (w, narrowed) = widths(&cols(&[Some(12.0), None, Some(22.0)]), 170.0);
     assert_eq!((w, narrowed), (vec![12.0, 136.0, 22.0], false));
     let (w, narrowed) = widths(&cols(&[Some(100.0), None, Some(100.0)]), 170.0);

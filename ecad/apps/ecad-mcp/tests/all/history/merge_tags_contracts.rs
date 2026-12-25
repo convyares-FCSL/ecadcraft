@@ -46,7 +46,7 @@ fn a_rename_into_the_other_sides_new_tag_renumbers_and_joins_the_right_device() 
         let (mut c, x) = project(&dir, "into.ecad");
         c.exec("branch", json!({"name": "Option S"}));
         c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
-        c.exec("switchbranch", json!({"branch": "main", "save": true}));
+        c.exec("switchbranch", json!({"branch": "main"}));
         let y = place(&mut c, "no", [200.0, 100.0], Some("-K05"));
         let pv = c.exec("merge", json!({"from": "Option S", "preview": true}));
         let id = tag_row(&pv)["id"].as_str().unwrap().to_string();
@@ -81,7 +81,7 @@ fn make_them_one_cable_in_a_merge_moves_the_slash_drawings() {
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("wire", json!({"points": [[0, 80], [60, 80]]}));
     let bk = c.exec("cableslash", json!({"from": [30, 75], "to": [30, 85]}))["cable"].as_str().unwrap().to_string();
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("wire", json!({"points": [[0, 120], [60, 120]]}));
     let mk = c.exec("cableslash", json!({"from": [30, 115], "to": [30, 125]}))["cable"].as_str().unwrap().to_string();
     let doc = c.doc();
@@ -138,7 +138,7 @@ fn numbering_high_is_not_merged_as_a_property() {
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option H"}));
     c.exec("renumber", json!({"kind": "devices", "scope": "all", "start": 20}));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("renumber", json!({"kind": "devices", "scope": "all", "start": 40}));
     let main_high = c.doc().project().numbering_high.iter().find(|(p, _)| p.as_str() == "K").map(|(_, m)| *m);
     assert!(main_high.is_some());

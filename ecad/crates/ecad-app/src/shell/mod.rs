@@ -227,7 +227,7 @@ pub struct Shell {
     /// go-to keeps the view it set.
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
-    pub(crate) text_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -262,6 +262,7 @@ pub struct Shell {
     pub revisions: crate::publish::revisions::RevisionsView,
     /// Library ▸ Parts' table.
     pub lib_parts: crate::library::parts::PartsView,
+    pub lib_images: crate::library::images::ImagesView,
     /// Panels ▸ 3D with no drawing from 3D to show: its card stands in for the page.
     pub no_drawing: bool,
 }
@@ -298,7 +299,7 @@ impl Shell {
             head_rows: crate::workspace::frame::HeadRows::One,
             page_rect: None,
             restore_view: false,
-            text_drag: None,
+            grip_drag: None,
             zoom_edit: None,
             search_from_library: false,
             view_of: None,
@@ -314,6 +315,7 @@ impl Shell {
             no_panel_page: false,
             panels: crate::panels::PanelsView::default(),
             lib_parts: crate::library::parts::PartsView::default(),
+            lib_images: crate::library::images::ImagesView::default(),
             revisions: crate::publish::revisions::RevisionsView::default(),
             structure: crate::devices::structure::StructureView::default(),
             no_drawing: false,
@@ -559,6 +561,7 @@ impl App {
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();
+        self.follow_edits(ui.ctx());
         self.sync_props();
         self.track_pages();
         self.track_visit();
@@ -899,7 +902,7 @@ impl App {
             let _ = self.show_page(pg);
             if !next {
                 let last = self.project.clone().and_then(|p| {
-                    p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.kept_reports())).ok()
+                    p.read(&mut self.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), pg, p.last_reports())).ok()
                 });
                 if let Some(n) = last.filter(|n| *n > 1) {
                     self.show_sheet(pg, n - 1);

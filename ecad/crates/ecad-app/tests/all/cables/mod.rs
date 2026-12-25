@@ -1,6 +1,7 @@
 pub(crate) mod across_pages;
 pub(crate) mod add_to_cable;
 pub(crate) mod core_rule;
+pub(crate) mod custom;
 pub(crate) mod draw;
 pub(crate) mod gland;
 pub(crate) mod length_text;
@@ -11,6 +12,7 @@ pub(crate) mod part_inheritance;
 pub(crate) mod reference_mark_on_the_demo;
 pub(crate) mod screen_tee;
 pub(crate) mod slash;
+pub(crate) mod slash_cores;
 pub(crate) mod view;
 pub(crate) mod volt_drop;
 pub(crate) mod worst_line;

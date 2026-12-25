@@ -72,49 +72,6 @@ pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRou
     (Placement { rotation: along, mirror: !placement.mirror, ..placement }, texts)
 }
 
-/// Plan one terminal symbol of `strip` labelled `label` at `placement` (a join: its own connection
-/// point keyed by its label, as joins are). `first`: a new strip's first symbol, which shows
-/// the definition's own point. Every symbol's role is its starter's part; `pe`: its point is a
-/// protective earth point (a PE terminal block).
-#[allow(clippy::too_many_arguments)]
-fn terminal_block_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &ecad_model::PointLabel, placement: Placement,
-    first: bool, role: ecad_model::Role, pe: bool, ops: &mut Vec<Op>,
-) -> ConnectionPointId {
-    let (t, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let key = PointKey::Def(if first { "1".to_string() } else { label.to_string() });
-    ops.push(Op::AddConnectionPoint {
-        id: t,
-        connection_point: ConnectionPoint {
-            owner: strip.into(),
-            label: Some(label.clone()),
-            key: Some(key),
-            accepts: Default::default(),
-            protective_earth: pe,
-            role: None,
-        },
-    });
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } });
-    let mut cps = BTreeMap::new();
-    if !first {
-        cps.insert(t, Pt::new(0.0, 0.0));
-    }
-    ops.push(Op::LinkRepresentation {
-        id: rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Device(strip),
-            page,
-            form: Form::Symbol,
-            role,
-            items: vec![item],
-            connection_points: cps,
-        },
-    });
-    t
-}
-
 /// A planned Place Terminals line.
 #[derive(Debug, Clone)]
 pub struct Fence {
@@ -165,7 +122,6 @@ pub(crate) fn plan_fence_typed(
     if found.members.len() > MAX_FENCE {
         return Err(CmdError::refused(format!("That line crosses {} wires; at most {MAX_FENCE} at once. Draw a shorter line.", found.members.len())));
     }
-    let legacy = kind.ty.legacy();
     let starter = crate::symbols::catalogue::starter(kind.ty.starter_key(kind.level));
     if let Some(c) = strip
         && terminal_strips::strip_of(doc, c).is_none()
@@ -193,9 +149,8 @@ pub(crate) fn plan_fence_typed(
         }));
     }
     let mut chooser = tt::Chooser::new(doc, strip);
-    let existing = strip;
-    let (strip, tag, mut next, mut first_main) = match strip {
-        Some(c) => (c, crate::devices::tags::tag_words(doc, c), tt::highest_number(doc, c) + 1, false),
+    let (strip, tag) = match strip {
+        Some(c) => (c, crate::devices::tags::tag_words(doc, c)),
         None => {
             let c: DeviceId = ids.fresh();
             // A provisional `-X?n` when provisional tags are on, as Place gives.
@@ -204,7 +159,7 @@ pub(crate) fn plan_fence_typed(
                 id: c,
                 device: crate::devices::with_given(crate::terminal_strips::terminal_blocks::new_block_device(starter, def), &given)?,
             });
-            (c, given.shown(), 1, legacy)
+            (c, given.shown())
         }
     };
     let mut placed = Vec::new();
@@ -214,41 +169,9 @@ pub(crate) fn plan_fence_typed(
     let mut edits = crate::wires::routes::RouteEdits::new(doc);
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
-        let edged =
-            starter.definition().is_ok_and(|d| !d.connection_points.is_empty() && d.connection_points.iter().all(|td| td.key.edge().is_some()));
         let upright = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
         let (placement, texts) = on_the_wire(doc, starter, &on, upright);
-        if legacy && edged {
-            let position = legacy_position(doc, existing, &tag, &placed, &mut next, named.take())?;
-            let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
-            let land = land_level_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| on_wire(e, m.position))?;
-            ops.extend(land.ops);
-            let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
-            placed.push((t, position, land.route, land.new));
-            first_main = false;
-            continue;
-        } else if legacy {
-            let label = crate::devices::point_label(&legacy_position(doc, existing, &tag, &placed, &mut next, named.take())?)?;
-            let t = terminal_block_symbol(
-                ids,
-                page,
-                style.clone(),
-                def,
-                strip,
-                &label,
-                placement,
-                first_main,
-                ecad_model::Role::Part(starter.part_role()),
-                starter.key == crate::terminal_strips::PE_KEY,
-                &mut ops,
-            );
-            first_main = false;
-            let land = crate::connectors::plan_land_in(doc, ids, on, t, &mut edits).map_err(|e| on_wire(e, m.position))?;
-            ops.extend(land.ops);
-            placed.push((t, label.to_string(), land.route, land.new));
-            continue;
-        }
-        let position = chooser.choose(doc, existing, kind.ty, kind.level, named.take().as_deref())?;
+        let position = chooser.choose(doc, kind.ty, kind.level, named.take().as_deref())?;
         let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
         let land = land_level_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| on_wire(e, m.position))?;
         ops.extend(land.ops);
@@ -257,39 +180,6 @@ pub(crate) fn plan_fence_typed(
     }
     ops.extend(edits.ops());
     Ok(Fence { ops, strip, tag, placed, skipped })
-}
-
-/// The position of the next feed-through or PE terminal: the given one for the first crossing (refused when strip
-/// `existing` or this placement has it; a number makes the next crossings count on from it), else `next`, past any
-/// number already drawn.
-///
-/// # Errors
-/// A given position the strip already has.
-fn legacy_position(
-    doc: &Document, existing: Option<DeviceId>, tag: &str, placed: &[(ConnectionPointId, String, RouteId, RouteId)], next: &mut u64,
-    given: Option<String>,
-) -> Result<String, CmdError> {
-    let taken = |label: &str| {
-        placed.iter().any(|(_, l, _, _)| l == label)
-            || existing.is_some_and(|c| doc.connection_points_of(c).any(|(_, t)| t.label.as_deref() == Some(label)))
-    };
-    if let Some(name) = given.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
-        if taken(name) {
-            return Err(CmdError::refused(format!(
-                "{tag}:{name} is already drawn. A terminal block makes a new position; pick another, or press Enter for the next one."
-            )));
-        }
-        if let Ok(n) = name.parse::<u64>() {
-            *next = n + 1;
-        }
-        return Ok(name.to_string());
-    }
-    while taken(&next.to_string()) {
-        *next += 1;
-    }
-    let label = next.to_string();
-    *next += 1;
-    Ok(label)
 }
 
 /// Plan one level symbol (or a whole terminal) of `strip` at position `position`:
@@ -316,6 +206,7 @@ pub fn level_symbol(
                 label: Some(crate::devices::point_label(position)?),
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
+                polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
                 role: None,
             },
@@ -473,7 +364,7 @@ pub fn plan_terminal_blocks(
     };
     let kind = FenceKind { ty: input.ty, level, position: input.position };
     let fence = plan_fence_typed(ledger, ids, high, page, style, input.strip, kind, input.from, input.to, tol)?;
-    let label = if input.ty.legacy() { "Place terminals" } else { "Place terminal level" };
+    let label = if input.ty.multi() { "Place terminal level" } else { "Place terminals" };
     Ok(TerminalBlocks { fence, level, label })
 }
 
@@ -489,7 +380,7 @@ pub fn connection_points_message(doc: &Document, ty: &tt::BlockType, level: Opti
     };
     let n = f.placed.len();
     let wires = if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
-    let message = if ty.legacy() {
+    let message = if ty.passes_through() {
         format!("Placed {}:{range} on {wires}.", f.tag)
     } else {
         let positions: Vec<&str> = f.placed.iter().map(|(_, l, _, _)| l.as_str()).collect();

@@ -148,10 +148,10 @@ impl Ledger {
     /// Append as much of `log` (the transactions after the head, in order) as is valid, checking
     /// each as when it was committed; the first failure and its position in `log`. Everything
     /// appended counts as persisted (it was read from a file). The nets are then compared with a fresh build, as
-    /// after a merge: a step read back is applied as it was when it was committed.
+    /// after a merge ([`Ledger::renew_nets`]): a step read back is applied as it was when it was committed.
     pub(super) fn extend_prefix(&mut self, log: Vec<Transaction>) -> Option<(usize, ModelError)> {
         let mut failure = None;
-        let any = !log.is_empty();
+        let held = self.log.len();
         let start = self.head();
         for (i, tx) in log.into_iter().enumerate() {
             let expected = start.checked_add(i as u64).and_then(|n| n.checked_add(1));
@@ -195,9 +195,7 @@ impl Ledger {
                 }
             }
         }
-        if any {
-            self.renew_nets("reading the history");
-        }
+        self.renew_nets_after("reading the history", held);
         self.persisted = self.head();
         failure
     }

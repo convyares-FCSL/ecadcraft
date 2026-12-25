@@ -1089,7 +1089,7 @@ fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "the .ecad file is untouched");
     assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), modified);
     // Save while in fan view, then Save As copies in each view: the same project every time.
-    g.h.run("qsave", Value::Null).unwrap();
+    g.h.write().unwrap();
     g.h.run("saveas", json!({"path": dir.path("fan")})).unwrap();
     set(&mut g.h, g.c1, "traditional");
     g.h.run("saveas", json!({"path": dir.path("trad")})).unwrap();
@@ -1398,11 +1398,11 @@ fn hostile_settings_files_never_fail_open_or_save() {
         observed.push(format!("{}: remembered={} reason={}", case.name, r["remembered"], r["reason"]));
         // Save never fails because of the settings (nothing to save is fine).
         h.run("newpage", json!({"title": "after"})).unwrap();
-        h.run("qsave", Value::Null).unwrap_or_else(|e| panic!("{}: save failed: {e}", case.name));
+        h.write().unwrap_or_else(|e| panic!("{}: save failed: {e}", case.name));
         assert!(!h.p(|p| p.unsaved()));
         h.check();
         h.run("u", Value::Null).unwrap();
-        h.run("qsave", Value::Null).unwrap();
+        h.write().unwrap();
         // A remembered write leaves a file that reads back.
         if r["remembered"] == true {
             let l = Settings::at(&settings.0).load(h.p(|p| p.id));
@@ -1458,7 +1458,7 @@ fn bom_and_folder_that_is_a_file() {
     let line = h.s.log.iter().rev().find(|l| l.starts_with("Cable -C01 now shown")).cloned().unwrap_or_default();
     assert!(line.starts_with("Cable -C01 now shown in traditional view (not remembered: "), "{line}");
     assert_eq!(std::fs::read(&blocker).unwrap(), b"x", "the blocking file is untouched");
-    h.run("qsave", Value::Null).unwrap();
+    h.write().unwrap();
 }
 
 /// A write changes only this project's entry; IDs not at the head are dropped

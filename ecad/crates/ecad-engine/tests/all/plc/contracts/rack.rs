@@ -50,7 +50,12 @@ fn built_rows(h: &mut H, kind: Kind) -> Vec<ecad_electrical::checks::Check> {
 /// Run fix button `i` of `fix` as the Checks drawer does.
 fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
     let (cmd, params) = h
-        .cfg(|p| accessory_fix_commands(p.reports(), fix).into_iter().nth(i).map(|(_, c, v)| (c.to_string(), v)))
+        .cfg(|p| {
+            accessory_fix_commands(p.ledger.document(), p.derived().plc(p.ledger.document()), fix)
+                .into_iter()
+                .nth(i)
+                .map(|(_, c, v)| (c.to_string(), v))
+        })
         .unwrap_or_else(|| panic!("no button {i} for {fix:?}"));
     h.run(&cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
 }
@@ -182,7 +187,10 @@ fn a_dangling_rack_id_is_a_rack_missing_row_with_two_fixes() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].which(), "-A03 names a node that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
-    h.cfg(|p| p.forget_reports());
+    h.cfg(|p| {
+        let doc = p.ledger.document().clone();
+        p.views_mut().rebuild(&doc);
+    });
     run_fix(&mut h, Fix::Plc(a03, ecad_electrical::plc::PlcFix::RackMissing), 0);
     assert_eq!(slot(&mut h, a03), Some("2".into()), "Put in rack: the only rack's lowest free slot");
     assert!(checks_of(&mut h, "rack-missing").is_empty());
@@ -322,22 +330,6 @@ fn deleting_a_rack_takes_its_cards_out_in_the_same_transaction() {
     for c in &cards {
         assert_eq!(rack_of(&mut h, *c), None);
     }
-    same_as_built(&mut h);
-}
-
-#[test]
-fn an_unrelated_op_changes_nothing_in_the_plc_model() {
-    let Rack { mut h, cards, .. } = rack(4509);
-    h.cfg(|p| {
-        p.reports();
-    });
-    // A wire, a coil: nothing PLC reads differently.
-    h.run("wire", json!({"points": [[0.0, 0.0], [0.0, 50.0]]})).unwrap();
-    placed(&mut h, "coil", 300.0, 300.0);
-    assert!(h.cfg(|p| p.reports().plc.last_changed.is_empty()), "no PLC change for unrelated edits");
-    // A slot move changes the card.
-    h.run("plcslot", json!({"card": cards[1].hex(), "slot": 20})).unwrap();
-    assert!(h.cfg(|p| p.reports().plc.last_changed.contains(&cards[1])), "the moved card changed");
     same_as_built(&mut h);
 }
 
@@ -855,7 +847,6 @@ fn registry_a_entries() {
         "plc.dq.channels",
         "plc.ai.channels",
         "plc.ao.channels",
-        "plc.rtd.channels",
         "plc.iol.channels",
         "plc.card.caption",
         "plc.text.caption.show",

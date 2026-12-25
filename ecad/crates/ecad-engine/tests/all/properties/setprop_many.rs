@@ -90,10 +90,10 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("location-unused", "Location used by none of its symbols", Severity::Warning),
     ("function-unused", "Function used by none of its symbols", Severity::Warning),
     ("designation-missing", "Function or location no longer in the list", Severity::Warning),
-    ("designation-duplicate", "Two entries share a code", Severity::Warning),
     ("two-heads", "A device with two heads", Severity::Warning),
     ("box-crosses", "Location box outline crosses itself", Severity::Warning),
     ("boxes-overlap", "Location boxes overlap without nesting", Severity::Info),
+    ("box-other-branch", "Location box inside a box of another branch", Severity::Info),
     ("required-blank", "Required fields left blank", Severity::Info),
     ("too-many-contacts", "More contacts than the part offers", Severity::Warning),
     ("too-many-terminal-blocks", "More terminals than the strip offers", Severity::Warning),
@@ -101,7 +101,6 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("too-many-cores", "More cores used than the cable offers", Severity::Warning),
     ("core-twice", "Core used by two wires", Severity::Warning),
     ("orphan-reference", "Cable reference with no other end", Severity::Warning),
-    ("accessory-orphan", "Accessory at a position the strip lacks", Severity::Warning),
     ("jumper-bar-across-partition", "Jumper bar crosses a partition", Severity::Warning),
     ("jumper-bar-orphan", "Jumper bar names positions the strip lacks", Severity::Warning),
     ("table-over-title", "Contact table over the title block", Severity::Warning),
@@ -195,7 +194,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 105);
+    assert_eq!(PERSISTED_KINDS.len(), 104);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

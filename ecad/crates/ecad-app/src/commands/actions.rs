@@ -272,6 +272,8 @@ pub enum IdOf {
 /// What the window itself does for an [`Params::App`] action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum App {
+    /// A command of Devices \u{25b8} Structure on the entry picked there.
+    Structure(crate::commands::ribbon::StructureRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -700,6 +702,7 @@ pub const ACTIONS: &[Action] = &[
     tool("draw.rectangle", "rectang", "Rectangle", Icon::Rectangle, ToolGroup::Draw, 2, &["geometry"]),
     tool("draw.circle", "circle", "Circle", Icon::Circle, ToolGroup::Draw, 3, &["geometry"]),
     tool("draw.arc", "arc", "Arc", Icon::Arc, ToolGroup::Draw, 4, &["geometry"]),
+    tool("draw.image", "placeimage", "Image", Icon::Image, ToolGroup::Draw, 5, &["picture", "photo", "logo"]),
     tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
     tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
@@ -1026,6 +1029,22 @@ pub const ACTIONS: &[Action] = &[
         Icon::Devices,
         &["main symbol", "additional main symbol"],
     ),
+    search_only(
+        "structure.moveup",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUp)),
+        "Move up a level",
+        Icon::Move,
+        &["promote", "outdent", "location", "function", "structure"],
+    ),
+    search_only(
+        "structure.moveunder",
+        "designationmove",
+        Params::App(App::Structure(crate::commands::ribbon::StructureRun::MoveUnder)),
+        "Move under the one above",
+        Icon::Move,
+        &["demote", "indent", "location", "function", "structure"],
+    ),
     search_only("wire.busbar", "busbar", Params::App(App::MakeBusbar), "Make busbar", Icon::Connect, &["busbar", "comb busbar", "bar"]),
     search_only("device.deleteany", "ecaddelete", Params::App(App::Template), "Delete electrical object", Icon::Delete, &["remove"]),
     search_only("object.setprop", "setprop", Params::App(App::Template), "Set property", Icon::Properties, &["tag", "description"]),
@@ -1219,6 +1238,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
+    ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
+    ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
@@ -1232,14 +1253,15 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("conflicts", "The prompt strip's conflict list: Move and Leave"),
     ("setfunction", "Inspector ▸ Device: Function row"),
     ("designations", "Settings ▸ Project info: Functions and locations"),
-    ("designationadd", "Settings ▸ Project info: + Add"),
-    ("designationedit", "Settings ▸ Project info: a code or description cell"),
-    ("designationmerge", "Settings ▸ Project info: Merge into…"),
-    ("designationremove", "Settings ▸ Project info: Remove"),
+    ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
+    ("designationedit", "Devices ▸ Structure: a code or description cell"),
+    ("designationmerge", "Devices ▸ Structure: Merge into"),
+    ("designationremove", "Devices ▸ Structure: Remove"),
     ("setdefault", "Settings ▸ Standards"),
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
+    ("customtype", "Custom on a cable's type and glands and on a wire's category: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),
     ("styles", "a read; Settings ▸ Standards shows the catalogues"),
@@ -1247,6 +1269,16 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("folderprops", "the Book: a folder row's Start number…"),
     ("renumberpages", "the Book: Renumber pages"),
     ("deletepage", "the Page tab's front page toggles, and the Book's Delete on generated pages"),
+    // Library ▸ Images lists, adds, renames, replaces and removes them.
+    ("images", "a read; Library ▸ Images lists them"),
+    ("addimage", "Library ▸ Images: Add image"),
+    ("renameimage", "Library ▸ Images: the name cell"),
+    ("replaceimage", "Library ▸ Images: Replace"),
+    ("removeimage", "Library ▸ Images: Remove"),
+    ("cleanupimages", "Library ▸ Images: Clean up"),
+    ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
+    ("deleteplacedimage", "Delete on a picked image"),
+    ("deviceimages", "The Device card: Images"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),
@@ -1308,13 +1340,16 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ PLC's card header, Compare and Import tags.
     ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
     ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
-    ("plcimport", "Project ▸ PLC ▸ Import an I/O list"),
+    ("importlist", "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list"),
+    ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
     ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
+    ("bomorder", "Devices ▸ Parts list: the Order qty cell's list"),
+    ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.
     ("symbolnew", "the builder's Save"),
@@ -1333,9 +1368,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cableedit", "Wiring ▸ Cables: Properties' boxes and the ribbon's Add core"),
     ("ecadduplicate", "Devices and Wiring ▸ Cables: the ribbon's Duplicate"),
     ("cableremove", "Wiring ▸ Cables: the ribbon's Remove (refused for a drawn cable)"),
-    // The Recover unsaved work? dialog when a project opens.
-    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
-    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.

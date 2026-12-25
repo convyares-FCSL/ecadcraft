@@ -190,7 +190,7 @@ fn merge_with_the_same_device_renamed_on_both_sides_and_a_tag_pair_made_one() {
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K07"}));
     place(&mut c, "coil", [100.0, 100.0], Some("-K05"));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K08"}));
     place(&mut c, "no", [200.0, 100.0], Some("-K05"));
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true}));
@@ -220,7 +220,7 @@ fn merge_where_one_side_renames_into_the_others_new_tag() {
         let (mut c, x) = merge_project(&dir, "into.ecad");
         c.exec("branch", json!({"name": "Option S"}));
         c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
-        c.exec("switchbranch", json!({"branch": "main", "save": true}));
+        c.exec("switchbranch", json!({"branch": "main"}));
         place(&mut c, "no", [200.0, 100.0], Some("-K05"));
         let pv = c.exec("merge", json!({"from": "Option S", "preview": true}));
         let ks = conflicts(&pv);
@@ -258,10 +258,10 @@ fn update_from_main_with_one_joins_and_keeps_tags_unique() {
     let (mut c, _x) = merge_project(&dir, "update.ecad");
     c.exec("branch", json!({"name": "Option U"}));
     let bk = place(&mut c, "coil", [100.0, 100.0], Some("-K05"));
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     let mk = place(&mut c, "no", [200.0, 100.0], Some("-K05"));
     c.ok("save", json!({}));
-    c.exec("switchbranch", json!({"branch": "Option U", "save": true}));
+    c.exec("switchbranch", json!({"branch": "Option U"}));
     let pv = c.exec("merge", json!({"from": "main", "preview": true}));
     let k = conflicts(&pv).into_iter().find(|k| k["kind"] == json!("tag")).unwrap_or_else(|| panic!("{pv}"));
     let id = k["id"].as_str().unwrap().to_string();
@@ -284,7 +284,7 @@ fn provisional_duplicates_in_a_merge_are_renumbered_silently() {
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option P"}));
     let bk = place(&mut c, "coil", [100.0, 100.0], None);
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     let mk = place(&mut c, "coil", [200.0, 100.0], None);
     let doc = c.doc();
     assert_eq!(tag_of(&doc, &mk).as_deref(), Some("-K?1"));
@@ -306,7 +306,7 @@ fn a_merged_fixed_flag_on_a_provisional_tag_does_not_survive_finalise() {
     let (mut c, x) = merge_project(&dir, "fixedprov.ecad");
     c.exec("branch", json!({"name": "Option F"}));
     c.set_tag_state(&json!(x), "fixed");
-    c.exec("switchbranch", json!({"branch": "main", "save": true}));
+    c.exec("switchbranch", json!({"branch": "main"}));
     c.exec("numbering", json!({"provisional": true}));
     c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K?"}));
     assert_eq!(tag_of(&c.doc(), &x).as_deref(), Some("-K?1"));

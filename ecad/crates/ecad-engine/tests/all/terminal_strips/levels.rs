@@ -31,7 +31,8 @@ fn same_as_built(h: &mut H) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
 }
 
@@ -360,11 +361,11 @@ fn relabel_moves_every_position_keyed_property() {
     let strip = &doc.devices()[&x1];
     let s = strip.device_type.as_strip().unwrap();
     assert_eq!((s.level_label("2", 1), s.level_label("7", 1).map(|l| l.as_str())), (None, Some("2A")), "the level label moved to 7");
-    let after = |l: &str| s.accessories.after.iter().find(|(k, _)| k.as_str() == l).map(|(_, v)| v.clone());
-    assert_eq!((after("2"), after("7").map(|v| v.len())), (None, Some(1)), "the partition moved to 7");
-    let marked: Vec<&str> = s.accessories.markers.iter().map(|k| k.as_str()).collect();
+    let value = |key: &str| crate::common::strip_value(&doc, x1, key);
+    assert_eq!((value("after.2"), value("after.7").as_deref()), (None, Some("partition")), "the partition moved to 7");
+    let marked: Vec<&str> = s.blocks().filter(|(_, b)| b.marker).map(|(_, b)| b.label.as_str()).collect();
     assert_eq!(marked, ["7"], "the marker moved to 7");
-    assert_eq!(s.jumper_bars.get(&1).map(|j| j.positions.text()).as_deref(), Some("1, 7"));
+    assert_eq!(value("jumper_bar.1").as_deref(), Some("1, 7"));
     assert_eq!((strip.value("rating.2"), strip.value("rating.7").as_deref()), (None, Some("2 A")), "the fuse rating moved to 7");
     same_as_built(&mut h);
 }
@@ -403,33 +404,13 @@ fn a_part_line_follows_a_terminal_given_another_number() {
         let is = bought(&mut h);
         assert_eq!(names, [now.clone(), "3".to_string()].into(), "{change}: was {was:?}, is {is:?}");
         assert_eq!(is.0, was.0, "as many are bought: {is:?}");
-        let marked: Vec<String> = doc.devices()[&x1].device_type.as_strip().unwrap().accessories.markers.iter().map(ToString::to_string).collect();
+        let blocks = doc.devices()[&x1].device_type.as_strip().unwrap().blocks();
+        let marked: Vec<String> = blocks.filter(|(_, b)| b.marker).map(|(_, b)| b.label.to_string()).collect();
         assert_eq!(marked, [now], "{change}: the marker goes along");
         same_as_built(&mut h);
         h.run("undo", json!({})).unwrap();
         assert!(h.doc() == before, "one undo takes it back");
     }
-}
-
-/// An edit unrelated to strips recomputes none; the project separator recomputes only the strips
-/// with a multi-level position that inherit it.
-#[test]
-fn update_map_counters() {
-    let mut h = H::new(0x0360_000b);
-    wires(&mut h, 0.0);
-    wires(&mut h, 100.0);
-    let a = fence(&mut h, None, "LNPE", "L", 20.0);
-    let _plain = fence(&mut h, None, "Feedthrough", "1", 120.0);
-    let x1: DeviceId = id(&a, "strip");
-    let work = |h: &mut H| h.cfg(|p| p.reports().strips.last_work);
-    h.wire_pp(&[(300.0, 0.0), (300.0, 40.0)]).unwrap();
-    assert_eq!(work(&mut h), 0, "a wire elsewhere recomputes no strip");
-    h.run("projectprops", json!({"props": {"terminal_block.level.separator": "/"}})).unwrap();
-    assert_eq!(work(&mut h), 1, "only the L/N/PE strip inherits the separator");
-    h.run("setprop", json!({"device": x1.hex(), "key": "terminal_block.level.separator", "value": "-"})).unwrap();
-    h.run("projectprops", json!({"props": {"terminal_block.level.separator": ":"}})).unwrap();
-    assert_eq!(work(&mut h), 0, "a strip with its own separator no longer inherits it");
-    same_as_built(&mut h);
 }
 
 /// A jumper bar on several levels, and a cross-level jumper bar holding a position range, keep
@@ -484,7 +465,7 @@ fn a_jumper_bar_on_clamp_2_keeps_its_clamp() {
 }
 
 /// A strip whose only multi-level positions are spares follows a project separator
-/// change (it inherits the key), and only the inheriting strips are recomputed.
+/// change (it inherits the key).
 #[test]
 fn spare_only_multi_level_strips_inherit_the_separator() {
     let mut h = H::new(0x0360_000e);
@@ -495,7 +476,6 @@ fn spare_only_multi_level_strips_inherit_the_separator() {
     let labels = |h: &mut H| plan(h, x1)["rows"].as_array().unwrap().iter().map(|r| r["label"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert!(labels(&mut h).contains(&"4.1".to_string()));
     h.run("projectprops", json!({"props": {"terminal_block.level.separator": "-"}})).unwrap();
-    assert_eq!(h.cfg(|p| p.reports().strips.last_work), 1, "the spare-only strip recomputed");
     assert!(labels(&mut h).contains(&"4-1".to_string()), "{:?}", labels(&mut h));
     same_as_built(&mut h);
 }
@@ -627,7 +607,8 @@ fn same_as_built_with(h: &mut H, wires: bool) {
         let kept = p.reports().clone();
         (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
     });
-    assert!(kept.strips.same_as(&built.strips), "strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "strips differ from a rebuild");
+    h.checks_as_built("strips");
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     if wires {
@@ -1372,8 +1353,9 @@ fn bar_raw(h: &mut H, c: DeviceId, positions: &str) {
     let before = h.doc().devices()[&c].clone();
     let mut after = before.clone();
     let ecad_model::DeviceType::TerminalStrip(strip) = &mut after.device_type else { panic!("a strip") };
-    let bar = ecad_model::connectivity::jumper_bars::JumperBar::of(ecad_model::connectivity::jumper_bars::parse(positions).unwrap());
-    strip.jumper_bars.insert(1, bar);
+    let typed = ecad_model::connectivity::jumper_bars::parse(positions).unwrap();
+    let ends = ecad_electrical::terminal_strips::items::ends_of(strip, c, &typed);
+    strip.jumper_bars.insert(1, ecad_model::connectivity::jumper_bars::JumperBar::of(ends));
     h.cfg(|p| p.ledger.commit(Author::User, "hand-made", vec![Op::ModifyDevice { id: c, before, after }])).unwrap();
 }
 

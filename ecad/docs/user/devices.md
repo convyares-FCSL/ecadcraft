@@ -149,10 +149,9 @@ have 2 digits`). A tag has no spaces: `-CONVEYOR MOTOR` is refused; put the word
 Any letters are accepted (`-SR01`, `-TB01`): IEC 81346 is the default, never the law. Devices and
 cables share one set of tags, so a device `-W01` and a cable `-W01` clash.
 
-**The tag on the drawing.** By default a symbol's tag carries its function and location where the symbol's box or
-page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Standards ▸ Tags ▸ **Tag on the drawing** `bare` prints the tag
-alone (`-K01`) everywhere; the location and function boxes and the title block show where it is. Typed:
-`setdefault {"key": "tags.designation", "value": "bare"}` (`prefixed` goes back).
+**The tag on the drawing.** A symbol's tag carries its function and location only where the symbol's box or
+page says otherwise (`=PUMP+CP1-K01`). Settings ▸ Tags and numbering has a choice for each: the full designation, its own
+level alone, or none ([How a tag shows it](locations.md#how-a-tag-shows-it)).
 
 **Change a tag** with F2 (the selected device), the device wheel's **Edit tag**, or the Tag field
 in the inspector or in Project ▸ Devices. Every symbol on every page follows; one undo puts it
@@ -250,6 +249,37 @@ counted by the Checks row **No part chosen**.
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
   there is none.
 
+## Import a device list
+
+An instrument list or a motor list kept in Excel comes in as devices, before anything is drawn.
+
+1. **File ▸ Import a list…**, or **Import** on the ribbon of **Devices ▸ Devices**. **Choose…** the `.csv` or `.xlsx`; a
+   workbook with several sheets asks which.
+2. **Look at the columns.** Each is matched to a field by its heading, in English, German or French, with its first value
+   beside it. Change any of them; a column that is **Not used** goes nowhere.
+3. **Look at the rows.** Each is **New**, **Changed** (with what it was and what it becomes), **The same** or **Not read**,
+   and why. Untick a row to leave it out.
+4. **Import.** The whole list is one step to undo.
+
+What a list can have: **Tag** (the one column it must have), Description, Location, Function, Symbol, Manufacturer,
+Manufacturer Part No, Supplier, Supplier Part No, Rating, Rated power, Rated voltage and Rated current.
+
+- **A device the project has** is changed only where the row has a value. A blank cell changes nothing, and nothing is
+  deleted because it is not in the list.
+- **A new device is on no page yet.** It is under **Not on a page yet**, and is placed from there
+  ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
+- **Symbol** (or Type) sets the symbol when it is the exact name or key of one, such as `Motor, 3-phase` or `motor3`.
+  Any other word is said and left: choose the symbol when you place the device. A device that has a symbol keeps it.
+- **Rated power, voltage and current** need the device's symbol, which says what ratings it has. Put the unit in the
+  cell or in the heading, `Rated power (kW)`: a power with no unit is not guessed.
+- **A full designation** in the Tag column, `=F1+CP1-K01`, gives the function and the location too.
+- **A tag twice** counts once: the first row goes in and the later one says which row has it.
+
+A list may have 20,000 rows, 64 columns and 8 MB. An old `.xls` is saved as `.xlsx` first. Typed: `importlist {"path":
+"C:/lists/motors.csv", "dry_run": true}` shows the same preview; an agent gives the list as `text` (CSV), never a path.
+What each row and column becomes is set out in [Importing a list](../design/lists.md). An I/O list comes in the same way
+([PLC](plc.md#import-an-io-list)).
+
 ## Delete
 
 - The device wheel's **Delete device** deletes the device with every symbol on every page, in one
@@ -331,12 +361,11 @@ Enter or **Run**.
 8. **A second page.** `newpage {"title":"2"}`, then `wire {"points":[[0,0],[30,0]]}`. Its ends are
    free, so it is a line with no wire yet and no label. Switch to page 1 and back: page 2 still
    holds it.
-9. **Save, close and reopen.** Save as `~/ecad-projects/demo` (on Windows
-   `C:\dev\ecad-projects\demo`), close the project and open the file again. The drawing, the
+9. **Close and reopen.** Close the project and open the file again. The drawing, the
    connections and the undo history are as they were.
 10. **The ID survived.** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is
     accepted (an ID that does not exist is refused). `u` undoes it; `u` again steps back into the
-    history from before the save; `redo` brings it forward.
+    history from before the close; `redo` brings it forward.
 
 A device made this way has no tag until you give it one. Its device wheel offers **Make symbol**,
 which turns the drawing into a project symbol you can place again ([Library](library.md)).

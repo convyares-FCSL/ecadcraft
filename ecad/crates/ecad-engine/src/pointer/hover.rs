@@ -63,17 +63,21 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         }
         // A T's dot: the lens of the line that ends there.
         Mapped::Tee(r) => ecad_electrical::wires::hover::wire_lines(doc, ecad_electrical::wires::routes::wire_of_route(doc, r), Some(r), page),
-        // A footprint: its device's lens; a face or panel item: none.
-        Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep)) => match doc.representations().get(&rep)?.subject {
+        // A footprint or its label: its device's lens; a face or panel item: none.
+        Mapped::Panel(of) => match doc.representations().get(&of.footprint()?)?.subject {
             Subject::Device(c) => ecad_electrical::devices::hover::component_lines(doc, c),
             _ => return None,
         },
-        Mapped::Panel(_) => return None,
         // A symbol link's line: whose it is, and how it goes.
         Mapped::SymbolLink(c, _) => vec![ecad_electrical::devices::commands::symbol_links::hover(doc, c).into()],
+        // An image: its name.
+        Mapped::Image(i) => {
+            let image = doc.placed_images().get(&i).and_then(|x| doc.images().get(&x.image))?;
+            vec![format!("Image {}", image.name).into()]
+        }
         // A jumper bar's line.
         Mapped::JumperBar(c, n) => {
-            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n).into()]
+            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, c, n).into()]
         }
         Mapped::Item(i) => match doc.representation_of_item(i)? {
             (rid, r) if ecad_electrical::references::cables::is_reference(r) => ecad_electrical::references::cables::hover_lines(doc, rid)?,
@@ -103,7 +107,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
                             _ => "View: fan",
                         },
                     };
-                    cable_hover::with_drawings(doc, k, cable_hover::with_view(cable_hover::cable_lines(doc, page, k), shown))
+                    cable_hover::with_drawings(doc, k, cable_hover::with_view(cable_hover::cable_lines(doc, page, k, Some(rid)), shown))
                 }
             },
         },
@@ -114,7 +118,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         Mapped::Marker(_, t) => ecad_electrical::devices::hover::connection_point_lines(doc, t),
         Mapped::Fan(k) => {
             let fan = view.map.is_fan(k);
-            let mut lines = cable_hover::with_view(cable_hover::cable_lines(doc, page, k), if fan { "View: fan" } else { "View: traditional" });
+            let mut lines = cable_hover::with_view(cable_hover::cable_lines(doc, page, k, None), if fan { "View: fan" } else { "View: traditional" });
             if fan {
                 let d = ecad_electrical::cables::layout::cable_on_page(
                     doc,

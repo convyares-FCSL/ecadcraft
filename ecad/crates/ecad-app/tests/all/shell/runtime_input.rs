@@ -218,7 +218,7 @@ fn esc_closes_merge_into_main_with_nothing_focused_and_from_a_text_field() {
     let device = doc(&mut h).devices().keys().next().copied().expect("a device in the demo").hex();
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{device}","key":"description","value":"Branch pump"}}"#));
-    ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
+    ok(&mut h, r#"switchbranch {"branch":"main"}"#);
     ok(&mut h, &format!(r#"setprop {{"device":"{device}","key":"description","value":"Main pump"}}"#));
     let open = |h: &mut H| {
         h.state_mut().ask_merge(ecad_app::history::merge_dialog::MergeTarget::new("Option B", None));
@@ -467,6 +467,8 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
 fn press_close(h: &mut H) {
     h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
     h.step();
+    // The harness keeps a window's events; a window system sends each once.
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.clear();
 }
 
 /// Whether the last frame sent the root window `cmd`.
@@ -474,11 +476,75 @@ fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
     h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.commands.contains(cmd))
 }
 
-/// The window's close button with unsaved changes asks Save / Don't Save / Cancel and holds the window; Cancel keeps
-/// the project and its edit; Don't Save closes the project (its lock file and its recovery journal deleted) and
-/// then the window, with no second question.
+/// Press the window's close button, and follow it until the window may go: on a busy disk it waits for the file.
+fn close_when_saved(h: &mut H) {
+    press_close(h);
+    let start = std::time::Instant::now();
+    while sent(h, &egui::ViewportCommand::CancelClose) {
+        while !sent(h, &egui::ViewportCommand::Close) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(300), "the window never went");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            h.step();
+        }
+        press_close(h);
+    }
+}
+
+/// While the disk keeps the file waiting the window goes on, says that it is saving, and closes by itself afterwards.
 #[test]
-fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
+fn a_close_that_waits_for_the_file_says_so_and_can_be_cancelled() {
+    use ecad_store::dev::drive::{Drive, Held};
+    let dir = temp("close-waits");
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let drive = Drive::at(&work);
+    let mut h = demo(dir.path());
+    let file = work.join("busy.ecad");
+    h.state_mut().save_as(&file.to_string_lossy()).unwrap();
+    h.run_steps(2);
+    // The dialog, not what a screen reader was told last.
+    let saving = |h: &H| h.query_all_by_label_contains("Saving busy").next().is_some() && h.query_by_label("Cancel").is_some();
+    for close in [false, true] {
+        h.state_mut().cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
+        let busy = drive.hold(Held::DatabaseFlushes);
+        press_close(&mut h);
+        assert!(sent(&h, &egui::ViewportCommand::CancelClose));
+        h.run_steps(5);
+        assert!(saving(&h) && !sent(&h, &egui::ViewportCommand::Close), "it says why it is still there");
+        if !close {
+            h.get_by_label("Cancel").click();
+            h.run_steps(3);
+            assert!(!saving(&h));
+        }
+        drop(busy);
+        if !close {
+            h.state_mut().write_rest().unwrap();
+            h.run_steps(5);
+            assert!(!sent(&h, &egui::ViewportCommand::Close) && h.state().project_open(), "cancelled for good");
+        }
+    }
+    let start = std::time::Instant::now();
+    while !sent(&h, &egui::ViewportCommand::Close) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(300), "the window never went");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.step();
+    }
+    press_close(&mut h);
+    assert!(!sent(&h, &egui::ViewportCommand::CancelClose), "nothing left to wait for");
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    let live = p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap();
+    t.on_exit();
+    drop(h);
+    assert!(!ecad_store::disk::sibling(&file, ecad_file::journal::SUFFIX).exists());
+    let o = ecad_file::disk::DiskProject::open(&file, 1, "test").unwrap();
+    assert_eq!(o.ledger.document(), &live);
+}
+
+/// The window's close button with a change still on its way to the file: nothing asks, the change is in the file, and the
+/// lock file and the recovery journal are gone.
+#[test]
+fn the_close_button_writes_what_is_left_and_asks_nothing() {
     let dir = temp("close-button");
     let mut h = demo(dir.path());
     let file = std::path::PathBuf::from(h.state_mut().status().unwrap().file.path.clone().unwrap());
@@ -487,28 +553,21 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let journal = ecad_store::disk::sibling(&file, ecad_file::journal::SUFFIX);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| p.journal_flush()).unwrap();
-    assert!(journal.exists(), "the unsaved edit is in the recovery journal");
-    press_close(&mut h);
-    assert!(sent(&h, &egui::ViewportCommand::CancelClose), "the close is held");
-    assert!(h.state().pending_close().is_some(), "the app asks about the unsaved project");
-    h.state_mut().answer(ecad_app::shell::app::Answer::Cancel);
-    h.run_steps(2);
-    assert!(h.state_mut().project_open() && h.state_mut().status().unwrap().unsaved > 0, "cancel keeps the project and its edit");
-    assert!(!sent(&h, &egui::ViewportCommand::Close), "cancel keeps the window");
-    press_close(&mut h);
-    assert!(h.state().pending_close().is_some(), "asked again");
-    h.state_mut().answer(ecad_app::shell::app::Answer::Discard);
-    h.step();
-    assert!(sent(&h, &egui::ViewportCommand::Close), "don't save closes the window");
-    assert!(!h.state_mut().project_open(), "the project is closed");
-    // The window's own close that follows asks nothing more and is not held.
-    press_close(&mut h);
-    assert!(h.state().pending_close().is_none() && !sent(&h, &egui::ViewportCommand::CancelClose), "no second question");
+    let live = p.configure(&mut t.cad.session, |p| (p.journal_flush(), p.ledger.document().clone()).1).unwrap();
+    assert!(journal.exists(), "the change is in the recovery journal");
+    close_when_saved(&mut h);
+    assert!(h.state().pending_close().is_none(), "nothing asks");
+    // The window goes, and the app with it.
+    h.state_mut().on_exit();
+    drop(h);
     assert!(!ecad_store::disk::lock_path(&file).exists(), "the clean close deletes the lock file");
     assert!(!journal.exists(), "the project's recovery journal is deleted with the close: {}", journal.display());
     let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
     assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");
+    drop(again);
+    let mut t = App::with_file(None, &file.display().to_string()).unwrap();
+    let p = t.project().unwrap().clone();
+    assert_eq!(p.read(&mut t.cad.session, |p, _| p.ledger.document().clone()).unwrap(), live);
 }
 
 /// With nothing unsaved the close button closes at once: nothing asks and nothing holds the window.

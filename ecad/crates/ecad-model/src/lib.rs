@@ -37,13 +37,13 @@ pub mod registry;
 pub use crate::connectivity::{Connectivity, NetData, NetKey, Node};
 pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
-pub use crate::document::doc::cable::{Cable, CableDesignation, CableEnds, CableForm, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
+pub use crate::document::doc::cable::{Cable, CableEnds, CableForm, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
 pub use crate::document::doc::definition::{
     Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, SymbolFamily,
     TextSlot,
 };
 pub use crate::document::doc::device::{
-    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole, Polarity,
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
@@ -53,12 +53,13 @@ pub use crate::document::doc::drawing::{
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::doc::text_places::{Compass8, Justify, Place, TextPlace, TextPlaces, TextTurn};
 pub use crate::document::invariant::Touched;
-pub use crate::document::ledger::Ledger;
 pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
+pub use crate::document::ledger::{Ledger, Pass, Passes};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
-    CustomField, Function, HighMark, InfoField, ListCode, ListDescription, ListEntry, Location, Project, ProjectInfo, RevField, RevValue, Revision,
+    CustomField, Descriptions, DesignationEntry, Function, HighMark, InfoField, Language, ListCode, ListDescription, ListEntry, Location, Project,
+    ProjectInfo, RevField, RevValue, Revision,
 };
 pub use crate::document::rev::{
     LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,
@@ -68,14 +69,16 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
-    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PotentialId, ProjectId, RepresentationId, RouteId, StandardId, TxId,
-    UnderlayId, UserFieldId, WireId, hex_id,
+    AidId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ImageId, ItemId,
+    LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, PlacedImageId, PotentialId, ProjectId, RepresentationId,
+    RouteId, StandardId, StripItemId, TxId, UnderlayId, UserFieldId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
+pub use crate::objects::image::{Image, PlacedImage};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
+pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};

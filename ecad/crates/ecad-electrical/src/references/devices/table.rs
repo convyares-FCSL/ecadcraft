@@ -1,12 +1,12 @@
 //! The contact mirror table: rows, their states, the parts drawn, the table box and its placement.
 
 use ecad_model::look::Look;
-use ecad_model::objects::devices::PoleKind;
+use ecad_model::objects::devices::{PoleKind, TableRows};
 use ecad_model::{DeviceId, Document, Form, LengthUnit, PageId, Pt, RepresentationId, Subject};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::classify::{Device, DrawnPole, anchor, bounds, connection_point_points, device};
-use super::parse::{OfferedPole, Placement, offer_of, placement_of};
+use super::parse::{OfferedPole, Placement, offer_of, placement_of, rows_listed};
 use super::places::Places;
 
 /// The text style of a contact's or a connector member's reference.
@@ -47,7 +47,7 @@ pub enum State {
 /// One row of a contact table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
-    /// Two labels, or three for a change-over (common, NC side, NO side).
+    /// Two labels, or three for a change-over (common, NC side, NO side), drawn whole or by one side.
     pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
@@ -80,9 +80,43 @@ pub fn natural_key(s: &str) -> Vec<(u8, u128, String)> {
     ecad_model::connectivity::jumper_bars::natural_key(s)
 }
 
-/// The rows of device `dev`: offered poles matched to drawn poles by labels,
-/// then by kind in order; unmatched offered poles are spare, unmatched drawn poles over. With no
-/// offer every drawn pole is a plain row. Power rows first, each group in natural label order.
+/// Whether drawn contact `p` is one side of the change-over contact `o` a device offers: a plain NC with its common
+/// and break numbers, or a plain NO with its common and make numbers, either way round.
+fn is_side(p: &DrawnPole, o: &OfferedPole) -> bool {
+    let ([common, breaks, makes], PoleKind::Co) = (o.labels.as_slice(), o.kind) else { return false };
+    let other = match p.kind {
+        PoleKind::Nc => breaks,
+        PoleKind::No => makes,
+        PoleKind::Co => return false,
+    };
+    p.power == o.power && matches!(p.labels.as_slice(), [a, b] if (a == common && b == other) || (a == other && b == common))
+}
+
+/// The pole of `offer` that each drawn pole of `dev` is: first the one with its labels, then the change-over contact it
+/// is a side of ([`is_side`]), then the next of its kind in order. `None`: drawn beyond the offer. O(drawn poles ×
+/// offered poles), the offer at most [`ecad_model::objects::devices::contacts::MAX_POLES`].
+fn matched(dev: &Device, offer: &[OfferedPole]) -> Vec<Option<usize>> {
+    let mut of: Vec<Option<usize>> = vec![None; dev.poles.len()];
+    let mut free = vec![true; offer.len()];
+    let same = |p: &DrawnPole, o: &OfferedPole| o.kind == p.kind && o.power == p.power;
+    let rules: [&dyn Fn(&DrawnPole, &OfferedPole) -> bool; 3] = [&|p, o| same(p, o) && p.labels == o.labels, &is_side, &same];
+    for rule in rules {
+        for (i, o) in offer.iter().enumerate() {
+            if let Some(free) = free.get_mut(i).filter(|f| **f)
+                && let Some((_, slot)) = dev.poles.iter().zip(of.iter_mut()).find(|(p, slot)| slot.is_none() && rule(p, o))
+            {
+                *slot = Some(i);
+                *free = false;
+            }
+        }
+    }
+    of
+}
+
+/// The rows of device `dev`, every contact it has: the drawn poles, each as the offered pole it is ([`matched`]; one
+/// side of a change-over contact takes that contact's row, with its three labels), the offered poles nobody drew
+/// (spare) and the poles drawn beyond the offer (over). With no offer every drawn pole is a plain row. Power rows
+/// first, each group in natural label order. What a table prints of them is [`listed_rows`].
 pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>) -> Vec<Row> {
     let drawn_row = |places: &mut Places<'_>, p: &DrawnPole, state: State| Row {
         labels: p.labels.clone(),
@@ -99,29 +133,16 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
     match offer {
         None => out.extend(dev.poles.iter().map(|p| drawn_row(places, p, State::Drawn))),
         Some(offer) => {
-            let same = |o: &OfferedPole, p: &DrawnPole| o.kind == p.kind && o.power == p.power;
-            let mut taken = vec![false; dev.poles.len()];
-            let mut matched = vec![false; offer.len()];
-            for (i, o) in offer.iter().enumerate() {
-                if let Some(j) = dev.poles.iter().enumerate().position(|(j, p)| !taken[j] && same(o, p) && p.labels == o.labels) {
-                    taken[j] = true;
-                    matched[i] = true;
+            let of = matched(dev, offer);
+            for (p, o) in dev.poles.iter().zip(&of) {
+                let mut row = drawn_row(places, p, if o.is_some() { State::Drawn } else { State::Over });
+                if let Some(o) = o.and_then(|i| offer.get(i)).filter(|o| o.kind != p.kind) {
+                    (row.kind, row.labels) = (o.kind, o.labels.clone());
                 }
+                out.push(row);
             }
-            for (i, o) in offer.iter().enumerate() {
-                if matched[i] {
-                    continue;
-                }
-                if let Some(j) = dev.poles.iter().enumerate().position(|(j, p)| !taken[j] && same(o, p)) {
-                    taken[j] = true;
-                    matched[i] = true;
-                }
-            }
-            for (j, p) in dev.poles.iter().enumerate() {
-                out.push(drawn_row(places, p, if taken[j] { State::Drawn } else { State::Over }));
-            }
-            for (i, o) in offer.iter().enumerate().filter(|(i, _)| !matched[*i]) {
-                let _ = i;
+            let drawn: BTreeSet<usize> = of.into_iter().flatten().collect();
+            for (_, o) in offer.iter().enumerate().filter(|(i, _)| !drawn.contains(i)) {
                 out.push(Row {
                     labels: o.labels.clone(),
                     kind: o.kind,
@@ -148,11 +169,28 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
     out
 }
 
-/// Per kind (power NO, power NC, auxiliary NO, auxiliary NC): drawn and offered.
+/// The rows device `dev`'s contact table prints: every contact ([`rows`]), or the drawn ones only
+/// ([`rows_listed`]), with their descriptions unless the table hides them.
+pub fn listed_rows(doc: &Document, places: &mut Places<'_>, dev: &Device) -> Vec<Row> {
+    let offer = offer_of(doc, dev.component);
+    let mut rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
+    if rows_listed(doc, dev.component).0 == TableRows::Used {
+        rows.retain(|r| r.state != State::Spare);
+    }
+    // Hidden descriptions take no room either.
+    if !crate::references::devices::parse::descriptions_shown(doc, dev.component) {
+        rows.iter_mut().for_each(|r| r.description = None);
+    }
+    rows
+}
+
+/// Per kind (power NO, power NC, auxiliary NO, auxiliary NC, change-over): drawn and offered. One side of a change-over
+/// contact counts as that contact ([`matched`]).
 pub fn counts(dev: &Device, offer: &[OfferedPole]) -> BTreeMap<(bool, PoleKind), (usize, usize)> {
     let mut m: BTreeMap<(bool, PoleKind), (usize, usize)> = BTreeMap::new();
-    for p in &dev.poles {
-        m.entry((p.power, p.kind)).or_default().0 += 1;
+    for (p, o) in dev.poles.iter().zip(matched(dev, offer)) {
+        let kind = o.and_then(|i| offer.get(i)).map_or(p.kind, |o| o.kind);
+        m.entry((p.power, kind)).or_default().0 += 1;
     }
     for o in offer {
         m.entry((o.power, o.kind)).or_default().1 += 1;
@@ -318,7 +356,7 @@ pub fn contact_text(doc: &Document, places: &mut Places<'_>, dev: &Device, rep: 
         // Beside and below the last connection point, clear of its ring and the wire leaving it.
         (Pt::new(x + 1.5 * k, y - 1.5 * k), HAlign::Left)
     } else {
-        let (lo, hi) = match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+        let (lo, hi) = match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl)?,
             _ => bounds(&pts.iter().map(|(_, p)| *p).collect::<Vec<_>>())?,
         };
@@ -542,22 +580,16 @@ pub fn table_top(doc: &Document, c: DeviceId, head: RepresentationId, placement:
     top.is_finite().then_some(top)
 }
 
-/// The table under device `dev`'s head, or `None`: no head, `off`, or neither
-/// children nor an offer.
+/// The table under device `dev`'s head, or `None`: no head, `off`, or no contact to list ([`listed_rows`]).
 pub fn table_measured(doc: &Document, places: &mut Places<'_>, dev: &Device, m: &dyn Look) -> Option<Table> {
     let head = dev.head?;
-    let offer = offer_of(doc, dev.component);
-    if dev.children.is_empty() && offer.is_none() {
+    let rows = listed_rows(doc, places, dev);
+    if rows.is_empty() {
         return None;
     }
     let (placement, _) = placement_of(doc, dev.component);
     let top = table_top(doc, dev.component, head, placement)?;
     let page = doc.representations().get(&head)?.page;
-    let mut rows = rows(places, dev, offer.as_ref().map(|(_, o)| o.as_slice()));
-    // Hidden descriptions take no room either.
-    if !crate::references::devices::parse::descriptions_shown(doc, dev.component) {
-        rows.iter_mut().for_each(|r| r.description = None);
-    }
     let (top, shown) = settle(doc, dev.component, head, placement, top, &rows, m);
     let parts = table_parts(doc, head, top, &rows, m);
     let bottom = table_box(doc, head, top, &rows, m).0.y;
@@ -728,7 +760,7 @@ pub(crate) fn connector_parts(doc: &Document, places: &mut Places<'_>, c: Device
             texts.push(format!("+{more}"));
         }
         let value = texts.join(", ");
-        let Some((lo, hi)) = (match (r.form, crate::devices::tags::rep_definition(doc, r)) {
+        let Some((lo, hi)) = (match (&r.form, crate::devices::tags::rep_definition(doc, r)) {
             (Form::Symbol, Some((def, pl))) => crate::devices::texts::placed_box(def, &pl),
             _ => None,
         }) else {

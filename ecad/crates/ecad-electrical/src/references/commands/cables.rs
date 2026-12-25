@@ -140,24 +140,10 @@ pub(crate) fn continue_cable(
     ops.push(Op::ModifyRepresentation { id: plan.source, before: source.clone(), after: source_after });
     ops.extend(lines);
     ops.extend(stub_ops);
-    let (slash_item, slash_rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    ops.push(Op::AddItem {
-        id: slash_item,
-        item: Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: plan.slash.0, b: plan.slash.1 }) },
-    });
-    ops.push(Op::LinkRepresentation {
-        id: slash_rep,
-        rep: Representation {
-            texts: Default::default(),
-            description: None,
-            subject: Subject::Cable(cable),
-            page,
-            form: Form::Drawn,
-            role: ecad_model::Role::Slash,
-            items: vec![slash_item],
-            connection_points: BTreeMap::new(),
-        },
-    });
+    // The slash across the stubs shows the cores they carry.
+    let shows = plan.stubs.iter().filter_map(|x| c.cores.get(x.core)).map(|m| m.id).collect();
+    let (slash_item, slash_rep, drawn) = crate::cables::commands::draw::draw_slash(ids, page, style, cable, plan.slash.0, plan.slash.1, shows);
+    ops.extend(drawn);
     Ok(Continued { reference, routes, slash_item, slash_rep, plan, ops })
 }
 

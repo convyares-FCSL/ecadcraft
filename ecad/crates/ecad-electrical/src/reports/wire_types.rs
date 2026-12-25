@@ -5,8 +5,8 @@
 //!   number and how many wires are of it. Wires with no type share the last rows, `(no type)`.
 //! - Only wires to cut count ([`is_cut`]): a cable's core is bought with its cable, a busbar's run with its bar.
 //! - **Run length** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
-//! - **Estimate** is what the BOM lists for them ([`estimate`]): each wire at its type's allowance, whatever lengths are
-//!   typed; empty when the type has no allowance.
+//! - **Estimate** is what the BOM lists for them ([`super::supply::WireMetres`]): the typed lengths, and the type's
+//!   allowance for each wire with none; empty when neither is known.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -15,6 +15,7 @@ use ecad_model::objects::fields::FieldId;
 use ecad_model::{Document, StyleRef, WireId, Word};
 
 use super::{Cell, Qty, ReportColumn, Table, WireRow};
+use crate::checks::Sentence;
 use crate::locations::natural_key;
 
 /// Whether `w` is a wire to cut from a reel: not a core of a cable, nor a run of a busbar.
@@ -22,18 +23,18 @@ pub(crate) fn is_cut(doc: &Document, w: WireId) -> bool {
     doc.wires().get(&w).is_some_and(|x| x.busbar.is_none()) && !ecad_model::connectivity::wiring::is_core(doc, w)
 }
 
-/// The metres to buy for wires whose allowances add up to `allowances`: rounded up to 0.5 m, 0 with no allowance.
-pub(crate) fn estimate(allowances: f64) -> Qty {
+/// `metres` rounded up to 0.5 m.
+pub(crate) fn up_to_half(metres: f64) -> Qty {
     // To the millimetre first: a sum a hair over a half metre is not another half.
-    let metres = ((allowances * 1000.0).round() / 500.0).ceil() / 2.0;
+    let metres = ((metres * 1000.0).round() / 500.0).ceil() / 2.0;
     if metres.is_finite() && metres > 0.0 { Qty((metres * 1000.0).round().min(u64::MAX as f64 / 2.0) as u64) } else { Qty(0) }
 }
 
 /// One row of the wire-type list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireTypeRow {
-    /// The type's name; `None` for the wires with no type.
-    pub wire_type: Option<String>,
+    /// The type, and its name; `None` for the wires with no type.
+    pub wire_type: Option<(StyleRef, String)>,
     pub description: String,
     pub maker: String,
     pub part_number: String,
@@ -46,13 +47,13 @@ pub struct WireTypeRow {
     pub length: f64,
     /// How many of its wires have no typed length.
     pub without_length: usize,
-    /// Metres, as the BOM counts them; `None` when its type has no allowance.
+    /// Metres, as the BOM counts them; `None` when no length is typed and its type has no allowance.
     pub estimate: Option<Qty>,
 }
 
 impl WireTypeRow {
     /// The Run length cell: `12.5`, `12.5 + 3 without length`, `3 without length`.
-    pub fn length_text(&self) -> String {
+    pub fn length_text(&self) -> Sentence {
         super::cable_types::length_text(self.length, self.wires.len(), self.without_length)
     }
 }
@@ -73,9 +74,13 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             let text = |k: &str| field(k).and_then(|r| crate::styles::wire::filled(&r)).unwrap_or_default();
             let lengths: Vec<f64> = wires.iter().filter_map(|w| doc.wires().get(w)?.length).map(|q| q.0 as f64 / 1000.0).collect();
             let allowance = field("allowance").map_or(0.0, |r| r.number());
-            let metres = estimate(wires.iter().map(|_| allowance).sum());
+            let mut metres = super::supply::WireMetres::default();
+            for w in &wires {
+                metres.add(doc.wires().get(w).and_then(|w| w.length).map(|q| Qty(q.0)), allowance);
+            }
+            let metres = metres.qty();
             WireTypeRow {
-                wire_type: ty.as_ref().map(|id| ecad_model::registry::styles::name(doc, catalogue, id)),
+                wire_type: ty.as_ref().map(|id| (id.clone(), ecad_model::registry::styles::name(doc, catalogue, id))),
                 description: text("description"),
                 maker: text("maker"),
                 part_number: text("part_number"),
@@ -88,7 +93,9 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
             }
         })
         .collect();
-    out.sort_by_cached_key(|r| (r.wire_type.is_none(), r.wire_type.as_deref().map(natural_key), natural_key(&r.size), r.colour.clone()));
+    out.sort_by_cached_key(|r| {
+        (r.wire_type.is_none(), r.wire_type.as_ref().map(|(_, name)| natural_key(name)), natural_key(&r.size), r.colour.clone())
+    });
     out
 }
 
@@ -110,18 +117,21 @@ ecad_model::word_enum! {
 
 impl WireTypeColumn {
     /// Its cell of row `r`.
-    pub(crate) fn text(self, r: &WireTypeRow) -> String {
-        match self {
-            WireTypeColumn::WireType => r.wire_type.clone().unwrap_or_else(|| "(no type)".into()),
+    pub(crate) fn cell(self, r: &WireTypeRow) -> Cell {
+        Cell::ok(match self {
+            WireTypeColumn::WireType => match &r.wire_type {
+                Some((id, name)) => return Cell::said(crate::language::wire_type(id, name)),
+                None => return Cell::word("(no type)"),
+            },
             WireTypeColumn::Description => r.description.clone(),
             WireTypeColumn::Maker => r.maker.clone(),
             WireTypeColumn::PartNumber => r.part_number.clone(),
             WireTypeColumn::Size => r.size.clone(),
-            WireTypeColumn::Colour => r.colour.clone(),
+            WireTypeColumn::Colour => return Cell::said(crate::language::colour(&r.colour)),
             WireTypeColumn::Wires => r.wires.len().to_string(),
-            WireTypeColumn::RunLength => r.length_text(),
+            WireTypeColumn::RunLength => return Cell::said(r.length_text()),
             WireTypeColumn::Estimate => r.estimate.map(|q| q.to_string()).unwrap_or_default(),
-        }
+        })
     }
 
     /// Its width on A3 in millimetres; Description takes what is left.
@@ -178,5 +188,5 @@ impl ReportColumn for WireTypeColumn {
 
 /// `rows` as a table, for the window and the CSV.
 pub(crate) fn table(rows: &[WireTypeRow]) -> Table {
-    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| Cell::ok(c.text(r)))
+    Table::of_columns(WireTypeColumn::ALL, rows, |c, r| c.cell(r))
 }

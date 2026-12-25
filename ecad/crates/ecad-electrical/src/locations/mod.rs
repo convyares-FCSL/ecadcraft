@@ -122,8 +122,8 @@ pub fn box_of_rep(doc: &Document, rid: RepresentationId, r: &Representation) -> 
         page: r.page,
         location: designations::shown(doc, Aspect::Location, location_key.as_deref()),
         function: designations::shown(doc, Aspect::Function, function_key.as_deref()),
-        location_description: location_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Location, k)),
-        function_description: function_key.as_deref().and_then(|k| designations::description_of(doc, Aspect::Function, k)),
+        location_description: location_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Location, k)),
+        function_description: function_key.as_deref().and_then(|k| crate::language::description(doc, Aspect::Function, k)),
         label: values.label,
         location_key,
         function_key,
@@ -217,12 +217,12 @@ pub(crate) fn crosses_itself(v: &[Pt]) -> bool {
 /// first connection point, else its first item's first point.
 pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {
     let first = r.items.first().and_then(|i| doc.items().get(i));
-    match r.form {
+    match &r.form {
         Form::Symbol => first.and_then(|i| match &i.kind {
             ItemKind::Symbol(s) => Some(s.placement.origin),
             ItemKind::Primitive(_) => None,
         }),
-        Form::Drawn => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
+        Form::Drawn | Form::Slash { .. } => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
         // A footprint's centre is in face millimetres, not on the page: no box holds it.
         Form::Footprint(_) => None,
     }
@@ -595,23 +595,25 @@ pub fn half_location(doc: &Document, c: DeviceId, side: crate::symbols::Side) ->
     }
 }
 
-/// The tag a symbol representation `r` of device `c` shows:
-/// the tag after the device's function and its representation's location, each where the
-/// symbol's context for that aspect differs (`=F1+CP1-K01`). Reads `r`'s page only.
+/// The tag a symbol representation `r` of device `c` shows: the tag after the device's function and its
+/// representation's location (`=F1+CP1-K01`), each only where the box the symbol is in, or else its page, says
+/// otherwise, and as the project shows that aspect on its tags. Reads `r`'s page only.
 pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &str, cache: &mut BoxCache) -> String {
-    // Bare: the boxes and the title block say where it is.
-    if crate::defaults::print::tag_designation(doc) == crate::defaults::print::TagDesignation::Bare {
-        return tag.to_string();
-    }
+    use crate::defaults::print::{OnTag, on_tag};
     let mut prefix = String::new();
     for a in Aspect::ALL {
+        let shown = on_tag(doc, a);
+        if shown == OnTag::None {
+            continue;
+        }
         let own = match a {
             Aspect::Function => resolve_function(doc, c),
             Aspect::Location => rep_location(doc, c, r),
         };
-        let (Some(key), Some(code)) = (own.key, own.value) else { continue };
+        let (Some(key), Some(full)) = (own.key, own.value) else { continue };
         if rep_context_in(doc, a, r, cache).key.as_deref() != Some(key.as_str()) {
-            prefix.push_str(&code);
+            let local = if shown == OnTag::Local { designations::level_of(doc, a, &key) } else { None };
+            prefix.push_str(&local.unwrap_or(full));
         }
     }
     if prefix.is_empty() { tag.to_string() } else { located_tag(&prefix, tag) }
@@ -619,7 +621,7 @@ pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &s
 
 /// `tag` after location `loc` (`+X1`). A tag stored without its `-` (the project's tag dash off)
 /// gets it back here: IEC 81346 separates the location and product aspects by their prefix signs,
-/// and `+X1K01` would read as one location (pack re-run, bug 3).
+/// and `+X1K01` would read as one location.
 pub fn located_tag(loc: &str, tag: &str) -> String {
     let t = tag.trim_start();
     if t.is_empty() || t.starts_with(['-', '=', '+']) { format!("{loc}{t}") } else { format!("{loc}-{t}") }
@@ -842,10 +844,13 @@ pub(crate) fn planned_box(doc: &Document, p: &Planned) -> Option<LocBox> {
     let code = |a: Aspect, k: &Option<String>| {
         k.as_ref().and_then(|k| {
             designations::code_of(doc, a, k).or_else(|| {
-                p.ops.iter().find_map(|op| match op {
-                    Op::ModifyProject { after, .. } => designations::code_in_project(after, a, k),
-                    _ => None,
-                })
+                let mut project = doc.project().clone();
+                for op in &p.ops {
+                    if let Op::AddDesignation(e) = op {
+                        project.change_entry(None, Some(e), true).ok()?;
+                    }
+                }
+                designations::code_in(&project, a, k)
             })
         })
     };
