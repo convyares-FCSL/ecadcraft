@@ -226,7 +226,7 @@ impl DocumentOwner for Project {
         if done {
             // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
             // the file and its writer lock are let go.
-            if let Err(e) = self.write_rest(&mut Pages(s)) {
+            if let Err(e) = self.write_last(&mut Pages(s)) {
                 self.journal_flush();
                 // A journal that could not be written beside the file goes to the settings folder now or not at all.
                 self.journal_tend();

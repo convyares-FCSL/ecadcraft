@@ -17,5 +17,7 @@
 - **Saving on a network drive.** New and Save As work on a Windows share, and when the drive was away and is back, ECAD goes on writing to the file by itself. If somebody else changed the file meanwhile, it is left alone and Save As keeps your work as a copy.
 - **What ECAD says is done is never lost.** An agent's change is on the disk before the agent is told it is done, and a drawing from 3D is in the file as soon as it is placed.
 - **No command waits for the file**, also on a busy disk. Closing, Save As, a release, a branch, and adding a picture or a drawing from 3D still do.
+- **What you draw survives a crash of ECAD also while the disk is busy.** Closing says **Saving** when the file takes longer than a moment, and closes by itself when it is done.
+- **A damaged file that could no longer be written says so when you open it**, instead of keeping your work out of the file. Save As makes a sound copy, and the message names a picture that is lost.
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.

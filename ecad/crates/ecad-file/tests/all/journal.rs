@@ -243,6 +243,61 @@ fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
     assert_eq!(r.cut, None);
 }
 
+/// What was written and not flushed is the operating system's: the power can go with any part of it on the disk.
+#[test]
+fn whatever_part_of_an_unflushed_tail_reached_the_disk_the_flushed_changes_read_back() {
+    let dir = TempDir::new("journal-power");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(6);
+    let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+    let mut w = Writer::create(&path, &header).unwrap();
+    let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 2).cloned().collect();
+    w.append(&first).unwrap();
+    let flushed = usize::try_from(w.written_bytes()).unwrap();
+    for t in l.log().iter().filter(|t| t.seq > 2) {
+        w.write(std::slice::from_ref(t)).unwrap();
+    }
+    let whole = std::fs::read(&path).unwrap();
+    let from = head_at(&l, 0);
+    let read = |b: &[u8]| {
+        let r = journal::check(b, &from).unwrap();
+        assert!(r.txs.len() >= 2 && l.log().starts_with(&r.txs), "a run from the first, with all that was flushed");
+        r.cut
+    };
+    for at in (flushed..whole.len()).step_by(41) {
+        // Shorter, or as long with zeros for what never came.
+        assert_eq!(read(&whole[..at]), None, "cut at {at}");
+        let mut zeros = whole.clone();
+        zeros[at..].fill(0);
+        zeros.extend_from_slice(&[0; 8]);
+        assert_eq!(read(&zeros), None, "zeros from {at}");
+        // A later part came, an earlier one did not.
+        let mut hole = whole.clone();
+        hole[at..(at + 100).min(whole.len() - 1)].fill(0);
+        read(&hole);
+    }
+    std::fs::write(&path, vec![0; whole.len()]).unwrap();
+    assert_eq!(journal::read(&path, &from).unwrap(), None, "nothing of it came");
+}
+
+#[test]
+fn a_journal_opened_again_after_a_failed_flush_has_every_change_until_they_are_written_again() {
+    let dir = TempDir::new("journal-again");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(4);
+    let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+    let mut w = Writer::create(&path, &header).unwrap();
+    w.write(l.log()).unwrap();
+    assert!(w.flush().is_some());
+    let whole = std::fs::read(&path).unwrap();
+    w.reopen().unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), whole);
+    assert_eq!(w.head(), 0, "all of it is to be written again");
+    w.append(l.log()).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), whole);
+    assert!(w.flush().is_none());
+}
+
 #[test]
 fn a_damaged_length_before_the_last_frame_is_damage_not_a_torn_end() {
     let dir = TempDir::new("journal-length");

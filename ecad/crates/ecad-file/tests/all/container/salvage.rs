@@ -203,12 +203,15 @@ fn one_damaged_place_costs_no_more_than_it_must() {
         assert_eq!(o.verified_seq, head, "{o:?}");
         assert_eq!(o.lost_underlays, ["1"], "{o:?}");
         // A picture's bytes: they are read when it is shown, so nothing here is lost and the file stays writable. Library ▸
-        // Images and Checks name it (`ecad-engine`, `images::commands`).
+        // Images and Checks name it (`ecad-engine`, `images::commands`). Its first page has its place in the file too, so
+        // without that page nothing can be written, and it is named at once.
         let whole = row(&bytes, |t, k| t == "assets" && k == picture);
-        for (what, part) in [("image", &whole[..]), ("image-inside", &whole[2 * PAGE..])] {
+        for (what, part, stops) in [("image", &whole[..], how == How::Page), ("image-inside", &whole[2 * PAGE..], false)] {
             let o = judged(what, part.to_vec(), how);
             assert_eq!(o.verified_seq, head, "{o:?}");
-            assert!(o.damage.is_none() && o.lost_underlays.is_empty(), "{what} {how:?}: {o:?}");
+            assert_eq!(o.damage.is_some(), stops, "{what} {how:?}: {o:?}");
+            assert_eq!(o.lost_pictures, if stops { vec!["Photo"] } else { vec![] }, "{what} {how:?}: {o:?}");
+            assert!(o.lost_underlays.is_empty(), "{o:?}");
         }
     }
     // A named version that lost a part has it made again from its steps, so Save As keeps the version.
@@ -238,6 +241,57 @@ fn a_damaged_page_anywhere_gives_a_true_state_or_a_refusal() {
         }
     }
     assert!(shown > refused, "{shown} shown, {refused} refused");
+}
+
+/// Whatever page is damaged, a file that opens for writing takes the next change, named version and picture. One that
+/// would not is read-only from the start, says so, and Save As makes a sound copy of it.
+#[test]
+fn a_file_that_opens_for_writing_can_be_written() {
+    let dir = TempDir::new("salvage-writes");
+    let (bytes, truth) = sound(&dir);
+    let p = dir.path("damaged.ecad");
+    let (mut written, mut refused) = (0, Vec::new());
+    for page in 1..bytes.len() / PAGE {
+        let mut b = bytes.clone();
+        b[page * PAGE..][..PAGE].fill(0);
+        std::fs::write(&p, &b).unwrap();
+        let Ok(mut o) = open(&p) else { continue };
+        if o.project.read_only().is_some() {
+            let at = o.report.verified_seq;
+            assert!(o.report.shown.is_some() && o.ledger.document() == &truth.state_at(at).unwrap(), "page {page}");
+            refused.push((page, b));
+            continue;
+        }
+        let mut f = fixture();
+        f.ledger = o.ledger;
+        f.ids = IdAllocator::seeded_after(page as u64, u128::from(truth.head()));
+        lines(&mut f, 3);
+        let name = PointName::version("After the damage").unwrap();
+        let at = f.ledger.head();
+        f.commit("Name", vec![Op::NameVersion { name, at, description: None }]);
+        o.project.save(&mut f.ledger).unwrap_or_else(|e| panic!("page {page} opened for writing: {e}"));
+        written += 1;
+    }
+    assert!(written > 0 && !refused.is_empty(), "{written} written, {} read-only", refused.len());
+    for (page, b) in refused.iter().step_by(refused.len().div_ceil(8)) {
+        judge(&dir, &format!("refused-{page}"), b, &truth).unwrap();
+    }
+}
+
+/// Damage found after the file was opened costs the history only when what is left does not prove the drawing.
+#[test]
+fn save_as_after_damage_found_late_keeps_a_history_that_still_proves_the_drawing() {
+    let dir = TempDir::new("salvage-late");
+    let (bytes, truth) = sound(&dir);
+    let (p, copy) = (dir.path("late.ecad"), dir.path("late-copy.ecad"));
+    std::fs::write(&p, &bytes).unwrap();
+    let mut o = open(&p).unwrap();
+    o.project.refuse_damaged_history();
+    o.project.save_as(&copy, &mut o.ledger, Some(1), WRITER).unwrap();
+    drop(o);
+    let o = open(&copy).unwrap();
+    assert_eq!((o.ledger.head(), o.ledger.document()), (truth.head(), truth.document()));
+    assert!(o.project.read_only().is_none());
 }
 
 #[test]

@@ -7,7 +7,8 @@
 //! - Going ends every handle open on it for good: files, databases and locks stay dead when the drive is back, and
 //!   the server has let go of their locks, so another session can take them.
 //! - A folder flush can be one the drive does not have ([`Drive::has_no_folder_flush`]), and reads can be slow
-//!   ([`Drive::read_takes`]). Flushes of databases, or of journals, can be made to wait ([`Drive::hold`]).
+//!   ([`Drive::read_takes`]). Flushes of databases or journals, and writes of journals,
+//!   can be made to wait ([`Drive::hold`]), and a part of a database can be lost ([`Drive::damage`]).
 //! - Only paths under the folder are touched, so tests beside each other do not meet.
 //!
 //! Excluded: what a server does with writes it had not confirmed (`dev::power` has torn and lost writes).
@@ -42,9 +43,10 @@ struct Inner {
     no_folder_flush: bool,
     folder_flush_fails: bool,
     read_takes: Duration,
-    /// Flushes of these wait.
-    databases_wait: bool,
-    journals_wait: bool,
+    /// These places read as zeros.
+    damaged: Vec<(PathBuf, std::ops::Range<u64>)>,
+    /// These wait.
+    waiting: Vec<Held>,
     locks: Vec<File>,
     databases: Vec<Weak<RwLock<Option<Arc<FileBackend>>>>>,
 }
@@ -62,22 +64,34 @@ fn of(path: &Path) -> Option<Arc<State>> {
     held(&DRIVES).iter().find(|d| path.starts_with(&d.root)).cloned()
 }
 
-/// What a flush is of.
+/// What can be made to wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Flushed {
-    Databases,
-    /// Files that are only appended to.
-    Journals,
+pub enum Held {
+    DatabaseFlushes,
+    /// Flushes of files that are only appended to.
+    JournalFlushes,
+    /// Writes to them.
+    JournalWrites,
 }
 
-/// Wait while flushes of `what` are held on `d`.
-fn wait_while_held(d: &State, what: Flushed) {
-    let waits = || {
-        let i = held(&d.inner);
-        if what == Flushed::Databases { i.databases_wait } else { i.journals_wait }
-    };
-    while waits() {
+/// Wait while `what` is held on `d`.
+fn wait_while_held(d: &State, what: Held) {
+    while held(&d.inner).waiting.contains(&what) {
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Something waits until this is dropped ([`Drive::hold`]).
+#[derive(Debug)]
+#[must_use = "dropped at once, it holds nothing"]
+pub struct Hold(Arc<State>, Held);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut i = held(&self.0.inner);
+        if let Some(at) = i.waiting.iter().position(|w| *w == self.1) {
+            i.waiting.remove(at);
+        }
     }
 }
 
@@ -130,10 +144,17 @@ impl Drive {
         held(&self.0.inner).folder_flush_fails = fails;
     }
 
-    /// From here on flushes of `what` wait, as on a busy disk, until they are let go.
-    pub fn hold(&self, what: Flushed, wait: bool) {
-        let mut i = held(&self.0.inner);
-        *(if what == Flushed::Databases { &mut i.databases_wait } else { &mut i.journals_wait }) = wait;
+    /// `what` waits, as on a busy disk, until the hold is dropped. Take it after opening the project: a test that
+    /// panics then lets go first, and closing the project does not wait for ever.
+    pub fn hold(&self, what: Held) -> Hold {
+        held(&self.0.inner).waiting.push(what);
+        Hold(self.0.clone(), what)
+    }
+
+    /// From here on `bytes` of the database at `path` read as zeros, as from a disk that lost them, also through a handle
+    /// that is open. The file itself is not touched: Windows lets nobody write to one that is being read.
+    pub fn damage(&self, path: &Path, bytes: std::ops::Range<u64>) {
+        held(&self.0.inner).damaged.push((path.to_path_buf(), bytes));
     }
 
     /// How long each read of a database takes.
@@ -144,8 +165,7 @@ impl Drive {
 
 impl Drop for Drive {
     fn drop(&mut self) {
-        self.hold(Flushed::Databases, false);
-        self.hold(Flushed::Journals, false);
+        held(&self.0.inner).waiting.clear();
         held(&DRIVES).retain(|d| !Arc::ptr_eq(d, &self.0));
     }
 }
@@ -202,7 +222,14 @@ impl Handle {
     /// A journal is about to be flushed through the handle.
     pub(crate) fn flushes(&self) {
         if let Some((d, _)) = &self.0 {
-            wait_while_held(d, Flushed::Journals);
+            wait_while_held(d, Held::JournalFlushes);
+        }
+    }
+
+    /// Something is about to be appended to a journal through the handle.
+    pub(crate) fn writes(&self) {
+        if let Some((d, _)) = &self.0 {
+            wait_while_held(d, Held::JournalWrites);
         }
     }
 
@@ -227,13 +254,14 @@ pub(crate) fn storage(path: &Path, file: File) -> io::Result<Result<Storage, Fil
     i.databases.retain(|w| w.strong_count() > 0);
     i.databases.push(Arc::downgrade(&backend));
     drop(i);
-    Ok(Ok(Storage { drive: d, backend }))
+    Ok(Ok(Storage { drive: d, path: path.to_path_buf(), backend }))
 }
 
 /// A database's file on a drive.
 #[derive(Debug)]
 pub(crate) struct Storage {
     drive: Arc<State>,
+    path: PathBuf,
     backend: Arc<RwLock<Option<Arc<FileBackend>>>>,
 }
 
@@ -253,7 +281,15 @@ impl StorageBackend for Storage {
         if !takes.is_zero() {
             std::thread::sleep(takes);
         }
-        self.file()?.read(offset, out)
+        self.file()?.read(offset, out)?;
+        for (_, bytes) in held(&self.drive.inner).damaged.iter().filter(|(p, _)| *p == self.path) {
+            for (at, b) in (offset..).zip(out.iter_mut()) {
+                if bytes.contains(&at) {
+                    *b = 0;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn set_len(&self, len: u64) -> io::Result<()> {
@@ -261,7 +297,7 @@ impl StorageBackend for Storage {
     }
 
     fn sync_data(&self) -> io::Result<()> {
-        wait_while_held(&self.drive, Flushed::Databases);
+        wait_while_held(&self.drive, Held::DatabaseFlushes);
         self.file()?.sync_data()
     }
 

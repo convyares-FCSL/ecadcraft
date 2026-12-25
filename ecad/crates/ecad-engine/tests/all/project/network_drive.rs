@@ -11,7 +11,7 @@ use ecad_canvas::Session;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::project::autosave::{IDLE_AFTER, RETRY_AFTER, Saving};
 use ecad_engine::{Keeping, ProjectHandle};
-use ecad_store::dev::drive::{Drive, Flushed};
+use ecad_store::dev::drive::{Drive, Held};
 use serde_json::json;
 
 /// A project in a file on a drive, everything written, and its settings folder on the computer itself.
@@ -344,7 +344,8 @@ fn an_agents_change_is_on_the_disk_before_the_answer_and_waits_for_no_write_of_t
     let (drive, mut k) = on_a_drive("drive-busy", 412);
     k.wire(1);
     k.frame(Duration::ZERO);
-    drive.hold(Flushed::Databases, true);
+    let file = k.h.p(|p| p.storage.file.journal_head()).unwrap();
+    let busy = drive.hold(Held::DatabaseFlushes);
     k.frame(IDLE_AFTER);
     let written = k.h.p(|p| p.ledger.persisted());
     // The write of the first change is under way, and stays so.
@@ -353,15 +354,12 @@ fn an_agents_change_is_on_the_disk_before_the_answer_and_waits_for_no_write_of_t
         k.h.project.keep_changes(&mut k.h.s).unwrap();
         assert_eq!(k.h.p(|p| (p.keeping(), p.ledger.persisted())), (Keeping::Kept, written));
         k.frame(IDLE_AFTER);
-        // What another program finds now has it.
-        let copy = k.dir.join("copy.ecad");
-        std::fs::copy(&k.path, &copy).unwrap();
-        std::fs::copy(beside(&k.path), beside(&copy.display().to_string())).unwrap();
-        let (mut h, _) = open(&k.dir.join("elsewhere"), &copy.display().to_string());
-        assert_eq!(h.doc(), k.h.doc());
-        close_all(&mut h.s);
+        // The journal has all that the file has not. The file itself is locked while it is written.
+        let journal = ecad_file::journal::read(&beside(&k.path), &file).unwrap().expect("a journal");
+        let missing: Vec<_> = k.h.p(|p| p.ledger.log().iter().filter(|t| t.seq > file.seq).cloned().collect());
+        assert_eq!(journal.txs, missing);
     }
-    drive.hold(Flushed::Databases, false);
+    drop(busy);
     // What came meanwhile goes in the next write.
     assert_eq!(k.idle(), Saving::Saved);
     assert_eq!(k.in_the_file(), k.h.doc());
@@ -369,14 +367,41 @@ fn an_agents_change_is_on_the_disk_before_the_answer_and_waits_for_no_write_of_t
 
 #[test]
 fn a_frame_never_waits_for_the_journal_and_knows_what_it_has() {
-    let (drive, mut k) = on_a_drive("drive-journal", 413);
-    drive.hold(Flushed::Journals, true);
-    k.wire(1);
-    k.frame(Duration::ZERO);
-    assert_eq!(k.h.p(|p| p.keeping()), Keeping::Coming);
-    drive.hold(Flushed::Journals, false);
+    for (i, what) in [Held::JournalFlushes, Held::JournalWrites].into_iter().enumerate() {
+        let (drive, mut k) = on_a_drive(&format!("drive-journal-{i}"), 413);
+        let busy = drive.hold(what);
+        for i in 1..5 {
+            k.wire(i);
+            k.frame(Duration::ZERO);
+            assert_eq!(k.h.p(|p| p.keeping()), Keeping::Coming, "{what:?}");
+        }
+        drop(busy);
+        let live = k.h.doc();
+        k.h.project.keep_changes(&mut k.h.s).unwrap();
+        assert_eq!(k.h.p(|p| p.keeping()), Keeping::Kept);
+        let path = k.path.clone();
+        let (mut h, _) = k.crash_and_open(&path);
+        assert_eq!(h.doc(), live, "{what:?}");
+    }
+}
+
+/// What was written and never flushed is written again, wherever the journal goes then.
+#[test]
+fn a_flush_that_fails_loses_none_of_the_changes_it_was_for() {
+    let (drive, mut k) = on_a_drive("drive-flush-fails", 415);
+    let busy = drive.hold(Held::JournalFlushes);
+    for i in 1..5 {
+        k.wire(i);
+        k.frame(Duration::ZERO);
+    }
+    drive.go();
+    drop(busy);
     k.h.project.keep_changes(&mut k.h.s).unwrap();
-    assert_eq!(k.h.p(|p| p.keeping()), Keeping::Kept);
+    let live = k.h.doc();
+    drive.back();
+    let path = k.path.clone();
+    let (mut h, summary) = k.crash_and_open(&path);
+    assert_eq!(h.doc(), live, "{summary}");
 }
 
 #[test]

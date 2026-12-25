@@ -47,6 +47,8 @@ ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an
 # ECAD command panic (fault injection); one rebuilds what is kept by hand (`test-support`).
 ecad-engine = { path = "../../crates/ecad-engine", features = ["test-ops", "test-support", "fault-injection"] }
+# The close tests keep the disk busy.
+ecad-store = { workspace = true, features = ["fault-injection"] }
 # Clicks through the window without a screen.
 egui_kittest = "=0.37.0"
 # The print test reads the text a PDF page shows (its streams are deflated).

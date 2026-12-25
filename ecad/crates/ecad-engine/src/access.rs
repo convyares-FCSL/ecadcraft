@@ -166,6 +166,31 @@ impl ProjectHandle {
         self.lock(s)?.write_rest(&mut Pages(s))
     }
 
+    /// Start putting everything in the file, as closing does, and go on: [`ProjectHandle::still_writing`] says when it is
+    /// done. A busy project does nothing.
+    pub fn start_rest(&self, s: &mut Session) {
+        if let Ok(mut p) = self.lock(s) {
+            p.start_rest(&mut Pages(s));
+        }
+    }
+
+    /// Whether what [`ProjectHandle::start_rest`] began is still under way, after at most `wait`. Not so once the file has
+    /// everything, or cannot be written and the journal is as safe as it will be.
+    pub fn still_writing(&self, s: &mut Session, wait: std::time::Duration) -> bool {
+        match self.lock(s) {
+            Ok(mut p) => p.still_writing(&mut Pages(s), wait),
+            Err(e) => e == ProjectError::Busy,
+        }
+    }
+
+    /// [`ProjectHandle::write_rest`] for a close, which does not try a file again that could not be written a moment ago.
+    ///
+    /// # Errors
+    /// As [`ProjectHandle::write_rest`].
+    pub fn write_last(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.write_last(&mut Pages(s))
+    }
+
     /// What to say when the project is left though [`ProjectHandle::write_rest`] failed with `e`: where the changes are.
     pub fn left_with(&self, s: &mut Session, e: &ProjectError) -> String {
         self.lock(s).map_or_else(|_| e.to_string(), |p| p.left_with(e))

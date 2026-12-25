@@ -221,7 +221,7 @@ impl FileSource {
             return me;
         }
         let open = || Store::open(path, false);
-        me.load(open);
+        me.load(open, &|| Store::unwritable(path, false));
         me
     }
 
@@ -236,7 +236,7 @@ impl FileSource {
         }
         // One copy into the database; a second only if the project does not open (below).
         let bytes = Arc::new(bytes);
-        me.load(|| Store::from_bytes(bytes.as_ref().clone()));
+        me.load(|| Store::from_bytes(bytes.as_ref().clone()), &|| None);
         me
     }
 
@@ -257,8 +257,8 @@ impl FileSource {
 
     /// Open the store, classify its meta, run the chain check, open the project on the same store
     /// (a second handle only when the project does not open whole, for the raw views), and start
-    /// Verify.
-    fn load(&mut self, open: impl Fn() -> Result<Store, ecad_file::StoreError>) {
+    /// Verify. `unwritable` says why the app could not write to the file ([`Store::unwritable`]).
+    fn load(&mut self, open: impl Fn() -> Result<Store, ecad_file::StoreError>, unwritable: &dyn Fn() -> Option<ecad_file::StoreError>) {
         let first = match open() {
             Ok(s) => s,
             Err(e) => {
@@ -276,7 +276,7 @@ impl FileSource {
             return;
         }
         self.chain = Some(verify_chain(&first));
-        let store = match Project::open_sound(first, &open, 0x1A5_EC7, "ecadinspect") {
+        let store = match Project::open_sound(first, &open, unwritable, 0x1A5_EC7, "ecadinspect") {
             Ok(o) => {
                 let branch = o.project.branch_record().name.clone();
                 self.opened = Ok(Opened { doc: o.ledger.document().clone(), report: o.report, branch });

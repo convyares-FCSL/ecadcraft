@@ -12,9 +12,10 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
 
 ## What you can expect
 
-- **Nothing you had finished is lost.** Each change is written to the **recovery journal** and flushed to the disk as
-  soon as it is made: about a millisecond for one change on a quiet computer, tens of milliseconds on a busy
-  one. Only a change made in that moment can be lost.
+- **Nothing you had finished is lost when ECAD crashes or is ended.** Each change is written to the **recovery journal** as
+  soon as it is made, within a millisecond as a rule, also while the disk is busy.
+- **After a power cut** at most the last moment is missing: the disk has a change about a millisecond after it is made on a
+  quiet computer. While other programs keep the disk busy that can take seconds.
 - **The journal is short-lived.** It holds only what the file does not have yet, and is deleted when the file has
   everything.
 - **Damage is cut, not guessed.** Each change in the journal is checked against the file it continues (the same
@@ -25,6 +26,9 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
 - **When the project file itself is damaged**, it opens read-only at the newest state that can be proved
   ([A damaged file](projects.md#a-damaged-file)). The journal's changes are put on top only when they go on from exactly
   that state. Otherwise the message says so, and the journal is left as it is.
+- **When only one place of the file is damaged**, all of the drawing may still be there, and yet nothing could be written to the
+  file any more. ECAD finds that as it opens: the project is read-only from the start, and the message names a
+  picture that is lost. **Save As** makes a sound file with everything else.
 - **A journal that cannot be read right now** (another program has it open) is left where it is and read the next
   time you open the project. The open message says so.
 - **Opened read-only**, a project shows what its journal holds too, and the message says how many changes are **not in the
