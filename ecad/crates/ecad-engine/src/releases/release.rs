@@ -357,6 +357,8 @@ pub struct Staged {
 /// The inputs of a build: the state as issued, its report models, its check rows.
 pub struct Build<'a> {
     pub doc: &'a Document,
+    /// The files of the images on its pages.
+    pub images: ecad_canvas::doc::PictureFiles,
     pub reports: &'a ReportModels,
     pub rows: &'a Listed,
     pub fan: &'a BTreeSet<ecad_model::CableId>,
@@ -388,7 +390,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
     let pages = printbook::resolve(b.doc, &printbook::Scope::All)?.pages;
-    let done = printbook::print(b.doc, &pages, &Default::default(), b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
+    let done = printbook::print(b.doc, &pages, &Default::default(), &b.images, b.fan, b.tol, Some(b.reports), b.options, None, progress)?;
     st.sheets = done.sheets;
     for (i, (_, sheets, _, data)) in done.files.iter().enumerate() {
         let name = if i == 0 { format!("{base}.pdf") } else { format!("{base}-{}.pdf", i + 1) };
@@ -1145,6 +1147,7 @@ pub(crate) fn release_pending(
         let reports = finalised.as_ref().map_or_else(|| p.reports(), |(o, _)| o.reports(&issued_doc));
         let b = Build {
             doc: &issued_doc,
+            images: p.images_for(&issued_doc, issued_doc.page_order()),
             reports,
             rows: &rows,
             fan: &p.display.views,
@@ -1155,7 +1158,6 @@ pub(crate) fn release_pending(
             accepted,
             chosen,
         };
-        let _images = p.images_for(b.doc, b.doc.page_order());
         let built = fail.and_then(|()| stage(&b, &staging, progress));
         match built.and_then(|st| landing(&target, &st, existing).map(|l| (st, l))) {
             Ok(x) => (x, b.stem.clone(), b.options),
@@ -1200,8 +1202,19 @@ pub(crate) fn release_pending(
     let row = revisions::list(&doc).into_iter().find(|r| r.n == plan.n).unwrap_or_default();
     let reports = p.reports().clone();
     let fan = p.display.views.clone();
-    let b =
-        Build { doc: &doc, reports: &reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem, rev: rev.clone(), accepted, chosen: None };
+    let b = Build {
+        doc: &doc,
+        images: Default::default(),
+        reports: &reports,
+        rows: &rows,
+        fan: &fan,
+        tol: p.tolerance,
+        options: o,
+        stem,
+        rev: rev.clone(),
+        accepted,
+        chosen: None,
+    };
     let m = manifest(&doc, &row, &iss, &b, &st, &rows, &ecad_electrical::releases::release::fan_tags(&doc, &fan));
     let finished = injected(p, Step::Manifest)
         .and_then(|()| write_manifest(&staging, &m))
@@ -1280,9 +1293,19 @@ pub(crate) fn release_issued(
     let rows = detached.listed_checks(&then, p.tolerance);
     let staging = partial_of(&target);
     let fan = p.display.views.clone();
-    let b =
-        Build { doc: &then, reports, rows: &rows, fan: &fan, tol: p.tolerance, options: o, stem: stem(p), rev: rev.clone(), accepted: false, chosen };
-    let _images = p.images_for(b.doc, b.doc.page_order());
+    let b = Build {
+        doc: &then,
+        images: p.images_for(&then, then.page_order()),
+        reports,
+        rows: &rows,
+        fan: &fan,
+        tol: p.tolerance,
+        options: o,
+        stem: stem(p),
+        rev: rev.clone(),
+        accepted: false,
+        chosen,
+    };
     let built =
         injected(p, Step::Partial).and_then(|()| stage(&b, &staging, progress)).and_then(|st| landing(&target, &st, existing).map(|l| (st, l)));
     let (st, l) = match built {

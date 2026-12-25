@@ -11,7 +11,7 @@
 use crate::ProjectError;
 use std::collections::BTreeSet;
 
-use ecad_canvas::doc::{Drawing, EntityStore, color::Color};
+use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
@@ -103,18 +103,9 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
-    let _images = p.images_for(doc, &[page]);
-    project_page_with(
-        doc,
-        page,
-        &base_drawing(),
-        &HandleMap::default(),
-        &p.display.views,
-        p.tolerance,
-        p.derived().page_reports(doc),
-        p.display.sheet,
-    )
-    .map(|(d, _)| d)
+    let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
+    project_page_with(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, p.derived().page_reports(doc), p.display.sheet)
+        .map(|(d, _)| d)
 }
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left
@@ -176,20 +167,20 @@ pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawi
 }
 
 /// Project `page` of `doc` (another state of a project, such as an issued revision)
-/// into a fresh drawing with no cable views, in the colours of sheet `colours`. Its images show when their bytes were read
-/// first ([`Project::images_for`]).
+/// into a fresh drawing with no cable views, in the colours of sheet `colours`. Its images show from
+/// `images` ([`Project::images_for`]).
 ///
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.
 pub fn preview_drawing_of(
-    doc: &ecad_model::Document, page: PageId, tol: f64, colours: &'static ecad_model::palette::Sheet,
+    doc: &ecad_model::Document, page: PageId, images: PictureFiles, tol: f64, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<Drawing, ProjectError> {
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("That page is not in this revision."));
     }
     let reports = crate::project::engine_views().report_models(doc);
-    project_page_with(doc, page, &base_drawing(), &HandleMap::default(), &std::collections::BTreeSet::new(), tol, reports.as_ref(), colours)
-        .map(|(d, _)| d)
+    let base = Drawing { picture_files: images, ..base_drawing() };
+    project_page_with(doc, page, &base, &HandleMap::default(), &std::collections::BTreeSet::new(), tol, reports.as_ref(), colours).map(|(d, _)| d)
 }
 
 /// Rasterise `drawing` at `view` into an image of `width` × `height` pixels on `background`, with

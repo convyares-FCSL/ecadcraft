@@ -86,9 +86,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         out.push(Check { kind: Kind::NoRating, page, at, object: Object::Device(c), said, fix: None });
     }
     // A busbar is drawn by its runs: one with none is in the BOM but on no page.
-    if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_)))
-        && !doc.wires().values().any(|w| w.busbar == Some(c))
-    {
+    if doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, ecad_model::DeviceType::Busbar(_))) && doc.runs_of(c).next().is_none() {
         let said = Sentence::new("{tag} has no runs drawn").with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)));
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }

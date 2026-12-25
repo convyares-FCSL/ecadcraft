@@ -345,7 +345,8 @@ fn placeholder_drawing() -> Drawing {
 }
 
 /// Project one page of `doc` onto `base` (a drawing whose tables and header are kept), reusing
-/// handles from `prev` for objects that are still there, in the colours of the paper sheet. Pages
+/// handles from `prev` for objects that are still there, in the colours of the paper sheet. Its images show from the
+/// files `base` holds ([`Project::images_for`]). Pages
 /// drawn from the report models use `reports` ([`crate::pages::generated::parts_of`]).
 ///
 /// # Errors
@@ -735,7 +736,8 @@ pub(crate) fn project_page_kept(
     // The images, first of all: a click finds whatever lies on one before it.
     for (id, placed) in ecad_electrical::images::on_page(doc, page) {
         let h = prev.image(id).unwrap_or_else(|| d.new_handle());
-        let e = crate::images::draw::entity(doc, placed, h).ok_or_else(|| ProjectError::refused(format!("image {id} cannot be drawn")))?;
+        let e = crate::images::draw::entity(doc, placed, h, &d.picture_files)
+            .ok_or_else(|| ProjectError::refused(format!("image {id} cannot be drawn")))?;
         store.push(e);
         map.insert_image(id, h);
     }
@@ -780,7 +782,7 @@ impl Project {
     /// the frame's update map says it may differ, or for another page).
     fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), ProjectError> {
         crate::underlay::cache::warm(&self.ledger, page);
-        let _images = self.images_on(page);
+        let base = &Drawing { picture_files: self.images_on(page), ..base.clone() };
         let now = self.drawn_as_of(page, self.page_models());
         self.frame.stale |= now != self.frame.models;
         let parts = self.frame_parts(page);

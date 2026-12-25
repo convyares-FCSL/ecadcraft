@@ -544,16 +544,11 @@ fn walk_from(
     }
 }
 
-/// The cards of PLC station `rack`.
-fn cards_of(doc: &Document, rack: DeviceId) -> Vec<DeviceId> {
-    doc.devices().iter().filter(|(_, d)| matches!(&d.device_type, DeviceType::PlcModule(m) if m.rack == Some(rack))).map(|(c, _)| *c).collect()
-}
-
 /// Source `key`'s own walk, from its outputs (no potential attached through yet).
 pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
     let mut walk = Walk::default();
     if ty == SourceType::PlcBackplane {
-        for c in cards_of(doc, key.device) {
+        for c in doc.plc_modules(key.device) {
             walk.loads.insert(c, BTreeSet::new());
         }
     } else {

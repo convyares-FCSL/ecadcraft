@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use crate::document::op::ObjectRef;
 use crate::naming::id::{
-    CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, NetId, PageId, RepresentationId, RouteId, WireId,
+    CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, LinkId, NetId, PageId, RepresentationId, RouteId, WireId,
 };
 use crate::{Cable, ConnectionPoint, Core, Device, Document, End, Folder, Item, ItemKind, Page, Representation, Subject, Wire};
 
@@ -81,6 +81,12 @@ pub(crate) struct Index {
     pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
     /// PLC station → the modules naming it.
     pub(crate) station_modules: Multi<DeviceId, DeviceId>,
+    /// Device → its sub-parts.
+    pub(crate) sub_parts: Multi<DeviceId, DeviceId>,
+    /// Device → the links naming it.
+    pub(crate) device_links: Multi<DeviceId, LinkId>,
+    /// Busbar → the wires that are its runs.
+    pub(crate) busbar_runs: Multi<DeviceId, WireId>,
     /// Subject → representations depicting it.
     pub(crate) subject_reps: Multi<Subject, RepresentationId>,
     /// Page → representations on it.
@@ -201,6 +207,9 @@ impl Index {
         for (id, r) in &doc.routes {
             rest.route(*id, r, Delta::Add);
         }
+        for (id, l) in &doc.device_links {
+            rest.device_link(*id, l, Delta::Add);
+        }
     }
 
     pub(crate) fn route(&mut self, id: RouteId, r: &crate::objects::route::Route, delta: Delta) {
@@ -261,6 +270,9 @@ impl Index {
         {
             bump(&mut self.station_modules, r, id, delta);
         }
+        if let Some(p) = &c.part_of {
+            bump(&mut self.sub_parts, p.device, id, delta);
+        }
         if let Some(k) = c.tag_key() {
             bump(&mut self.tags, k, id, delta);
         }
@@ -269,6 +281,12 @@ impl Index {
             bump(&mut self.style_users, (t.text(), crate::objects::parts::PART_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
         }
         self.style_choices(ObjectRef::Device(id), &c.properties, delta);
+    }
+
+    pub(crate) fn device_link(&mut self, id: LinkId, l: &crate::objects::user::DeviceLink, delta: Delta) {
+        for d in [l.a, l.b] {
+            bump(&mut self.device_links, d, id, delta);
+        }
     }
 
     /// A drawing aid is added or removed: a continuation's name key.
@@ -301,6 +319,9 @@ impl Index {
             bump(&mut self.connection_point_ends, c.end(end), (id, end), delta);
         }
         bump(&mut self.net_wires, c.net, id, delta);
+        if let Some(bar) = c.busbar {
+            bump(&mut self.busbar_runs, bar, id, delta);
+        }
         if let Some(t) = &c.wire_type {
             self.style_choice(ObjectRef::Wire(id), crate::connectivity::wiring::WIRE_CATEGORY, &t.text(), delta);
         }
