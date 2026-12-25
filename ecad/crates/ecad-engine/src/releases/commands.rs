@@ -64,7 +64,7 @@ pub struct PrereleaseReply {
     /// How many warnings.
     pub warnings: usize,
     /// How many notes.
-    pub info: usize,
+    pub notes: usize,
     /// How many rows are ignored: they are in no group and hold nothing (`checks` lists them).
     pub ignored: u32,
     /// The checks that are off (`checkrules`): the release says nothing of them.

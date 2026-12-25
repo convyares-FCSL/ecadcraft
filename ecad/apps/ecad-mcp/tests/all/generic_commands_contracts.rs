@@ -286,7 +286,7 @@ const DEVICES: &[(&str, Params)] = &[
 /// PLC cards and terminal strips.
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
-    ("jumper", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
+    ("jumperbar", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
     ("strippart", |_, f| json!({"strip": f.strip, "item": "end_stop", "part_number": "ES-1"})),
     ("strip", |_, f| json!({"strip": f.strip, "offer": "12+2PE"})),
     ("plcadd", |_, f| json!({"symbol": "plcdq", "rack": f.rack, "slot": 4})),

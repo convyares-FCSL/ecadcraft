@@ -34,20 +34,20 @@ fn signal_writes_are_the_agents_one_transaction_each_and_refused_with_writes_off
     let mut c = writer(5661);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     by_agent(&mut c, "place", json!({"symbol": "plcdq", "at": [100, 300]}));
-    by_agent(&mut c, "plcchannel", json!({"card": "-A02", "channel": 0, "tag": "Pump_On", "text": "Pump on", "safe": "hold"}));
-    by_agent(&mut c, "plcchannel", json!({"card": "-A02", "channel": 1, "text": "Mixer on"}));
-    let v = by_agent(&mut c, "plcmaketags", json!({"card": "-A02"}));
+    by_agent(&mut c, "plcchannel", json!({"card": "-N01S01", "channel": 0, "tag": "Pump_On", "text": "Pump on", "safe": "hold"}));
+    by_agent(&mut c, "plcchannel", json!({"card": "-N01S01", "channel": 1, "text": "Mixer on"}));
+    let v = by_agent(&mut c, "plcmaketags", json!({"card": "-N01S01"}));
     assert_eq!(v["made"], 1, "{v}");
     let v = by_agent(&mut c, "plcimport", json!({"text": TAGS, "name": "tags.csv"}));
     assert_eq!(v["tags"], 2, "Pump_Run at %Q0.0 and Spare_1 at %Q0.3: {v}");
-    by_agent(&mut c, "plccardtype", json!({"card": "-A02", "type": "AO"}));
+    by_agent(&mut c, "plccardtype", json!({"card": "-N01S01", "type": "AO"}));
 
-    refused_with_writes_off("plcchannel", json!({"card": "-A02", "channel": 0, "tag": "x"}));
-    refused_with_writes_off("plcchannel", json!({"card": "-A02", "channel": 0, "safe": "on"}));
-    refused_with_writes_off("plcmaketags", json!({"card": "-A02"}));
+    refused_with_writes_off("plcchannel", json!({"card": "-N01S01", "channel": 0, "tag": "x"}));
+    refused_with_writes_off("plcchannel", json!({"card": "-N01S01", "channel": 0, "safe": "on"}));
+    refused_with_writes_off("plcmaketags", json!({"card": "-N01S01"}));
     refused_with_writes_off("plcimport", json!({"text": TAGS}));
     refused_with_writes_off("plcimport", json!({"text": TAGS, "dry_run": false}));
-    refused_with_writes_off("plccardtype", json!({"card": "-A02", "type": "DI"}));
+    refused_with_writes_off("plccardtype", json!({"card": "-N01S01", "type": "DI"}));
 }
 
 #[test]

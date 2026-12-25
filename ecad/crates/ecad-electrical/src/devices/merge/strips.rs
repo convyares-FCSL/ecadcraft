@@ -15,7 +15,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::jumper_bars::MAX_JUMPER_BAR;
-use ecad_model::naming::words::Word;
 use ecad_model::objects::devices::{GapItem, PositionLabel, StripItem, StripItemKind, StripPart, TerminalStrip};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::{Device, DeviceId, DeviceType, Document, StripItemId};
@@ -160,7 +159,7 @@ impl Join {
     }
 
     /// The two strips' own lines for `slot`, and what each buys it as: ours, theirs.
-    fn lines(&self, doc: &Document, slot: Slot<'_>) -> ([PartLine; 2], [PartLine; 2]) {
+    fn lines(&self, doc: &Document, slot: &Slot<'_>) -> ([PartLine; 2], [PartLine; 2]) {
         let c = [self.into, self.from];
         (c.map(|c| slots::own(doc, Owner::Strip(c), slot)), c.map(|c| slots::resolved(doc, c, slot)))
     }
@@ -172,7 +171,7 @@ impl Join {
         let mut said = Vec::new();
         for ty in &tt::TYPES {
             let slot = Slot::Type(ty);
-            let ([own, their_own], [bought, their_bought]) = self.lines(doc, slot);
+            let ([own, their_own], [bought, their_bought]) = self.lines(doc, &slot);
             let line = match shared(&bought, &their_bought, &own, &their_own) {
                 Shared::Nothing => continue,
                 Shared::One(line, lost) => {
@@ -200,7 +199,7 @@ impl Join {
             if *ty == *tt::feedthrough() {
                 after.main = (!line.is_blank()).then_some(line);
             } else {
-                slots::put(ours, slot, *line);
+                slots::put(ours, &slot, *line);
             }
         }
         said
@@ -209,16 +208,18 @@ impl Join {
     /// The parts of the accessories and the jumper bars.
     fn accessory_parts(&self, doc: &Document, ours: &mut TerminalStrip, theirs: &mut TerminalStrip, (from, who): (&str, &str)) -> Vec<String> {
         let mut said = Vec::new();
-        for part in <StripPart as Word>::ALL {
-            let slot = Slot::Part(*part);
-            let ([own, their_own], [bought, their_bought]) = self.lines(doc, slot);
+        let mut parts: Vec<StripPart> = StripPart::BUILT_IN.into_iter().map(|(p, _)| p).collect();
+        parts.extend(slots::own_kinds(ours).union(&slots::own_kinds(theirs)).cloned());
+        for part in parts {
+            let slot = Slot::Part(part.clone());
+            let ([own, their_own], [bought, their_bought]) = self.lines(doc, &slot);
             match shared(&bought, &their_bought, &own, &their_own) {
                 Shared::Nothing => {}
                 Shared::One(line, lost) => {
                     said.extend(taken((&bought, &their_bought, lost), &slot.words(), from, who));
-                    slots::put(ours, slot, *line);
+                    slots::put(ours, &slot, *line);
                 }
-                Shared::Two if *part == StripPart::Jumper => {
+                Shared::Two if part == StripPart::JumperBar => {
                     for j in theirs.jumper_bars.values_mut() {
                         j.part = Some(j.part.take().map_or_else(|| their_bought.clone(), |p| p.over(&their_bought)));
                     }
@@ -241,8 +242,9 @@ impl Join {
     fn rail(&self, ours: &mut TerminalStrip, theirs: TerminalStrip, who: &str, from: &str) -> Result<(), CmdError> {
         let has_block = ours.blocks().next().is_some();
         let first = ours.items.iter().position(|i| i.as_block().is_some()).unwrap_or(ours.items.len());
-        let mut start: Vec<GapItem> = ours.items.iter().take(first).filter(|i| !i.closes()).filter_map(|i| Some(i.as_accessory()?.item)).collect();
-        let mut end: Vec<GapItem> = ours.items.iter().filter(|i| i.closes()).filter_map(|i| Some(i.as_accessory()?.item)).collect();
+        let mut start: Vec<GapItem> =
+            ours.items.iter().take(first).filter(|i| !i.closes()).filter_map(|i| Some(i.as_accessory()?.item.clone())).collect();
+        let mut end: Vec<GapItem> = ours.items.iter().filter(|i| i.closes()).filter_map(|i| Some(i.as_accessory()?.item.clone())).collect();
         let mut labelled = ours.items.iter().any(|i| i.as_accessory().is_some_and(|a| a.item == GapItem::StripLabel));
         let mut ids: BTreeSet<StripItemId> = ours.items.iter().map(|i| i.id).collect();
         let mut now: BTreeMap<StripItemId, StripItemId> = BTreeMap::new();

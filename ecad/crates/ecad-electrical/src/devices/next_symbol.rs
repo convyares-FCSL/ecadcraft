@@ -149,7 +149,7 @@ fn terminals(doc: &Document, c: DeviceId) -> Vec<NextSymbol> {
     let strip = crate::terminal_strips::strip_of(doc, c);
     let offer = strip.and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?)));
     let spare = offer.map(|(s, o)| spare_positions(&o, &at, &crate::terminal_strips::strip_model::listed(s))).unwrap_or_default();
-    lacks.chain(spare.into_iter().map(|(n, ty)| symbol(ty.starter_key(None), n.to_string()))).collect()
+    lacks.chain(spare.into_iter().map(|(l, ty)| symbol(ty.starter_key(None), l))).collect()
 }
 
 /// Channel `i` of slot `c` as the next one, when no page draws it: the cell its signal is wired as.

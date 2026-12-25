@@ -270,7 +270,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
     for t in terminal_blocks::TYPES.iter() {
         let (offered, drawn) = of(t);
         let most = offered.max(drawn);
-        buy(format!("{:?}", t.key), parts::resolved(doc, c, Slot::Type(t)), if over { drawn } else { most }, most);
+        buy(format!("{:?}", t.key), parts::resolved(doc, c, &Slot::Type(t)), if over { drawn } else { most }, most);
     }
     // Its positions in the plan's order, drawn and spare, with their levels; `true` for PE.
     let mut positions: Vec<(&str, BTreeSet<u32>, bool)> = Vec::new();
@@ -293,18 +293,18 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
             after = Some(b.label.as_str());
         }
         if let Some(a) = item.as_accessory() {
-            let own = StripPart::of_gap(a.item, pe(after));
+            let own = StripPart::of_gap(&a.item, pe(after));
             // The PE end plate only where one is chosen by number.
-            let one = if parts::resolved(doc, c, Slot::Part(own)).part_number().is_some() { own } else { StripPart::of_gap(a.item, false) };
+            let one = if parts::resolved(doc, c, &Slot::Part(own.clone())).part_number().is_some() { own } else { StripPart::of_gap(&a.item, false) };
             *gaps.entry(one).or_default() += 1;
         }
     }
     for (p, n) in gaps {
-        buy(format!("{p:?}"), parts::resolved(doc, c, Slot::Part(p)), n, n);
+        buy(format!("{p:?}"), parts::resolved(doc, c, &Slot::Part(p)), n, n);
     }
     let marked = s.blocks().filter(|(_, b)| b.marker).filter_map(|(_, b)| place(b.label.as_str())).map(|i| positions[i].1.len()).sum::<usize>();
     let card = s.marker_card.or(doc.settings().strips.marker_card).map_or(1, |n| n.max(1) as usize);
-    buy("markers".into(), parts::resolved(doc, c, Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
+    buy("markers".into(), parts::resolved(doc, c, &Slot::Part(StripPart::Marker)), marked.div_ceil(card), marked.div_ceil(card));
     // The bars, per part: at least their positions end to end, at most each cut from bars of its own.
     let bar = s.bar_length.or(doc.settings().strips.bar_length).unwrap_or(10) as usize;
     for (n, j) in &s.jumper_bars {
@@ -312,7 +312,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
         if !s.blocks().any(|(i, b)| j.ends.iter().any(|e| e.item == i) && place(b.label.as_str()).is_some()) {
             continue;
         }
-        let line = parts::resolved(doc, c, Slot::Jumper(*n));
+        let line = parts::resolved(doc, c, &Slot::Jumper(*n));
         buy(format!("jumper bar {n}"), line, 0, positions.len().div_ceil(bar).max(1));
     }
 }
@@ -846,7 +846,7 @@ impl Hand {
                     "partition",
                     "marker",
                     "strip_label",
-                    "jumper",
+                    "jumper_bar",
                 ]);
                 let mut p = self.r.fields();
                 if let Some(o) = p.as_object_mut()
@@ -883,7 +883,7 @@ impl Hand {
             }
             19 => {
                 let Some(s) = self.strip(h) else { return };
-                self.log.run(h, "jumper", json!({"strip": s.hex(), "positions": self.r.one(&["1-2", "1-3", "2-4"])}));
+                self.log.run(h, "jumperbar", json!({"strip": s.hex(), "positions": self.r.one(&["1-2", "1-3", "2-4"])}));
             }
             20 => {
                 let mut p = self.r.fields();

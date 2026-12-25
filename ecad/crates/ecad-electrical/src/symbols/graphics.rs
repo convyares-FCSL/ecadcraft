@@ -112,6 +112,31 @@ fn levered(make: bool, lever_to: f64, r: f64, mark_y: f64) -> Vec<Primitive> {
     g
 }
 
+/// A contact worked by a quantity: the link to a box with its letter (`P` pressure, `F` flow).
+fn worked_by(make: bool, letter: &str) -> Vec<Primitive> {
+    let mut g = if make { contact_no() } else { contact_nc() };
+    g.extend(if make { dashed(-8.0, -2.0, 0.5) } else { dashed(-8.0, 1.9, 0.5) });
+    g.push(rect((-13.0, -2.0), (-8.0, 3.0)));
+    g.push(text((-11.5, -1.0), 3.0, letter));
+    g
+}
+
+/// A transmitter: a converter's box with the letter of what it measures; + at the top, - below, and with three wires the
+/// signal beside it.
+fn transmitter(letter: &str, three_wires: bool) -> Vec<Primitive> {
+    let mut g = vec![
+        rect((-10.0, -5.0), (10.0, 5.0)),
+        line((-10.0, -5.0), (10.0, 5.0)),
+        text((-7.0, 0.5), 3.5, letter),
+        line((-5.0, 10.0), (-5.0, 5.0)),
+        line((-5.0, -10.0), (-5.0, -5.0)),
+    ];
+    if three_wires {
+        g.push(line((5.0, -10.0), (5.0, -5.0)));
+    }
+    g
+}
+
 /// The upper half of a circle as `n` segments, from (c.x + r, c.y) over the top to (c.x − r, c.y)
 /// (a socket's cup, open downwards; no arcs in definitions).
 fn half_circle_up(c: (f64, f64), r: f64, n: usize) -> Primitive {
@@ -222,6 +247,16 @@ impl Connector {
             | K::Valve
             | K::Valve2
             | K::Tc
+            | K::Pressureno
+            | K::Pressurenc
+            | K::Flowno
+            | K::Flownc
+            | K::Photo3
+            | K::Pressuretx
+            | K::Flowtx
+            | K::Leveltx
+            | K::Gastx
+            | K::Rtd3
             | K::Heater
             | K::Pinpair
             | K::Pins
@@ -681,6 +716,39 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Floatnc => levered(false, -4.0, 1.5, -5.5),
         K::Rollerno => levered(true, 3.0, 1.2, 4.2),
         K::Rollernc => levered(false, 3.0, 1.2, 4.2),
+        K::Pressureno => worked_by(true, "P"),
+        K::Pressurenc => worked_by(false, "P"),
+        K::Flowno => worked_by(true, "F"),
+        K::Flownc => worked_by(false, "F"),
+        K::Photo3 => {
+            let mut g = vec![
+                rect((-10.0, -5.0), (10.0, 5.0)),
+                line((3.0, 2.5), (3.0, 1.5)),
+                line((3.0, -2.5), (3.0, -1.5)),
+                line((3.0, -1.5), (1.5, 2.0)),
+                line((-5.0, 10.0), (-5.0, 5.0)),
+                line((-5.0, -10.0), (-5.0, -5.0)),
+                line((5.0, -10.0), (5.0, -5.0)),
+            ];
+            // Two rays of light coming in.
+            for y in [0.0, 2.0] {
+                g.push(line((-8.0, y + 1.0), (-4.0, y - 1.0)));
+                g.push(poly(&[(-5.0, y + 0.1), (-4.0, y - 1.0), (-5.4, y - 0.9)], false));
+            }
+            g
+        }
+        K::Pressuretx => transmitter("P", false),
+        K::Flowtx => transmitter("F", false),
+        K::Leveltx => transmitter("L", false),
+        K::Gastx => transmitter("Q", true),
+        K::Rtd3 => vec![
+            rect((-3.5, -1.5), (3.5, 1.5)),
+            poly(&[(-5.0, 10.0), (-5.0, 0.0), (-3.5, 0.0)], false),
+            poly(&[(5.0, 10.0), (5.0, 0.0), (3.5, 0.0)], false),
+            poly(&[(0.0, 10.0), (0.0, 5.0), (5.0, 5.0)], false),
+            circle((5.0, 5.0), 0.33),
+            poly(&[(-4.0, -3.5), (-2.5, -3.5), (3.0, 3.5)], false),
+        ],
         K::Interlocknc => {
             let mut g = contact_nc();
             g.extend(dashed(-8.0, 1.9, 0.5));
@@ -834,8 +902,10 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
     let minus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Minus), ..t(k, x, y) };
     match key {
         K::Coil => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
-        K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno => vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)],
-        K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
+        K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno | K::Pressureno | K::Flowno => {
+            vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)]
+        }
+        K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc | K::Pressurenc | K::Flownc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
         K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
         K::Power1 | K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         K::Power2 | K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
@@ -900,7 +970,10 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Ssrin => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
         K::Ssrout | K::FuseTerminalBlock | K::Heater => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         // ---- Sensors: IEC 60947-5-2's numbers (1 supply +, 3 supply −, 4 output).
-        K::Prox3 => vec![plus("1", -5.0, 10.0), minus("3", -5.0, -10.0), t("4", 5.0, -10.0)],
+        K::Pressuretx | K::Flowtx | K::Leveltx => vec![plus("+", -5.0, 10.0), minus("-", -5.0, -10.0)],
+        K::Gastx => vec![plus("+", -5.0, 10.0), minus("-", -5.0, -10.0), t("S", 5.0, -10.0)],
+        K::Rtd3 => vec![t("1", -5.0, 10.0), t("2", 0.0, 10.0), t("3", 5.0, 10.0)],
+        K::Prox3 | K::Photo3 => vec![plus("1", -5.0, 10.0), minus("3", -5.0, -10.0), t("4", 5.0, -10.0)],
         K::Valve => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
         K::Valve2 => vec![plus("A1", -10.0, 10.0), minus("A2", -10.0, -10.0), plus("B1", 10.0, 10.0), minus("B2", 10.0, -10.0)],
         // The signs of a signal, not of a supply.

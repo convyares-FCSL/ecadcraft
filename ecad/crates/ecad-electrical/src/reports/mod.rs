@@ -27,6 +27,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSizes, RowCounts, RowOwner, RowPart, Section, Total, TypedOrder};
+use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
@@ -182,11 +183,10 @@ impl PartKey {
 
     /// The key of what `maker` sells as `part_number`, in `section`; `None` with no part number.
     fn of(maker: &Option<String>, part_number: &Option<String>, description: &Option<String>, counts: Counts, section: Section) -> Option<PartKey> {
-        let number = part_number.as_deref()?.trim().to_lowercase();
-        Some(match maker.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
-            Some(m) => PartKey(m.to_lowercase(), number, String::new(), None, counts, section),
-            None => PartKey(String::new(), number, lower(description), None, counts, section),
-        })
+        let number = same_text(Some(part_number.as_deref()?));
+        let maker = same_text(maker.as_deref());
+        let described = if maker.is_empty() { lower(description) } else { String::new() };
+        Some(PartKey(maker, number, described, None, counts, section))
     }
 }
 
@@ -209,8 +209,13 @@ fn section_of(on: OnBom) -> Option<Section> {
     }
 }
 
+/// How a manufacturer, a part number or a description is compared, everywhere a part is: `P-1` and `p-1` are one.
+pub(crate) fn same_text(v: Option<&str>) -> String {
+    v.unwrap_or("").trim().to_lowercase()
+}
+
 fn lower(v: &Option<String>) -> String {
-    v.as_deref().unwrap_or("").to_lowercase()
+    same_text(v.as_deref())
 }
 
 /// One BOM entry, a line of a part set or an item.
@@ -639,9 +644,9 @@ pub struct BomRow {
     /// Nested layout: the part line this row lists under its device, and its kit.
     pub line: Option<u8>,
     pub kit: Option<String>,
-    /// The accessory a strip's row counts (`end_stop`, `jumper`…); `None` for devices
+    /// The accessory a strip's row counts (`end_stop`, `jumper_bar`…); `None` for devices
     /// and terminals.
-    pub accessory: Option<&'static str>,
+    pub accessory: Option<StripPart>,
     /// Its Item numbers on the BOM page, once numbered ([`kept::ReportModels::bom_table_numbered`]).
     pub items: Vec<usize>,
 }
@@ -1167,27 +1172,24 @@ fn one_row_per_part<K: Ord + Clone>(pieces: impl IntoIterator<Item = Piece<K>>) 
     out
 }
 
-/// The nested layout's half rows: one per location and part, its tags and connectors side by side (each half's part
-/// lines follow it).
-fn group_halves(rows: impl Iterator<Item = BomRow>) -> Vec<BomRow> {
-    let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), BomRow> = BTreeMap::new();
+/// The nested layout's half rows: one per location and part, each with its connectors and their halves' tags (each half's
+/// part lines follow it). One with no part number stays its own.
+fn group_halves(rows: impl Iterator<Item = BomRow>) -> Vec<(BomRow, Vec<(DeviceId, String)>)> {
+    let mut groups: BTreeMap<(LocKey, Option<PartKey>, usize), (BomRow, Vec<(DeviceId, String)>)> = BTreeMap::new();
     for (i, r) in rows.enumerate() {
         let part = r.part_key();
         let own = if part.is_some() { 0 } else { i + 1 };
-        let e = groups.entry((loc_key(r.location.as_deref()), part, own)).or_insert_with(|| BomRow {
-            qty: Qty(0),
-            tags: Vec::new(),
-            devices: Vec::new(),
-            ..r.clone()
-        });
-        if !e.tags.is_empty() {
-            let mut words = e.words();
-            words.extend(r.words());
-            e.worded(words);
+        let halves = r.devices.iter().copied().zip(r.tags.iter().cloned()).collect::<Vec<_>>();
+        match groups.entry((loc_key(r.location.as_deref()), part, own)) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert((r, halves));
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                let (row, of) = e.get_mut();
+                row.take_in(r);
+                of.extend(halves);
+            }
         }
-        e.qty = Qty(e.qty.0.saturating_add(Qty::ONE.0));
-        e.tags.extend(r.tags.iter().cloned());
-        e.devices.extend(r.devices.iter().copied());
     }
     groups.into_values().collect()
 }

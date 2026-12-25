@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::budget::{Budget, Options, SourceBudget};
-use super::load_tree::{LoadTree, SourceKey, tree};
+use super::load_tree::{LoadTree, SourceKey, Unreached, tree};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
@@ -16,7 +16,7 @@ use crate::error::CmdError;
 const PAGE: usize = 200;
 
 /// The project's power budget: every source with what it gives and what its loads draw, in tree order
-/// (a source under the source that feeds it), a page of 200 at a time; or one source with its loads.
+/// (a source under the source that feeds it), a page of 200 at a time, and the loads no source reaches; or one source with its loads.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PowerParams {
@@ -83,6 +83,9 @@ pub struct LoadRow {
     pub through: Option<String>,
     /// A source it feeds (a branch), drawing `amps`.
     pub branch: bool,
+    /// The volt drop added up from the incoming supply to it; from the last power supply or transformer on the way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_supply: Option<super::commands::FromSupplyRow>,
 }
 
 /// One diversity group under a source.
@@ -96,6 +99,14 @@ pub struct GroupRow {
     pub saves: f64,
 }
 
+/// A load no source reaches.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct UnreachedRow {
+    pub device: String,
+    /// `past -T01, which is not followed`, `on 24V, which no one supply gives`; absent when nothing drawn leads to it from a source.
+    pub why: Option<String>,
+}
+
 /// What `power` answers.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct PowerReply {
@@ -104,6 +115,8 @@ pub struct PowerReply {
     pub loads: Vec<LoadRow>,
     /// With `source`: its diversity groups.
     pub groups: Vec<GroupRow>,
+    /// The loads no source reaches, which count nowhere: with the first page of every source only.
+    pub unreached: Vec<UnreachedRow>,
     /// The project's warn level, percent.
     pub warn_level: f64,
     /// Every source.
@@ -196,6 +209,19 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
     }
 }
 
+/// The loads of `t` that no source reaches, in tag order.
+pub fn unreached_rows(doc: &Document, t: &LoadTree) -> Vec<UnreachedRow> {
+    let tag = |d| crate::devices::tags::tag_words(doc, d);
+    let why = |w: &Unreached| match w {
+        Unreached::NothingLeads => None,
+        Unreached::Past(d) => Some(format!("past {}, which is not followed", tag(*d))),
+        Unreached::Potential(p) => Some(format!("on {p}, which no one supply gives")),
+    };
+    let mut out: Vec<UnreachedRow> = t.unreached.iter().map(|(d, w)| UnreachedRow { device: tag(*d), why: why(w) }).collect();
+    out.sort_by(|a, b| a.device.cmp(&b.device));
+    out
+}
+
 /// The source `text` names.
 fn named(doc: &Document, t: &LoadTree, text: &str) -> Result<SourceKey, CmdError> {
     let (device, output) = match text.trim().rsplit_once(':') {
@@ -238,6 +264,7 @@ impl Generic for Power {
                 sources: rows_of(&page),
                 loads: Vec::new(),
                 groups: Vec::new(),
+                unreached: if after == 0 { unreached_rows(doc, &t) } else { Vec::new() },
                 warn_level: warn * 100.0,
                 total,
                 next,
@@ -246,6 +273,11 @@ impl Generic for Power {
         let key = named(doc, &t, &text)?;
         let depth = order.iter().find(|(k, _)| *k == key).map_or(0, |(_, d)| *d);
         let Some(s) = b.sources.get(&key) else { return Err(CmdError::refused(format!("{} is not a source.", text.trim()))) };
+        let nets = t.sources.get(&key).map(|(_, w)| w.nets.clone()).unwrap_or_default();
+        let mut ctx = super::circuit::Context::new_without_power(doc);
+        ctx.set_power(std::sync::Arc::new(super::load::NetLoads::of(doc, &t)));
+        let sums = super::commands::from_supply(doc, &mut ctx, &t, &nets);
+        let drop_to = |d| sums.of_load(doc, d, &nets).map(|d| super::commands::FromSupplyRow::of(doc, &d));
         let mut loads: Vec<LoadRow> = s
             .loads
             .iter()
@@ -257,6 +289,7 @@ impl Generic for Power {
                 group: l.group.clone(),
                 through: l.through.clone(),
                 branch: false,
+                from_supply: drop_to(l.device),
             })
             .collect();
         loads.extend(s.branches.iter().map(|d| LoadRow {
@@ -267,6 +300,7 @@ impl Generic for Power {
             group: None,
             through: None,
             branch: true,
+            from_supply: drop_to(d.key.device),
         }));
         let groups = s
             .groups
@@ -277,6 +311,7 @@ impl Generic for Power {
             sources: vec![row(doc, &key, depth, s, warn, peak)],
             loads,
             groups,
+            unreached: Vec::new(),
             warn_level: warn * 100.0,
             total,
             next: None,

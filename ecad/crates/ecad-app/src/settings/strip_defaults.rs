@@ -15,6 +15,7 @@
 
 use crate::reports::report::Names;
 use ecad_model::objects::fields::FieldId;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::TextOrNumber;
@@ -97,7 +98,7 @@ fn read(t: &mut App) -> Option<Snapshot> {
     let p = t.project.clone()?;
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
-        let rows = parts::project_slots().into_iter().map(|s| (s, parts::own(doc, Owner::Project, s))).collect();
+        let rows = parts::project_slots(doc).into_iter().map(|s| (s.clone(), parts::own(doc, Owner::Project, &s))).collect();
         let d = &doc.settings().strips;
         Snapshot { rows, names: ecad_electrical::required_fields::renamed(doc), bar: d.bar_length, card: d.marker_card }
     })
@@ -105,33 +106,36 @@ fn read(t: &mut App) -> Option<Snapshot> {
 }
 
 /// An accessory's name, in the language shown.
-fn part_name(p: StripPart) -> &'static str {
-    match p {
+fn part_name(p: &StripPart) -> Cow<'static, str> {
+    Cow::Borrowed(match p {
+        StripPart::Custom(name) => return Cow::Owned(name.to_string()),
         StripPart::EndStop => tr!("settings.strip_defaults.end_stop"),
         StripPart::EndPlate => tr!("settings.strip_defaults.end_plate"),
         StripPart::EndPlatePe => tr!("settings.strip_defaults.end_plate_pe"),
         StripPart::Partition => tr!("settings.strip_defaults.partition"),
         StripPart::Marker => tr!("settings.strip_defaults.marker"),
         StripPart::StripLabel => tr!("settings.strip_defaults.strip_label"),
-        StripPart::Jumper => tr!("settings.strip_defaults.jumper"),
-    }
+        StripPart::JumperBar => tr!("settings.strip_defaults.jumper"),
+        StripPart::TestPlug => tr!("settings.strip_defaults.test_plug"),
+        StripPart::ShieldClamp => tr!("settings.strip_defaults.shield_clamp"),
+    })
 }
 
 /// A slot's name, in the language shown (a terminal type by its catalogue name).
-pub(crate) fn slot_name(s: Slot<'_>) -> &'static str {
+pub(crate) fn slot_name(s: &Slot<'_>) -> Cow<'static, str> {
     match s {
         Slot::Part(p) => part_name(p),
-        Slot::Type(b) => crate::text::label(b.name),
+        Slot::Type(b) => Cow::Borrowed(crate::text::label(b.name)),
         // The project has no jumper bars or terminals of its own; not listed.
-        Slot::Jumper(_) | Slot::Terminal(_) => "",
+        Slot::Jumper(_) | Slot::Terminal(_) => Cow::Borrowed(""),
     }
 }
 
 /// The word `strippart`'s `item` takes for a project slot.
-fn item_word(s: Slot<'_>) -> Option<&'static str> {
+fn item_word(s: &Slot<'_>) -> Option<String> {
     match s {
-        Slot::Part(p) => Some(p.word()),
-        Slot::Type(b) => Some(b.key_word()),
+        Slot::Part(p) => Some(p.to_string()),
+        Slot::Type(b) => Some(b.key_word().to_string()),
         Slot::Jumper(_) | Slot::Terminal(_) => None,
     }
 }
@@ -177,7 +181,7 @@ pub(crate) fn part_line(owner: Owner, slot: Slot, key: &str, v: &str) -> Result<
 
 fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams {
     let value = Some(Some(v.trim().to_string()).filter(|v| !v.is_empty()));
-    let mut p = StrippartParams { item: item_word(slot).map(str::to_string), ..StrippartParams::default() };
+    let mut p = StrippartParams { item: item_word(&slot), ..StrippartParams::default() };
     match owner {
         Owner::Strip(c) => p.strip = Some(c),
         Owner::Project => p.project = Some(true),
@@ -262,8 +266,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 ui.add(egui::Label::new(small(consumable.to_string())).extend());
                 ui.end_row();
                 for (slot, line) in &snap.rows {
-                    let Some(item) = item_word(*slot) else { continue };
-                    let name = slot_name(*slot);
+                    let Some(item) = item_word(slot) else { continue };
+                    let name = slot_name(slot);
                     let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
                     let g = ui.painter().layout(
                         name.to_string(),
@@ -277,7 +281,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         let id = format!("{PART}.{item}.{}", f.word());
                         let label = format!("{name}: {field}");
                         if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field, w, on) {
-                            todo = Some((id, Do::Part(*slot, f, v)));
+                            todo = Some((id, Do::Part(slot.clone(), f, v)));
                         }
                     }
                     let id = format!("{PART}.{item}.consumable");
@@ -287,7 +291,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     author_id(&r, &id);
                     if r.on_hover_text(tr!("workspace.detail.consumable_group")).changed() {
                         let v = if used_up { OnBom::Consumables.word() } else { "" };
-                        todo = Some((id, Do::Part(*slot, PartField::OnBom, v.to_string())));
+                        todo = Some((id, Do::Part(slot.clone(), PartField::OnBom, v.to_string())));
                     }
                     ui.end_row();
                 }

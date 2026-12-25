@@ -58,10 +58,10 @@ fn two_strips_with_the_same_numbers_become_one_that_buys_what_both_did() {
     }
     part(&mut h, b, "end_stop", "ES-2");
     part(&mut h, b, "partition", "PT-2");
-    part(&mut h, b, "jumper", "JB-2");
+    part(&mut h, b, "jumper_bar", "JB-2");
     h.run("accessory", json!({"strip": b.hex(), "at": "1", "items": ["partition"]})).unwrap();
-    h.run("jumper", json!({"strip": a.hex(), "positions": "1-2"})).unwrap();
-    h.run("jumper", json!({"strip": b.hex(), "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": a.hex(), "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": b.hex(), "positions": "1-2"})).unwrap();
     let before = h.doc();
     let nets = before.routes().len();
     let said = merge(&mut h, b, "-X01");
@@ -116,4 +116,39 @@ fn a_strip_whose_numbers_are_free_keeps_them_and_each_terminals_levels() {
     assert!(!said.contains("numbered on"), "{said}");
     assert_eq!(h.doc().devices()[&a].accessories[0].applies_to[0].as_str(), "12");
     h.check();
+}
+
+/// The part of a device that joins a strip is bought as often as it was, never once per terminal.
+#[test]
+fn a_device_merged_into_a_strip_keeps_its_part_as_an_accessory() {
+    for terminals in [None, Some("FT-1")] {
+        let (mut h, a, _) = two(0x3100_0004);
+        let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [900.0, 100.0]})).unwrap(), "device");
+        h.run("partset", json!({"device": k.hex(), "made_by": {"company": "Generic", "part_number": "CT-9A"}, "quantity": "1"})).unwrap();
+        if let Some(n) = terminals {
+            part(&mut h, a, "feedthrough", n);
+        }
+        let said = merge(&mut h, k, "-X01");
+        assert!(bought(&mut h).contains(&("CT-9A".into(), "1".into())), "{:?}", bought(&mut h));
+        let d = h.doc();
+        assert_eq!(d.devices()[&a].part_number(), terminals, "the terminals' part is the strip's own");
+        assert_eq!(d.devices()[&a].accessories.len(), 1);
+        assert!(said.contains("CT-9A") && said.contains("accessory"), "{said}");
+        h.check();
+    }
+}
+
+/// A strip has no place for its terminals on another device, drawn or not: refused, with what to do, and nothing is lost.
+#[test]
+fn a_strip_does_not_become_part_of_another_kind_of_device() {
+    let (mut h, a, _) = two(0x3100_0005);
+    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [900.0, 100.0]})).unwrap(), "device");
+    let not_drawn: DeviceId = id(&h.run("stripnew", json!({"offer": "4"})).unwrap(), "strip");
+    part(&mut h, not_drawn, "feedthrough", "FT-3");
+    let tag = h.doc().devices()[&k].tag().unwrap().to_string();
+    for s in [a, not_drawn] {
+        let e = h.run("setprop", json!({"device": s.hex(), "key": "tag", "value": tag, "conflict": "merge"})).unwrap_err().to_string();
+        assert!(e.contains(&tag) && e.contains("instead"), "{e}");
+    }
+    assert_eq!(bought(&mut h), of(&[("FT-3", "4")]));
 }

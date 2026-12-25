@@ -20,7 +20,7 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::book::Book;
-use ecad_model::objects::plc::{PlcType, Signal};
+use ecad_model::objects::plc::{IoStart, PlcType, Signal};
 use ecad_model::{
     ChannelRole, ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, Op, PageId, Placement, Pt, Style, Subject, Word,
 };
@@ -296,7 +296,6 @@ pub(crate) struct AddressInput {
     pub style: Option<Option<crate::plc::address::Style>>,
     pub input_start: Option<Option<String>>,
     pub output_start: Option<Option<String>>,
-    pub start: Option<Option<String>>,
     pub size: Option<Option<String>>,
     pub fix: bool,
     pub clear: bool,
@@ -333,7 +332,7 @@ fn clear_typed(doc: &Document, ops: &mut Vec<Op>, c: DeviceId) {
 }
 
 /// `plcaddress {rack | card, …}`: a node's address style and starts (and
-/// pinning or unpinning every slot), or a slot's pinned start and size.
+/// pinning or unpinning every slot), or where a slot's inputs and outputs are pinned, and their size.
 ///
 /// # Errors
 /// No such node or slot, a value that is not one of its setting's, `fix` with `clear`, or a start
@@ -364,9 +363,9 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         }
         let mut pinned_n = 0;
         if input.fix || input.clear {
-            for (c, b) in &before {
-                let start = b.input.or(b.output).map(|x| x.0);
-                let after = if input.fix { start } else { None };
+            for (c, b) in before.iter().filter(|(c, _)| rack::rack_ref(doc, **c) == RackRef::Rack(r)) {
+                let now = IoStart { input: b.input.map(|x| x.0), output: b.output.map(|x| x.0) };
+                let after = if input.fix { now } else { IoStart::default() };
                 if crate::plc::address::pinned(doc, *c) != after {
                     crate::plc::edit::module(doc, &mut ops, *c, |m| m.address.start = after);
                     pinned_n += 1;
@@ -393,22 +392,28 @@ pub(crate) fn plan_address(doc: &Document, input: &AddressInput) -> Result<Addre
         let style = v.map(crate::plc::address::Style::stored);
         crate::plc::edit::module(doc, &mut ops, c, |m| m.address_style = style);
     }
-    for (key, value, max) in [("start", &input.start, MAX_BYTE), ("size", &input.size, MAX_SIZE)] {
+    for (key, value, max) in
+        [("input_start", &input.input_start, MAX_BYTE), ("output_start", &input.output_start, MAX_BYTE), ("size", &input.size, MAX_SIZE)]
+    {
         let Some(v) = value else { continue };
         let value = word(v).filter(|x| !x.is_empty());
         let n = match &value {
             None => None,
             Some(x) => Some(
                 // A start reads as the person types it (`%Q4.0`, `Q4`, `4`): one grammar, in `input`.
-                if key == "start" {
-                    crate::fields::plc_start(x).ok().flatten().filter(|n| *n <= max)
-                } else {
+                if key == "size" {
                     ecad_model::naming::words::uint(x, max).filter(|n| x.len() <= 5 && *n >= 1)
+                } else {
+                    crate::fields::plc_start(x).ok().flatten().filter(|n| *n <= max)
                 }
                 .ok_or_else(|| CmdError::refused(format!("`{key}` is a whole number of bytes from {} to {max}.", u32::from(key == "size"))))?,
             ),
         };
-        crate::plc::edit::module(doc, &mut ops, c, |m| if key == "start" { m.address.start = n } else { m.address.size = n });
+        crate::plc::edit::module(doc, &mut ops, c, |m| match key {
+            "input_start" => m.address.start.input = n,
+            "output_start" => m.address.start.output = n,
+            _ => m.address.size = n,
+        });
     }
     if input.clear_typed {
         clear_typed(doc, &mut ops, c);

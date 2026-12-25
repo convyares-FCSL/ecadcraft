@@ -9,6 +9,7 @@
 //! last rows stay until then. No refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+use ecad_electrical::circuits::RatedSubject;
 use ecad_text_macros::tr;
 
 /// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
@@ -261,6 +262,14 @@ impl Reports {
             }
             if self.cables_shown {
                 self.cables.sync_rating(serial, kept);
+            }
+            if self.wires_shown {
+                let s = self.wires.selected().and_then(|k| self.wires.source.ids.get(k).copied()).map(RatedSubject::Wire);
+                self.wires.source.rating.sync_from_supply(serial, p, s);
+            }
+            if self.cables_shown {
+                let s = self.cables.selected().and_then(|k| self.cables.ids.get(k).copied()).map(RatedSubject::Cable);
+                self.cables.source.rating.sync_from_supply(serial, p, s);
             }
         }
         if self.power_shown {
@@ -1051,6 +1060,8 @@ pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool)
         (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
         (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
         (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        (tr!("reports.panel.after_test_plug", at = at.to_string()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
+        (tr!("reports.panel.after_shield_clamp", at = at.to_string()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
         marker,
     ]
 }

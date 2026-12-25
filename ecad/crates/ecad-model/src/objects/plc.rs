@@ -68,7 +68,7 @@ pub type PlcTag = Text<128>;
 /// # Example
 /// ```
 /// use ecad_model::objects::plc::{PlcRack, RackHead, Protocol};
-/// let s = PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat }, ..PlcRack::default() };
+/// let s = PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: None }, ..PlcRack::default() };
 /// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"head":{"coupler":{"protocol":"ethercat"}}}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -106,7 +106,7 @@ pub struct PlcRack {
     pub start: IoStart,
 }
 
-/// A station's first input and output byte (0–[`MAX_BYTE`]), each when set.
+/// The first input and output byte of a station or a module (0–[`MAX_BYTE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IoStart {
@@ -175,8 +175,13 @@ pub enum RackHead {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         family: Option<Text<32>>,
     },
-    /// A fieldbus coupler.
-    Coupler { protocol: Protocol },
+    /// A fieldbus coupler, and the node whose CPU reads and sets its slots' channels. With none it is addressed on
+    /// its own. A node with a CPU of its own names no other.
+    Coupler {
+        protocol: Protocol,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cpu: Option<DeviceId>,
+    },
 }
 
 impl Default for RackHead {
@@ -191,6 +196,21 @@ impl RackHead {
         match self {
             RackHead::Cpu { .. } => true,
             RackHead::Coupler { .. } => false,
+        }
+    }
+
+    /// The node whose CPU a coupler names.
+    pub fn cpu(&self) -> Option<DeviceId> {
+        match self {
+            RackHead::Cpu { .. } => None,
+            RackHead::Coupler { cpu, .. } => *cpu,
+        }
+    }
+
+    /// Name node `to`'s CPU, or none. Nothing on a CPU.
+    pub fn set_cpu(&mut self, to: Option<DeviceId>) {
+        if let RackHead::Coupler { cpu, .. } = self {
+            *cpu = to;
         }
     }
 }
@@ -369,13 +389,13 @@ impl Default for PlcModule {
     }
 }
 
-/// A pinned address block: its first byte (0–[`MAX_BYTE`]) and its size in bytes
+/// A module's pinned address blocks: the first byte of its inputs and of its outputs, and their size in bytes
 /// (1–[`MAX_SIZE`]), each when set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddressPin {
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "start_in_range")]
-    pub start: Option<u32>,
+    #[serde(default, skip_serializing_if = "IoStart::is_none")]
+    pub start: IoStart,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "size_in_range")]
     pub size: Option<u32>,
 }
@@ -676,6 +696,9 @@ macro_rules! signals {
             /// Every one with a name here.
             pub const LISTED: &'static [$name] = &[$($name::$v),*];
 
+            /// The exact names of those.
+            pub const LABELS: &'static [&'static str] = &[$($label),*];
+
             /// As it is written in a command: its word (`pt100`), or `custom:` and its name.
             pub fn text(&self) -> String {
                 match self {
@@ -693,7 +716,7 @@ macro_rules! signals {
             }
 
             /// The one `text` names: a word or an exact name in any case, or `custom:` and a name.
-            fn parse(text: &str) -> Option<$name> {
+            pub fn parse(text: &str) -> Option<$name> {
                 let t = text.trim();
                 if let Some(own) = t.get(..CUSTOM_SIGNAL.len()).filter(|p| p.eq_ignore_ascii_case(CUSTOM_SIGNAL)).and_then(|p| t.get(p.len()..)) {
                     return SignalText::new(own).ok().map($name::Custom);
@@ -703,6 +726,8 @@ macro_rules! signals {
         }
     };
 }
+
+pub(crate) use signals;
 
 signals! {
     /// What a digital channel carries.
@@ -1038,6 +1063,11 @@ impl crate::Document {
     /// index's station → modules map, never a walk of the project.
     pub fn plc_modules(&self, rack: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
         crate::document::index::referrers(&self.index.station_modules, &rack)
+    }
+
+    /// The nodes whose coupler names `cpu` as its CPU, in ID order, from the index.
+    pub fn plc_nodes(&self, cpu: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
+        crate::document::index::referrers(&self.index.cpu_stations, &cpu)
     }
 }
 

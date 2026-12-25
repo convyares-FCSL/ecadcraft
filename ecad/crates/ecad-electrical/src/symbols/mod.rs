@@ -205,6 +205,16 @@ ecad_model::word_enum! {
         Valve,
         Valve2,
         Tc,
+        Pressureno,
+        Pressurenc,
+        Flowno,
+        Flownc,
+        Photo3,
+        Pressuretx,
+        Flowtx,
+        Leveltx,
+        Gastx,
+        Rtd3,
         Heater,
         Socket2,
         Socket3,
@@ -360,7 +370,24 @@ impl StarterKey {
             | K::Sel
             | K::Swco
             | K::Isolator3 => DeviceGroup::Switching,
-            K::Prox3 | K::Floatno | K::Floatnc | K::Rollerno | K::Rollernc | K::Interlockno | K::Interlocknc | K::Tc => DeviceGroup::Sensor,
+            K::Prox3
+            | K::Floatno
+            | K::Floatnc
+            | K::Rollerno
+            | K::Rollernc
+            | K::Interlockno
+            | K::Interlocknc
+            | K::Tc
+            | K::Pressureno
+            | K::Pressurenc
+            | K::Flowno
+            | K::Flownc
+            | K::Photo3
+            | K::Pressuretx
+            | K::Flowtx
+            | K::Leveltx
+            | K::Gastx
+            | K::Rtd3 => DeviceGroup::Sensor,
             K::Motor1 | K::Motor3 => DeviceGroup::Motor,
             K::Heater | K::Valve | K::Valve2 => DeviceGroup::Load,
             K::Lamp => DeviceGroup::Indicator,
@@ -506,6 +533,16 @@ impl StarterKey {
             | K::Valve
             | K::Valve2
             | K::Tc
+            | K::Pressureno
+            | K::Pressurenc
+            | K::Flowno
+            | K::Flownc
+            | K::Photo3
+            | K::Pressuretx
+            | K::Flowtx
+            | K::Leveltx
+            | K::Gastx
+            | K::Rtd3
             | K::Heater
             | K::Socket2
             | K::Socket3
@@ -799,9 +836,17 @@ impl Starter {
                 (&[K::Rollerno, K::Rollernc][..], S::Limit, O::Contact),
                 (&[K::Interlockno, K::Interlocknc][..], S::Interlock, O::Contact),
                 (&[K::Tc][..], S::Temperature, O::Thermocouple),
+                (&[K::Rtd3][..], S::Temperature, O::Signal),
+                (&[K::Pressureno, K::Pressurenc][..], S::Pressure, O::Contact),
+                (&[K::Flowno, K::Flownc][..], S::Flow, O::Contact),
+                (&[K::Photo3][..], S::Light, O::Pnp),
+                (&[K::Pressuretx][..], S::Pressure, O::Signal),
+                (&[K::Flowtx][..], S::Flow, O::Signal),
+                (&[K::Leveltx][..], S::Level, O::Signal),
+                (&[K::Gastx][..], S::Gas, O::Signal),
             ];
             if let Some((_, sensing, output)) = known.iter().find(|(keys, _, _)| keys.contains(&self.key)) {
-                return DeviceType::Sensor(Sensor::empty(*sensing, *output));
+                return DeviceType::Sensor(Box::new(Sensor::empty(sensing.clone(), *output)));
             }
             return t;
         }

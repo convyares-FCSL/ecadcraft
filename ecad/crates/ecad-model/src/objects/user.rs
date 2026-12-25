@@ -71,6 +71,19 @@ crate::word_enum! {
         MechanicalInterlock,
         /// An auxiliary contact block fitted to a device.
         AuxiliaryBlock,
+        /// Two devices that belong together: a breaker and the motor it protects, a drive and its brake resistor.
+        BelongTogether,
+    }
+}
+
+impl LinkKind {
+    /// As a person reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            LinkKind::MechanicalInterlock => "mechanical interlock",
+            LinkKind::AuxiliaryBlock => "auxiliary block",
+            LinkKind::BelongTogether => "belong together",
+        }
     }
 }
 
@@ -87,6 +100,11 @@ impl DeviceLink {
     /// Whether the link names device `d`.
     pub fn names(&self, d: DeviceId) -> bool {
         self.a == d || self.b == d
+    }
+
+    /// The device at the other end from `d`.
+    pub fn other(&self, d: DeviceId) -> DeviceId {
+        if self.a == d { self.b } else { self.a }
     }
 
     /// Whether `other` joins the same two devices (in either order) with the same kind.

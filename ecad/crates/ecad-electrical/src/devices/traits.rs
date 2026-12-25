@@ -197,7 +197,7 @@ impl DeviceKind for DeviceType {
 
     fn as_senses(&self) -> Option<&dyn Senses> {
         match self {
-            DeviceType::Sensor(s) => Some(s),
+            DeviceType::Sensor(s) => Some(&**s),
             DeviceType::PowerSupply(_)
             | DeviceType::Protection(_)
             | DeviceType::Switching(_)
@@ -234,7 +234,7 @@ impl DeviceKind for DeviceType {
     fn as_contacts(&self) -> Option<&dyn Contacts> {
         match self {
             DeviceType::Switching(s) => Some(s),
-            DeviceType::Sensor(s) => Some(s),
+            DeviceType::Sensor(s) => Some(&**s),
             DeviceType::Protection(Protection::Mcb(b)) => Some(b),
             DeviceType::Protection(Protection::Rcd(r)) => Some(r),
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
@@ -257,7 +257,7 @@ impl DeviceKind for DeviceType {
     fn as_contacts_mut(&mut self) -> Option<&mut dyn Contacts> {
         match self {
             DeviceType::Switching(s) => Some(s),
-            DeviceType::Sensor(s) => Some(s),
+            DeviceType::Sensor(s) => Some(&mut **s),
             DeviceType::Protection(Protection::Mcb(b)) => Some(b),
             DeviceType::Protection(Protection::Rcd(r)) => Some(r),
             DeviceType::Protection(Protection::Rcbo(r)) => Some(r),
@@ -371,7 +371,7 @@ impl Protects for Protection {
 
 impl Senses for Sensor {
     fn sensing(&self) -> Sensing {
-        self.sensing
+        self.sensing.clone()
     }
 
     fn output(&self) -> Output {

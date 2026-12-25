@@ -87,7 +87,7 @@ fn writes_a(c: &mut Client) -> Ids {
     let n = c.log().len();
     let v = c.exec("plcslot", json!({"card": ai, "slot": 5}));
     assert_one_by_agent(c, n, "plcslot");
-    assert!(v.to_string().contains("-A01"), "replies name the rack by tag: {v}");
+    assert!(v.to_string().contains("-N01"), "replies name the rack by tag: {v}");
     let n = c.log().len();
     c.exec("plcslot", json!({"card": ai, "slot": 2, "swap": true}));
     assert_one_by_agent(c, n, "plcslot swap");
@@ -125,7 +125,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
         ("plcaddress starts", json!({"rack": rack, "input_start": 10, "output_start": 20})),
         ("plcaddress fix", json!({"rack": rack, "fix": true})),
         ("plcaddress clear", json!({"rack": rack, "clear": true})),
-        ("plcaddress card", json!({"card": ai, "start": 40, "size": 16})),
+        ("plcaddress card", json!({"card": ai, "input_start": 40, "size": 16})),
     ] {
         let n = c.log().len();
         c.exec("plcaddress", p);
@@ -142,7 +142,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
 #[test]
 fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045a Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -A01 (Rack).ecad");
+    let path = dir.file("SPS -N01 (Rack).ecad");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -174,7 +174,7 @@ fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn plc_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045 Schaltpl\u{e4}ne mit Leerzeichen");
-    let path = dir.file("SPS -A01 (Rack).ecad");
+    let path = dir.file("SPS -N01 (Rack).ecad");
     let (ids, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let ids = writes_a(&mut c);
@@ -200,7 +200,7 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
         ("plcchannels", json!({"card": ids.di, "rest": true})),
         ("plcchannel", json!({"card": ids.di, "channel": 0, "text": "x"})),
         ("plcaddress", json!({"rack": ids.rack, "fix": true})),
-        ("plcaddress", json!({"card": ids.ai, "start": null})),
+        ("plcaddress", json!({"card": ids.ai, "input_start": null})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": p}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
@@ -222,7 +222,7 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
         ("plcslot", json!({"card": "not hex"})),
         ("plcchannel", json!({"card": card, "channel": 999, "text": "x"})),
         ("plcchannel", json!({"card": card, "channel": 0, "text": "x".repeat(10_000)})),
-        ("plcaddress", json!({"card": card, "start": 70000})),
+        ("plcaddress", json!({"card": card, "input_start": 70000})),
         ("plcaddress", json!({"rack": rack, "style": "vendor"})),
         ("plcchannels", json!({"card": card, "from": [0, 0]})),
         ("setprop", json!({"device": card, "key": "plc.slot", "value": "1000"})),
@@ -259,7 +259,7 @@ fn merge_preview_names_racks_by_tag() {
         o.remove("ancestor_point");
     }
     let text = shown.to_string().to_lowercase();
-    for (t, id) in [("-A01", &a01), ("-A20", &a20), ("-A30", &a30)] {
+    for (t, id) in [("-N01", &a01), ("-A20", &a20), ("-A30", &a30)] {
         assert!(!text.contains(&id.to_lowercase()), "the merge preview shows {t}'s hex ID: {pv}");
     }
     let conflicts = pv["conflicts"].as_array().cloned().unwrap_or_default();
@@ -268,7 +268,7 @@ fn merge_preview_names_racks_by_tag() {
     assert!(k["main"].as_str().is_some_and(|m| m.contains("-A30")), "{k}");
     assert!(k["branch"].as_str().is_some_and(|b| b.contains("-A20")), "{k}");
     let changes = pv["changes"].to_string();
-    assert!(changes.contains("-A30") || changes.contains("-A02"), "the other card's move names its rack by tag: {changes}");
+    assert!(changes.contains("-A30") || changes.contains("-N01S01"), "the other card's move names its rack by tag: {changes}");
     // Choose the branch's rack: the stored value is the ID again.
     let id = hex(k, "id");
     c.exec("merge", json!({"from": "Option R", "choices": {id: "branch"}}));
@@ -319,7 +319,7 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
     assert_eq!(drawn.channels.len(), 4, "{drawn:?}");
     let ch: PlcchannelReply = read(c.exec("plcchannel", json!({"card": ids.di, "channel": 1, "text": "Door closed"})));
     assert!(ch.changed && ch.channel == 1, "{ch:?}");
-    let address: PlcaddressReply = read(c.exec("plcaddress", json!({"card": ids.ai, "start": 40})));
+    let address: PlcaddressReply = read(c.exec("plcaddress", json!({"card": ids.ai, "input_start": 40})));
     assert!(address.changed, "{address:?}");
     let tags: PlcmaketagsReply = read(c.exec("plcmaketags", json!({"card": ids.di})));
     assert!(tags.made >= 1 && tags.cards.len() == 1, "{tags:?}");

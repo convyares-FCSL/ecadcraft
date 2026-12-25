@@ -32,7 +32,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     if let Some(n) = v.source.spare(k).filter(|n| *n > 0) {
         checks.push((format!("{}.", ecad_electrical::cables::cores::spare_core_words(n)), Tone::Neutral));
     }
-    // A cable not drawn says so (Info), with no core rows.
+    // A cable not drawn says so (Note), with no core rows.
     let drawn = v.source.drawn(k);
     if !drawn {
         checks.push((tr!("cables.detail.tag_is_not_in_the_drawing", tag = tag.to_string()), Tone::Neutral));
@@ -84,7 +84,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
                 }],
             }),
             match v.source.rating(k) {
-                Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
+                Some(r) => rating_section(Some(r), &v.source.rating),
                 None => Section {
                     title: tr!("cables.detail.rating"),
                     hint: tr!("cables.detail.not_rated").into(),

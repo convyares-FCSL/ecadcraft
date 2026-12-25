@@ -298,7 +298,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
     assert!([open, loose, tee].into_iter().all(|r| has(Kind::NoWireYet, Object::Route(r))), "{listing:#?}");
     assert_eq!(count(Kind::LonelyContinuation), 1, "{listing:#?}");
-    assert_eq!(count(Kind::MixedPotentials), 1, "{listing:#?}");
+    assert_eq!(count(Kind::MixedPotentials), 0, "{listing:#?}");
+    assert_eq!(count(Kind::PotentialsToCheck), 1, "L1 and 24V: {listing:#?}");
     assert_eq!(count(Kind::UnknownName), 0, "24V and 0V are in the table: {listing:#?}");
     assert_eq!(count(Kind::JoinsPotentials), 1, "{listing:#?}");
     assert_eq!(count(Kind::TwoFixed), 1, "{listing:#?}");

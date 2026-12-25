@@ -147,6 +147,15 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
         };
         return format!("· node {} → {}", at(mx.rack, mx.slot), at(my.rack, my.slot));
     }
+    // A node that names another CPU shows the CPUs' tags.
+    if let Obj::Device(c) = obj
+        && let (Some(x), Some(y)) = (a.devices.get(&c), s.devices.get(&c))
+        && let (crate::DeviceType::PlcRack(rx), crate::DeviceType::PlcRack(ry)) = (&x.device_type, &y.device_type)
+        && rx.head.cpu() != ry.head.cpu()
+    {
+        let at = |r: Option<DeviceId>| r.map_or_else(|| "none".into(), |r| name_of(&[s, a], Obj::Device(r)));
+        return format!("· CPU {} → {}", at(rx.head.cpu()), at(ry.head.cpu()));
+    }
     match (props(a), props(s)) {
         (Some(pa), Some(ps)) => {
             let keys: Vec<&String> = pa.keys().chain(ps.keys()).collect::<BTreeSet<_>>().into_iter().filter(|k| pa.get(*k) != ps.get(*k)).collect();

@@ -1,10 +1,13 @@
 //! A sensor's kind and rating: typed fields, never a stored display string.
 //!
 //! # Semantics
-//! - [`Sensing`] says what it senses (proximity, float level, position, a guard, temperature) and
-//!   [`Output`] what it gives a PLC input (a volt-free contact, a PNP or NPN switched output, a
-//!   thermocouple's signal). The symbol declares both.
-//! - A PNP or NPN sensor is powered: its rating is its supply voltage (`24 V DC`). A contact or a
+//! - [`Sensing`] says what it senses (proximity, float level, position, a guard, temperature, pressure, flow, level, light,
+//!   gas, or a thing of the person's own) and [`Output`] what it gives a PLC input (a volt-free contact, a PNP or NPN
+//!   switched output, a thermocouple's or another signal). The symbol gives both to a new device; a person changes them.
+//! - The signal is a PLC channel's own type ([`Signal`]: an analogue input's, or IO-Link), with a measuring range
+//!   ([`SignalRange`]) and whether the output is a safety one ([`ChannelSafety`]).
+//! - A PNP or NPN sensor is powered: its rating is its supply voltage (`24 V DC`). One that gives a signal may have a
+//!   supply, and is not asked for it. A contact or a
 //!   thermocouple has no supply and no typed rating; text typed on it is the device's note.
 //! - From its datasheet: the current its output may drive (a PNP, NPN or contact output: what the
 //!   PLC input or relay it feeds is checked against), a powered sensor's no-load current (`10 mA`:
@@ -29,6 +32,8 @@ use crate::objects::devices::fields::{FieldError, FieldValue, put_after};
 use crate::geometry::units::{Amps, MilliAmps, RatedVoltage};
 use crate::naming::words::Word;
 use crate::objects::devices::IpCode;
+use crate::objects::plc::{CUSTOM_SIGNAL, ChannelKind, ChannelSafety, Signal, SignalText};
+use crate::objects::signal_range::SignalRange;
 
 /// The largest supply voltage of a sensor, in volts.
 pub const MAX_SUPPLY_VOLTS: f64 = 1000.0;
@@ -55,6 +60,16 @@ const MAX_NO_LOAD_MILLIAMPS: f64 = 10_000.0;
 pub struct Sensor {
     pub sensing: Sensing,
     pub output: Output,
+    /// The signal its value comes as, by a PLC channel's own names (`4..20 mA`, `Pt100`, IO-Link). A sensor with a
+    /// switched output can have one too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<Signal>,
+    /// What the two ends of its signal stand for (`0..10 bar`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<SignalRange>,
+    /// Whether its output is part of a safety function (a light curtain's pair, a coded guard switch).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety: Option<ChannelSafety>,
     /// A powered sensor's supply voltage; always empty on a contact or a thermocouple.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<RatedVoltage>,
@@ -72,19 +87,26 @@ pub struct Sensor {
     pub ip_rating: Option<IpCode>,
 }
 
-crate::word_enum! {
-    /// What a sensor senses.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+crate::objects::plc::signals! {
+    /// What a sensor senses, as a word and as a person reads it.
+    #[derive(Default)]
     pub enum Sensing {
         #[default]
-        Proximity,
+        Proximity = "proximity", "proximity switch";
         /// A liquid's level (a float switch).
-        Float,
+        Float = "float", "float switch";
         /// A position (a limit or roller switch).
-        Limit,
+        Limit = "limit", "position switch";
         /// A guard or door (an interlock switch).
-        Interlock,
-        Temperature,
+        Interlock = "interlock", "interlock switch";
+        Temperature = "temperature", "temperature sensor";
+        Pressure = "pressure", "pressure sensor";
+        Flow = "flow", "flow sensor";
+        /// A level read some other way than by a float.
+        Level = "level", "level sensor";
+        /// Light, or something that breaks a beam (a photoelectric sensor).
+        Light = "light", "light sensor";
+        Gas = "gas", "gas sensor";
     }
 }
 
@@ -101,28 +123,33 @@ crate::word_enum! {
         Npn,
         /// A thermocouple's millivolt signal.
         Thermocouple,
+        /// A value as a signal: [`Sensor::signal`] says which.
+        Signal,
     }
 }
 
 impl Output {
-    /// Whether a sensor with this output is powered (and so has a supply voltage).
+    /// Whether a sensor with this output is always powered (and so has a supply voltage to fill in).
     pub fn is_powered(self) -> bool {
         match self {
             Output::Pnp | Output::Npn => true,
-            Output::Contact | Output::Thermocouple => false,
+            Output::Contact | Output::Thermocouple | Output::Signal => false,
         }
     }
-}
 
-impl Sensing {
-    /// The sensor as a person reads it (`float switch`).
+    /// Whether it may have a supply: a powered one, or one that gives a signal, which many transmitters are powered for.
+    pub fn takes_supply(self) -> bool {
+        self.is_powered() || self == Output::Signal
+    }
+
+    /// As a person reads it.
     pub fn label(self) -> &'static str {
         match self {
-            Sensing::Proximity => "proximity switch",
-            Sensing::Float => "float switch",
-            Sensing::Limit => "position switch",
-            Sensing::Interlock => "interlock switch",
-            Sensing::Temperature => "temperature sensor",
+            Output::Contact => "contact",
+            Output::Pnp => "PNP",
+            Output::Npn => "NPN",
+            Output::Thermocouple => "thermocouple",
+            Output::Signal => "signal",
         }
     }
 }
@@ -133,6 +160,9 @@ impl Sensor {
         Sensor {
             sensing,
             output,
+            signal: None,
+            range: None,
+            safety: None,
             supply: None,
             contacts: crate::objects::devices::ContactSet::default(),
             output_current: None,
@@ -143,7 +173,7 @@ impl Sensor {
 
     /// The same sensor with nothing rated (its contacts kept).
     pub fn unrated(&self) -> Sensor {
-        Sensor { contacts: self.contacts.clone(), ..Sensor::empty(self.sensing, self.output) }
+        Sensor { contacts: self.contacts.clone(), ..Sensor::empty(self.sensing.clone(), self.output) }
     }
 
     /// Whether no rating field is set.
@@ -158,7 +188,13 @@ impl Sensor {
             return Some(p);
         }
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
-        if !self.output.is_powered() && (self.supply.is_some() || self.no_load_current.is_some()) {
+        if matches!(self.signal, Some(ref s) if !matches!(s.kind(), ChannelKind::AnalogIn | ChannelKind::IoLink)) {
+            return Some(format!("a {} gives an analogue signal or IO-Link", self.sensing.label()));
+        }
+        if self.range.as_ref().is_some_and(SignalRange::is_empty) {
+            return Some(format!("the measuring range of a {} is empty", self.sensing.label()));
+        }
+        if !self.output.takes_supply() && (self.supply.is_some() || self.no_load_current.is_some()) {
             return Some(format!("a {} with a {} output has no supply", self.sensing.label(), self.output.word()));
         }
         if self.output_current.is_some_and(|a| !within(a.0, MAX_OUTPUT_AMPS))
@@ -173,8 +209,42 @@ impl Sensor {
 
 impl fmt::Display for Sensor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&super::join_parts(&DeviceType::Sensor(self.clone()).rating_parts()))
+        f.write_str(&super::join_parts(&DeviceType::Sensor(Box::new(self.clone())).rating_parts()))
     }
+}
+
+/// Why a field that always has a value was not cleared.
+fn needed(what: &str) -> FieldError {
+    FieldError::Bad(format!("{what}: it can't be empty"))
+}
+
+/// A sensor's field read and written by itself.
+macro_rules! kept_field {
+    ($word:literal, $label:literal, $source:ident, $ty:ty, $get:expr, |$s:ident, $v:ident| $set:expr) => {
+        RatingField {
+            word: $word,
+            label: $label,
+            source: crate::objects::devices::FieldSource::$source,
+            ty: <$ty as FieldValue>::TYPE,
+            marker: crate::objects::devices::Marker::None,
+            get: |t| {
+                let get: fn(&Sensor) -> Option<$ty> = $get;
+                if let DeviceType::Sensor(s) = t { get(s).map(<$ty as FieldValue>::show) } else { None }
+            },
+            set: |t, text| {
+                let DeviceType::Sensor($s) = t else { return Err(FieldError::NotHere) };
+                let mut $v: Option<$ty> = None;
+                put_after(&[], &mut $v, text)?;
+                $set;
+                Ok(())
+            },
+            // One of the person's own would read any text at all.
+            reads: |v| match <$ty as FieldValue>::TYPE.choices() {
+                [] => put_after::<$ty>(&[], &mut None, Some(v)).is_ok(),
+                listed => listed.iter().any(|c| c.eq_ignore_ascii_case(v)),
+            },
+        }
+    };
 }
 
 /// A sensor's rating fields: its supply from the nameplate, the rest from its datasheet.
@@ -188,7 +258,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         marker: crate::objects::devices::Marker::Allowed(super::marks::SUPPLY),
         get: |t| if let DeviceType::Sensor(s) = t { s.supply.map(RatedVoltage::show) } else { None },
         set: |t, v| match t {
-            DeviceType::Sensor(s) if s.output.is_powered() => put_after(super::marks::SUPPLY, &mut s.supply, v),
+            DeviceType::Sensor(s) if s.output.takes_supply() => put_after(super::marks::SUPPLY, &mut s.supply, v),
             DeviceType::Sensor(_)
             | DeviceType::PowerSupply(_)
             | DeviceType::Protection(_)
@@ -205,6 +275,11 @@ pub(super) static FIELDS: &[RatingField] = &[
         },
         reads: |v| put_after::<RatedVoltage>(super::marks::SUPPLY, &mut None, Some(v)).is_ok(),
     },
+    kept_field!("sensing", "Senses", Kind, Sensing, |s| Some(s.sensing.clone()), |s, v| s.sensing = v.ok_or_else(|| needed("what it senses"))?),
+    kept_field!("output", "Output", Kind, Output, |s| Some(s.output), |s, v| s.output = v.ok_or_else(|| needed("an output"))?),
+    kept_field!("signal", "Output signal", Datasheet, Signal, |s| s.signal.clone(), |s, v| s.signal = v),
+    kept_field!("range", "Measuring range", Datasheet, SignalRange, |s| s.range.clone(), |s, v| s.range = v),
+    kept_field!("safety", "Safety", Datasheet, ChannelSafety, |s| s.safety, |s, v| s.safety = v),
     rating_field!("output_current", "Output current", Datasheet, Amps, DeviceType::Sensor(s) => s.output_current),
     rating_field!("no_load_current", "No-load current", Datasheet, MilliAmps, DeviceType::Sensor(s) => s.no_load_current),
     rating_field!("ip_rating", "IP rating", Datasheet, IpCode, DeviceType::Sensor(s) => s.ip_rating),

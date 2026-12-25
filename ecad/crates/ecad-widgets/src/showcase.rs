@@ -599,7 +599,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Group strip"));
         let arrows = Arrows { earlier: crate::i18n::t(ui.ctx(), "Earlier"), later: crate::i18n::t(ui.ctx(), "Later") };
         let picks = [
-            Pick { name: "pick.1".into(), title: "-A01".into(), kind: "CPU".into(), line: "+CAB1 \u{b7} 192.168.1.10".into() },
+            Pick { name: "pick.1".into(), title: "-N01".into(), kind: "CPU".into(), line: "+CAB1 \u{b7} 192.168.1.10".into() },
             Pick { name: "pick.2".into(), title: "-A20".into(), kind: "IM".into(), line: "+FIELD".into() },
         ];
         let add = Pick { name: "pick.add".into(), title: crate::i18n::t(ui.ctx(), "Add").to_string(), ..Pick::default() };
@@ -631,7 +631,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             tile(
                 "tile.1",
                 crate::i18n::t(ui.ctx(), "Slot 1"),
-                "-A02",
+                "-N01S01",
                 crate::i18n::t(ui.ctx(), "Outputs"),
                 crate::i18n::t(ui.ctx(), "16 outputs, relay"),
                 used,
@@ -640,7 +640,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
             tile(
                 "tile.2",
                 crate::i18n::t(ui.ctx(), "Slot 2"),
-                "-A03",
+                "-N01S02",
                 crate::i18n::t(ui.ctx(), "Inputs"),
                 crate::i18n::t(ui.ctx(), "32 inputs, 24 V"),
                 vec![Mark::Off; 32],

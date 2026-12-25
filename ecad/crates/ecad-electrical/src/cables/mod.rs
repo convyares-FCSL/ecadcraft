@@ -696,7 +696,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             page: None,
             at: None,
             object: Object::Cable(k),
-            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
+            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no shield.")
                 .with("name", Fill::own(name.clone()))
                 .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),

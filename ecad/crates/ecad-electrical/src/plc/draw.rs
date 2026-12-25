@@ -223,7 +223,7 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
         out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
     }
-    // A card named by its slot already says it (`-N01 Slot02`): no caption repeats it.
+    // A card named by its slot already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
         && let Some((caption, true)) = crate::plc::caption(doc, c)
     {

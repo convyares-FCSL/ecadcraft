@@ -881,14 +881,15 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     };
     let fuse =
         || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
-    let rack: DeviceId = f.ids.fresh();
+    let (rack, cpu): (DeviceId, DeviceId) = (f.ids.fresh(), f.ids.fresh());
     let types = vec![
+        (cpu, DeviceType::PlcRack(PlcRack::default())),
         (
             rack,
             DeviceType::PlcRack(PlcRack {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                head: RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
                 address_style: Some(AddressStyle::ByteBit),
                 supply: None,
                 backplane_budget: None,
@@ -906,7 +907,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
                 groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
-                address: AddressPin { start: Some(4), size: Some(8) },
+                address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
@@ -1069,15 +1070,18 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
-            DeviceType::Sensor(Sensor {
+            DeviceType::Sensor(Box::new(Sensor {
                 sensing: Sensing::Proximity,
                 output: Output::Pnp,
+                signal: Some(ecad_model::objects::plc::Signal::AnalogIn(ecad_model::objects::plc::AnalogSignal::Current4To20)),
+                range: ecad_model::objects::signal_range::SignalRange::parse("0..10 bar").ok(),
+                safety: Some(ecad_model::objects::plc::ChannelSafety::Safety),
                 supply: v(24.0, Current::Dc),
                 contacts: contacts(),
                 output_current: None,
                 no_load_current: None,
                 ip_rating: None,
-            }),
+            })),
         ),
         (
             f.ids.fresh(),
@@ -1606,6 +1610,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
         s.items.push(StripItem::block(StripItemId(n), b));
         if n == 4 {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
+            s.items.push(StripItem::accessory(StripItemId(0x103), GapItem::parse("custom:Cable foot").unwrap(), false));
         }
     }
     let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
@@ -1616,6 +1621,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     s.jumper_bars.insert(1, JumperBar { part: Some(strip_part("JB-1")), ..bar(1..=4, 1, 1) });
     s.jumper_bars.insert(2, JumperBar { shown: false, ..bar(6..=7, 2, 2) });
     s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    s.parts.insert(StripPart::parse("custom:Cable foot").unwrap(), strip_part("CF-1"));
     s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
     s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
     s.bar_length = Some(10);

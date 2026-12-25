@@ -115,11 +115,11 @@ fn jumper_links_that_meet_are_bought_as_whole_bars() {
     run(
         &mut h,
         "strippart",
-        json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
+        json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": "Jumper bar, 10-way"}),
     );
     // Nineteen links, 1-2 to 19-20, on one level: one run of 20 positions, two 10-way bars.
     for n in 1..20 {
-        run(&mut h, "jumper", json!({"strip": x02, "positions": format!("{n}-{}", n + 1)}));
+        run(&mut h, "jumperbar", json!({"strip": x02, "positions": format!("{n}-{}", n + 1)}));
     }
     let bom = run(&mut h, "bom", json!({"limit": 500})).to_string();
     let rows: Value = serde_json::from_str(&bom).unwrap();
@@ -172,8 +172,8 @@ fn a_catalogue_description_longer_than_a_part_number_is_kept_whole() {
     run(&mut h, "partset", json!({"device": "-K01", "made_by": {"company": "Generic", "part_number": "CT-9A"}, "description": main}));
     let k = device(&mut h, "-K01").hex();
     run(&mut h, "partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic", "description": extra}}));
-    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper", "part_number": "JB-10", "maker": "Generic", "description": strip}));
-    run(&mut h, "jumper", json!({"strip": x02, "positions": "1-2"}));
+    run(&mut h, "strippart", json!({"strip": x02, "item": "jumper_bar", "part_number": "JB-10", "maker": "Generic", "description": strip}));
+    run(&mut h, "jumperbar", json!({"strip": x02, "positions": "1-2"}));
     run(&mut h, "bomitem", json!({"qty": 2, "part_number": "TIE-100", "maker": "Generic", "description": item}));
     let bom = run(&mut h, "bom", json!({"limit": 500}));
     let printed: Vec<&str> = bom["rows"].as_array().unwrap().iter().filter_map(|r| r["description"].as_str()).collect();

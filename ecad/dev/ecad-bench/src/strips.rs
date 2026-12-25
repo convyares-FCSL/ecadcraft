@@ -23,7 +23,7 @@
 //!   on 50 strips, markers on every position of 50 others, and 2 links (`1-4` and the skip link
 //!   `7, 9, 11`) on every strip. **accset**: a partition after 4 (`accessory`); **accmany**:
 //!   markers on 20 positions in one call; **accproj**: the project's end plate part number changed (`strippart`) (every
-//!   strip inherits it); **linkset**: a 10-position link made with `jumper` (the numbering pass in
+//!   strip inherits it); **linkset**: a 10-position link made with `jumperbar` (the numbering pass in
 //!   its transaction, the page redrawn); **linkpage**: the link lines of page 1 worked out. Each
 //!   committed and updated, then undone.
 //!
@@ -202,14 +202,13 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
             let mut ops = Vec::new();
             let doc = p.ledger.document();
             use ecad_electrical::terminal_strips::accessories::{Acc, Spot};
-            use ecad_model::naming::words::Word;
-            use ecad_model::objects::devices::StripPart;
+            use ecad_model::objects::devices::{GapItem, StripPart};
             let positions: Vec<String> = (1..=TERMINAL_BLOCKS).map(|n| n.to_string()).collect();
             let before = doc.settings().clone();
             let mut after = before.clone();
-            for item in <StripPart as Word>::ALL {
-                after.strips.parts.entry(*item).or_insert_with(|| {
-                    let number = format!("{}-1", item.word().to_ascii_uppercase());
+            for (item, word) in StripPart::BUILT_IN {
+                after.strips.parts.entry(item).or_insert_with(|| {
+                    let number = format!("{}-1", word.to_ascii_uppercase());
                     ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef { company: None, part_number: number.parse().ok() })
                 });
             }
@@ -222,11 +221,11 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 let Some(s) = d.device_type.as_strip() else { continue };
                 let mut s = s.clone();
                 let mut put = |spot: Spot, items: &[Acc]| spot.put(&mut s, &positions, items, &mut p.ids).map_err(|e| e.to_string());
-                put(Spot::Start, &[Acc::EndStop])?;
-                put(Spot::End, &[Acc::EndPlate, Acc::EndStop])?;
+                put(Spot::Start, &[Acc::Gap(GapItem::EndStop)])?;
+                put(Spot::End, &[Acc::Gap(GapItem::EndPlate), Acc::Gap(GapItem::EndStop)])?;
                 if i < 50 {
                     for n in (5..=TERMINAL_BLOCKS).step_by(5) {
-                        put(Spot::After(n.to_string()), &[Acc::Partition])?;
+                        put(Spot::After(n.to_string()), &[Acc::Gap(GapItem::Partition)])?;
                     }
                 } else if i < 100 {
                     for n in 1..=TERMINAL_BLOCKS {
@@ -390,7 +389,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         };
         out.accset_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "3", "add": ["partition"]}))?;
         out.accmany_ms = timed(&mut s, "accessory", json!({"strip": strip.hex(), "at": "all", "on": true, "items": ["marker"]}))?;
-        out.linkset_ms = timed(&mut s, "jumper", json!({"strip": strip.hex(), "positions": "11-20"}))?;
+        out.linkset_ms = timed(&mut s, "jumperbar", json!({"strip": strip.hex(), "positions": "11-20"}))?;
         let mut proj = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
@@ -442,8 +441,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             "terminalblocks",
             json!({"strip": lv.hex(), "type": "LNPE", "level": "N", "from": [X0 - 5.0, 60.0], "to": [X0 + PITCH * TERMINAL_BLOCKS as f64, 60.0]}),
         )?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1-10"}))?;
-        run(&mut s, "jumper", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1-10"}))?;
+        run(&mut s, "jumperbar", json!({"strip": lv.hex(), "positions": "1.2-10.2"}))?;
         let mut lt = Vec::new();
         for i in 0..runs {
             let t = Instant::now();

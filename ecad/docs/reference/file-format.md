@@ -464,6 +464,12 @@ breaks a rule here is a read error, naming the field.
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
   `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
+- **Sensor.** `sensing` is `proximity`, `float`, `limit`, `interlock`, `temperature`, `pressure`, `flow`, `level`, `light`, `gas`
+  or `{"custom": "<1 to 32 characters>"}`; `output` is `contact`, `pnp`, `npn`, `thermocouple` or `signal`. Left out when not
+  known: `signal`, a PLC channel's `{"analog_in": …}` or `"io_link"` and no other; `range`, `{min, max, unit}` as a channel's,
+  never empty; `safety`, `safety` or `standard`. A `supply` is refused on a contact or a thermocouple.
+- **Device links.** `{"kind": …, "a": "<device id>", "b": "<device id>"}`, the kind `belong_together`,
+  `mechanical_interlock` or `auxiliary_block`.
 - **Busbar.** `{"busbar": {"poles": "3p", "rated_current": 63.0}}`, each field left out when not set: a bought bar joining
   terminals as one conductor.
 
@@ -490,14 +496,15 @@ Each field is left out while empty.
   "function"?, "marker"?, "new_sheet"?, "part"?, "numbering"?, "levels"?}}` (`function` is `"protective_earth"`, `"disconnect"` or
   `{"fuse": {<rating>}}`, left out for feed-through; `new_sheet` is `true` where a terminal plan goes on to a new sheet at
   it; `part` is a part line of its own, over its type's; `levels` the levels' own labels by level, from 1) or
-  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition` or `strip_label`; `closes` when it
-  stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
+  `{"accessory": {"item", "closes"?, "by_rule"?}}` (`item` is `end_stop`, `end_plate`, `partition`, `strip_label`, `test_plug`,
+  `shield_clamp`, or `custom:` and the name typed, one line of 1 to 64 characters with no comma; `closes` when it stays last; `by_rule` when the strip's rule placed it, so that the rule may move it or take it off). No two items share an id, and no two blocks a label.
 - `numbering`, on the strip and on a block: `pass_through` (a strip's default, left out) or `new_number`: the wires on its
   second clamp take a number of their own.
 - `jumper_bars`, by number (1 to 999): `{"ends": [{"item": "<item id>", "level"?, "clamp"?}], "part"?, "shown"?}`,
   `level` and `clamp` left out when 1, at most 999 ends, each a block of the strip. `shown` is `false` for a hidden bar,
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
-- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper": <part line>}`.
+- `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
+  <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
 - `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
   (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
 - `bar_length` (2 to 50) and `marker_card` (1 to 100).
@@ -506,9 +513,13 @@ Each field is left out while empty.
 
 - A station has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
   0 to 65535); a slot (`plc_module`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
-  `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Both have `address_style`
+  `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Its `address` pins it:
+  `{"start": {"input"?, "output"?}, "size"?}`, the first byte of its inputs and of its outputs (0 to 65535) and how many
+  bytes each takes (1 to 4096). Both have `address_style`
   (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
-  `address_style`, its station's).
+  `address_style`, its station's). A station's `start` left out goes on after the CPU's stations before it.
+- A station's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
+  station whose CPU it belongs to, left out when it is on its own.
 - A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).

@@ -650,7 +650,7 @@ pub const ACTIONS: &[Action] = &[
     ),
     tool(
         "terminal_block.jumper_bar",
-        "jumper",
+        "jumperbar",
         "Draw a jumper bar",
         Icon::Connect,
         ToolGroup::TerminalBlock,
@@ -921,14 +921,14 @@ pub const ACTIONS: &[Action] = &[
     slot("wireend.disconnect", "disconnect", Params::Id(IdOf::End), "Disconnect", Icon::Disconnect, &[(K::WireEnd, S::TopRight)], write),
     // ---- Terminal.
     slot("terminal_block.label", "terminalblocklabel", Params::App(App::Template), "Edit label", Icon::Edit, &[(K::TerminalBlock, S::Top)], write),
-    slot("terminal_block.jumper", "jumper", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
+    slot("terminal_block.jumper", "jumperbar", Params::StartAt, "Jumper bar", Icon::Connect, &[(K::TerminalBlock, S::TopRight)], write),
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
     // On a jumper bar's line only ([`wheel_for`]).
     Action {
         id: "jumper.hide",
-        command: "jumper",
+        command: "jumperbar",
         params: Params::Id(IdOf::HideJumperBar),
         label: "Hide jumper bar",
         icon: Icon::Eye,
@@ -1274,9 +1274,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
-    // No panel shows device links yet; until the device inspector does, commands and MCP only.
-    ("linkdevices", "None yet: commands and agents link devices"),
-    ("unlinkdevices", "None yet: commands and agents link devices"),
+    ("linkdevices", "the Device panel's Linked devices, Link to"),
+    ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),

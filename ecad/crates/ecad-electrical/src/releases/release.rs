@@ -136,13 +136,13 @@ pub fn grouped(rows: &[Check]) -> BTreeMap<Group, Vec<&Check>> {
     out
 }
 
-/// Counts by severity in the release check: (errors, warnings, info). A cable not drawn yet and
+/// Counts by severity in the release check: (errors, warnings, notes). A cable not drawn yet and
 /// devices not in their panel yet count as warnings here.
 pub fn counts(rows: &[Check]) -> (usize, usize, usize) {
     rows.iter().fold((0, 0, 0), |(e, w, i), c| match c.release_severity() {
         Severity::Error => (e + 1, w, i),
         Severity::Warning => (e, w + 1, i),
-        Severity::Info => (e, w, i + 1),
+        Severity::Note => (e, w, i + 1),
     })
 }
 

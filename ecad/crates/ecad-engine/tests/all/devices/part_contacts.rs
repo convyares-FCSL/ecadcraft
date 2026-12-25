@@ -36,6 +36,23 @@ fn a_device_has_the_contacts_of_its_part_and_of_each_block_fitted_to_it() {
     assert_eq!(numbers(&mut h, c).len(), 4);
 }
 
+/// Contacts from several parts read as one sum; a list a person typed reads as typed. The numbers stay those of each part.
+#[test]
+fn contacts_of_several_parts_read_added_up() {
+    let (mut h, c) = contactor(6705);
+    let words = |h: &mut H| offer_of(&h.doc(), c).unwrap().0;
+    assert_eq!(words(&mut h), "3P+2NO+1NC");
+    h.run("partline", json!({"device": "-K01", "line": 1, "set": {"qty": 2, "contacts": "1NC+13/14 NO"}})).unwrap();
+    assert_eq!(words(&mut h), "3P+1NO+2NC+13/14 NO+13/14 NO", "a contact with its own numbers is not counted in");
+    h.run("partline", json!({"device": "-K01", "line": 1, "remove": true})).unwrap();
+    for typed in ["1NO+1NC+1NO", "2NO+1NO"] {
+        h.run("partset", json!({"device": "-K01", "contacts": typed})).unwrap();
+        assert_eq!(words(&mut h), typed);
+    }
+    h.run("setprop", json!({"device": "-K01", "key": "contacts", "value": "1NC+1NC"})).unwrap();
+    assert_eq!(words(&mut h), "1NC+1NC");
+}
+
 #[test]
 fn a_block_taken_off_leaves_its_drawn_contact_beyond_the_part() {
     let (mut h, _) = contactor(6702);

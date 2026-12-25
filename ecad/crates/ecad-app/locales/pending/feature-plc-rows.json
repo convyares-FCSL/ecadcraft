@@ -1,0 +1,35 @@
+{
+  "en": {
+    "plc.list.every_cpu": "Every CPU",
+    "plc.detail.its_own": "On its own",
+    "checks.panel.move_to_free_channel": "Move to free channel",
+    "checks.panel.raise_channels": "Raise channels",
+    "checks.panel.move_after_the_others": "Move after the others",
+    "checks.panel.unpin": "Unpin",
+    "checks.panel.clear_the_typed_address": "Clear the typed address",
+    "checks.panel.set_address_style": "Set address style",
+    "checks.panel.go_to_its_cell": "Go to its cell"
+  },
+  "de": {
+    "plc.list.every_cpu": "Jede CPU",
+    "plc.detail.its_own": "Eigenständig",
+    "checks.panel.move_to_free_channel": "Auf freien Kanal",
+    "checks.panel.raise_channels": "Kanalzahl erhöhen",
+    "checks.panel.move_after_the_others": "Hinter die anderen",
+    "checks.panel.unpin": "Lösen",
+    "checks.panel.clear_the_typed_address": "Eingegebene Adresse löschen",
+    "checks.panel.set_address_style": "Adressformat setzen",
+    "checks.panel.go_to_its_cell": "Zu seiner Zelle"
+  },
+  "fr": {
+    "plc.list.every_cpu": "Chaque CPU",
+    "plc.detail.its_own": "Autonome",
+    "checks.panel.move_to_free_channel": "Déplacer vers une voie libre",
+    "checks.panel.raise_channels": "Augmenter le nombre de voies",
+    "checks.panel.move_after_the_others": "Déplacer après les autres",
+    "checks.panel.unpin": "Libérer",
+    "checks.panel.clear_the_typed_address": "Effacer l'adresse saisie",
+    "checks.panel.set_address_style": "Définir le style d'adresse",
+    "checks.panel.go_to_its_cell": "Aller à sa cellule"
+  }
+}

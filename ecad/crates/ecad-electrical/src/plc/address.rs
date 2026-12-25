@@ -4,9 +4,11 @@
 //! # Semantics
 //! - Per rack, cards in slot order; one input and one output byte counter, starting at the rack's
 //!   `plc.address.start.input` / `.output`. Each card takes a block (a card's
-//!   `plc.addr.size` overrides its size); its block starts at its pinned `plc.addr.start` when set,
-//!   else at the counter (the next even byte for a slot with values of two bytes or more), and the counter then moves to the end of that block if that is further.
+//!   `plc.addr.size` overrides its size); its inputs start at its pinned `plc.addr.start.input` when set, its outputs at
+//!   `plc.addr.start.output`, else at the counter (the next even byte for a slot with values of two bytes or more), and the counter then moves to the end of that block if that is further.
 //! - Formats by the rack's `plc.address.style`: `byte.bit`, `iec`, `slot`, `none`.
+//! - A value's letter is its width: `B` one byte, `W` two, `D` four; one of any other width is written by its first
+//!   byte (`IB12`).
 //! - A typed `plc.ch.<i>.address` wins everywhere.
 //! - Checked arithmetic: a block passing byte 65 535 has no address (`address-overflow`), never a
 //!   panic.
@@ -19,11 +21,12 @@ use ecad_model::{DeviceId, Document};
 
 use crate::defaults::{self};
 use crate::plc::rack::{self, RackRef};
-use ecad_model::objects::plc::{ChannelGroup, ChannelKind, Direction, PlcModule, Signal};
+use ecad_model::objects::plc::{ChannelGroup, ChannelKind, Direction, IoStart, PlcModule, Signal};
 use ecad_model::registry::Scope;
 
-/// The `setprop` name of a module's pinned start byte.
-pub(crate) const START_KEY: &str = "plc.addr.start";
+/// The `setprop` names of the first byte a module's inputs and its outputs are pinned at.
+pub(crate) const START_INPUT_KEY: &str = "plc.addr.start.input";
+pub(crate) const START_OUTPUT_KEY: &str = "plc.addr.start.output";
 /// The `setprop` name of a module's own block size in bytes.
 pub(crate) const SIZE_KEY: &str = "plc.addr.size";
 /// The highest byte an address may use.
@@ -119,9 +122,10 @@ impl crate::commands::input::Words for Style {
     }
 }
 
-/// A card's pinned start, when set.
-pub fn pinned(doc: &Document, c: DeviceId) -> Option<u32> {
-    crate::plc::edit::module_of(doc, c).and_then(|m| m.address.start).filter(|n| *n <= MAX_BYTE)
+/// Where slot `c`'s inputs and outputs are pinned, each when set.
+pub fn pinned(doc: &Document, c: DeviceId) -> IoStart {
+    let start = crate::plc::edit::module_of(doc, c).map(|m| m.address.start).unwrap_or_default();
+    IoStart { input: start.input.filter(|n| *n <= MAX_BYTE), output: start.output.filter(|n| *n <= MAX_BYTE) }
 }
 
 /// The bytes one channel that is not a bit takes: an IO-Link port, and any other.
@@ -282,7 +286,8 @@ pub struct Block {
     /// (start byte, size) of its inputs and outputs.
     pub input: Option<(u32, u32)>,
     pub output: Option<(u32, u32)>,
-    pub pinned: bool,
+    /// Where each is pinned, when it is.
+    pub pinned: IoStart,
     /// It would pass byte 65 535: no address.
     pub overflow: bool,
 }
@@ -290,23 +295,38 @@ pub struct Block {
 /// One card of a rack for the counters: (card, slot).
 pub type Member = (DeviceId, u32);
 
-/// The blocks of a rack's cards, `members` in slot order.
-pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<DeviceId, Block> {
-    let own = crate::plc::edit::station_of(doc, r).map(|s| s.start).unwrap_or_default();
-    let start = |own: Option<u32>, e: &ecad_model::registry::Entry| {
-        own.unwrap_or_else(|| {
-            let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
-            if n.is_finite() && n >= 0.0 { n as u32 } else { 0 }
-        })
-        .min(MAX_BYTE)
+/// The first input and output byte a node counts from when it is the first of its CPU and has none of its own.
+fn project_starts(doc: &Document) -> (u32, u32) {
+    let start = |e: &ecad_model::registry::Entry| {
+        let n = ecad_model::registry::resolve(doc, e, Scope::project()).number();
+        if n.is_finite() && n >= 0.0 { (n as u32).min(MAX_BYTE) } else { 0 }
     };
-    let (mut cin, mut cout) = (start(own.input, &defaults::plc::START_INPUT), start(own.output, &defaults::plc::START_OUTPUT));
+    (start(&defaults::plc::START_INPUT), start(&defaults::plc::START_OUTPUT))
+}
+
+/// The blocks of every slot of the CPU of node `cpu`, node after node ([`rack::nodes_of`]). A node with a start of its
+/// own counts from there; any other goes on after the last byte of those before it.
+pub fn blocks(doc: &Document, cpu: DeviceId) -> BTreeMap<DeviceId, Block> {
+    let mut next = project_starts(doc);
     let mut out = BTreeMap::new();
+    for node in rack::nodes_of(doc, cpu) {
+        let own = crate::plc::edit::station_of(doc, node).map(|s| s.start).unwrap_or_default();
+        let from = (own.input.unwrap_or(next.0).min(MAX_BYTE), own.output.unwrap_or(next.1).min(MAX_BYTE));
+        let end = node_blocks(doc, &members_of(doc, node), from, &mut out);
+        next = (next.0.max(end.0), next.1.max(end.1));
+    }
+    out
+}
+
+/// The blocks of one node's slots, `members` in slot order, counted from the input and output byte `from`: put in
+/// `out`, and the bytes after them.
+fn node_blocks(doc: &Document, members: &[Member], from: (u32, u32), out: &mut BTreeMap<DeviceId, Block>) -> (u32, u32) {
+    let (mut cin, mut cout) = from;
     for (c, _) in members {
         let [(si, wi), (so, wo)] = sizes(doc, *c);
         let pin = pinned(doc, *c);
-        let mut b = Block { pinned: pin.is_some(), ..Block::default() };
-        for (size, wide, counter, slot) in [(si, wi, &mut cin, &mut b.input), (so, wo, &mut cout, &mut b.output)] {
+        let mut b = Block { pinned: pin, ..Block::default() };
+        for (size, wide, pin, counter, slot) in [(si, wi, pin.input, &mut cin, &mut b.input), (so, wo, pin.output, &mut cout, &mut b.output)] {
             if size == 0 {
                 continue;
             }
@@ -325,7 +345,7 @@ pub fn blocks(doc: &Document, r: DeviceId, members: &[Member]) -> BTreeMap<Devic
         }
         out.insert(*c, b);
     }
-    out
+    (cin, cout)
 }
 
 /// The automatic address of the channel numbered `shown` at `place` in `block`, in slot `slot`: `None` with style
@@ -353,8 +373,18 @@ pub fn automatic(style: Style, block: &Block, slot: u32, place: Place, shown: u3
             if byte.checked_add(word)? > start.saturating_add(size) {
                 return None;
             }
-            Some(if matches!(style, Style::Iec | Style::Percent) { format!("{iec}W{byte}") } else { format!("{letter}W{byte}") })
+            let width = width_letter(word);
+            Some(if matches!(style, Style::Iec | Style::Percent) { format!("{iec}{width}{byte}") } else { format!("{letter}{width}{byte}") })
         }
+    }
+}
+
+/// The letter of a value of `bytes` bytes. One of a width that has no letter is written by its first byte.
+fn width_letter(bytes: u32) -> char {
+    match bytes {
+        2 => 'W',
+        4 => 'D',
+        _ => 'B',
     }
 }
 
@@ -397,7 +427,7 @@ pub(crate) fn members_of(doc: &Document, r: DeviceId) -> Vec<Member> {
 /// What has a PLC address: a module's block is its own method, so the
 /// Checks, the I/O list and the overview read it rather than work it out again.
 pub trait Addressed {
-    /// Module `id`'s address block in its station; `None` when it is in no station's slot.
+    /// Module `id`'s address block among those of its station's CPU; `None` when it is in no station's slot.
     fn address_block(&self, doc: &Document, id: DeviceId) -> Option<Block>;
 }
 
@@ -405,7 +435,7 @@ impl Addressed for ecad_model::objects::plc::PlcModule {
     fn address_block(&self, doc: &Document, id: DeviceId) -> Option<Block> {
         let r = self.rack.filter(|r| crate::plc::edit::station_of(doc, *r).is_some())?;
         self.slot?;
-        blocks(doc, r, &members_of(doc, r)).get(&id).copied()
+        blocks(doc, rack::cpu_of(doc, r)).get(&id).copied()
     }
 }
 
@@ -447,10 +477,13 @@ pub(crate) fn of_channel(
 ) -> (Option<String>, Option<String>) {
     let (RackRef::Rack(r), Some(slot)) = (rack::rack_ref(doc, c), rack::slot_of(doc, c)) else { return (None, None) };
     let Some(m) = crate::plc::edit::module_of(doc, c) else { return (None, None) };
-    // The kept model's blocks when there is one; a walk otherwise, once per rack.
+    // The kept model's blocks when there is one; a walk otherwise, once per CPU.
     let b = match kept {
         Some(p) => p.blocks.get(&c).copied(),
-        None => cache.entry(r).or_insert_with(|| blocks(doc, r, &members_of(doc, r))).get(&c).copied(),
+        None => {
+            let cpu = rack::cpu_of(doc, r);
+            cache.entry(cpu).or_insert_with(|| blocks(doc, cpu)).get(&c).copied()
+        }
     };
     let Some(b) = b else { return (None, None) };
     let b = &b;
@@ -464,7 +497,7 @@ pub(crate) fn of_channel(
     }
 }
 
-/// A snapshot of every card's block in `r` (for counting what a change moves).
+/// A snapshot of the block of every slot of node `r`'s CPU (for counting what a change moves).
 pub fn snapshot(doc: &Document, r: DeviceId) -> BTreeMap<DeviceId, Block> {
-    blocks(doc, r, &members_of(doc, r))
+    blocks(doc, rack::cpu_of(doc, r))
 }

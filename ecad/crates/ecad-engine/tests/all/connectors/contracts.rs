@@ -1410,7 +1410,7 @@ fn family_or_size_mismatch_is_a_warning_not_a_refusal() {
 }
 
 /// `connector-over` and `connector-lone-pin`: a plug pin past `pins` (numbers) is a new pin with
-/// an Info row and its fix (`Set pins_json to 5`); a lone half raises nothing.
+/// a Note row and its fix (`Set pins_json to 5`); a lone half raises nothing.
 #[test]
 fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     let mut c = fixture_c(0x7044_0041);
@@ -1423,7 +1423,7 @@ fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     step(&mut c.h, "place", json!({"symbol": "pinp", "device": x.hex(), "at": [300, 200]}));
     assert_eq!(side_labels(&c.h.doc(), x, ".p"), ["1", "2", "3", "4", "5"], "numbers: a new pin 5");
     let over = checks_of(&mut c.h, "connector-over");
-    assert!(over.iter().any(|r| row_words(r).contains("-X01 has pin 5 beyond its 4 pins") && s(&r["severity"]).to_lowercase() == "info"), "{over:?}");
+    assert!(over.iter().any(|r| row_words(r).contains("-X01 has pin 5 beyond its 4 pins") && s(&r["severity"]).to_lowercase() == "note"), "{over:?}");
     rows_have(&mut c.h, "connector-over", true);
     let lone = checks_of(&mut c.h, "connector-lone-pin");
     assert!(lone.iter().any(|r| row_words(r).contains("-X01: 1 pin") && row_words(r).contains("P:5")), "{lone:?}");

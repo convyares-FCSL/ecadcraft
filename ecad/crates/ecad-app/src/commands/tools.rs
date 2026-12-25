@@ -109,7 +109,7 @@ pub const TOOLS: &[Tool] = &[
         group: "Components",
         label: "Jumper bar",
         tooltip: "Click a terminal, then the next: a jumper bar through every position between (Skip: only those picked); Enter writes the jumper bar",
-        kind: Kind::Start("jumper"),
+        kind: Kind::Start("jumperbar"),
     },
     Tool {
         id: "ecad.deviceprops",

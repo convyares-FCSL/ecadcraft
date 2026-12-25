@@ -19,8 +19,9 @@ command, check and the file follow them. What the app does not do yet is on the 
 
 - **A CPU is a PLC type like any other.** A CPU or a coupler can have channels of its own, stand alone, or head a node
   of slots.
-- **One CPU controls a whole node.** A node headed by a CPU is controlled by it; any other node names its CPU. One slot
-  cannot name a different one.
+- **One CPU controls a whole node.** A node headed by a CPU is controlled by it; any other node names its CPU, and is on its own
+  while it names none. One slot cannot name a different one. The nodes of one CPU share one range of addresses and one
+  list of PLC variables.
 - **An extension rack is a node**, headed by its bus coupler.
 - **A device on a fieldbus or Ethernet network is a node**: a remote I/O station, a drive, a valve block, a networked
   IO-Link master. One without slots has its channels and terminals directly.

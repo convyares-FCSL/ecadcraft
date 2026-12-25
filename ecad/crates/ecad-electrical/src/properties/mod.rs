@@ -709,6 +709,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             unit => format!("{} ({unit})", f.label),
         };
         let mut r = Row::rw(&key, &label, value);
+        if group == DeviceGroup::Sensor {
+            r.choices = shown_choices(f, &d.device_type);
+        }
         if r.value.is_empty()
             && let Some(v) = filled.as_ref().and_then(|t| (f.get)(t))
         {
@@ -723,6 +726,15 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         rows.push(r);
     }
+}
+
+/// What the list of rating field `f` offers, each as it is shown once picked.
+fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::DeviceType) -> Vec<String> {
+    let shown = |c: &&'static str| {
+        let mut t = t.clone();
+        (f.set)(&mut t, Some(c)).ok().and_then(|()| (f.get)(&t))
+    };
+    f.ty.choices().iter().filter_map(shown).collect()
 }
 
 /// The proposal for an unset aspect `a`: the selected symbol's context.
@@ -967,8 +979,8 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         .and_then(|t| t.label.as_ref())
         .filter(|l| strip.is_some_and(|s| s.block(l.as_str()).is_some()));
     for slot in parts::panel_slots(doc, c).into_iter().chain(picked.map(|l| parts::Slot::Terminal(l.as_str()))) {
-        let line = parts::resolved(doc, c, slot);
-        let inherited = parts::inherited(doc, c, slot);
+        let line = parts::resolved(doc, c, &slot);
+        let inherited = parts::inherited(doc, c, &slot);
         let words = slot.words();
         for (field, name, v) in [
             (ecad_model::objects::parts::PartField::PartNumber, FieldId::PartNumber, line.part_number()),
@@ -979,7 +991,7 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
             if let Some(f) = label.get_mut(0..1) {
                 f.make_ascii_uppercase();
             }
-            let key = parts::part_row(slot, field);
+            let key = parts::part_row(&slot, field);
             rows.push(Row { inherited: inherited.contains(&field), ..Row::rw(&key, &label, v.unwrap_or_default().to_string()) });
         }
     }
@@ -996,7 +1008,6 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
 
 /// `start: end stop · after 4: partition · end: end plate, end stop · markers: 12`.
 fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> String {
-    use ecad_model::naming::words::Word;
     let Some(s) = strip else { return String::new() };
     let mut parts: Vec<String> = Vec::new();
     // The accessories at one place follow each other.
@@ -1012,7 +1023,7 @@ fn placed_words(strip: Option<&ecad_model::objects::devices::TerminalStrip>) -> 
             Some(l) => format!("after {l}"),
             None => "start".to_string(),
         };
-        let words = a.item.word().replace('_', " ") + if a.by_rule { " (by rule)" } else { "" };
+        let words = a.item.words() + if a.by_rule { " (by rule)" } else { "" };
         match parts.last_mut().filter(|_| place.as_ref() == Some(&here)) {
             Some(p) => {
                 p.push_str(", ");
@@ -1347,7 +1358,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     {
         return line;
     }
-    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumper`.
+    // A strip's offer, sizes and parts write `strip`, `strippart` and `jumperbar`.
     if let Target::Devices(cs) = target
         && let [c] = cs.as_slice()
         && let Some(line) = crate::terminal_strips::parts::edit_line(*c, key, value)
@@ -1425,11 +1436,11 @@ pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usiz
     use ecad_model::objects::parts::PartField;
     let positions = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some(s.positions_of(s.jumper_bars.get(&n)?).text())).unwrap_or_default();
     let slot = Slot::Jumper(n);
-    let line = parts::resolved(doc, c, slot);
-    let inherited = parts::inherited(doc, c, slot);
+    let line = parts::resolved(doc, c, &slot);
+    let inherited = parts::inherited(doc, c, &slot);
     let part = |field: PartField, name: FieldId, v: Option<&str>| Row {
         inherited: inherited.contains(&field),
-        ..Row::rw(&parts::part_row(slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
+        ..Row::rw(&parts::part_row(&slot, field), &crate::required_fields::heading(doc, name, name.label()), v.unwrap_or_default().to_string())
     };
     let rows = vec![
         Row::rw(&parts::jumper_row(n), "Positions", positions.clone()),

@@ -502,7 +502,7 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
     let starter = crate::symbols::catalogue::starter(K::FuseTerminalBlock);
     let drawn = starter.definition()?;
     let (device, name, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
-    let by_type = crate::terminal_strips::parts::resolved(doc, c, crate::terminal_strips::parts::Slot::Type(ty));
+    let by_type = crate::terminal_strips::parts::resolved(doc, c, &crate::terminal_strips::parts::Slot::Type(ty));
     let part = block.and_then(|(_, b)| b.part.as_deref()).map_or_else(|| by_type.clone(), |p| p.over(&by_type));
     let rating = match block.map(|(_, b)| &b.function) {
         Some(BlockFunction::Fuse(f)) => f.clone(),

@@ -123,12 +123,14 @@ name: `setprop {"device":"<id>","key":"user.Panel row","value":"3"}` (or `"cable
 
 ## Device links
 
-Two devices can be **linked**: a mechanical interlock (a reversing pair) or an auxiliary block. A
-link belongs to the project, not to either device; deleting a device removes its links in the same
-step, and undo brings them back. Linking a device to itself, or the same link twice, is refused.
+Two devices that belong together can be **linked**: a breaker and the motor it protects, a drive and its brake resistor.
+Both show it in the Device panel under **Linked devices**, and a click on the other device goes to it. Type a tag in **Link
+to** to make a link; the cross on a row takes it off, on both devices. A link is a note for whoever reads the drawing: no
+check or report reads it. Deleting a device removes its links in the same step, and undo brings them back. Linking a device
+to itself, or the same link twice, is refused.
 
-Typed: `linkdevices {"kind":"mechanical_interlock","devices":["<id>","<id>"]}` (answers the link's
-ID), `unlinkdevices {"link":"<id>"}` removes it.
+Typed: `linkdevices {"devices":["-Q01","-M01"]}` (answers the link's ID); `kind` can also be `mechanical_interlock` (a
+reversing pair) or `auxiliary_block`. `unlinkdevices {"link":"<id>"}` removes it.
 
 ## Typed forms
 
@@ -152,7 +154,5 @@ at most 255.
 
 ## Limits
 
-- No panel yet for device links: they are commands.
 - **From catalogue** under Parts, and **Variant** and **Lock** under Placement are shown but do nothing yet.
 - A contact not drawn yet shows as "not used yet", with no button to place it.
-- Nothing reads a device link yet.

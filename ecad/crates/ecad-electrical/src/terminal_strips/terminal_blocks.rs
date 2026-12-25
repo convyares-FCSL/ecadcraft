@@ -579,6 +579,21 @@ pub(crate) fn drawings(doc: &Document, ts: &[ConnectionPointId]) -> Vec<Vec<Conn
     groups
 }
 
+/// The spare positions of strip `c`, in rail order.
+pub(crate) fn spares(doc: &Document, c: DeviceId) -> Vec<(String, &'static BlockType)> {
+    use crate::terminal_strips::strip_model::{listed, spare_positions};
+    let Some((s, offer)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?)))
+    else {
+        return Vec::new();
+    };
+    let drawn = positions(doc, c);
+    let at: Vec<(&str, &'static BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
+    let mut out = spare_positions(&offer, &at, &listed(s));
+    let rail = crate::terminal_strips::items::rail(doc, c);
+    out.sort_by_cached_key(|(l, _)| rail.key(l));
+    out
+}
+
 /// The highest whole-number position label of strip `c`.
 pub fn highest_number(doc: &Document, c: DeviceId) -> u64 {
     doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_deref()?.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0)
@@ -595,6 +610,8 @@ pub struct Chooser {
     /// Positions this transaction made, with their type.
     made: BTreeMap<String, &'static BlockType>,
     next: u64,
+    /// The strip's spares, in rail order.
+    spare: Vec<(String, &'static BlockType)>,
 }
 
 impl Chooser {
@@ -604,13 +621,23 @@ impl Chooser {
             strip: c,
             drawn: c.map(|c| positions(doc, c)).unwrap_or_default(),
             next: c.map_or(0, |c| highest_number(doc, c)) + 1,
+            spare: c.map(|c| spares(doc, c)).unwrap_or_default(),
             ..Chooser::default()
         }
     }
 
+    /// The spare of type `t` a new terminal takes; none when the strip has none left.
+    fn spare_of(&self, t: &BlockType) -> Option<String> {
+        let mut free = self.spare.iter().filter(|(l, ty)| std::ptr::eq(*ty, t) && !self.made.contains_key(l)).map(|(l, _)| l);
+        let first = free.clone().next()?;
+        let after = |l: &&String| l.parse::<u64>().is_ok_and(|n| n >= self.next);
+        Some(free.find(after).unwrap_or(first).clone())
+    }
+
     /// The position for a level `n` of type `t` (`None`: a whole terminal, always new): the named
     /// position (a number makes the next new ones count on from it), else the lowest of that type with level `n` free,
-    /// else a new one.
+    /// else a new one: the number after the last one drawn, unless the strip has spares of the type and that is none of
+    /// them; then the first of those after it on the rail, or the first.
     ///
     /// # Errors
     /// A named position of another type, or whose level is drawn, in words with the way out.
@@ -618,6 +645,11 @@ impl Chooser {
         let (c, ps) = (self.strip, self.drawn.clone());
         let tag = c.map(|c| crate::devices::tags::tag_words(doc, c)).unwrap_or_default();
         let new = |me: &mut Chooser| {
+            if let Some(label) = me.spare_of(t) {
+                me.next = label.parse::<u64>().map_or(me.next, |n| n.saturating_add(1));
+                me.made.insert(label.clone(), t);
+                return label;
+            }
             let mut label = me.next.to_string();
             while ps.iter().any(|p| p.label == label) || me.made.contains_key(&label) {
                 me.next += 1;

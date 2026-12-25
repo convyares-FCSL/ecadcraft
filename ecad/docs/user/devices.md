@@ -173,6 +173,8 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 - A part both have, main part or accessory, is listed once, with the larger quantity.
 - Two different main parts are both kept: the other's becomes an accessory, which you delete if it is not needed.
 - Every other accessory of both is kept. A part or accessory of a connector that drew one half goes under that half.
+- A device that joins a terminal strip keeps its part as an accessory of the strip; the strip's terminals keep the part they had.
+  The other way round, a strip into a coil or a breaker, is refused: merge the device into the strip instead.
 
 Two terminal strips become one the same way: see [One strip out of two](terminal-strips.md#one-strip-out-of-two).
 
@@ -180,7 +182,7 @@ The answer on the command line says which of these happened, and names what was 
 a pack size).
 
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
-any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
+any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01S03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
 (`-X10.P`) names that half where a half has a value of its own (its location, its part, a part line, the pins you add), and the whole connector everywhere else. A connection point
 goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides
@@ -254,6 +256,25 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
   contactors and breakers, and is shown as `400 V (its supply)`. A motor that is not wired up takes the project's incoming
   supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
 - Figures that cannot go together (a power factor over 1) give nothing.
+
+### A sensor's signal and range
+
+The library's sensors are proximity, float, position, interlock, pressure and flow switches, a photoelectric sensor,
+pressure, flow and level transmitters, a gas detector, a thermocouple and a resistance thermometer. The Device panel's
+**Notes and attributes** has what the sensor is and gives:
+
+- **Senses**: pressure sensor, flow sensor, level sensor, light sensor, gas sensor and the rest, first as its symbol says.
+  Type anything that is not in the list and it is kept as your own.
+- **Output**: a contact, PNP, NPN, a thermocouple, or a signal.
+- **Output signal**: what a PLC channel for it reads, by the names the [PLC channels](plc.md) have: `4..20 mA`, `0..10 V`,
+  `Pt100`, `IO-Link`. One of your own is kept as typed. A sensor with a switched output can have a signal too.
+- **Measuring range**: what the two ends of the signal stand for, as `0..10 bar`.
+- **Safety**: whether its output is part of a safety function. A light curtain's two safety outputs are PNP and Safety.
+
+A sensor that gives a signal can have a supply voltage; nothing asks for one. None of these prints on the page unless the
+sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can have a column for each but the first two.
+Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
+`rating.range` and `rating.safety` the same way.
 
 ## Find and list devices
 

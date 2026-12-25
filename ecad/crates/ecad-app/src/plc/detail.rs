@@ -18,12 +18,12 @@ fn checks_on(t: &App, c: ecad_model::DeviceId) -> Vec<(String, Tone)> {
     found.sort_by_key(|k| match k.severity() {
         Severity::Error => 0,
         Severity::Warning => 1,
-        Severity::Info => 2,
+        Severity::Note => 2,
     });
     let tone = |s| match s {
         Severity::Error => Tone::Error,
         Severity::Warning => Tone::Warning,
-        Severity::Info => Tone::Neutral,
+        Severity::Note => Tone::Neutral,
     };
     found.into_iter().map(|k| (crate::checks::line(k), tone(k.severity()))).collect()
 }
@@ -54,7 +54,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
             Section {
                 title: tr!("page_types.network"),
                 fields: match io.node() {
-                    Some(c) => vec![
+                    Some(c) => [
                         FieldEdit {
                             label: tr!("page_types.network").into(),
                             on: FieldOn::Device(c),
@@ -71,7 +71,18 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                             choices: &[],
                             placeholder: String::new(),
                         },
-                    ],
+                    ]
+                    .into_iter()
+                    // A node with a coupler says which node's CPU it belongs to.
+                    .chain(io.node_cpu.clone().map(|value| FieldEdit {
+                        label: tr!("checks.word.cpu").into(),
+                        on: FieldOn::Device(c),
+                        key: ecad_electrical::plc::rack::CPU_KEY,
+                        value,
+                        choices: &[],
+                        placeholder: tr!("plc.detail.its_own").into(),
+                    }))
+                    .collect(),
                     None => Vec::new(),
                 },
                 later: vec![(tr!("plc.detail.add_connection"), tr!("plc.detail.one_connection_for_now"))],

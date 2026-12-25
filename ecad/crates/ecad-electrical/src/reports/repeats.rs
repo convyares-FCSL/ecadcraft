@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::checks::{Fill, Sentence};
 use crate::error::CmdError;
 use crate::reports::bom::{MAX_QTY_MILLI, Qty};
+use crate::reports::same_text;
 use crate::symbols::Side;
 
 /// What becomes of the lines that repeat a part.
@@ -71,15 +72,11 @@ impl Differ {
     }
 }
 
-fn low(v: Option<&str>) -> String {
-    v.unwrap_or("").trim().to_lowercase()
-}
-
 /// The one value `values` give, blanks left out and case ignored, or all of them when they differ.
 fn agreed<'a>(values: impl Iterator<Item = Option<&'a str>>) -> Result<(), Vec<String>> {
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
     for v in values.flatten().filter(|v| !v.trim().is_empty()) {
-        seen.entry(low(Some(v))).or_insert_with(|| v.trim().to_string());
+        seen.entry(same_text(Some(v))).or_insert_with(|| v.trim().to_string());
     }
     if seen.len() > 1 { Err(seen.into_values().collect()) } else { Ok(()) }
 }
@@ -130,7 +127,7 @@ pub(crate) fn repeats(d: &Device, halves: &[Side], main: bool) -> Vec<Repeat> {
         if line.part_number().is_none() || line.counted_in() == ItemUnit::Metres {
             continue;
         }
-        groups.entry((low(line.maker()), low(line.part_number()), place, kit, named)).or_default().push((n, line));
+        groups.entry((same_text(line.maker()), same_text(line.part_number()), place, kit, named)).or_default().push((n, line));
     }
     let mut out: Vec<Repeat> = groups
         .into_values()

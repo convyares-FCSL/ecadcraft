@@ -93,7 +93,7 @@ pub(crate) fn by_id<'a>(id: &str) -> egui_kittest::kittest::By<'a> {
 pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &str) -> Option<String> {
     use ecad_electrical::terminal_strips::accessories::Spot;
     let labels: Vec<String> = s.blocks().map(|(_, b)| b.label.to_string()).collect();
-    let at = |spot: Spot| Some(spot.items(s, &labels).iter().map(|a| a.key()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
+    let at = |spot: Spot| Some(spot.items(s, &labels).iter().map(|a| a.to_string()).collect::<Vec<_>>().join(",")).filter(|t| !t.is_empty());
     match key {
         "acc.start" => return at(Spot::Start),
         "acc.end" => return at(Spot::End),
@@ -121,7 +121,7 @@ pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &
         return s.terminal_part(ecad_electrical::terminal_strips::terminal_blocks::type_ref(t)).and_then(|l| l.part_number()).map(str::to_string);
     }
     if let Some(item) = key.strip_suffix(".part_number") {
-        let p = <ecad_model::objects::devices::StripPart as ecad_model::Word>::parse(item)?;
+        let p = ecad_model::objects::devices::StripPart::parse(item)?;
         return s.parts.get(&p).and_then(|l| l.part_number()).map(str::to_string);
     }
     None

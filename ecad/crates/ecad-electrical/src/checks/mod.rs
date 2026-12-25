@@ -129,7 +129,7 @@ pub enum Fix {
     /// Open Reports on the Cables tab with Only ? on.
     ShowCables,
     /// Jumper bar `n` crossing the partition after position index `at`: **Split jumper bar at**
-    /// (`jumper split_at`) or **Remove partition** (`accessory remove [partition]`).
+    /// (`jumperbar split_at`) or **Remove partition** (`accessory remove [partition]`).
     JumperBarAcrossPartition(DeviceId, u16, u16),
     /// Place what the strip's rule asks for (`placebyrule`).
     PlaceByRule(DeviceId),
@@ -240,7 +240,7 @@ impl Check {
     }
 
     /// The severity in the release check: a cable not drawn yet and devices not in their panel yet
-    /// are Warnings there, Info elsewhere.
+    /// are Warnings there, Note elsewhere.
     pub fn release_severity(&self) -> Severity {
         match self.kind {
             Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
@@ -341,6 +341,7 @@ impl Check {
             | Kind::PowerPeakOver
             | Kind::PowerLoadMissing
             | Kind::PowerTwoSources
+            | Kind::PowerLoadUnreached
             | Kind::PowerNoCapacity
             | Kind::PowerNoLoadData
             | Kind::PowerMotorNoCurrent
@@ -363,7 +364,7 @@ impl Check {
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
             | Kind::Reversed
-            | Kind::StripNotLinked
+            | Kind::StripNotJoined
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
@@ -444,7 +445,7 @@ impl Check {
 pub struct CheckRow {
     /// The kind of check.
     pub kind: String,
-    /// Error, Warning or Info.
+    /// Error, Warning or Note.
     pub severity: String,
     /// The page number as shown.
     pub page: Option<String>,

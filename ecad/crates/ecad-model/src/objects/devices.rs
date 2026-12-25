@@ -44,6 +44,8 @@ crate::word_enum! {
 /// it by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSource {
+    /// What the device is (what a sensor senses): its symbol gives it, a person changes it, and it is no rating.
+    Kind,
     /// The nameplate: shown by default.
     Plate,
     /// How the device is used in this design (a motor's starting, a lamp's flashing): shown by
@@ -143,7 +145,7 @@ impl DeviceGroup {
 
     /// The fields its rating line shows by default: the plate and design fields, in order.
     pub fn default_template(self) -> Vec<&'static str> {
-        self.rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet).map(|f| f.word).collect()
+        self.rating_fields().iter().filter(|f| matches!(f.source, FieldSource::Plate | FieldSource::Design)).map(|f| f.word).collect()
     }
 
     /// Whether a symbol of the group draws its rating line beside it as a text of its own (a
@@ -210,7 +212,7 @@ pub enum DeviceType {
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
     /// B: proximity, float, limit and interlock switches, temperature sensors.
-    Sensor(Sensor),
+    Sensor(Box<Sensor>),
     /// M: motors.
     Motor(Motor),
     /// E and MB: heaters, valves, solenoids and other consumers.
@@ -259,7 +261,7 @@ impl DeviceType {
             DeviceGroup::PowerSupply => DeviceType::PowerSupply(PowerSupply::default()),
             DeviceGroup::Protection => DeviceType::Protection(Protection::default()),
             DeviceGroup::Switching => DeviceType::Switching(Switching::default()),
-            DeviceGroup::Sensor => DeviceType::Sensor(Sensor::default()),
+            DeviceGroup::Sensor => DeviceType::Sensor(Box::default()),
             DeviceGroup::Motor => DeviceType::Motor(Motor::default()),
             DeviceGroup::Load => DeviceType::Load(Load::default()),
             DeviceGroup::Indicator => DeviceType::Indicator(Indicator::default()),
@@ -291,7 +293,7 @@ impl DeviceType {
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
     /// in the order [`DeviceType::rating`] writes them.
     pub fn rating_parts(&self) -> Vec<(&'static str, String)> {
-        self.group().rating_fields().iter().filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
+        self.group().rating_fields().iter().filter(|f| f.source != FieldSource::Kind).filter_map(|f| (f.get)(self).map(|v| (f.word, v))).collect()
     }
 
     /// Its rating line by a template: the set fields named by `words`, in that order, joined by
@@ -314,7 +316,7 @@ impl DeviceType {
         match self {
             DeviceType::Protection(p) => DeviceType::Protection(p.unrated()),
             DeviceType::Switching(s) => DeviceType::Switching(s.unrated()),
-            DeviceType::Sensor(s) => DeviceType::Sensor(s.unrated()),
+            DeviceType::Sensor(s) => DeviceType::Sensor(Box::new(s.unrated())),
             DeviceType::Motor(m) => DeviceType::Motor(m.unrated()),
             DeviceType::Load(l) => DeviceType::Load(l.unrated()),
             DeviceType::Indicator(i) => DeviceType::Indicator(i.unrated()),
@@ -491,8 +493,9 @@ pub use indicator::{Indicator, IndicatorColour, SignalType};
 pub use ip_code::IpCode;
 
 pub use terminal_strip::{
-    Accessory, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS, PositionLabel,
-    StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
+    Accessory, AccessoryName, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS,
+    PositionLabel, StripDefaults, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering, TerminalStrip, TerminalTypeRef, TypeCount,
+    TypePart,
 };
 
 /// A connector: its family, pins and the part of each half.

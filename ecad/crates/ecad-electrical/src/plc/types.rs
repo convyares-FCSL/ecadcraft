@@ -70,7 +70,7 @@ pub fn stated(t: CardType) -> Option<PlcType> {
 
 /// The type a node's head `t` starts with.
 fn head(t: CardType) -> DeviceType {
-    let head = if t == CardType::Im { RackHead::Coupler { protocol: Protocol::Profinet } } else { RackHead::Cpu { family: None } };
+    let head = if t == CardType::Im { RackHead::Coupler { protocol: Protocol::Profinet, cpu: None } } else { RackHead::Cpu { family: None } };
     DeviceType::PlcRack(PlcRack { head, ..PlcRack::default() })
 }
 
@@ -126,9 +126,14 @@ pub(crate) fn starter_type(key: K) -> DeviceType {
 }
 
 /// The type a new device declared `declared` is made with in `doc`: a module's channel count is
-/// the project's `plc.<type>.channels`.
+/// the project's `plc.<type>.channels`, and a coupler names the project's CPU when it has one and no other.
 pub(crate) fn new_type(doc: &ecad_model::Document, declared: &DeviceType) -> DeviceType {
     let mut t = declared.clone();
+    if let DeviceType::PlcRack(s) = &mut t
+        && !s.head.is_cpu()
+    {
+        s.head.set_cpu(crate::plc::rack::only_cpu(doc));
+    }
     let Some(card) = CardType::of_type(&t) else { return t };
     let Some(entry) = card.channels_entry() else { return t };
     let n = ecad_model::registry::resolve(doc, entry, Scope::project()).number();

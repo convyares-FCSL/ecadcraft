@@ -1,5 +1,5 @@
-//! The worst line of a cable on three lines of a three-phase supply: the drop along it when its lines do not all carry
-//! the same.
+//! The worst line of a cable on three lines of a three-phase supply, or on the two of a split-phase one: the drop along it
+//! when its lines do not all carry the same.
 //!
 //! # Semantics
 //! - Each line core carries the current of the loads past it: the loads from it to the neutral, the three-phase loads
@@ -9,6 +9,8 @@
 //! - A line's drop is its own current and the neutral's, added in full, over its length, against the line-to-neutral
 //!   voltage. With nothing in the neutral it is `√3 × I` against the line-to-line voltage, as for any balanced load.
 //! - Two lines with a load between them drop both their currents, against the line-to-line voltage.
+//! - The two lines of split phase are 180° apart: the neutral carries the difference of their currents, `|a − b|`. With
+//!   nothing in the neutral a line's drop is its own current, against the line-to-neutral voltage.
 //! - The worst is the one with the largest share of its voltage.
 //! - A current that is not split between the lines (typed on the cable, or its protective device's rating) is counted in
 //!   one line with as much coming back in the neutral, when a single-phase load is fed.
@@ -16,7 +18,7 @@
 //!
 //! It assumes one power factor for every load and no harmonics (third harmonics add up in the neutral).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Document;
 use ecad_model::connectivity::supply::Supply;
@@ -38,9 +40,11 @@ struct Core {
     to_neutral: f64,
 }
 
-/// What the lines of a cable on a three-phase supply carry.
+/// What the lines of a cable on a three-phase or a split-phase supply carry.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Lines {
+    /// Its lines are the two of a split-phase supply.
+    split: bool,
     cores: Vec<Core>,
     /// The current of the loads between two lines.
     across: BTreeMap<[String; 2], f64>,
@@ -65,9 +69,9 @@ pub(crate) struct Way {
     pub(crate) volts: f64,
 }
 
-/// The neutral's current from each line's: the vector sum of three lines 120° apart. More than three, or a line that
-/// cannot be told, may be on any of the three: their sum, which it never passes.
-fn neutral(cores: &[Core]) -> f64 {
+/// The neutral's current from each line's: the vector sum of three lines 120° apart, or with `split` of two 180° apart. More
+/// than those, or a line that cannot be told, may be on any of them: their sum, which it never passes.
+fn neutral(cores: &[Core], split: bool) -> f64 {
     let mut by: BTreeMap<Option<&str>, f64> = BTreeMap::new();
     for c in cores {
         *by.entry(c.line.as_deref()).or_default() += c.to_neutral;
@@ -79,20 +83,30 @@ fn neutral(cores: &[Core]) -> f64 {
     if !told || rest > SAME {
         return a + b + c + rest;
     }
+    if split {
+        return if c > SAME { a + b + c } else { (a - b).abs() };
+    }
     let squared = a * a + b * b + c * c - a * b - b * c - c * a;
     let sum = squared.max(0.0).sqrt();
     if sum < SAME * 1e3 { 0.0 } else { sum }
 }
 
 impl Lines {
-    /// The lines of cable or wire `s`, on three-phase supply `on`; none for any other.
+    /// The lines of cable `s`, on supply `on`: a three-phase one, or a split-phase one of which it has both lines, or feeds
+    /// loads both to the neutral and between the lines. None for any other, which is one way out and back.
     pub(crate) fn of(doc: &Document, s: RatedSubject, loads: &NetLoads, on: Supply) -> Option<Lines> {
-        let Supply::Ac3 { line_to_line, line_to_neutral, .. } = on else { return None };
+        let (split, line_to_line, line_to_neutral) = match on {
+            Supply::Ac3 { line_to_line, line_to_neutral, .. } => (false, line_to_line, line_to_neutral),
+            Supply::Ac1 { line_to_line: Some(line_to_line), line_to_neutral, .. } => (true, line_to_line, Some(line_to_neutral)),
+            Supply::Ac1 { .. } | Supply::Dc { .. } => return None,
+        };
+        let mut on: BTreeSet<String> = BTreeSet::new();
         let mut across: BTreeMap<[String; 2], f64> = BTreeMap::new();
         let mut cores = Vec::new();
         let mut single_phase = false;
         for (n, past, _) in loads.through(doc, s) {
-            let amps = past.amps;
+            let (amps, line) = (past.amps, supply::line_of(doc, n));
+            on.extend(line.clone());
             if amps <= 0.0 {
                 continue;
             }
@@ -102,9 +116,12 @@ impl Lines {
                 let e = across.entry(pair).or_default();
                 *e = e.max(a);
             }
-            cores.push(Core { line: supply::line_of(doc, n), amps, to_neutral: (amps - between).max(0.0) });
+            cores.push(Core { line, amps, to_neutral: (amps - between).max(0.0) });
         }
-        Some(Lines { cores, across, single_phase, line_to_line: line_to_line.0, line_to_neutral: line_to_neutral.map(|v| v.0) })
+        if split && on.len() < 2 && (across.is_empty() || !single_phase) {
+            return None;
+        }
+        Some(Lines { split, cores, across, single_phase, line_to_line: line_to_line.0, line_to_neutral: line_to_neutral.map(|v| v.0) })
     }
 
     /// The way whose drop is the largest share of its voltage, for a current of `amps` that rests on `on`.
@@ -114,12 +131,17 @@ impl Lines {
     pub(crate) fn worst(&self, amps: f64, on: &RestsOn) -> Result<Way, NoDrop> {
         let root3 = 3f64.sqrt();
         let to_neutral = || self.line_to_neutral.ok_or(NoDrop::NeutralVoltage);
-        let balanced =
-            |line: Option<&String>, amps: f64| Way { line: line.cloned(), amps, neutral: None, through: root3 * amps, volts: self.line_to_line };
+        let balanced = |line: Option<&String>, amps: f64| {
+            let (through, volts) = match self.line_to_neutral.filter(|_| self.split) {
+                Some(volts) => (amps, volts),
+                None => (root3 * amps, self.line_to_line),
+            };
+            Way { line: line.cloned(), amps, neutral: None, through, volts }
+        };
         let mut ways: Vec<Way> = Vec::new();
         match on {
             RestsOn::Load(LoadFrom::Power) => {
-                let back = neutral(&self.cores);
+                let back = neutral(&self.cores, self.split);
                 let first = self.cores.first().map_or(0.0, |c| c.amps);
                 let same = self.cores.iter().all(|c| (c.amps - first).abs() < SAME);
                 for c in self.cores.iter().filter(|c| c.to_neutral > 0.0) {
@@ -156,10 +178,11 @@ impl Lines {
         Way { line: Some(format!("{a}\u{2013}{b}")), amps, neutral: None, through, volts: self.line_to_line }
     }
 
-    /// The supply in words, with both its voltages: `400/230 V 3~`.
+    /// The supply in words, with both its voltages: `400/230 V 3~`, `120/240 V 1~`.
     pub(crate) fn supply_words(&self) -> String {
         let n = crate::devices::ratings::dataset::fmt_num;
         match self.line_to_neutral {
+            Some(v) if self.split => format!("{}/{} V 1~", n(v), n(self.line_to_line)),
             Some(v) => format!("{}/{} V 3~", n(self.line_to_line), n(v)),
             None => supply::supply_words(self.line_to_line, "ac3"),
         }
@@ -172,6 +195,7 @@ mod tests {
 
     fn lines(cores: &[(&str, f64, f64)], across: &[([&str; 2], f64)]) -> Lines {
         Lines {
+            split: false,
             cores: cores.iter().map(|(l, amps, to_neutral)| Core { line: Some((*l).into()), amps: *amps, to_neutral: *to_neutral }).collect(),
             across: across.iter().map(|([a, b], amps)| ([(*a).into(), (*b).into()], *amps)).collect(),
             single_phase: true,
@@ -222,6 +246,23 @@ mod tests {
         let least = some.worst(10.0, &RestsOn::KnownLoads).unwrap();
         let all = lines(&[("L1", 10.0, 10.0), ("L2", 10.0, 10.0), ("L3", 10.0, 10.0)], &[]).worst(10.0, &POWER).unwrap();
         assert!(least.through / least.volts <= all.through / all.volts + 1e-12, "{least:?} {all:?}");
+    }
+
+    /// Split phase, 120/240 V: 10 A from L1 and 4 A from L2 to N, 6 A between them. The neutral carries 10 − 4 = 6 A. L1:
+    /// 16 + 6 = 22 A of 120 V (18.3 %); L2: 10 + 6 = 16 A of 120 V; between the lines 16 + 10 = 26 A of 240 V (10.8 %). With
+    /// 10 A from each the neutral carries nothing: 10 A of 120 V, the same as 20 A of 240 V.
+    #[test]
+    fn the_neutral_of_split_phase_carries_the_difference() {
+        let split = |cores: &[(&str, f64, f64)], across: &[([&str; 2], f64)]| Lines {
+            split: true,
+            line_to_line: 240.0,
+            line_to_neutral: Some(120.0),
+            ..lines(cores, across)
+        };
+        let w = split(&[("L1", 16.0, 10.0), ("L2", 10.0, 4.0)], &[(["L1", "L2"], 6.0)]).worst(16.0, &POWER).unwrap();
+        assert_eq!((w.line.as_deref(), w.neutral, w.through, w.volts), (Some("L1"), Some(6.0), 22.0, 120.0));
+        let w = split(&[("L1", 10.0, 10.0), ("L2", 10.0, 10.0)], &[]).worst(10.0, &POWER).unwrap();
+        assert_eq!((w.neutral, w.through / w.volts), (None, 20.0 / 240.0));
     }
 
     /// 16 A typed, on whichever line: at the most the same comes back in the neutral. Without the line-to-neutral

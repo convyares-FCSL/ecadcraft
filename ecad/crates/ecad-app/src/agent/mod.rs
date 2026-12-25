@@ -1093,6 +1093,9 @@ impl App {
             });
             p.follow_reports(&mut self.cad.session, true);
         }
+        if let Some(v) = &mut self.dialogs.preview {
+            v.at_once = true;
+        }
         let Some(tx) = &self.agent.cad_tx else { return Some((req, not_run("the window cannot answer this just now"))) };
         let (fwd, pending) = ControlRequest::new("ui.screenshot", json!({}));
         match tx.try_send(fwd) {

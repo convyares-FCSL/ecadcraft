@@ -584,6 +584,14 @@ impl App {
                     let _ = self.run_line(&line);
                 }
             }
+            A::EditPlcVariable(slot, channel) => {
+                self.open_reports();
+                self.show_list(crate::shell::ListsView::Plc);
+                if let Some(r) = &mut self.dialogs.reports {
+                    r.io.edit_variable(slot, channel);
+                    r.invalidate();
+                }
+            }
             A::OpenStandards(word) => self.open_standards_at(word),
             A::RatingFix(f) => self.rating_fix(f),
             A::CoreFix(f, k) => self.core_fix(f, k),

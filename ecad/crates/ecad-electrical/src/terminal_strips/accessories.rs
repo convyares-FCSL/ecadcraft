@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reports::Agreed;
 use crate::reports::bom::Qty;
+use crate::reports::same_text;
 use ecad_model::connectivity::jumper_bars::{self, BarEnd, Positions};
 use ecad_model::objects::devices::{GapItem, StripDefaults, StripItem, StripItemKind, StripPart, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
@@ -33,121 +34,133 @@ use crate::terminal_strips::terminal_blocks as tt;
 
 /// Most items one place holds.
 pub const MAX_ITEMS: usize = ecad_model::objects::devices::MAX_PLACE_ITEMS;
+/// Most characters of one accessory in a list of them: `custom:`, a name, and the space around it.
+const MAX_WORD: usize = ecad_model::objects::styles::MAX_NAME_CHARS + 16;
 /// Most characters of a position label.
 pub const MAX_LABEL_CHARS: usize = 16;
 /// The jumper bar size when neither the strip nor the project sets one.
 pub const DEFAULT_BAR: usize = 10;
 
-/// An accessory placed on a strip; written as its word ([`Acc::key`]: `end_stop`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
+/// An accessory placed on a strip; written as its word (`end_stop`), or `custom:` and its name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Acc {
-    EndStop,
-    EndPlate,
-    Partition,
-    StripLabel,
+    /// One in a gap.
+    Gap(GapItem),
+    /// One on a position.
     Marker,
 }
 
+const MARKER: &str = "marker";
+
+impl std::fmt::Display for Acc {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Acc::Gap(g) => g.fmt(f),
+            Acc::Marker => f.write_str(MARKER),
+        }
+    }
+}
+
+impl serde::Serialize for Acc {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Acc {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let t = <String as serde::Deserialize>::deserialize(d)?;
+        Acc::parse(&t).ok_or_else(|| serde::de::Error::custom(format!("\"{}\" is not an accessory", shown(&t))))
+    }
+}
+
+impl schemars::JsonSchema for Acc {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Acc".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "description": format!("{GAP_WORDS} or marker"),
+        })
+    }
+}
+
+/// The words of what goes in a gap.
+const GAP_WORDS: &str = "end_stop, end_plate, partition, strip_label, test_plug, shield_clamp, custom:<name>";
+
 impl Acc {
-    pub const GAP: [Acc; 4] = [Acc::EndStop, Acc::EndPlate, Acc::Partition, Acc::StripLabel];
-    pub const ALL: [Acc; 5] = [Acc::EndStop, Acc::EndPlate, Acc::Partition, Acc::StripLabel, Acc::Marker];
-
-    /// In JSON: `end_stop`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Acc::EndStop => "end_stop",
-            Acc::EndPlate => "end_plate",
-            Acc::Partition => "partition",
-            Acc::StripLabel => "strip_label",
+    /// In words: `end stop`; one of one's own by its name.
+    pub fn words(&self) -> Sentence {
+        let words = match self {
+            Acc::Gap(GapItem::Custom(n)) => return Sentence::subject(n.as_str()),
+            Acc::Gap(GapItem::EndStop) => "end stop",
+            Acc::Gap(GapItem::EndPlate) => "end plate",
+            Acc::Gap(GapItem::Partition) => "partition",
+            Acc::Gap(GapItem::StripLabel) => "strip label",
+            Acc::Gap(GapItem::TestPlug) => "test plug",
+            Acc::Gap(GapItem::ShieldClamp) => "shield clamp",
             Acc::Marker => "marker",
-        }
-    }
-
-    /// In words: `end stop`.
-    pub fn words(self) -> &'static str {
-        match self {
-            Acc::EndStop => "end stop",
-            Acc::EndPlate => "end plate",
-            Acc::Partition => "partition",
-            Acc::StripLabel => "strip label",
-            Acc::Marker => "marker",
-        }
-    }
-
-    /// `n` of them: `1 end stop`, `2 end stops`.
-    pub(crate) fn counted(self, n: usize) -> Sentence {
-        let many = match self {
-            Acc::EndStop => "{n} end stops",
-            Acc::EndPlate => "{n} end plates",
-            Acc::Partition => "{n} partitions",
-            Acc::StripLabel => "{n} strip labels",
-            Acc::Marker => "{n} markers",
         };
-        let one = match self {
-            Acc::EndStop => "1 end stop",
-            Acc::EndPlate => "1 end plate",
-            Acc::Partition => "1 partition",
-            Acc::StripLabel => "1 strip label",
-            Acc::Marker => "1 marker",
+        Sentence::new(words)
+    }
+
+    /// `n` of them: `1 end stop`, `2 end stops`; of one's own, `2 \u{d7} Cover`.
+    pub(crate) fn counted(&self, n: usize) -> Sentence {
+        let (one, many) = match self {
+            Acc::Gap(GapItem::Custom(name)) => return Sentence::new("{n} \u{d7} {name}").with("n", n).with("name", name.as_str()),
+            Acc::Gap(GapItem::EndStop) => ("1 end stop", "{n} end stops"),
+            Acc::Gap(GapItem::EndPlate) => ("1 end plate", "{n} end plates"),
+            Acc::Gap(GapItem::Partition) => ("1 partition", "{n} partitions"),
+            Acc::Gap(GapItem::StripLabel) => ("1 strip label", "{n} strip labels"),
+            Acc::Gap(GapItem::TestPlug) => ("1 test plug", "{n} test plugs"),
+            Acc::Gap(GapItem::ShieldClamp) => ("1 shield clamp", "{n} shield clamps"),
+            Acc::Marker => ("1 marker", "{n} markers"),
         };
         if n == 1 { Sentence::new(one) } else { Sentence::new(many).with("n", n) }
     }
 
     /// The BOM description when none is given.
-    pub fn description(self) -> &'static str {
-        match self {
-            Acc::EndStop => "End stop",
-            Acc::EndPlate => "End plate",
-            Acc::Partition => "Partition plate",
-            Acc::StripLabel => "Strip label",
+    pub fn description(&self) -> Sentence {
+        let words = match self {
+            Acc::Gap(GapItem::Custom(_)) => return self.words(),
+            Acc::Gap(GapItem::EndStop) => "End stop",
+            Acc::Gap(GapItem::EndPlate) => "End plate",
+            Acc::Gap(GapItem::Partition) => "Partition plate",
+            Acc::Gap(GapItem::StripLabel) => "Strip label",
+            Acc::Gap(GapItem::TestPlug) => "Test plug",
+            Acc::Gap(GapItem::ShieldClamp) => "Shield clamp",
             Acc::Marker => "Marker",
-        }
+        };
+        Sentence::new(words)
     }
 
     /// The mark in a plan's Terminal cell (as text).
-    pub fn mark(self) -> &'static str {
+    pub fn mark(&self) -> &'static str {
         match self {
-            Acc::EndStop => "\u{2016}",
-            Acc::EndPlate => "\u{2502}",
-            Acc::Partition => "\u{2501}",
-            Acc::StripLabel => "\u{25a1}",
+            Acc::Gap(GapItem::EndStop) => "\u{2016}",
+            Acc::Gap(GapItem::EndPlate) => "\u{2502}",
+            Acc::Gap(GapItem::Partition) => "\u{2501}",
+            Acc::Gap(GapItem::StripLabel | GapItem::TestPlug | GapItem::ShieldClamp | GapItem::Custom(_)) => "\u{25a1}",
             Acc::Marker => "\u{25ad}",
         }
     }
 
-    /// Read one word (case-insensitive, spaces and `-` as `_`).
+    /// Read one accessory (its word in any case, spaces and `-` as `_`; `custom:` and a name).
     pub fn parse(word: &str) -> Option<Acc> {
-        let w: String = word.trim().to_ascii_lowercase().chars().map(|c| if c == ' ' || c == '-' { '_' } else { c }).collect();
-        Acc::ALL.into_iter().find(|a| a.key() == w)
-    }
-
-    /// The gap item it is, when it goes in a gap.
-    pub fn gap(self) -> Option<GapItem> {
-        match self {
-            Acc::EndStop => Some(GapItem::EndStop),
-            Acc::EndPlate => Some(GapItem::EndPlate),
-            Acc::Partition => Some(GapItem::Partition),
-            Acc::StripLabel => Some(GapItem::StripLabel),
-            Acc::Marker => None,
-        }
-    }
-
-    /// The accessory a stored gap item is.
-    pub fn of_gap(g: GapItem) -> Acc {
-        match g {
-            GapItem::EndStop => Acc::EndStop,
-            GapItem::EndPlate => Acc::EndPlate,
-            GapItem::Partition => Acc::Partition,
-            GapItem::StripLabel => Acc::StripLabel,
-        }
+        if word.trim().eq_ignore_ascii_case(MARKER) { Some(Acc::Marker) } else { GapItem::parse(word).map(Acc::Gap) }
     }
 
     /// The part it is bought as (`pe`: an end plate after a PE position).
-    pub fn part(self, pe: bool) -> StripPart {
-        match self.gap() {
-            Some(g) => StripPart::of_gap(g, pe),
-            None => StripPart::Marker,
+    pub fn part(&self, pe: bool) -> StripPart {
+        match self {
+            Acc::Gap(g) => StripPart::of_gap(g, pe),
+            Acc::Marker => StripPart::Marker,
         }
     }
 }
@@ -198,7 +211,7 @@ impl Spot {
         if let Spot::On(l) = self {
             return if strip.block(l).is_some_and(|b| b.marker) { vec![Acc::Marker] } else { Vec::new() };
         }
-        self.held(strip, order).iter().filter_map(|i| strip.items.get(*i)?.as_accessory()).map(|a| Acc::of_gap(a.item)).collect()
+        self.held(strip, order).iter().filter_map(|i| strip.items.get(*i)?.as_accessory()).map(|a| Acc::Gap(a.item.clone())).collect()
     }
 
     /// Where in the list this gap's accessories are.
@@ -251,10 +264,10 @@ impl Spot {
         let closes = *self == Spot::End;
         let new: Vec<StripItem> = items
             .iter()
-            .filter_map(|a| a.gap())
-            .map(|g| match was.iter().position(|i| i.as_accessory().is_some_and(|a| a.item == g)) {
+            .filter_map(|a| if let Acc::Gap(g) = a { Some(g) } else { None })
+            .map(|g| match was.iter().position(|i| i.as_accessory().is_some_and(|a| a.item == *g)) {
                 Some(k) => was.remove(k),
-                None => StripItem::accessory(ids.fresh(), g, closes),
+                None => StripItem::accessory(ids.fresh(), g.clone(), closes),
             })
             .collect();
         strip.items.splice(at..at, new);
@@ -287,7 +300,7 @@ pub fn check_label(l: &str) -> Result<(), CmdError> {
 /// # Errors
 /// More than [`MAX_ITEMS`], or a word not allowed at that place, in words with the way forward.
 pub fn parse_items(text: &str, on: bool) -> Result<Vec<Acc>, CmdError> {
-    if text.chars().count() > MAX_ITEMS * 16 {
+    if text.chars().count() > MAX_ITEMS * MAX_WORD {
         return Err(CmdError::refused(format!("A place holds at most {MAX_ITEMS} accessories.")));
     }
     let mut out = Vec::new();
@@ -299,14 +312,17 @@ pub fn parse_items(text: &str, on: bool) -> Result<Vec<Acc>, CmdError> {
         match (a, on) {
             (Some(Acc::Marker), true) => out.push(Acc::Marker),
             (Some(Acc::Marker), false) => {
-                return Err(CmdError::refused("A marker goes on a position, not in a gap. Write end_stop, end_plate, partition or strip_label."));
+                return Err(CmdError::refused(format!("A marker goes on a position, not in a gap. Write one of {GAP_WORDS}.")));
             }
             (Some(a), true) => {
-                return Err(CmdError::refused(format!("{} goes in a gap, not on a position. Only marker goes on a position.", a.description())));
+                return Err(CmdError::refused(format!(
+                    "{} goes in a gap, not on a position. Only marker goes on a position.",
+                    a.description().english()
+                )));
             }
             (Some(a), false) => out.push(a),
             (None, false) => {
-                return Err(CmdError::refused(format!("\"{}\" is not an accessory. Write end_stop, end_plate, partition or strip_label.", shown(w))));
+                return Err(CmdError::refused(format!("\"{}\" is not an accessory. Write one of {GAP_WORDS}.", shown(w))));
             }
             (None, true) => return Err(CmdError::refused(format!("\"{}\" is not an accessory. Only marker goes on a position.", shown(w)))),
         }
@@ -321,7 +337,7 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<String> {
     if let Some((s, o)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?))) {
         let listed = crate::terminal_strips::strip_model::listed(s);
         let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(n, _)| n.to_string()));
+        labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(l, _)| l));
     }
     let rail = items::rail(doc, c);
     let mut out: Vec<String> = labels.into_iter().collect();
@@ -406,8 +422,8 @@ const JUMPER_BARS: &str = "{links} ({bars})";
 /// One accessory BOM row of a strip.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccBom {
-    /// `end_stop`, `end_plate`, `partition`, `strip_label`, `marker`, `jumper`.
-    pub accessory: &'static str,
+    /// Which: the plain end plate's word for one after a PE position too.
+    pub accessory: StripPart,
     pub description: String,
     /// The words of `description`, when ECAD worked them out: they print in the drawing language.
     pub worked: Option<Sentence>,
@@ -457,8 +473,8 @@ pub struct StripAcc {
 impl StripAcc {
     /// The part number of a gap row: `acc` in a gap, `pe_before` when the position before it is
     /// PE.
-    pub(crate) fn gap_part(&self, acc: Acc, pe_before: bool) -> Option<&String> {
-        if acc == Acc::EndPlate
+    pub(crate) fn gap_part(&self, acc: &Acc, pe_before: bool) -> Option<&String> {
+        if *acc == Acc::Gap(GapItem::EndPlate)
             && pe_before
             && let Some(p) = self.parts.get(&StripPart::EndPlatePe)
         {
@@ -468,8 +484,8 @@ impl StripAcc {
     }
 
     /// The manufacturer of a gap row's part ([`StripAcc::gap_part`]), when one is given.
-    pub(crate) fn gap_maker(&self, acc: Acc, pe_before: bool) -> Option<&String> {
-        let pe = acc == Acc::EndPlate && pe_before && self.parts.contains_key(&StripPart::EndPlatePe);
+    pub(crate) fn gap_maker(&self, acc: &Acc, pe_before: bool) -> Option<&String> {
+        let pe = *acc == Acc::Gap(GapItem::EndPlate) && pe_before && self.parts.contains_key(&StripPart::EndPlatePe);
         self.makers.get(&if pe { StripPart::EndPlatePe } else { acc.part(false) })
     }
 
@@ -479,12 +495,24 @@ impl StripAcc {
     }
 
     /// How many of `a` are placed (markers: positions with one).
-    pub fn count(&self, a: Acc) -> usize {
-        if a == Acc::Marker {
+    pub fn count(&self, a: &Acc) -> usize {
+        if *a == Acc::Marker {
             return self.markers.len();
         }
-        let n = |v: &Vec<Acc>| v.iter().filter(|x| **x == a).count();
+        let n = |v: &Vec<Acc>| v.iter().filter(|x| *x == a).count();
         n(&self.start) + n(&self.end) + self.after.values().map(n).sum::<usize>()
+    }
+
+    /// The kinds placed, each with how many: the built-in ones, one's own by name, then the markers.
+    pub fn placed(&self) -> BTreeMap<Acc, usize> {
+        let mut out = BTreeMap::new();
+        for a in self.start.iter().chain(self.after.values().flatten()).chain(&self.end) {
+            *out.entry(a.clone()).or_default() += 1;
+        }
+        if !self.markers.is_empty() {
+            out.insert(Acc::Marker, self.markers.len());
+        }
+        out
     }
 
     /// Its Checks warning rows: jumper bars with a position missing, and crossings.
@@ -500,11 +528,8 @@ impl StripAcc {
     /// `2 end stops, 1 end plate, 1 partition, 12 markers, 2 jumper bars (3 bars)`; empty with nothing.
     pub fn summary(&self) -> Vec<Sentence> {
         let mut parts = Vec::new();
-        for a in Acc::ALL {
-            let n = self.count(a);
-            if n > 0 {
-                parts.push(a.counted(n));
-            }
+        for (a, n) in self.placed() {
+            parts.push(a.counted(n));
         }
         if !self.jumper_bars.is_empty() {
             let n = self.jumper_bars.len();
@@ -518,18 +543,18 @@ impl StripAcc {
 }
 
 /// A strip part's line: the strip's over the project's, field by field ([`PartLine::over`]).
-pub fn strip_part(strip: &TerminalStrip, defaults: &StripDefaults, p: StripPart) -> PartLine {
-    let own = strip.parts.get(&p).cloned().unwrap_or_default();
-    match defaults.parts.get(&p) {
+pub fn strip_part(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart) -> PartLine {
+    let own = strip.parts.get(p).cloned().unwrap_or_default();
+    match defaults.parts.get(p) {
         Some(d) => own.over(d),
         None => own,
     }
 }
 
 /// The fields of strip part `p` that come from the project ([`PartLine::inherits`]).
-pub fn strip_part_inherits(strip: &TerminalStrip, defaults: &StripDefaults, p: StripPart) -> Vec<PartField> {
-    let own = strip.parts.get(&p).cloned().unwrap_or_default();
-    defaults.parts.get(&p).map(|d| own.inherits(d)).unwrap_or_default()
+pub fn strip_part_inherits(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart) -> Vec<PartField> {
+    let own = strip.parts.get(p).cloned().unwrap_or_default();
+    defaults.parts.get(p).map(|d| own.inherits(d)).unwrap_or_default()
 }
 
 /// The bar size strip `strip` uses: its own, else the project's, else [`DEFAULT_BAR`].
@@ -611,35 +636,31 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
                     Some(l) => a.after.entry(l.to_string()).or_default(),
                     None => &mut a.start,
                 };
-                place.push(Acc::of_gap(x.item));
+                place.push(Acc::Gap(x.item.clone()));
             }
         }
     }
-    for g in Acc::GAP {
-        if a.count(g) > 0 {
-            let line = strip_part(strip, defaults, g.part(false));
-            if let Some(pn) = line.part_number() {
-                a.parts.insert(g.part(false), pn.to_string());
+    let kinds: Vec<Acc> = a.placed().into_keys().filter(|g| *g != Acc::Marker).collect();
+    for g in &kinds {
+        for p in BTreeSet::from([g.part(false), g.part(true)]) {
+            let line = strip_part(strip, defaults, &p);
+            // The end plate after a PE position is shown as the plain one's part until it has a number of its own.
+            if p == StripPart::EndPlatePe && line.part_number().is_none() {
+                continue;
             }
             if let Some(m) = line.maker() {
-                a.makers.insert(g.part(false), m.to_string());
+                a.makers.insert(p.clone(), m.to_string());
             }
-            if g == Acc::EndPlate
-                && let line = strip_part(strip, defaults, StripPart::EndPlatePe)
-                && let Some(pn) = line.part_number()
-            {
-                a.parts.insert(StripPart::EndPlatePe, pn.to_string());
-                if let Some(m) = line.maker() {
-                    a.makers.insert(StripPart::EndPlatePe, m.to_string());
-                }
+            if let Some(pn) = line.part_number() {
+                a.parts.insert(p, pn.to_string());
             }
         }
     }
     // Jumper bars, lanes and bars.
     a.bar = bar_of(strip, defaults);
-    let jumper_part = strip_part(strip, defaults, StripPart::Jumper);
+    let jumper_part = strip_part(strip, defaults, &StripPart::JumperBar);
     let partitions: Vec<usize> =
-        a.after.iter().filter(|(_, v)| v.contains(&Acc::Partition)).filter_map(|(l, _)| index.get(l.as_str()).copied()).collect();
+        a.after.iter().filter(|(_, v)| v.contains(&Acc::Gap(GapItem::Partition))).filter_map(|(l, _)| index.get(l.as_str()).copied()).collect();
     let mut rows_at: BTreeMap<(&str, u32), Vec<usize>> = BTreeMap::new();
     for (i, r) in rows.iter().enumerate() {
         rows_at.entry((r.label.as_str(), r.level)).or_default().push(i);
@@ -743,7 +764,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     let pe_at = |label: Option<&str>| label.and_then(|l| last_row.get(l)).is_some_and(|r| r.pe);
     let mut plates: [usize; 2] = [0, 0];
     let mut count_plates = |items: &[Acc], pe: bool| {
-        let n = items.iter().filter(|x| **x == Acc::EndPlate).count();
+        let n = items.iter().filter(|x| **x == Acc::Gap(GapItem::EndPlate)).count();
         if let Some(slot) = plates.get_mut(usize::from(pe)) {
             *slot += n;
         }
@@ -755,7 +776,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     count_plates(&a.end, rows.last().is_some_and(|r| r.pe));
     let mut bom: Vec<AccBom> = Vec::new();
     let mut no_part = 0usize;
-    let push = |bom: &mut Vec<AccBom>, no_part: &mut usize, accessory: &'static str, qty: usize, part: Part, words: Sentence| {
+    let push = |bom: &mut Vec<AccBom>, no_part: &mut usize, accessory: StripPart, qty: usize, part: Part, words: Sentence| {
         if qty == 0 {
             return;
         }
@@ -781,22 +802,22 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             on_bom: part.on_bom,
         });
     };
-    let part = |p: StripPart| shown_part(&strip_part(strip, defaults, p));
-    for acc in [Acc::EndStop, Acc::EndPlate, Acc::Partition, Acc::StripLabel] {
-        if acc == Acc::EndPlate {
+    let part = |p: StripPart| shown_part(&strip_part(strip, defaults, &p));
+    for acc in &kinds {
+        if *acc == Acc::Gap(GapItem::EndPlate) {
             if plates.iter().sum::<usize>() == 0 {
                 continue;
             }
             let (plain, pe) = (plates.first().copied().unwrap_or(0), plates.get(1).copied().unwrap_or(0));
             let pe_part = part(StripPart::EndPlatePe);
             let (plain, pe) = if pe_part.number.is_some() { (plain, pe) } else { (plain + pe, 0) };
-            push(&mut bom, &mut no_part, "end_plate", plain, part(StripPart::EndPlate), Sentence::new("End plate"));
-            push(&mut bom, &mut no_part, "end_plate", pe, pe_part, Sentence::new("End plate (PE)"));
+            push(&mut bom, &mut no_part, StripPart::EndPlate, plain, part(StripPart::EndPlate), Sentence::new("End plate"));
+            push(&mut bom, &mut no_part, StripPart::EndPlate, pe, pe_part, Sentence::new("End plate (PE)"));
             continue;
         }
         let n = a.count(acc);
         if n > 0 {
-            push(&mut bom, &mut no_part, acc.key(), n, part(acc.part(false)), Sentence::new(acc.description()));
+            push(&mut bom, &mut no_part, acc.part(false), n, part(acc.part(false)), acc.description());
         }
     }
     // One marker per level of a marked position.
@@ -807,9 +828,9 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             _ if !is_bought(&p) => no_part += markers,
             Some(per) if per > 0 => {
                 let words = Sentence::new("Marker card \u{d7}{per}").with("per", per);
-                push(&mut bom, &mut no_part, "marker", markers.div_ceil(per), p, words);
+                push(&mut bom, &mut no_part, StripPart::Marker, markers.div_ceil(per), p, words);
             }
-            _ => push(&mut bom, &mut no_part, "marker", markers, p, Sentence::new("Marker")),
+            _ => push(&mut bom, &mut no_part, StripPart::Marker, markers, p, Sentence::new("Marker")),
         }
     }
     // Jumper bars, bought as whole bars per part: links that meet on one level are one run, cut from bars
@@ -817,7 +838,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
     // (a piece one position long) are cut from the rows' offcuts, then from new bars ([`bars_for`]).
     // Bars with no part number are one part only where they are bought at one place under one code. Bars listed in
     // different places, or taking another number of the part each, are cut apart.
-    type PartKey = (Option<String>, Option<String>, Option<(Option<String>, Option<String>)>, Option<OnBom>, Qty);
+    type PartKey = (String, String, Option<(Option<String>, Option<String>)>, Option<OnBom>, Qty);
     let mut runs: BTreeMap<(PartKey, Option<u32>, usize), Vec<(usize, usize)>> = BTreeMap::new();
     let mut pieces: BTreeMap<PartKey, usize> = BTreeMap::new();
     let mut shown: BTreeMap<PartKey, Vec<(u32, Part)>> = BTreeMap::new();
@@ -826,7 +847,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             continue;
         }
         let p = shown_part(&l.part);
-        let key = (p.number.clone(), p.maker.clone(), p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone())), p.on_bom, p.each);
+        let unnumbered = p.number.is_none().then(|| (p.order_code.clone(), p.supplier.clone()));
+        let key = (same_text(p.number.as_deref()), same_text(p.maker.as_deref()), unnumbered, p.on_bom, p.each);
         shown.entry(key.clone()).or_default().push((l.n, p));
         if l.cross.is_some() {
             *pieces.entry(key).or_default() += l.bars;
@@ -874,7 +896,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         let words = Sentence::new("Jumper bar \u{d7}{positions}").with("positions", a.bar);
         jumpers.push(AccBom {
-            accessory: "jumper",
+            accessory: StripPart::JumperBar,
             described: part.description.is_some(),
             worked: part.description.is_none().then(|| words.clone()),
             description: part.description.unwrap_or_else(|| words.english()),

@@ -6,13 +6,14 @@ use ecad_model::{DeviceId, PageId, Subject};
 use serde_json::{Value, json};
 
 use crate::common::{H, id};
+use crate::plc::contracts::by_tag;
 use crate::plc::contracts::{placed, prop};
 
 fn rack_of(h: &mut H, c: DeviceId) -> Option<String> {
     prop(h, c, "plc.rack")
 }
 
-/// A CPU `-A01` with two DI cards in slots 1 and 2, and a contact-only device `-K01` (no head).
+/// A CPU `-N01` with two DI cards in slots 1 and 2, and a contact-only device `-K01` (no head).
 fn rack_and_contact(seed: u64) -> (H, DeviceId, Vec<DeviceId>, DeviceId) {
     let mut h = H::new(seed);
     let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
@@ -63,7 +64,7 @@ fn make_them_one_re_points_the_cards_too() {
     assert!(ecad_engine::checks::all(&after, 1e-6).iter().all(|c| c.kind.name() != "rack-missing"), "no dangling ID");
 }
 
-/// A DI card `-A02` whose channel 0 is wired through strip terminal `-X01` to lamp `-P01`.
+/// A DI card `-N01S01` whose channel 0 is wired through strip terminal `-X01` to lamp `-P01`.
 fn wired_through_a_strip(seed: u64) -> (H, DeviceId, DeviceId, PageId) {
     let mut h = H::new(seed);
     placed(&mut h, "plccpu", 50.0, 400.0);
@@ -78,7 +79,7 @@ fn wired_through_a_strip(seed: u64) -> (H, DeviceId, DeviceId, PageId) {
 }
 
 fn targets(h: &mut H) -> Vec<String> {
-    let v = h.run("iolist", json!({"card": "-A02"})).unwrap();
+    let v = h.run("iolist", json!({"card": "-N01S01"})).unwrap();
     v["rows"][0]["targets"]
         .as_array()
         .cloned()
@@ -154,7 +155,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
     for (i, key) in ["plcdi", "plcai", "plcdq"].iter().enumerate() {
         placed(&mut h, key, 100.0 + 40.0 * i as f64, 400.0);
     }
-    let di = h.doc().devices().iter().find(|(_, c)| c.tag() == Some("-A02")).map(|(c, _)| *c).unwrap();
+    let di = by_tag(&h.doc(), "-N01S01");
     for n in ["16", "64", "120"] {
         h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": n})).unwrap();
         let (kept, laid) = h.cfg(|p| {

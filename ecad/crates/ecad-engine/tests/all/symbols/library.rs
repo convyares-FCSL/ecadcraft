@@ -550,6 +550,16 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("valve", "MB", "valve", &[("A1", 0.0, 5.0), ("A2", 0.0, -5.0)], Some((8.5, 10.0)), &[], S2),
         sym("valve2", "MB", "valve", &[("A1", -5.0, 5.0), ("A2", -5.0, -5.0), ("B1", 5.0, 5.0), ("B2", 5.0, -5.0)], Some((16.0, 10.0)), &[], S2),
         sym("tc", "B", "thermocouple", &[("+", -5.0, 5.0), ("-", 5.0, 5.0)], Some((10.5, 7.75)), &[], S2),
+        sym("pressureno", "B", "pressure", &NO, Some((6.5, 10.0)), &[], S2),
+        sym("pressurenc", "B", "pressure", &NC, Some((8.5, 10.0)), &[], S2),
+        sym("flowno", "B", "flow", &NO, Some((6.5, 10.0)), &[], S2),
+        sym("flownc", "B", "flow", &NC, Some((8.5, 10.0)), &[], S2),
+        sym("photo3", "B", "photoelectric", &[("1", -5.0, 5.0), ("3", -5.0, -5.0), ("4", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("pressuretx", "B", "pressure", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("flowtx", "B", "flow", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("leveltx", "B", "level", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("gastx", "B", "gas", &[("+", -5.0, 5.0), ("-", -5.0, -5.0), ("S", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
+        sym("rtd3", "B", "resistance", &[("1", -5.0, 5.0), ("2", 0.0, 5.0), ("3", 5.0, 5.0)], Some((10.165, 6.75)), &[], S2),
         sym("heater", "E", "heater", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.5, 10.0)), &[], S2),
     ]);
     // Stage 3a: pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
@@ -575,7 +585,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",
@@ -732,7 +742,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 66, "the test table");
+    assert_eq!(cat.len(), 76, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
@@ -815,7 +825,9 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(plc.contains(&e.key), "plc finds {}", e.key);
     }
     let sensors = search_keys(&mut h, "sensors");
-    for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
+    for k in
+        ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc", "pressureno", "flowtx", "photo3", "gastx", "rtd3"]
+    {
         assert!(sensors.contains(k), "sensors finds {k}: {sensors:?}");
     }
     let act = search_keys(&mut h, "actuators");

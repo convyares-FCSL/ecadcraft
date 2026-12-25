@@ -68,7 +68,7 @@ pub struct Info {
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
     pub backplane: String,
-    /// `16 outputs, relay · -A01, slot 2`.
+    /// `16 outputs, relay · -N01, slot 2`.
     pub subtitle: String,
     pub description: String,
     pub function: (String, &'static str),
@@ -76,9 +76,8 @@ pub struct Info {
     pub rack: Option<String>,
     pub racks: Vec<String>,
     pub slot: String,
-    /// The block's first address and whether it is pinned.
-    pub start: String,
-    pub pinned: bool,
+    /// The first byte of its inputs and of its outputs, and whether it is pinned there; `None` when it has none.
+    pub starts: [Option<(String, bool)>; 2],
     /// Who states it to be safety-rated, if anyone.
     pub safety: SafetyRated,
     /// The address styles it can have, its node's first, and which it has; none when it is in no node.
@@ -167,7 +166,16 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         };
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| !x.state().is_free()).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
-        let start = plc.automatic(c, 0, card.signal(0).is_some_and(ecad_electrical::plc::address::shows_output)).unwrap_or_default();
+        let starts = {
+            let b = plc.blocks.get(&c).copied().unwrap_or_default();
+            let of = |has: bool, block: Option<(u32, u32)>, pin: Option<u32>| {
+                has.then(|| (block.map(|x| x.0).or(pin).map(|n| n.to_string()).unwrap_or_default(), pin.is_some()))
+            };
+            [
+                of(card.places.iter().any(|p| p.0.is_some()), b.input, b.pinned.input),
+                of(card.places.iter().any(|p| p.1.is_some()), b.output, b.pinned.output),
+            ]
+        };
         let kind = crate::text::said(&card.kind);
         let module = ecad_electrical::plc::edit::module_of(doc, c);
         let kinds =
@@ -202,9 +210,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             rack,
             racks: plc.racks_by_tag().iter().map(|r| r.tag.clone()).take(64).collect(),
             slot: card.slot.map(|s| s.to_string()).unwrap_or_default(),
-            start,
+            starts,
             safety: card.safety,
-            pinned: plc.blocks.get(&c).is_some_and(|b| b.pinned),
             style_change: pending_style
                 .filter(|_| !styles.is_empty())
                 .map(|i| ecad_electrical::plc::commands::address::preview(doc, &style_params(c, i))),
@@ -283,9 +290,15 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
-        "start" => {
+        "input_start" | "output_start" => {
             let start = Some((!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())));
-            line::<Plcaddress>(&PlcaddressParams { card: Some(c.hex()), start, ..PlcaddressParams::default() }).ok()?
+            let mut p = PlcaddressParams { card: Some(c.hex()), ..PlcaddressParams::default() };
+            if key == "input_start" {
+                p.input_start = start;
+            } else {
+                p.output_start = start;
+            }
+            line::<Plcaddress>(&p).ok()?
         }
         _ => return None,
     })
@@ -357,6 +370,9 @@ fn error_line(ui: &mut egui::Ui, st: &State, key: &str) {
     }
 }
 
+/// The fields of the first byte of a slot's inputs and of its outputs.
+const STARTS: [&str; 2] = ["input_start", "output_start"];
+
 /// Bring the editor's fields in step with slot `info` before it is drawn (another slot starts afresh).
 pub(crate) fn begin(st: &mut State, info: &Info) {
     if st.card != info.card {
@@ -369,9 +385,11 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("channels", channels.as_str()),
         ("backplane", info.backplane.as_str()),
         ("slot", info.slot.as_str()),
-        ("start", info.start.as_str()),
     ] {
         st.sync(k, v);
+    }
+    for (k, start) in STARTS.into_iter().zip(&info.starts) {
+        st.sync(k, start.as_ref().map_or("", |(v, _)| v.as_str()));
     }
 }
 
@@ -499,17 +517,12 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     });
     field(ui, st, lines, c, writable, "slot", tr!("plc.slot"), "", "");
-    field(
-        ui,
-        st,
-        lines,
-        c,
-        writable,
-        "start",
-        tr!("devices.renumber_dialog.start"),
-        "",
-        crate::text::label(if info.pinned { "pinned" } else { "automatic" }),
-    );
+    let labels = [tr!("plc.addresses.first_input_byte"), tr!("plc.addresses.first_output_byte")];
+    for ((key, label), start) in STARTS.into_iter().zip(labels).zip(&info.starts) {
+        if let Some((_, pinned)) = start {
+            field(ui, st, lines, c, writable, key, label, "", crate::text::label(if *pinned { "pinned" } else { "automatic" }));
+        }
+    }
     address_style(ui, info, st, writable, lines, c);
     field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
 }

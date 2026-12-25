@@ -406,7 +406,7 @@ pub(crate) fn head_nouns(doc: &Document, h: RepresentationId) -> &'static str {
 }
 
 /// The device printed as `t` where that is not its own tag ([`tag_shown_of`]): a sub-part (`-B07 X01`) or a
-/// card named by its slot (`-N01 Slot03`), case and a leading `-` ignored. A scan of those devices: for
+/// card named by its slot (`-N01S03`), case and a leading `-` ignored. A scan of those devices: for
 /// commands only.
 pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
     let bare = |s: &str| s.trim().trim_start_matches('-').to_lowercase();
@@ -420,7 +420,7 @@ pub fn printed_named(doc: &Document, t: &str) -> Option<DeviceId> {
 
 /// A device named by `t`: a hex ID (32 digits) of a device, else any name the app prints for it
 /// ([`tag_shown_of`]): its own tag (a provisional `-K?3` included), a sub-part's `-B07 X01`, a slot card's
-/// `-N01 Slot03`, a connector's half (`-X10.S`), each also with its function and location in front
+/// `-N01S03`, a connector's half (`-X10.S`), each also with its function and location in front
 /// (`=F1+CP1-K01`). The one reader of a device typed into a command ([`device_or_half_named`] keeps the half).
 ///
 /// # Errors

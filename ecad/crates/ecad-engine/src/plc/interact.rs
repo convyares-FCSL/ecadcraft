@@ -31,7 +31,14 @@ impl CardPlace {
             && read(s, |p, _| Ok(!rack::racks(p.ledger.document()).is_empty())).unwrap_or(false)
     }
 
-    /// ` in -A01 slot 2` (or ` in no rack`) for a new card whose rack was answered.
+    /// The tag a new card gets from the slot answered for it, where the project names cards by their slot.
+    pub(crate) fn slot_tag(&self, doc: &ecad_model::Document) -> Option<String> {
+        let rack = self.rack??;
+        let slot = self.slot.or_else(|| rack::next_free_slot(doc, rack, None))?;
+        ecad_electrical::plc::slot_tag_at(doc, rack, slot)
+    }
+
+    /// ` in -N01 slot 2` (or ` in no rack`) for a new card whose rack was answered.
     pub(crate) fn slot_words(&self, s: &Session, card: bool) -> String {
         if !card {
             return String::new();

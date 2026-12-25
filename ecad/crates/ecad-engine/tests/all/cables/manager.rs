@@ -8,7 +8,7 @@
 //!   one transaction; undo and redo are exact.
 //! - Reducing cores below those assigned is refused, naming the cores in use.
 //! - Each end's plan is checked against that same end only; ends differing is normal.
-//! - Not drawn is Info, Warning in the release check.
+//! - Not drawn is Note, Warning in the release check.
 //! - The assign rule (crossing order, core labels, no `core-open` while not drawn, "not
 //!   assigned").
 //! - Typed params and bounded words, hostile and oversized input (JSON forms and the command
@@ -80,14 +80,14 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert!(!cables::is_drawn(&doc, k));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert_eq!(rows[0]["which"], json!("-W01"), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
     assert!(checks_of(&mut h, "required-blank").iter().all(|c| !c.to_string().contains("no Cores")));
     // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
-    assert_eq!(c.severity(), Severity::Info);
+    assert_eq!(c.severity(), Severity::Note);
     assert_eq!(c.release_severity(), Severity::Warning);
     assert_eq!(ecad_electrical::releases::release::counts(&[c]), (0, 1, 0));
     // The cable's row in the report says not drawn.
@@ -484,7 +484,7 @@ fn the_picker_lists_cables_not_drawn_first_then_drawn_ones_slashed_here_too() {
     }
 }
 
-/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Info); a
+/// A drawn cable's ends take a gland by its cable type's diameter; one no gland type takes raises `no-gland` (Note); a
 /// cable with no diameter, one not drawn and an end marked as having no gland raise none.
 #[test]
 fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
@@ -502,7 +502,7 @@ fn an_end_no_gland_type_suits_is_noted_once_it_is_drawn() {
     slash(&mut h, Some(k)).unwrap();
     let rows = checks_of(&mut h, "no-gland");
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().all(|r| r["severity"] == json!("info") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
+    assert!(rows.iter().all(|r| r["severity"] == json!("note") && r["text"].as_str().unwrap().contains("150 mm")), "{rows:?}");
     // One end goes into a connector.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"gland": "none"}}})).unwrap();
     assert_eq!(checks_of(&mut h, "no-gland").len(), 1);
@@ -873,12 +873,12 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     let k = new_cable_json(&mut h, json!({"cable_type": ty}));
     let rows = checks_of(&mut h, "cable-not-drawn");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["severity"], json!("info"));
+    assert_eq!(rows[0]["severity"], json!("note"));
     assert!(checks_of(&mut h, "core-open").is_empty(), "a type giving 4G raises no core-open while not drawn");
     let release = h.cfg(ecad_engine::releases::release::check_rows).open;
     let row: Vec<&ecad_electrical::checks::Check> = release.iter().filter(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).collect();
     assert_eq!(row.len(), 1);
-    assert_eq!(row[0].severity(), Severity::Info);
+    assert_eq!(row[0].severity(), Severity::Note);
     assert_eq!(row[0].release_severity(), Severity::Warning);
     let (_, warnings, _) = ecad_electrical::releases::release::counts(&release);
     assert!(warnings >= 1);

@@ -560,7 +560,7 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
 }
 
 /// A `wire.category` naming no category draws without one and Checks says `category-unknown`
-/// (Info) with a go-to the conductor.
+/// (Note) with a go-to the conductor.
 #[test]
 fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);
@@ -572,7 +572,7 @@ fn an_unknown_category_draws_without_one_and_is_reported() {
     assert_eq!(route_colour(&mut h, page, w), None);
     let rows = checks_of(&mut h, "category-unknown");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].to_string().contains("Wire category not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
+    assert!(rows[0].to_string().contains("Wire type not found") && rows[0].to_string().contains(&w.hex()), "{}", rows[0]);
 }
 
 /// Hostile input never panics: category values, field values and a potential of 10,000

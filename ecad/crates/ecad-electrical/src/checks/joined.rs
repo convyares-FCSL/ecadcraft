@@ -39,7 +39,7 @@ enum By {
 
 /// How serious two potentials on one conductor are.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Verdict {
+pub(super) enum Verdict {
     /// The same, or returns and earths.
     Fine,
     /// A pole of a device is bypassed: that device's row says it.
@@ -228,6 +228,23 @@ fn lines(
         !from_a.nets.is_disjoint(&from_b.nets) || from_a.back.iter().any(|t| b.1.contains(t)) || from_b.back.iter().any(|t| a.1.contains(t));
     let own_contacts = from_a.contacts.difference(&from_b.contacts).next().is_some() && from_b.contacts.difference(&from_a.contacts).next().is_some();
     if one_line || own_contacts { Verdict::ToCheck } else { Verdict::Short }
+}
+
+/// What `potentials` on the wires of net `id` are when it is lines that wires alone join: the worst of them, two by two.
+/// `None` with fewer than two lines, or a potential among them that is no line.
+pub(super) fn lines_by_wire(
+    doc: &Document, id: NetKey, net: &NetData, potentials: &BTreeSet<PotentialId>, nets: &mut BTreeSet<NetKey>,
+) -> Option<Verdict> {
+    let w = &doc.settings().wiring;
+    // Each line with the points its wires land on.
+    let mut on: Vec<(&PotentialDef, Vec<ConnectionPointId>)> = Vec::new();
+    for p in potentials {
+        let p = w.by_id(*p).filter(|p| kind(p) == Some(PotentialKind::Line))?;
+        let wires = net.wires.iter().filter_map(|x| doc.wires().get(x)).filter(|x| x.potential == Some(p.id));
+        on.push((p, wires.flat_map(|x| x.ends).collect::<BTreeSet<_>>().into_iter().collect()));
+    }
+    let pairs = on.iter().enumerate().flat_map(|(i, a)| on.iter().skip(i + 1).map(move |b| (a, b)));
+    pairs.map(|(a, b)| lines(doc, id, net, (a.0, &a.1), (b.0, &b.1), nets)).max()
 }
 
 /// Where a line comes from.

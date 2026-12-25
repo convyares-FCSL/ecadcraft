@@ -254,7 +254,7 @@ fn look_check_other_tables() {
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":"start","items":"end_stop"}}"#));
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":"end","items":"end_plate,end_stop"}}"#));
                 crate::canvas::mouse::ok(&mut h, &format!(r#"accessory {{"strip":"{x}","at":["1","2"],"on":true,"items":"marker"}}"#));
-                crate::canvas::mouse::ok(&mut h, &format!(r#"jumper {{"strip":"{x}","positions":"1-2"}}"#));
+                crate::canvas::mouse::ok(&mut h, &format!(r#"jumperbar {{"strip":"{x}","positions":"1-2"}}"#));
                 h.run_steps(6);
             }
         }
@@ -309,7 +309,7 @@ fn look_check_plc() {
     crate::plc::signals::p56(&mut h);
     crate::plc::signals::import(&mut h);
     // A 32-channel input slot, so the strip shows its last square as a count of the rest.
-    let a02 = doc(&mut h).components_tagged("-A02").first().map(|c| c.hex());
+    let a02 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01S01").ok().map(|c| c.hex());
     if let Some(c) = a02 {
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.channels","value":"32"}}"#));
     }
@@ -333,7 +333,7 @@ fn look_check_plc() {
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-plc-channel.png"));
     // Network: the node on a network with an address, drawn by its network over the table of nodes.
-    let a01 = doc(&mut h).components_tagged("-A01").first().map(|c| c.hex());
+    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01").ok().map(|c| c.hex());
     if let Some(c) = a01 {
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network","value":"PROFINET"}}"#));
         crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network.address","value":"192.168.1.10"}}"#));
@@ -879,7 +879,7 @@ fn look_check_turned_texts_and_strip_line() {
     // A fourth -X02 position drawn away from the row, joined by the same bar: the row joins, the far one shows a stub.
     t.show_page(page).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "terminal_block", "at": [95, 200], "device": x02})).unwrap();
-    t.cad.run("jumper", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
+    t.cad.run("jumperbar", serde_json::json!({"strip": x02, "positions": "1-4"})).unwrap();
     let _ = t.cad.run("designationedit", serde_json::json!({"aspect": "location", "code": "JB1", "description": "Junction box"}));
     let d = doc(&mut h);
     if let Some(b) = ecad_electrical::locations::boxes_on(&d, page).into_iter().next() {

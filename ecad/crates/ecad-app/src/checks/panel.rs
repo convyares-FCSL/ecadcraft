@@ -88,6 +88,35 @@ pub(crate) const MOVE_TO_FREE_SLOT: &str = "Move to free slot";
 pub(crate) const PUT_IN_RACK: &str = "Put in node…";
 pub(crate) const TAKE_OUT_OF_RACK: &str = "Take out of node";
 pub(crate) const RAISE_SLOTS: &str = "Raise slots";
+pub(crate) const MOVE_TO_FREE_CHANNEL: &str = "Move to free channel";
+pub(crate) const RAISE_CHANNELS: &str = "Raise channels";
+pub(crate) const MOVE_AFTER_OTHERS: &str = "Move after the others";
+pub(crate) const UNPIN: &str = "Unpin";
+pub(crate) const CLEAR_TYPED_ADDRESS: &str = "Clear the typed address";
+pub(crate) const SET_ADDRESS_STYLE: &str = "Set address style";
+pub(crate) const GO_TO_ITS_CELL: &str = "Go to its cell";
+
+/// The buttons of a PLC row's fix, in the order of the commands that carry them out
+/// ([`ecad_electrical::reports::accessory_fix_commands`]).
+pub(crate) fn plc_buttons(f: ecad_electrical::plc::PlcFix) -> Vec<&'static str> {
+    use ecad_electrical::plc::PlcFix as P;
+    match f {
+        P::NextFreeSlot => vec![crate::text::label(MOVE_TO_FREE_SLOT)],
+        P::RackMissing => vec![crate::text::label(PUT_IN_RACK), crate::text::label(TAKE_OUT_OF_RACK)],
+        P::SlotRange { raise, free } => {
+            let both = [(raise, crate::text::label(RAISE_SLOTS)), (free, crate::text::label(MOVE_TO_FREE_SLOT))];
+            both.into_iter().filter_map(|(offered, words)| offered.then_some(words)).collect()
+        }
+        P::Unracked => vec![crate::text::label(PUT_IN_RACK)],
+        P::ChannelTwice(_) => vec![crate::text::label(MOVE_TO_FREE_CHANNEL)],
+        P::ChannelOver(_) => vec![crate::text::label(RAISE_CHANNELS)],
+        P::Overlap { .. } => vec![crate::text::label(MOVE_AFTER_OTHERS), crate::text::label(UNPIN)],
+        P::Unpin => vec![crate::text::label(UNPIN)],
+        P::ClearTyped(_) => vec![crate::text::label(CLEAR_TYPED_ADDRESS)],
+        P::NoAddress => vec![crate::text::label(SET_ADDRESS_STYLE)],
+        P::Rename(_) => vec![crate::text::label(GO_TO_ITS_CELL)],
+    }
+}
 
 /// The two buttons of a fix that has two.
 pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
@@ -97,8 +126,7 @@ pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
         Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
         Fix::CoreOpen(..) => Some([crate::text::label(MARK_SPARE), crate::text::label(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([crate::text::label(PUT_IN_RACK), crate::text::label(TAKE_OUT_OF_RACK)]),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([crate::text::label(RAISE_SLOTS), crate::text::label(MOVE_TO_FREE_SLOT)]),
+        Fix::Plc(_, f) => <[&str; 2]>::try_from(plc_buttons(f)).ok(),
         _ => None,
     }
 }
@@ -127,7 +155,7 @@ pub fn row_label(r: &Row) -> String {
     let sev = match r.check.severity() {
         Severity::Error => tr!("checks.list.error"),
         Severity::Warning => tr!("checks.list.warning"),
-        Severity::Info => tr!("checks.list.info"),
+        Severity::Note => tr!("checks.list.note"),
     };
     // A check whose words are a sentence of its own (`what` holds `which`) says it once, without its full stop.
     let what = crate::checks::what(&r.check);
@@ -357,6 +385,9 @@ impl ChecksPanel {
         // The cable manager's rows.
         if let Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) = f {
             return Some(Action::CableFix(f, k));
+        }
+        if let Fix::Plc(c, ecad_electrical::plc::PlcFix::Rename(i)) = f {
+            return Some(Action::EditPlcVariable(c, i));
         }
         if pair(f).is_some() {
             return Some(Action::AccessoryFix(f, k));

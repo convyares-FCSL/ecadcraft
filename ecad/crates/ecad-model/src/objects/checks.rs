@@ -82,7 +82,7 @@ impl CheckGroup {
 pub enum Severity {
     Error,
     Warning,
-    Info,
+    Note,
 }
 
 impl Severity {
@@ -90,7 +90,7 @@ impl Severity {
         match self {
             Severity::Error => "error",
             Severity::Warning => "warning",
-            Severity::Info => "info",
+            Severity::Note => "note",
         }
     }
 }
@@ -185,17 +185,17 @@ macro_rules! check_kinds {
 check_kinds! {
     JoinsPotentials = "joins-potentials", Wires, Error, "Net joins two potentials";
     /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
-    PotentialsToCheck = "potentials-to-check", Wires, Warning, "Terminals of two potentials joined";
+    PotentialsToCheck = "potentials-to-check", Wires, Warning, "Potentials joined that may be one supply";
     SharedNumber = "shared-number", Wires, Error, "Two nets share a number";
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
     LooseWire = "loose-wire", Wires, Warning, "Loose wire";
     /// A drawn line with a free end carries no wire until both ends land.
-    NoWireYet = "no-wire-yet", Wires, Info, "Line not connected at both ends: no wire yet";
+    NoWireYet = "no-wire-yet", Wires, Note, "Line not connected at both ends: no wire yet";
     LooksConnected = "looks-connected", Wires, Warning, "Looks connected";
     DrawnAway = "drawn-away", Wires, Warning, "End drawn away from its connection point";
     SinglePoint = "single-point", Wires, Warning, "Net with a single connection point";
-    Unconnected = "unconnected", Wires, Info, "Connection point not connected";
+    Unconnected = "unconnected", Wires, Note, "Connection point not connected";
     /// A connection point with more wires than it accepts.
     OverCount = "over-count", Wires, Error, "Connection point has more wires than it accepts";
     /// A coil, lamp, two-point load or three-winding motor with two of its points on one net.
@@ -205,16 +205,16 @@ check_kinds! {
     /// A pole wired on one side only, whose supply comes to no load.
     SupplyDeadEnd = "supply-dead-end", Faults, Warning, "Supply that goes nowhere";
     /// Terminals of one strip and one potential on separate nets, one fed, the other coming only to loads.
-    StripNotLinked = "strip-not-linked", Faults, Warning, "Terminals of one potential not joined";
+    StripNotJoined = "strip-not-joined", Faults, Warning, "Terminals of one potential not joined";
     /// A supply's two outputs on one net.
     SupplyShorted = "supply-shorted", Faults, Error, "Supply with its outputs joined";
     /// A DC device's + on a return, or its - on a line.
     Reversed = "reversed", Faults, Error, "DC device connected the wrong way round";
-    LonelyContinuation = "lonely-continuation", Wires, Info, "Continuation without partner";
+    LonelyContinuation = "lonely-continuation", Wires, Note, "Continuation without partner";
     /// An arrow with a wire on its tail and another on its tip (a wire lands on one place of an arrow, never both).
     ArrowLandedTwice = "arrow-landed-twice", Wires, Warning, "Arrow with wires on both its tail and its tip";
-    MixedPotentials = "mixed-potentials", Wires, Info, "Mixed potentials in one net";
-    Unnumbered = "unnumbered", Wires, Info, "Unnumbered nets", count;
+    MixedPotentials = "mixed-potentials", Wires, Note, "Mixed potentials in one net";
+    Unnumbered = "unnumbered", Wires, Note, "Unnumbered nets", count;
     UnknownName = "unknown-name", Wires, Warning, "Continuation name not a potential";
     /// Two cables, or a cable and a device, share a tag (one namespace).
     DuplicateTag = "duplicate-tag", Devices, Error, "Two cables share a tag";
@@ -239,15 +239,15 @@ check_kinds! {
     /// A device drawn with additional main symbols and no main symbol (its main symbol was deleted).
     AdditionalAlone = "additional-alone", Devices, Warning, "Additional main symbol without a main symbol";
     /// A busbar none of whose runs is drawn.
-    BusbarNotDrawn = "busbar-not-drawn", Devices, Info, "Busbar not drawn";
+    BusbarNotDrawn = "busbar-not-drawn", Devices, Note, "Busbar not drawn";
     /// A location box outline crosses itself.
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
     /// Two location boxes overlap without nesting.
-    BoxesOverlap = "boxes-overlap", Devices, Info, "Location boxes overlap without nesting";
+    BoxesOverlap = "boxes-overlap", Devices, Note, "Location boxes overlap without nesting";
     /// A location box inside a box of another branch of the project's locations.
-    BoxOtherBranch = "box-other-branch", Devices, Info, "Location box inside a box of another branch";
+    BoxOtherBranch = "box-other-branch", Devices, Note, "Location box inside a box of another branch";
     /// Required fields left blank: one count row per field the project requires (Settings ▸ Checks).
-    RequiredBlank = "required-blank", Parts, Info, "Required fields left blank", count;
+    RequiredBlank = "required-blank", Parts, Note, "Required fields left blank", count;
     /// A device with more contacts of a kind drawn than its part offers.
     TooManyContacts = "too-many-contacts", Devices, Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
@@ -296,13 +296,13 @@ check_kinds! {
     /// A strip whose offer or terminal parts name a terminal type the project's libraries do not have.
     TerminalTypeUnknown = "terminal-type-unknown", TerminalStrips, Warning, "Strip names a terminal type no library has";
     /// Fuse terminals that are devices of their own (one count row).
-    FuseDevice = "fuse-device", TerminalStrips, Info, "Fuse terminals that are devices of their own";
+    FuseDevice = "fuse-device", TerminalStrips, Note, "Fuse terminals that are devices of their own";
     /// Built-in symbols the project embeds in an older version than the library's (one count row).
-    StarterOutOfDate = "starter-out-of-date", Pages, Info, "Built-in symbols older than the library", count;
+    StarterOutOfDate = "starter-out-of-date", Pages, Note, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
-    NoFuseRating = "no-fuse-rating", TerminalStrips, Info, "Fuse positions without a rating";
+    NoFuseRating = "no-fuse-rating", TerminalStrips, Note, "Fuse positions without a rating";
     /// A wire or core colour code the app does not know (drawn in ink).
-    UnknownColour = "unknown-colour", Wires, Info, "Colour code not defined (drawn in ink); define it in Standards";
+    UnknownColour = "unknown-colour", Wires, Note, "Colour code not defined (drawn in ink); define it in Standards";
     /// A page with more two-colour dashes than it draws (one row per page).
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two slots with one number in a node.
@@ -312,7 +312,7 @@ check_kinds! {
     /// A slot with a number its node does not have (or in a node but with no number).
     SlotRange = "slot-range", Plc, Warning, "Slot number its node does not have";
     /// PLC slots in no node (one count row).
-    Unracked = "unracked", Plc, Info, "PLC slots in no node", count;
+    Unracked = "unracked", Plc, Note, "PLC slots in no node", count;
     /// One channel drawn twice.
     ChannelTwice = "channel-twice", Plc, Error, "Channel drawn twice";
     /// A channel drawn beyond its slot's channel count.
@@ -328,12 +328,12 @@ check_kinds! {
     /// A channel whose range ends at or below where it starts.
     ChannelRange = "channel-range", Plc, Warning, "Channel range with the same minimum and maximum";
     /// Used channels with no address (one count row).
-    NoAddress = "no-address", Plc, Info, "Used channels with no address";
+    NoAddress = "no-address", Plc, Note, "Used channels with no address";
     /// A wire that runs on through a PLC slot to another point.
     WireThroughCard = "wire-through-card", Plc, Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
-    /// project's text styles (Info; nothing is shrunk).
-    PlcTextWide = "plc-text-wide", Plc, Info, "PLC texts wider than their cells";
+    /// project's text styles (Note; nothing is shrunk).
+    PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts wider than their cells";
     /// A connector pin drawn twice on one half.
     ConnectorPinTwice = "connector-pin-twice", Connectors, Error, "Connector pin drawn twice on one half";
     /// One pin of a half on two pages, each with a wire of its own.
@@ -343,11 +343,11 @@ check_kinds! {
     /// A connector whose whole halves differ in size.
     ConnectorSize = "connector-size", Connectors, Warning, "Connector halves of two sizes";
     /// A connector's pins with no mate (one count row per connector).
-    ConnectorLonePin = "connector-lone-pin", Connectors, Info, "Connector pins without a mate";
+    ConnectorLonePin = "connector-lone-pin", Connectors, Note, "Connector pins without a mate";
     /// A connector pin numbered beyond its `pins`.
-    ConnectorOver = "connector-over", Connectors, Info, "Connector pin beyond its pin count";
+    ConnectorOver = "connector-over", Connectors, Note, "Connector pin beyond its pin count";
     /// Fuses (of banks, strips and fuse terminals) that no part line serves (one count row).
-    FuseNoInsert = "fuse-no-insert", Parts, Info, "Fuses without an insert", count;
+    FuseNoInsert = "fuse-no-insert", Parts, Note, "Fuses without an insert", count;
     /// One part number with two article numbers.
     ArticleConflict = "article-conflict", Parts, Warning, "One part, two Supplier Part Nos";
     /// A part line's `for` names a fuse or position the device does not have.
@@ -358,79 +358,79 @@ check_kinds! {
     ConnectorPartTwice = "connector-part-twice", Parts, Warning, "Part on a whole connector and on its halves";
     /// A length to cut that is longer than the stock length its part is sold in: it cannot be one piece.
     /// An Order qty was typed on a BOM row whose Qty is another one now, or that the BOM does not have now.
-    OrderQtyChanged = "order-qty-changed", Parts, Info, "Order qty typed for another Qty";
+    OrderQtyChanged = "order-qty-changed", Parts, Note, "Order qty typed for another Qty";
     CutTooLong = "cut-too-long", Parts, Warning, "Cut longer than its stock length";
     /// Something on the BOM with nothing bought: a device with no main part, a drawn connector half with none, or an
     /// enclosure, rail, trunking run or busbar with none. A BOM lists what is bought, so it has no BOM row; this is
     /// where it shows.
-    NoPart = "no-part", Parts, Info, "No part chosen";
+    NoPart = "no-part", Parts, Note, "No part chosen";
     /// A `part.` key, or an item's `qty` or `unit`, ECAD does not read.
     /// An object's style choice names no style (drawn with the next level's).
-    StyleUnknown = "style-unknown", Pages, Info, "Style not found; drawn without it";
+    StyleUnknown = "style-unknown", Pages, Note, "Style not found; drawn without it";
     /// A value the project holds that ECAD cannot use: text it does not read, a number past its limits, a potential or a
     /// busbar that is gone. What is used instead is the next value down.
     ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
-    StyleLimits = "style-limits", Pages, Info, "Style records past the limits are ignored";
+    StyleLimits = "style-limits", Pages, Note, "Style records past the limits are ignored";
     /// A wire's own category names no category (drawn without one).
-    CategoryUnknown = "category-unknown", Wires, Info, "Wire category not found; drawn without one";
+    CategoryUnknown = "category-unknown", Wires, Note, "Wire type not found; drawn without one";
     /// Two categories name one potential (the first by ID is used).
-    CategoryPotentialTwice = "category-potential-twice", Wires, Warning, "Two wire categories are the default for one potential";
+    CategoryPotentialTwice = "category-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
     /// A category with a part number has no allowance: its BOM row
     /// has no length.
-    WireAllowance = "wire-allowance", Wires, Info, "Wire length not set (set an allowance in Standards)";
+    WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";
     /// A `folder.<id>.start` names no folder or is not 1–6 digits.
-    FolderStartUnknown = "folder-start-unknown", Pages, Info, "Folder start number not read";
+    FolderStartUnknown = "folder-start-unknown", Pages, Note, "Folder start number not read";
     /// A folder's run of numbers reaches another run's.
     FolderRunsOverlap = "folder-runs-overlap", Pages, Warning, "A folder's page numbers run into another folder's";
     /// The cover's symbol legend shows fewer symbols than are
     /// used.
-    CoverLegendCut = "cover-legend-cut", Pages, Info, "The cover's symbol legend does not show every symbol";
+    CoverLegendCut = "cover-legend-cut", Pages, Note, "The cover's symbol legend does not show every symbol";
     /// Stored cover notes past the bounds, read cut.
     CoverNotesCut = "cover-notes-cut", Pages, Warning, "The cover's notes are past 40 notes of 400 characters; the rest are not shown";
     RatingUnder = "rating-under", Ratings, Error, "Wire or cable rated below its protective device";
     RatingTooHot = "rating-too-hot", Ratings, Error, "Conductor at or above its maximum temperature";
     RatingLoadOver = "rating-load-over", Ratings, Warning, "Load above the protective device's rating";
     /// The load on a device's wires and cables is not all known, so it is not checked against its rating: one row per device.
-    RatingLoadMissing = "rating-load-missing", Ratings, Info, "Load not checked against the protective device's rating (a current is not known)";
+    RatingLoadMissing = "rating-load-missing", Ratings, Note, "Load not checked against the protective device's rating (a current is not known)";
     VoltdropOver = "voltdrop-over", Ratings, Warning, "Volt drop over its limit";
     RatingBundlingUnset = "rating-bundling-unset", Ratings, Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Ratings, Warning, "Protected by names no device";
-    RatingNoDevice = "rating-no-device", Ratings, Info, "Rated wires and cables with no protective device";
-    RatingTwoDevices = "rating-two-devices", Ratings, Info, "Fed by two protective devices";
-    RatingDeviceUnread = "rating-device-unread", Ratings, Info, "Device rating has no readable current";
-    RatingNamedDevice = "rating-named-device", Ratings, Info, "Protected by a device that is not a protective kind";
-    RatingNoData = "rating-no-data", Ratings, Info, "Protected wires with no rating data";
-    RatingNoTable = "rating-no-table", Ratings, Info, "No rating table value for this subject";
-    RatingTableBadRow = "rating-table-bad-row", Ratings, Info, "Rating table rows not read";
-    RatingTableOdd = "rating-table-odd", Ratings, Info, "Rating table values out of order";
-    RatingAssumed = "rating-assumed", Ratings, Info, "Cables with no cable type (values assumed)";
-    RatingNoCurrent = "rating-no-current", Ratings, Info, "Cables with no load and no device (no volt drop)";
+    RatingNoDevice = "rating-no-device", Ratings, Note, "Rated wires and cables with no protective device";
+    RatingTwoDevices = "rating-two-devices", Ratings, Note, "Fed by two protective devices";
+    RatingDeviceUnread = "rating-device-unread", Ratings, Note, "Device rating has no readable current";
+    RatingNamedDevice = "rating-named-device", Ratings, Note, "Protected by a device that is not a protective kind";
+    RatingNoData = "rating-no-data", Ratings, Note, "Protected wires with no rating data";
+    RatingNoTable = "rating-no-table", Ratings, Note, "No rating table value for this subject";
+    RatingTableBadRow = "rating-table-bad-row", Ratings, Note, "Rating table rows not read";
+    RatingTableOdd = "rating-table-odd", Ratings, Note, "Rating table values out of order";
+    RatingAssumed = "rating-assumed", Ratings, Note, "Cables with no cable type (values assumed)";
+    RatingNoCurrent = "rating-no-current", Ratings, Note, "Cables with no load and no device (no volt drop)";
     /// Rated wires and cables whose volt drop cannot be worked out: one row for each thing missing, wires and cables apart.
-    VoltdropMissing = "voltdrop-missing", Ratings, Info, "Wires and cables with no volt drop (a value is missing)";
+    VoltdropMissing = "voltdrop-missing", Ratings, Note, "Wires and cables with no volt drop (a value is missing)";
     /// A cable whose rated voltage is below that of a supply its cores are on, or come from.
     RatingCableVoltage = "rating-cable-voltage", Ratings, Warning, "Cable rated below its supply's voltage";
     /// A cable whose cores' line potentials are on different supplies.
-    RatingSupplyMixed = "rating-supply-mixed", Ratings, Info, "Cable cores on different supplies";
+    RatingSupplyMixed = "rating-supply-mixed", Ratings, Note, "Cable cores on different supplies";
     /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
-    RatingSupplyNoVoltage = "rating-supply-no-voltage", Ratings, Info, "Cable supply with no line-to-neutral voltage";
-    RatingBadValue = "rating-bad-value", Ratings, Info, "Rating value ECAD does not read";
+    RatingSupplyNoVoltage = "rating-supply-no-voltage", Ratings, Note, "Cable supply with no line-to-neutral voltage";
+    RatingBadValue = "rating-bad-value", Ratings, Note, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not marked spare: a warning, as a spare core is normal until marked.
     CoreOpen = "core-open", Cables, Warning, "Cable core not assigned (slash or add a wire, or mark it spare)";
     /// A bound value is cut in the title block on at least one page.
-    TitleValueCut = "title-value-cut", Pages, Info, "A value is cut in the title block";
+    TitleValueCut = "title-value-cut", Pages, Note, "A value is cut in the title block";
     /// A frame has fields this build cannot fill, or items past the bounds.
-    TitleBindingUnknown = "title-binding-unknown", Pages, Info, "Title block fields this build cannot fill";
+    TitleBindingUnknown = "title-binding-unknown", Pages, Note, "Title block fields this build cannot fill";
     /// A page's own sheet differs from its frame's; the frame wins.
     FrameSheetDiffers = "frame-sheet-differs", Pages, Warning, "Page sheet differs from its frame's; the frame wins";
     /// A cable built in Project ▸ Cables that is not in the drawing yet
-    /// (Info; Warning in the release check).
-    CableNotDrawn = "cable-not-drawn", Cables, Info, "Cable not in the drawing yet";
+    /// (Note; Warning in the release check).
+    CableNotDrawn = "cable-not-drawn", Cables, Note, "Cable not in the drawing yet";
     /// A cable with no length (one row per cable) while the project requires one (`cable.length`): its cable type's
     /// used length leaves it out.
-    CableNoLength = "cable-no-length", Cables, Info, "Cable with no length";
+    CableNoLength = "cable-no-length", Cables, Note, "Cable with no length";
     /// A core on a line with one end landed: it moves onto a wire when
     /// the other end lands.
     CoreOneEnd = "core-one-end", Cables, Warning, "Core landed at one end only";
@@ -446,13 +446,13 @@ check_kinds! {
     /// cable has two ends.
     CableEndPlaces = "cable-end-places", Cables, Warning, "Cable cores do not run between the same two places";
     /// A drawn cable end no gland type suits, by the cable's outer diameter, shield and armour.
-    NoGland = "no-gland", Cables, Info, "Cable end no gland type suits";
+    NoGland = "no-gland", Cables, Note, "Cable end no gland type suits";
     /// A gland picked by hand that does not suit its cable: its diameter, its shield or its armour.
     GlandUnsuited = "gland-unsuited", Cables, Warning, "Gland that does not suit its cable";
     /// A cable value ECAD does not read (out of bounds); it is ignored.
     CableBadValue = "cable-bad-value", Cables, Warning, "Cable value ECAD does not read";
     /// A cable with a drain core and no screen.
-    CableDrainUnshielded = "cable-drain-unshielded", Cables, Warning, "Drain core on a cable with no screen";
+    CableDrainUnshielded = "cable-drain-unshielded", Cables, Warning, "Drain core on a cable with no shield";
     /// Two channels of one PLC share a tag (without case).
     PlcTagTwice = "plc-tag-twice", Plc, Error, "PLC variable given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
@@ -467,7 +467,7 @@ check_kinds! {
     /// A trunking run's estimated fill is over its limit.
     TrunkingFill = "trunking-fill", Panel, Warning, "Trunking fill over its limit (estimated)";
     /// A wire beside a trunking run has a cross-section with no outer diameter in the standard.
-    TrunkingFillNoData = "trunking-fill-no-data", Panel, Info, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
+    TrunkingFillNoData = "trunking-fill-no-data", Panel, Note, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
     /// A footprint, run or cut-out not wholly on its face.
     OffFace = "off-face", Panel, Warning, "Off the plate or door";
     /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
@@ -475,22 +475,22 @@ check_kinds! {
     /// A footprint whose device has another location than its enclosure.
     FootprintLocation = "footprint-location", Panel, Warning, "Placed in another location's panel";
     /// A placed device with no size: drawn at the placeholder size.
-    NoSize = "no-size", Panel, Info, "Placed device with no size";
+    NoSize = "no-size", Panel, Note, "Placed device with no size";
     /// Devices of an enclosure's location still to place (one row per enclosure).
-    NotInPanel = "not-in-panel", Panel, Info, "Devices not in the panel yet";
+    NotInPanel = "not-in-panel", Panel, Note, "Devices not in the panel yet";
     /// An enclosure's faces do not fit the sheet at its page's scale.
     PanelTooBig = "panel-too-big", Panel, Warning, "Panel does not fit the sheet at its scale";
     /// An enclosure's mounting plate is wider or taller than the enclosure itself.
     PlateTooBig = "plate-too-big", Panel, Warning, "Mounting plate bigger than its enclosure";
     /// A dimension whose anchor is gone.
-    DimensionOrphan = "dimension-orphan", Panel, Info, "A dimension lost its end";
+    DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.
     BusbarOffRail = "busbar-off-rail", Panel, Warning, "Busbar not drawn: a device left its rail";
     /// A panel item's note that a page showing the item has no room for (one row per page).
     PanelNoteNotShown = "panel-note-not-shown", Panel, Warning, "Panel note does not fit its page";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
-    LooseAndDrawn = "loose-and-drawn", Panel, Info, "Loose part also drawn on a panel";
+    LooseAndDrawn = "loose-and-drawn", Panel, Note, "Loose part also drawn on a panel";
     /// A source running more than its capacity.
     PowerOver = "power-over", Power, Error, "Supply runs over its capacity";
     /// A source running above the warn level of its capacity.
@@ -498,27 +498,29 @@ check_kinds! {
     /// A source's peak past its peak limit.
     PowerPeakOver = "power-peak-over", Power, Warning, "Supply peak over its limit";
     /// A source with a load whose current is not known, so it is not checked against what it gives: one row per source.
-    PowerLoadMissing = "power-load-missing", Power, Info, "Supply not checked against its load (a load's current is not known)";
+    PowerLoadMissing = "power-load-missing", Power, Note, "Supply not checked against its load (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Power, Warning, "Load fed by two sources";
+    /// A load with a wire on it that no source reaches: it counts nowhere.
+    PowerLoadUnreached = "power-load-unreached", Power, Note, "Load reached by no source";
     /// A source with loads and no rated current.
-    PowerNoCapacity = "power-no-capacity", Power, Info, "Supply with loads but no rated current";
+    PowerNoCapacity = "power-no-capacity", Power, Note, "Supply with loads but no rated current";
     /// Loads under sources with no current, power or supply current (one count row).
-    PowerNoLoadData = "power-no-load-data", Power, Info, "Loads with no current data", count;
+    PowerNoLoadData = "power-no-load-data", Power, Note, "Loads with no current data", count;
     /// A motor with power and no rated current.
-    PowerMotorNoCurrent = "power-motor-no-current", Power, Info, "Motor with no rated current";
+    PowerMotorNoCurrent = "power-motor-no-current", Power, Note, "Motor with no rated current";
     /// A potential that sources feed with no supply typed.
-    PowerNoSupply = "power-no-supply", Power, Info, "Potential with no supply typed";
+    PowerNoSupply = "power-no-supply", Power, Note, "Potential with no supply typed";
     /// A potential's loose nets reach no source.
-    PowerPotentialUnfed = "power-potential-unfed", Power, Info, "Potential nets reach no supply";
+    PowerPotentialUnfed = "power-potential-unfed", Power, Note, "Potential nets reach no supply";
     /// A power or heat value out of range in a file made elsewhere: it is not used.
-    PowerValueIgnored = "power-value-ignored", Power, Info, "Power value out of range, not used";
+    PowerValueIgnored = "power-value-ignored", Power, Note, "Power value out of range, not used";
     /// Sources that feed each other in a loop: the looping draw is left out.
     PowerLoop = "power-loop", Power, Warning, "Supplies feed each other in a loop";
     /// A source's trace stopped at its bound.
-    PowerTraceBounded = "power-trace-bounded", Power, Info, "Supply trace stopped at its bound";
+    PowerTraceBounded = "power-trace-bounded", Power, Note, "Supply trace stopped at its bound";
     /// A power supply or transformer with no connection point given a role.
-    PowerNoSupplySide = "power-no-supply-side", Power, Info, "Power supply with no supply side";
+    PowerNoSupplySide = "power-no-supply-side", Power, Note, "Power supply with no supply side";
     /// A potential's Fed by names a device no longer in the project.
     PowerFedByMissing = "power-fed-by-missing", Power, Warning, "Potential fed by a device that is gone";
     /// An enclosure making more heat than it can lose at its limit.
@@ -526,19 +528,19 @@ check_kinds! {
     /// An enclosure above the warn level of what it can lose.
     HeatAboveWarn = "heat-above-warn", Power, Warning, "Enclosure heat above its warn level";
     /// An enclosure whose heat rests on a load whose current is not known, so it is not checked against what it can lose.
-    HeatLoadMissing = "heat-load-missing", Power, Info, "Enclosure not checked against its heat (a load's current is not known)";
+    HeatLoadMissing = "heat-load-missing", Power, Note, "Enclosure not checked against its heat (a load's current is not known)";
     /// A heated enclosure whose heaters give less than it needs.
     HeatHeaterShort = "heat-heater-short", Power, Warning, "Enclosure heater too small";
     /// An enclosure whose inside limit is not above its ambient.
     HeatLimitBelowAmbient = "heat-limit-below-ambient", Power, Error, "Enclosure limit not above its ambient";
     /// An enclosure with heat conditions and no heat transfer chosen.
-    HeatNoTransfer = "heat-no-transfer", Power, Info, "Enclosure with no heat transfer chosen";
+    HeatNoTransfer = "heat-no-transfer", Power, Note, "Enclosure with no heat transfer chosen";
     /// An enclosure's devices with no dissipation typed (one row per enclosure).
-    HeatNoLoss = "heat-no-loss", Power, Info, "Devices with no dissipation typed";
+    HeatNoLoss = "heat-no-loss", Power, Note, "Devices with no dissipation typed";
     /// A drawing from 3D whose map was built from another export of its enclosure.
     UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).
-    UnderlayUnknownDevice = "underlay-unknown-device", Panel, Info, "Drawing from 3D names a device not in the project";
+    UnderlayUnknownDevice = "underlay-unknown-device", Panel, Note, "Drawing from 3D names a device not in the project";
     /// An image whose picture's bytes are gone from the project file, or damaged.
     ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
 }
