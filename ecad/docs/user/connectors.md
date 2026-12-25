@@ -50,8 +50,9 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 ## Read and change it
 
 - Hovering a pin shows its name with its half: `-X10.S:1`.
-- Each half's tag shows where the other half is drawn, as a reference in the project's style (see
-  [References](references.md)).
+- Each half shows where the other half is drawn, as a reference in the project's style (see
+  [References](references.md)): under it, or right of it when its pins and wires leave it downwards. Two halves drawn
+  together show none.
 - The inspector shows the pin count and, for each half, its description, manufacturer and manufacturer part number, and its
   own location: **Location (socket)** and **Location (plug)**. An unset half shows the device's location
   faint.
