@@ -42,17 +42,17 @@ pub enum PositionEdit {
 }
 
 /// A strip's positions: each label with its type, and whether it is drawn.
-struct Held {
+pub(super) struct Held {
     tag: String,
     offer: Option<Offer>,
-    drawn: Vec<(String, &'static BlockType)>,
-    spare: Vec<(String, &'static BlockType)>,
+    pub(super) drawn: Vec<(String, &'static BlockType)>,
+    pub(super) spare: Vec<(String, &'static BlockType)>,
     /// Every label, in rail order.
-    order: Vec<String>,
+    pub(super) order: Vec<String>,
 }
 
 impl Held {
-    fn of(doc: &Document, c: DeviceId) -> Held {
+    pub(super) fn of(doc: &Document, c: DeviceId) -> Held {
         let offer = offer_of(doc, c);
         let drawn: Vec<(String, &'static BlockType)> = tt::positions(doc, c).into_iter().map(|p| (p.label, p.ty)).collect();
         let spare = spares(offer.as_ref(), &drawn);
@@ -68,7 +68,7 @@ impl Held {
     }
 
     /// The offer that gives exactly the positions there are now, drawn and spare.
-    fn counts(&self) -> Counts {
+    pub(super) fn counts(&self) -> Counts {
         let mut n: Counts = [0; tt::TYPE_COUNT];
         for (_, t) in self.drawn.iter().chain(&self.spare) {
             add(&mut n, t, 1);
@@ -99,7 +99,7 @@ fn add(counts: &mut Counts, t: &BlockType, by: i64) {
     }
 }
 
-fn spares(offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
+pub(super) fn spares(offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
     let at: Vec<(&str, &'static BlockType)> = drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect();
     offer.map(|o| spare_positions(o, &at).into_iter().map(|(n, t)| (n.to_string(), t)).collect()).unwrap_or_default()
 }

@@ -323,7 +323,8 @@
     "lists.import.hint_io": "A .csv or .xlsx with one PLC channel a row: its slot and channel, or its address. Nothing is made until you press Import.",
     "lists.import.place": "Node / slot / channel",
     "lists.import.slots_added": "Slots added: {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} channels"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} channels",
+    "workspace.rows.pick_a_node_or_slot_first": "Pick a node or a slot first."
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -649,7 +650,8 @@
     "lists.import.hint_io": "Eine .csv- oder .xlsx-Datei mit einem SPS-Kanal je Zeile: Steckplatz und Kanal oder Adresse. Erst mit Importieren wird etwas angelegt.",
     "lists.import.place": "Knoten / Steckplatz / Kanal",
     "lists.import.slots_added": "Hinzugefügte Steckplätze: {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} Kanäle"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} Kanäle",
+    "workspace.rows.pick_a_node_or_slot_first": "Zuerst einen Knoten oder einen Steckplatz wählen."
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -975,6 +977,7 @@
     "lists.import.hint_io": "Un fichier .csv ou .xlsx avec une voie d’automate par ligne : son emplacement et sa voie, ou son adresse. Rien n’est créé avant Importer.",
     "lists.import.place": "Nœud / emplacement / voie",
     "lists.import.slots_added": "Emplacements ajoutés : {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} voies"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} voies",
+    "workspace.rows.pick_a_node_or_slot_first": "Choisissez d'abord un nœud ou un emplacement."
   }
 }

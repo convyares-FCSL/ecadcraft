@@ -981,6 +981,17 @@ const PLC: &[Group] = &[
         ],
         &[],
     ),
+    // The node or the slot picked. Del is left out: with a channel picked it would take the whole slot.
+    g(
+        "Rows",
+        5,
+        &[
+            DUPLICATE_ROW,
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Row(RowRun::Delete))),
+            b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
+        ],
+        &[],
+    ),
     g(
         "Channels",
         4,

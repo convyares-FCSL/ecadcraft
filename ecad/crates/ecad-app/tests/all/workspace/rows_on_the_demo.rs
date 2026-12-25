@@ -249,10 +249,79 @@ fn terminals_act_on_the_strip_or_the_terminal_last_picked() {
     pick(&mut h, "1");
     h.state_mut().dialogs.reports.as_mut().unwrap().strips_focus = true;
     h.run_steps(3);
-    assert!(ribbon_greyed(&h, "Duplicate"), "a strip is not duplicated");
-    let line = format!(r#"ecadduplicate {{"device": "{}"}}"#, strip.hex());
-    assert!(h.state_mut().submit_command(&line).is_some(), "nor by command");
+    let was = doc(&mut h).devices().keys().copied().collect::<Vec<_>>();
+    ribbon(&mut h, "Duplicate");
+    let copy = *doc(&mut h).devices().keys().find(|c| !was.contains(c)).expect("a new strip");
+    let d2 = doc(&mut h);
+    let positions = |c| ecad_electrical::terminal_strips::accessories::positions(&d2, c).len();
+    assert_eq!(positions(copy), positions(strip), "it has the same terminals");
+    assert_eq!(d2.connection_points_of(copy).count(), 0, "none is drawn");
+    assert_eq!(h.state().dialogs.reports.as_ref().unwrap().strip_list.selected(), Some(copy), "the copy is the strip picked");
+    assert!(!ribbon_greyed(&h, "Duplicate"), "and the buttons act on it");
+    ribbon(&mut h, "Delete");
+    assert_eq!(doc(&mut h).devices().len(), was.len(), "the copy alone went");
+
+    h.state_mut().dialogs.reports.as_mut().unwrap().strip_list.table.selection.set([strip]);
+    h.run_steps(3);
     ribbon(&mut h, "Delete");
     let left = doc(&mut h);
     assert!(!left.devices().contains_key(&strip) && left.devices().len() + 1 == d.devices().len());
+}
+
+#[test]
+fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
+    use crate::plc::counts_on_the_demo as plc;
+    let (_tmp, mut h, _) = demo("rows-plc");
+    let node = plc::node(&mut h, "plccpu", 8);
+    let slot = plc::slot(&mut h, &node, "plcdi", 16);
+    plc::slot(&mut h, &node, "plcdq", 8);
+    plc::run(&mut h, "plcchannel", serde_json::json!({"card": slot.hex(), "channel": 2, "text": "Door closed", "tag": "Door_Closed"})).unwrap();
+    plc::pick(&mut h, node);
+    let picked = |h: &H| plc::view(h).picked();
+    let tile = plc::view(&h).tiles.iter().position(|t| t.card() == Some(slot)).expect("the slot's tile");
+    h.state_mut().dialogs.reports.as_mut().unwrap().io.handle(ecad_app::workspace::ListAction::Tile(tile));
+    h.run_steps(6);
+    assert_eq!(picked(&h), Some(slot));
+    let d = doc(&mut h);
+    let module = |d: &ecad_model::Document, c: DeviceId| match &d.devices()[&c].device_type {
+        ecad_model::DeviceType::PlcModule(m) => m.clone(),
+        other => panic!("not a slot: {other:?}"),
+    };
+    let was = module(&d, slot);
+
+    let (before, at) = (devices(&mut h), head(&mut h));
+    ribbon(&mut h, "Duplicate");
+    assert_eq!(head(&mut h), at + 1, "one undo step");
+    let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
+    let is = module(&doc(&mut h), copy);
+    assert_eq!((is.rack, &is.plc_type, is.channel_count()), (Some(node), &was.plc_type, was.channel_count()));
+    let after = doc(&mut h);
+    let same = after.plc_modules(node).filter(|c| module(&after, *c).slot == is.slot).count();
+    assert_eq!(same, 1, "it has a slot of its own");
+    assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.tag.is_none() && c.address.is_none()), "nothing is wired to it");
+    assert_eq!(picked(&h), Some(copy), "the copy is picked");
+    assert!(ribbon_greyed(&h, "On panel"), "it is nowhere yet");
+    key(&mut h, Key::Delete, Modifiers::NONE);
+    assert!(devices(&mut h).contains(&copy), "Del is for what the channels' table has picked");
+    ribbon(&mut h, "Delete");
+    assert_eq!(devices(&mut h), before, "the copy alone went");
+
+    // The node takes its slots with it.
+    let slots = |h: &mut H, n: DeviceId| {
+        let d = doc(h);
+        let mut v: Vec<_> = d.plc_modules(n).map(|c| (module(&d, c).slot, module(&d, c).plc_type)).collect();
+        v.sort_by_key(|(s, _)| *s);
+        v
+    };
+    h.state_mut().dialogs.reports.as_mut().unwrap().io.handle(ecad_app::workspace::ListAction::NodeAddresses);
+    h.run_steps(6);
+    assert_eq!(picked(&h), Some(node));
+    let at = head(&mut h);
+    ribbon(&mut h, "Duplicate");
+    assert_eq!(head(&mut h), at + 1, "one undo step");
+    let new = picked(&h).unwrap();
+    assert!(new != node && !before.contains(&new), "the new node is picked");
+    assert_eq!(slots(&mut h, new), slots(&mut h, node));
+    let tags: std::collections::BTreeSet<_> = doc(&mut h).devices().values().filter_map(|x| x.tag().map(str::to_string)).collect();
+    assert_eq!(tags.len(), doc(&mut h).devices().values().filter(|x| x.tag().is_some()).count(), "every tag is its own");
 }

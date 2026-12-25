@@ -134,8 +134,9 @@ impl App {
                 let k = one(&c.table, none)?;
                 c.source.row(k).map(|r| Row::Check(Box::new(r.check.clone()))).ok_or(none)
             }
+            ListsView::Plc => reports.ok_or(open)?.io.picked().map(Row::Device).ok_or(tr!("workspace.rows.pick_a_node_or_slot_first")),
             // Their tabs have buttons of their own.
-            ListsView::Plc | ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
+            ListsView::Power | ListsView::Reports => Err(tr!("workspace.rows.pick_a_device_first")),
         }
     }
 
@@ -177,16 +178,13 @@ impl App {
                 }
             }
             (RowRun::Place, _) => Err(tr!("workspace.rows.pick_a_device_first")),
-            (RowRun::Duplicate, Row::Strip(_)) => Err(tr!("workspace.rows.a_strip_is_not_duplicated")),
             (RowRun::Duplicate, Row::Terminal(_, TerminalRow::Accessory, _)) => Err(tr!("workspace.rows.an_accessory_is_not_duplicated")),
-            (RowRun::Duplicate, Row::Device(d)) => {
+            (RowRun::Duplicate, Row::Device(d) | Row::Strip(d)) => {
                 let d = *d;
                 match self.read_doc(|doc| doc.devices().get(&d).and_then(not_duplicated)).flatten() {
                     None => Ok(()),
                     Some(NotDuplicated::SubPart) => Err(tr!("workspace.rows.a_sub_part_is_not_duplicated")),
-                    Some(NotDuplicated::TerminalStrip) => Err(tr!("workspace.rows.a_strip_is_not_duplicated")),
                     Some(NotDuplicated::Busbar) => Err(tr!("workspace.rows.a_busbar_is_not_duplicated")),
-                    Some(NotDuplicated::Plc) => Err(tr!("workspace.rows.plc_is_not_duplicated")),
                     Some(NotDuplicated::NoNumber) => Err(tr!("workspace.rows.no_numbered_tag")),
                 }
             }
@@ -317,33 +315,54 @@ impl App {
 
     fn duplicate_row(&mut self, row: &Row) {
         let params = match row {
-            Row::Device(d) => EcadduplicateParams { device: Some(*d), cable: None },
-            Row::Cable(k, _) => EcadduplicateParams { device: None, cable: Some(k.hex()) },
+            Row::Device(d) | Row::Strip(d) => EcadduplicateParams { device: Some(*d), ..EcadduplicateParams::default() },
+            Row::Cable(k, _) => EcadduplicateParams { cable: Some(k.hex()), ..EcadduplicateParams::default() },
             // A spare of the same type after it: the terminal's wires are its own.
             Row::Terminal(..) => return self.edit_picked_position(PositionEdit::Insert),
-            Row::Strip(_) | Row::Wire(..) | Row::Check(_) => return,
+            Row::Wire(..) | Row::Check(_) => return,
         };
         match self.call::<Ecadduplicate>(params) {
             Ok(done) => {
-                match done.made {
-                    Made::Device(d) => {
-                        // The table reads the new row before it can be picked.
-                        let (serial, list) = (self.seen.project_serial, &mut self.panel.devices);
-                        if let Some(p) = &self.project {
-                            let _ = p.read(&mut self.cad.session, |p, _| list.sync(serial, p));
-                        }
-                        self.panel.devices.table.reveal(&[d]);
-                        self.panel.devices.selected = Some(d);
-                    }
-                    Made::Cable(k) => {
-                        if let Some(r) = self.dialogs.reports.as_mut() {
-                            r.cables.pending_select = Some(k);
-                        }
-                    }
-                }
-                self.ribbon.said = Some(tr!("workspace.rows.made_a_copy", tag = done.tag));
+                self.pick_made(&done.made);
+                // A strip's says how its terminals are numbered too.
+                self.ribbon.said = Some(match row {
+                    Row::Strip(_) => done.message,
+                    _ => tr!("workspace.rows.made_a_copy", tag = done.tags.join(", ")),
+                });
             }
             Err(e) => self.ribbon.said = Some(e.to_string()),
+        }
+    }
+
+    /// Pick the copies in the list shown.
+    fn pick_made(&mut self, made: &[Made]) {
+        let device = made.iter().find_map(|m| if let Made::Device(d) = m { Some(*d) } else { None });
+        let cable = made.iter().find_map(|m| if let Made::Cable(k) = m { Some(*k) } else { None });
+        match (self.shell.lists, device) {
+            (ListsView::Plc, Some(_)) => {
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.io.pick_added();
+                }
+            }
+            (ListsView::TerminalBlocks, Some(strip)) => {
+                self.show_plan(Some(strip));
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.strips_focus = true;
+                }
+            }
+            (_, Some(d)) => {
+                // The table reads the new row before it can be picked.
+                let (serial, list) = (self.seen.project_serial, &mut self.panel.devices);
+                if let Some(p) = &self.project {
+                    let _ = p.read(&mut self.cad.session, |p, _| list.sync(serial, p));
+                }
+                self.panel.devices.table.reveal(&[d]);
+                self.panel.devices.selected = Some(d);
+            }
+            (_, None) => {}
+        }
+        if let (Some(k), Some(r)) = (cable, self.dialogs.reports.as_mut()) {
+            r.cables.pending_select = Some(k);
         }
     }
 

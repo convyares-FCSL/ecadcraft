@@ -241,8 +241,14 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   shows the slot.
 
 The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
-**Go to its page** for the picked slot, or for the node when the node was picked last; **Make PLC variables**; **Import
+**Go to its page** for the picked slot, or for the node when the node was picked last; **Duplicate**, **Delete** and **On
+panel** for the same one; **Make PLC variables**; **Import
 PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Add to project**.
+
+**Duplicate** (Ctrl+D) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
+the same PLC type, channels, signals and part; its channels' descriptions, addresses, ranges and PLC variables stay with the
+first one. A node's copy takes its slots with it, and has no network address or start bytes of its own yet. **Delete** on a
+node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
 
 The **Network** tab draws the nodes by the network each is on, over a table of them (node, type,
 location, network, address, slots). A node holds one network connection; ports, cables between nodes and

@@ -360,6 +360,39 @@ pub fn next_free_slot(doc: &Document, rack: DeviceId, except: Option<DeviceId>) 
     (first..first.saturating_add(n)).find(|s| !taken.contains(s))
 }
 
+/// The words for a node whose `n` slots are all taken.
+fn full_words(doc: &Document, rack: DeviceId, n: u32) -> CmdError {
+    CmdError::refused(format!(
+        "{}'s {n} slots are all taken. Raise its slot count (`plc.slots`), or put the slot in no node (`rack: null`).",
+        crate::devices::tags::tag_words(doc, rack)
+    ))
+}
+
+/// The free slots of a node, given out one after another in one edit.
+pub(crate) struct FreeSlots {
+    rack: DeviceId,
+    slots: u32,
+    taken: BTreeSet<u32>,
+    left: std::ops::Range<u32>,
+}
+
+impl FreeSlots {
+    /// The free slots of `rack`.
+    pub(crate) fn of(doc: &Document, rack: DeviceId) -> FreeSlots {
+        let (first, slots) = slot_range(doc, rack);
+        let taken = doc.plc_modules(rack).filter_map(|c| slot_of(doc, c)).collect();
+        FreeSlots { rack, slots, taken, left: first..first.saturating_add(slots) }
+    }
+
+    /// The next one.
+    ///
+    /// # Errors
+    /// Every slot is taken.
+    pub(crate) fn take(&mut self, doc: &Document) -> Result<u32, CmdError> {
+        self.left.by_ref().find(|s| !self.taken.contains(s)).ok_or_else(|| full_words(doc, self.rack, self.slots))
+    }
+}
+
 /// Whether slot `c` has channels: it says so itself, whatever its type.
 pub fn has_channels(doc: &Document, c: DeviceId) -> bool {
     edit::module_of(doc, c).is_some_and(|m| !m.groups.is_empty())
@@ -591,12 +624,7 @@ pub fn place_target(
     let (first, n) = slot_range(doc, rack);
     let last = first.saturating_add(n).saturating_sub(1);
     let slot = match slot {
-        None => next_free_slot(doc, rack, None).ok_or_else(|| {
-            CmdError::refused(format!(
-                "{}'s {n} slots are all taken. Raise its slot count (`plc.slots`), or put the slot in no node (`rack: null`).",
-                crate::devices::tags::tag_words(doc, rack)
-            ))
-        })?,
+        None => next_free_slot(doc, rack, None).ok_or_else(|| full_words(doc, rack, n))?,
         Some(t) => slot_number(t)?,
     };
     if !(first..=last).contains(&slot) {

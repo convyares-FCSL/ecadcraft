@@ -170,3 +170,46 @@ fn a_new_strip_needs_no_drawing() {
     assert_eq!(v["connection_points"][0]["position"], "1", "{v}");
     f.same_as_built();
 }
+
+/// A copy of a strip has its terminals undrawn, and what each one held goes with it, to its new number where types mix.
+#[test]
+fn a_copied_strip_keeps_what_its_terminals_hold() {
+    let mut f = dressed(0x0360_0c01);
+    let s = f.strip;
+    let copy = |h: &mut H| -> DeviceId {
+        let v = h.run("ecadduplicate", json!({"device": s.hex()})).unwrap();
+        serde_json::from_value(v["made"][0]["device"].clone()).unwrap()
+    };
+    let read = |h: &mut H, c: DeviceId| {
+        let d = h.doc();
+        let strip = d.devices()[&c].device_type.as_strip().unwrap().clone();
+        let bars: Vec<String> = strip.jumper_bars.values().map(|j| format!("{:?}", strip.positions_of(j))).collect();
+        let marked: Vec<String> = strip.blocks().filter(|(_, b)| b.marker).map(|(_, b)| b.label.to_string()).collect();
+        let lines = d.devices()[&c].accessories.clone();
+        (strip.blocks().map(|(_, b)| b.label.to_string()).collect::<Vec<_>>(), bars, marked, lines)
+    };
+    let c = copy(&mut f.h);
+    assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "all of one type: the same numbers");
+    f.same_as_built();
+
+    // With a fuse terminal first on the rail the copy numbers it after the feed-through ones.
+    f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
+    f.h.run("terminalblocks", json!({"strip": s.hex(), "type": "FUSE", "from": [390, 160], "to": [410, 160]})).unwrap();
+    f.edit("up", "7");
+    f.edit("up", "6");
+    let c = copy(&mut f.h);
+    let (labels, bars, marked, _) = read(&mut f.h, c);
+    assert_eq!(labels.len(), read(&mut f.h, s).0.len());
+    let (d, joined) = (f.h.doc(), bars.concat());
+    let strip = d.devices()[&c].device_type.as_strip().unwrap();
+    let fuse = strip
+        .blocks()
+        .find(|(_, b)| matches!(b.function, ecad_model::objects::devices::BlockFunction::Fuse(_)))
+        .expect("its fuse terminal")
+        .1
+        .label
+        .to_string();
+    assert_eq!(labels.last(), Some(&fuse), "spares are numbered by type");
+    assert_eq!((marked.len(), joined.is_empty()), (1, false), "the marker and the jumper bar went along");
+    f.same_as_built();
+}

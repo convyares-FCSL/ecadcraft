@@ -242,8 +242,10 @@ counted by the Checks row **No part chosen**.
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
-  location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC
-  hardware, a sub-part and a device with no numbered tag are not duplicated.
+  location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same
+  terminals, all [spare](terminal-strips.md#project--terminals-the-terminal-manager); a copied PLC slot goes in the next
+  free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
+  no numbered tag are not duplicated.
 - **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
