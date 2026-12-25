@@ -330,6 +330,11 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
     out
 }
 
+/// Whether connection point `t` is where a power supply or transformer is fed.
+pub(super) fn is_supplied(doc: &Document, t: ConnectionPointId) -> bool {
+    role(doc, t) == Some(PointRole::Supply)
+}
+
 /// The output points of a source.
 pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
     let c = key.device;
@@ -350,6 +355,18 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
         }
         SourceType::PlcBackplane => Vec::new(),
     }
+}
+
+/// The points a protective device or fuse position is fed at.
+pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
+    if ty == SourceType::StripFuse {
+        let position =
+            crate::terminal_strips::terminal_blocks::positions(doc, key.device).into_iter().find(|p| Some(&p.label) == key.output.as_ref());
+        let points = position.into_iter().flat_map(|p| p.levels.into_values().flatten());
+        return points.filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 < 2).collect();
+    }
+    let Some(kind) = protective_kind(doc, key.device) else { return Vec::new() };
+    doc.connection_points_of(key.device).filter(|(t, _)| !load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
 }
 
 /// The nets source `key` feeds, by its walk `walk`, through the poles that are fed at its points `at`: the other point of each

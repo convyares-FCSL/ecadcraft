@@ -1639,13 +1639,13 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
 /// The Rating section, after Made as or Part; its folded line is the
 /// result. A wire or cable with no rating data shows none, so a project that does not rate is
 /// not nagged.
-pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::circuit::Rating>, methods: &[&'static str]) -> Section {
+pub(crate) fn rating_section(r: Option<&ecad_electrical::circuits::circuit::Rating>, copy: &crate::wires::list::RatingCopy) -> Section {
     let Some(r) = r else { return Section::default() };
-    let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
+    let methods = if copy.methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { copy.methods.clone() };
     Section {
         title: tr!("cables.detail.rating"),
         hint: if r.iz.is_none() && r.voltdrop.is_err() { tr!("inspector.panel_page.no_data").to_string() } else { r.summary() },
-        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
+        rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, from_supply: copy.drop_from_supply(r.subject), writable: false }),
         ..Section::default()
     }
 }

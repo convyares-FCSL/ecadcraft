@@ -138,7 +138,7 @@ More about device ratings: [Devices](devices.md).
 
 ## Volt drop
 
-Worked out for each cable and each panel wire on its own, not added up along the circuit.
+Worked out for each cable and each panel wire on its own, and added up along the circuit ("From the supply" below).
 
 Nothing is assumed: the figure needs a length, a size the table has a resistance for, the load's current and the
 supply. It is checked against the limit (5 % unless the project or the cable says otherwise). The resistance is the
@@ -226,6 +226,29 @@ potentials agree with it.
 
 The Rating section's **Supply** row shows the supply used and where it came from: `set here` or `from L1–L3`.
 
+### From the supply
+
+Under **Volt drop**, the row **From the supply** adds the figures of the wires and cables on the way, from the incoming supply
+to the far end of the one selected, its own counted. For the wire or cable at a load it is the volt drop at the load. With
+0.2 % in the incoming cable, 0.5 % in the cable past the first breaker and 1.0 % in the one to the lamp, the lamp's reads 1.7 %. An
+agent gets it as `from_supply` in `ratings`, and for each load of one source in `power` with `source`.
+
+- It starts again at 0 after a power supply or a transformer, which gives a voltage of its own.
+- Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on
+  another line reads a little high.
+- Where contacts give several ways, any of them can be the closed one: the worst way counts.
+- A cable passed a second time (out to a button and back in the same cable) adds half its two-wire figure, which already is
+  there and back; a three-phase one adds all of it.
+- Above the first protective device it follows the drawing back to where it ends: through a main switch to the incoming
+  terminals or cable. Power gives no current there, so type the **Load**, and where it asks the voltage and system, on the incoming cable. A panel
+  wire there on a three-phase line has no figure, so what is fed past it reads `at least`.
+- A load that is not reached from a source has no figure. No check is made against it: the limit is for each cable and wire.
+
+It reads `at least 1.2 %`, and says beside it what is not counted, when a cable or a wire on the way has no volt drop (no
+length, size or current), when a figure rests on the known loads only, and when part of the way is not known: the supply can
+come in at several places, or a circuit is reached by its potential's name only. Panel wires with no length are among them:
+they drop little, but they are never taken as nothing without saying so.
+
 ## The Rating section
 
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
@@ -287,5 +310,5 @@ subjects at once); each call is one transaction and `null` clears a value. `rati
 ## Limits
 
 - No fault-protection check (earth fault loop impedance, adiabatic k²S²).
-- Volt drop is per cable and per wire, not summed from the incoming supply.
+- The volt drop from the supply starts where the drawing does: what drops before it, in the installation, is not known.
 - The `rating` command has no prompt sequence at the command window; its JSON form works.

@@ -472,6 +472,12 @@ impl Views {
         self.rating.get_or_build(RatingView::default).kept()
     }
 
+    /// The volt drop added up from the supply to the far end of `s`, from the kept rating results and load tree.
+    pub fn from_supply(&mut self, doc: &Document, s: crate::circuits::RatedSubject) -> Option<crate::circuits::from_supply::Dropped> {
+        self.follow_rating(doc);
+        self.rating.get()?.kept().from_supply(doc, self.power.get()?.tree(), s)
+    }
+
     fn follow_rating(&mut self, doc: &Document) {
         self.catch_up(doc);
         let power = self.power.get_or_build(|| PowerView::build(doc));

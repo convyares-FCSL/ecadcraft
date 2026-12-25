@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::circuits::RatedSubject;
 use ecad_electrical::circuits::budget::{self, Options};
+use ecad_electrical::circuits::from_supply::{FromSupply, Own};
 use ecad_electrical::circuits::load::NetLoads;
 use ecad_electrical::circuits::load_tree::{self, LoadTree, SourceKey};
 use ecad_electrical::symbols::StarterKey;
@@ -391,7 +392,6 @@ impl Circuit {
         out
     }
 
-    /// The two sides of each pole of breaker `q`.
     /// As [`Self::leads`], but a way may come back to a net it left, at another point of it: in each point once.
     fn round(&self) -> Leads {
         let mut out = vec![Default::default(); self.wires.len()];
@@ -443,6 +443,7 @@ impl Circuit {
         }
     }
 
+    /// The two sides of each pole of breaker `q`.
     fn poles(&self, q: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.crossings.iter().filter(move |(k, ..)| *k == Kind::Pole(q)).map(|(_, a, b)| (*a, *b))
     }
@@ -516,6 +517,29 @@ impl Circuit {
                 by.push((w, (from, if *a == at { *a } else { *b })));
                 self.follow(to, from, been, by, nets, out);
                 by.pop();
+                been.pop();
+            }
+        }
+    }
+
+    /// The most wires passed on a way from point `at` to each point, each net gone through once; `n` were passed so far.
+    fn far(&self, at: usize, been: &mut Vec<usize>, nets: &BTreeSet<usize>, n: usize, out: &mut Vec<Option<usize>>) {
+        out[at] = out[at].max(Some(n));
+        if let Is::Side(i) = self.points[at].1 {
+            let (kind, a, b) = self.crossings[i];
+            let to = if at == a { b } else { a };
+            let net = self.points[to].0;
+            if (at == a || !matches!(kind, Kind::Fuse)) && !nets.contains(&net) {
+                let mut past = nets.clone();
+                past.insert(net);
+                self.far(to, &mut vec![to], &past, n, out);
+            }
+        }
+        for (a, b) in &self.wires {
+            let to = if *a == at { *b } else { *a };
+            if (*a == at || *b == at) && !been.contains(&to) {
+                been.push(to);
+                self.far(to, been, nets, n + 1, out);
                 been.pop();
             }
         }
@@ -662,6 +686,22 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         let b = budget::budget(&doc, &tree, Options::default(), &|_| None);
         let feeds = c.feeds();
         let itself = (0..2).any(|q| c.feeds_itself(q) || c.fed_by_both(q));
+        // Each wire drops 1 %: the drop to a point is how many are passed on the worst way there.
+        let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
+        if !ring && !itself && b.loops.is_empty() && !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
+            let mut far = vec![None; c.points.len()];
+            c.far(0, &mut vec![0], &BTreeSet::from([c.points[0].0]), 0, &mut far);
+            let sums = one_percent_each(&doc, &tree);
+            let fuse = c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Fuse));
+            for (w, (p, q)) in c.wires.iter().enumerate() {
+                let Some(want) = far[*p].max(far[*q]) else { continue };
+                let got = sums.of(&doc, RatedSubject::Wire(WireId(1 + w as u128))).unwrap_or_default();
+                // Past a fuse the ways to it and from it are put together, whether or not both can be closed.
+                let same = got.percent == want as f64 || fuse && got.percent > want as f64;
+                assert!(same && !got.at_least(), "case {case}, wire {w}: {got:?} from the supply, not {want}: {c:#?}");
+                count("a drop from the supply");
+            }
+        }
         for (w, to) in leads.iter().enumerate() {
             // From one source and one way at a time.
             let least = to.values().map(|on| c.sum(on)).fold(0.0, f64::max);
@@ -681,6 +721,22 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             if feeds.iter().filter(|on| on.contains(&net)).flatten().any(|n| fed(n) > 1) {
                 count("a wire where two sources meet");
                 continue;
+            }
+            // All that can come round by contacts beside another wire is told, where it is more.
+            if !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
+                let most = c.sum(&round[w].values().flatten().copied().collect());
+                let beside = loads.beside(&doc, RatedSubject::Wire(WireId(1 + w as u128))).map_or(got, |b| b.amps);
+                // Where a net is in a ring, which way round it is fed is not known.
+                let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
+                let same = if ring { beside >= most - 1e-9 } else { (beside - most).abs() < 1e-9 };
+                assert!(same, "case {case}, wire {w}: {beside} at the most, not {most}: {c:#?}");
+                count(if ring {
+                    "a wire near a ring"
+                } else if most > got {
+                    "a wire beside another"
+                } else {
+                    "a wire on one way only"
+                });
             }
             // Nothing past a net is nothing past its wires.
             let ring = all_of && got > 0.0;
@@ -722,22 +778,6 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
             assert!(
                 runs.partial || runs.running >= all - 1e-9,
                 "case {case}: the breaker runs {} of {all}, and does not say so: {c:#?}",
-            // All that can come round by contacts beside another wire is told, where it is more.
-            if !c.crossings.iter().any(|(k, ..)| matches!(k, Kind::Pole(_))) {
-                let most = c.sum(&round[w].values().flatten().copied().collect());
-                let beside = loads.beside(&doc, RatedSubject::Wire(WireId(1 + w as u128))).map_or(got, |b| b.amps);
-                // Where a net is in a ring, which way round it is fed is not known.
-                let ring = (0..c.wires.len()).any(|v| c.can_be_in_a_ring(v));
-                let same = if ring { beside >= most - 1e-9 } else { (beside - most).abs() < 1e-9 };
-                assert!(same, "case {case}, wire {w}: {beside} at the most, not {most}: {c:#?}");
-                count(if ring {
-                    "a wire near a ring"
-                } else if most > got {
-                    "a wire beside another"
-                } else {
-                    "a wire on one way only"
-                });
-            }
                 runs.running
             );
         }
@@ -752,9 +792,51 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         "a wire drawn by arrows read exactly",
         "a wire tapped from a rail read exactly",
         "a wire in a ring by arrows",
+        "a drop from the supply",
+        "a wire on one way only",
         "a breaker read exactly",
         "a breaker above two fuses side by side",
     ] {
         assert!(seen.get(what).is_some_and(|n| *n > 20), "{what}: {seen:?}");
     }
+    assert!(seen.get("a wire beside another").is_some_and(|n| *n > 10), "{seen:?}");
+}
+
+/// The drop from the supply to every point, when each wire drops 1 %.
+fn one_percent_each(doc: &Document, tree: &LoadTree) -> FromSupply {
+    let all = tree.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
+    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, there_and_back: true })
+}
+
+/// Contacts one after the other, two side by side each time: twice as many are twice the work.
+#[test]
+fn the_drop_from_the_supply_takes_work_as_the_size_of_the_circuit() {
+    let steps = |n: usize| {
+        let mut points = vec![(0, Is::Source)];
+        let (mut wires, mut crossings, mut last) = (Vec::new(), Vec::new(), 0);
+        for net in 0..n {
+            for _ in 0..2 {
+                let (a, b) = (points.len(), points.len() + 1);
+                points.extend([(net, Is::Side(crossings.len())), (net + 1, Is::Side(crossings.len()))]);
+                wires.push((last, a));
+                crossings.push((Kind::Contact, a, b));
+                if last + 2 == a && points[last].0 == net {
+                    last = a;
+                }
+            }
+            let b = points.len() - 1;
+            wires.push((b - 2, b));
+            last = b;
+        }
+        points.push((n, Is::Load(1.0)));
+        wires.push((last, points.len() - 1));
+        let c = Circuit { points, wires, crossings, nets: n + 1, lines: Vec::new(), arrows: Vec::new(), halves: BTreeMap::new() };
+        let doc = c.doc();
+        let sums = one_percent_each(&doc, &load_tree::tree(&doc));
+        let end = sums.of(&doc, RatedSubject::Wire(WireId(c.wires.len() as u128))).expect("the load is reached");
+        assert!(end.percent >= n as f64 && !end.at_least(), "{end:?}");
+        sums.steps
+    };
+    let (some, more) = (steps(20), steps(40));
+    assert!(more <= some * 2 + some / 5, "{some} steps, then {more}");
 }

@@ -577,6 +577,10 @@ pub struct RatingRow {
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
     pub voltdrop: Option<VoltdropRow>,
+    /// The volt drop added up from the incoming supply to its far end, this one's own counted; from the last power supply or
+    /// transformer on the way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_supply: Option<FromSupplyRow>,
     /// With no volt drop: everything that is missing for one, or `return` (counted in its line's figure) or `earth`.
     pub no_voltdrop: Vec<circuits::circuit::NoDrop>,
     /// The cross-section used (mm\²).
@@ -585,6 +589,46 @@ pub struct RatingRow {
     pub size: Option<f64>,
     /// The checks it fails.
     pub checks: Vec<crate::checks::Kind>,
+}
+
+/// A volt drop added up from the supply.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct FromSupplyRow {
+    pub percent: f64,
+    /// As shown: `2.1 %`; `at least 2.1 %` when something on the way is missing from it.
+    pub shown: String,
+    /// What is missing: `-W12 has no volt drop`.
+    pub missing: Vec<String>,
+}
+
+impl FromSupplyRow {
+    pub(super) fn of(doc: &Document, d: &circuits::from_supply::Dropped) -> Self {
+        FromSupplyRow { percent: d.percent, shown: d.shown(), missing: d.why(doc) }
+    }
+}
+
+/// The volt drop from the supply to what is on the nets `to`.
+pub(super) fn from_supply(
+    doc: &Document, ctx: &mut circuits::circuit::Context, tree: &circuits::load_tree::LoadTree, to: &std::collections::BTreeSet<ecad_model::NetKey>,
+) -> circuits::from_supply::FromSupply {
+    use circuits::from_supply::{FromSupply, Own};
+    FromSupply::new(doc, tree, to, &mut |s| Own::of(Some(&circuits::circuit::evaluate(doc, ctx, s, &circuits::trace::trace_subject(doc, s)))))
+}
+
+/// The results of `subjects`, each with its volt drop from the supply.
+fn rated(doc: &Document, subjects: &[RatedSubject]) -> Vec<RatingRow> {
+    let mut ctx = circuits::circuit::Context::new_without_power(doc);
+    let tree = circuits::load_tree::tree(doc);
+    ctx.set_power(std::sync::Arc::new(circuits::load::NetLoads::of(doc, &tree)));
+    let to = subjects.iter().flat_map(|s| circuits::supply::nets_of(doc, *s)).collect();
+    let sums = from_supply(doc, &mut ctx, &tree, &to);
+    let row = |s: &RatedSubject| {
+        let r = circuits::circuit::evaluate(doc, &mut ctx, *s, &circuits::trace::trace_subject(doc, *s));
+        let mut row = rating_row(doc, &r);
+        row.from_supply = r.has_drop().then(|| sums.of(doc, *s)).flatten().map(|d| FromSupplyRow::of(doc, &d));
+        row
+    };
+    subjects.iter().map(row).collect()
 }
 
 /// One result as `rating` and `ratings` return it.
@@ -613,6 +657,7 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
             LoadRow { amps: l.amps, from: l.from, shown, why: on.words(), all_of: r.all_of.clone(), beside: r.beside }
         }),
+        from_supply: None,
         no_voltdrop: r.voltdrop.as_ref().err().cloned().unwrap_or_default(),
         voltdrop: r.voltdrop.as_ref().ok().map(|v| VoltdropRow {
             length: v.metres,
@@ -952,16 +997,9 @@ impl Generic for Rating {
         let planned = plan_rating(cx.doc, &items)?;
         let changed = !planned.ops.is_empty();
         let subjects = planned.subjects;
-        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| {
-            let mut ctx = circuits::circuit::Context::new(doc);
-            RatingReply::Rated {
-                changed,
-                ratings: subjects
-                    .iter()
-                    .take(PAGE)
-                    .map(|s| rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &circuits::trace::trace_subject(doc, *s))))
-                    .collect(),
-            }
+        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| RatingReply::Rated {
+            changed,
+            ratings: rated(doc, subjects.get(..PAGE).unwrap_or(&subjects)),
         }))
     }
 }
@@ -1100,22 +1138,15 @@ impl Generic for Ratings {
     fn run(p: RatingsParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingsReply>, CmdError> {
         let from = usize::try_from(p.from.unwrap_or(0)).unwrap_or(usize::MAX);
         let doc = cx.doc;
-        let mut ctx = circuits::circuit::Context::new(doc);
+        let ctx = circuits::circuit::Context::new(doc);
         let subjects: Vec<RatedSubject> = if p.wire.is_some() || p.cable.is_some() {
             subjects_of(doc, p.wire.as_deref(), p.cable.as_deref())?
         } else {
             circuits::circuit::subjects(doc, &ctx)
         };
         let total = subjects.len();
-        let ratings: Vec<RatingRow> = subjects
-            .iter()
-            .skip(from)
-            .take(PAGE)
-            .map(|s| {
-                let found = circuits::trace::trace_subject(doc, *s);
-                rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &found))
-            })
-            .collect();
+        let page: Vec<RatedSubject> = subjects.into_iter().skip(from).take(PAGE).collect();
+        let ratings = rated(doc, &page);
         let next = (from.saturating_add(PAGE) < total).then_some(from.saturating_add(PAGE));
         Ok(Outcome::answer(RatingsReply { ratings, total, next }))
     }

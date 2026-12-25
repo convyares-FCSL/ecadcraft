@@ -179,7 +179,12 @@
     "wires.rating.up_to": "up to {amps}",
     "wires.rating.or_more": "{amps} or more",
     "wires.rating.beside_note": "share not known",
-    "wires.rating.beside_how": "Contacts join two places of the net that feeds this. With all of them closed, part of what the net's own wire carries comes this way too. How much depends on the resistances, which are not known: this is the most it can be. The volt drop is worked out from the load above."
+    "wires.rating.beside_how": "Contacts join two places of the net that feeds this. With all of them closed, part of what the net's own wire carries comes this way too. How much depends on the resistances, which are not known: this is the most it can be. The volt drop is worked out from the load above.",
+    "wires.rating.from_supply": "From the supply",
+    "wires.rating.from_supply_how": "The volt drop added up from the incoming supply to the far end of this one, its own counted. It starts again at a power supply or a transformer. Where contacts give several ways, the worst is counted.",
+    "wires.rating.no_drop_of": "{cables} not counted",
+    "wires.rating.no_drop_of_a_wire": "a wire on the way not counted",
+    "wires.rating.way_not_known": "part of the way not known"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -360,7 +365,12 @@
     "wires.rating.up_to": "jusqu'à {amps}",
     "wires.rating.or_more": "{amps} ou plus",
     "wires.rating.beside_note": "part inconnue",
-    "wires.rating.beside_how": "Des contacts relient deux endroits du réseau qui alimente ceci. Quand ils sont tous fermés, une partie du courant du fil de ce réseau passe aussi par ici. Cette part dépend des résistances, qui ne sont pas connues : ceci est le maximum possible. La chute de tension est calculée avec la charge ci-dessus."
+    "wires.rating.beside_how": "Des contacts relient deux endroits du réseau qui alimente ceci. Quand ils sont tous fermés, une partie du courant du fil de ce réseau passe aussi par ici. Cette part dépend des résistances, qui ne sont pas connues : ceci est le maximum possible. La chute de tension est calculée avec la charge ci-dessus.",
+    "wires.rating.from_supply": "Depuis l’alimentation",
+    "wires.rating.from_supply_how": "La chute de tension additionnée depuis l’alimentation d’arrivée jusqu’à l’extrémité de celui-ci, la sienne comprise. Elle repart de zéro à une alimentation ou un transformateur. Si des contacts donnent plusieurs chemins, le plus défavorable compte.",
+    "wires.rating.no_drop_of": "{cables} non compté",
+    "wires.rating.no_drop_of_a_wire": "un fil du chemin non compté",
+    "wires.rating.way_not_known": "une partie du chemin inconnue"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -541,6 +551,11 @@
     "wires.rating.up_to": "bis {amps}",
     "wires.rating.or_more": "{amps} oder mehr",
     "wires.rating.beside_note": "Anteil nicht bekannt",
-    "wires.rating.beside_how": "Kontakte verbinden zwei Stellen des Netzes, das dies speist. Sind alle geschlossen, fließt ein Teil des Stroms der Ader dieses Netzes auch hier. Wie viel, hängt von den Widerständen ab, die nicht bekannt sind: Dies ist der höchstmögliche Wert. Der Spannungsfall wird mit der Last darüber berechnet."
+    "wires.rating.beside_how": "Kontakte verbinden zwei Stellen des Netzes, das dies speist. Sind alle geschlossen, fließt ein Teil des Stroms der Ader dieses Netzes auch hier. Wie viel, hängt von den Widerständen ab, die nicht bekannt sind: Dies ist der höchstmögliche Wert. Der Spannungsfall wird mit der Last darüber berechnet.",
+    "wires.rating.from_supply": "Ab Einspeisung",
+    "wires.rating.from_supply_how": "Der Spannungsfall, addiert von der Einspeisung bis zum fernen Ende, der eigene mitgezählt. Er beginnt an einem Netzteil oder Transformator neu. Wo Kontakte mehrere Wege ergeben, zählt der ungünstigste.",
+    "wires.rating.no_drop_of": "{cables} nicht gezählt",
+    "wires.rating.no_drop_of_a_wire": "ein Leiter auf dem Weg nicht gezählt",
+    "wires.rating.way_not_known": "ein Teil des Wegs nicht bekannt"
   }
 }

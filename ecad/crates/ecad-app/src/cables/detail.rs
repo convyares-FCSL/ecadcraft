@@ -84,7 +84,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
                 }],
             }),
             match v.source.rating(k) {
-                Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
+                Some(r) => rating_section(Some(r), &v.source.rating),
                 None => Section {
                     title: tr!("cables.detail.rating"),
                     hint: tr!("cables.detail.not_rated").into(),

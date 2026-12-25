@@ -32,7 +32,48 @@ pub(crate) struct Panel {
     pub rating: Rating,
     /// The methods the project's rating table has rows for (all IEC names when none).
     pub methods: Vec<&'static str>,
+    pub from_supply: Option<FromSupply>,
     pub writable: bool,
+}
+
+/// The volt drop added up from the supply, with the cables named that are missing from it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FromSupply {
+    dropped: ecad_electrical::circuits::from_supply::Dropped,
+    cables: String,
+}
+
+impl FromSupply {
+    pub(crate) fn of(doc: &ecad_model::Document, dropped: ecad_electrical::circuits::from_supply::Dropped) -> Self {
+        let cables = dropped.missing.cables.iter().map(|k| RatedSubject::Cable(*k).words(doc)).collect::<Vec<_>>().join(", ");
+        Self { dropped, cables }
+    }
+
+    fn row(&self) -> Row {
+        let percent = circuits::circuit::fmt_percent(self.dropped.percent);
+        let value = if self.dropped.at_least() { tr!("wires.rating.at_least", percent = percent) } else { format!("{percent} %") };
+        let m = &self.dropped.missing;
+        let mut why: Vec<String> = Vec::new();
+        if !self.cables.is_empty() {
+            why.push(tr!("wires.rating.no_drop_of", cables = self.cables.clone()));
+        }
+        for (missing, words) in [
+            (m.wires, tr!("wires.rating.no_drop_of_a_wire")),
+            (m.loads, tr!("wires.rating.only_known_loads")),
+            (m.way, tr!("wires.rating.way_not_known")),
+        ] {
+            if missing {
+                why.push(words.to_string());
+            }
+        }
+        let note = why.join(", ");
+        let mut x = row(tr!("wires.rating.from_supply"), value, note.clone());
+        x.tip = tr!("wires.rating.from_supply_how").to_string();
+        if !note.is_empty() {
+            x.tip = format!("{note}. {}", x.tip);
+        }
+        x
+    }
 }
 
 /// One row: label, value, note, the note's tone, a tooltip, and the `rating` key it edits.
@@ -233,7 +274,7 @@ fn drop_words(vd: &VoltDrop) -> (String, String) {
 
 /// The volt drop's rows: what it rests on (a wire's length, the supply, the load) and the figure, or a dash and what is
 /// missing for one.
-fn after(r: &Rating) -> Vec<Row> {
+fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
     let mut v = Vec::new();
     let cable = matches!(r.subject, RatedSubject::Cable(_));
     let own = match &r.voltdrop {
@@ -302,6 +343,7 @@ fn after(r: &Rating) -> Vec<Row> {
             v.push(x);
         }
     }
+    v.extend(from_supply.map(FromSupply::row));
     if let Some(l) = r.load {
         let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
         let mut x = match RestsOn::of_loads(l.from, l.whole) {
@@ -324,6 +366,14 @@ fn after(r: &Rating) -> Vec<Row> {
         }
         x.edit = Some("load");
         v.push(x);
+        // Contacts beside it: the most that can come its way.
+        if let Some(b) = r.beside {
+            let most = dataset::amps_text(b.amps);
+            let most = if b.whole { tr!("wires.rating.up_to", amps = most) } else { tr!("wires.rating.or_more", amps = most) };
+            let mut x = row(tr!("wires.rating.beside"), most, tr!("wires.rating.beside_note"));
+            x.tip = tr!("wires.rating.beside_how").to_string();
+            v.push(x);
+        }
     } else if !matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Earth)) {
         // In words: a dash would read as no current.
         let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
@@ -366,14 +416,6 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         let word = [Basis::Datasheet, Basis::Table, Basis::Manual].get(basis).map_or("datasheet", |b| b.word());
         let mut call = RatingParams::of(id);
         call.basis = Some(Some(TextOrNumber::Text(word.to_string())));
-        // Contacts beside it: the most that can come its way.
-        if let Some(b) = r.beside {
-            let most = dataset::amps_text(b.amps);
-            let most = if b.whole { tr!("wires.rating.up_to", amps = most) } else { tr!("wires.rating.or_more", amps = most) };
-            let mut x = row(tr!("wires.rating.beside"), most, tr!("wires.rating.beside_note"));
-            x.tip = tr!("wires.rating.beside_how").to_string();
-            v.push(x);
-        }
         out.push(RatingWrite::Rating(Box::new(call)));
     }
     // Method (cables).
@@ -416,7 +458,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width(), space::S), egui::Sense::hover());
     ui.painter().hline(rr.x_range(), rr.center().y, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let _ = value_row(ui, &carries(r), id, p.writable);
-    for x in after(r) {
+    for x in after(r, p.from_supply.as_ref()) {
         if let Some(call) = value_row(ui, &x, id, p.writable) {
             out.push(call);
         }

@@ -9,6 +9,7 @@
 //! last rows stay until then. No refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+use ecad_electrical::circuits::RatedSubject;
 use ecad_text_macros::tr;
 
 /// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
@@ -256,6 +257,14 @@ impl Reports {
             }
             if self.cables_shown {
                 self.cables.sync_rating(serial, kept);
+            }
+            if self.wires_shown {
+                let s = self.wires.selected().and_then(|k| self.wires.source.ids.get(k).copied()).map(RatedSubject::Wire);
+                self.wires.source.rating.sync_from_supply(serial, p, s);
+            }
+            if self.cables_shown {
+                let s = self.cables.selected().and_then(|k| self.cables.ids.get(k).copied()).map(RatedSubject::Cable);
+                self.cables.source.rating.sync_from_supply(serial, p, s);
             }
         }
         if self.power_shown {

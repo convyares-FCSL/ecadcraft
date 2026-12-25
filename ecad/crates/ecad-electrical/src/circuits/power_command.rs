@@ -83,6 +83,9 @@ pub struct LoadRow {
     pub through: Option<String>,
     /// A source it feeds (a branch), drawing `amps`.
     pub branch: bool,
+    /// The volt drop added up from the incoming supply to it; from the last power supply or transformer on the way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_supply: Option<super::commands::FromSupplyRow>,
 }
 
 /// One diversity group under a source.
@@ -270,6 +273,11 @@ impl Generic for Power {
         let key = named(doc, &t, &text)?;
         let depth = order.iter().find(|(k, _)| *k == key).map_or(0, |(_, d)| *d);
         let Some(s) = b.sources.get(&key) else { return Err(CmdError::refused(format!("{} is not a source.", text.trim()))) };
+        let nets = t.sources.get(&key).map(|(_, w)| w.nets.clone()).unwrap_or_default();
+        let mut ctx = super::circuit::Context::new_without_power(doc);
+        ctx.set_power(std::sync::Arc::new(super::load::NetLoads::of(doc, &t)));
+        let sums = super::commands::from_supply(doc, &mut ctx, &t, &nets);
+        let drop_to = |d| sums.of_load(doc, d, &nets).map(|d| super::commands::FromSupplyRow::of(doc, &d));
         let mut loads: Vec<LoadRow> = s
             .loads
             .iter()
@@ -281,6 +289,7 @@ impl Generic for Power {
                 group: l.group.clone(),
                 through: l.through.clone(),
                 branch: false,
+                from_supply: drop_to(l.device),
             })
             .collect();
         loads.extend(s.branches.iter().map(|d| LoadRow {
@@ -291,6 +300,7 @@ impl Generic for Power {
             group: None,
             through: None,
             branch: true,
+            from_supply: drop_to(d.key.device),
         }));
         let groups = s
             .groups

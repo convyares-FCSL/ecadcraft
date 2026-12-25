@@ -45,7 +45,7 @@ pub(crate) fn wire(h: &mut H, a: &str, b: &str) -> WireId {
         .unwrap_or_else(|| panic!("a wire {a} to {b}"))
 }
 
-fn length(h: &mut H, w: WireId, metres: Option<&str>) {
+pub(super) fn length(h: &mut H, w: WireId, metres: Option<&str>) {
     run(h, "setprop", json!({"wire": w.hex(), "key": "length", "value": metres}));
 }
 
