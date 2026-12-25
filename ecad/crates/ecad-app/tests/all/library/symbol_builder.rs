@@ -24,6 +24,13 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
+/// Save in the builder, which a symbol with several points puts below the panel's edge.
+fn press_save(h: &mut H) {
+    h.get_by_id(details::SAVE).scroll_to_me();
+    h.run_steps(4);
+    h.get_by_id(details::SAVE).click();
+}
+
 fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b =
         Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
@@ -165,7 +172,7 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(2);
     let before = head(&mut h);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "Save is one transaction");
     let d = doc(&mut h);
@@ -208,7 +215,7 @@ fn how_many_wires_a_point_takes_is_set_in_the_builder_and_goes_with_the_symbol()
     assert!(h.query_by_id(details::REFUSAL).is_some(), "no point takes none");
     point_takes(&mut h, "2", "4");
     assert!(h.query_by_id(details::REFUSAL).is_none());
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
     assert_eq!(rows.iter().map(|r| r.rep).collect::<Vec<_>>(), reps, "the copies are listed by page, then by tag");
@@ -263,7 +270,7 @@ fn edit_symbol_reviews_every_copy_with_update_selected_when_one_clashes() {
     // Delete point 2 (wired on the first copy).
     h.state_mut().library.builder.as_mut().unwrap().draft.delete(Picked::Point(1));
     h.run_steps(2);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let r = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review");
     assert_eq!(r.choice, review::Choice::Selected, "a clash pre-selects Update selected");
@@ -328,7 +335,7 @@ fn make_symbol_from_lines_offers_points_and_replaces_the_drawing_on_save() {
     fill(&mut h, details::KEY, "box1");
     fill(&mut h, details::PREFIX, "A");
     h.run_steps(2);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "box1").expect("made");
@@ -365,7 +372,7 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
     fill(&mut h, details::KEY, "mine");
     fill(&mut h, details::PREFIX, "A");
     h.run_steps(2);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     assert!(h.state().library.builder.is_none(), "saved: {:?}", h.state().library.builder.as_ref().and_then(|b| b.refusal.clone()));
     let d = doc(&mut h);
@@ -389,7 +396,7 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     click_mm(&mut h, 10.0, 0.0);
     fill(&mut h, details::KEY, "coil2");
     h.run_steps(2);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "coil2").expect("saved");
@@ -529,7 +536,7 @@ fn screenshots_for_the_owner() {
     fill(&mut h, details::PREFIX, "B");
     h.run_steps(3);
     shot(&h, "048-builder-ready.png");
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     shot(&h, "048-browser.png");
     // Three copies, one wired on point 2; edit and delete point 2: the review.
@@ -544,7 +551,7 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     h.state_mut().library.builder.as_mut().unwrap().draft.delete(Picked::Point(1));
     h.run_steps(2);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     shot(&h, "048-review.png");
     h.get_by_id(review::BACK).click();
@@ -577,7 +584,7 @@ fn a_points_polarity_is_set_in_the_builder_and_goes_with_the_symbol() {
     h.run_steps(3);
     h.get_by_id(details::HAS_POLARITY).click();
     h.run_steps(3);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
     assert!(rows[0].line().contains("2 is a - point"), "the review says what changes: {:?}", rows[0].changes);
@@ -609,7 +616,7 @@ fn a_points_side_is_set_in_the_builder_and_every_copy_starts_with_it() {
     h.run_steps(3);
     h.get_by_label("Output").click();
     h.run_steps(3);
-    h.get_by_id(details::SAVE).click();
+    press_save(&mut h);
     h.run_steps(4);
     let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
     assert!(rows[0].line().contains("2 is an output"), "the review says what changes: {:?}", rows[0].changes);

@@ -27,6 +27,8 @@ const LABEL_WIDTH: f32 = 72.0;
 const WIRES_WIDTH: f32 = 64.0;
 /// The width of the list of a point's side.
 const SIDE_WIDTH: f32 = 96.0;
+/// Where a point's side starts: under its label.
+const SIDE_INDENT: f32 = 25.0;
 
 /// Stable ids (author ids); the panel's own is its area's id.
 pub const DETAILS: &str = "library.details";
@@ -238,12 +240,6 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             if let Some(polarity) = crate::inspector::points::polarity_list(ui, (&p.key.to_string(), &polarity_id), p.polarity, !fixed) {
                 b.draft.set_polarity(i, polarity);
             }
-            let side_id = format!("library.details.points.side.{}", p.key);
-            let side = ui.scope(|ui| crate::inspector::points::side_list(ui, (&p.key.to_string(), &side_id), p.role, !fixed, SIDE_WIDTH));
-            side.response.on_hover_text(tr!("library.details.side_of_a_supply"));
-            if let Some(side) = side.inner {
-                b.draft.set_role(i, side);
-            }
             ui.label(RichText::new(format!("{}, {}", draft::fmt_mm(p.at.x), draft::fmt_mm(p.at.y))).small().color(c32(s.text_3)));
             if !fixed
                 && ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, tr!("library.details.remove_the_point"))).clicked()
@@ -253,6 +249,17 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         });
         r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Row, true, p.key.to_string()));
         ecad_widgets::prim::author_id(&r.response, &row_id);
+        // Under its label: the panel has no room for it beside the rest.
+        ui.horizontal(|ui| {
+            ui.add_space(SIDE_INDENT);
+            ui.label(RichText::new(tr!("inspector.points.side_of", point = p.key.to_string())).small().color(c32(s.text_3)));
+            let side_id = format!("library.details.points.side.{}", p.key);
+            let side = ui.scope(|ui| crate::inspector::points::side_list(ui, (&p.key.to_string(), &side_id), p.role, !fixed, SIDE_WIDTH));
+            side.response.on_hover_text(tr!("library.details.side_of_a_supply"));
+            if let Some(side) = side.inner {
+                b.draft.set_role(i, side);
+            }
+        });
     }
 
     section(ui, tr!("library.browser.text_slots"));
