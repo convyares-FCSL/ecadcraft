@@ -323,7 +323,7 @@ fn a_lost_picture_is_lost_while_another_open_project_shows_the_same_one() {
 fn has_its_file(h: &mut H) -> bool {
     use ecad_canvas::doc::{Drawing, EntityKind};
     let of = |d: &Drawing| d.model.iter().find_map(|e| if let EntityKind::Picture(p) = &e.kind { Some(p.source.bytes.is_some()) } else { None });
-    let shown = of(&h.s.doc().unwrap()).unwrap();
+    let shown = of(h.s.doc().unwrap()).unwrap();
     let page = h.first_page();
     assert_eq!(h.p(|p| of(&ecad_engine::pages::preview::preview_drawing(p, page).unwrap())), Some(shown));
     shown
