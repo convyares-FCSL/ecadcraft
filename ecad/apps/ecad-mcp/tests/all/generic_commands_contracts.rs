@@ -306,6 +306,11 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
         json!({"device": device, "strip": f.strip})
     }),
+    ("todevice", |c, f| {
+        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
+        let position = s(&c.exec("toposition", json!({"device": device, "strip": f.strip})), "position");
+        json!({"strip": f.strip, "position": position})
+    }),
 ];
 
 /// Folders, pages, designations, the project and its styles.

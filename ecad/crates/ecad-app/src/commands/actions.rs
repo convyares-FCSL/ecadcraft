@@ -1385,6 +1385,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("importlist", "File ▸ Import a list…, Devices ▸ Devices: Import and Project ▸ PLC ▸ Import I/O list"),
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
+    ("todevice", "Terminals ▸ Strips: the ribbon's Promote on a fuse terminal, and its menu's Make it a device"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),

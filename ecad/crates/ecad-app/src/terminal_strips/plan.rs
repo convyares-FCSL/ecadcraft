@@ -301,15 +301,17 @@ impl TerminalStripPlanSource {
             } else {
                 (tr!("terminal_strips.plan.new_sheet_here"), PositionEdit::NewSheet)
             };
-            let params = StrippositionParams { strip: k.0, edit, at: Some(WordsParam::List(vec![row.label.clone()])), to: None, ty: None };
+            let params =
+                StrippositionParams { strip: k.0, edit, at: Some(WordsParam::List(vec![row.label.clone()])), to: None, level: None, ty: None };
             out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words.to_string(), ListAction::Run(l))));
         }
         if row.connection_point.is_some() {
             let at = Some(WordsParam::List(vec![row.label.clone()]));
-            let params = StrippositionParams { strip: k.0, edit: PositionEdit::Swap, at, to: None, ty: None };
+            let params = StrippositionParams { strip: k.0, edit: PositionEdit::Swap, at, to: None, level: None, ty: None };
             let words = tr!("commands.actions.swap_top_and_bottom").to_string();
             out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words, ListAction::Run(l))));
         }
+        out.extend(parted(k.0, row).and_then(|(words, line)| Some((words.to_string(), ListAction::Run(line.ok()?)))));
         out
     }
 
@@ -440,6 +442,26 @@ impl TableSource for TerminalStripPlanSource {
             None => String::new(),
         }
     }
+}
+
+/// What makes the terminal or level at `row` of strip `strip` something else: a level of the terminal before it, a
+/// terminal of its own, or a device.
+fn parted(strip: DeviceId, row: &BlockRow) -> Option<(&'static str, Result<String, ecad_electrical::CmdError>)> {
+    use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams, parts_at};
+    let edit = |edit, level| {
+        let at = Some(WordsParam::List(vec![row.label.clone()]));
+        ecad_engine::commands::line::<Stripposition>(&StrippositionParams { strip, edit, at, to: None, level, ty: None })
+    };
+    if row.ty.multi() {
+        let apart = parts_at(row.ty, row.level);
+        return apart.then(|| (tr!("terminal_strips.plan.make_it_a_terminal"), edit(PositionEdit::Promote, Some(row.level))));
+    }
+    if row.ty.passes_through() {
+        return Some((tr!("terminal_strips.plan.make_it_a_level"), edit(PositionEdit::Demote, None)));
+    }
+    let fuse = row.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse && row.connection_point.is_some();
+    let device = TodeviceParams { strip, position: row.label.clone() };
+    fuse.then(|| (tr!("terminal_strips.plan.make_it_a_device"), ecad_engine::commands::line::<Todevice>(&device)))
 }
 
 /// The clamp whose conductors column `col` shows.
@@ -633,7 +655,7 @@ impl TerminalStripPlanView {
         let to = to.label.clone();
         let at = if self.table.selection.contains(key) { self.picked_labels(key.0) } else { vec![row.label.clone()] };
         let at = Some(WordsParam::List(at));
-        let params = StrippositionParams { strip: key.0, edit: PositionEdit::Move, at, to: Some(to.clone()), ty: None };
+        let params = StrippositionParams { strip: key.0, edit: PositionEdit::Move, at, to: Some(to.clone()), level: None, ty: None };
         self.pending = Some((key, POSITION));
         self.pick = Some((key.0, to));
         ecad_engine::commands::line::<Stripposition>(&params).ok()

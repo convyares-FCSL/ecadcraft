@@ -202,3 +202,32 @@ fn a_terminal_is_swapped_from_the_page_and_from_its_row() {
     pick(&mut h, ":1", "Swap top and bottom");
     assert_eq!(above(&mut h), 1);
 }
+
+/// Demote and Promote on the ribbon make a terminal a level of the one before it and back; on a fuse terminal Promote makes
+/// it a device.
+#[test]
+fn promote_and_demote_change_the_picked_terminal() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210], [180, 110, 180, 210]]);
+    let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
+    terminals(&mut h, [170, 160], [190, 160], json!({"strip": strip.hex(), "type": "FUSE"}));
+    let types = |h: &mut H| {
+        let at = ecad_electrical::terminal_strips::terminal_blocks::positions(&doc(h), strip);
+        at.iter().map(|p| p.ty.type_word()).collect::<Vec<_>>()
+    };
+    show(&mut h, strip);
+    let press = |h: &mut H, row: &str, button: &str| {
+        h.query_all_by_label_contains(row).next().expect("the terminal's row").click();
+        h.run_steps(4);
+        h.get_by_label(button).click();
+        h.run_steps(8);
+    };
+    press(&mut h, ":2", "Demote");
+    assert_eq!(types(&mut h), ["x2", "fuse"]);
+    press(&mut h, ":1.2", "Promote");
+    assert_eq!(types(&mut h), ["feed-through", "feed-through", "fuse"]);
+    let devices = doc(&mut h).devices().len();
+    pick(&mut h, ":3", "Make it a device");
+    assert_eq!(types(&mut h), ["feed-through", "feed-through"]);
+    assert_eq!(doc(&mut h).devices().len(), devices + 1);
+}

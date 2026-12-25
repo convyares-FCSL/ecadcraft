@@ -125,6 +125,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "agentsession",
     "terminalblocklabel",
     "toposition",
+    "todevice",
     "stripnew",
     "stripposition",
     "setdefault",

@@ -71,6 +71,10 @@ shows the level drawn twice. Two new jumper bars with one number are both kept, 
 - **Swapped**, a terminal block's symbols are turned over where they are, and each connection point keeps its wire and its
   place on the page and takes the other clamp's key. Why not move the wires to the other points: a wire would then be
   another wire, and its number, type and cable core would have to be found again.
+- **Made a level** of the terminal block before it, or a terminal block again, and **made a device**, it is the same: its
+  symbol becomes the one of its new type where it is, and its connection points keep their identity, with a new key, label or
+  owner. A pass-through block has four points and a level two, so the sides no wire is on go, or come. Which pairs make a
+  type is a table of the catalogue's types (`levels_apart::JOINED`), and no other pair is allowed.
 
 Why the position label on every level, and not `1.L` as the label: renumbering, accessories, jumper
 bars, spare positions and the BOM all work by position. Keeping the position label shared makes them

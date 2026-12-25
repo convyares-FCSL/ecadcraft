@@ -245,6 +245,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::New => Command("stripnew"),
             TerminalsRun::Renumber => Command("renumber"),
             TerminalsRun::Insert | TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap => Command("stripposition"),
+            TerminalsRun::Promote | TerminalsRun::Demote => Command("stripposition"),
             TerminalsRun::JumperBar | TerminalsRun::RemoveJumperBar => Command("jumper"),
             TerminalsRun::Accessory => Command("accessory"),
         },

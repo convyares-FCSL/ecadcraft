@@ -309,6 +309,10 @@ pub enum TerminalsRun {
     MoveDown,
     /// The picked terminals' wires change clamps, top to bottom.
     Swap,
+    /// The picked level becomes a terminal of its own, and a fuse terminal a device.
+    Promote,
+    /// The picked terminal becomes a level of the one before it.
+    Demote,
     /// Join the picked terminals with a jumper bar.
     JumperBar,
     /// Take off the jumper bar on the picked terminals.
@@ -806,9 +810,6 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     }
 }
 
-/// Why Promote and Demote are greyed.
-const WHY_TERMINALS: &str = "Making a terminal a level of its neighbour, and back, comes later.";
-
 /// Terminals ▸ Strips: a new strip, the row picked (a strip or a terminal of it), its links and accessories, then the
 /// tables' own.
 const TERMINALS: &[Group] = &[
@@ -831,8 +832,8 @@ const TERMINALS: &[Group] = &[
             b("Move up", Icon::ChevronUp, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveUp))),
             b("Move down", Icon::ChevronDown, None, Run::Shell(ShellRun::Terminals(TerminalsRun::MoveDown))),
             b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
-            off("Promote", Icon::ChevronsLeft, WHY_TERMINALS),
-            off("Demote", Icon::ChevronsRight, WHY_TERMINALS),
+            b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
+            b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
         ],
         &[],
     ),

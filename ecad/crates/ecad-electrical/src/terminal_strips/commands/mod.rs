@@ -4,6 +4,7 @@ pub mod accessories;
 pub(crate) mod copy;
 pub mod edit;
 pub mod levels;
+pub mod levels_apart;
 pub mod place_blocks;
 pub mod plan;
 pub mod reads;

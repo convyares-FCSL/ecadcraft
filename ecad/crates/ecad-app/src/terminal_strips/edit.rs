@@ -18,6 +18,7 @@ use super::plan::{BlockKey, POSITION, PlanRow};
 use crate::commands::ribbon::TerminalsRun;
 use crate::reports::panel::{accessory_menu, accessory_menu_at};
 use crate::shell::ribbon::Greyed;
+use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams};
 
 /// The plan row picked: a position, or an accessory in a gap.
 enum Picked {
@@ -105,8 +106,13 @@ impl crate::shell::app::App {
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap, Some((_, Some((_, Picked::Position(_)))))) => Ok(()),
-            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap, Some(_)) => no(tr!("terminal_strips.edit.pick_a_terminal_first")),
+            (
+                TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap | TerminalsRun::Promote | TerminalsRun::Demote,
+                Some((_, Some((_, Picked::Position(_))))),
+            ) => Ok(()),
+            (TerminalsRun::MoveUp | TerminalsRun::MoveDown | TerminalsRun::Swap | TerminalsRun::Promote | TerminalsRun::Demote, Some(_)) => {
+                no(tr!("terminal_strips.edit.pick_a_terminal_first"))
+            }
         }
     }
 
@@ -128,6 +134,8 @@ impl crate::shell::app::App {
             TerminalsRun::Insert => PositionEdit::Insert,
             TerminalsRun::MoveUp => PositionEdit::Up,
             TerminalsRun::MoveDown => PositionEdit::Down,
+            TerminalsRun::Demote => PositionEdit::Demote,
+            TerminalsRun::Promote => return self.promote_picked(strip, picked.map(|(k, _)| k)),
             TerminalsRun::Swap => return self.edit_picked_positions(PositionEdit::Swap),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
@@ -144,6 +152,31 @@ impl crate::shell::app::App {
             }
         };
         self.edit_position(strip, picked, edit);
+    }
+
+    /// The level at `row` becomes a terminal of its own, and a fuse terminal a device; a refusal shows at the row.
+    fn promote_picked(&mut self, strip: DeviceId, row: Option<BlockKey>) {
+        let source = self.dialogs.reports.as_ref().map(|r| &r.connection_points.source);
+        let Some(PlanRow::Block { row: r, .. }) = source.zip(row).and_then(|(s, k)| s.row(k)) else { return };
+        let (label, level) = (r.label.clone(), r.level);
+        if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+            match self.call::<Todevice>(TodeviceParams { strip, position: label }) {
+                // Its row goes, so the ribbon says where it went.
+                Ok(done) => self.ribbon.said = Some(done.message),
+                Err(e) => self.position_edited(row, Some(e.to_string())),
+            }
+            return;
+        }
+        let at = Some(WordsParam::Text(label));
+        let params = StrippositionParams { strip, edit: PositionEdit::Promote, at, to: None, level: Some(level), ty: None };
+        match self.call::<Stripposition>(params) {
+            Ok(done) => {
+                if let (Some(r), Some(l)) = (self.dialogs.reports.as_mut(), done.position) {
+                    r.connection_points.pick = Some((strip, l));
+                }
+            }
+            Err(e) => self.position_edited(row, Some(e.to_string())),
+        }
     }
 
     /// Whether the last pick in Terminals is a row of the strip's table (a terminal or an accessory).
@@ -192,7 +225,7 @@ impl crate::shell::app::App {
 
     /// Run `edit` at `at`; a refusal shows at `row`.
     fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
-        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, ty: None }) {
+        match self.call::<Stripposition>(StrippositionParams { strip, edit, at, to: None, level: None, ty: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
                     self.ribbon.said = Some(done.message);
@@ -277,7 +310,7 @@ impl crate::shell::app::App {
         let label =
             p.read(&mut self.cad.session, |p, _| ecad_electrical::terminal_strips::terminal_blocks::position_label(p.ledger.document(), point))?;
         let at = Some(WordsParam::Text(label));
-        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, ty: None });
+        let done = self.call::<Stripposition>(StrippositionParams { strip, edit: PositionEdit::Swap, at, to: None, level: None, ty: None });
         done.map(|_| ()).map_err(|e| refused(e.to_string()))
     }
 

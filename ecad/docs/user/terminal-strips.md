@@ -141,6 +141,14 @@ take every terminal picked (typed: `stripposition` with a list in `at`), or ever
 - **Swap top and bottom** changes the side the wires of the picked terminals land on: those on clamp 1 are on clamp 2, and the
   other way round. The terminal's symbol is turned over where it is and no wire moves on the page. A jumper bar on fuse or
   disconnect terminals goes to the other clamp with the wires it joins, so all its terminals are swapped together.
+- **Demote** makes the picked terminal the next level of the terminal before it, and **Promote** makes the picked level a
+  terminal of its own again, after the one it was on. The numbers after it count down or up. Two feed-through terminals make a
+  two-level one, a third makes a three-level one, and a PE terminal on a two-level one makes an L/N/PE one; ECAD refuses any
+  other pair and names the types. The wires, jumper bars and accessories stay, and the symbols stay where they are on the page.
+  A terminal with wires at its ends and at its sides is refused until they are at two opposite sides, because a level has one
+  clamp at each end. A part chosen for the one terminal is not kept: it takes the part of its new type.
+- **Promote** on a fuse terminal takes it off the strip as a device of its own with the next tag (`-F5`). Its symbol, wires,
+  rating and part go with it. Take it off its jumper bar first. **Make strip position** puts it back.
 - **Renumber** opens the Renumber dialog for this strip.
 - **Jumper bar** joins the terminals picked with one: hold Ctrl or Shift and click two or more. It joins exactly
   those picked, not one between them. As on the page, a jumper bar between two potentials is made, and Checks says so:
@@ -158,7 +166,8 @@ would leave a spare somewhere else, and says why.
 
 Right-click a terminal, or press the Menu key on its row, for **Join it**, **Hide jumper bar** or
 **Show jumper bar** (see [Jumper bars](#jumper-bars)), **Start a new sheet of the plan here** (see
-[Strip pages](#strip-pages)) and **Swap top and bottom**.
+[Strip pages](#strip-pages)), **Swap top and bottom**, and what the terminal can become: **Make it a level of the terminal
+before it**, **Make it a terminal of its own** or **Make it a device**.
 
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
@@ -323,12 +332,15 @@ setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
 toposition {"device": "<fuse terminal id>"}
+todevice {"strip": "<id>", "position": "4"}
 stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
 stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
 stripposition {"strip": "<id>", "edit": "swap", "at": "4"}
+stripposition {"strip": "<id>", "edit": "demote", "at": "5"}
+stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
 stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
@@ -354,6 +366,6 @@ with accessories, the default). Each edit is one transaction.
 ## Limits
 
 - Accessories are placed by hand; there are no test plugs or rail parts, and marker text is not printed.
-- A fuse position cannot be turned back into a device.
+- A multi-level terminal drawn as one symbol with every level on it cannot be demoted or promoted; draw it level by level.
 - Multi-level terminal blocks still have one connection point per level at the circle's centre; only feed-through
   and PE blocks have a point on each side.

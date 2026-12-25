@@ -44,7 +44,11 @@
     "terminal_strips.plan.takes_the_place_of": "Takes the place of {to}",
     "terminal_strips.plan.drop_it_on_a_terminal": "Drop it on a terminal of its strip",
     "terminal_strips.plan.an_accessory_goes_with_its_terminal": "An accessory goes with the terminal before it",
-    "commands.actions.select_a_terminal_first": "Select a terminal of a strip on the page first."
+    "commands.actions.select_a_terminal_first": "Select a terminal of a strip on the page first.",
+    "terminal_strips.plan.make_it_a_level": "Make it a level of the terminal before it",
+    "terminal_strips.plan.make_it_a_terminal": "Make it a terminal of its own",
+    "terminal_strips.plan.make_it_a_device": "Make it a device",
+    "cmd.todevice": "Make Fuse Terminal Device"
   },
   "fr": {
     "library.parts.device_size": "Taille de l'appareil",
@@ -78,7 +82,11 @@
     "terminal_strips.plan.takes_the_place_of": "Prend la place de {to}",
     "terminal_strips.plan.drop_it_on_a_terminal": "Déposez-la sur une borne de son bornier",
     "terminal_strips.plan.an_accessory_goes_with_its_terminal": "Un accessoire suit la borne qui le précède",
-    "commands.actions.select_a_terminal_first": "Sélectionnez d'abord une borne d'un bornier sur le folio."
+    "commands.actions.select_a_terminal_first": "Sélectionnez d'abord une borne d'un bornier sur le folio.",
+    "terminal_strips.plan.make_it_a_level": "En faire un étage de la borne précédente",
+    "terminal_strips.plan.make_it_a_terminal": "En faire une borne à part",
+    "terminal_strips.plan.make_it_a_device": "En faire un appareil",
+    "cmd.todevice": "Créer un appareil borne à fusible"
   },
   "de": {
     "library.parts.device_size": "Gerätegröße",
@@ -112,6 +120,10 @@
     "terminal_strips.plan.takes_the_place_of": "Nimmt den Platz von {to} ein",
     "terminal_strips.plan.drop_it_on_a_terminal": "Auf eine Klemme ihrer Klemmleiste ziehen",
     "terminal_strips.plan.an_accessory_goes_with_its_terminal": "Zubehör folgt der Klemme davor",
-    "commands.actions.select_a_terminal_first": "Zuerst eine Klemme einer Klemmleiste auf der Seite auswählen."
+    "commands.actions.select_a_terminal_first": "Zuerst eine Klemme einer Klemmleiste auf der Seite auswählen.",
+    "terminal_strips.plan.make_it_a_level": "Zur Etage der Klemme davor machen",
+    "terminal_strips.plan.make_it_a_terminal": "Zu einer eigenen Klemme machen",
+    "terminal_strips.plan.make_it_a_device": "Zu einem Betriebsmittel machen",
+    "cmd.todevice": "Betriebsmittel aus Sicherungsklemme erstellen"
   }
 }
