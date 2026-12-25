@@ -49,7 +49,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 23] = [
+static FIELDS: [Field; 25] = [
     Field {
         key: "size",
         label: "Size",
@@ -87,6 +87,8 @@ static FIELDS: [Field; 23] = [
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier", label: FieldId::TypeSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier_part_no", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    super::datasheet_field(),
+    super::link_field(),
     super::pack_field(),
     super::on_bom_field(),
     // The cable's defaults.

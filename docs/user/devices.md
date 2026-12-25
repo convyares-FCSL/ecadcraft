@@ -277,6 +277,23 @@ sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can ha
 Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
 `rating.range` and `rating.safety` the same way.
 
+### Datasheet and Link
+
+Every part has two web addresses: **Datasheet**, the manufacturer's page or document about it, and **Link**, your
+company's own place for it, such as SharePoint. They are with the part's other fields: on a device, its accessories, a
+strip's parts, a connector half, an item, an enclosure, a rail or trunking run and a cable, and on the wire, cable and gland types and
+the ferrule. Only the address is kept, never the document.
+
+- The small button beside an address opens it in your browser. A row of the Devices, Cables and Parts lists that has one
+  offers **Open datasheet** and **Open link** in its menu (right-click).
+- An address starts with `http://` or `https://`; anything else is refused as you type it, and is not opened.
+- **Datasheet** and **Link** are columns of the three lists, off until you tick them, and are in the CSV while they show.
+- A cable with none of its own has its type's, as the rest of its part does; a strip's part has the project's.
+- On the BOM a row shows the address its devices give. When two of them give different ones it shows `?`.
+
+Only a click opens an address: no command does, so an agent cannot. It can read and set them:
+`partset {"device": "-K01", "datasheet": "https://example.com/ct-9a.pdf"}` (`null` clears one).
+
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or

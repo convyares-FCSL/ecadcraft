@@ -93,6 +93,8 @@ fn together(lines: &[&PartLine]) -> Result<PartLine, Differ> {
         kept.supplier = kept.supplier.or_else(|| l.supplier.clone());
         kept.supplier_part_no = kept.supplier_part_no.or_else(|| l.supplier_part_no.clone());
         kept.description = kept.description.or_else(|| l.description.clone());
+        kept.datasheet = kept.datasheet.or_else(|| l.datasheet.clone());
+        kept.link = kept.link.or_else(|| l.link.clone());
         kept.on_bom = kept.on_bom.or(l.on_bom);
         if kept.contacts.is_empty() {
             kept.contacts.clone_from(&l.contacts);

@@ -16,6 +16,8 @@ manufacturer_part_no = ""
 supplier = ""
 supplier_part_no = ""
 description = ""
+datasheet = ""
+link = ""
 
 [styles.gland.m12]
 size = "M12"

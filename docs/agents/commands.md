@@ -121,7 +121,7 @@ headers, so the keys and the cells always line up.
   `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
-  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no` (when shown), then one
+  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no`, `datasheet` and `link` (each when shown), then one
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from

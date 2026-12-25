@@ -9,13 +9,13 @@ use ecad_model::{ConnectionPointId, DeviceId};
 use serde_json::{Value, json};
 
 /// `-X01`: six drawn terminals, 1…6 left to right on six wires, offering eight.
-struct F {
-    h: H,
-    strip: DeviceId,
+pub(crate) struct F {
+    pub(crate) h: H,
+    pub(crate) strip: DeviceId,
     terms: Vec<ConnectionPointId>,
 }
 
-fn fixture(seed: u64) -> F {
+pub(crate) fn fixture(seed: u64) -> F {
     let mut h = H::numbered(seed);
     h.first_page();
     for i in 0..6 {

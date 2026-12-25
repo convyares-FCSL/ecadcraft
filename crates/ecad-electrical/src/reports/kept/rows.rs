@@ -107,6 +107,8 @@ impl ReportModels {
                 manufacturer_part_no: t.manufacturer_part_no.clone(),
                 article: t.supplier_part_no.clone().map(Agreed::All),
                 supplier: t.supplier.clone().map(Agreed::All),
+                datasheet: t.line.datasheet().map(|a| Agreed::All(a.into())),
+                link: t.line.link().map(|a| Agreed::All(a.into())),
                 ..BomRow::default()
             });
         }
@@ -128,6 +130,8 @@ impl ReportModels {
                 manufacturer_part_no: a.manufacturer_part_no.clone(),
                 article: a.supplier_part_no.clone(),
                 supplier: a.supplier.clone(),
+                datasheet: a.datasheet.clone(),
+                link: a.link.clone(),
                 accessory: Some(a.accessory.clone()),
                 ..BomRow::default()
             });
@@ -153,6 +157,13 @@ impl ReportModels {
         }
         let article = agreed(&es, |e| e.supplier_part_no.as_deref(), FieldId::PartOrderCode.label());
         let supplier = agreed(&es, |e| e.supplier.as_deref(), FieldId::PartSupplier.label());
+        // An entry without an address says nothing against another's.
+        let given = |of: fn(&Entry) -> Option<&str>, name| {
+            let with: Vec<&Entry> = es.iter().copied().filter(|e| of(e).is_some()).collect();
+            agreed(&with, of, name)
+        };
+        let datasheet = given(|e| e.datasheet.as_deref(), DATASHEET);
+        let link = given(|e| e.link.as_deref(), LINK);
         let ratings = rating_cells(&es);
         let mut row = BomRow {
             location,
@@ -169,6 +180,8 @@ impl ReportModels {
             manufacturer_part_no: first.manufacturer_part_no.clone(),
             article,
             supplier,
+            datasheet,
+            link,
             pack_size: es.iter().fold(PackSizes::default(), |mut all, e| {
                 all.add(&e.pack_size);
                 all
@@ -238,6 +251,8 @@ impl ReportModels {
                     manufacturer_part_no: e.manufacturer_part_no.clone(),
                     article: e.supplier_part_no.clone().map(Agreed::All),
                     supplier: e.supplier.clone().map(Agreed::All),
+                    datasheet: e.datasheet.clone().map(Agreed::All),
+                    link: e.link.clone().map(Agreed::All),
                     pack_size: e.pack_size.clone(),
                     entries: vec![(Owner::Device(c), e.line)],
                     roles: e.role.iter().cloned().collect(),

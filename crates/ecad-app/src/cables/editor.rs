@@ -162,6 +162,8 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
         CableField::Supplier,
         CableField::SupplierPartNo,
         CableField::PackSize,
+        CableField::Datasheet,
+        CableField::Link,
     ] {
         if let Some((v, s)) = cables::part_value(doc, k, f) {
             c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));

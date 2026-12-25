@@ -171,7 +171,7 @@ fn naming(on: On, id: &StyleRef) -> CableInput {
 }
 
 /// The fields a cable may say itself that its type says too, with the type's key.
-const CABLE_OWN: [(CableField, &str); 9] = [
+const CABLE_OWN: [(CableField, &str); 11] = [
     (CableField::Cores, cable::TYPE_CORES),
     (CableField::Shield, cable::TYPE_SHIELD),
     (CableField::Supplied, cable::TYPE_SUPPLIED),
@@ -179,6 +179,8 @@ const CABLE_OWN: [(CableField, &str); 9] = [
     (CableField::ManufacturerPartNo, "manufacturer_part_no"),
     (CableField::Supplier, "supplier"),
     (CableField::SupplierPartNo, "supplier_part_no"),
+    (CableField::Datasheet, "datasheet"),
+    (CableField::Link, "link"),
     (CableField::PackSize, "pack_size"),
     (CableField::OnBom, "on_bom"),
 ];

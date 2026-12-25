@@ -213,6 +213,8 @@ pub struct Reports {
     /// Each BOM row's Order qty.
     pub(crate) orders: Vec<crate::reports::list::RowOrder>,
     pub items: Vec<Option<ecad_model::LoosePartId>>,
+    /// The web addresses of each BOM row's part.
+    pub(crate) web: Vec<crate::shell::web::Addresses>,
     csv: Option<Table>,
     /// The rating fields some device in the BOM has a value for, with their headers: what Columns ▸ Rating offers.
     pub ratings_in_use: Vec<(&'static str, &'static str)>,
@@ -222,6 +224,8 @@ pub struct Reports {
 pub const COLUMNS: &str = "ecad.reports.columns";
 pub const COLUMN_ARTICLE: &str = "ecad.reports.columns.article";
 pub const COLUMN_PART_TYPE: &str = "ecad.reports.columns.part_type";
+/// Followed by `datasheet` or `link`.
+pub const COLUMN_WEB: &str = "ecad.reports.columns.web";
 pub const COLUMN_NESTED: &str = "ecad.reports.columns.nested";
 /// The Columns menu's Rating submenu; each of its checkboxes is `ecad.reports.columns.rating.<word>`.
 pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
@@ -332,6 +336,7 @@ impl Reports {
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
         self.items.clear();
+        self.web.clear();
         self.orders.clear();
         self.csv = None;
         if self.tab == Tab::Bom {
@@ -340,6 +345,7 @@ impl Reports {
             let nested = o.view.nested && self.group == Group::Location;
             self.orders = rows.iter().map(|r| crate::reports::list::RowOrder::of(r, nested)).collect();
             self.items = rows.iter().map(|r| if r.entries.len() == 1 { r.entries.first().and_then(|e| e.0.loose()) } else { None }).collect();
+            self.web = rows.iter().map(|r| r.web_addresses()).collect();
             self.csv = Some(o.bom_table_numbered(doc, self.group, o.view.clone(), true));
         }
         self.table = match (self.tab, self.cores_of) {
@@ -445,6 +451,19 @@ impl Reports {
                 if r.changed() {
                     *out = project_default("bom.column.part_type", ecad_model::naming::words::flag_word(part_type));
                     ui.close();
+                }
+                let web = [
+                    (ecad_model::objects::parts::DATASHEET, "datasheet", self.view.datasheet),
+                    (ecad_model::objects::parts::LINK, "link", self.view.link),
+                ];
+                for (label, word, shown) in web {
+                    let mut on = shown;
+                    let r = Checkbox::new(&mut on, crate::text::label(label)).show(ui);
+                    prim::author_id(&r, &format!("{COLUMN_WEB}.{word}"));
+                    if r.changed() {
+                        *out = project_default(&format!("bom.column.{word}"), ecad_model::naming::words::flag_word(on));
+                        ui.close();
+                    }
                 }
                 let rating = ui.menu_button(tr!("reports.panel.rating"), |ui| {
                     // The fields some device has a value for, and any column already on (so it can be turned off).

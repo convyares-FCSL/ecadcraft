@@ -83,6 +83,8 @@ fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
     assert_eq!(line.applies_to.len(), 3);
     assert_eq!(line.line.counted_in(), ecad_model::objects::loose_part::ItemUnit::Each);
     // The main part serves the whole device and is in no kit.
+    h.get_by_id("ecad.project.detail.part.make_main").scroll_to_me();
+    h.run_steps(4);
     h.get_by_id("ecad.project.detail.part.make_main").click();
     h.run_steps(6);
     assert!(!has_key(&h, "ecad.project.detail.part.0.for") && !has_key(&h, "ecad.project.detail.part.0.kit"));

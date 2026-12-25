@@ -4,6 +4,8 @@
 //! they are generic commands ([`crate::commands::run::Generic`]), so the engine's runner commits the
 //! ops and answers in JSON.
 
+use crate::reports::commands::parts::web_address;
+use ecad_model::objects::parts::{DATASHEET, LINK};
 use std::collections::BTreeMap;
 
 use ecad_model::objects::bom::{BomRowId, MAX_ORDER};
@@ -279,7 +281,7 @@ fn sorted(mut fields: LineFields) -> LineFields {
 // bomitem
 
 /// The item fields `bomitem` takes, in the order they are checked (unit before qty).
-pub(crate) const ITEM_FIELDS: [&str; 13] = [
+pub(crate) const ITEM_FIELDS: [&str; 15] = [
     "tag",
     "description",
     "unit",
@@ -290,6 +292,8 @@ pub(crate) const ITEM_FIELDS: [&str; 13] = [
     "manufacturer",
     SUPPLIER_PART_NO_KEY,
     "supplier",
+    "datasheet",
+    "link",
     "pack_size",
     "on_bom",
     "stock_length",
@@ -383,6 +387,8 @@ fn with_fields(doc: &Document, ids: &mut IdAllocator, mut p: LoosePart, fields: 
             "manufacturer" => p.part.manufacturer = part_text(key, t)?,
             "manufacturer_part_no" => p.part.manufacturer_part_no = part_text(key, t)?,
             "supplier" => p.part.supplier = part_text(key, t)?,
+            "datasheet" => p.part.datasheet = web_address(DATASHEET, t)?,
+            "link" => p.part.link = web_address(LINK, t)?,
             _ => p.part.supplier_part_no = part_text(key, t)?,
         }
     }
@@ -641,6 +647,12 @@ pub struct LineParams {
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
+    /// The web address of the manufacturer's page or document about it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: FieldValue,
+    /// The web address of the company's own place for it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: FieldValue,
     /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack_size: FieldValue,
@@ -757,6 +769,12 @@ pub struct ItemParams {
     /// Who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
+    /// The web address of the manufacturer's page or document about it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: FieldValue,
+    /// The web address of the company's own place for it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: FieldValue,
     /// The sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack_size: FieldValue,
@@ -815,6 +833,12 @@ pub struct BomitemParams {
     /// A new item: who it is ordered from.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub supplier: FieldValue,
+    /// A new item: the web address of the manufacturer's page or document about it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: FieldValue,
+    /// A new item: the web address of the company's own place for it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: FieldValue,
     /// A new item: the sizes it is sold in, `10` or `1, 5, 10`.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack_size: FieldValue,
@@ -853,6 +877,8 @@ impl LineParams {
             (Field::Type, self.part_type),
             (Field::SupplierPartNo, self.supplier_part_no),
             (Field::Supplier, self.supplier),
+            (Field::Datasheet, self.datasheet),
+            (Field::Link, self.link),
             (Field::PackSize, self.pack_size),
             (Field::Qty, self.qty),
             (Field::Unit, unit_text(self.unit)),
@@ -879,6 +905,8 @@ impl ItemParams {
             ("manufacturer", self.manufacturer),
             ("supplier_part_no", self.supplier_part_no),
             ("supplier", self.supplier),
+            ("datasheet", self.datasheet),
+            ("link", self.link),
             ("pack_size", self.pack_size),
             ("on_bom", on_bom_text(self.on_bom)),
             ("stock_length", self.stock_length),
@@ -1045,6 +1073,8 @@ impl Generic for Bomitem {
                     manufacturer: p.manufacturer,
                     supplier_part_no: p.supplier_part_no,
                     supplier: p.supplier,
+                    datasheet: p.datasheet,
+                    link: p.link,
                     pack_size: p.pack_size,
                     on_bom: p.on_bom,
                     stock_length: p.stock_length,

@@ -749,6 +749,10 @@ pub const MANUFACTURER_KEY: &str = "manufacturer";
 pub const SUPPLIER_PART_NO_KEY: &str = "supplier_part_no";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
+/// The key of the web address of a part's datasheet.
+pub const DATASHEET_KEY: &str = "datasheet";
+/// The key of the web address of the company's own place for a part.
+pub const LINK_KEY: &str = "link";
 
 /// One of a device's text fields ([`crate::Device`]), named by the `setprop` key that routes to it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

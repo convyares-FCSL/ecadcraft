@@ -269,12 +269,16 @@ impl Ed<'_> {
             (named(F::PanelDescription), "description", part.description.as_ref().map(|d| d.as_str())),
             (named(F::PanelSupplier), "supplier", part.supplier()),
             (named(F::PanelOrderCode), "supplier_part_no", part.supplier_part_no()),
+            (crate::text::label(ecad_model::objects::parts::DATASHEET).to_string(), "datasheet", part.datasheet()),
+            (crate::text::label(ecad_model::objects::parts::LINK).to_string(), "link", part.link()),
         ] {
             let label = label.as_str();
             let current = value.unwrap_or_default().to_string();
             let empty = if field == "description" { described } else { "" };
             let id = format!("{name}.{field}");
-            if let Some(t) = w::row(ui, label, |ui| self.entry_or(ui, label, &id, (&current, empty), None, ui.available_width())) {
+            if let Some(t) = w::row(ui, label, |ui| {
+                crate::shell::web::beside(ui, &id, field, &current, |ui, width| self.entry_or(ui, label, &id, (&current, empty), None, width))
+            }) {
                 out = Some((field, json!(t)));
             }
         }

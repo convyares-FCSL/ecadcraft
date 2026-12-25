@@ -3,11 +3,13 @@
 //! command is generic ([`crate::commands::run`]).
 
 use crate::commands::input::TextOrNumber;
+use crate::reports::commands::parts::web_address;
 use ecad_model::naming::text::Text;
 use ecad_model::objects::devices::{BAR_LENGTHS, CARD_SIZES, TerminalStrip};
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Qty;
 use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{DATASHEET, LINK};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,12 @@ pub struct StrippartParams {
     /// What it is, in words.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<Option<String>>,
+    /// The web address of the company's own place for it, http:// or https:// (null: none of its own).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: Option<Option<String>>,
     /// How many of it each terminal, accessory, marker card or bar takes, 1 when none is given (null: none of its own).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub qty: Option<Option<TextOrNumber>>,
@@ -89,6 +97,12 @@ pub struct StrippartReply {
     pub supplier: Option<String>,
     pub supplier_part_no: Option<String>,
     pub description: Option<String>,
+    /// The web address of the manufacturer's page or document about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<String>,
+    /// The web address of the company's own place for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     /// How many of it each terminal, accessory, marker card or bar takes, when that was chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qty: Option<String>,
@@ -160,6 +174,12 @@ pub(super) fn edited(p: &StrippartParams, own: PartLine) -> Result<PartLine, Cmd
     line.supplier = text(FieldId::StripSupplier.label(), p.supplier.clone(), line.supplier)?;
     line.supplier_part_no = text(FieldId::StripOrderCode.label(), p.supplier_part_no.clone(), line.supplier_part_no)?;
     line.description = text("description", p.description.clone(), line.description)?;
+    if let Some(v) = &p.datasheet {
+        line.datasheet = web_address(DATASHEET, v.as_deref())?;
+    }
+    if let Some(v) = &p.link {
+        line.link = web_address(LINK, v.as_deref())?;
+    }
     if let Some(v) = &p.qty {
         let typed = v.as_ref().map(TextOrNumber::text).filter(|t| !t.trim().is_empty());
         line.qty = typed.map(|t| crate::reports::bom::parse_qty(&t, false)).transpose()?.map(|q| Qty(q.0));
@@ -209,6 +229,8 @@ fn reply(doc: &Document, owner: Owner, slot: &Slot<'_>, changed: bool) -> Stripp
         supplier: s(line.supplier()),
         supplier_part_no: s(line.supplier_part_no()),
         description: line.description.as_ref().map(|d| d.as_str().to_string()),
+        datasheet: s(line.datasheet()),
+        link: s(line.link()),
         qty: line.qty.map(|q| q.to_string()),
         pack_size: (!line.pack_size.is_empty()).then(|| line.pack_size.to_string()),
         on_bom: line.on_bom,

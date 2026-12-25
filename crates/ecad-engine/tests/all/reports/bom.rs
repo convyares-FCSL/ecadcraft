@@ -74,6 +74,8 @@ fn same_as_built(h: &mut H) {
             let v = BomView {
                 article,
                 part_type: article,
+                datasheet: article,
+                link: article,
                 ratings: vec!["current", "power"],
                 user: kept.view.user.clone(),
                 nested,
