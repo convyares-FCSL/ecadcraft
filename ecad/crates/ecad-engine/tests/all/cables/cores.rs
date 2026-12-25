@@ -132,6 +132,26 @@ fn a_slash_by_a_continuation_with_no_partner_takes_the_line_it_crosses() {
     h.check();
 }
 
+/// A cable's drain is listed as its drain, with its ends, and not as a core over the offer, in the table and in `cablecores`.
+#[test]
+fn a_drain_is_listed_as_the_drain() {
+    let mut h = H::new(0x72_e1);
+    let mut wires = Vec::new();
+    for y in [0.0, 10.0] {
+        h.points_at(&[(0.0, y), (60.0, y)]);
+        wires.push(h.run("wire", json!({"points": [[0, y], [60, y]]})).unwrap()["wire"].clone());
+    }
+    let k = h.run("cablenew", json!({"tag": "-W01", "cores": "2"})).unwrap()["cable"].clone();
+    h.run("setprop", json!({"cable": k, "key": "drain.SH", "value": "yes"})).unwrap();
+    h.run("cableadd", json!({"cable": k, "wires": wires, "cores": ["2", "sh"]})).unwrap();
+    let v = h.run("cablecores", json!({"cable": k})).unwrap();
+    let state = |r: &Value| (r["label"].clone(), r["state"].clone(), r["to"].is_string());
+    let listed: Vec<_> = v["cores"].as_array().unwrap().iter().map(state).collect();
+    assert_eq!(listed, [(json!("1"), json!("spare"), false), (json!("2"), json!("used"), true), (json!("SH"), json!("drain"), true)]);
+    assert_eq!((&v["over"], &v["used"]), (&json!([]), &json!(1)));
+    h.check();
+}
+
 /// A wire joins a cable on the core named; one that is not free is refused, and nothing changes.
 #[test]
 fn a_wire_takes_the_core_named() {

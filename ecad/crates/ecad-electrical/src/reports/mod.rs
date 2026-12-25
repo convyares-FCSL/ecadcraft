@@ -32,6 +32,7 @@ use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
+use crate::cables::cores::CoreState;
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
 use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
@@ -471,9 +472,35 @@ pub struct CableRow {
 }
 
 impl CableRow {
-    /// The Cores cell: the offered count, else the member count.
+    /// The Cores cell: the offered count, else the member count (a drain is no core of the count).
     pub fn core_total(&self) -> usize {
-        self.count.offer.as_ref().map_or(self.cores, Vec::len)
+        self.count.offer.as_ref().map_or(self.cores.saturating_sub(self.drains().count()), Vec::len)
+    }
+
+    /// The members that are its drain.
+    fn drains(&self) -> impl Iterator<Item = usize> {
+        self.count.drains.iter().copied().filter(|i| *i < self.members.len())
+    }
+
+    /// Its cores as every list of them has them: the offer's, in order, the drain, then those over the offer; every member
+    /// where the offer is unknown. Each with the member on it (none: spare), its label and what it is.
+    pub fn core_list(&self) -> Vec<(Option<usize>, Option<String>, CoreState)> {
+        let stored = |i: usize| self.member_cores.get(i).cloned().flatten();
+        let Some(offer) = &self.count.offer else {
+            let state = |i| if self.count.drains.contains(&i) { CoreState::Drain } else { CoreState::Used };
+            return (0..self.members.len()).map(|i| (Some(i), stored(i), state(i))).collect();
+        };
+        let at: BTreeMap<&str, usize> = self.count.matched.iter().enumerate().filter_map(|(i, m)| Some((m.as_deref()?, i))).collect();
+        let drains: BTreeSet<String> = self.drains().filter_map(stored).map(|l| l.trim().to_ascii_uppercase()).collect();
+        let offered = offer.iter().filter_map(|label| match at.get(label.as_str()) {
+            Some(i) => Some((Some(*i), Some(label.clone()), CoreState::Used)),
+            // One of the offer's own ticked as the drain is listed once.
+            None if drains.contains(&label.to_ascii_uppercase()) => None,
+            None => Some((None, Some(label.clone()), CoreState::Spare)),
+        });
+        let drain = self.drains().map(|i| (Some(i), stored(i), CoreState::Drain));
+        let over = self.count.over.iter().map(|i| (Some(*i), stored(*i), CoreState::Over));
+        offered.chain(drain).chain(over).collect()
     }
 }
 

@@ -409,6 +409,7 @@ impl ReportColumns for CoresSource {
             (STATUS, Some(CoreState::Spare)) => Cell::Badge(tr!("cables.list.not_assigned").into(), Tone::Error),
             (STATUS, _) if self.is_open(k) => Cell::Badge(tr!("cables.list.open_end").into(), Tone::Error),
             (STATUS, Some(CoreState::Used)) => Cell::Badge(crate::text::label("connected").into(), Tone::Ok),
+            (STATUS, Some(CoreState::Drain)) => Cell::Badge(crate::text::label(CoreState::Drain.word()).to_string(), Tone::Ok),
             (STATUS, Some(state)) => Cell::Badge(crate::text::label(state.word()).to_string(), Tone::Warning),
             (STATUS, None) => Cell::Empty,
             (UNUSED, _) => Cell::Toggle(self.is_unused(k)),

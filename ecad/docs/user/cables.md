@@ -80,7 +80,7 @@ A screened cable's drain, the bare conductor touching its screen, is a core of t
 (`setprop {"cable":"<id>","key":"drain.<core>","value":"yes"}`; `no` or null clears it). The drain is beyond the
 cable's offered cores (a `2x2x0.5` cable's drain is not one of its pairs), so ticking a core the cable does not
 have yet adds it, and the next wire slashed with the cable takes it; it is never counted as a core over the
-offer. A drain
+offer. The core table, the cable list and `cablecores` list it as **drain**, after the offered cores. A drain
 core must land at both ends like an in-use core. A cable with a drain core and no screen is a check row, **Drain
 core on a cable with no screen**, with **Show** on its Shield field.
 
