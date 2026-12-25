@@ -8,9 +8,10 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
+use ecad_electrical::commands::names::DeviceOrHalf;
 use ecad_electrical::locations::designations::Aspect;
-use ecad_model::objects::parts::OnBom;
-use ecad_model::{DeviceId, PageId, Pt, RepresentationId};
+use ecad_model::objects::parts::{Half, OnBom};
+use ecad_model::{DeviceId, PageId, Pt, RepresentationId, Side};
 use ecad_text_macros::tr;
 use ecad_widgets::panel;
 use ecad_widgets::prim::{self, Tone};
@@ -219,6 +220,8 @@ pub(crate) struct PartLine {
     pub(crate) n: u8,
     /// What an accessory is, when that was chosen.
     pub(crate) part_type: Option<ecad_model::objects::parts::PartType>,
+    /// The connector half it is the part of, and that half's tag.
+    pub(crate) half: Option<(Half, String)>,
     pub(crate) qty: String,
     pub(crate) description: String,
     /// The hint where no description is typed: what the BOM calls it (an enclosure's size), or that it is a new part.
@@ -776,42 +779,37 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
     ecad_engine::commands::line::<bom::Bomitem>(&bom::BomitemParams { item: Some(item), set: Some(set), ..Default::default() })
 }
 
-/// The command that writes `key` of part line `n` of device `c`: the main part's maker, part number, supplier and
-/// article number are the device's own properties, its quantity and pack the part's; a further line is a part line.
+/// The command that writes `key` of part line `l` of device `c`: the main part and a connector half's part are set by
+/// `partset`, a further line by `partline`.
 ///
 /// # Errors
 /// Never expected: the call does not serialise.
-fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
+fn part_cmd(c: DeviceId, l: &PartLine, key: &'static str, v: &str) -> Result<String, ecad_electrical::CmdError> {
     use ecad_electrical::commands::input::{Said, TextOrNumber};
     use ecad_electrical::reports::commands::{bom, parts};
-    if n == 0 {
-        return match key {
-            "qty" => main_qty_line(c, v),
-            "pack" => {
-                let pack = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
-                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), pack, ..Default::default() })
+    let own = || (!v.trim().is_empty()).then(|| v.trim().to_string());
+    if l.n == 0 || l.half.is_some() {
+        let half = l.half.as_ref().map(|(h, _)| if *h == Half::Plug { Side::Plug } else { Side::Socket });
+        let mut p = parts::PartsetParams { device: DeviceOrHalf { device: c, half }.to_string(), ..Default::default() };
+        let code = |company, part_number| Some(Some(parts::PartRefParams { company, part_number }));
+        match key {
+            "maker" => p.made_by = code(Some(own()), None),
+            "part_number" => p.made_by = code(None, Some(own())),
+            "supplier" => p.bought_from = code(Some(own()), None),
+            "article_number" => p.bought_from = code(None, Some(own())),
+            "qty" => {
+                let (number, metres) = typed_qty(v);
+                p.quantity = Some(if number.is_empty() && !metres { "1" } else { number }.to_string());
+                p.unit = metres.then(|| "m".to_string());
             }
+            "pack" => p.pack = Some(own().map(TextOrNumber::Text)),
+            "unit" => p.unit = Some(v.to_string()),
+            "on_bom" => p.on_bom = Some(ecad_model::Word::parse(v)),
+            "stock_length" => p.stock_length = Some(own().map(TextOrNumber::Text)),
             // The part's own words; blank shows the device's.
-            "description" => {
-                let description = Some((!v.trim().is_empty()).then(|| v.trim().to_string()));
-                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), description, ..Default::default() })
-            }
-            "unit" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
-                device: c.hex(),
-                unit: Some(v.to_string()),
-                ..Default::default()
-            }),
-            "on_bom" => ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams {
-                device: c.hex(),
-                on_bom: Some(ecad_model::Word::parse(v)),
-                ..Default::default()
-            }),
-            "stock_length" => {
-                let stock_length = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
-                ecad_engine::commands::line::<parts::Partset>(&parts::PartsetParams { device: c.hex(), stock_length, ..Default::default() })
-            }
-            _ => Ok(FieldOn::Device(c).line(key, v)),
-        };
+            _ => p.description = Some(own()),
+        }
+        return ecad_engine::commands::line::<parts::Partset>(&p);
     }
     let value = Some((!v.trim().is_empty()).then(|| TextOrNumber::Text(v.trim().to_string())));
     let mut set = bom::LineParams::default();
@@ -837,7 +835,7 @@ fn part_cmd(c: DeviceId, n: u8, key: &'static str, v: &str) -> Result<String, ec
     }
     ecad_engine::commands::line::<bom::Partline>(&bom::PartlineParams {
         device: Some(c.into()),
-        line: Some(u64::from(n)),
+        line: Some(u64::from(l.n)),
         set: Some(set),
         ..Default::default()
     })
@@ -858,7 +856,7 @@ fn parts_rows(ui: &mut egui::Ui, parts: &Parts, store: &mut FieldStore, writable
         _ => None,
     };
     let owner = parts.owner.fields();
-    let kind = |l: &PartLine| part_type::words(l.n, l.part_type.as_ref());
+    let kind = |l: &PartLine| l.half.as_ref().map_or_else(|| part_type::words(l.n, l.part_type.as_ref()), |(_, tag)| tag.clone());
     let name_of = |l: &PartLine| {
         [l.part_number.as_str(), l.description.as_str(), l.described.as_str()]
             .into_iter()
@@ -921,7 +919,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         PartsOwner::Device(c) => Some(*c),
         _ => None,
     };
-    if let Some(c) = device {
+    if let Some(c) = device.filter(|_| l.half.is_none()) {
         let line = part_type::show(ui, &format!("{ids}.{}.type", l.n), (c, l.n), l.part_type.as_ref(), &mut store.part_types, can);
         out.extend(line.map(|l| l.map_or_else(Out::Refused, Out::Line)));
     }
@@ -962,8 +960,9 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 "supplier" | "article_number" | "pack" => bought,
                 // A cable has a tick of its own ([`cable_bom`]).
                 "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_)),
-                "stock_length" | "unit" => listed,
-                "kit" => device.is_some() && l.n != 0,
+                // A half is a piece, in no kit.
+                "stock_length" | "unit" => listed && l.half.is_none(),
+                "kit" => device.is_some() && l.n != 0 && l.half.is_none(),
                 "for" => l.can_serve || !l.serves.is_empty(),
                 _ => true,
             }
@@ -1006,7 +1005,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                 let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if done && e.1.trim() != e.0.trim() {
                     match &parts.owner {
-                        PartsOwner::Device(c) => out.push(part_cmd(*c, l.n, key, &e.1).map_or_else(Out::Refused, Out::Line)),
+                        PartsOwner::Device(c) => out.push(part_cmd(*c, l, key, &e.1).map_or_else(Out::Refused, Out::Line)),
                         PartsOwner::Item(i) => out.push(item_cmd(*i, key, &e.1).map_or_else(Out::Refused, Out::Line)),
                         PartsOwner::Cable(c) => out.extend(cable_part_ask(key, &e.1).map(|a| Out::Cable(*c, a))),
                         PartsOwner::Enclosure(e_id, location) => {
@@ -1039,7 +1038,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     {
         let v = on_bom_text(to);
         let line = match &parts.owner {
-            PartsOwner::Device(c) => Some(part_cmd(*c, l.n, "on_bom", v)),
+            PartsOwner::Device(c) => Some(part_cmd(*c, l, "on_bom", v)),
             PartsOwner::Item(i) => Some(item_cmd(*i, "on_bom", v)),
             PartsOwner::Enclosure(e, location) => Some(Ok(FieldOn::Enclosure(*e, location.clone()).line("on_bom", v))),
             _ => None,
@@ -1070,7 +1069,7 @@ fn unit_row(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, names: &c
     }
     let word = if at == 0 { ItemUnit::Pcs } else { ItemUnit::Metres }.word();
     let line = match &parts.owner {
-        PartsOwner::Device(c) => part_cmd(*c, l.n, "unit", word),
+        PartsOwner::Device(c) => part_cmd(*c, l, "unit", word),
         PartsOwner::Item(i) => item_cmd(*i, "unit", word),
         _ => return None,
     };
@@ -1137,8 +1136,8 @@ fn part_buttons(ui: &mut egui::Ui, c: DeviceId, lines: &[PartLine], words: (&str
                 store.pick(0);
             }
         }
-        // The picked accessory can be taken off; the main part is the device's own.
-        if let Some(l) = lines.get(store.picked).filter(|l| l.n != 0)
+        // The picked accessory can be taken off; the main part and a half are the device's own.
+        if let Some(l) = lines.get(store.picked).filter(|l| l.n != 0 && l.half.is_none())
             && ui.add_enabled(can, prim::Button::new(tr!("cables.editor.remove")).small()).clicked()
         {
             out.push(run(&bom::PartlineParams { device: Some(c.into()), line: Some(u64::from(l.n)), remove: Some(true), ..Default::default() }));
@@ -1475,11 +1474,12 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
         .chain(rows.iter().filter(|r| r.n != 0).map(|r| PartLine {
             n: r.n,
             part_type: r.part_type.clone(),
+            half: r.half.clone(),
             // What is typed is the line's own quantity; `parts_rows` says the total beside it.
             qty: r.each.clone().unwrap_or_else(|| r.qty.clone()),
             description: own(&r.description),
-            // The hint where none is typed; never stored, nor on the BOM.
-            described: tr!("workspace.detail.new_part").to_string(),
+            // The hint where none is typed; never stored.
+            described: r.described.clone().unwrap_or_else(|| tr!("workspace.detail.new_part").to_string()),
             maker: own(&r.maker),
             part_number: own(&r.part_number),
             supplier: own(&r.supplier),

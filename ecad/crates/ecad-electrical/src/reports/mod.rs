@@ -1032,31 +1032,30 @@ fn subs_has(subs: &bom::Subs, s: &str) -> bool {
     }
 }
 
-/// Connector `c`'s BOM rows, one per half it has ([`crate::connectors::bom_halves`]), each at its half's stored
-/// location.
-fn connector_rows(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Vec<BomRow> {
-    // A connector left out is, with both its halves.
-    let on = doc.devices().get(&c).and_then(|d| d.main.as_deref()).and_then(|m| m.on_bom).unwrap_or(OnBom::Listed);
-    let Some(section) = section_of(on) else { return Vec::new() };
-    let halves = crate::connectors::bom_halves(doc, c, cache);
-    let named = locations::is_device(doc, c);
-    halves
-        .into_iter()
-        .map(|h| BomRow {
+/// The BOM rows of connector `c` (`devices`' only one), one per half that is bought and listed, each at its half's stored
+/// location. A half is listed where it says, else where the connector's own part is (`on`).
+fn connector_rows(halves: Vec<crate::connectors::HalfRow>, c: DeviceId, named: bool, on: OnBom) -> Vec<BomRow> {
+    let row = |h: crate::connectors::HalfRow| {
+        let section = section_of(h.part.on_bom.unwrap_or(on))?;
+        Some(BomRow {
             location: h.location.value,
             section,
-            qty: Qty::ONE,
+            qty: Qty(h.part.count().0),
             tags: if named { vec![h.tag] } else { Vec::new() },
             devices: vec![c],
             roles: BTreeSet::from([Role::Main]),
             description: h.description,
             worked: h.worked,
             described: h.described,
-            maker: h.maker,
-            part_number: h.part_number,
+            maker: clean(h.part.maker()),
+            part_number: clean(h.part.part_number()),
+            article: clean(h.part.order_code()).map(Agreed::All),
+            supplier: clean(h.part.supplier()).map(Agreed::All),
+            packs: h.part.packs,
             ..BomRow::default()
         })
-        .collect()
+    };
+    halves.into_iter().filter(|h| h.part.is_bought()).filter_map(row).collect()
 }
 
 /// A BOM row still to be put with the others that buy its part: the group it is listed in (a location, a function, …)

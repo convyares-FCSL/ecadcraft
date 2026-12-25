@@ -10,6 +10,11 @@ use ecad_model::DeviceId;
 
 /// Project ▸ Devices with `c` picked, and its accessory `part` in the panel.
 fn accessory(h: &mut H, c: DeviceId, part: &str) {
+    picked(h, c, &format!("Accessory \u{b7} {part}"));
+}
+
+/// Project ▸ Devices with `c` picked, and the part its list calls `name`.
+fn picked(h: &mut H, c: DeviceId, name: &str) {
     use egui_kittest::kittest::Queryable as _;
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(4);
@@ -17,7 +22,7 @@ fn accessory(h: &mut H, c: DeviceId, part: &str) {
     h.run_steps(6);
     h.get_by_id("ecad.project.detail.part").click();
     h.run_steps(4);
-    h.get_by_label(&format!("Accessory \u{b7} {part}")).click();
+    h.get_by_label(name).click();
     h.run_steps(4);
 }
 
@@ -60,4 +65,21 @@ fn a_lines_kit_what_it_is_for_and_its_unit_are_set_in_the_panel() {
     h.run_steps(6);
     assert!(!has_key(&h, "ecad.project.detail.part.0.for") && !has_key(&h, "ecad.project.detail.part.0.kit"));
     assert_eq!(doc(&mut h).devices()[&bank].main.as_deref().unwrap().count().to_string(), "6", "two for each of three fuses");
+}
+
+#[test]
+fn a_connector_halfs_part_is_set_in_the_panel() {
+    let (_tmp, mut h, _) = demo("half-part");
+    let made = run(&mut h, "connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100]}));
+    let (tag, x) = (made["tag"].as_str().unwrap().to_string(), DeviceId::parse(made["device"].as_str().unwrap()).unwrap());
+    run(&mut h, "partset", json!({"device": format!("{tag}.P"), "made_by": {"part_number": "PLG-4"}}));
+    picked(&mut h, x, &format!("{tag}.P \u{b7} PLG-4"));
+    let field = |key: &str| format!("ecad.project.detail.part.101.{key}");
+    type_into(&mut h, &field("supplier"), "Shop");
+    type_into(&mut h, &field("qty"), "3");
+    type_into(&mut h, &field("pack"), "1, 5");
+    let d = doc(&mut h).devices()[&x].clone();
+    let plug = &d.device_type.as_connector().unwrap().plug;
+    assert_eq!((plug.supplier(), plug.count().to_string().as_str(), plug.packs.to_string().as_str()), (Some("Shop"), "3", "1, 5"));
+    assert!(d.main.is_none() && d.accessories.is_empty(), "nothing else changed");
 }

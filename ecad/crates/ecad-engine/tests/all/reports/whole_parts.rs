@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 /// The BOM's rows that buy `pn`.
 fn rows(h: &mut H, pn: &str) -> Vec<Value> {
-    let all = h.run("bom", json!({"group": "part", "limit": 500})).unwrap()["rows"].as_array().unwrap().clone();
+    let all = h.run("bom", json!({"group": "part", "columns": ["article"], "limit": 500})).unwrap()["rows"].as_array().unwrap().clone();
     all.into_iter().filter(|r| r["part_number"] == pn).collect()
 }
 
@@ -53,4 +53,30 @@ fn an_accessory_and_the_main_part_change_places_and_the_bom_buys_the_same() {
     h.run("partline", json!({"device": "-K01", "line": 1, "main": true})).unwrap();
     assert_eq!(h.cfg(|p| p.ledger.document().devices().values().next().unwrap().accessories.len()), 1);
     assert!(h.run("partline", json!({"device": "-K01", "line": 7, "main": true})).is_err());
+}
+
+#[test]
+fn a_connectors_half_is_bought_with_its_supplier_quantity_and_pack() {
+    let mut h = H::new(6202);
+    let at = json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 100]});
+    let x = h.run("connector", at).unwrap()["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": x, "key": "tag", "value": "X10"})).unwrap();
+    for (half, pn) in [("S", "SKT-4"), ("P", "PLG-4")] {
+        h.run("partset", json!({"device": format!("-X10.{half}"), "made_by": {"company": "Generic", "part_number": pn}})).unwrap();
+    }
+    h.run("partset", json!({"device": "-X10.P", "bought_from": {"company": "Shop"}, "quantity": "2", "pack": "1, 5"})).unwrap();
+    // A supplier part number set for every use of the part reaches the half.
+    h.run("article", json!({"part_number": "PLG-4", "article_number": "A-77"})).unwrap();
+    let plug = row(&mut h, "PLG-4");
+    assert_eq!(
+        [&plug["qty"], &plug["supplier"], &plug["pack"], &plug["article_number"]],
+        [&json!(2), &json!("Shop"), &json!("1, 5"), &json!("A-77")]
+    );
+    assert_eq!(row(&mut h, "SKT-4")["supplier"], "", "the other half keeps its own");
+    // Left out, it is not listed and nobody asks for its part.
+    h.run("partset", json!({"device": "-X10.P", "remove": true})).unwrap();
+    h.run("partset", json!({"device": "-X10.P", "on_bom": "left_out"})).unwrap();
+    assert!(rows(&mut h, "PLG-4").is_empty());
+    let checks = h.run("checks", json!({"limit": 500})).unwrap()["checks"].to_string();
+    assert!(!checks.contains("no-part"), "{checks}");
 }

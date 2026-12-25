@@ -392,6 +392,9 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         w::text(),
     );
     let mut second = Vec::new();
+    if let Some((_, tag)) = &p.half {
+        second.push(tag.clone());
+    }
     if p.part_type.is_some() {
         second.push(crate::workspace::part_type::words(p.n, p.part_type.as_ref()));
     }

@@ -198,7 +198,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-23 | A tag on a loose BOM item (rail, trunking, cable tray, end brackets) | No field for it | Use |
 | DEV-24 W | A part line's kit and what it serves (its `for` list), and a length turned back into pieces, set in the device's panel | Built | Use |
 | DEV-25 W | Qty counts its unit, Pack size says how a part is sold (several sizes, reels too), and the BOM says what to order: whole packs of the one size you pick or the part comes in, worked out again when the count changes, or an Order qty you type | Built | Review |
-| DEV-26 | Each connector half has a full part: supplier, quantity and pack included | Description, manufacturer and part number only | Review |
+| DEV-26 W | Each connector half has a full part: supplier, quantity and pack included | Built | Review |
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 | A loose BOM item has one description, and its function can be set | Two descriptions, one ignored; function can be required but not typed | Review |
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |

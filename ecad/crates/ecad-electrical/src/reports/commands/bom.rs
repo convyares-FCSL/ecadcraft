@@ -474,14 +474,20 @@ pub(crate) fn plan_article(
     // A strip's slots (and the project's) change in one op per owner.
     type Edits = Vec<(crate::terminal_strips::parts::Slot, ecad_model::objects::parts::PartLine)>;
     let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits)> = Vec::new();
+    // A device's own part and a connector's halves change in one op per device.
+    let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
+    let code = part_text(ARTICLE_KEY, after.as_deref())?;
+    let put = |line: &mut ecad_model::objects::parts::PartLine| {
+        let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
+        b.part_number = code.clone();
+        line.bought_from = (!b.is_blank()).then_some(b);
+    };
     for t in &targets {
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {
             ArticleTarget::Strip(owner, slot) => {
                 let mut line = crate::terminal_strips::parts::own(doc, *owner, *slot);
-                let mut b = line.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = part_text(ARTICLE_KEY, after.as_deref())?;
-                line.bought_from = (!b.is_blank()).then_some(b);
+                put(&mut line);
                 match slots.iter_mut().find(|(o, _)| o == owner) {
                     Some((_, v)) => v.push((*slot, line)),
                     None => slots.push((*owner, vec![(*slot, line)])),
@@ -491,31 +497,29 @@ pub(crate) fn plan_article(
             ArticleTarget::Item(id) => {
                 let Some(p) = doc.loose_parts().get(id) else { continue };
                 let mut typed = p.clone();
-                let mut b = typed.part.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = part_text(ARTICLE_KEY, after.as_deref())?;
-                typed.part.bought_from = (!b.is_blank()).then_some(b);
+                put(&mut typed.part);
                 if typed != *p {
                     ops.push(Op::ModifyLoosePart { id: *id, before: p.clone(), after: typed });
                 }
                 continue;
             }
+            ArticleTarget::Half(c, plug) => {
+                let Some(d) = keyed.device(*c) else { continue };
+                if let ecad_model::DeviceType::Connector(x) = &mut devices.entry(*c).or_insert_with(|| d.clone()).device_type {
+                    put(x.half_mut(*plug));
+                }
+                continue;
+            }
             ArticleTarget::Key(object, key, _) => (object, key),
         };
-        // A device's main article number is its main part's supplier order code: one `ModifyDevice`, first (the
-        // supplier stays as it is, blank or not).
+        // A device's main article number is its main part's supplier order code: one `ModifyDevice` with its
+        // halves', first (the supplier stays as it is, blank or not).
         if let ObjectRef::Device(c) = object
             && key == ARTICLE_KEY
             && let Some(d) = keyed.device(*c)
         {
-            let mut typed = d.clone();
-            if let Some(m) = typed.main.as_deref_mut() {
-                let code = part_text(ARTICLE_KEY, after.as_deref())?;
-                let mut b = m.bought_from.take().unwrap_or(ecad_model::objects::parts::PartRef { company: None, part_number: None });
-                b.part_number = code;
-                m.bought_from = (!b.is_blank()).then_some(b);
-            }
-            if typed != *d {
-                ops.insert(0, Op::ModifyDevice { id: *c, before: d.clone(), after: typed });
+            if let Some(m) = devices.entry(*c).or_insert_with(|| d.clone()).main.as_deref_mut() {
+                put(m);
             }
             continue;
         }
@@ -527,14 +531,24 @@ pub(crate) fn plan_article(
             ops.push(Op::SetProperty { object: *object, key: key.clone(), before, after: after.clone() });
         }
     }
+    let changed = devices.into_iter().filter_map(|(id, after)| {
+        let before = keyed.device(id).filter(|d| **d != after)?.clone();
+        Some(Op::ModifyDevice { id, before, after })
+    });
+    ops.splice(0..0, changed);
     for (owner, edits) in slots {
         ops.extend(crate::terminal_strips::parts::set_ops(doc, owner, edits)?);
     }
-    let parts: Vec<String> =
-        [("line", "line", "lines"), ("device", "device", "devices"), ("item", "item", "items"), ("strip", "strip part", "strip parts")]
-            .iter()
-            .filter_map(|(k, one, many)| counts.get(k).map(|n| format!("{n} {}", if *n == 1 { one } else { many })))
-            .collect();
+    let parts: Vec<String> = [
+        ("line", "line", "lines"),
+        ("device", "device", "devices"),
+        ("item", "item", "items"),
+        ("half", "connector half", "connector halves"),
+        ("strip", "strip part", "strip parts"),
+    ]
+    .iter()
+    .filter_map(|(k, one, many)| counts.get(k).map(|n| format!("{n} {}", if *n == 1 { one } else { many })))
+    .collect();
     let n = targets.len();
     let message = match &after {
         Some(a) => format!("Set {a} on {n} part{} ({}).", if n == 1 { "" } else { "s" }, parts.join(", ")),

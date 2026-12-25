@@ -235,6 +235,7 @@ pub fn part_rows(
     let main = ecad_electrical::reports::bom::PartSetRow {
         n: 0,
         part_type: None,
+        half: None,
         qty: "1".into(),
         each: None,
         maker,

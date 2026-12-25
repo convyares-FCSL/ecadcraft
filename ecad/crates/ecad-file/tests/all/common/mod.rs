@@ -1084,15 +1084,29 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 family: ConnectorFamily::Dsub,
                 pins: Some(std::num::NonZeroU8::new(9).unwrap()),
                 pin_names: vec![PinName::new("TX").unwrap(), PinName::new("RX").unwrap()],
-                socket: HalfPart {
-                    description: Some(Description::new("socket").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("S-9").unwrap()),
+                socket: ecad_model::objects::parts::PartLine {
+                    bought_from: Some(ecad_model::objects::parts::PartRef {
+                        company: Some("Shop".parse().unwrap()),
+                        part_number: Some("S-9-X".parse().unwrap()),
+                    }),
+                    description: Some("socket".parse().unwrap()),
+                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                        company: Some("maker".parse().unwrap()),
+                        part_number: Some("S-9".parse().unwrap()),
+                    })
                 },
-                plug: HalfPart {
-                    description: Some(Description::new("plug").unwrap()),
-                    manufacturer: Some(PartText::new("maker").unwrap()),
-                    part_number: Some(PartText::new("P-9").unwrap()),
+                plug: ecad_model::objects::parts::PartLine {
+                    bought_from: Some(ecad_model::objects::parts::PartRef {
+                        company: Some("Shop".parse().unwrap()),
+                        part_number: Some("P-9-X".parse().unwrap()),
+                    }),
+                    description: Some("plug".parse().unwrap()),
+                    packs: ecad_model::objects::bom::PackSizes::parse("1, 5").unwrap(),
+                    ..ecad_model::objects::parts::PartLine::one(ecad_model::objects::parts::PartRef {
+                        company: Some("maker".parse().unwrap()),
+                        part_number: Some("P-9".parse().unwrap()),
+                    })
                 },
                 mating: true,
                 rated_current: None,

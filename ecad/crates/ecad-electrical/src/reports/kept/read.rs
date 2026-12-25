@@ -54,10 +54,12 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     let mut whole_and_halves = false;
     let mut halves = None;
     if connector {
-        let (rows, none): (Vec<BomRow>, Vec<BomRow>) =
-            connector_rows(doc, c, cache).into_iter().partition(|r| r.maker.is_some() || r.part_number.is_some());
-        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing.
-        unbought = (!none.is_empty() || rows.is_empty()) && !bought;
+        let drawn = crate::connectors::bom_halves(doc, c, cache);
+        // A connector bought as one part buys both halves; one with no half drawn and no part anywhere buys nothing. A half
+        // left out buys nothing on purpose.
+        let nothing = |h: &crate::connectors::HalfRow| !h.part.is_bought() && h.part.on_bom != Some(OnBom::LeftOut);
+        unbought = (drawn.is_empty() || drawn.iter().any(nothing)) && !bought;
+        let rows = connector_rows(drawn, c, named, on);
         whole_and_halves = bought && !rows.is_empty();
         halves = Some(rows);
     }

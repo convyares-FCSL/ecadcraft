@@ -571,8 +571,7 @@ impl ConnectorSet {
     }
 }
 
-/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's
-/// Description, Maker, Part number and Location, and for a pin symbol its Pin and Mate.
+/// The connector rows for symbol `rep` of `c`: Pins, each drawn half's Location (its part is in Parts), and for a pin symbol its Pin and Mate.
 fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: RepresentationId) -> Vec<ConnectorRow> {
     use ecad_electrical::connectors as cn;
     use ecad_electrical::symbols::Side;
@@ -580,9 +579,6 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         return Vec::new();
     }
     let d = cn::drawn(doc, c);
-    // A half's part has the fields every part has, by the names the project shows them by.
-    let names = ecad_electrical::required_fields::renamed(doc);
-    let field = |f| crate::reports::report::field_name(&names, f);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
@@ -595,52 +591,21 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     let mut cache = ecad_electrical::locations::BoxCache::default();
     for h in cn::half_rows(doc, c, &mut cache) {
         let Some(letter) = h.side.letter() else { continue };
-        let own = |f: &str| cn::half_prop(doc, c, h.side, f).is_some();
-        let row =
-            |field: &'static str, label: std::borrow::Cow<'static, str>, value: Option<String>, origin: &'static str, heading: Option<String>| {
-                ConnectorRow {
-                    key: format!("half.{letter}.{field}"),
-                    heading,
-                    label,
-                    value: value.unwrap_or_else(|| "?".into()),
-                    origin,
-                    set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
-                    goto: Vec::new(),
-                }
-            };
-        let desc_origin = if own("description") {
-            tr!("cables.editor.set_here")
-        } else if doc
-            .display()
-            .keys()
-            .any(|k| ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Connector) && k.ends_with(".description"))
-        {
-            tr!("inspector.device.from_project")
-        } else {
-            tr!("inspector.from_standard")
-        };
         // The half's override, else the connector's stored value.
         let loc_origin = match h.location.source {
             ecad_electrical::locations::Source::Override => tr!("cables.editor.set_here"),
             ecad_electrical::locations::Source::Device => tr!("inspector.from_device"),
             _ => "none",
         };
-        out.push(row("description", tr!("cables.editor.description").into(), h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row(
-            "maker",
-            field(FieldId::PartMaker).into(),
-            h.maker.clone(),
-            if own("maker") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row(
-            "part_number",
-            field(FieldId::PartNumber).into(),
-            h.part_number.clone(),
-            if own("part_number") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
-            None,
-        ));
-        out.push(row("location", tr!("cables.editor.location").into(), h.location.value.clone(), loc_origin, None));
+        out.push(ConnectorRow {
+            key: format!("half.{letter}.location"),
+            heading: Some(h.tag.clone()),
+            label: tr!("cables.editor.location").into(),
+            value: h.location.value.clone().unwrap_or_else(|| "?".into()),
+            origin: loc_origin,
+            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.location") }),
+            goto: Vec::new(),
+        });
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };

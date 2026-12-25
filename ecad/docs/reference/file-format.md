@@ -421,11 +421,12 @@ breaks a rule here is a read error, naming the field.
 
 ### Parts and what the BOM buys
 
-- A **part line** is one thing to buy: a device's `main` part and its `accessories`, a loose item's, a cable's, a cable
+- A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
   type's, a gland type's, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said) and `stock_length` (metres).
+- A connector's `socket` and `plug` are each a part line, counted in pieces: `m` or a `stock_length` there is refused.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
   `false`).
 

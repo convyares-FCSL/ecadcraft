@@ -127,7 +127,8 @@ fn a_device_s_location_and_function_are_shown() {
 /// A connector's family, pins and half parts show in the readable log.
 #[test]
 fn a_connector_s_data_is_shown() {
-    use ecad_model::objects::devices::{Connector, ConnectorFamily, PartText, PinCount};
+    use ecad_model::objects::devices::{Connector, ConnectorFamily, PinCount};
+    use ecad_model::objects::parts::{PartLine, PartRef};
     let dir = TempDir::new("072b-conn");
     let mut l = history();
     let mut ids = IdAllocator::seeded(75);
@@ -135,13 +136,14 @@ fn a_connector_s_data_is_shown() {
     let before = Device { device_type: DeviceType::Connector(Box::new(Connector::of_family(ConnectorFamily::M12))), ..Device::default() };
     let mut x = Connector::of_family(ConnectorFamily::M12);
     x.pins = PinCount::new(5);
-    x.socket.manufacturer = Some(PartText::new("Acme").unwrap());
+    let code = |company: &str, number: &str| PartRef { company: company.parse().ok(), part_number: number.parse().ok() };
+    x.socket = PartLine { bought_from: Some(code("Shop", "S-9-X")), ..PartLine::one(code("Acme", "S-9")) };
     let after = Device { device_type: DeviceType::Connector(Box::new(x)), ..before.clone() };
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: before.clone() }]).unwrap();
     l.commit(Author::User, "pins", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "1"]).unwrap();
-    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme"] {
+    for want in ["ModifyDevice", "connector", "m12", "pins", "Acme", "Shop", "S-9-X"] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
 }

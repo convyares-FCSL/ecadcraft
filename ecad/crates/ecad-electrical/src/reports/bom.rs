@@ -23,7 +23,7 @@ use std::fmt;
 
 use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::loose_part::LoosePart;
-use ecad_model::objects::parts::{OnBom, PartType};
+use ecad_model::objects::parts::{Half, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
 use serde_json::{Value, json};
 
@@ -618,6 +618,8 @@ pub struct PartSetRow {
     pub n: u8,
     /// What an accessory is, when that was chosen; a listed type by its name.
     pub part_type: Option<PartType>,
+    /// The connector half this is the part of, and that half's tag; then `n` is [`half_line`]'s.
+    pub half: Option<(Half, String)>,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
     /// The line's own quantity, as stored and edited, when `qty` is a total that differs from it.
@@ -625,7 +627,7 @@ pub struct PartSetRow {
     pub maker: Option<String>,
     pub part_number: Option<String>,
     pub description: Option<String>,
-    /// The main part's words while it has none of its own: the device's description.
+    /// The words of a main part or a half while it has none of its own: the device's description, the half's default.
     pub described: Option<String>,
     pub article_number: Option<String>,
     pub supplier: Option<String>,
@@ -666,21 +668,62 @@ pub(crate) fn holds_parts(d: &ecad_model::Device) -> bool {
     use ecad_model::objects::devices::DeviceType;
     let of_its_type = match &d.device_type {
         DeviceType::TerminalStrip(_) => true,
-        DeviceType::Connector(x) => [false, true].map(|plug| x.half(plug)).iter().any(|h| h.manufacturer.is_some() || h.part_number.is_some()),
+        DeviceType::Connector(x) => [false, true].map(|plug| x.half(plug).is_bought()).contains(&true),
         _ => false,
     };
     of_its_type || !d.accessories.is_empty() || d.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)
 }
 
-/// The part set of `c`, line 0 first; empty when `c` has no part lines (the section is then not
-/// shown).
+/// The number a connector half's part goes by among its connector's part lines, above every accessory's.
+fn half_line(half: Half) -> u8 {
+    MAX_LINES + if half == Half::Socket { 1 } else { 2 }
+}
+
+/// The parts of connector `c`'s two halves, drawn or not; none for any other device.
+fn half_rows(doc: &Document, c: DeviceId, d: &ecad_model::Device) -> Vec<PartSetRow> {
+    let Some(x) = d.device_type.as_connector().filter(|x| x.mating) else { return Vec::new() };
+    let drawn = crate::connectors::drawn(doc, c);
+    let unset = main_on_bom(d);
+    let row = |half: Half| {
+        let side = if half == Half::Plug { crate::symbols::Side::Plug } else { crate::symbols::Side::Socket };
+        let part = x.half(half == Half::Plug);
+        PartSetRow {
+            n: half_line(half),
+            part_type: None,
+            half: Some((half, crate::connectors::half_tag(doc, c, side))),
+            qty: part.count().to_string(),
+            each: None,
+            maker: clean(part.maker()),
+            part_number: clean(part.part_number()),
+            description: clean(part.description.as_ref()),
+            described: crate::connectors::half_words(doc, c, side, &drawn).map(|w| w.english()),
+            article_number: clean(part.order_code()),
+            supplier: clean(part.supplier()),
+            pack: (!part.packs.is_empty()).then(|| part.packs.to_string()),
+            on_bom: part.on_bom.unwrap_or(unset),
+            on_bom_unset: unset,
+            stock_length: None,
+            metres: false,
+            can_be_main: false,
+            kit: None,
+            serves: None,
+            can_serve: false,
+            note: None,
+        }
+    };
+    [Half::Socket, Half::Plug].map(row).into()
+}
+
+/// The part set of `c`, line 0 first; empty when `c` has no further part (the section is then not
+/// shown). A connector's half counts once it is bought.
 pub fn part_set(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
-    let rows = part_rows(doc, c);
+    let mut rows = part_rows(doc, c);
+    rows.retain(|r| r.half.is_none() || r.part_number.is_some() || r.maker.is_some() || r.supplier.is_some() || r.article_number.is_some());
     if rows.len() > 1 { rows } else { Vec::new() }
 }
 
-/// The part lines of `c`: its main part (line 0; one piece and blank fields when none is chosen), then its further
-/// lines. Empty only when there is no such device.
+/// The part lines of `c`: its main part (line 0; one piece and blank fields when none is chosen), a connector's two
+/// halves, then its further lines. Empty only when there is no such device.
 pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let Some(comp) = doc.devices().get(&c) else { return Vec::new() };
     let (lines, _) = lines(&crate::reports::accessories::as_keys(&comp.accessories));
@@ -691,6 +734,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
     let mut out = vec![PartSetRow {
         n: 0,
         part_type: None,
+        half: None,
         qty: if metres { format!("{qty} m") } else { qty.to_string() },
         each: None,
         maker: clean(comp.manufacturer()),
@@ -710,6 +754,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         can_serve: false,
         note: None,
     }];
+    out.extend(half_rows(doc, c, comp));
     let can_serve = !lines.is_empty() && sub_items(doc, c) != Subs::None;
     for l in lines {
         let n_subs = l.subs.len();
@@ -723,6 +768,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         };
         out.push(PartSetRow {
             n: l.n,
+            half: None,
             part_type: l.part_type.as_ref().and_then(|t| crate::styles::parttype::shown(doc, t)),
             qty: words(total),
             each: (total != l.qty).then(|| words(l.qty)),
@@ -1055,6 +1101,8 @@ pub(crate) enum ArticleTarget {
     Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot),
     /// An item: its `article_number`.
     Item(LoosePartId),
+    /// A connector's half, `true` its plug.
+    Half(DeviceId, bool),
 }
 
 impl ArticleTarget {
@@ -1064,6 +1112,7 @@ impl ArticleTarget {
             ArticleTarget::Key(_, _, w) => w,
             ArticleTarget::Item(_) => "item",
             ArticleTarget::Strip(..) => "strip",
+            ArticleTarget::Half(..) => "half",
         }
     }
 }
@@ -1090,6 +1139,10 @@ pub(crate) fn article_targets(keyed: &crate::reports::accessories::Keyed<'_>, pn
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
         if same(comp.part_number(), pn) && maker_ok(ecad_model::objects::devices::MAKER_KEY) && !strip {
             out.push(ArticleTarget::Key(ObjectRef::Device(*c), ARTICLE_KEY.to_string(), "device"));
+        }
+        if let Some(x) = comp.device_type.as_connector() {
+            let bought = |h: &ecad_model::objects::parts::PartLine| same(h.part_number(), pn) && maker.is_none_or(|m| same(h.maker(), m));
+            out.extend([false, true].into_iter().filter(|plug| bought(x.half(*plug))).map(|plug| ArticleTarget::Half(*c, plug)));
         }
         if strip {
             use crate::terminal_strips::parts::{self, Owner};

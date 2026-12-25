@@ -166,8 +166,7 @@ the reason when the result would have two heads) and **Use -K0n** (the next free
 **Naming a device or a pin in a command.** Every command that takes a device, or a list of devices, takes its ID or
 any tag ECAD prints for it: its own tag (`-K01`), a sub-part's `-B07 X01`, a slot tagged by its number (`-N01 Slot03`, as
 `plcracks` lists it), and any of them with its function and location in front (`=F1+CP1-K01`). A connector half's tag
-(`-X10.P`) names that half where a half has a value of its own (its location, its description, manufacturer and
-manufacturer part number, a part line, the pins you add), and the whole connector everywhere else. A connection point
+(`-X10.P`) names that half where a half has a value of its own (its location, its part, a part line, the pins you add), and the whole connector everywhere else. A connection point
 goes the same way: `-K01:A1`, a terminal `-X01:3`, a connector pin `-X10.P:3` or `-B07 X01.P:3`. A terminal's sides
 share one name, which gives its first side; give the ID for another side. Case and the leading `-` do not matter. A
 name the project does not have, or one that two points share, is refused and nothing changes. The rule that a tag has

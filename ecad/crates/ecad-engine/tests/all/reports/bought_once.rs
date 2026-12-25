@@ -178,25 +178,22 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
             let drawn = |s: &Side| connectors::half_goto(doc, c, *s).is_some();
             let mut bare = false;
             for side in [Side::Socket, Side::Plug] {
-                let half = x.half(side == Side::Plug);
-                let part = PartLine {
-                    made_by: Some(ecad_model::objects::parts::PartRef { company: half.manufacturer.clone(), part_number: half.part_number.clone() }),
-                    ..PartLine::default()
-                };
+                let part = x.half(side == Side::Plug);
                 let tag = connectors::half_tag(doc, c, side);
                 // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
-                    if off {
+                    // A half that says where it is listed is there, whatever its connector says.
+                    if off && part.on_bom.is_none() {
                         continue;
                     }
-                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, 1000);
+                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, part, part.count().0);
                 } else if drawn(&side) {
                     halves.push(side);
-                    bare = true;
+                    bare |= part.on_bom != Some(OnBom::LeftOut);
                 }
             }
-            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+            if main.is_some() && [&x.socket, &x.plug].iter().any(|h| h.is_bought()) {
                 out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
