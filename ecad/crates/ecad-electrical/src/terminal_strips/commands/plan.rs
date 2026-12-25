@@ -374,7 +374,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
                 state: RowState::Accessory,
                 accessory: (*acc).clone(),
                 gap: (*gap).to_string(),
-                part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
+                part_number: s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
                 maker: s.acc.makers.get(&acc.part(crate::terminal_strips::checks::gap_pe(s, gap))).cloned(),
             }),
             PlanItem::Block(i, r) => {
