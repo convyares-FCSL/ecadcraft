@@ -485,7 +485,7 @@ fn child_that_draws_while_a_flush_is_stuck() {
     let path = dir.join("demo.ecad").display().to_string();
     let (h, _) = open(&dir, &path);
     let mut k = Kept { h, path, now: Instant::now(), dir };
-    drive.hold(Held::JournalFlushes, true);
+    let _stuck = drive.hold(Held::JournalFlushes);
     for i in 0..DRAWN {
         k.wire(i);
         k.frame(Duration::ZERO);

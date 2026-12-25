@@ -79,6 +79,20 @@ fn wait_while_held(d: &State, what: Held) {
     }
 }
 
+/// Something waits until this is dropped ([`Drive::hold`]).
+#[derive(Debug)]
+#[must_use = "dropped at once, it holds nothing"]
+pub struct Hold(Arc<State>, Held);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut i = held(&self.0.inner);
+        if let Some(at) = i.waiting.iter().position(|w| *w == self.1) {
+            i.waiting.remove(at);
+        }
+    }
+}
+
 /// A folder made a network drive until this is dropped.
 #[derive(Debug)]
 pub struct Drive(Arc<State>);
@@ -128,13 +142,11 @@ impl Drive {
         held(&self.0.inner).folder_flush_fails = fails;
     }
 
-    /// From here on `what` waits, as on a busy disk, until it is let go.
-    pub fn hold(&self, what: Held, wait: bool) {
-        let mut i = held(&self.0.inner);
-        i.waiting.retain(|w| *w != what);
-        if wait {
-            i.waiting.push(what);
-        }
+    /// `what` waits, as on a busy disk, until the hold is dropped. Take it after opening the project: a test that
+    /// panics then lets go first, and closing the project does not wait for ever.
+    pub fn hold(&self, what: Held) -> Hold {
+        held(&self.0.inner).waiting.push(what);
+        Hold(self.0.clone(), what)
     }
 
     /// How long each read of a database takes.

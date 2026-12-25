@@ -499,14 +499,6 @@ fn a_close_that_waits_for_the_file_says_so_and_can_be_cancelled() {
     std::fs::create_dir_all(&work).unwrap();
     let drive = Drive::at(&work);
     let mut h = demo(dir.path());
-    // A failing test ends too: the app closes its project on the way out.
-    struct LetGo(Drive);
-    impl Drop for LetGo {
-        fn drop(&mut self) {
-            self.0.hold(Held::DatabaseFlushes, false);
-        }
-    }
-    let drive = LetGo(drive);
     let file = work.join("busy.ecad");
     h.state_mut().save_as(&file.to_string_lossy()).unwrap();
     h.run_steps(2);
@@ -514,7 +506,7 @@ fn a_close_that_waits_for_the_file_says_so_and_can_be_cancelled() {
     let saving = |h: &H| h.query_all_by_label_contains("Saving busy").next().is_some() && h.query_by_label("Cancel").is_some();
     for close in [false, true] {
         h.state_mut().cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
-        drive.0.hold(Held::DatabaseFlushes, true);
+        let busy = drive.hold(Held::DatabaseFlushes);
         press_close(&mut h);
         assert!(sent(&h, &egui::ViewportCommand::CancelClose));
         h.run_steps(5);
@@ -524,7 +516,7 @@ fn a_close_that_waits_for_the_file_says_so_and_can_be_cancelled() {
             h.run_steps(3);
             assert!(!saving(&h));
         }
-        drive.0.hold(Held::DatabaseFlushes, false);
+        drop(busy);
         if !close {
             h.state_mut().write_rest().unwrap();
             h.run_steps(5);

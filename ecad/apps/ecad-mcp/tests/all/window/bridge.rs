@@ -2128,7 +2128,7 @@ fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_t
     let drive = Drive::at(&work);
     live.h.state_mut().save_as(&work.join("busy.ecad").to_string_lossy()).unwrap();
     let mut a = Agent::start(&mut live, "x", true);
-    drive.hold(Held::JournalFlushes, true);
+    let busy = drive.hold(Held::JournalFlushes);
     let before = live.wires();
     let args = json!({"command": "wire", "params": {"points": [[0, 10], [60, 10]]}});
     a.send_line(&json!({"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": {"name": "execute", "arguments": args}}).to_string());
@@ -2141,7 +2141,7 @@ fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_t
         live.pump();
     }
     assert!(a.from.try_recv().is_err(), "answered before the change is on the disk");
-    drive.hold(Held::JournalFlushes, false);
+    drop(busy);
     let r = a.wait(Some(&mut live), GUARD);
     assert_eq!((r["id"].clone(), r["result"]["isError"].clone()), (json!(77), Value::Null), "{r}");
     a.close(Some(&mut live));
