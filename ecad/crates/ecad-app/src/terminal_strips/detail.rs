@@ -14,7 +14,7 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
     };
     let strip = r.strips.iter().find(|(c, _)| *c == k.0).map_or_else(|| tag.clone(), |(_, t)| t.clone());
     let mut checks = Vec::new();
-    if row.clamps.iter().flatten().any(|c| c.target.is_none()) {
+    if !row.open.is_empty() || row.clamps.iter().flatten().any(|c| c.target.is_none()) {
         checks.push((tr!("terminal_strips.detail.an_end_is_open").to_string(), Tone::Error));
     }
     let go = row.go.map(|(pg, at)| Go::Place(pg, at));
@@ -49,8 +49,8 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
                 note: Some(tr!("terminal_strips.detail.what_they_are")),
                 ..Section::default()
             },
-            // A terminal's part comes from its type: read here.
-            parts_section(Parts { owner: PartsOwner::Read, lines: part_lines(("", part, row.ty.name), &[]) }),
+            // What it is bought as: its type's part, until one is typed here for this terminal alone.
+            parts_section(Parts { owner: PartsOwner::Terminal(k, row.label.clone()), lines: vec![terminal_part(part, row.ty.name)] }),
             symbol_section(vec![(
                 row.ty.name.to_string(),
                 place.clone(),

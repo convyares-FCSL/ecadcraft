@@ -169,8 +169,10 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
     let at = locations::resolve(doc, c).value;
     let main = d.main.as_deref().filter(|m| m.is_bought());
-    // One ticked off the BOM buys nothing itself, nor its halves, and is asked for nothing.
-    let off = d.main.as_deref().is_some_and(|m| m.on_bom == Some(OnBom::LeftOut));
+    // Where the BOM lists it is ticked once, for a connector and both its halves. One ticked off buys nothing itself, nor
+    // its halves, and is asked for nothing.
+    let on_bom = d.main.as_deref().and_then(|m| m.on_bom);
+    let off = on_bom == Some(OnBom::LeftOut);
     let mut halves: Vec<Side> = Vec::new();
     match &d.device_type {
         DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
@@ -178,22 +180,24 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
             let drawn = |s: &Side| connectors::half_goto(doc, c, *s).is_some();
             let mut bare = false;
             for side in [Side::Socket, Side::Plug] {
-                let part = x.half(side == Side::Plug);
+                let half = x.half(side == Side::Plug);
+                let part = PartLine { on_bom: half.on_bom.or(on_bom), ..half.clone() };
                 let tag = connectors::half_tag(doc, c, side);
                 // Of a connector drawn as one half, the other is what it plugs into: bought only when it has a part.
                 if part.is_bought() {
                     halves.push(side);
                     // A half that says where it is listed is there, whatever its connector says.
-                    if off && part.on_bom.is_none() {
+                    if off && half.on_bom.is_none() {
                         continue;
                     }
-                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, part, part.count().0);
+                    out.buy(tag.clone(), Some(tag), locations::half_location(doc, c, side).value, &part, part.count().0);
                 } else if drawn(&side) {
                     halves.push(side);
-                    bare |= part.on_bom != Some(OnBom::LeftOut);
+                    bare |= half.on_bom != Some(OnBom::LeftOut);
                 }
             }
-            if main.is_some() && [&x.socket, &x.plug].iter().any(|h| h.is_bought()) {
+            // Left out, neither is bought.
+            if !off && main.is_some() && [&x.socket, &x.plug].iter().any(|h| h.is_bought()) {
                 out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
@@ -972,8 +976,11 @@ impl Hand {
             28 => {
                 let (d, before) = (self.device(h), h.doc());
                 if self.log.run(h, "ecadduplicate", json!({"device": d.hex()})).is_some() {
-                    let with_sub_parts = before.devices().iter().filter(|(c, x)| **c == d || x.part_of.as_ref().is_some_and(|p| p.device == d));
-                    same_parts(&before, with_sub_parts.map(|(c, _)| *c).collect(), h);
+                    // Its slots, when it is a PLC node, and every sub-part of them all go with it.
+                    let slots = before.devices().iter().filter(|(_, x)| matches!(&x.device_type, DeviceType::PlcModule(m) if m.rack == Some(d)));
+                    let own = std::iter::once(d).chain(slots.map(|(c, _)| *c));
+                    let copied = own.flat_map(|c| std::iter::once(c).chain(before.all_sub_parts_of(c))).collect();
+                    same_parts(&before, copied, h);
                 }
             }
             29 => {

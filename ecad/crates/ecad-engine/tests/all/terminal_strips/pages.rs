@@ -189,10 +189,9 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let strip = o.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
     let (cols, blocks) = ecad_electrical::terminal_strips::pages::columns(strip, &geometry);
-    let widths: Vec<f64> = blocks.iter().map(|b| b.2).collect();
-    let sheets = ecad_electrical::terminal_strips::pages::paginate(&widths, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
+    let sheets = ecad_electrical::terminal_strips::pages::paginate(&blocks, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
     assert_eq!(sheets.len(), 2);
-    assert_eq!(blocks.iter().map(|b| b.1 - b.0).sum::<usize>(), cols.len(), "blocks cover every column");
+    assert_eq!(blocks.iter().map(|b| b.end - b.first).sum::<usize>(), cols.len(), "blocks cover every column");
     // jumper_bar.2 (30-45) crosses the break: a stub past the first column of sheet 2 and past the last
     // of sheet 1. Each stub is a 4 mm line ending at a column centre.
     let stubs = p
@@ -204,6 +203,41 @@ fn a_long_strip_runs_onto_a_second_sheet() {
         .filter(|(a, b)| (a.y - b.y).abs() < 1e-9 && ((b.x - a.x).abs() - 4.0).abs() < 1e-6)
         .count();
     assert!(stubs >= 2, "continuation stubs on both sheets ({stubs})");
+    g.h.checks_as_built("strip page");
+}
+
+/// A terminal chosen to start a sheet does so in the table and in the picture, keeps doing so under its new number, and
+/// stops when asked.
+#[test]
+fn a_terminal_chosen_to_starts_a_new_sheet_of_the_plan() {
+    let mut g = fixture(0x46_10);
+    let s = g.x1.hex();
+    let drawn = strip_page(&mut g);
+    let table: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks", "strip": s})).unwrap(), "page");
+    let sheets = |g: &mut G| {
+        let (o, doc) = (reports(&mut g.h), g.h.doc());
+        let n = [drawn, table].map(|p| ecad_electrical::pages::generated::sheets_of(&doc, p, Some(&o)));
+        // As many are drawn as the book counts: the table names the strip again at the top of each further one.
+        let again = texts(&parts(&mut g.h, table)).iter().filter(|(t, _)| t.contains("-X01") && t.contains("(cont.)")).count();
+        assert_eq!(again + 1, n[1]);
+        n
+    };
+    let was = sheets(&mut g);
+    let edit = |g: &mut G, edit: &str, at: &str| g.h.run("stripposition", json!({"strip": s, "edit": edit, "at": at})).map(|_| ());
+    edit(&mut g, "new_sheet", "3").unwrap();
+    assert_eq!(sheets(&mut g), was.map(|n| n + 1));
+    assert!(edit(&mut g, "new_sheet", "1").is_err(), "the first starts its sheet anyway");
+    edit(&mut g, "insert", "1").unwrap();
+    let doc = g.h.doc();
+    let marked: Vec<String> = ecad_electrical::terminal_strips::strip_of(&doc, g.x1)
+        .unwrap()
+        .blocks()
+        .filter(|(_, b)| b.new_sheet)
+        .map(|(_, b)| b.label.to_string())
+        .collect();
+    assert_eq!(marked, ["4"], "with its terminal");
+    edit(&mut g, "same_sheet", "4").unwrap();
+    assert_eq!(sheets(&mut g), was);
     g.h.checks_as_built("strip page");
 }
 
@@ -340,10 +374,12 @@ fn empty_and_hostile_states_draw_without_crashing() {
 /// Paging never splits a block and puts a block wider than the sheet on a sheet of its own.
 #[test]
 fn paginate_keeps_blocks_whole() {
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[], 100.0), vec![(0, 0)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[40.0, 40.0, 40.0], 100.0), vec![(0, 2), (2, 3)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[150.0, 10.0], 100.0), vec![(0, 1), (1, 2)]);
-    assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[f64::NAN, 10.0], 100.0).len(), 1);
+    use ecad_electrical::terminal_strips::pages::{PositionBlock, paginate};
+    let of = |widths: &[f64]| widths.iter().map(|w| PositionBlock { first: 0, end: 1, width: *w, new_sheet: false }).collect::<Vec<_>>();
+    assert_eq!(paginate(&[], 100.0), vec![(0, 0)]);
+    assert_eq!(paginate(&of(&[40.0, 40.0, 40.0]), 100.0), vec![(0, 2), (2, 3)]);
+    assert_eq!(paginate(&of(&[150.0, 10.0]), 100.0), vec![(0, 1), (1, 2)]);
+    assert_eq!(paginate(&of(&[f64::NAN, 10.0]), 100.0).len(), 1);
 }
 
 /// A style switch changes a page's sheet count on the document alone;

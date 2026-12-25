@@ -5,6 +5,8 @@
 //! - It starts with the first image by name. **Next** takes the one after it, and a name or an id takes that one.
 //! - **Rotate** turns it a quarter anticlockwise.
 
+use std::sync::Arc;
+
 use ecad_canvas::doc::{Common, Entity, EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -14,7 +16,7 @@ use ecad_electrical::images::{by_name, image_named, placed_size};
 use ecad_model::objects::panel::QuarterTurn;
 use ecad_model::{Image, ImageId};
 
-use super::draw::{Bytes, picture};
+use super::draw::picture;
 use crate::pointer::pick::{can_start, in_range, pt, read};
 use crate::properties::forms::{R, Safe, commit_of, other, safely};
 
@@ -33,13 +35,13 @@ struct PlaceForm {
     image: ImageId,
     turn: QuarterTurn,
     /// The picture's file, held while it follows the cursor.
-    _bytes: Bytes,
+    bytes: Option<Arc<[u8]>>,
 }
 
 impl PlaceForm {
     fn of(s: &Session, image: ImageId) -> R<PlaceForm> {
-        let bytes = read(s, |p, _| Ok(p.ledger.document().images().get(&image).map(|i| p.image_bytes(i.hash)))).map_err(other)?;
-        Ok(PlaceForm { image, turn: QuarterTurn::R0, _bytes: bytes.unwrap_or_default() })
+        let bytes = read(s, |p, _| Ok(p.ledger.document().images().get(&image).and_then(|i| p.image_bytes(&i.hash)))).map_err(other)?;
+        Ok(PlaceForm { image, turn: QuarterTurn::R0, bytes })
     }
 
     /// The image taken now, with its size on the page.
@@ -117,7 +119,7 @@ impl Interactive for PlaceForm {
         safely(s, "placeimage", |s| self.step(s, i))
     }
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
-        let shown = self.now(s, |i, size| picture(i, pt(cursor), size, self.turn));
+        let shown = self.now(s, |i, size| picture(i, self.bytes.clone(), pt(cursor), size, self.turn));
         shown.into_iter().map(|p| Entity { handle: Handle(0), common: Common::default(), kind: EntityKind::Picture(p) }).collect()
     }
 }

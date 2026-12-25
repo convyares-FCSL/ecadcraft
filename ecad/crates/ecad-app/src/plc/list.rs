@@ -895,8 +895,13 @@ impl IoView {
         run(command_line::<Plcadd>(&p))
     }
 
-    /// The device Make its page and Go to its page act on: what Properties shows, the node or the picked slot.
-    pub(crate) fn picked(&self) -> Option<DeviceId> {
+    /// Pick the node or slot just added when it is read.
+    pub(crate) fn pick_added(&mut self) {
+        self.added = true;
+    }
+
+    /// The device Make its page, Go to its page and the Rows buttons act on: what Properties shows, the node or the picked slot.
+    pub fn picked(&self) -> Option<DeviceId> {
         let node = || self.node().filter(|_| self.focus == Focus::Node);
         node().or_else(|| match self.selected_device()?.1 {
             TileKind::Card(c) | TileKind::Rack(c) => Some(c),

@@ -14,7 +14,7 @@ pub(super) fn run(h: &mut H, id: &str, p: Value) -> Value {
 }
 
 /// Type `text` into the field with the stable id `id`, replacing what is there, and press Enter.
-pub(super) fn type_into(h: &mut H, id: &str, text: &str) {
+pub(crate) fn type_into(h: &mut H, id: &str, text: &str) {
     use eframe::egui::{Key, Modifiers};
     crate::common::get_by_key(h, id).focus();
     h.run_steps(1);

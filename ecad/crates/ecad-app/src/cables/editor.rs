@@ -668,7 +668,7 @@ impl crate::shell::app::App {
         let Ok(made) = self.call::<Cablenew>(CablenewParams::default()) else { return };
         let k = made.cable;
         if let Some(r) = self.dialogs.reports.as_mut() {
-            r.cables.pending_select = Some(k);
+            r.cables.pending_select = vec![k];
             r.cables.details = true;
             r.cables.edit.focus_tag = true;
         }

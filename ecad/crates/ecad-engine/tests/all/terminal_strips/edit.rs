@@ -171,3 +171,98 @@ fn a_new_strip_needs_no_drawing() {
     assert_eq!(v["connection_points"][0]["position"], "1", "{v}");
     f.same_as_built();
 }
+
+/// A copy of a strip has its terminals undrawn, and what each one held goes with it, to its new number where types mix.
+#[test]
+fn a_copied_strip_keeps_what_its_terminals_hold() {
+    let mut f = dressed(0x0360_0c01);
+    let s = f.strip;
+    let copy = |h: &mut H| -> DeviceId {
+        let v = h.run("ecadduplicate", json!({"device": s.hex()})).unwrap();
+        serde_json::from_value(v["made"][0]["device"].clone()).unwrap()
+    };
+    let read = |h: &mut H, c: DeviceId| {
+        let d = h.doc();
+        let strip = d.devices()[&c].device_type.as_strip().unwrap().clone();
+        let bars: Vec<String> = strip.jumper_bars.values().map(|j| format!("{:?}", strip.positions_of(j))).collect();
+        let marked: Vec<String> = strip.blocks().filter(|(_, b)| b.marker).map(|(_, b)| b.label.to_string()).collect();
+        let lines = d.devices()[&c].accessories.clone();
+        (strip.blocks().map(|(_, b)| b.label.to_string()).collect::<Vec<_>>(), bars, marked, lines)
+    };
+    let c = copy(&mut f.h);
+    assert_eq!(read(&mut f.h, c), read(&mut f.h, s), "all of one type: the same numbers");
+    f.same_as_built();
+
+    // With a fuse terminal first on the rail the copy numbers it after the feed-through ones.
+    f.h.wire_pp(&[(400.0, 220.0), (400.0, 100.0)]).unwrap();
+    f.h.run("terminalblocks", json!({"strip": s.hex(), "type": "FUSE", "from": [390, 160], "to": [410, 160]})).unwrap();
+    f.edit("up", "7");
+    f.edit("up", "6");
+    let c = copy(&mut f.h);
+    let (labels, bars, marked, _) = read(&mut f.h, c);
+    assert_eq!(labels.len(), read(&mut f.h, s).0.len());
+    let (d, joined) = (f.h.doc(), bars.concat());
+    let strip = d.devices()[&c].device_type.as_strip().unwrap();
+    let fuse = strip
+        .blocks()
+        .find(|(_, b)| matches!(b.function, ecad_model::objects::devices::BlockFunction::Fuse(_)))
+        .expect("its fuse terminal")
+        .1
+        .label
+        .to_string();
+    assert_eq!(labels.last(), Some(&fuse), "spares are numbered by type");
+    assert_eq!((marked.len(), joined.is_empty()), (1, false), "the marker and the jumper bar went along");
+    f.same_as_built();
+}
+
+/// Several positions in one edit come out as one after another would, in one transaction.
+#[test]
+fn several_positions_are_deleted_and_inserted_in_one_edit() {
+    let edit_all = |f: &mut F, edit: &str, at: &[&str]| f.h.run("stripposition", json!({"strip": f.strip.hex(), "edit": edit, "at": at})).unwrap();
+    for (edit, at) in [("delete", ["2", "5"]), ("insert", ["1", "3"])] {
+        let (mut together, mut apart) = (dressed(0x0360_0c02), dressed(0x0360_0c02));
+        let steps = together.h.cfg(|p| p.ledger.log().len());
+        edit_all(&mut together, edit, &at);
+        assert_eq!(together.h.cfg(|p| p.ledger.log().len()), steps + 1, "one undo step");
+        together.same_as_built();
+        for one in at.iter().rev() {
+            edit_all(&mut apart, edit, &[one]);
+        }
+        assert_eq!(together.labels(), apart.labels(), "{edit}");
+        let holds = |f: &mut F| {
+            let strip = f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().clone();
+            (strip.items.into_iter().map(|i| i.kind).collect::<Vec<_>>(), strip.jumper_bars, strip.offer)
+        };
+        assert_eq!(holds(&mut together), holds(&mut apart), "{edit}: what the terminals hold follows them");
+    }
+}
+
+/// A part typed for one terminal is bought in place of its type's, goes with the terminal, and is its type's again when
+/// cleared.
+#[test]
+fn a_terminal_with_a_part_of_its_own_is_bought_as_that_part() {
+    let mut f = fixture(0x5e_08);
+    let s = f.strip.hex();
+    f.h.run("strippart", json!({"strip": s, "item": "feedthrough", "part_number": "TB-2", "maker": "Acme", "order_code": "O-2"})).unwrap();
+    let bought = |f: &mut F| -> Vec<(String, Option<String>, usize)> {
+        f.same_as_built();
+        let o = f.h.cfg(|p| p.reports().clone());
+        let strip = o.strips.get(f.strip).unwrap();
+        strip.bought().map(|t| (t.part_number.clone().unwrap(), t.article_number.clone(), t.bought())).collect()
+    };
+    let all = ("TB-2".to_string(), Some("O-2".to_string()), 8);
+    assert_eq!(bought(&mut f), std::slice::from_ref(&all));
+
+    let v = f.h.run("strippart", json!({"strip": s, "at": "3", "part_number": "TB-4"})).unwrap();
+    assert_eq!((v["maker"].as_str(), v["order_code"].as_str()), (Some("Acme"), None), "another part has another order code");
+    let own = |n: usize| vec![("TB-2".to_string(), Some("O-2".to_string()), n), ("TB-4".to_string(), None, 1)];
+    assert_eq!(bought(&mut f), own(7));
+    f.edit("insert", "1");
+    let doc = f.h.doc();
+    let strip = ecad_electrical::terminal_strips::strip_of(&doc, f.strip).unwrap();
+    assert_eq!(strip.blocks().filter(|(_, b)| b.part.is_some()).map(|(_, b)| b.label.as_str()).collect::<Vec<_>>(), ["4"]);
+
+    refused(&mut f.h, "strippart", json!({"strip": s, "at": "99", "part_number": "X"}), &["no position 99"]);
+    f.h.run("strippart", json!({"strip": s, "at": "4", "clear": true})).unwrap();
+    assert_eq!(bought(&mut f).len(), 1);
+}

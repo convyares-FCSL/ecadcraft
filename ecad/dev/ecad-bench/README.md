@@ -13,17 +13,17 @@ deriving, the first page and saving one change. It is a developer tool and is ne
   (`--per-edit <file|new> 100,200,400`), what every generic command copies to put back on a refusal
   (`--refusal <file>`), and `wire` on a page of free wires 0.01 mm apart against one 5 mm apart (`--stacked`). Run them on a project written with `--write <tier> lean <file>`, in release
   (`cargo run --release -p ecad-bench -- …`), verify off unless `ECAD_VERIFY_INVARIANTS=1`.
-- `calls`: a wire, an undo and a refused command as whoever gives them waits for them: from an agent's request line to
-  its answer, beside what the edit costs on its own, without a window and through one, with the longest frame that window worked out meanwhile and just after.
-  A row of the table, or alone on a written project: `--part calls <file>`.
+- `calls`: a session's first command, a wire, its undo, a move and a refused command as an agent waits for them, through the
+  real `ecad-mcp` program. Alone on a written project: `--part calls <file>`.
+- `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `ecad/target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.
 
 ## Must not depend on
 Dev may use any crate, but this one has no file format, op or document code of its own: it uses the
 product crates. Nothing in the product may depend on it. It sets no budgets; it fails only if a
-project does not open cleanly. The ratio gate against a recorded baseline is `cargo xtask bench-gate`
-([testing guide](../../docs/developer/testing.md#the-ratio-gate)).
+project does not open cleanly. The gate against the [recorded figures](../../docs/reference/benchmarks.md) is
+`cargo xtask bench-gate`.
 
 ## Key types
 `Tier`, `TIERS`, `Generated`, `generate`.

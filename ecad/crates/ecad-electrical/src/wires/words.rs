@@ -17,6 +17,42 @@ pub(crate) fn number_known(doc: &Document, w: WireId) -> Option<String> {
     ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
 }
 
+/// The wire `text` names: an ID, or the number the app prints for it, through the index of numbers.
+///
+/// # Errors
+/// No wire of that number, or a number more than one wire has, with where each runs.
+pub fn wire_named(doc: &Document, text: &str) -> Result<WireId, CmdError> {
+    let t = text.trim();
+    if let Some(w) = WireId::parse(t).filter(|w| doc.wires().contains_key(w)) {
+        return Ok(w);
+    }
+    let conn = doc.connectivity();
+    let numbered = |n: &str| -> BTreeSet<WireId> {
+        let nets = || conn.nets_numbered(n).filter_map(|(k, _)| conn.net(k));
+        // The number a net's group shows is every wire's in it; a cable's core with none shows its own.
+        let shown: BTreeSet<WireId> = nets()
+            .flat_map(|net| ecad_model::connectivity::wiring::units(doc, net))
+            .filter(|u| ecad_model::connectivity::wiring::net_number(doc, u).as_deref() == Some(n))
+            .flat_map(|u| u.wires.iter().copied().collect::<Vec<_>>())
+            .collect();
+        if !shown.is_empty() {
+            return shown;
+        }
+        let own = |w: &WireId| doc.wires().get(w).and_then(|w| w.number_text()) == Some(n);
+        nets().flat_map(|net| net.wires.iter().copied()).filter(own).collect()
+    };
+    let mut found = numbered(t);
+    if found.is_empty() {
+        found = numbered(&t.to_uppercase());
+    }
+    let shown = crate::cables::clip(t);
+    if found.len() > 1 {
+        let runs = |w: &WireId| doc.wires().get(w).map(|x| x.ends.map(|p| point_words(doc, p)).join(" to ")).unwrap_or_default();
+        return Err(crate::commands::names::choose(&format!("{} wires are numbered {shown}", found.len()), found.iter().map(|w| (runs(w), w.hex()))));
+    }
+    found.pop_first().ok_or_else(|| CmdError::refused(format!("No wire is numbered {shown}.")))
+}
+
 /// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.
 pub fn wire_called(doc: &Document, w: WireId) -> String {
     number_known(doc, w).map_or_else(|| "a wire with no number".to_string(), |n| format!("wire {n}"))

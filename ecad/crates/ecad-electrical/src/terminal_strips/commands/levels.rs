@@ -433,7 +433,7 @@ pub(crate) fn plan_toposition(
         }
         _ => None,
     };
-    ops.extend(crate::devices::commands::device_links::unlink_ops(doc, device));
+    ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &std::collections::BTreeSet::from([device])));
     ops.push(Op::DeleteDevice { id: device, device: comp.clone() });
     Ok(ToPosition { ops, strip, position: pos.clone(), lost, note, label: format!("{tag} \u{2192} {stag}:{pos}") })
 }

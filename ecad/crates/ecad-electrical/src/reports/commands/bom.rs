@@ -479,8 +479,8 @@ pub(crate) fn plan_article(
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut ops = Vec::new();
     // A strip's slots (and the project's) change in one op per owner.
-    type Edits = Vec<(crate::terminal_strips::parts::Slot, ecad_model::objects::parts::PartLine)>;
-    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits)> = Vec::new();
+    type Edits<'a> = Vec<(crate::terminal_strips::parts::Slot<'a>, ecad_model::objects::parts::PartLine)>;
+    let mut slots: Vec<(crate::terminal_strips::parts::Owner, Edits<'_>)> = Vec::new();
     // A device's own part and a connector's halves change in one op per device.
     let mut devices: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
     let code = part_text(ARTICLE_KEY, after.as_deref())?;

@@ -290,6 +290,45 @@ fn a_missing_or_damaged_picture_is_named_in_checks_and_replace_puts_it_back() {
     }
 }
 
+/// Two projects with the same picture, one of them open: the other's lost copy is a frame and is named in Checks, and
+/// the sound one still shows.
+#[test]
+fn a_lost_picture_is_lost_while_another_open_project_shows_the_same_one() {
+    for (seed, damaged) in [(5013, false), (5015, true)] {
+        let (d, d2) = (TempDir::new("image-sound"), TempDir::new("image-lost"));
+        let project = |d: &TempDir, seed| {
+            let (mut h, path) = saved(d, seed);
+            add(&mut h, d, "Logo.png", &logo(310, 124));
+            h.run("placeimage", json!({"image": "Logo", "at": [100, 100]})).unwrap();
+            h.write().unwrap();
+            (h, path)
+        };
+        let (mut sound, _) = project(&d, seed);
+        let (mut other, path) = project(&d2, seed + 1);
+        let hash = other.doc().images().values().next().unwrap().hash;
+        close(other);
+        break_asset(&path, &hash, damaged);
+
+        let mut lost = reopen(&path, 14);
+        assert_eq!(image_checks(&mut lost).len(), 1, "damaged: {damaged}");
+        assert!(!has_its_file(&mut lost));
+        assert_eq!(image_checks(&mut sound), Vec::<String>::new());
+        assert!(has_its_file(&mut sound));
+        close(lost);
+        close(sound);
+    }
+}
+
+/// Whether the one picture on the page shown, and on a drawing of it made afresh, has its file.
+fn has_its_file(h: &mut H) -> bool {
+    use ecad_canvas::doc::{Drawing, EntityKind};
+    let of = |d: &Drawing| d.model.iter().find_map(|e| if let EntityKind::Picture(p) = &e.kind { Some(p.source.bytes.is_some()) } else { None });
+    let shown = of(h.s.doc().unwrap()).unwrap();
+    let page = h.first_page();
+    assert_eq!(h.p(|p| of(&ecad_engine::pages::preview::preview_drawing(p, page).unwrap())), Some(shown));
+    shown
+}
+
 /// Take the bytes of `hash` out of the file, or change one of them.
 pub(super) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
     use redb::ReadableTable as _;

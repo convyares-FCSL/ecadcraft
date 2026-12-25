@@ -29,10 +29,8 @@ pub(crate) fn place_channel(
 ) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
     cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
     let tag = params.tag.clone();
-    let named = match &params.channel {
-        None => None,
-        Some(v) => Some(rules::channel_number(&v.text())?),
-    };
+    let named = params.channel.as_ref().map(TextOrNumber::text).or_else(|| params.pin.clone());
+    let named = named.map(|v| rules::channel_number(&v)).transpose()?;
     ecad_electrical::devices::commands::place::one_of(params.device.is_some(), tag.is_some(), "card")?;
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {

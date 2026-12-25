@@ -916,3 +916,27 @@ fn a_undo_redo_replay_across_rack_edits() {
     assert_eq!(model_parts(&p.h.doc()), model_parts(&start));
     p.h.check();
 }
+
+/// A node, one of its slots and a wire deleted together: the slot goes, it is not left on no node, and the others are.
+#[test]
+fn a_node_and_a_slot_of_it_are_deleted_in_one_edit() {
+    let mut h = H::new(0x0360_0c03);
+    h.first_page();
+    let add = |h: &mut H, p: Value| -> DeviceId { id(&h.run("plcadd", p).unwrap(), "device") };
+    let node = add(&mut h, json!({"plc_type": "CPU"}));
+    let slots: Vec<DeviceId> = (0..3).map(|_| add(&mut h, json!({"plc_type": "DI", "rack": node.hex()}))).collect();
+    let copy = h.run("ecadduplicate", json!({"devices": [slots[0].hex(), slots[1].hex(), node.hex()]})).unwrap();
+    assert_eq!(copy["made"].as_array().unwrap().len(), 1, "a slot given with its node is copied once, with it: {copy}");
+    h.run("undo", json!({})).unwrap();
+    let wire: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 0.0), (0.0, 40.0)]).unwrap(), "wire");
+    let (before, steps) = (h.doc(), h.cfg(|p| p.ledger.log().len()));
+    h.run("ecaddelete", json!({"devices": [slots[0].hex(), node.hex()], "wires": [wire.hex()]})).unwrap();
+    assert_eq!(h.cfg(|p| p.ledger.log().len()), steps + 1, "one undo step");
+    let d = h.doc();
+    assert!(!d.wires().contains_key(&wire) && [node, slots[0]].iter().all(|c| !d.devices().contains_key(c)));
+    for s in &slots[1..] {
+        assert_eq!(ecad_electrical::plc::rack::rack_ref(&d, *s), ecad_electrical::plc::rack::RackRef::None);
+    }
+    h.run("undo", json!({})).unwrap();
+    assert_eq!((h.doc().devices(), h.doc().wires()), (before.devices(), before.wires()));
+}

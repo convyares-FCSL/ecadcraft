@@ -44,8 +44,11 @@ location as they are. Rest the pointer on the row to read which symbol. It is on
   the right of the row places it, by click, drag, or Tab and Enter; a click on the row itself goes to the device.
 - The main symbol comes first (a contactor's coil), then the contacts its part offers. When more than one could be
   next (`+ NO or NC`), the symbol search opens with those to choose from.
-- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, or its part
-  lists no contacts.
+- A terminal strip shows the next terminal it offers that no page draws (`+ Terminal 2`), a gap before the end, and a PLC
+  slot its next channel, as the symbol its signal is wired as. Typed: `place {"device":"-X01","at":[100,50]}`, or with
+  `pin` the one you want (`"pin":"4"`).
+- A device with nothing left to draw has its button greyed, and its tooltip says why: it is fully drawn, its part
+  lists no contacts, or every terminal its strip offers is drawn.
 - In **Devices ▸ Devices**, the **To draw** column says the same, and the ribbon's **Place** places the row picked. With a
   page open beside the table (**Split**), drag the row onto it.
 
@@ -69,7 +72,7 @@ At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/
 While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
 in the panel's header, and its **Function** and **Location** are the ones it has after the click.
 
-- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's location is its
+- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's are its
   device's, marked *inherited*.
 - A new device takes the page's, else the project's. With the pointer inside a location box, it takes the box's.
 
@@ -172,6 +175,10 @@ share one name, which gives its first side; give the ID for another side. Case a
 name the project does not have, or one that two points share, is refused and nothing changes. The rule that a tag has
 no spaces is for a tag you give, not for one you name.
 
+A cable goes by its tag (`"cable": "-W01"`) and a wire by its number (`"wire": "24V-05"`) the same way. Wires joined to
+each other share a number: when more than one has it, the command is refused and lists each one's ends with the ID that
+names it alone.
+
 ## Sub-parts
 
 A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on
@@ -185,7 +192,8 @@ have an `X01`.
 - A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
   typed, and Renumber leaves it alone. Rename its device and it follows.
 - A name is 1 to 16 characters with no spaces, dots or colons, and one device uses a name once (`x01` and `X01`
-  are the same). A sub-part has no sub-parts of its own and is never part of itself.
+  are the same). A sub-part can have sub-parts of its own: a module `A1` in that connector prints as `-B07 X01 A1`. No
+  device belongs to itself or to one of its own sub-parts.
 - **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
   until one is given; its parts stay on the BOM, under no tag.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
@@ -194,9 +202,10 @@ have an `X01`.
   either list finds it by that name. The table's Tag cell is read, not typed. One on no page yet, such as the plug
   **Duplicate** copies with a sensor, waits under **Not on a page yet** and is
   [placed from there](#place-a-device-from-the-devices-list).
-- **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
-  still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
-  faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
+- **Where it is and what it is for**: a sub-part has its device's location and function. A plug drawn on a panel page,
+  or inside a location box, still lists its device's in reports, cable lists and the tag it prints; Properties shows them
+  faint, marked *inherited*. A location or function typed on the sub-part itself (in Properties, or with `setlocation` and
+  `setfunction`) wins, for it and for its own sub-parts.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives
@@ -227,7 +236,7 @@ counted by the Checks row **No part chosen**.
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
   number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
-  when its location has no enclosure), Symbol, On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
+  when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many
   devices can be edited at once ([Workspace](workspace.md#the-project-workspace)).
@@ -239,10 +248,12 @@ counted by the Checks row **No part chosen**.
   (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
   motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
-- The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
+- The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
-  location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A terminal strip, a busbar, PLC
-  hardware, a sub-part and a device with no numbered tag are not duplicated.
+  location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same
+  terminals, all [spare](terminal-strips.md#project--terminals-the-terminal-manager); a copied PLC slot goes in the next
+  free slot of its node, and a copied node takes its slots with it ([PLC](plc.md)). A busbar, a sub-part and a device with
+  no numbered tag are not duplicated.
 - **Devices ▸ Parts list** is the bill of materials as a table (see [Reports](reports.md)).
 - **Devices ▸ Structure** is the project's locations and functions (see [Locations](locations.md)).
 - The device wheel's **Go to contacts** goes to its symbol on another page; it is greyed when
@@ -257,7 +268,7 @@ An instrument list or a motor list kept in Excel comes in as devices, before any
 2. **Look at the columns.** Each is matched to a field by its heading, in English, German or French, with its first value
    beside it. Change any of them; a column that is **Not used** goes nowhere.
 3. **Look at the rows.** Each is **New**, **Changed** (with what it was and what it becomes), **The same** or **Not read**,
-   and why. Untick a row to leave it out.
+   and why. Untick a row to leave it out; one that is **Not read** does not go in, so it has no tick.
 4. **Import.** The whole list is one step to undo.
 
 What a list can have: **Tag** (the one column it must have), Description, Location, Function, Symbol, Manufacturer,
@@ -290,10 +301,11 @@ What each row and column becomes is set out in [Importing a list](../design/list
 - A device deleted either way takes its [sub-parts](#sub-parts) with it.
 
 Typed: `devicedelete {"device":"<id>"}` answers what went (`Deleted -K01 with its 3 symbols on pages 2, 3 and its
-place on the panel; 6 wires now end free.`). `ecadduplicate {"device":"<id>"}` (or `cable`, a tag) makes the copy.
-`ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer
-says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
-or `released_cards` (a node's slots left it, with how many). What each device command takes and
+place on the panel; 6 wires now end free.`). `ecadduplicate {"device":"<id>"}` (or `cable`, a tag) makes the copy,
+and `devices` and `cables` take lists: one copy each, in one undo step.
+`ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`), or lists of them together (`wires`, `devices`,
+`cables`); its answer says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many),
+`released_cards` (a node's slots left it, with how many) or `several`. What each device command takes and
 answers is in `describe_command`.
 
 ## Numbering and renumbering

@@ -86,7 +86,7 @@ impl Size {
 
 /// The project's strip defaults as shown: each slot's own line, and the two sizes.
 struct Snapshot {
-    rows: Vec<(Slot, PartLine)>,
+    rows: Vec<(Slot<'static>, PartLine)>,
     /// The fields the project shows by another name (Settings ▸ Checks).
     names: Names,
     bar: Option<u32>,
@@ -118,21 +118,21 @@ fn part_name(p: StripPart) -> &'static str {
 }
 
 /// A slot's name, in the language shown (a terminal type by its catalogue name).
-pub(crate) fn slot_name(s: Slot) -> &'static str {
+pub(crate) fn slot_name(s: Slot<'_>) -> &'static str {
     match s {
         Slot::Part(p) => part_name(p),
         Slot::Type(b) => crate::text::label(b.name),
-        // The project has no jumper bars of its own; not listed.
-        Slot::Jumper(_) => "",
+        // The project has no jumper bars or terminals of its own; not listed.
+        Slot::Jumper(_) | Slot::Terminal(_) => "",
     }
 }
 
 /// The word `strippart`'s `item` takes for a project slot.
-fn item_word(s: Slot) -> Option<&'static str> {
+fn item_word(s: Slot<'_>) -> Option<&'static str> {
     match s {
         Slot::Part(p) => Some(p.word()),
         Slot::Type(b) => Some(b.key_word()),
-        Slot::Jumper(_) => None,
+        Slot::Jumper(_) | Slot::Terminal(_) => None,
     }
 }
 
@@ -197,7 +197,7 @@ fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams 
 
 /// What an entry asked for this frame.
 enum Do {
-    Part(Slot, PartField, String),
+    Part(Slot<'static>, PartField, String),
     Size(Size, String),
 }
 

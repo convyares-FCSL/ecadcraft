@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 
 use eframe::egui;
 
+use ecad_canvas::Input;
+use ecad_canvas::geom::Vec2;
 use ecad_electrical::terminal_strips::commands::accessories::{Accessory, AccessoryParams, Jumper, JumperBarParam, JumperParams, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripnew, StripnewParams, Stripposition, StrippositionParams};
+use ecad_electrical::terminal_strips::strip_model::OpenLine;
 use ecad_electrical::terminal_strips::terminal_blocks::jumper_bar_text;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
@@ -75,9 +78,9 @@ impl crate::shell::app::App {
     /// The jumper bar Unlink takes off: the one on exactly the terminals picked, else the only one on all of them.
     fn picked_bar(&self, strip: DeviceId) -> Result<u32, &'static str> {
         let picked = self.picked_blocks(strip);
-        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.contains(&n));
+        let on = |r: &PlanRow, n: u32| matches!(r, PlanRow::Block { bars, .. } if bars.iter().any(|b| b.n == n));
         let Some(PlanRow::Block { bars, .. }) = picked.first() else { return Err(tr!("terminal_strips.edit.pick_a_terminal_first")) };
-        let common: Vec<u32> = bars.iter().copied().filter(|n| picked.iter().all(|r| on(r, *n))).collect();
+        let common: Vec<u32> = bars.iter().map(|b| b.n).filter(|n| picked.iter().all(|r| on(r, *n))).collect();
         let size = |n: u32| self.dialogs.reports.iter().flat_map(|r| r.connection_points.source.strip_rows(strip)).filter(|(_, r)| on(r, n)).count();
         match common.as_slice() {
             [] => Err(tr!("terminal_strips.edit.no_jumper_bar_here")),
@@ -150,11 +153,27 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Insert a spare like the picked terminal after it, or delete the picked terminal or accessory.
-    pub(crate) fn edit_picked_position(&mut self, edit: PositionEdit) {
-        if let Some((strip, picked)) = self.picked_position() {
-            self.edit_position(strip, picked, edit);
+    /// Insert a spare like each picked terminal after it, or delete the picked terminals or accessory.
+    pub(crate) fn edit_picked_positions(&mut self, edit: PositionEdit) {
+        let Some((strip, picked)) = self.picked_position() else { return };
+        let labels = self.picked_labels(strip);
+        if labels.len() < 2 {
+            return self.edit_position(strip, picked, edit);
         }
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, Some(WordsParam::List(labels)));
+    }
+
+    /// The labels of the terminals picked, each once, in rail order.
+    pub(crate) fn picked_labels(&self, strip: DeviceId) -> Vec<String> {
+        let mut labels: Vec<String> = Vec::new();
+        for r in self.picked_blocks(strip) {
+            if let PlanRow::Block { row, .. } = r
+                && labels.last() != Some(&row.label)
+            {
+                labels.push(row.label.clone());
+            }
+        }
+        labels
     }
 
     /// Run `edit` on strip `strip` at the row picked; a refusal shows at the row.
@@ -175,6 +194,11 @@ impl crate::shell::app::App {
             Some((_, Picked::Position(l))) => Some(l.clone()),
             _ => None,
         };
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, at.map(WordsParam::Text));
+    }
+
+    /// Run `edit` at `at`; a refusal shows at `row`.
+    fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
         match self.call::<Stripposition>(StrippositionParams { strip, edit, at, ty: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
@@ -184,7 +208,7 @@ impl crate::shell::app::App {
                     r.connection_points.pick = Some((strip, l));
                 }
             }
-            Err(e) => self.position_edited(picked.map(|(k, _)| k), Some(e.to_string())),
+            Err(e) => self.position_edited(row, Some(e.to_string())),
         }
     }
 
@@ -248,6 +272,33 @@ impl crate::shell::app::App {
             }
             Err(e) => self.position_edited(row, Some(e.to_string())),
         }
+    }
+
+    /// Join it on a line drawn from a terminal that ends on nothing. Where its end lies on another line the two are joined
+    /// (`joinwires`); anywhere else its page shows, and Connect waits for the connection point it goes to.
+    pub(crate) fn join_open_end(&mut self, open: OpenLine) {
+        let Some(p) = self.project.clone() else { return };
+        self.goto_place(open.page, open.at);
+        let meets = p.read(&mut self.cad.session, |p, _| {
+            ecad_electrical::wires::placing::route_at(p.ledger.document(), open.page, open.at, ecad_electrical::wires::ON_WIRE, Some(open.route))
+                .is_some()
+        });
+        let at = [open.at.x, open.at.y];
+        let done = match meets {
+            Ok(true) => self.run_value("joinwires", serde_json::json!({ "at": at })).map(|_| ()).map_err(|e| e.to_string()),
+            Ok(false) => {
+                if self.cad.session.running.is_some() {
+                    self.cad.session.cancel();
+                }
+                let start = self.start_command("connect").map_err(|e| e.to_string());
+                start.and_then(|()| self.cad.session.input(Input::Point(Vec2::new(at[0], at[1]))).map_err(|e| e.to_string()))
+            }
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(why) = done {
+            self.refuse(tr!("terminal_strips.plan.join_it"), why, None);
+        }
+        self.after_logic();
     }
 
     /// Show a refused edit under the number of the row it was for.

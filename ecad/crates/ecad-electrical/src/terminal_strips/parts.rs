@@ -1,14 +1,15 @@
-//! A strip's part slots: what each accessory, each terminal type and each jumper bar is bought as, on a strip and as
+//! A strip's part slots: what each accessory, each terminal type, each jumper bar and one terminal is bought as, on a strip and as
 //! the project's default for every strip.
 //!
 //! # Semantics
 //! - A [`Slot`] is one thing a strip buys besides its own main part: an accessory part ([`StripPart`]), a terminal
-//!   type other than feed-through, or one jumper bar's own part.
+//!   type other than feed-through, one jumper bar's own part, or one terminal's own part.
 //! - A slot's line as the BOM reads it is the strip's own over the project's, field by field
-//!   ([`ecad_model::objects::parts::PartLine::over`]); a jumper bar's own part is over the strip's jumper part.
+//!   ([`ecad_model::objects::parts::PartLine::over`]); a jumper bar's own part is over the strip's jumper part, and a
+//!   terminal's own over its type's.
 //!   Feed-through's part is the strip's main part, over the project's feed-through default.
-//! - The project has a default for every accessory part and terminal type; a jumper bar's own part is the strip's
-//!   alone.
+//! - The project has a default for every accessory part and terminal type; a jumper bar's and a terminal's own part are
+//!   the strip's alone.
 //!
 //! This module reads and writes slots; the commands are `strippart` and `strip`
 //! ([`crate::terminal_strips::commands::strip`]).
@@ -22,11 +23,13 @@ use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 
 /// One part slot of a strip.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Slot {
+pub enum Slot<'a> {
     Part(StripPart),
     Type(&'static BlockType),
     /// A jumper bar's own part, by its number.
     Jumper(u32),
+    /// One terminal's own part, by its position label.
+    Terminal(&'a str),
 }
 
 /// Whose slot: a strip's, or the project's default.
@@ -36,19 +39,24 @@ pub enum Owner {
     Project,
 }
 
-impl Slot {
+impl<'a> Slot<'a> {
     /// The slot an `item` word names (an accessory part, `end_plate_pe`, `jumper`, or a terminal type's offer code or
-    /// key word), or jumper bar `jumper_bar`'s own part.
+    /// key word), jumper bar `jumper_bar`'s own part, or that of the terminal at position `at`.
     ///
     /// # Errors
-    /// A word that names no slot, or both a word and a jumper bar.
-    pub fn read(item: Option<&str>, jumper_bar: Option<u32>) -> Result<Slot, CmdError> {
+    /// A word that names no slot, or more than one of the three.
+    pub fn read(item: Option<&str>, jumper_bar: Option<u32>, at: Option<&'a str>) -> Result<Slot<'a>, CmdError> {
         use ecad_model::naming::words::Word;
-        match (item.map(str::trim).filter(|w| !w.is_empty()), jumper_bar) {
-            (None, Some(n)) => Ok(Slot::Jumper(n)),
-            (Some(_), Some(_)) => Err(CmdError::input("Give `item` or `jumper_bar`, not both.")),
-            (None, None) => Err(CmdError::input("`item` (an accessory or terminal type) or `jumper_bar` is required.")),
-            (Some(w), None) => {
+        let at = at.map(str::trim).filter(|l| !l.is_empty());
+        match (item.map(str::trim).filter(|w| !w.is_empty()), jumper_bar, at) {
+            (None, Some(n), None) => Ok(Slot::Jumper(n)),
+            (None, None, Some(l)) => Ok(Slot::Terminal(l)),
+            (Some(_), Some(_), None) => Err(CmdError::input("Give `item` or `jumper_bar`, not both.")),
+            (None, None, None) => {
+                Err(CmdError::input("`item` (an accessory or terminal type), `jumper_bar` or `at` (a terminal's position) is required."))
+            }
+            (_, _, Some(_)) => Err(CmdError::input("Give `at` (one terminal) without `item` and `jumper_bar`.")),
+            (Some(w), None, None) => {
                 if let Some(p) = StripPart::parse(w) {
                     return Ok(Slot::Part(p));
                 }
@@ -72,12 +80,13 @@ impl Slot {
             Slot::Part(p) => ecad_model::naming::words::Word::word(*p).replace('_', " "),
             Slot::Type(t) => format!("{} terminal", t.type_word()),
             Slot::Jumper(n) => format!("jumper bar {n}"),
+            Slot::Terminal(l) => format!("terminal {l}"),
         }
     }
 }
 
 /// The slot's own line at `owner` (blank when it has none).
-pub fn own(doc: &Document, owner: Owner, slot: Slot) -> PartLine {
+pub fn own(doc: &Document, owner: Owner, slot: Slot<'_>) -> PartLine {
     let defaults = &doc.settings().strips;
     let strip = |c| crate::terminal_strips::strip_of(doc, c);
     let line = match (owner, slot) {
@@ -85,33 +94,42 @@ pub fn own(doc: &Document, owner: Owner, slot: Slot) -> PartLine {
         (Owner::Strip(c), Slot::Type(t)) if *t == *tt::feedthrough() => doc.devices().get(&c).and_then(|d| d.main.as_deref()).cloned(),
         (Owner::Strip(c), Slot::Type(t)) => strip(c).and_then(|s| s.terminal_part(tt::type_ref(t))).cloned(),
         (Owner::Strip(c), Slot::Jumper(n)) => strip(c).and_then(|s| s.jumper_bars.get(&n)).and_then(|j| j.part.clone()),
+        (Owner::Strip(c), Slot::Terminal(l)) => strip(c).and_then(|s| s.block(l)).and_then(|b| b.part.as_deref().cloned()),
         (Owner::Project, Slot::Part(p)) => defaults.parts.get(&p).cloned(),
         (Owner::Project, Slot::Type(t)) => defaults.terminal_part(tt::type_ref(t)).cloned(),
-        (Owner::Project, Slot::Jumper(_)) => None,
+        (Owner::Project, Slot::Jumper(_) | Slot::Terminal(_)) => None,
     };
     line.unwrap_or_default()
 }
 
-/// The line a slot falls back to: the project's (a jumper bar's own part: the strip's jumper part as read).
-fn default_of(doc: &Document, c: DeviceId, slot: Slot) -> PartLine {
+/// The line a slot falls back to: the project's (a jumper bar's own part: the strip's jumper part as read; a terminal's: its
+/// type's as read).
+fn default_of(doc: &Document, c: DeviceId, slot: Slot<'_>) -> PartLine {
     match slot {
         Slot::Jumper(_) => resolved(doc, c, Slot::Part(StripPart::Jumper)),
+        Slot::Terminal(l) => {
+            let ty = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.block(l)).and_then(|b| tt::by_type_ref(b.terminal_type));
+            match (doc.devices().get(&c), ty) {
+                (Some(d), Some(ty)) => crate::terminal_strips::strip_model::type_part(doc, d, ty),
+                _ => PartLine::default(),
+            }
+        }
         Slot::Part(_) | Slot::Type(_) => own(doc, Owner::Project, slot),
     }
 }
 
 /// The slot's line on strip `c` as the BOM reads it ([`ecad_model::objects::parts::PartLine::over`]).
-pub fn resolved(doc: &Document, c: DeviceId, slot: Slot) -> PartLine {
+pub fn resolved(doc: &Document, c: DeviceId, slot: Slot<'_>) -> PartLine {
     own(doc, Owner::Strip(c), slot).over(&default_of(doc, c, slot))
 }
 
 /// The fields of the slot on strip `c` that come from its default.
-pub fn inherited(doc: &Document, c: DeviceId, slot: Slot) -> Vec<PartField> {
+pub fn inherited(doc: &Document, c: DeviceId, slot: Slot<'_>) -> Vec<PartField> {
     own(doc, Owner::Strip(c), slot).inherits(&default_of(doc, c, slot))
 }
 
 /// `strip` with the slot's own line set to `line` (blank: removed).
-fn put(strip: &mut TerminalStrip, slot: Slot, line: PartLine) {
+fn put(strip: &mut TerminalStrip, slot: Slot<'_>, line: PartLine) {
     match slot {
         Slot::Part(p) => {
             if line.is_blank() {
@@ -133,6 +151,11 @@ fn put(strip: &mut TerminalStrip, slot: Slot, line: PartLine) {
                 j.part = (!line.is_blank()).then_some(line);
             }
         }
+        Slot::Terminal(l) => {
+            if let Some(b) = strip.block_mut(l) {
+                b.part = (!line.is_blank()).then(|| Box::new(line));
+            }
+        }
     }
 }
 
@@ -140,16 +163,16 @@ fn put(strip: &mut TerminalStrip, slot: Slot, line: PartLine) {
 ///
 /// # Errors
 /// As [`set_ops`].
-pub fn set_op(doc: &Document, owner: Owner, slot: Slot, line: PartLine) -> Result<Option<Op>, CmdError> {
+pub fn set_op(doc: &Document, owner: Owner, slot: Slot<'_>, line: PartLine) -> Result<Option<Op>, CmdError> {
     set_ops(doc, owner, vec![(slot, line)])
 }
 
 /// The one op giving each slot at `owner` its own line (blank: removed), when that changes anything.
 ///
 /// # Errors
-/// A line that is not well formed, a jumper bar the strip does not have, a jumper bar's part on the project, or
-/// `owner` no strip.
-pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot, PartLine)>) -> Result<Option<Op>, CmdError> {
+/// A line that is not well formed, a jumper bar or terminal the strip does not have, a jumper bar's or terminal's part on
+/// the project, or `owner` no strip.
+pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot<'_>, PartLine)>) -> Result<Option<Op>, CmdError> {
     for (slot, line) in &edits {
         if let Some(p) = line.problem() {
             return Err(CmdError::refused(format!("The {} part: {p}.", slot.words())));
@@ -170,6 +193,10 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot, PartLine)>) -> Re
                     Slot::Jumper(n) if !strip.jumper_bars.contains_key(&n) => {
                         return Err(CmdError::refused(format!("{} has no jumper bar {n}.", crate::devices::tags::tag_words(doc, c))));
                     }
+                    Slot::Terminal(l) if strip.block(l).is_none() => {
+                        let l: String = l.chars().take(tt::MAX_POSITION_CHARS).collect();
+                        return Err(CmdError::refused(format!("{} has no position {l}.", crate::devices::tags::tag_words(doc, c))));
+                    }
                     _ => put(&mut strip, slot, line),
                 }
             }
@@ -184,6 +211,9 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot, PartLine)>) -> Re
                 if let Slot::Jumper(n) = slot {
                     return Err(CmdError::refused(format!("Jumper bar {n}'s own part is its strip's; give the strip.")));
                 }
+                if let Slot::Terminal(_) = slot {
+                    return Err(CmdError::refused("A terminal's own part is its strip's; give the strip."));
+                }
                 put(&mut holder, slot, line);
             }
             let mut after = before.clone();
@@ -194,21 +224,23 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot, PartLine)>) -> Re
     }
 }
 
-/// Every slot of strip `c`: each accessory part, each terminal type, each jumper bar's own part.
-pub fn slots_of(doc: &Document, c: DeviceId) -> Vec<Slot> {
+/// Every slot of strip `c`: each accessory part, each terminal type, each jumper bar's own part, and each terminal with a
+/// part of its own.
+pub fn slots_of(doc: &Document, c: DeviceId) -> Vec<Slot<'_>> {
     use ecad_model::naming::words::Word;
-    let mut v: Vec<Slot> = tt::TYPES.iter().map(Slot::Type).collect();
+    let mut v: Vec<Slot<'_>> = tt::TYPES.iter().map(Slot::Type).collect();
     v.extend(<StripPart as Word>::ALL.iter().copied().map(Slot::Part));
     if let Some(s) = crate::terminal_strips::strip_of(doc, c) {
         v.extend(s.jumper_bars.keys().copied().map(Slot::Jumper));
+        v.extend(s.blocks().filter(|(_, b)| b.part.is_some()).map(|(_, b)| Slot::Terminal(b.label.as_str())));
     }
     v
 }
 
 /// Every project slot: each accessory part and each terminal type.
-pub fn project_slots() -> Vec<Slot> {
+pub fn project_slots() -> Vec<Slot<'static>> {
     use ecad_model::naming::words::Word;
-    let mut v: Vec<Slot> = tt::TYPES.iter().map(Slot::Type).collect();
+    let mut v: Vec<Slot<'_>> = tt::TYPES.iter().map(Slot::Type).collect();
     v.extend(<StripPart as Word>::ALL.iter().copied().map(Slot::Part));
     v
 }
@@ -221,15 +253,17 @@ pub const BAR_LENGTH_ROW: &str = "strip.bar_length";
 pub const MARKER_CARD_ROW: &str = "strip.marker_card";
 const PART_ROW: &str = "strippart.";
 const JUMPER_ROW: &str = "jumper.";
+const TERMINAL_ROW: &str = "terminal.";
 
 /// The panel row of one field of a slot's part: `strippart.end_stop.maker`, `strippart.terminal_block_pe.part_number`,
-/// `strippart.jumper_bar.2.maker`.
-pub fn part_row(slot: Slot, field: PartField) -> String {
+/// `strippart.jumper_bar.2.maker`, `strippart.terminal.5.maker`.
+pub fn part_row(slot: Slot<'_>, field: PartField) -> String {
     use ecad_model::naming::words::Word;
     let item = match slot {
         Slot::Part(p) => p.word().to_string(),
         Slot::Type(t) => t.key_word().to_string(),
         Slot::Jumper(n) => format!("jumper_bar.{n}"),
+        Slot::Terminal(l) => format!("{TERMINAL_ROW}{l}"),
     };
     format!("{PART_ROW}{item}.{}", field.word())
 }
@@ -245,9 +279,9 @@ pub fn jumper_row(n: u32) -> String {
 }
 
 /// The slots the Device panel shows for strip `c`: each accessory, then each terminal type it offers or draws.
-pub fn panel_slots(doc: &Document, c: DeviceId) -> Vec<Slot> {
+pub fn panel_slots(doc: &Document, c: DeviceId) -> Vec<Slot<'static>> {
     use ecad_model::naming::words::Word;
-    let mut v: Vec<Slot> = <StripPart as Word>::ALL.iter().copied().map(Slot::Part).collect();
+    let mut v: Vec<Slot<'_>> = <StripPart as Word>::ALL.iter().copied().map(Slot::Part).collect();
     let offered = crate::terminal_strips::offer_of(doc, c).map(|o| o.counts).unwrap_or([0; tt::TYPE_COUNT]);
     let drawn: std::collections::BTreeSet<usize> = tt::positions(doc, c).iter().map(|p| tt::index_of(p.ty)).collect();
     for (i, t) in tt::TYPES.iter().enumerate() {
@@ -290,9 +324,12 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
     let (item, field) = key.strip_prefix(PART_ROW)?.rsplit_once('.')?;
     let field = PartField::parse(field)?;
     let mut p = StrippartParams { strip: Some(c), ..StrippartParams::default() };
-    match item.strip_prefix("jumper_bar.").map(str::parse::<u32>) {
-        Some(n) => p.jumper_bar = Some(n.ok()?),
-        None => p.item = Some(item.to_string()),
+    if let Some(n) = item.strip_prefix("jumper_bar.") {
+        p.jumper_bar = Some(n.parse().ok()?);
+    } else if let Some(l) = item.strip_prefix(TERMINAL_ROW) {
+        p.at = Some(l.to_string());
+    } else {
+        p.item = Some(item.to_string());
     }
     match field {
         PartField::Maker => p.maker = Some(v),

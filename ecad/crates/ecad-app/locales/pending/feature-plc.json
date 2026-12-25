@@ -323,7 +323,17 @@
     "lists.import.hint_io": "A .csv or .xlsx with one PLC channel a row: its slot and channel, or its address. Nothing is made until you press Import.",
     "lists.import.place": "Node / slot / channel",
     "lists.import.slots_added": "Slots added: {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} channels"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} channels",
+    "workspace.rows.pick_a_node_or_slot_first": "Pick a node or a slot first.",
+    "workspace.rows.their_places_on_the_panel": "their places on the panel",
+    "workspace.rows.their_sub_parts": "their sub-parts {tags}",
+    "workspace.rows.their_cores_in": "their cores in {tags}",
+    "workspace.rows.n_joined_to_them_end_free": { "one": "{n} line joined to them is left with a free end", "other": "{n} lines joined to them are left with a free end" },
+    "workspace.rows.n_wires": { "one": "{n} wire", "other": "{n} wires" },
+    "workspace.rows.and_n_more": "{tags} and {n} more",
+    "workspace.rows.made_copies": "Made {n} copies: {tags}. They are not on a page yet.",
+    "workspace.rows.pick_terminals_alone": "Pick terminals only, or one accessory.",
+    "devices.place.channel_n": "Channel {n}"
   },
   "de": {
     "settings.defaults.contact_table_rows": "Zeilen im Kontaktspiegel",
@@ -649,7 +659,17 @@
     "lists.import.hint_io": "Eine .csv- oder .xlsx-Datei mit einem SPS-Kanal je Zeile: Steckplatz und Kanal oder Adresse. Erst mit Importieren wird etwas angelegt.",
     "lists.import.place": "Knoten / Steckplatz / Kanal",
     "lists.import.slots_added": "Hinzugefügte Steckplätze: {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} Kanäle"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} Kanäle",
+    "workspace.rows.pick_a_node_or_slot_first": "Zuerst einen Knoten oder einen Steckplatz wählen.",
+    "workspace.rows.their_places_on_the_panel": "ihre Plätze im Schaltschrank",
+    "workspace.rows.their_sub_parts": "ihre Unterteile {tags}",
+    "workspace.rows.their_cores_in": "ihre Adern in {tags}",
+    "workspace.rows.n_joined_to_them_end_free": { "one": "{n} daran angeschlossene Linie behält ein freies Ende", "other": "{n} daran angeschlossene Linien behalten ein freies Ende" },
+    "workspace.rows.n_wires": { "one": "{n} Draht", "other": "{n} Drähte" },
+    "workspace.rows.and_n_more": "{tags} und {n} weitere",
+    "workspace.rows.made_copies": "{n} Kopien angelegt: {tags}. Sie sind noch auf keiner Seite.",
+    "workspace.rows.pick_terminals_alone": "Wählen Sie nur Klemmen oder ein einzelnes Zubehörteil.",
+    "devices.place.channel_n": "Kanal {n}"
   },
   "fr": {
     "settings.defaults.contact_table_rows": "Lignes du tableau des contacts",
@@ -975,6 +995,16 @@
     "lists.import.hint_io": "Un fichier .csv ou .xlsx avec une voie d’automate par ligne : son emplacement et sa voie, ou son adresse. Rien n’est créé avant Importer.",
     "lists.import.place": "Nœud / emplacement / voie",
     "lists.import.slots_added": "Emplacements ajoutés : {slots}",
-    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} voies"
+    "lists.import.slot_added": "{node} / {slot} {plc_type}, {n} voies",
+    "workspace.rows.pick_a_node_or_slot_first": "Choisissez d'abord un nœud ou un emplacement.",
+    "workspace.rows.their_places_on_the_panel": "leurs places dans l'armoire",
+    "workspace.rows.their_sub_parts": "leurs sous-parties {tags}",
+    "workspace.rows.their_cores_in": "leurs conducteurs dans {tags}",
+    "workspace.rows.n_joined_to_them_end_free": { "one": "{n} ligne raccordée à eux garde une extrémité libre", "other": "{n} lignes raccordées à eux gardent une extrémité libre" },
+    "workspace.rows.n_wires": { "one": "{n} fil", "other": "{n} fils" },
+    "workspace.rows.and_n_more": "{tags} et {n} autres",
+    "workspace.rows.made_copies": "{n} copies créées : {tags}. Elles ne sont pas encore sur une page.",
+    "workspace.rows.pick_terminals_alone": "Choisissez seulement des bornes, ou un seul accessoire.",
+    "devices.place.channel_n": "Voie {n}"
   }
 }

@@ -117,12 +117,11 @@ fn a_sub_part_keeps_to_its_rules() {
     let r = run(&mut h, "connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [260, 195]})).unwrap();
     let y = r["device"].as_str().unwrap().to_string();
     says(refused(&mut h, "subpart", json!({"device": y, "of": "-B01", "name": "x01"})), "already has a sub-part x01: -B01 X01");
-    // Not its own device, not under a sub-part, no spaces.
+    // Not its own device, no spaces.
     says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": "-B01", "name": "A"})), "itself");
-    says(refused(&mut h, "subpart", json!({"device": y, "of": x.hex(), "name": "A"})), "itself a sub-part");
     says(refused(&mut h, "subpart", json!({"device": y, "of": "-B01", "name": "X 2"})), "no spaces");
-    // A device with sub-parts is not one itself.
-    says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": "-M01", "name": "B1"})), "sub-parts of its own");
+    // A device does not belong to its own sub-part.
+    says(refused(&mut h, "subpart", json!({"device": b.hex(), "of": x.hex(), "name": "B1"})), "-B01 X01 already belongs to -B01");
     // The inspector's keys: a second plug joins by Part of, named by its own tag, and is renamed there.
     run(&mut h, "setprop", json!({"device": y, "key": "part_of", "value": "-B01"})).unwrap();
     let d = doc(&mut h);

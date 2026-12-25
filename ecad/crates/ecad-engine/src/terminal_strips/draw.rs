@@ -304,11 +304,10 @@ fn lead_x(cx: f64, k: usize, n: usize) -> f64 {
 #[allow(clippy::too_many_arguments)]
 fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64, g: &Geometry, fr: &Frame, lk: &Draws, o: &ReportModels) {
     let (cols, blocks) = columns(s, g);
-    let widths: Vec<f64> = blocks.iter().map(|(_, _, w)| *w).collect();
-    let sheets = paginate(&widths, avail);
+    let sheets = paginate(&blocks, avail);
     let (b0, b1) = sheets.get(j).copied().unwrap_or((0, 0));
-    let c0 = blocks.get(b0).map_or(cols.len(), |b| b.0);
-    let c1 = if b1 > b0 { blocks.get(b1 - 1).map_or(c0, |b| b.1) } else { c0 };
+    let c0 = blocks.get(b0).map_or(cols.len(), |b| b.first);
+    let c1 = if b1 > b0 { blocks.get(b1 - 1).map_or(c0, |b| b.end) } else { c0 };
     let mut placed: Vec<Placed<'_>> = Vec::with_capacity(c1.saturating_sub(c0));
     let mut x = fr.x_first;
     for (col, w) in cols.get(c0..c1).unwrap_or_default() {

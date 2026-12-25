@@ -174,6 +174,17 @@ impl Fill {
         Fill::Number(v, digits)
     }
 
+    /// Whether its text holds one of `words`.
+    fn holds(&self, words: &std::collections::BTreeSet<String>) -> bool {
+        match self {
+            Fill::Text(t) => words.iter().any(|w| t.contains(w.as_str())),
+            Fill::Name(f, _) => f.holds(words),
+            Fill::Said(s) => s.holds(words),
+            Fill::Saids(ss) => ss.iter().any(|s| s.holds(words)),
+            Fill::Number(..) | Fill::Word(_) | Fill::Words(_) => false,
+        }
+    }
+
     /// The text it is, when it is text or a name.
     pub fn as_text(&self) -> Option<&str> {
         match self {
@@ -243,6 +254,11 @@ impl Sentence {
     /// The objects it names and the facts it states, added to `about` and `facts`.
     pub fn state(&self, about: &mut Vec<About>, facts: &mut Vec<String>) {
         self.values.iter().for_each(|(_, v)| v.state(about, facts));
+    }
+
+    /// Whether the text of one of its values holds one of `words`.
+    pub(crate) fn holds(&self, words: &std::collections::BTreeSet<String>) -> bool {
+        self.values.iter().any(|(_, v)| v.holds(words))
     }
 
     /// No words at all.

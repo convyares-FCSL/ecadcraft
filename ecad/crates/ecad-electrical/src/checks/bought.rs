@@ -510,11 +510,10 @@ impl Scope {
         match effect {
             Effect::Device { id, before, after } => {
                 self.devices.insert(*id);
-                // A sub-part and a card in a slot print their device's tag, and a sub-part with no location of its own is
-                // where its device is.
-                let (b, a) = (before.map(|d| (&d.tag, d.location)), after.map(|d| (&d.tag, d.location)));
-                if b != a {
-                    self.devices.extend(doc.sub_parts_of(*id));
+                // A sub-part and a card in a slot print their device's tag, and a sub-part with no function or location of
+                // its own has its device's.
+                if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
+                    self.devices.extend(doc.all_sub_parts_of(*id));
                     if crate::plc::card_type_of(doc, *id).is_some_and(crate::plc::rack::CardType::is_rack) {
                         self.all_devices = true;
                     }
@@ -593,9 +592,7 @@ impl Scope {
                 self.all_wires |= [WIRE_CATEGORY, NUMBER_CORES_KEY].contains(&key.raw);
                 self.all_strips |= key.area == Area::TerminalBlock;
                 // How a connector's halves, a sub-part and a card in a slot are named.
-                self.all_devices |= key.area == Area::Connector
-                    || [crate::defaults::print::SUB_SEPARATOR.key, crate::defaults::plc::CARD_TAG.key, crate::defaults::plc::SLOT_NAME.key]
-                        .contains(&key.raw);
+                self.all_devices |= key.area == Area::Connector || crate::devices::tags::names_by_device(key.raw);
             }
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, .. } => self.all_wires = true,
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {

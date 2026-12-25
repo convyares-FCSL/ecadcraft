@@ -91,6 +91,8 @@ pub enum Out {
     Run(String),
     /// Show this page, centred on this point (a Terminals row's place).
     GotoAt(ecad_model::PageId, ecad_model::Pt),
+    /// Join the open end of a line drawn from a terminal (a Terminals row's).
+    JoinEnd(ecad_electrical::terminal_strips::strip_model::OpenLine),
     Close,
 }
 
@@ -640,6 +642,7 @@ impl Reports {
                         out = Some(match a {
                             crate::workspace::ListAction::Run(line) => Out::Run(line),
                             crate::workspace::ListAction::GoTo(pg, at) => Out::GotoAt(pg, at),
+                            crate::workspace::ListAction::JoinEnd(open) => Out::JoinEnd(open),
                             _ => continue,
                         });
                     }

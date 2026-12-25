@@ -1483,7 +1483,7 @@ fn bulk_wires(n: usize) -> (H, Vec<WireId>) {
     // The old session's page is not reprojected after this direct commit, so it is saved without
     // the harness checks and only the reopened project is used.
     h.cfg(|p| p.ledger.commit(Author::User, "bulk wires", ops)).unwrap();
-    h.write().unwrap();
+    ecad_engine::write_project(&mut h.s).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
     let mut s = Session::empty();
     let project = ProjectHandle::open_from(&mut s, "Big", medium, 5).unwrap();

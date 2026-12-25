@@ -183,15 +183,15 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-7 ✓ | Place a device, or its next symbol, from the Devices list by click or drag | Built | Owner |
 | DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
 | DEV-10 W | Import a device list or I/O list from CSV or Excel and draw from it | Built | Owner |
-| DEV-11 | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Devices, Terminals, Wires, Cables and Checks have it. Left: PLC ▸ PLC (Duplicate, Delete, On panel; Add node and Add slot are there) and duplicating a whole terminal strip | Design |
+| DEV-11 W | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Built | Design |
 | DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 ✓ | Set the contacts while placing a device | Built | Use |
 | DEV-14 ✓ | A breaker's own rated current in the Devices list | Built | Design |
-| DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
+| DEV-16 W | Merge two connectors that each hold one half | Built | Owner |
 | DEV-17 ✓ | Printed names accepted everywhere, a connector on its device and a pin included | Built | Use |
-| DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
-| DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
+| DEV-18 W | Sub-parts follow their device's function as well as its location, and can nest | Built | Use |
+| DEV-19 W | A connector's own location, and its plug direction taken from the drawing | Built: each half has its own location, else the connector's; which half a wire is on is where its pin is drawn, and nothing else states it | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
 | DEV-21 ✓ | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Built | Use |
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
@@ -205,15 +205,15 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
-| DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
-| DEV-33 | The Symbol card's header names what is selected | A power supply's reads "coil L–N–PE–+–-", and it is offered a contact table | Use |
-| DEV-34 | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | `place` with a `pinpair` at 180 on a wire across the page leaves the pin upright and draws the wire slanted to it | Use |
-| DEV-35 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
-| DEV-36 | Delete or duplicate several picked rows in one undo step | Greyed with "pick one" | Use |
-| DEV-37 | Show plan opens Terminals at its strip the first time too | With Terminals not opened yet, the list shows its first strip | Use |
+| DEV-32 W | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | Built | Use |
+| DEV-33 W | The Symbol card's header names what is selected | Built | Use |
+| DEV-34 W | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | Built | Use |
+| DEV-35 W | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | Built | Use |
+| DEV-36 W | Delete or duplicate several picked rows in one undo step | Built | Use |
+| DEV-37 W | Show plan opens Terminals at its strip the first time too | Built | Use |
 | DEV-38 ✓ | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Built | Owner |
 | DEV-39 ✓ | A sub-part shows its full name (`-B01 X01`) in Draw's Devices panel | Built | Use |
-| DEV-40 | A strip's undrawn terminals and a PLC slot's undrawn channels are placed from the Devices list, as a contact is | Greyed; from Terminals, or the symbol search | Use |
+| DEV-40 W | A strip's undrawn terminals and a PLC slot's undrawn channels are placed from the Devices list, as a contact is | Built | Use |
 | DEV-41 | Main contacts drawn one or two at a time (a two-pole contactor, the fourth pole of a four-pole one) | Greyed, saying why, in the device's contact list and the Devices list. Missing: a power contacts symbol, 1-pole and 2-pole, in the symbol library (it has 3-pole and 4-pole) | Use |
 | DEV-42 ✓ | While a symbol is placed, the Device panel shows the right function and location: the device's own when it joins one, the page's for a new one; and its header names that device | Built | Use |
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
@@ -222,13 +222,15 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-46 | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | A dash: a motor needs its rated current typed | Owner |
 | DEV-47 ✓ | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 ✓ | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
-| DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
+| DEV-49 W | A sub-part drawn where its device is not shows its device's new location at once | Built | Review |
 | DEV-50 ✓ | Checks names a connector bought as one part whose halves also have parts; the BOM lists them all | Built | Review |
 | DEV-51 ✓ | An accessory just added has no description until one is typed | Built | Review |
 | DEV-52 W | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Built | Review |
 | DEV-60 W | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Built | Review |
-| DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
+| DEV-61 W | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Built | Found by the devices lane |
 | DEV-62 W | Make an accessory the main part, and the main part an accessory, in one step | Built | Found by the devices lane |
+| DEV-64 | The reference to a connector's other half stands clear of the half's pin numbers | On a plug with its pins below, it is printed over them | Found by the format lane |
+| DEV-65 | Merging two devices keeps the parts of the one merged away, or says they go | Its parts leave the BOM without a word; a connector half's own part is kept | Found by the format lane |
 
 **Terminals**
 
@@ -241,13 +243,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-5 | Turn a terminal into a level of its neighbour and back, and a fuse terminal back into a device | Greyed | Design |
 | TER-6 | End stops, end plates and dividers placed by rule, with a check for a strip that has none | Placed by hand | Owner |
 | TER-7 | Test plugs, shield clamps and other rail parts on a strip | Not built | Design |
-| TER-8 | A part typed for one terminal, and the project's usual strip parts set in the app | Partly: strip parts; the default is a command | Design |
-| TER-9 | "Join it" on an open terminal in the table | Not built | Design |
-| TER-10 | Choose where a long terminal plan starts a new sheet | Not built | Use |
-| TER-11 | Hide a jumper lane by right-click | Not built | Use |
+| TER-8 W | A part typed for one terminal, and the project's usual strip parts set in the app | Built | Design |
+| TER-9 W | "Join it" on an open terminal in the table | Built | Design |
+| TER-10 W | Choose where a long terminal plan starts a new sheet | Built | Use |
+| TER-11 W | Hide a jumper lane by right-click | Built | Use |
 | TER-12 | Wires on each side of every level, and a third clamp column | Partly: two clamps a level | Use |
 | TER-13 ✓ | A terminal plan printed as a table as well as a drawn strip | Built | Owner |
-| TER-14 | The terminal types a project offers, as a list in the project | Not built | Use |
 | TER-18 ✓ | The Reports window's Accessory menu in French and German: the command it runs is translated, so nothing is placed | Built | Use |
 | TER-19 ✓ | A jumper bar that joins two potentials (L1 to L3, say) stands out in Checks | Built | Use |
 | TER-20 ✓ | Terminals placed on wires that run across the page are turned with the wire, and their numbers print clear of it | Built | Use |
@@ -345,6 +346,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
 | CHK-11 | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | A note: Mixed potentials in one net | Use |
 | CHK-12 | The Release button's error and warning counts are those of the Checks screen | They leave out the PLC rows and the arrows' rows, until a check is off or a row ignored; the Checks screen and the release itself have them | Review |
+
+**Project and tests**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-15 W | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -645,6 +652,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-4 | Library files (`.ecadlib`) to open, share and update from, with a notice when a symbol has a newer version | Not built | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
 | SYM-6 | Symbols and terminal types come from libraries; the program ships none of its own | In the code | Owner |
+| TER-14 | The terminal types a project offers, as a list in the project; with SYM-6, when the types come from libraries | Not built | Use |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-8 | Symbols in grid units, right in both inch and millimetres, with units and inch sheets to match | Millimetres only | Owner |
 | SYM-9 | US symbols and tag letters | Not built | Owner |

@@ -701,6 +701,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             *key_menu = None;
         }
         let by_key = key_menu.filter(|(x, _)| *x == k).map(|(_, opening)| opening);
+        // A row that offers nothing opens nothing.
+        if (resp.secondary_clicked() || by_key == Some(true)) && src.row_menu(k).is_empty() {
+            *key_menu = None;
+            return None;
+        }
         let mut popup = egui::Popup::context_menu(resp);
         if let Some(opening) = by_key {
             if opening {

@@ -40,6 +40,7 @@ fn row(variant: &str, open_ms: f64) -> Row {
         text: None,
         wires: None,
         calls: None,
+        by_hand: None,
         plc: None,
         measured: Measured {
             bytes: 1000,

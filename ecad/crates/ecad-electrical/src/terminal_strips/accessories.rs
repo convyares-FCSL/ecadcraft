@@ -342,6 +342,8 @@ pub struct JumperBarInfo {
     pub n: u32,
     /// As shown: `1-4`, `7, 9, 11`.
     pub text: String,
+    /// Whether the schematic pages draw it; a hidden one is on the plan and the strip page, joins its nets and is bought.
+    pub shown: bool,
     /// The strip's positions it names, in plan order.
     pub labels: Vec<String>,
     /// Plan indexes of its first and last position (positions only, not gap rows).
@@ -688,6 +690,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         infos.push(JumperBarInfo {
             n: *n,
             text: p.text(),
+            shown: j.shown,
             labels,
             first,
             last,

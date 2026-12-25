@@ -338,8 +338,8 @@ fn hostile_core_input_is_refused() {
     refused(&mut f.h, json!({"wire": w, "core": "a\nb"}), "A core label cannot contain control characters.");
     refused(&mut f.h, json!({"wire": w, "core": 7}), "`core` must be text, or null");
     refused(&mut f.h, json!({"wire": w}), "`core` must be a string, or null to clear it");
-    refused(&mut f.h, json!({"core": "1"}), "`wire` (hex id) is required");
-    refused(&mut f.h, json!({"wire": "zz", "core": "1"}), "`wire` must be a hex id");
+    refused(&mut f.h, json!({"core": "1"}), "`wire` (wire number or hex id) is required");
+    refused(&mut f.h, json!({"wire": "zz", "core": "1"}), "No wire is numbered zz.");
     refused(&mut f.h, json!({"wire": "000000000000000000000000000000ab", "core": "1"}), "No such wire.");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": ["1"]}), "`cores` must list one label (or null) per member: cable -C01 has 4 members");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": "1"}), "`cores` must be a list of texts");
@@ -835,7 +835,7 @@ fn cablefan_moves_the_join_along_the_spine() {
         (json!({"cable": k, "at": 0.5}), "is required unless `at` is a point"),
         (json!({"cable": k, "at": "x"}), "`at` must be a point"),
         (json!({"cable": k, "end": "C", "at": 0.5}), "`end` must be"),
-        (json!({"cable": "zz", "at": 0.5}), "`cable` must be a hex id"),
+        (json!({"cable": "zz", "at": 0.5}), "No cable \"zz\""),
         (json!({"cable": "000000000000000000000000000000ab", "end": "A", "at": 0.5}), "No such cable."),
     ];
     for (params, words) in cases {
@@ -1109,15 +1109,15 @@ fn cablecore_json_contract_table() {
         Row { name: "core an array", params: |f| json!({"wire": f.wires[0].hex(), "core": ["1"]}), want: Err("`core` must be text, or null") },
         Row { name: "core an object", params: |f| json!({"wire": f.wires[0].hex(), "core": {"v": "1"}}), want: Err("`core` must be text, or null") },
         Row { name: "core missing", params: |f| json!({"wire": f.wires[0].hex()}), want: Err("`core` must be a string, or null to clear it") },
-        Row { name: "empty object", params: |_| json!({}), want: Err("`wire` (hex id) is required") },
-        Row { name: "null params", params: |_| Value::Null, want: Err("`wire` (hex id) is required") },
-        Row { name: "conductor a number", params: |_| json!({"wire": 12, "core": "1"}), want: Err("`wire` must be a hex id, or null") },
-        Row { name: "conductor not hex", params: |_| json!({"wire": "W1", "core": "1"}), want: Err("`wire` must be a hex id, or null") },
+        Row { name: "empty object", params: |_| json!({}), want: Err("`wire` (wire number or hex id) is required") },
+        Row { name: "null params", params: |_| Value::Null, want: Err("`wire` (wire number or hex id) is required") },
         Row {
-            name: "conductor overflows 128 bits",
-            params: |_| json!({"wire": "f".repeat(40), "core": "1"}),
-            want: Err("`wire` must be a hex id, or null"),
+            name: "conductor a number",
+            params: |_| json!({"wire": 12, "core": "1"}),
+            want: Err("`wire` must be a wire number or a hex id, or null"),
         },
+        Row { name: "conductor not hex", params: |_| json!({"wire": "zz", "core": "1"}), want: Err("No wire is numbered zz.") },
+        Row { name: "conductor overflows 128 bits", params: |_| json!({"wire": "f".repeat(40), "core": "1"}), want: Err("No wire is numbered ffff") },
         Row { name: "a cable id as conductor", params: |f| json!({"wire": f.c1.hex(), "core": "1"}), want: Err("No such wire.") },
         Row {
             name: "batch, cores too short",
@@ -1134,7 +1134,11 @@ fn cablecore_json_contract_table() {
             params: |f| json!({"cable": f.c1.hex(), "cores": {"0": "1"}}),
             want: Err("`cores` must be a list of texts, or null"),
         },
-        Row { name: "batch, cores null", params: |f| json!({"cable": f.c1.hex(), "cores": null}), want: Err("`wire` (hex id) is required") },
+        Row {
+            name: "batch, cores null",
+            params: |f| json!({"cable": f.c1.hex(), "cores": null}),
+            want: Err("`wire` (wire number or hex id) is required"),
+        },
         Row {
             name: "batch, an entry a number",
             params: |f| json!({"cable": f.c1.hex(), "cores": ["1", 2, "3", "4"]}),
@@ -1145,7 +1149,7 @@ fn cablecore_json_contract_table() {
             params: |f| json!({"cable": f.c1.hex(), "cores": ["1", "2", "3", "y".repeat(33)]}),
             want: Err("Core 4: A core label can be at most 32 characters."),
         },
-        Row { name: "batch, cable missing", params: |_| json!({"cores": ["1", "2", "3", "4"]}), want: Err("`cable` (hex id) is required") },
+        Row { name: "batch, cable missing", params: |_| json!({"cores": ["1", "2", "3", "4"]}), want: Err("`cable` (tag or hex id) is required") },
         Row {
             name: "batch, no such cable",
             params: |f| json!({"cable": f.wires[0].hex(), "cores": ["1", "2", "3", "4"]}),
@@ -1914,8 +1918,8 @@ fn cablefan_json_contract_table() {
         Row { name: "at strings", params: |k| json!({"cable": k, "end": "A", "at": ["1", "2"]}), want: Err("`at` must be a point") },
         Row { name: "end lower case", params: |k| json!({"cable": k, "end": "a", "at": 0.5}), want: Err("`end` must be") },
         Row { name: "end a number", params: |k| json!({"cable": k, "end": 0, "at": 0.5}), want: Err("`end` must be") },
-        Row { name: "cable missing", params: |_| json!({"end": "A", "at": 0.5}), want: Err("`cable` (hex id) is required") },
-        Row { name: "null params", params: |_| Value::Null, want: Err("`cable` (hex id) is required") },
+        Row { name: "cable missing", params: |_| json!({"end": "A", "at": 0.5}), want: Err("`cable` (tag or hex id) is required") },
+        Row { name: "null params", params: |_| Value::Null, want: Err("`cable` (tag or hex id) is required") },
     ];
     let mut failures = Vec::new();
     for row in &rows {

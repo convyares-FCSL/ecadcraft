@@ -364,6 +364,12 @@ pub fn drawn(doc: &Document, c: DeviceId) -> Drawn {
     d
 }
 
+/// The halves of connector `c` drawn on a page.
+pub(crate) fn drawn_sides(doc: &Document, c: DeviceId) -> BTreeSet<Side> {
+    let points = doc.connection_points_of(c).filter(|(t, _)| doc.representations_showing(*t).next().is_some());
+    points.filter_map(|(t, _)| side_of(doc, t)).collect()
+}
+
 /// Connector `c`'s typed list of pin names, when it holds a valid one.
 pub fn pin_names(doc: &Document, c: DeviceId) -> Option<Vec<String>> {
     let names: Vec<String> = connector_of(doc, c)?.pin_names.iter().map(ToString::to_string).collect();

@@ -487,6 +487,13 @@ pub fn along_wire(doc: &Document, on: &crate::wires::placing::OnRoute) -> Radian
     }
 }
 
+/// The rotation a pin symbol asked for at `degrees` takes on a route segment: along it, turned end for end from a half
+/// turn up. A quarter turn off the wire never leaves the pin across it.
+pub fn turned_along_wire(doc: &Document, on: &crate::wires::placing::OnRoute, degrees: Degrees) -> Radians {
+    let turn = if degrees.0.rem_euclid(360.0) >= 180.0 { std::f64::consts::PI } else { 0.0 };
+    Radians(along_wire(doc, on).0 + turn)
+}
+
 /// What a pins placement places.
 struct Pins<'a> {
     device: Option<DeviceId>,

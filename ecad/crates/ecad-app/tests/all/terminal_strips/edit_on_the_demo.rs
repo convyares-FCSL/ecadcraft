@@ -205,3 +205,21 @@ fn a_jumper_bar_typed_on_a_level_goes_to_it_or_says_why_not() {
     let (said, after) = edit(&mut h, "add", "2.2");
     assert!(said.is_ok() && after == "1.2-3.2", "{said:?} {after}");
 }
+
+/// Show plan with Terminals not opened yet: the list shows the strip asked for, not its first.
+#[test]
+fn show_plan_opens_terminals_at_its_strip_the_first_time() {
+    let (_tmp, mut h, _) = demo("strip-show-plan");
+    let first = *doc(&mut h).devices().iter().find(|(_, x)| x.device_type.as_strip().is_some()).unwrap().0;
+    // Another strip, after it in the list.
+    h.state_mut().cad.run("ecadduplicate", serde_json::json!({"device": first.hex()})).unwrap();
+    let tag = |d: &ecad_model::Document, c: DeviceId| ecad_electrical::devices::tags::tag_words(d, c);
+    let d = doc(&mut h);
+    let last = d.devices().iter().filter(|(_, x)| x.device_type.as_strip().is_some()).map(|(c, _)| *c).max_by_key(|c| tag(&d, *c)).unwrap();
+    h.state_mut().show_plan(Some(last));
+    h.run_steps(8);
+    let r = h.state().dialogs.reports.as_ref().unwrap();
+    assert_ne!(first, last);
+    assert_eq!((r.strip_list.selected(), r.strip), (Some(last), Some(last)));
+    assert!(r.strip_list.table.selection.keys().contains(&last), "its row is picked");
+}

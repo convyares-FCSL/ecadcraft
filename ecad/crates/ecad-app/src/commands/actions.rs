@@ -267,6 +267,8 @@ pub enum IdOf {
     Electrical,
     /// `{"wire": id, "end": "A"|"B"}`.
     End,
+    /// `{"jumper_bar": {"strip": id, "n": number}, "shown": false}`: the jumper bar whose line was clicked.
+    HideJumperBar,
 }
 
 /// What the window itself does for an [`Params::App`] action.
@@ -898,6 +900,20 @@ pub const ACTIONS: &[Action] = &[
     slot("terminal_block.plan", "stripplan", Params::App(App::TerminalStripRow), "Go to strip plan", Icon::GoTo, &[(K::TerminalBlock, S::Right)], ok),
     slot("terminal_block.row", "", Params::App(App::TerminalStripRow), "Show row", Icon::ShowRow, &[(K::TerminalBlock, S::BottomRight)], ok),
     slot("terminal_block.accessory", "accessory", Params::StartAt, "Accessory", Icon::TerminalBlock, &[(K::TerminalBlock, S::BottomLeft)], write),
+    // On a jumper bar's line only ([`wheel_for`]).
+    Action {
+        id: "jumper.hide",
+        command: "jumper",
+        params: Params::Id(IdOf::HideJumperBar),
+        label: "Hide jumper bar",
+        icon: Icon::Eye,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &[],
+        searchable: false,
+        enabled: write,
+    },
     // ---- Cable.
     slot("cable.view", "cableview", Params::Choose(Choices::CableViews), "Cable view", Icon::Eye, &[(K::Cable, S::Top)], ok),
     slot("cable.continuehere", "cablecontinue", Params::Start, "Continue", Icon::GoTo, &[(K::Cable, S::TopRight)], write),
@@ -1228,7 +1244,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
     ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
-    ("strippart", "the Device panel's strip part rows run it on a strip; None yet for the project's defaults: commands and agents"),
+    (
+        "strippart",
+        "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
+    ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),
@@ -1344,7 +1363,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
-    ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
+    (
+        "stripposition",
+        "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down; a terminal's menu: Start a new sheet of the plan here",
+    ),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),
@@ -1393,7 +1415,8 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 }
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol.
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, and a jumper bar's line has Hide
+/// jumper bar on its strip's wheel.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1402,6 +1425,11 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && slot.is_some_and(|a| a.id == "symbol.edit")
     {
         *slot = find("symbol.make");
+    }
+    if target.jumper_bar.is_some()
+        && let Some(slot) = out.get_mut(Slot::Left.index())
+    {
+        *slot = find("jumper.hide");
     }
     out
 }

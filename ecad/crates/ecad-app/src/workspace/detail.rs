@@ -352,7 +352,7 @@ impl PartLine {
 /// What a part list is set on.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) enum PartsOwner {
-    /// Nothing: the lines are read here (a terminal's part comes from its type).
+    /// Nothing: the lines are read here.
     #[default]
     Read,
     /// A device: its main part is its own fields, its accessories `partline` lines.
@@ -363,6 +363,8 @@ pub(crate) enum PartsOwner {
     Enclosure(ecad_model::EnclosureId, String),
     /// A loose item: its one line is its own part (`bomitem`).
     Item(ecad_model::LoosePartId),
+    /// One terminal, by its row and position label: its one line is its own part, over its type's (`strippart`).
+    Terminal(crate::terminal_strips::plan::BlockKey, String),
 }
 
 impl PartsOwner {
@@ -373,6 +375,7 @@ impl PartsOwner {
             PartsOwner::Cable(c) => Some(FieldOwner::Cable(*c)),
             PartsOwner::Enclosure(e, _) => Some(FieldOwner::Enclosure(*e)),
             PartsOwner::Item(i) => Some(FieldOwner::Item(*i)),
+            PartsOwner::Terminal(k, _) => Some(FieldOwner::Terminal(*k)),
             PartsOwner::Read => None,
         }
     }
@@ -408,6 +411,7 @@ pub(crate) enum FieldOwner {
     Enclosure(ecad_model::EnclosureId),
     Cable(ecad_model::CableId),
     Item(ecad_model::LoosePartId),
+    Terminal(crate::terminal_strips::plan::BlockKey),
     Designation(Aspect, u128),
 }
 
@@ -797,6 +801,30 @@ fn item_cmd(item: ecad_model::LoosePartId, key: &'static str, v: &str) -> Result
     ecad_engine::commands::line::<bom::Bomitem>(&bom::BomitemParams { item: Some(item), set: Some(set), ..Default::default() })
 }
 
+/// The command that writes `key` of the own part of the terminal at `label` of strip `c` (an empty value: its type's again).
+fn terminal_part_line(c: DeviceId, label: &str, key: &str, v: &str) -> Option<String> {
+    use ecad_electrical::terminal_strips::parts::{Slot, edit_line, part_row};
+    use ecad_model::objects::parts::PartField;
+    let field = if key == "article_number" { PartField::OrderCode } else { ecad_model::Word::parse(key)? };
+    edit_line(c, &part_row(Slot::Terminal(label), field), Some(v))
+}
+
+/// The one part line of a terminal: what it is bought as, `described` where it has no words of its own.
+pub(crate) fn terminal_part(part: &ecad_model::objects::parts::PartLine, described: &str) -> PartLine {
+    let own = |v: Option<&str>| v.unwrap_or_default().to_string();
+    PartLine {
+        qty: "1".into(),
+        maker: own(part.maker()),
+        part_number: own(part.part_number()),
+        description: own(part.description.as_ref().map(|d| d.as_str())),
+        described: described.into(),
+        supplier: own(part.supplier()),
+        article_number: own(part.order_code()),
+        pack: if part.packs.is_empty() { String::new() } else { part.packs.to_string() },
+        ..PartLine::default()
+    }
+}
+
 /// The command that writes `key` of part line `l` of device `c`: the main part and a connector half's part are set by
 /// `partset`, a strip's accessory or terminal type by `strippart`, a further line by `partline`.
 ///
@@ -973,7 +1001,9 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         PartsOwner::Enclosure(..) => {
             [F::PanelMaker, F::PanelNumber, F::PanelDescription, F::PartQuantity, F::PanelSupplier, F::PanelOrderCode, F::PanelPack]
         }
-        PartsOwner::Read => [F::StripMaker, F::StripNumber, F::PartDescription, F::PartQuantity, F::StripSupplier, F::StripOrderCode, F::PartPack],
+        PartsOwner::Terminal(..) | PartsOwner::Read => {
+            [F::StripMaker, F::StripNumber, F::PartDescription, F::PartQuantity, F::StripSupplier, F::StripOrderCode, F::PartPack]
+        }
     };
     let mut names: Vec<String> = fields.iter().map(|f| crate::reports::report::field_name(&store.names, *f)).collect();
     names.push(tr!("workspace.detail.stock_length").to_string());
@@ -996,13 +1026,14 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
     ];
     let rows = values.into_iter().zip(&names).map(|((key, value), name)| (key, name.as_str(), value));
     let listed = device.is_some() || matches!(parts.owner, PartsOwner::Item(_));
-    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..) | PartsOwner::Cable(_));
+    let bought = listed || matches!(parts.owner, PartsOwner::Enclosure(..) | PartsOwner::Cable(_) | PartsOwner::Terminal(..));
     let shown = |key: &str| {
         !skip.contains(&key)
             && match key {
                 "supplier" | "article_number" | "pack" => bought,
                 // A cable has a tick of its own ([`cable_bom`]).
-                "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_)),
+                // A terminal's is its type's (Settings, or the strip's own).
+                "on_bom" => bought && !matches!(parts.owner, PartsOwner::Cable(_) | PartsOwner::Terminal(..)),
                 "stock_length" | "unit" => listed && !l.pieces,
                 "kit" => device.is_some() && l.n != 0 && l.of == PartOf::Line,
                 // Only an item says these with its part; anything else has them as its own fields.
@@ -1062,6 +1093,7 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
                         PartsOwner::Enclosure(e_id, location) => {
                             out.push(Out::Line(FieldOn::Enclosure(*e_id, location.clone()).line(key, &e.1)));
                         }
+                        PartsOwner::Terminal((strip, _), label) => out.extend(terminal_part_line(*strip, label, key, &e.1).map(Out::Line)),
                         PartsOwner::Read => {}
                     }
                 }

@@ -152,7 +152,7 @@ impl ReportModels {
                 let halves: BTreeSet<_> = self.half_keys().collect();
                 self.set_counts(&self.nested, &self.loc_nested_rows).values().sum::<usize>()
                     + self.loc_lines.values().sum::<usize>()
-                    + self.strips.bom_rows.values().sum::<usize>()
+                    + self.strip_keys().count()
                     + halves.len()
             }
             Group::Location => self.rows_by_location().values().sum(),
@@ -165,19 +165,28 @@ impl ReportModels {
         parts + self.wires_and_cables().len()
     }
 
-    /// The location and key of each connector half's row.
-    fn half_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
-        let rows = self.connectors.iter().flat_map(|(c, rows)| rows.iter().enumerate().map(move |(i, r)| (*c, i, r)));
-        rows.map(|(c, i, r)| (loc_key(self.listed_at(r.location.as_deref())), RowKey::of(r, c, i)))
+    /// The heading `r` is listed under: its location, among the parts or the Consumables.
+    fn heading(&self, r: &BomRow) -> LocKey {
+        self.gathered_key(&r.loc_key())
     }
 
-    /// The location and key of every row that is no entry's: the strips' and the connector halves'.
+    /// The heading and key of each connector half's row.
+    fn half_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
+        let rows = self.connectors.iter().flat_map(|(c, rows)| rows.iter().enumerate().map(move |(i, r)| (*c, i, r)));
+        rows.map(|(c, i, r)| (self.heading(r), RowKey::of(r, c, i)))
+    }
+
+    /// The heading and key of each row of the strips' own.
+    fn strip_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
+        self.strips.strips.values().flat_map(|s| {
+            let rows = self.strip_bom(s, s.location.clone()).into_iter().enumerate();
+            rows.map(|(i, r)| (self.heading(&r), RowKey::of(&r, s.component, i)))
+        })
+    }
+
+    /// The heading and key of every row that is no entry's: the strips' and the connector halves'.
     fn other_keys(&self) -> impl Iterator<Item = (LocKey, RowKey)> + '_ {
-        let strips = self.strips.strips.values().flat_map(|s| {
-            let at = loc_key(self.listed_at(s.location.as_deref()));
-            self.strip_bom(s, None).into_iter().enumerate().map(move |(i, r)| (at.clone(), RowKey::of(&r, s.component, i)))
-        });
-        strips.chain(self.half_keys())
+        self.strip_keys().chain(self.half_keys())
     }
 
     /// How many rows the flat BOM has at each location, the wires and cables apart.

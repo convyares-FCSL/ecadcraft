@@ -543,11 +543,11 @@ pub fn device_section(
         // A sub-part's tag is its device's and its name: set them below.
         let mut r = if key == "tag" && (!one || sub_part) { Row::ro(key, &label, value) } else { Row::rw(key, &label, value) };
         r.varies = varies;
-        // A sub-part with no location set by hand is where its device is: its device's, shown as inherited.
-        if key == LOCATION_KEY
+        // A sub-part with no function or location set by hand has its device's, shown as inherited.
+        if let Some(a) = crate::locations::designations::Aspect::of_property(key)
             && one
             && let Some(c) = devices.iter().next().copied()
-            && let located = crate::locations::resolve(doc, c)
+            && let located = crate::locations::resolve_in(doc, c, a)
             && matches!(located.source, crate::locations::Source::Parent(_))
         {
             r.value = located.value.unwrap_or_else(|| "?".into());
@@ -558,7 +558,7 @@ pub fn device_section(
             r.tag_state = devices.iter().next().and_then(|c| doc.devices().get(c)).and_then(|d| d.tag.state());
         }
         // An unset function or location is `?`, with the selected
-        // symbol's context offered as **Use +CP1**. Only a sub-part's location is inherited (above).
+        // symbol's context offered as **Use +CP1**. Only a sub-part's is inherited (above).
         if let Some(a) = crate::locations::designations::Aspect::of_property(key) {
             (r.choices, r.entries) = codes(doc, key);
             if !varies && r.value.is_empty() {
@@ -742,7 +742,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
     rows.push(Row { place: DevicePlace::Drawn, ..Row::rw(devices::parse::CONTACTS_KEY, "Contacts offered", offered) });
     rows.extend(crate::devices::polarity::row(doc, c));
     let dev = devices::classify::device(doc, c);
-    if dev.head.is_some() {
+    if devices::classify::takes_contact_table(doc, &dev) {
         let project = doc.settings().contact_mirror.word();
         let said = Sentence::new("Project default ({value})").with("value", Fill::Word(project));
         let default = said.english();
@@ -925,8 +925,14 @@ fn strip_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model::Representa
         }
     }
     rows.push(Row::ro("acc.placed", "Accessories placed", placed_words(strip)));
-    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part).
-    for slot in parts::panel_slots(doc, c) {
+    // The parts: each accessory, then each terminal type the strip offers or draws (feed-through's is the main part), then
+    // the picked terminal's own.
+    let picked = symbol.and_then(|r| doc.representations().get(&r)).and_then(|r| r.connection_points.keys().next());
+    let picked = picked
+        .and_then(|t| doc.connection_points().get(t))
+        .and_then(|t| t.label.as_ref())
+        .filter(|l| strip.is_some_and(|s| s.block(l.as_str()).is_some()));
+    for slot in parts::panel_slots(doc, c).into_iter().chain(picked.map(|l| parts::Slot::Terminal(l.as_str()))) {
         let line = parts::resolved(doc, c, slot);
         let inherited = parts::inherited(doc, c, slot);
         let words = slot.words();

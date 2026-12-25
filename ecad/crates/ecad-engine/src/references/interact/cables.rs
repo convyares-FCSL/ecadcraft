@@ -17,7 +17,7 @@ use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
 
 use crate::cables::interact::view::{NOTHING_THERE, cable_named};
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
-use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{cursor_words, line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
@@ -25,8 +25,6 @@ use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::reference
 
 /// The ring of a reference in a preview, in screen pixels (`ecad.ref-size`).
 const RING: f64 = ecad_electrical::references::cables::RING_PX as f64;
-/// `ecad.attach-preview` (ACI 3) for the preview text that says what will happen.
-const PREVIEW_ACI: u8 = crate::pointer::preview::ATTACHED_ACI;
 /// `ecad.preview-text` height in screen pixels.
 const PREVIEW_TEXT_PX: f64 = 12.0;
 
@@ -412,8 +410,7 @@ impl Interactive for Continue {
                     }
                     None => "->".to_string(),
                 };
-                // Above the cursor, clear of the canvas's dynamic-input box below and right of it.
-                out.push(preview_text(s, Pt::new(cursor.x + 10.0 * px, cursor.y + 28.0 * px), px, words, PREVIEW_ACI));
+                out.push(cursor_words(s, pt(cursor), px, words, false));
                 out
             }
         }

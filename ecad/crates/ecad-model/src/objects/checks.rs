@@ -279,7 +279,7 @@ check_kinds! {
     TableOverTitle = "table-over-title", Devices, Warning, "Contact table over the title block";
     /// A generated page grew onto another page's number.
     ContinuationClash = "continuation-clash", Pages, Warning, "Report pages run into another page's number";
-    /// A sub-part whose device no longer exists, or is itself a sub-part.
+    /// A sub-part whose device no longer exists, or belongs to it in turn.
     SubpartOrphan = "subpart-orphan", Devices, Error, "Sub-part without its device";
     /// Two sub-parts of one device with one name.
     SubpartTwice = "subpart-twice", Devices, Error, "Sub-part name used twice on one device";

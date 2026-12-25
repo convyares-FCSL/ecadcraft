@@ -138,6 +138,7 @@ impl App {
                 }
             }
             Some(crate::reports::panel::Out::GotoAt(page, at)) => self.goto_place(page, at),
+            Some(crate::reports::panel::Out::JoinEnd(open)) => self.join_open_end(open),
             // Double-clicking a cable shows its cores.
             Some(crate::reports::panel::Out::Select(crate::reports::panel::Tab::Cables, i))
                 if self.dialogs.reports.as_ref().is_some_and(|r| r.cores_of.is_none()) =>
@@ -213,10 +214,7 @@ impl App {
         if let Some(r) = &mut self.dialogs.reports {
             r.tab = crate::reports::panel::Tab::TerminalBlocks;
             // Terminals ▸ Strips shows the strip its list has selected (the first when none is).
-            match strip {
-                Some(c) => r.strip_list.table.selection.set([c]),
-                None => r.strip_list.table.selection.set([]),
-            }
+            r.strip_list.pick(strip.into_iter().collect());
             r.strip = strip;
             r.cores_of = None;
             r.invalidate();
@@ -228,7 +226,7 @@ impl App {
         self.open_reports();
         self.show_list(shell::ListsView::Cables);
         if let Some(r) = &mut self.dialogs.reports {
-            r.cables.pending_select = Some(cable);
+            r.cables.pending_select = vec![cable];
             r.invalidate();
         }
     }

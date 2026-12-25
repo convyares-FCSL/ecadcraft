@@ -202,10 +202,22 @@ pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
     Offer::of_entries(&strip_of(doc, c)?.offer)
 }
 
-/// The rows a generated `connection_points` sheet needs for `strip` (`None`: every strip): one heading per
-/// strip and one per position's conductor line (at least one).
-pub(crate) fn plan_lines(s: &StripData) -> usize {
-    1 + s.rows.iter().map(|r| r.lines()).sum::<usize>() + s.acc.gap_rows()
+/// The lines of strip `s`'s terminal plan section: its heading, one per position's conductor line (at least one) and one
+/// per accessory; and the lines after the heading at which it goes on to a new sheet.
+pub(crate) fn plan_lines(s: &StripData) -> (usize, Vec<usize>) {
+    let (mut n, mut breaks) = (0, Vec::new());
+    for item in s.plan(true) {
+        match item {
+            strip_model::PlanItem::Gap { .. } => n += 1,
+            strip_model::PlanItem::Block(_, r) => {
+                if r.new_sheet {
+                    breaks.push(n);
+                }
+                n += r.lines();
+            }
+        }
+    }
+    (n + 1, breaks)
 }
 
 /// A core label as given: trimmed; empty or only spaces clears it (`None`).

@@ -60,11 +60,12 @@ fn new_block(label: PositionLabel, ty: &BlockType) -> TerminalBlock {
     TerminalBlock { function: function_of(ty), ..TerminalBlock::new(label, tt::type_ref(ty)) }
 }
 
-/// `b` drawn as `ty`: its type and function; a fuse stays rated.
+/// `b` drawn as `ty`: its type and function; a fuse stays rated. A part of its own was the other type's, and goes.
 fn set_type(b: &mut TerminalBlock, ty: &BlockType) {
     let r = tt::type_ref(ty);
     if b.terminal_type != r {
         b.terminal_type = r;
+        b.part = None;
         let function = function_of(ty);
         if !matches!((&b.function, &function), (BlockFunction::Fuse(_), BlockFunction::Fuse(_))) {
             b.function = function;
@@ -502,6 +503,7 @@ pub(crate) fn change_lines(tag: &str, was: &TerminalStrip, now: &TerminalStrip, 
         }
     }
     lines.extend(moved.iter().filter(|(_, b, _)| b.marker).map(|(_, b, to)| format!("{tag}: marker on {} \u{2192} on {to}", b.label)));
+    lines.extend(moved.iter().filter(|(_, b, _)| b.part.is_some()).map(|(_, b, to)| format!("{tag}: part of {} \u{2192} {to}", b.label)));
     lines.extend(moved.iter().filter(|(_, b, _)| !b.levels.is_empty()).map(|(_, b, to)| format!("{tag}: level labels of {} \u{2192} {to}", b.label)));
     lines.extend(moved.iter().filter(|(_, b, _)| b.fuse().is_some()).map(|(_, b, to)| format!("{tag}: rating of {} \u{2192} {to}", b.label)));
     for (n, j) in &was.jumper_bars {

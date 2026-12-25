@@ -21,8 +21,8 @@ impl ReportModels {
             for (k, n) in &self.loc_lines {
                 *r.entry(self.gathered_key(k)).or_default() += n;
             }
-            for (loc, n) in &self.strips.bom_rows {
-                *r.entry(loc_key(self.listed_at(loc.as_deref()))).or_default() += n;
+            for (k, _) in self.strip_keys() {
+                *r.entry(k).or_default() += 1;
             }
             let halves: BTreeSet<_> = self.half_keys().collect();
             for (k, _) in halves {
@@ -85,18 +85,18 @@ impl ReportModels {
         self.devices.len()
     }
 
-    /// A strip's BOM rows: one row per terminal type, Qty in positions (a three-level terminal is one part) times what
-    /// each takes, in catalogue order.
+    /// A strip's BOM rows: one row per terminal type, Qty in positions (a three-level terminal is one part) times what each
+    /// takes, in catalogue order; then one per part some terminals have of their own.
     pub(super) fn strip_bom(&self, s: &crate::terminal_strips::strip_model::StripData, location: Option<String>) -> Vec<BomRow> {
         let mut out = Vec::new();
         let tags = if s.tagged { vec![s.tag.clone()] } else { Vec::new() };
-        for t in &s.types {
+        for t in s.bought() {
             let Some(section) = t.on_bom().then(|| section_of(t.on_bom.unwrap_or(OnBom::Listed))).flatten() else { continue };
             out.push(BomRow {
                 location: location.clone(),
                 section,
                 packs: t.packs.clone(),
-                qty: times(t.each, t.qty()),
+                qty: times(t.each, t.bought()),
                 tags: tags.clone(),
                 devices: vec![s.component],
                 roles: BTreeSet::from([Role::Main]),
