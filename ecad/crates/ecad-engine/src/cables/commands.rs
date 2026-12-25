@@ -267,7 +267,7 @@ impl Request for Cablecore {
 impl Command for Cablecore {
     fn run(params: CablecoreParams, s: &mut Session) -> Result<CablecoreReply, CmdError> {
         if let Some(given) = params.cores {
-            let cable = params.cable.ok_or(CmdError::input("`cable` (hex id) is required"))?;
+            let cable = params.cable.ok_or(CmdError::input("`cable` (tag or hex id) is required"))?;
             return in_project(s, |p, pg, _| {
                 let (cores, ops) = rules::cores(p.ledger.document(), cable, &given)?;
                 let changed = !ops.is_empty();
@@ -277,7 +277,7 @@ impl Command for Cablecore {
                 Ok(CablecoreReply::All { cable, cores, changed })
             });
         }
-        let conductor = params.wire.ok_or(CmdError::input("`wire` (hex id) is required"))?;
+        let conductor = params.wire.ok_or(CmdError::input("`wire` (wire number or hex id) is required"))?;
         let core = params.core.ok_or(CmdError::input("`core` must be a string, or null to clear it"))?;
         in_project(s, |p, pg, _| {
             let set = rules::core(p.ledger.document(), conductor, core.as_deref())?;

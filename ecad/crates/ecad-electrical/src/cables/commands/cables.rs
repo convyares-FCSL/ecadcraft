@@ -325,16 +325,34 @@ fn new_cable_type(doc: &Document, ids: &mut IdAllocator, name: &str, ops: &mut V
     ops.extend(plan.ops);
     Ok(plan.id)
 }
-/// The cable `text` names: an ID or a tag.
+/// What tells cable `k` from another of its tag: the devices at its two ends.
+fn ends_words(doc: &Document, k: CableId) -> String {
+    let ends = crate::cables::ends::ends(doc, k);
+    let at = |side| {
+        let mut tags: Vec<String> = ends.devices(side).map(|d| crate::devices::tags::tag_words(doc, d)).collect();
+        tags.sort();
+        if tags.is_empty() { "nothing".to_string() } else { crate::wires::words::first_words(&tags, 2) }
+    };
+    format!("{} to {}", at(crate::cables::Side::From), at(crate::cables::Side::To))
+}
+
+/// The cable `text` names: an ID or a tag, through the tag index.
 ///
 /// # Errors
-/// No such cable ("No cable "-W9".").
+/// No such cable ("No cable "-W9"."), or a tag two cables have, with both named.
 pub fn cable_named(doc: &Document, text: &str) -> Result<CableId, CmdError> {
     let t = text.trim();
     if let Some(k) = CableId::parse(t).filter(|k| doc.cables().contains_key(k)) {
         return Ok(k);
     }
-    crate::references::cables::cable_tagged(doc, t).ok_or_else(|| no_cable(&t.chars().take(32).collect::<String>()))
+    match crate::references::cables::cables_tagged(doc, t).as_slice() {
+        [one] => Ok(*one),
+        [] => Err(no_cable(&t.chars().take(32).collect::<String>())),
+        many => {
+            let choices = many.iter().map(|k| (ends_words(doc, *k), k.hex()));
+            Err(crate::commands::names::choose(&format!("{} cables are tagged {}", many.len(), clip(t)), choices))
+        }
+    }
 }
 
 /// Whether core `m` is on a line: a stored unplaced core is offered, not in use.

@@ -173,6 +173,10 @@ share one name, which gives its first side; give the ID for another side. Case a
 name the project does not have, or one that two points share, is refused and nothing changes. The rule that a tag has
 no spaces is for a tag you give, not for one you name.
 
+A cable goes by its tag (`"cable": "-W01"`) and a wire by its number (`"wire": "24V-05"`) the same way. Wires joined to
+each other share a number: when more than one has it, the command is refused and lists each one's ends with the ID that
+names it alone.
+
 ## Sub-parts
 
 A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on

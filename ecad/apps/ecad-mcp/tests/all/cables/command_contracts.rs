@@ -303,7 +303,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
     let log = c.log();
     let rows: Vec<(&str, Value, &str)> = vec![
         ("cablecore", json!({"cable": "<c1>", "cores": ["a"]}), "`cores` must list one label (or null) per member"),
-        ("cablecore", json!({"wire": "zz", "core": "a"}), "`wire` must be a hex id"),
+        ("cablecore", json!({"wire": "zz", "core": "a"}), "No wire is numbered zz."),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 1.5}), "`at` as a fraction must be from 0 to 1"),
         ("cablefan", json!({"cable": "<c1>", "at": [1e300, 0]}), "Point out of range."),
         ("cablereference", json!({"cable": "<c1>", "at": [70, 0]}), "Cable -C01 already has a reference on this page."),
@@ -312,7 +312,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
         ("cablecontinue", json!({"cable": "<c1>", "at": [80, 5], "toward": [90, 5]}), "Cable -C01 already continues to another page"),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": "<w0>"}), "No such reference."),
-        ("cablereferences", json!({"cable": "nope"}), "`cable` must be a hex id"),
+        ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
         ("renamepage", json!({"page": "<supply>", "title": "   "}), "`title` must be a non-empty string"),
         ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "`title` must be a non-empty string"),
         ("movepage", json!({"page": "<supply>", "index": 0}), "`index` must be a whole number from 1 to 2"),

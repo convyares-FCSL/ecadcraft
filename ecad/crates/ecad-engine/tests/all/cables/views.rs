@@ -639,7 +639,7 @@ fn the_json_form() {
     let mut g = fixture();
     let head = g.h.head();
     let e = |h: &mut H, p: Value| h.run("cableview", p).unwrap_err();
-    assert!(e(&mut g.h, json!({"cable": "zz"})).contains("`cable` must be a hex id"));
+    assert!(e(&mut g.h, json!({"cable": "zz"})).contains("No cable \"zz\""));
     assert!(e(&mut g.h, json!({"cable": "00000000000000000000000000001234"})).contains("No such cable."));
     assert!(e(&mut g.h, json!({"cable": g.c1.hex(), "view": "both"})).contains(r#"`view` must be one of "traditional", "fan""#));
     assert!(e(&mut g.h, json!({"cable": g.c1.hex(), "view": 3})).contains(r#"`view` must be one of "traditional", "fan""#));
@@ -1040,8 +1040,8 @@ fn json_form_results_and_errors_table() {
         (json!({}), Ok(json!({"views": {c1.clone(): "traditional"}}))),
         (json!({"cable": c1, "view": "traditional"}), Ok(json!({"changed": false}))),
         (json!({"cable": "00000000000000000000000000000001"}), Err("No such cable.")),
-        (json!({"cable": "not hex"}), Err("`cable` must be a hex id, or null")),
-        (json!({"cable": 12}), Err("`cable` must be a hex id, or null")),
+        (json!({"cable": "not hex"}), Err("No cable \"not hex\"")),
+        (json!({"cable": 12}), Err("`cable` must be a tag or a hex id, or null")),
         (json!({"cable": c1, "view": "Fan!"}), Err("`view` must be one of \"traditional\", \"fan\", \"text\", or null")),
         (json!({"cable": c1, "view": 1}), Err("`view` must be one of \"traditional\", \"fan\", \"text\", or null")),
         (json!({"view": "fan"}), Err("`view` needs `cable`")),
