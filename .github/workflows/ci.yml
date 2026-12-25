@@ -1,4 +1,4 @@
-# Continuous integration in two levels (owner decision, 2026-11-08; ecad/CLAUDE.md, "Branches and
+# Continuous integration in two levels (owner decision, 2026-11-08; HOW-WE-WORK.md, "Branches and
 # testing"):
 # - Quick check, on every pull request into dev: fmt and clippy (all targets, so tests must still
 #   compile) for the ECAD workspace on Linux, then the fast tests of the crates the pull request
@@ -20,7 +20,7 @@
 #   - the fast tests with default features, and the doctests (nextest does not run doctests);
 #   - Windows: clippy (both feature sets), every fast test (both feature sets), the doctests, and
 #     the slow tests except those that only compute in memory, which run on Linux
-#     (`ci-windows` in ecad/.config/nextest.toml names them and says why; owner, 2026-11-14).
+#     (`ci-windows` in .config/nextest.toml names them and says why; owner, 2026-11-14).
 #     fmt and layers give the same result on any host, so they run on Linux only;
 #   - the large-tier load bench (`cargo xtask bench --tier large`), on pull requests into main and
 #     by hand; its results are kept as an artifact.
@@ -80,27 +80,22 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-quick
           # Only pushes to dev write it: a copy saved by a pull request is visible to that pull
           # request alone, and these copies filled the store (owner, 2026-11-14).
           save-if: ${{ github.event_name == 'push' }}
       - name: Format
-        working-directory: ecad
         run: cargo fmt --all -- --check
       - name: Clippy
-        working-directory: ecad
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # Fast tests only (no --include-ignored): the slow set runs at the QA gate.
       - name: Tests of changed crates and their dependents
         if: github.event_name == 'pull_request'
-        working-directory: ecad
         run: cargo xtask test-changed --base origin/dev --with-dependents
       # A push to dev: build every test binary for the cache the pull requests into dev restore.
       # Nothing runs; the merged pull request already passed its quick check.
       - name: Build every test for the pull requests' cache
         if: github.event_name == 'push'
-        working-directory: ecad
         run: cargo test --workspace --all-features --no-run
 
   ecad-lint:
@@ -118,10 +113,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-lint
       - name: fmt, clippy, layers
-        working-directory: ecad
         run: cargo xtask lint
 
   ecad-test:
@@ -148,7 +141,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           # Every shard builds the same test binaries; one of them saves the cache.
           shared-key: ecad-test
           save-if: ${{ matrix.shard.name == 'ecad-bench' }}
@@ -163,7 +155,6 @@ jobs:
       # All features: the fault-injection containment tests run in CI, never in normal builds.
       # The slow set too (`#[ignore = "slow: …"]`, brief 017): this is the QA gate's full suite.
       - name: Tests (nextest)
-        working-directory: ecad
         run: >-
           cargo nextest run --workspace --all-features --profile ci --run-ignored all
           ${{ matrix.shard.partition }} -E '${{ matrix.shard.filter }}'
@@ -172,7 +163,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-linux-${{ strategy.job-index }}
-          path: ecad/target/nextest/ci/junit.xml
+          path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
   ecad-test-default:
@@ -188,7 +179,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-test-default
       - name: Install cargo-nextest
         shell: bash
@@ -200,21 +190,18 @@ jobs:
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
       # What the plain `cargo test --workspace` step ran: the fast set with default features.
       - name: Tests without extra features (nextest)
-        working-directory: ecad
         run: cargo nextest run --workspace --profile ci
       # The doctests both cargo test runs used to include.
       - name: Doctests, all features
-        working-directory: ecad
         run: cargo test --workspace --all-features --doc -- --include-ignored
       - name: Doctests, default features
-        working-directory: ecad
         run: cargo test --workspace --doc
       - name: Keep the JUnit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-linux-default
-          path: ecad/target/nextest/ci/junit.xml
+          path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
   ecad-windows:
@@ -224,7 +211,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      # ECAD files are LF (ecad/CLAUDE.md); the runner's Git would otherwise check out CRLF.
+      # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
       - name: Check out with LF line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -235,7 +222,6 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-windows
       - name: Install cargo-nextest
         shell: bash
@@ -247,29 +233,23 @@ jobs:
           cd "$RUNNER_TEMP" && tar -xzf nextest.tar.gz -C "$HOME/.cargo/bin"
       # Code under cfg(windows) is linted only here.
       - name: Clippy, all targets and features
-        working-directory: ecad
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Clippy, default features
-        working-directory: ecad
         run: cargo clippy --workspace -- -D warnings
       - name: Tests with all features and the slow tests that touch the platform (nextest)
-        working-directory: ecad
         run: cargo nextest run --workspace --all-features --profile ci-windows --run-ignored all
       - name: Doctests, all features
-        working-directory: ecad
         run: cargo test --workspace --all-features --doc -- --include-ignored
       - name: Tests without extra features (nextest)
-        working-directory: ecad
         run: cargo nextest run --workspace --profile ci
       - name: Doctests, default features
-        working-directory: ecad
         run: cargo test --workspace --doc
       - name: Keep the JUnit reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-windows
-          path: ecad/target/nextest/*/junit.xml
+          path: target/nextest/*/junit.xml
           if-no-files-found: ignore
 
   # The large-tier load bench (release build), part of the QA gate: on pull requests into main and
@@ -287,15 +267,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ecad
           shared-key: ecad-bench
       - name: Large-tier load bench
-        working-directory: ecad
         run: cargo xtask bench --tier large
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-large
-          path: ecad/target/bench/*.json
+          path: target/bench/*.json
           if-no-files-found: ignore

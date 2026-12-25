@@ -1,0 +1,129 @@
+# The command reference
+
+There is no generated reference file. The reference is live: each command describes its own parameters, and
+you read that description from the running program.
+
+## Where to read it
+
+- **MCP:** the `list_commands` tool lists the commands the agent may run, with id, label, menu path, aliases
+  and parameters text, each marked `"agent": "read"` (runs with writes off) or `"write"`. Pass `filter` (part of
+  an id, a label or an alias) to narrow it: `{"filter": "cable"}`; `{"all": true}` lists every command, the
+  refused ones marked `"agent": "refused"` and `"enabled": false` with the reason. See [mcp.md](mcp.md).
+- **The control channel:** `engine.commands` returns the same list (id, label, menu path, shortcut, aliases,
+  parameters text, enabled). See [control-protocol.md](control-protocol.md).
+
+## Where the text comes from
+
+A command's parameters text is made from its params struct, never written by hand
+(`commands::help_of` in `crates/ecad-engine/src/commands/mod.rs`, which calls
+`ecad_electrical::commands::input::help` on the struct's JSON Schema):
+
+- the fields come first, required ones before optional ones (`?` marks an optional field), each with its kind;
+  a closed set of words is an enum, so its words are listed (`"traditional"|"fan"`);
+- then the struct's doc comment: the summary, and its notes (alternative forms, units, refusals);
+- then each field's doc comment, as that field's help.
+
+For example:
+
+```
+{cable: hex id, view?: "traditional"|"fan"} How a cable is drawn. `cable`: The cable.
+```
+
+So the text changes when the struct's docs change, and it is the same everywhere it is shown. The full JSON
+Schema of a command's parameters is `commands::schema_of`, and of its reply `commands::reply_schema_of`; MCP's
+`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). A command whose input is not
+typed has an empty parameters text; a command whose reply is not typed yet has a null reply schema.
+
+## Where an agent starts
+
+Read the project with `project` (pages, folders, counts), `devices` (each with its connection points' IDs and
+labels), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
+first with `execute`'s `dry_run`, which answers the ops it would record, what they change and its reply, and
+records nothing ([mcp.md](mcp.md#dry-runs)).
+
+## Generic and session commands
+
+Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
+command** is a declaration in `ecad-electrical`: that definition with its access (whether it only
+reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
+`crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
+lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
+generic command needs no drawing session to work out its ops, so it can be dry-run; a session command cannot. A
+**session command** needs the drawing session (pages, the drawing, the views) and lives in its feature area's
+`commands` module of `ecad-engine`, registering its specs in `commands::specs` and its typed input in
+`typed_commands`. Both kinds reach the command line, scripts, the control channel and MCP the same way, and both
+get their parameters text from their params struct.
+
+How to add a command: [../developer/commands.md](../developer/commands.md).
+
+## Replies with several forms
+
+A reply that can take more than one shape names its shape in one field, and its reply schema
+(`describe_command`) lists each shape with its fields. `place` says what it placed in `placed`:
+`symbol` (a starter symbol), `continuation`, `level` (a terminal level), `channel` (a PLC
+channel), `half` (a connector half or pin), `project_symbol` or `definition`. Every form that makes
+or joins a device also answers what the placement proposed, under `function` and `location`: each
+with `set` (the devices that took the value) and `conflicts` (each with `device`, `tag`, `from`,
+`proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
+`renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
+
+## Locations and functions
+
+Every parameter that names a location or function takes its key, its full designation (`+SITE+ROOM+CP1`), or one level
+alone while only one entry has it; several are refused, naming each. `designations` lists both trees in tree order, each row
+with `key`, `parent`, `depth`, `code` (its own level), `designation` (the full one), `devices`, `under` (the devices at it and
+below), `pages`, `pages_under` and `enclosure`; `under` and `search` narrow it. `designationadd` adds the levels that are not there (or under
+`parent`), `designationedit` renames an entry's own level, `designationmove` puts it under `parent` (`null`: the top level),
+`designationmerge` answers every pair in `merged`, and `designationremove` takes `children: true` for a whole branch and
+answers what went in `removed`. `designationadd` and `designationedit` take the `language` their `description` is in
+(`english`, `german`, `french`; default: the drawing language, `print.language`); `null` clears that one alone. A row's
+`description` is the one the drawing shows, its `descriptions` all of them by language. No device is written by a rename or a move.
+
+## Values for one cable, wire or gland
+
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
+with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
+
+A part type is its name alone: `partline`'s `type` takes a word of its schema, `custom:<name>`, or the name of a saved
+type, and any other word is refused with the list. `partline` with the devices alone answers their `lines` and `types`.
+`customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list. `setstyle` with `rename` renames a saved type wherever it is used; `deletestyle`
+leaves the accessories its name, or gives them the type `replace_with` names.
+
+## Images
+
+`images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its
+`placed` id) and the devices that link to it. `addimage` and `replaceimage` keep a PNG or JPEG file (`path`) or base64
+`data`, made smaller unless `keep_original` is true; `renameimage` and `removeimage` do what they say. `placeimage`,
+`modifyplacedimage` and `deleteplacedimage` put an image on a page, change it and take it off; a placed image is also moved,
+copied, turned (in quarters), scaled and erased by its handle like any object. It lies under everything else on the page.
+With no parameters `placeimage` asks for a click. A DXF export leaves images out and says on which pages. `deviceimages` sets the images of a device. `cleanupimages` takes the bytes nothing needs out of the file;
+it is not a step and cannot be undone.
+
+## Report rows
+
+`bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
+follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
+column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
+report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
+`crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
+headers, so the keys and the cells always line up.
+
+- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
+  `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
+- **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
+  `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
+  when no length is typed and the type has no allowance).
+- **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
+  known), `over`, `from_devices`, `to_devices`, `slashes` (each slash in book order: `representation`, `page`, `at`
+  such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
+  `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
+  `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+- **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
+  `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
+  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no` (when shown), then one
+  `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
+  names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
+  your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from
+  stock counts pieces in `qty`, with `stock_length` (metres) and `cut_lengths`. `location` is the location the row is listed
+  under: with `bomsetup {"roll_up":"2"}`, the one at level 2 above the device's own.

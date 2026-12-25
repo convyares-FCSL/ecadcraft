@@ -5,20 +5,20 @@ size are welcome: a bug report with a small project file, a translation fix, a t
 schematics for a living are especially welcome. Real-world pain points shape what gets built next.
 
 This page covers how to find work, build and test, the house rules in plain words, and how review works. The detail lives in
-the ECAD docs ([`ecad/docs/README.md`](ecad/docs/README.md) lists them all).
+the ECAD docs ([`docs/README.md`](docs/README.md) lists them all).
 
 ## Before you start
 
 1. **Check what is already happening.** Look at the [open pull requests](https://github.com/convyares-FCSL/ecadcraft/pulls),
    the [issues](https://github.com/convyares-FCSL/ecadcraft/issues) and the "In progress" section of the
-   [roadmap](ecad/docs/roadmap.md#in-progress). Several features are built in parallel on long-lived `feature/<name>`
+   [roadmap](docs/roadmap.md#in-progress). Several features are built in parallel on long-lived `feature/<name>`
    branches; a change in the same area may already be under way.
 2. **Pick the right place to talk.**
    - **Questions** ("how do I…", "is this expected?"): [Discussions › Q&A](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/q-a).
    - **Proposals** (a new feature, a change in how something works, a larger refactor): start a thread in
      [Discussions › Proposals](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals) first, so we can
      agree the shape before you write code. Designs that bend a recorded decision
-     ([`ecad/docs/design/decisions.md`](ecad/docs/design/decisions.md)) need the maintainer's yes.
+     ([`docs/design/decisions.md`](docs/design/decisions.md)) need the maintainer's yes.
    - **Bugs**: open an [issue](https://github.com/convyares-FCSL/ecadcraft/issues/new/choose) with the bug template.
    - **Security problems**: never in public. Use [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new);
      [`SECURITY.md`](SECURITY.md) says what counts and what to expect.
@@ -28,24 +28,22 @@ Good first contributions carry the `good first issue` label. Tests, docs, transl
 
 ## Build and try it
 
-You need Rust through [rustup](https://rustup.rs) (the ECAD workspace pins its toolchain in `ecad/rust-toolchain.toml`, so
+You need Rust through [rustup](https://rustup.rs) (`rust-toolchain.toml` pins the toolchain, so
 rustup installs the right one), a C compiler and linker, and git. ECAD is desktop-only and runs natively on **Windows and
 Linux**.
 
 ```sh
 git clone https://github.com/convyares-FCSL/ecadcraft.git
-cd ecadcraft/ecad
+cd ecadcraft
 cargo run --release -p ecad-desktop
 ```
 
 `cargo xtask demo` writes a small demo project you can open. Machine setup, build folders and per-platform notes:
-[Building ECAD](ecad/docs/developer/build.md). Using the app: the [quick start](ecad/docs/user/quick-start.md).
-
-The Cargo workspace is in `ecad/`: build and test from there.
+[Building ECAD](docs/developer/build.md). Using the app: the [quick start](docs/user/quick-start.md).
 
 ## Test your change
 
-Run these from `ecad/`. Debug info makes build folders very large, so turn it off:
+Run these from the repository's folder. Debug info makes build folders very large, so turn it off:
 
 ```sh
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0   # PowerShell: $env:CARGO_PROFILE_DEV_DEBUG=0; $env:CARGO_PROFILE_TEST_DEBUG=0
@@ -58,20 +56,19 @@ cargo xtask layers                # the structure and house-rule guards
 You don't need to run the whole workspace's tests: CI runs the fast tests of every crate your change touches and of every
 crate that depends on them. Tests that take more than a couple of seconds are marked `#[ignore = "slow: …"]` and run only
 before a release. The test layout (one integration test executable per crate, under `tests/all/`) is in
-[Testing and benches](ecad/docs/developer/testing.md).
+[Testing and benches](docs/developer/testing.md).
 
 ## House rules, in plain words
 
-The full rules are in [`AGENTS.md`](AGENTS.md) and [`ecad/CLAUDE.md`](ecad/CLAUDE.md)
-(ECAD's own). They apply to people and AI agents alike. The ones that matter most:
+The full rules are in [`HOW-WE-WORK.md`](HOW-WE-WORK.md) and [`AGENTS.md`](AGENTS.md). They apply to people and AI agents alike. The ones that matter most:
 
-- **Rust only** for anything a user runs. Developer tools under `ecad/dev/` are the one exception.
+- **Rust only** for anything a user runs. Developer tools under `tools/` are the one exception.
 - **Never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` outside tests; errors go through the crate's error type.
 - **Respect the layers.** A crate uses only the layers above it, and `ecad-canvas`, the drawing canvas, knows nothing about projects
-  ([Architecture](ecad/docs/developer/architecture.md)). `cargo xtask layers` checks this.
-- **Use the glossary's words** ([`ecad/docs/reference/glossary.md`](ecad/docs/reference/glossary.md)) in code, commands and
+  ([Architecture](docs/developer/architecture.md)). `cargo xtask layers` checks this.
+- **Use the glossary's words** ([`docs/reference/glossary.md`](docs/reference/glossary.md)) in code, commands and
   everything a person sees: a device's landing point is a *connection point*, one unit on a DIN rail is a *terminal block*.
-- **Panels use the shared components** from `ecad_widgets` for values ([UI components](ecad/docs/developer/ui-components.md));
+- **Panels use the shared components** from `ecad_widgets` for values ([UI components](docs/developer/ui-components.md));
   no hand-rolled inputs.
 - **Everything a panel can do, an agent can do.** Changes go through registered commands. A new or changed command comes with
   an MCP contract test.
@@ -92,7 +89,7 @@ The full rules are in [`AGENTS.md`](AGENTS.md) and [`ecad/CLAUDE.md`](ecad/CLAUD
   have the right to publish, not even as a test fixture or in a screenshot.
 - **Every asset has a provenance.** An image, font or fixture you add is your own work or openly licensed, and gets a row in
   [`ATTRIBUTION.md`](ATTRIBUTION.md) in the same pull request.
-- **Dependencies** must be MIT, Apache-2.0, BSD or similarly permissive (the full list is the Craft licence standard). No GPL.
+- **Dependencies** must be MIT, Apache-2.0, BSD or similarly permissive (ask before adding any other). No GPL.
 - **Your contribution's licence.** ECADCraft is dual-licensed under MIT and Apache-2.0. Unless you say otherwise, anything you
   submit is licensed the same way, as the Apache-2.0 licence's section 5 describes.
 

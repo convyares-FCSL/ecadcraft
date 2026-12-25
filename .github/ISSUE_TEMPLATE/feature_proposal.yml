@@ -8,7 +8,7 @@ body:
         For a new feature, a change in how something works, or anything that needs design, please start a thread in
         [Discussions › Proposals](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals) first.
         Use this form for a small, well-understood change, or one a Proposals thread has agreed.
-        Check the [roadmap](https://github.com/convyares-FCSL/ecadcraft/blob/dev/ecad/docs/roadmap.md) and open issues first: it may already be planned.
+        Check the [roadmap](https://github.com/convyares-FCSL/ecadcraft/blob/dev/docs/roadmap.md) and open issues first: it may already be planned.
   - type: textarea
     id: problem
     attributes:
