@@ -755,7 +755,8 @@ fn page_column_scope(prefix: &str, page: &str, col: &str) -> String {
     if col.chars().next().is_some_and(|c| c.is_ascii_digit()) { format!("{prefix}{page}.{col}.") } else { format!("{prefix}{page}{col}.") }
 }
 
-fn format_in(doc: &Document, scope: &str, n: u64) -> String {
+/// Number `n` of sequence scope `scope`, as the project writes numbers.
+pub fn format_in(doc: &Document, scope: &str, n: u64) -> String {
     format_digits(doc, scope, n, None)
 }
 
