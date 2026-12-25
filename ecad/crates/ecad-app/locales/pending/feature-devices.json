@@ -213,7 +213,9 @@
     "inspector.device.the_parts": "the part's",
     "workspace.detail.contacts_hint": "The contacts one of it has: 3P+1NO+1NC, or 53/54 NO. The device has those of all its parts, unless a list is typed on the device itself.",
     "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} lists {pn} on {n} lines with different contacts ({values})",
-    "workspace.detail.half_hint": "The half this accessory is for: the BOM lists it under that half's tag, at that half's location"
+    "workspace.detail.half_hint": "The half this accessory is for: the BOM lists it under that half's tag, at that half's location",
+    "checks.which.potentials_joined_by_a_wire_short": "{potentials} are joined by a wire: a short circuit",
+    "checks.which.potentials_joined_by_a_wire_check": "{potentials} are joined by a wire: check that it is meant"
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -429,7 +431,9 @@
     "inspector.device.the_parts": "de la pièce",
     "workspace.detail.contacts_hint": "Les contacts d'une seule de ces pièces : 3P+1NO+1NC, ou 53/54 NO. L'appareil a ceux de toutes ses pièces, sauf si une liste est saisie sur l'appareil lui-même.",
     "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} indique {pn} sur {n} lignes avec des contacts différents ({values})",
-    "workspace.detail.half_hint": "La moitié à laquelle est destiné cet accessoire : la nomenclature le liste sous le repère de cette moitié, à son emplacement"
+    "workspace.detail.half_hint": "La moitié à laquelle est destiné cet accessoire : la nomenclature le liste sous le repère de cette moitié, à son emplacement",
+    "checks.which.potentials_joined_by_a_wire_short": "{potentials} sont reliés par un fil : court-circuit",
+    "checks.which.potentials_joined_by_a_wire_check": "{potentials} sont reliés par un fil : vérifiez que c'est voulu"
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -645,6 +649,8 @@
     "inspector.device.the_parts": "vom Teil",
     "workspace.detail.contacts_hint": "Die Kontakte eines einzelnen Teils: 3P+1NO+1NC oder 53/54 NO. Das Gerät hat die aller seiner Teile, außer wenn am Gerät selbst eine Liste eingetragen ist.",
     "checks.which.tag_lists_pn_on_n_lines_with_different_contacts_values": "{tag} führt {pn} in {n} Zeilen mit verschiedenen Kontakten auf ({values})",
-    "workspace.detail.half_hint": "Die Hälfte, für die dieses Zubehör ist: Die Stückliste führt es unter dem Kennzeichen dieser Hälfte an deren Ort"
+    "workspace.detail.half_hint": "Die Hälfte, für die dieses Zubehör ist: Die Stückliste führt es unter dem Kennzeichen dieser Hälfte an deren Ort",
+    "checks.which.potentials_joined_by_a_wire_short": "{potentials} sind durch einen Draht verbunden: Kurzschluss",
+    "checks.which.potentials_joined_by_a_wire_check": "{potentials} sind durch einen Draht verbunden: Bitte prüfen, ob das gewollt ist"
   }
 }

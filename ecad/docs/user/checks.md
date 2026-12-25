@@ -171,8 +171,8 @@ drawn straight to the terminals. Give the two supplies different potential names
 
 | Shown as | Name | Severity | Means |
 | --- | --- | --- | --- |
-| Net joins two potentials | `joins-potentials` | Error | A terminal strip joins two potentials that make a short circuit ([below](#two-potentials-joined-on-a-strip)), one net carries two potential names from its arrows (two returns, or a return and an earth, are a note), or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. |
-| Terminals of two potentials joined | `potentials-to-check` | Warning | A terminal strip joins two potentials that may be one supply ([below](#two-potentials-joined-on-a-strip)). |
+| Net joins two potentials | `joins-potentials` | Error | A terminal strip joins two potentials that make a short circuit ([below](#two-potentials-joined)) or wires alone join two lines (L1 to L3), one net carries two potential names from its arrows (two returns, or a return and an earth, are a note), or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. |
+| Potentials joined that may be one supply | `potentials-to-check` | Warning | A terminal strip, or a wire between two lines, joins two potentials that may be one supply ([below](#two-potentials-joined)). |
 | Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
 | One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
 | Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
@@ -185,7 +185,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
-| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two lines joined by wires alone, two returns, or a return at earth. |
+| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two returns, a return at earth, or by wires alone a potential with no kind and no supply in the potentials table. |
 | Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
 | Continuation name not a potential | `unknown-name` | Warning | |
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
@@ -195,7 +195,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Two wire types are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
 
-#### Two potentials joined on a strip
+#### Two potentials joined
 
 A jumper bar (between terminals or between levels of one) or a wire bridge that joins two potentials is placed, never refused, and Checks says
 so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
@@ -213,6 +213,9 @@ What the potentials are comes from **Kind** and **Supply** in the potentials tab
 | A potential with no kind and no supply in the table | Warning: ECAD can't tell |
 | Two returns (two supplies' 0V), or a return and an earth | Note, **Mixed potentials in one net**: often meant |
 | One potential, or a potential and a net with none | None |
+
+Two lines that a plain wire joins, with no strip between them, are judged the same way: `L1, L3 are joined by a wire: a short
+circuit`. **Go to** shows a wire of the potential that does not belong there.
 
 A bar straight across a fuse, breaker or contact is said once, as **Contact with both sides on one net**. While a bar joins
 a line to a return, the supply and the loads on that net have no row of their own.

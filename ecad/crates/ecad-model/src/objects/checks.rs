@@ -185,7 +185,7 @@ macro_rules! check_kinds {
 check_kinds! {
     JoinsPotentials = "joins-potentials", Wires, Error, "Net joins two potentials";
     /// Two potentials joined on a terminal strip that may be one supply ([`joined`]).
-    PotentialsToCheck = "potentials-to-check", Wires, Warning, "Terminals of two potentials joined";
+    PotentialsToCheck = "potentials-to-check", Wires, Warning, "Potentials joined that may be one supply";
     SharedNumber = "shared-number", Wires, Error, "Two nets share a number";
     TwoFixed = "two-fixed", Wires, Error, "One net, two fixed numbers";
     OpenEnd = "open-end", Wires, Warning, "Open end";
