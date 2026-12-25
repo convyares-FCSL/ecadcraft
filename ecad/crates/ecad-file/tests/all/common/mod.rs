@@ -1539,6 +1539,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
                 b.numbering = Some(TerminalNumbering::NewNumber);
                 b.levels.insert(1, LevelLabel::new("2L").unwrap());
             }
+            3 => b.new_sheet = true,
             5 => b.function = BlockFunction::ProtectiveEarth,
             6 => b.function = BlockFunction::Disconnect,
             7 => b.function = BlockFunction::Fuse(Fuse::default()),

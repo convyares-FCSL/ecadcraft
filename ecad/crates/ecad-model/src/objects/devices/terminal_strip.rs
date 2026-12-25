@@ -172,6 +172,9 @@ pub struct TerminalBlock {
     /// Whether it carries a marker.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub marker: bool,
+    /// Whether a terminal plan goes on to a new sheet at it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_sheet: bool,
     /// Its own numbering, over the strip's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbering: Option<TerminalNumbering>,
@@ -183,7 +186,15 @@ pub struct TerminalBlock {
 impl TerminalBlock {
     /// A feed-through block of type `terminal_type` labelled `label`, with nothing else set.
     pub fn new(label: PositionLabel, terminal_type: TerminalTypeRef) -> TerminalBlock {
-        TerminalBlock { label, terminal_type, function: BlockFunction::FeedThrough, marker: false, numbering: None, levels: BTreeMap::new() }
+        TerminalBlock {
+            label,
+            terminal_type,
+            function: BlockFunction::FeedThrough,
+            marker: false,
+            new_sheet: false,
+            numbering: None,
+            levels: BTreeMap::new(),
+        }
     }
 
     /// Its fuse's rating, when it is a fuse with a value set.
@@ -194,10 +205,11 @@ impl TerminalBlock {
         }
     }
 
-    /// Take over what `other` has and it has not: a marker, its own numbering, a fuse's rating (when it is a fuse) and
+    /// Take over what `other` has and it has not: a marker, a new sheet, its own numbering, a fuse's rating (when it is a fuse) and
     /// its levels' own labels. For two blocks that become one.
     pub fn take(&mut self, other: &TerminalBlock) {
         self.marker |= other.marker;
+        self.new_sheet |= other.new_sheet;
         self.numbering = self.numbering.or(other.numbering);
         if self.fuse().is_none()
             && let (BlockFunction::Fuse(f), Some(rating)) = (&mut self.function, other.fuse())

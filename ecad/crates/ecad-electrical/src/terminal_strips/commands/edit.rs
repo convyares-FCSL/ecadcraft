@@ -8,13 +8,16 @@
 //! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up.
 //! - **Delete** takes the position off: its symbols go from every page and its wires stay with an open end, as erasing
 //!   them does; the labels that follow without a gap count down.
+//! - **New sheet** and **same sheet** choose where the strip's terminal plan, table or picture, goes on to a new sheet. The
+//!   choice goes with its terminal too.
 //! - Spare positions are never stored one by one: they are the offer's numbers no terminal has, given out by type
 //!   ([`crate::terminal_strips::strip_model::spare_positions`]). An edit whose spares would not come out where the
 //!   person put them is refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, Op, Subject};
+use ecad_model::objects::devices::TerminalStrip;
+use ecad_model::{ConnectionPointId, Device, DeviceId, Document, Noun, Op, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -39,6 +42,12 @@ pub enum PositionEdit {
     Up,
     /// It changes places with the position after it.
     Down,
+    /// The strip's terminal plan goes on to a new sheet at it.
+    #[serde(rename = "new_sheet")]
+    NewSheet,
+    /// The plan no longer starts a sheet at it.
+    #[serde(rename = "same_sheet")]
+    SameSheet,
 }
 
 /// A strip's positions: each label with its type, and whether it is drawn.
@@ -115,6 +124,21 @@ struct Plan {
     lines: Vec<String>,
 }
 
+/// Start a new sheet of the terminal plan at position `a` of strip `c` (`on`), or no longer.
+fn plan_sheet(device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, a: String, on: bool) -> Result<Plan, CmdError> {
+    let tag = &held.tag;
+    if on && held.order.first() == Some(&a) {
+        return Err(CmdError::refused(format!("{tag}:{a} is the first position, so its sheet starts there already.")));
+    }
+    let mut strip = typed.clone();
+    strip.block_mut(&a).ok_or_else(|| CmdError::refused(format!("{tag} has no position {a}.")))?.new_sheet = on;
+    let words = if on { "starts a new sheet of the terminal plan" } else { "no longer starts a sheet of the terminal plan" };
+    let after = Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..device.clone() };
+    let ops = if after == *device { Vec::new() } else { vec![Op::ModifyDevice { id: c, before: device.clone(), after }] };
+    let label = if on { format!("New sheet at {tag}:{a}") } else { format!("No new sheet at {tag}:{a}") };
+    Ok(Plan { ops, label, message: format!("{tag}:{a} {words}."), position: Some(a), lines: Vec::new() })
+}
+
 /// Plan `stripposition`.
 ///
 /// # Errors
@@ -137,6 +161,9 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
         return Err(CmdError::input("`type` goes with \"insert\" only."));
     }
     let here = |what: &str| at.map(str::to_string).ok_or_else(|| CmdError::input(format!("Name the position to {what} with `at`.")));
+    if let PositionEdit::NewSheet | PositionEdit::SameSheet = edit {
+        return plan_sheet(device, c, typed, &held, here("start a sheet at")?, edit == PositionEdit::NewSheet);
+    }
     let index = |l: &str| order.iter().position(|o| o == l);
     // Old label to new label, and the position that goes.
     let mut map: BTreeMap<String, String> = BTreeMap::new();
@@ -186,6 +213,8 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
             map.insert(b.clone(), a.clone());
             (format!("Move position {tag}:{a}"), format!("{tag}:{a} is now {tag}:{b}, and {tag}:{b} is {tag}:{a}."), Some(b.clone()))
         }
+        // Planned above: nothing on the rail changes.
+        PositionEdit::NewSheet | PositionEdit::SameSheet => return Err(CmdError::input("No position is moved.")),
         PositionEdit::Delete => {
             let a = here("delete")?;
             let ty = held.type_of(&a).unwrap_or_else(tt::feedthrough);
@@ -316,8 +345,9 @@ fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Resu
     }
 }
 
-/// Inserts, deletes or moves one position of a terminal strip, drawn or spare. The labels after it count on, and what
-/// each position holds (rating, accessories, jumper bars) goes with its terminal. One transaction.
+/// Inserts, deletes or moves one position of a terminal strip, drawn or spare: the labels after it count on, and what
+/// each position holds (rating, accessories, jumper bars) goes with its terminal. Or starts a new sheet of the strip's
+/// terminal plan at one. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StrippositionParams {
@@ -362,7 +392,7 @@ impl Generic for Stripposition {
     fn run(p: StrippositionParams, cx: &mut Cx<'_>) -> Result<Outcome<StrippositionReply>, CmdError> {
         let plan = plan_position(cx.doc, p.strip, p.edit, p.at.as_deref(), p.ty.map(|t| t.0))?;
         let answer = StrippositionReply { strip: p.strip, position: plan.position, message: plan.message.clone(), lines: plan.lines };
-        Ok(Outcome::edit(plan.label, plan.ops, answer).echo(Some(plan.message)))
+        Ok(Outcome::edit_if_any(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }
 }
 

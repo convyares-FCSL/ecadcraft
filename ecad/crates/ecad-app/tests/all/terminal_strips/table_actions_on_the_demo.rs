@@ -1,4 +1,4 @@
-//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing.
+//! What a row of the Terminals table offers on the demo: joining a line that ends on nothing, and where a sheet starts.
 
 use super::strip_tags_on_the_demo::{demo_page, terminals, wires};
 use crate::canvas::mouse::doc;
@@ -65,4 +65,24 @@ fn join_it_joins_an_open_line_or_waits_for_where_it_goes() {
     h.run_steps(4);
     show(&mut h, strip);
     assert_eq!(row(&h, strip, "1").open.len(), 0);
+}
+
+/// A right-click on a terminal starts a new sheet of its plan there, and takes it back.
+#[test]
+fn a_terminals_menu_starts_a_new_sheet_of_the_plan() {
+    let (_tmp, mut h, _) = demo_page();
+    wires(&mut h, &[[100, 110, 100, 210]]);
+    let strip = terminals(&mut h, [90, 160], [110, 160], json!({}));
+    h.state_mut().cad.run("strip", json!({"strip": strip.hex(), "offer": "4"})).unwrap();
+    show(&mut h, strip);
+    let pick = |h: &mut H, item: &str| {
+        h.query_all_by_label_contains(":3").next().expect("the terminal's row").click_secondary();
+        h.run_steps(4);
+        h.get_by_label(item).click();
+        h.run_steps(8);
+    };
+    pick(&mut h, "Start a new sheet of the plan here");
+    assert!(row(&h, strip, "3").new_sheet);
+    pick(&mut h, "No new sheet of the plan here");
+    assert!(!row(&h, strip, "3").new_sheet);
 }

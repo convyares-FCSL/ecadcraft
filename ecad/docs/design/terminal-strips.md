@@ -24,7 +24,7 @@ clips onto the rail, with an id of its own that never changes, and it says what 
 
 | Item | What it holds |
 |---|---|
-| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; its own numbering, when it differs from the strip's; its levels' own labels |
+| **Terminal block** (`TerminalBlock`) | its position label; its type (the library entry); its function: feed-through, PE, disconnect, or fuse with the fuse's rating; whether it carries a marker; whether a terminal plan starts a new sheet at it; its own numbering, when it differs from the strip's; its levels' own labels |
 | **Accessory** (`Accessory`) | which: end stop, end plate, partition or strip label; whether it closes the strip (it stays last when terminal blocks are added) |
 
 - An accessory is where it is in the list. "After 4" is what a person says for "the next thing on the rail after 4"; it is

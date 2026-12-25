@@ -1344,7 +1344,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
     ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("stripnew", "Terminals ▸ Strips: the ribbon's New strip"),
-    ("stripposition", "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down"),
+    (
+        "stripposition",
+        "Terminals ▸ Strips: the ribbon's Insert, Delete, Move up and Move down; a terminal's menu: Start a new sheet of the plan here",
+    ),
     ("plcadd", "Project ▸ PLC ▸ Add node, Add slot and a free slot's Add a slot"),
     ("partline", "Parts in Draw's Device card, and Project ▸ Devices' right panel"),
     ("bomitem", "Lists ▸ Reports ▸ BOM ▸ + Item"),

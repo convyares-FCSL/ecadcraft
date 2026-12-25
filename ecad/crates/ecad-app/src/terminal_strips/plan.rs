@@ -12,10 +12,13 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, OpenLine, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
-use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, GroupHead, Lane, LaneCell, Table, TableEvent, TableSource, TerminalCell, Width};
+use ecad_widgets::table::{
+    Align, Cell, Changed, Column, ColumnId, GroupHead, Lane, LaneCell, MenuItem, Table, TableEvent, TableSource, TerminalCell, Width,
+};
 use serde_json::json;
 
 use crate::workspace::ListAction;
@@ -99,6 +102,8 @@ pub enum PlanRow {
         part: String,
         /// The numbers of the jumper bars on this level.
         bars: Vec<u32>,
+        /// Whether a terminal plan goes on to a new sheet at its position; `None` for the first, which starts one anyway.
+        new_sheet: Option<bool>,
     },
     /// An accessory in a gap.
     Gap {
@@ -150,6 +155,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
         let n = levels.entry(r.label.as_str()).or_default();
         *n = (*n).max(r.level);
     }
+    let sheets_at: BTreeSet<&str> = s.rows.iter().filter(|r| r.new_sheet).map(|r| r.label.as_str()).collect();
     let first_row = s.rows.first().map(|r| (r.label.clone(), r.level));
     let last_row = s.rows.last().map(|r| (r.label.clone(), r.level));
     let earth = crate::workspace::detail::swatch("GNYE").and_then(|(a, b)| b.map(|b| (a, b)));
@@ -183,6 +189,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
                     tag: s.tag.clone(),
                     bars: at.iter().filter(|(_, on)| *on).map(|(l, _)| l.n).collect(),
                     first: s.first_of_position(i),
+                    new_sheet: first_row.as_ref().is_some_and(|(l, _)| *l != r.label).then(|| sheets_at.contains(r.label.as_str())),
                     marker: s.acc.markers.contains(&r.label),
                     lanes: LaneCell { lanes, text },
                     place: r.place.as_ref().map(|p| p.text(style)).unwrap_or_default(),
@@ -247,6 +254,25 @@ impl TerminalStripPlanSource {
         touched.sort();
         touched.dedup();
         touched
+    }
+
+    /// What row `k`'s menu offers: each item's words, and what it does.
+    fn offered(&self, k: BlockKey) -> Vec<(String, ListAction)> {
+        let Some(PlanRow::Block { row, new_sheet, .. }) = self.rows.get(&k).filter(|_| self.writable) else { return Vec::new() };
+        let mut out: Vec<(String, ListAction)> = Vec::new();
+        for o in &row.open {
+            out.push((tr!("terminal_strips.plan.join_it").to_string(), ListAction::JoinEnd(*o)));
+        }
+        if let Some(on) = new_sheet {
+            let (words, edit) = if *on {
+                (tr!("terminal_strips.plan.no_new_sheet_here"), PositionEdit::SameSheet)
+            } else {
+                (tr!("terminal_strips.plan.new_sheet_here"), PositionEdit::NewSheet)
+            };
+            let params = StrippositionParams { strip: k.0, edit, at: Some(row.label.clone()), ty: None };
+            out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words.to_string(), ListAction::Run(l))));
+        }
+        out
     }
 
     /// The strips in `order` (tag order), their keys laid end to end.
@@ -329,12 +355,23 @@ impl TableSource for TerminalStripPlanSource {
                         _ => tr!("terminal_strips.plan.fuse").to_string(),
                     });
                 }
+                if row.new_sheet {
+                    v.push(tr!("terminal_strips.plan.new_sheet").to_string());
+                }
                 if v.is_empty() { Cell::Empty } else { Cell::Badge(v.join(" \u{b7} "), ecad_widgets::prim::Tone::Neutral) }
             }
             OUT_TARGET => Cell::read(side(row.clamp(2), |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
             _ => Cell::Empty,
         }
+    }
+
+    fn has_row_menu(&self) -> bool {
+        self.writable
+    }
+
+    fn row_menu(&self, key: BlockKey) -> Vec<MenuItem> {
+        self.offered(key).into_iter().map(|(label, _)| MenuItem { label, greyed: None, key: None }).collect()
     }
 
     fn group_head(&self, group: &str) -> Option<GroupHead> {
@@ -559,6 +596,10 @@ impl TerminalStripPlanView {
                 }
                 TableEvent::Commit { .. } | TableEvent::Selected(_) => {}
             }
+        }
+        if let Some((key, item)) = self.table.take_menu() {
+            self.table.selection.click(key);
+            out.extend(self.source.offered(key).into_iter().nth(item).map(|(_, a)| a));
         }
         out
     }

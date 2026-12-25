@@ -104,6 +104,8 @@ pub struct BlockRow {
     pub bridges: Vec<RowBridge>,
     pub place: Option<Place>,
     pub go: Option<(PageId, Pt)>,
+    /// Whether a terminal plan goes on to a new sheet at it: on a position's first row, never on the strip's first.
+    pub new_sheet: bool,
 }
 
 impl BlockRow {
@@ -165,6 +167,7 @@ impl BlockRow {
             bridges: Vec::new(),
             place: None,
             go: None,
+            new_sheet: false,
         }
     }
 }
@@ -245,6 +248,8 @@ pub struct StripData {
     /// Lines of its terminal plan section (its heading first) and rows of its BOM: kept with the strip, so
     /// sheet counts never walk the rows ([`StripData::sheets`]).
     pub lines: usize,
+    /// The lines of that section, counted after its heading, at which it goes on to a new sheet.
+    pub breaks: Vec<usize>,
     pub bom_rows: usize,
     /// The accessories placed and the jumper bars.
     pub acc: crate::terminal_strips::accessories::StripAcc,
@@ -254,7 +259,10 @@ impl StripData {
     /// Sheets of its terminal plan section at `per` lines a sheet: its heading is repeated on each sheet.
     #[must_use]
     pub fn sheets(&self, per: usize) -> usize {
-        self.lines.saturating_sub(1).div_ceil(per.saturating_sub(1).max(1)).max(1)
+        let (rows, room) = (self.lines.saturating_sub(1), per.saturating_sub(1).max(1));
+        let ends = self.breaks.iter().copied().chain([rows]);
+        let starts = std::iter::once(0).chain(self.breaks.iter().copied());
+        starts.zip(ends).map(|(a, b)| b.saturating_sub(a).div_ceil(room).max(1)).sum()
     }
 
     /// `12 positions: 10 drawn, 2 spare`, or `4 drawn` with no offer.
@@ -689,6 +697,7 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         pos_of_row: Vec::new(),
         mixed_types: BTreeMap::new(),
         lines: 1,
+        breaks: Vec::new(),
         bom_rows: 0,
         acc: crate::terminal_strips::accessories::StripAcc::default(),
     };
@@ -956,12 +965,16 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
         }
         d.types.push(type_parts(doc, &strip, ty, dn, sp));
     }
-    // Each row's position index.
+    // Each row's position index, and the positions a new sheet starts at.
+    let sheets_at: BTreeSet<&str> = typed.blocks().filter(|(_, b)| b.new_sheet).map(|(_, b)| b.label.as_str()).collect();
+    let mut last: Option<String> = None;
     let mut n = 0usize;
-    for (i, r) in rows.iter().enumerate() {
-        if i > 0 && rows.get(i - 1).is_some_and(|p| p.label != r.label) {
+    for r in &mut rows {
+        if last.as_ref().is_some_and(|l| *l != r.label) {
             n += 1;
+            r.new_sheet = sheets_at.contains(r.label.as_str());
         }
+        last = Some(r.label.clone());
         d.pos_of_row.push(n);
     }
     // Jumper bars naming levels their positions lack (`level-missing`).
@@ -1047,7 +1060,7 @@ fn type_parts(
 impl StripData {
     /// Its kept sheet and BOM row counts, from its rows and accessories.
     fn finish(&mut self) {
-        self.lines = plan_lines(self);
+        (self.lines, self.breaks) = plan_lines(self);
         self.bom_rows = self.types.iter().filter(|t| t.on_bom()).count() + self.acc.bom.len();
     }
 }

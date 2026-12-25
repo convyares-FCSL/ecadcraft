@@ -146,6 +146,9 @@ the terminals it is for. An inserted spare never joins a jumper bar.
 Spares take the lowest free numbers, feed-through first and then type by type. ECAD refuses an insert or a move that
 would leave a spare somewhere else, and says why.
 
+Right-click a terminal, or press the Menu key on its row, for **Join it** and **Start a new sheet of the plan here** (see
+[Strip pages](#strip-pages)).
+
 The Reports window's **Terminals** tab shows the same plan per strip, with an **Accessories** switch and
 the **Accessory ▾** menu for a strip's ends and markers.
 
@@ -257,6 +260,11 @@ follows when the strip's tag changes. A page you rename keeps your name.
   position: a sheet takes as many columns as fit its width (11 mm a column by default). Each sheet is a page of
   the book with its own number, titled by its strip and which of the strip's sheets it is: `-X01 <description> (2/5)`.
 
+**Where a sheet starts.** Both kinds go on to a new sheet when one is full. To choose the place yourself, right-click the
+terminal in Project ▸ Terminals and pick **Start a new sheet of the plan here**: at the first terminal of the next voltage,
+say, or of the next machine. The row then says **New sheet**, the choice stays with the terminal when its number changes, and
+**No new sheet of the plan here** takes it back.
+
 A terminal plan page's style is `table` or `graphic`: Settings ▸ Standards ▸ **Terminal strip pages ▸
 Terminal plan style**, for the project or one page. The same group holds the layout lengths. Text sizes
 follow the text styles (a terminal's number is the connection point label's, 1.8 mm). Everything prints in ink but
@@ -294,6 +302,8 @@ stripnew {"offer": "12+2PE"}
 stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "delete", "at": "5"}
 stripposition {"strip": "<id>", "edit": "up", "at": "6"}
+stripposition {"strip": "<id>", "edit": "new_sheet", "at": "20"}
+stripposition {"strip": "<id>", "edit": "same_sheet", "at": "20"}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
 accessory {"strip": "<id>", "at": "all", "on": true, "items": ["marker"]}
 accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
