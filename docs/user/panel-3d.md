@@ -46,7 +46,8 @@ and installing it is in its [README](../../plugins/solidcraft/README.md). At ins
 to (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands. No SolidCraft setting has to be changed.
 
 Its two commands, **Import a panel from ECAD** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
-the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render.
+the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render. The buttons read **Import panel** and
+**Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel** shows what the last run did.
 
 1. In a new SolidCraft design, run **Import a panel from ECAD** and give the file's name in that
    folder (`+CP1.panel.json`). It builds the enclosure, the mounting plate, the door, the rails and trunking, and
@@ -60,7 +61,11 @@ the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside
    on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
    imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
    them is refused in words. So is a file from an older ECAD, and a drawing of a panel imported from one: export the panel
-   again and import it into a new design.
+   again and import it into a new design. The view is fitted to the panel when it is built.
+
+   The file must be in the folder you approved at install, the only one the plugin sees. SolidCraft gives it no list of the files there, so
+   type the name. When the name is empty or not there, the message gives the name and the full path of the folder looked in: export into
+   that folder, or install the plugin again and approve the one your file is in.
 2. Lay the panel out in 3D: move, replace or reshape the boxes as needed. A device ECAD had not placed is laid out the
    same way: move it onto the plate or to the door. To put a maker's model in place of a box, activate the device's component
    (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
@@ -149,7 +154,7 @@ detail up to about 1,000; past that SolidCraft refuses. A drawing in full detail
 a DXF of up to 16 MB, and the message warns of a larger one. Only an agent that asks for the DXF as text is held to
 SolidCraft's 1 MiB for a plugin's reply, and the refusal names the ways out.
 
-**Approvals.** The outline needs only the folder. Full detail also needs the **File** commands, as SolidCraft writes that DXF itself.
+**Approvals.** Import and the outline need only the folder, though without the **File** commands a missing file is refused without the folder's path. Full detail also needs the **File** commands, as SolidCraft writes that DXF itself.
 To approve them later, install the plugin again. In SolidCraft's window, **Run** stays off while something the plugin asks for is
 not approved.
 

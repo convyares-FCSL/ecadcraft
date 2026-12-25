@@ -23,8 +23,9 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 
 | Entry | Effect | What it does |
 | --- | --- | --- |
-| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
+| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. It ends by fitting the view (`view.fit`, which does nothing without a window). One run is one undo step. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
+| `open-import`, `open-drawing` | read | The two buttons of the workspace **ECAD**, and in no menu: each opens the form of the entry it is named for ([why](#run)). They need SolidCraft's window. |
 | `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as `<name>.dxf` with its map `<name>.map.json` into the approved folder and returns the map. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made; `name` defaults to the location (`+CP1`). For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
@@ -164,8 +165,8 @@ screen asks for:
 
 - **The folder `panel`**, read and write: where the plugin reads `*.panel.json` and writes `<name>.dxf` and
   `<name>.map.json`. Approve only the folder you export to.
-- **The `file` commands**, for full detail only: SolidCraft writes that DXF itself with `drawing.export`, into the approved
-  folder. Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
+- **The `file` commands**, for full detail, where SolidCraft writes that DXF itself with `drawing.export` into the approved
+  folder, and to name that folder when a file is not in it (`file.locks`, whose reply gives the folder's path). Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
   asks for is approved.
 
 No SolidCraft setting has to be changed. SolidCraft allows a plugin 256 commands a run (**Max plugin host calls** in **Preferences ›
@@ -175,6 +176,11 @@ progress and a Cancel at the bottom right of the view, has no **Preview** box, a
 
 The plugin has no network access and touches no file outside the approved folder. A file refused because the
 folder was not approved is reported with the approval it needs.
+
+**A file that is not there.** SolidCraft gives a plugin no list of the files in its folder, so `import` needs the name. With none, or one
+that is not there, it is refused with the name asked for, the full path of the folder looked in (the one approved at the last install, which may be
+another project's) and what to do. Without the `file` commands SolidCraft refuses to give the path and ends the run in its own words, that
+`file.locks` is not granted; the name asked for is in the line it adds below.
 
 **Limits of one run.** The plugin itself makes at most 4000 commands a run: `import` handles a panel of up to about 1,300 devices and
 refuses a larger one before building anything. Two limits of SolidCraft end `drawing` before that: the outline comes back as text of at most 1 MiB, which over 600 plain devices fit in, and a
@@ -190,8 +196,17 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 In a new design: **Import a panel from ECAD**, give the exchange file's name (`+CP1.panel.json`), lay the panel out, then **Send the
 drawing to ECAD**. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
 **ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
-commands, SolidCraft's browser and a small panel that says what each does; the manifest declares it, and `guest.rs` returns the same
+commands, SolidCraft's browser and a small panel that shows the last result and says what each does; the manifest declares it, and `guest.rs` returns the same
 declaration, as SolidCraft compares the two.
+
+- **Button names.** SolidCraft writes a button in a plugin's own workspace with its entry's title, which is also the heading of the entry's form, and cuts
+  a long one off. So the workspace's buttons are entries of their own, titled **Import panel** and **Send drawing**, that open the forms with their full
+  titles. SolidCraft labels the run button of a form opened this way **Apply**, and **Run** when it is opened from a menu or the Model tab.
+- **What a run did** is its `message`. SolidCraft's finish message shows only what a plugin logs as a warning, so the message is logged as one: it is not a
+  fault. It is also in the panel under **Last result**, in short rows as SolidCraft does not wrap them there, until the design is closed. A run that failed
+  shows its reason in a banner in that panel, which is SolidCraft's own.
+- **Properties.** SolidCraft's Properties card of a component shows its mass, size and counts, and nothing a plugin can set. The part number the import
+  sets is in SolidCraft's Bill of Materials.
 
 Parts may be hidden or sorted into browser folders: `drawing` draws them all the same.
 

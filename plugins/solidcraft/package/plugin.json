@@ -3,7 +3,7 @@
   "name": "ECAD Panel",
   "version": "0.1.0",
   "description": "Builds an ECAD enclosure in 3D from its panel exchange file and draws it back for ECAD as a DXF and its drawing map.",
-  "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1"],
+  "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1", "forms@0.1"],
   "min_host_version": "0.72.0",
   "runtime": {
     "module": "ecad-panel.wasm",
@@ -35,7 +35,9 @@
       "drawing.note.edit",
       "drawing.note.inspect",
       "drawing.note.delete",
-      "drawing.export"
+      "drawing.export",
+      "view.fit",
+      "file.locks"
     ],
     "entries": [
       {
@@ -48,7 +50,7 @@
           "type": "object",
           "title": "Import a panel from ECAD",
           "properties": {
-            "file": {"type": "string", "title": "Panel exchange file", "description": "Its name in the approved folder, for example +CP1.panel.json", "default": ""}
+            "file": {"type": "string", "title": "Panel exchange file", "description": "Its name, for example +CP1.panel.json, as ECADCraft's Export for 3D wrote it into the folder you approved at install", "default": ""}
           }
         }
       },
@@ -66,6 +68,20 @@
           },
           "required": ["exchange"]
         }
+      },
+      {
+        "name": "open-import",
+        "description": "The ECAD workspace's button: opens the form of import. Only in SolidCraft's window; an agent runs import-text.",
+        "effect": "read",
+        "host_ui": false,
+        "input_schema": {"type": "object", "title": "Import panel", "properties": {}, "x-solidcraft-dialog": false}
+      },
+      {
+        "name": "open-drawing",
+        "description": "The ECAD workspace's button: opens the form of drawing. Only in SolidCraft's window; an agent runs drawing.",
+        "effect": "read",
+        "host_ui": false,
+        "input_schema": {"type": "object", "title": "Send drawing", "properties": {}, "x-solidcraft-dialog": false}
       },
       {
         "name": "drawing",
@@ -120,7 +136,9 @@
           "layout": {
             "root": 0,
             "nodes": [
-              {"widget": {"group": [1, 2, 3]}},
+              {"widget": {"group": [1, 2, 3, 4, 5]}},
+              {"widget": {"text": "Last result"}},
+              {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
               {"widget": {"text": "Import panel: builds the enclosure and one box per device from the file ECAD exported. Use a new design."}},
               {"widget": {"text": "Send drawing: draws the plate and the door as they are now and writes the DXF and its map for ECAD."}},
               {"widget": {"text": "Send again after any change. Your views, dimensions and notes on the drawing stay."}}
@@ -134,7 +152,7 @@
           "name": "ECAD",
           "icon": "ws_design",
           "applies_to": ["part", "assembly", "drawing"],
-          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["import", "drawing"]}]}],
+          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "open-drawing"]}]}],
           "panels": [["right", ["guide"]]],
           "builtin_panels": ["browser"],
           "on_enter": null,

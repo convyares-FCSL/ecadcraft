@@ -8,7 +8,7 @@
 //!   `ecad.enclosure` (the cabinet's ECAD id); a device's also `ecad.device` (its ECAD id), `ecad.location` and
 //!   `ecad.location_id` (its own location's full designation and ECAD id), `ecad.face` (where the import put it; the drawing
 //!   does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
-//!   One run is one undo step.
+//!   One run is one undo step. It ends by fitting the view, as the panel is far larger than what a new design shows.
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines follow the 3D
 //!   layout, not the export. It brings the drawing of the asked detail up to date (`page`), made the first time: the plate's
 //!   front view and, when there is a door, the door seen from outside, both at the largest ISO scale at which each whole view
@@ -29,7 +29,8 @@
 //! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`])
 //!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
 //!   ([`MAX_REPLY_BYTES`]) before writing a file.
-//! - A file the approved folder refuses is reported with the approval it needs and how to do without it.
+//! - A file the approved folder refuses is reported with the approval it needs and how to do without it. One that is not there is
+//!   named with the folder looked in; SolidCraft gives a plugin no list of a folder's files, so those there are not named.
 //!
 //! Excludes: the projection itself (`projection`) and the map's shape (`drawing_map`).
 
@@ -111,18 +112,43 @@ fn face_word(f: Option<Face>) -> &'static str {
     f.map_or("not in panel", Face::word)
 }
 
+/// The approved folder's path, for a message, or its name in the approval when SolidCraft does not say it.
+fn approved_folder(host: &mut dyn Host) -> String {
+    // Only its reply's `folder` is of use: the command lists the lock files in it.
+    let listed = host.run("file.locks", &json!({"folder": format!("grant:{GRANT}/")}));
+    let path = listed.ok().and_then(|r| r["folder"].as_str().map(str::to_string));
+    path.unwrap_or_else(|| format!("approved as `{GRANT}`"))
+}
+
+/// The panel exchange file `name` in the approved folder.
+fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<Exchange, Error> {
+    let gone = match name {
+        None => "give the panel exchange file's name, for example `+CP1.panel.json`".to_string(),
+        Some(name) => match host.read_file(GRANT, name) {
+            Err(Error::Invalid { reason, .. }) => format!("`{name}` could not be read: {reason}"),
+            read => return exchange::read(&granted(read, "give the exchange file's content to the entry `import-text` as `exchange`")?),
+        },
+    };
+    // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
+    host.note(&gone);
+    let folder = approved_folder(host);
+    Err(Error::invalid(
+        "file",
+        format!(
+            "{gone}. ECAD Panel looks only in the folder approved when it was installed: {folder}. Run Export for 3D in ECADCraft and save the file there, or install ECAD Panel again and approve the folder your file is in"
+        ),
+    ))
+}
+
 /// The exchange named by `import`'s parameters: `exchange` (its JSON, as text or as an object) or `file` (a
 /// path in the approved folder).
 fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
-    match (params.get("exchange").filter(|v| !v.is_null()), params.get("file").and_then(Value::as_str).filter(|s| !s.is_empty())) {
+    match (params.get("exchange").filter(|v| !v.is_null()), params.get("file").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())) {
         (Some(_), Some(_)) => Err(Error::invalid("file", "give the exchange file's text or its file name, not both")),
         (Some(Value::String(text)), None) => exchange::read(text.as_bytes()),
         (Some(v @ Value::Object(_)), None) => exchange::read(v.to_string().as_bytes()),
         (Some(_), None) => Err(Error::invalid("exchange", "the panel exchange file's JSON, as text or as an object")),
-        (None, Some(path)) => {
-            exchange::read(&granted(host.read_file(GRANT, path), "give the exchange file's content to the entry `import-text` as `exchange`")?)
-        }
-        (None, None) => Err(Error::invalid("file", "name the panel exchange file (`*.panel.json`) in the approved folder")),
+        (None, name) => file_in_folder(host, name),
     }
 }
 
@@ -177,7 +203,7 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         return Err(Error::Unsupported(format!("this design already holds panel {loc} imported from ECAD: import into a new design")));
     }
     let plan = layout::plan(&x);
-    let needed = 3 + REPORTS + plan.pieces.iter().map(|p| 2 + p.blocks.len()).sum::<usize>();
+    let needed = 4 + REPORTS + plan.pieces.iter().map(|p| 2 + p.blocks.len()).sum::<usize>();
     if needed > MAX_COMMANDS {
         return Err(Error::Unsupported(format!(
             "this panel needs about {needed} SolidCraft commands and one run of the plugin may make {MAX_COMMANDS}: export a smaller enclosure"
@@ -224,6 +250,8 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     }
     host.run("component.activate", &json!({"component": 0}))?;
     host.run("storage.set", &json!({"document": {"panel": summary(&x)}}))?;
+    // The view command of a run is applied when it is done; with no window it does nothing.
+    host.run("view.fit", &json!({}))?;
     host.progress(1.0, "done");
     let cut_outs = x.cut_outs.len() + x.devices.iter().filter(|d| d.cut_out.is_some()).count();
     let mut words = format!("Built panel {} with {}: {placed} in place", x.location_name(), count(x.devices.len(), "device", "devices"));

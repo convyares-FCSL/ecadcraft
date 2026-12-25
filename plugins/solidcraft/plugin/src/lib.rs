@@ -1,12 +1,15 @@
 //! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then draws it
 //! back as a sheet's DXF and its drawing map, which ECAD places as an underlay page.
 //!
-//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `command-plugin`) with two entries:
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `panel-plugin`) with two entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
 //! - `drawing`: keeps a sheet with the plate and door views (`page`), as plain shapes (`outline`) or in full detail,
 //!   projects each device's box to an outline on the face it stands on now, and writes `<name>.dxf` and
 //!   `<name>.map.json` (and returns the map, and the DXF on request).
+//!
+//! `import-text` is `import` for agents, and `open-import` and `open-drawing` are the workspace's buttons, which open the two
+//! forms. What `import` and `drawing` say when they are done is shown to the person as well as returned ([`Host::say`]).
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the two JSON formats only
@@ -84,8 +87,38 @@ pub trait Host {
     fn write_file(&mut self, grant: &str, path: &str, data: &[u8]) -> Result<(), Error>;
     /// Report progress, 0 to 1.
     fn progress(&mut self, fraction: f32, message: &str);
+    /// Show the person what a run did, in its finish message and, as `lines`, in the plugin's panel.
+    fn say(&mut self, message: &str, lines: &[String]);
+    /// Note a cause that SolidCraft adds to the error when it stops the run itself.
+    fn note(&mut self, cause: &str);
+    /// Open the form of `entry` in SolidCraft's window, as it opens from the Plugins menu.
+    fn open_form(&mut self, entry: &str) -> Result<(), Error>;
     /// Whether the person asked to stop.
     fn cancelled(&mut self) -> bool;
+}
+
+/// Most characters on one line of the plugin's panel, which draws each in one row and does not wrap it.
+const PANEL_LINE_CHARS: usize = 44;
+
+/// `message` as lines for the plugin's panel: a new one after each `;`, broken between words.
+fn panel_lines(message: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for part in message.split_inclusive("; ") {
+        let mut line = String::new();
+        for word in part.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > PANEL_LINE_CHARS {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    lines
 }
 
 /// Run entry `entry` with its JSON parameters.
@@ -101,7 +134,14 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
         "drawing" => entries::drawing(host, &params)?,
+        "open-import" | "open-drawing" => {
+            host.open_form(entry.trim_start_matches("open-"))?;
+            Value::Object(Default::default())
+        }
         _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import, import-text and drawing"))),
     };
+    if let Some(message) = reply["message"].as_str() {
+        host.say(message, &panel_lines(message));
+    }
     Ok(reply.to_string())
 }

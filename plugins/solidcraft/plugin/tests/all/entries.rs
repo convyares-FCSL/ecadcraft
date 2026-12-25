@@ -108,6 +108,13 @@ struct Stand {
     refused_note: Option<String>,
     /// The notes that were on the sheet at the last export.
     exported_with: Vec<String>,
+    /// The approved folder is empty.
+    no_files: bool,
+    /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
+    said: Vec<(String, Vec<String>)>,
+    noted: Vec<String>,
+    /// The forms opened.
+    opened: Vec<String>,
 }
 
 impl Stand {
@@ -551,12 +558,17 @@ impl Host for Stand {
                 self.disk.insert(name, dxf.into_bytes());
                 json!({"bytes": bytes})
             }
+            "file.locks" if self.no_file_commands => return Err(Error::Permission("command file.locks needs the `file` permission".into())),
+            "file.locks" => json!({"folder": args["folder"].as_str().unwrap().replace("grant:panel/", "D:/Panels/Line 3"), "locks": []}),
             _ => json!({}),
         })
     }
     fn read_file(&mut self, _grant: &str, _path: &str) -> Result<Vec<u8>, Error> {
         if self.files_refused {
             return Err(Error::Permission("no folder is approved for this plugin".into()));
+        }
+        if self.no_files {
+            return Err(Error::invalid("path", "no such file"));
         }
         Ok(self.file.clone().unwrap_or_else(example_text).into_bytes())
     }
@@ -570,6 +582,16 @@ impl Host for Stand {
     }
     fn progress(&mut self, _fraction: f32, _message: &str) {
         self.reports += 1;
+    }
+    fn say(&mut self, message: &str, lines: &[String]) {
+        self.said.push((message.into(), lines.to_vec()));
+    }
+    fn note(&mut self, cause: &str) {
+        self.noted.push(cause.into());
+    }
+    fn open_form(&mut self, entry: &str) -> Result<(), Error> {
+        self.opened.push(entry.into());
+        Ok(())
     }
     fn cancelled(&mut self) -> bool {
         false
@@ -624,6 +646,55 @@ fn import_from_the_approved_folder_and_a_second_import_is_refused() {
     execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string()).unwrap();
     let again = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
     assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
+}
+
+/// The person is told which file was asked for and which folder was looked in, as it may be one approved for another project.
+#[test]
+fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
+    let refused = |params: Value, h: &mut Stand| match execute(h, "import", &params.to_string()) {
+        Err(Error::Invalid { field, reason }) if field == "file" => reason,
+        other => panic!("{other:?}"),
+    };
+    let mut h = Stand { no_files: true, ..Stand::default() };
+    let gone = refused(json!({"file": "+CP7.panel.json"}), &mut h);
+    assert!(gone.contains("`+CP7.panel.json`") && gone.contains("no such file"), "{gone}");
+    for empty in [json!({}), json!({"file": ""}), json!({"file": "  "})] {
+        assert!(refused(empty, &mut h).contains("give the panel exchange file's name"));
+    }
+    for said in [&gone, &refused(json!({}), &mut h)] {
+        assert!(said.contains("D:/Panels/Line 3") && said.contains("Export for 3D"), "{said}");
+    }
+    // Without the `file` commands SolidCraft ends the run in words of its own, and adds what was noted.
+    let mut h = Stand { no_files: true, no_file_commands: true, ..Stand::default() };
+    refused(json!({"file": "+CP7.panel.json"}), &mut h);
+    assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
+}
+
+#[test]
+fn a_successful_import_ends_by_fitting_the_view_and_a_refused_one_leaves_it() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    let commands: Vec<&str> = h.calls.iter().map(|(c, _)| c.as_str()).collect();
+    assert_eq!(commands.last(), Some(&"view.fit"));
+    let before = h.calls.len();
+    execute(&mut h, "import", &json!({"exchange": example_text()}).to_string()).unwrap_err();
+    assert!(h.calls[before..].iter().all(|(c, _)| c != "view.fit"));
+}
+
+/// What a run returns as its message is what the person is shown, whole, in rows of the panel that do not wrap.
+#[test]
+fn each_run_shows_the_person_its_message() {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    let imported = h.import(&example_text())["message"].clone();
+    h.delete_component("-K01");
+    let drawn = h.drawing(json!({})).unwrap()["message"].clone();
+    assert_eq!(h.said.len(), 2);
+    for ((message, lines), returned) in h.said.iter().zip([imported, drawn]) {
+        assert_eq!(*message, returned);
+        assert_eq!(lines.join(" "), *message);
+        assert!(lines.len() > 1 && lines.iter().all(|l| l.chars().count() <= 44), "{lines:?}");
+    }
+    assert!(h.said[1].1.iter().any(|l| l.contains("-K01")), "{:?}", h.said[1].1);
 }
 
 #[test]
@@ -1028,7 +1099,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     // SolidCraft refuses a plugin that asks for more than the person's own ceiling, 256 unless they changed it, and gives a
     // long job over a million whatever that ceiling is.
     assert!(manifest["runtime"]["limits"]["host_calls"].as_u64().unwrap() <= 256);
-    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true));
+    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&example_text());
@@ -1041,6 +1112,8 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     }
     h.delete_component("ECAD outline");
     h.drawing(json!({})).unwrap();
+    h.no_files = true;
+    execute(&mut h, "import", "{}").unwrap_err();
     for (c, _) in &h.calls {
         assert!(allowed.contains(&c.as_str()), "{c} is listed in the manifest");
     }
@@ -1067,6 +1140,27 @@ fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
             assert!(drawn, "{}: SolidCraft's form cannot draw `{name}`", e["name"]);
         }
     }
+}
+
+/// SolidCraft writes a workspace's button with the entry's title, which is also its form's heading: so the buttons are entries
+/// of their own, named as the buttons in the Model tab, and each opens the form of the entry that does the work.
+#[test]
+fn the_workspaces_buttons_have_the_short_names_and_open_the_forms_with_the_full_titles() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let entry = |name: &str| manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == name).cloned().unwrap();
+    let buttons = manifest["runtime"]["ui"]["workspaces"][0]["ribbon"][0]["groups"][0]["entries"].as_array().unwrap().clone();
+    let mut h = Stand::default();
+    for button in &buttons {
+        let button = entry(button.as_str().unwrap());
+        // SolidCraft runs it on the click, with no dialog of its own, only while it has no settings.
+        assert_eq!((&button["effect"], &button["host_ui"]), (&json!("read"), &json!(false)));
+        assert_eq!((&button["input_schema"]["x-solidcraft-dialog"], &button["input_schema"]["properties"]), (&json!(false), &json!({})));
+        execute(&mut h, button["name"].as_str().unwrap(), "{}").unwrap();
+        let form = entry(h.opened.last().unwrap());
+        assert_eq!(form["slots"][0]["label"], button["input_schema"]["title"]);
+    }
+    assert_eq!(h.opened, ["import", "drawing"]);
+    assert!(h.calls.is_empty() && h.said.is_empty());
 }
 
 /// An agent gives the exchange file's content to an entry of its own, as JSON or as text.

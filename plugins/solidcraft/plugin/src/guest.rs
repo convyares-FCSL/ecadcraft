@@ -3,11 +3,11 @@
 
 use serde_json::Value;
 
-use crate::bindings::craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
+use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
 use crate::bindings::craft::plugin::ui::{
-    Declarations, DesignKind, DockZone, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, UiEvent, Widget, WorkspaceSpec,
+    self, Declarations, DesignKind, DockZone, Layout, ListSpec, Node, PanelSpec, RibbonGroup, RibbonTab, UiEvent, Widget, WorkspaceSpec,
 };
-use crate::bindings::craft::plugin::{commands, control, files};
+use crate::bindings::craft::plugin::{commands, control, files, forms, log};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
 use crate::{Error, Host};
 
@@ -18,6 +18,10 @@ struct Guest;
 
 /// The manifest, which declares the panel and the workspace; SolidCraft wants the same from [`ui_provider::Guest::describe`].
 const MANIFEST: &str = include_str!("../../package/plugin.json");
+
+/// The manifest's panel, and where the list in it that shows the last result reads its rows.
+const PANEL: &str = "guide";
+const LAST_RUN: &str = "/last_run";
 
 fn from_host(e: PluginError) -> Error {
     match e {
@@ -62,6 +66,25 @@ impl Host for Guest {
         control::progress(fraction, message);
     }
 
+    fn say(&mut self, message: &str, lines: &[String]) {
+        // The finish message shows the last line logged as a warning, and none of a lower level.
+        log::log(log::Level::Warn, message);
+        let rows = lines.iter().enumerate().flat_map(|(i, line)| {
+            let cell = |key: &str, text: String| Datum { path: format!("{LAST_RUN}/{i}/{key}"), value: Cell::Text(text) };
+            [cell("id", i.to_string()), cell("label", line.clone())]
+        });
+        // The run is done: a panel that cannot show it does not undo it.
+        let _ = ui::clear_data(PANEL).and_then(|()| ui::set_data(PANEL, &rows.collect::<Vec<_>>()));
+    }
+
+    fn note(&mut self, cause: &str) {
+        log::log(log::Level::Info, cause);
+    }
+
+    fn open_form(&mut self, entry: &str) -> Result<(), Error> {
+        forms::open(entry, "{}").map_err(from_host)
+    }
+
     fn cancelled(&mut self) -> bool {
         control::cancelled()
     }
@@ -73,7 +96,7 @@ impl entry::Guest for Plugin {
     }
 }
 
-/// The panel holds only text and the ribbon runs the entries, so there is no event to act on.
+/// The panel only shows text and the last result, and the ribbon runs the entries, so there is no event to act on.
 impl ui_provider::Guest for Plugin {
     fn describe() -> Declarations {
         let manifest: Value = serde_json::from_str(MANIFEST).unwrap_or_default();
@@ -109,11 +132,12 @@ fn zone(v: &Value) -> DockZone {
     }
 }
 
-/// The manifest's `runtime.ui` as SolidCraft's records. It reads what this manifest uses: groups and text.
+/// The manifest's `runtime.ui` as SolidCraft's records. It reads what this manifest uses: groups, lists and text.
 fn declared(ui: &Value) -> Declarations {
     let index = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
-    let widget = |v: &Value| match &v["widget"]["group"] {
-        Value::Array(_) => Widget::Group(list(&v["widget"]["group"], index)),
+    let widget = |v: &Value| match (&v["widget"]["group"], &v["widget"]["item-list"]) {
+        (Value::Array(_), _) => Widget::Group(list(&v["widget"]["group"], index)),
+        (_, l @ Value::Object(_)) => Widget::ItemList(ListSpec { bind: text(&l["bind"]), on_select: None }),
         _ => Widget::Text(text(&v["widget"]["text"])),
     };
     let panel = |p: &Value| PanelSpec {
