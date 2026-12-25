@@ -335,7 +335,7 @@ The device the selected symbol belongs to: true of every symbol of it.
 - **In it:** the header (tag, description, the **Row** button to Project ▸ Devices); **Identity** (tag,
   function, location with its overrides, description, the symbol type and tag prefix); **Parts** (manufacturer, manufacturer part
   number, the part lines, read); **Rating and datasheet** (size, mounting, cut-out, pitch, the power values);
-  **Notes and attributes** (user fields and the rest); **Connections**: how many points are wired, with a
+  **User fields** (those with a name, only then); **Notes and attributes** (the rest); **Connections**: how many points are wired, with a
   link to the selected symbol's list; **Symbols**: one line per symbol of the device with
   its page and place (`2-A-5`) and the contacts it offers, the selected one marked, a click goes there; which
   texts every symbol shows (the device-wide Show, folded).

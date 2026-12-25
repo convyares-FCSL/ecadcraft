@@ -241,6 +241,10 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(skip)]
     pub length: Option<crate::objects::loose_part::Qty>,
+    /// Its values of a cable's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[merge(with = crate::merge::fields::user)]
+    pub user: crate::objects::user::UserValues,
     /// What each end is planned to be: its gland and the location and function it is at; left out while none is set.
     /// (Boxed: it keeps every op small.)
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
@@ -553,6 +557,9 @@ pub fn join_cables(doc: &Document, from: CableId, into: CableId) -> std::result:
             None => joined.add_core(mem.clone()),
         };
         now.insert(mem.id, id);
+    }
+    for (n, v) in &a.user {
+        joined.user.entry(*n).or_insert_with(|| v.clone());
     }
     let mut empty = a.clone();
     empty.cores.clear();

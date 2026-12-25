@@ -509,12 +509,15 @@ pub struct Enclosure {
     /// Its heat conditions, once any is typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heat: Option<crate::objects::power::EnclosureHeat>,
+    /// Its values of an enclosure's user fields; left out while it has none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub user: crate::objects::user::UserValues,
 }
 
 impl Enclosure {
     /// An enclosure at `location` of outer size `size` with plate `plate` and a door the size of its front.
     pub fn new(location: LocationId, size: Size3, plate: Size2) -> Enclosure {
-        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None }
+        Enclosure { location, size, plate, door: Some(size.front()), part: PartLine::default(), heat: None, user: Default::default() }
     }
 
     /// The size of `face`, if the enclosure has it.

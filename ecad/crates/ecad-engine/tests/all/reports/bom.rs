@@ -68,7 +68,14 @@ fn same_as_built(h: &mut H) {
     });
     for article in [false, true] {
         for nested in [false, true] {
-            let v = BomView { article, part_type: article, ratings: vec!["current", "power"], nested, setup: kept.view.setup };
+            let v = BomView {
+                article,
+                part_type: article,
+                ratings: vec!["current", "power"],
+                user: kept.view.user.clone(),
+                nested,
+                setup: kept.view.setup,
+            };
             for g in [Group::Location, Group::Part] {
                 assert_eq!(kept.bom_table_with(g, v.clone(), false), built.bom_table_with(g, v.clone(), false), "{g:?} {v:?}");
                 assert_eq!(kept.bom_table_with(g, v.clone(), true), built.bom_table_with(g, v.clone(), true), "{g:?} {v:?} csv");
@@ -701,6 +708,45 @@ fn rating_columns_follow_the_article_column() {
         assert!(h.run("bom", bad.clone()).is_err(), "{bad}");
     }
     assert!(h.run("setdefault", json!({"key": "bom.column.rating", "level": "project", "value": "current, torque"})).is_err());
+}
+
+/// A user field is a column of the BOM once it is ticked, one for each name: every type's field of that name fills it. The
+/// cable report has its own ticks. A rename keeps the tick; no name, no column.
+#[test]
+fn user_fields_are_columns_of_the_bom_and_the_cable_report() {
+    let mut h = H::new(0x00d4_0411);
+    let ms: Vec<DeviceId> = [(60.0, 100.0), (160.0, 100.0)].iter().map(|at| id(&crate::common::place(&mut h, "motor3", *at), "device")).collect();
+    for (m, code) in ms.iter().zip(["C200", "C100"]) {
+        h.run("partset", json!({"device": m.hex(), "made_by": {"company": "Maker", "part_number": "M-7K5"}})).unwrap();
+        h.run("setprop", json!({"device": m.hex(), "key": "user.1", "value": code})).unwrap();
+    }
+    h.run("bomitem", json!({"description": "Sealant", "part_number": "SEAL", "user": {"3": "C300"}})).unwrap();
+    let k = h.run("cablenew", json!({"tag": "-W1"})).unwrap();
+    h.run("setprop", json!({"cable": k["cable"], "key": "user.2", "value": "Drum 7"})).unwrap();
+    for (field, name) in [("device.user_1", "Cost code"), ("item.user_3", "cost code"), ("cable.user_2", "Drum")] {
+        h.run("fieldrule", json!({"field": field, "name": name})).unwrap();
+    }
+    assert!(row(&bom(&mut h, json!({})), "SEAL").get("device.user_1").is_none(), "off by default");
+    let rows = bom(&mut h, json!({"columns": ["user.cost code"]}));
+    let said = |rows: &[Value], pn: &str| row(rows, pn)["device.user_1"].clone();
+    assert_eq!((said(&rows, "M-7K5"), said(&rows, "SEAL")), (json!("C100, C200"), json!("C300")));
+    assert!(h.run("bom", json!({"columns": ["user.Cost centre"]})).is_err());
+
+    h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "device.user_1, item.user_3"})).unwrap();
+    h.run("setdefault", json!({"key": "bom.column.cable_user", "level": "project", "value": "cable.user_2"})).unwrap();
+    h.run("fieldrule", json!({"field": "device.user_1", "name": "Cost centre"})).unwrap();
+    h.run("fieldrule", json!({"field": "item.user_3", "name": "Cost centre"})).unwrap();
+    let headings = |t: &ecad_electrical::reports::Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
+    let t = h.cfg(|p| p.reports().bom_table(Group::Location));
+    assert_eq!(headings(&t).iter().filter(|x| *x == "Cost centre").count(), 1, "one column for one name");
+    let t = h.cfg(|p| p.reports().cable_table());
+    let at = headings(&t).iter().position(|x| x == "Drum").unwrap();
+    assert_eq!(t.rows[0][at].text, "Drum 7");
+    same_as_built(&mut h);
+    h.run("fieldrule", json!({"field": "cable.user_2", "name": ""})).unwrap();
+    let t = h.cfg(|p| p.reports().cable_table());
+    assert!(!t.headers.contains(&"cable.user_2"), "no name, no column");
+    assert!(h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "Cost centre"})).is_err());
 }
 
 /// How many `pn` the BOM lists, in all rows: `(qty, unit)` of each.

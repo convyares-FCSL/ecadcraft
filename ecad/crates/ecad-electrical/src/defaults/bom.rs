@@ -40,6 +40,15 @@ pub(crate) static COLUMN_PART_TYPE: Entry = entry("bom.column.part_type", "Part 
 pub(crate) static COLUMN_RATING: Entry =
     entry("bom.column.rating", "Rating columns", Kind::Parsed { max_chars: 200, parse: |s| crate::reports::bom::rating_column_words(s).is_some() });
 
+/// `bom.column.user`: the user field columns of the BOM window, BOM page and CSV, as field words separated by commas
+/// (`device.user_1`), or `none` (built in). A column takes the field of that name of every type of object.
+pub(crate) static COLUMN_USER: Entry = entry("bom.column.user", "User field columns", USER_COLUMNS);
+
+/// `bom.column.cable_user`: the user field columns of the cable report and its CSV, the same way.
+pub(crate) static CABLE_COLUMN_USER: Entry = entry("bom.column.cable_user", "User field columns of the cable report", USER_COLUMNS);
+
+const USER_COLUMNS: Kind = Kind::Parsed { max_chars: 400, parse: |s| crate::reports::bom::user_column_words(s).is_some() };
+
 /// `bom.lines`: part lines merged with equal parts (`flat`) or listed under their device
 /// (`nested`, By location only).
 pub(crate) static LINES: Entry = entry("bom.lines", "Part lines", Kind::Choice(<BomLines as ecad_model::Word>::WORDS));
@@ -476,6 +485,8 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_ARTICLE,
     &COLUMN_PART_TYPE,
     &COLUMN_RATING,
+    &COLUMN_USER,
+    &CABLE_COLUMN_USER,
     &LINES,
     &ITEM_UNIT,
     &SAW_CUT,

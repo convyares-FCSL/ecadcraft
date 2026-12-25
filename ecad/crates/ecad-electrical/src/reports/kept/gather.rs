@@ -23,6 +23,9 @@ impl ReportModels {
         if let Some(f) = doc.loose_parts().get(&id).and_then(|p| p.function).and_then(|f| code_of(doc, Aspect::Function, &f.hex())) {
             self.item_functions.insert(id, f);
         }
+        if let Some(p) = doc.loose_parts().get(&id).filter(|p| !p.user.is_empty()) {
+            self.item_user.insert(id, p.user.clone());
+        }
         for e in read::loose(doc, id) {
             self.add_entry(e);
         }
@@ -32,6 +35,9 @@ impl ReportModels {
     pub(super) fn add_panel(&mut self, doc: &Document, e: ecad_model::EnclosureId, items: &[ecad_model::PanelItemId]) {
         for entry in read::enclosure(doc, e).entry.into_iter().chain(items.iter().filter_map(|i| read::panel_item(doc, *i).entry)) {
             self.add_entry(entry);
+        }
+        if let Some(x) = doc.enclosures().get(&e).filter(|x| !x.user.is_empty()) {
+            self.enclosure_user.insert(e, x.user.clone());
         }
         self.panel_no_part.extend(read::panel_unbought(doc, e, items));
     }
@@ -232,6 +238,7 @@ impl ReportModels {
             drawn: crate::cables::is_drawn(doc, k),
             planned: crate::cables::Side::BOTH.map(|side| crate::cables::plan_words(doc, k, side)),
             glands: crate::cables::Side::BOTH.map(|side| crate::cables::glands::size_at(doc, k, side)),
+            user: cab.user.clone(),
             shield: crate::cables::shield(doc, k)
                 .map(|(w, _)| w)
                 .filter(|w| *w != ecad_model::objects::styles::cable::Shield::None)

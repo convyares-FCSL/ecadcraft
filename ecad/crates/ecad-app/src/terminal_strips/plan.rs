@@ -380,7 +380,7 @@ impl TableSource for TerminalStripPlanSource {
             LABEL if drawn => Cell::Input(row.shown.clone()),
             LABEL => Cell::read(format!("{} ({})", row.shown, row.state())),
             LEVEL => Cell::read(row.level_name.clone()),
-            TYPE => Cell::read(row.ty.name),
+            TYPE => Cell::read(crate::text::label(row.ty.name)),
             RATING if row.breaks() && first => Cell::Input(row.rating.clone().unwrap_or_default()),
             RATING => Cell::Empty,
             JUMPER_BARS => Cell::Lanes(lanes.clone()),

@@ -294,7 +294,6 @@
   "cmd.undoissue": "Undo Issue",
   "cmd.undomerge": "Undo Merge",
   "cmd.unlinkdevices": "Unlink Devices",
-  "cmd.userfield": "User Field",
   "cmd.checkpoint": "New Checkpoint",
   "cmd.wirelist": "Wire Report",
   "cmd.wiresettings": "Wire Settings",

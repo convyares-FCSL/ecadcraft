@@ -78,6 +78,8 @@ pub struct Column {
     pub long: &'static str,
     /// The same value typed again and entered is a commit too: to type it says something the value does not.
     pub retyped: bool,
+    /// It is hidden until the person ticks it in the column chooser, and in no CSV before.
+    pub off: bool,
 }
 
 impl Column {
@@ -93,6 +95,7 @@ impl Column {
             groupable: false,
             long: "",
             retyped: false,
+            off: false,
         }
     }
     /// A set (editable) text column.
@@ -114,6 +117,11 @@ impl Column {
     /// Its name in the column chooser (see [`Column::long`]).
     pub fn long(mut self, long: &'static str) -> Self {
         self.long = long;
+        self
+    }
+    /// Hidden until it is ticked (see [`Column::off`]).
+    pub fn off_until_ticked(mut self) -> Self {
+        self.off = true;
         self
     }
     /// Commit the same value typed again too (see [`Column::retyped`]).

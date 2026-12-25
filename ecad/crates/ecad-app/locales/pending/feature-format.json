@@ -150,7 +150,27 @@
     "symbols.name.power2": "Power contacts, 2-pole",
     "devices.list.worked_out_from_shaft": "Worked out from {watts} W at the shaft and {volts} V, with its power factor and efficiency.",
     "inspector.fields.worked_out": "{value} (worked out)",
-    "inspector.fields.its_supply": "{value} (its supply)"
+    "inspector.fields.its_supply": "{value} (its supply)",
+    "settings.user_fields.user_fields": "User fields",
+    "settings.user_fields.about": "The names of your own fields, five for each type of object",
+    "settings.user_fields.note": "A field shows once it has a name. A rename keeps its values; a field with no name keeps them out of sight. Blank in this project takes the company's name.",
+    "settings.user_fields.field_n": "User field {n}",
+    "settings.user_fields.loose_items": "Loose items",
+    "settings.user_fields.filled": {
+      "one": "{n} filled in",
+      "other": "{n} filled in"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} value, not shown",
+      "other": "{n} values, not shown"
+    },
+    "settings.user_fields.user_field_1": "User field 1",
+    "settings.user_fields.user_field_2": "User field 2",
+    "settings.user_fields.user_field_3": "User field 3",
+    "settings.user_fields.user_field_4": "User field 4",
+    "settings.user_fields.user_field_5": "User field 5",
+    "settings.standards.user_columns": "User field columns",
+    "settings.standards.cable_user_columns": "User field columns of the cable report"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -302,7 +322,27 @@
     "symbols.name.power2": "Contacts de puissance, 2 pôles",
     "devices.list.worked_out_from_shaft": "Calculé à partir de {watts} W à l'arbre et {volts} V, avec son facteur de puissance et son rendement.",
     "inspector.fields.worked_out": "{value} (calculé)",
-    "inspector.fields.its_supply": "{value} (son alimentation)"
+    "inspector.fields.its_supply": "{value} (son alimentation)",
+    "settings.user_fields.user_fields": "Champs utilisateur",
+    "settings.user_fields.about": "Les noms de vos propres champs, cinq par type d'objet",
+    "settings.user_fields.note": "Un champ s'affiche dès qu'il a un nom. Un nouveau nom garde ses valeurs ; un champ sans nom les garde hors de vue. Vide dans ce projet : le nom de l'entreprise s'applique.",
+    "settings.user_fields.field_n": "Champ utilisateur {n}",
+    "settings.user_fields.loose_items": "Articles libres",
+    "settings.user_fields.filled": {
+      "one": "{n} rempli",
+      "other": "{n} remplis"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} valeur, non affichée",
+      "other": "{n} valeurs, non affichées"
+    },
+    "settings.user_fields.user_field_1": "Champ utilisateur 1",
+    "settings.user_fields.user_field_2": "Champ utilisateur 2",
+    "settings.user_fields.user_field_3": "Champ utilisateur 3",
+    "settings.user_fields.user_field_4": "Champ utilisateur 4",
+    "settings.user_fields.user_field_5": "Champ utilisateur 5",
+    "settings.standards.user_columns": "Colonnes des champs utilisateur",
+    "settings.standards.cable_user_columns": "Colonnes des champs utilisateur du rapport des câbles"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -454,6 +494,26 @@
     "symbols.name.power2": "Hauptkontakte, 2-polig",
     "devices.list.worked_out_from_shaft": "Berechnet aus {watts} W an der Welle und {volts} V, mit Leistungsfaktor und Wirkungsgrad.",
     "inspector.fields.worked_out": "{value} (berechnet)",
-    "inspector.fields.its_supply": "{value} (seine Versorgung)"
+    "inspector.fields.its_supply": "{value} (seine Versorgung)",
+    "settings.user_fields.user_fields": "Benutzerfelder",
+    "settings.user_fields.about": "Die Namen Ihrer eigenen Felder, fünf je Objekttyp",
+    "settings.user_fields.note": "Ein Feld wird angezeigt, sobald es einen Namen hat. Beim Umbenennen bleiben die Werte; ohne Namen bleiben sie verborgen erhalten. Leer in diesem Projekt: Es gilt der Name der Firma.",
+    "settings.user_fields.field_n": "Benutzerfeld {n}",
+    "settings.user_fields.loose_items": "Lose Artikel",
+    "settings.user_fields.filled": {
+      "one": "{n} ausgefüllt",
+      "other": "{n} ausgefüllt"
+    },
+    "settings.user_fields.hidden": {
+      "one": "{n} Wert, nicht angezeigt",
+      "other": "{n} Werte, nicht angezeigt"
+    },
+    "settings.user_fields.user_field_1": "Benutzerfeld 1",
+    "settings.user_fields.user_field_2": "Benutzerfeld 2",
+    "settings.user_fields.user_field_3": "Benutzerfeld 3",
+    "settings.user_fields.user_field_4": "Benutzerfeld 4",
+    "settings.user_fields.user_field_5": "Benutzerfeld 5",
+    "settings.standards.user_columns": "Spalten der Benutzerfelder",
+    "settings.standards.cable_user_columns": "Spalten der Benutzerfelder im Kabelbericht"
   }
 }

@@ -281,7 +281,6 @@ const DEVICES: &[(&str, Params)] = &[
         json!({"representation": again["representation"]})
     }),
     ("importlist", |_, _| json!({"text": "Tag,Description\nM71,Feed pump\n"})),
-    ("userfield", |_, _| json!({"name": "Row", "kind": "number", "unit": "mm"})),
 ];
 
 /// PLC cards and terminal strips.

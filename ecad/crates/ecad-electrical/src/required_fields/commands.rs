@@ -27,6 +27,17 @@ pub struct FieldRow {
     pub shown_as: String,
     /// Which level named it (`builtin`: its own name).
     pub name_from: String,
+    /// A user field's: how many objects have a value in it, shown or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<usize>,
+}
+
+/// The rows of `fields`, a user field's with how many objects have a value in it.
+fn rows(doc: &ecad_model::Document, fields: impl Iterator<Item = FieldId>) -> Vec<FieldRow> {
+    let fields: Vec<_> = fields.collect();
+    let held = if fields.iter().any(|f| f.user_no().is_some()) { crate::user_fields::held(doc) } else { Default::default() };
+    let values = |f: FieldId| f.user_no().map(|_| held.get(&f).copied().unwrap_or_default());
+    fields.into_iter().map(|f| FieldRow { values: values(f), ..row(doc, f) }).collect()
 }
 
 /// The row of `field` in `doc`.
@@ -44,6 +55,7 @@ pub fn row(doc: &ecad_model::Document, field: FieldId) -> FieldRow {
             Shown::Named(n) => n,
         },
         name_from: source_word(nf).into(),
+        values: None,
     }
 }
 
@@ -99,13 +111,14 @@ impl Generic for Fieldrules {
                 CmdError::input(format!("No object type \"{}\" (allowed: {}).", w.trim(), <Object as ecad_model::Word>::WORDS.join(", ")))
             })?),
         };
-        let fields = FieldId::ALL.into_iter().filter(|f| object.is_none_or(|o| f.object() == o)).map(|f| row(cx.doc, f)).collect();
+        let fields = rows(cx.doc, FieldId::ALL.into_iter().filter(|f| object.is_none_or(|o| f.object() == o)));
         Ok(Outcome::answer(FieldrulesReply { fields }))
     }
 }
 
 /// Sets one field's rule at a level (project by default; standard: the company's values, the project
-/// must have a standard). `required`: yes, no, or inherit (the level below decides). `name`: the name
+/// must have a standard). A user field (`device.user_1` to `_5`, and the same for `cable`, `enclosure`, `item` and
+/// `page`) takes a `name` only, and is not shown while it has none. `required`: yes, no, or inherit (the level below decides). `name`: the name
 /// shown, 1 to 40 characters; "" takes the level below's. `reset: true` removes the level's rule. One
 /// transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -147,7 +160,7 @@ impl Request for Fieldrule {
 }
 
 /// The rule `p` makes of `before`.
-fn rule_after(before: Option<&FieldRule>, p: &FieldruleParams) -> Result<Option<FieldRule>, CmdError> {
+fn rule_after(field: FieldId, before: Option<&FieldRule>, p: &FieldruleParams) -> Result<Option<FieldRule>, CmdError> {
     if p.reset.unwrap_or(false) {
         if p.required.is_some() || p.name.is_some() {
             return Err(CmdError::input("`reset` takes no `required` or `name`."));
@@ -156,6 +169,9 @@ fn rule_after(before: Option<&FieldRule>, p: &FieldruleParams) -> Result<Option<
     }
     if p.required.is_none() && p.name.is_none() {
         return Err(CmdError::input("Give `required` (yes, no, inherit), `name`, or `reset: true`."));
+    }
+    if p.required.is_some() && field.user_no().is_some() {
+        return Err(CmdError::input("A user field is never required: give it a `name`, or \"\" for none."));
     }
     let mut r = before.cloned().unwrap_or_default();
     if let Some(w) = &p.required {
@@ -198,15 +214,18 @@ impl Generic for Fieldrule {
             },
         };
         let before = rules.get(&field).cloned();
-        let after = rule_after(before.as_ref(), &p)?;
+        let after = rule_after(field, before.as_ref(), &p)?;
         let changed = before != after;
         let ops = if changed { vec![Op::SetFieldRule { at, field, before, after }] } else { Vec::new() };
-        Ok(Outcome::edit_then(format!("Field rule {}", field.label()), ops, move |doc| FieldruleReply { row: row(doc, field), changed }))
+        Ok(Outcome::edit_then(format!("Field rule {}", field.label()), ops, move |doc| FieldruleReply {
+            row: rows(doc, std::iter::once(field)).pop().unwrap_or_else(|| row(doc, field)),
+            changed,
+        }))
     }
 }
 
 /// Takes the company's values again: every rule the project set is removed, so each field follows
-/// the project's standard (or the built-in). One transaction.
+/// the project's standard (or the built-in). The names of its user fields stay. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApplyfielddefaultsParams {
@@ -237,12 +256,13 @@ impl Generic for Applyfielddefaults {
     const PAGES: Pages = Pages::Any;
 
     fn run(p: ApplyfielddefaultsParams, cx: &mut Cx<'_>) -> Result<Outcome<ApplyfielddefaultsReply>, CmdError> {
-        let rules = &cx.doc.settings().fields;
-        let cleared = rules.keys().map(|f| f.word().to_string()).collect();
+        let rules: Vec<_> = cx.doc.settings().fields.iter().filter(|(f, _)| f.user_no().is_none()).collect();
+        let cleared = rules.iter().map(|(f, _)| f.word().to_string()).collect();
         if p.preview.unwrap_or(false) {
             return Ok(Outcome::answer(ApplyfielddefaultsReply { cleared }));
         }
-        let ops = rules.iter().map(|(f, r)| Op::SetFieldRule { at: RuleLevel::Project, field: *f, before: Some(r.clone()), after: None }).collect();
+        let ops =
+            rules.iter().map(|(f, r)| Op::SetFieldRule { at: RuleLevel::Project, field: **f, before: Some((*r).clone()), after: None }).collect();
         Ok(Outcome::edit_if_any("Apply company defaults", ops, ApplyfielddefaultsReply { cleared }))
     }
 }

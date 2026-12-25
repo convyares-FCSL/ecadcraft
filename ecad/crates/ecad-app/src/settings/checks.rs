@@ -167,15 +167,17 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let own = &doc.settings().fields;
+        // A user field is never required; its name is set in Settings ▸ User fields.
         let rows = FieldId::ALL
             .into_iter()
+            .filter(|f| f.user_no().is_none())
             .map(|f| Row { field: f, row: field_row(doc, f), project: own.contains_key(&f), never_blank: never_blank(f) })
             .collect();
         Snapshot {
             head: p.ledger.head(),
             rows,
             standard: doc.standard().map(|s| s.header.name.to_string()),
-            project_rules: own.len(),
+            project_rules: own.keys().filter(|f| f.user_no().is_none()).count(),
             project_checks: doc.settings().checks.clone(),
             standard_checks: doc.standard().map(|s| s.checks.clone()),
         }

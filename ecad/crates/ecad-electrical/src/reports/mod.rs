@@ -30,7 +30,7 @@ use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSi
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
+use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
@@ -110,6 +110,7 @@ pub struct DeviceRow {
     pub location: Located,
     /// Its stored function.
     pub function: Located,
+    pub user: UserValues,
     /// Where go-to lands ([`crate::symbols::reps::goto`]: its head, else its first symbol in drawing
     /// order): the symbol, its page and its anchor. Display only: it is in no scope.
     pub goto: Option<(RepresentationId, PageId, Option<Pt>)>,
@@ -470,6 +471,7 @@ pub struct CableRow {
     pub glands: [Option<String>; 2],
     /// Its shield word, its own or its cable type's (`none` shown as absent).
     pub shield: Option<String>,
+    pub user: UserValues,
 }
 
 impl CableRow {
@@ -628,6 +630,8 @@ pub struct BomRow {
     /// The entries counted, `(component, line)`; empty for strip terminal and
     /// accessory rows.
     pub entries: Vec<(Owner, u8)>,
+    /// The cables a row of the cables bought counts.
+    pub cables: Vec<CableId>,
     /// What the part is on the devices it is for, each once: the main part here, a spare there.
     pub roles: BTreeSet<Role>,
     /// The row lists items only.
@@ -848,6 +852,7 @@ impl BomRow {
     /// Takes in `r`, a row that buys the same part: the quantities add up (the cuts of a stock length are planned again,
     /// all together), and a value the two do not share is `?`.
     fn take_in(&mut self, r: BomRow) {
+        self.cables.extend(r.cables.iter().copied());
         let mut words = self.words();
         words.extend(r.words());
         self.worded(words);
@@ -947,7 +952,7 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.article`, `bom.column.part_type`, `bom.column.rating`, `bom.lines`).
+/// The BOM's report settings (`bom.column.article`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
@@ -955,6 +960,8 @@ pub struct BomView {
     pub part_type: bool,
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
+    /// The user field columns, one for each name: a field that has it ([`bom::user_columns`]).
+    pub user: Vec<FieldId>,
     pub nested: bool,
     /// How it is made: the order, and the cables and wires it lists.
     pub setup: bom::Setup,
@@ -967,6 +974,7 @@ impl BomView {
             article: bom::article_column(doc),
             part_type: bom::part_type_column(doc),
             ratings: bom::rating_columns(doc),
+            user: bom::user_columns(doc),
             nested: bom::lines_nested(doc),
             setup: bom::Setup::of(doc),
         }

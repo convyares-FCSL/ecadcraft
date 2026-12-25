@@ -158,8 +158,6 @@ typed_id!(/// A row of the project's potentials table, as wires, routes and wire
     PotentialId, "pot");
 typed_id!(/// A link between two devices.
     LinkId, "lnk");
-typed_id!(/// A project-defined user field.
-    UserFieldId, "ufd");
 typed_id!(/// A library (`.ecadlib`), stable across renaming its file.
     LibraryId, "lib");
 typed_id!(/// A project, stable across renaming or moving its file (the file header records it).

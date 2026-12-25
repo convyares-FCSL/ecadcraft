@@ -215,16 +215,17 @@ fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomO
     out
 }
 
-/// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
+/// Merge an enclosure: its size and parts as one value, its heat conditions and user fields field by field.
 fn merge_enclosure(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
     s: &crate::objects::panel::Enclosure,
 ) -> crate::objects::panel::Enclosure {
     use crate::objects::power::EnclosureHeat;
-    let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, ..x.clone() };
+    let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, user: UserFields::new(), ..x.clone() };
     let mut out = field(ctx, obj, "enclosure", format!("{what} · size and parts"), &layout(a), &layout(t), &layout(s), &|x| {
         format!("{} × {} × {}", x.size.width, x.size.height, x.size.depth)
     });
+    out.user = merge_user(ctx, obj, what, &a.user, &t.user, &s.user);
     if a.heat.is_none() && t.heat.is_none() && s.heat.is_none() {
         return out;
     }
@@ -234,18 +235,7 @@ fn merge_enclosure(
     out
 }
 
-/// A user field's value as shown in a conflict.
-fn user_text(v: &crate::objects::user::UserValue) -> String {
-    use crate::objects::user::UserValue;
-    match v {
-        UserValue::Text(x) => x.to_string(),
-        UserValue::Number(n) => n.to_string(),
-        UserValue::Flag(b) => if *b { "yes" } else { "no" }.into(),
-        UserValue::Choice(c) => c.to_string(),
-    }
-}
-
-/// Merge a device's user fields: per field.
+/// Merge an object's user fields, each number on its own.
 pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &UserFields, s: &UserFields) -> UserFields {
     let keys: BTreeSet<_> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
     let mut out = UserFields::new();
@@ -253,12 +243,12 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
         let v = field(
             ctx,
             obj,
-            &format!("user.{}", k.short()),
-            format!("{what} · user field {}", k.short()),
+            &format!("user.{}", crate::Word::word(k)),
+            format!("{what} · user field {}", crate::Word::word(k)),
             &a.get(&k).cloned(),
             &t.get(&k).cloned(),
             &s.get(&k).cloned(),
-            &|v| opt_text(v, user_text),
+            &|v| opt_text(v, |x| x.to_string()),
         );
         if let Some(v) = v {
             out.insert(k, v);
@@ -267,8 +257,8 @@ pub(super) fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFi
     out
 }
 
-/// A device's user fields.
-pub(super) type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
+/// An object's user fields.
+pub(super) use crate::objects::user::UserValues as UserFields;
 
 /// Merge a device's type: a PLC station's and module's fields one by one, and a terminal strip's items and jumper bars
 /// (`strips`), when all three keep the same group (a station is shown by its tag); otherwise the type whole.
@@ -494,7 +484,12 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             }
             Obj::LoosePart(id) => {
                 let v = object(ctx, obj, &what, a.loose_parts.get(&id), t.loose_parts.get(&id), s.loose_parts.get(&id), |ctx, a, t, s| {
-                    field(ctx, obj, "loose_part", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                    let bare =
+                        |x: &crate::objects::loose_part::LoosePart| crate::objects::loose_part::LoosePart { user: UserFields::new(), ..x.clone() };
+                    let mut out =
+                        field(ctx, obj, "loose_part", format!("{what} · changed on both"), &bare(a), &bare(t), &bare(s), &|x| format!("{x:?}"));
+                    out.user = merge_user(ctx, obj, &what, &a.user, &t.user, &s.user);
+                    out
                 });
                 set(&mut m.loose_parts, id, v);
             }
@@ -680,9 +675,6 @@ pub(super) fn merge_project(
         rev_scheme: field(ctx, obj, "rev_scheme", "Project · revision scheme".into(), &a.rev_scheme, &t.rev_scheme, &s.rev_scheme, &|x| x.example()),
         // Revision rows are merged only where the filter allows (never into the release line; an
         // update brings them unchanged), as one unit.
-        user_fields: field(ctx, obj, "user_fields", "Project · user fields".into(), &a.user_fields, &t.user_fields, &s.user_fields, &|x| {
-            format!("{} user fields", x.len())
-        }),
         // The tag high-water resets are internal and never merged: the target's stay, so its marks are never lowered,
         // and the merge's own tag ops raise them to every tag brought in (no conflict row for them either).
         numbering_high: t.numbering_high.clone(),
