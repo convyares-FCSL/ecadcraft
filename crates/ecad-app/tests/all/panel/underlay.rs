@@ -193,3 +193,54 @@ fn the_section_lists_what_was_moved_resized_and_given_another_part_on_the_demo()
         assert!(h.query_all_by_label_contains(c.as_str()).next().is_some(), "{c} is on the page");
     }
 }
+
+/// Nothing on the 3D card is laid out past its edges, at a full and at a small window, before and after a step has said
+/// what it wrote, with the paths chosen in the system's file dialog and with them typed: what is past the edges is cut off.
+#[test]
+fn everything_on_the_3d_card_is_inside_its_edges() {
+    let title = "Drawing from 3D \u{b7} +CP1";
+    for (width, chosen) in [(1920.0, true), (1920.0, false), (1000.0, true)] {
+        let mut h = Harness::builder()
+            .with_context_setup(ecad_app::shell::runtime::install_headless)
+            .with_size(vec2(width, 1080.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, t: &mut App| {
+                    t.logic(&ui.ctx().clone());
+                    t.ui(ui);
+                },
+                new_app(),
+            );
+        if chosen {
+            h.state_mut().files.picker = std::sync::Arc::new(craft_host::ScriptedFiles::answering(Vec::new()));
+        }
+        h.run_steps(5);
+        let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
+        run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
+        run(&mut h, "newpage", json!({"location": "+CP1"}));
+        h.run_steps(3);
+        h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::ThreeD);
+        h.run_steps(4);
+        for said in [None, Some("Wrote +CP1 for 3D: ")] {
+            if let Some(words) = said {
+                let folder = "a project folder with a long name/".repeat(4);
+                let words =
+                    format!("{words}12 devices, 3 rails, 4 trunking runs (2 without a size, 12 not in panel yet), C:/{folder}+CP1.panel.json.");
+                let page = h.state().panel.active.expect("a page is shown");
+                h.state_mut().settings.underlay_tab.result = Some((page, words));
+                h.run_steps(3);
+            }
+            // The card clips what it holds to itself, so its shapes are those clipped as its title is.
+            let shapes = &h.output().shapes;
+            let holds_title = |s: &egui::Shape| matches!(s, egui::Shape::Text(t) if t.galley.text() == title);
+            let card = shapes.iter().find(|s| holds_title(&s.shape)).expect("the card's title").clip_rect;
+            let inside = shapes.iter().filter(|s| s.clip_rect == card).map(|s| s.shape.visual_bounding_rect()).filter(|r| r.is_positive());
+            let mut count = 0;
+            for r in inside {
+                count += 1;
+                assert!(card.expand(0.5).contains_rect(r), "at {width}, paths chosen: {chosen}: {r:?} is past the card {card:?}");
+            }
+            assert!(count > 6, "the card's lines, fields and buttons");
+        }
+    }
+}
