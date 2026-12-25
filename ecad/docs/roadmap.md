@@ -219,7 +219,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-43 | A part brings its contacts to the device, and the panel says the list is the part's; it stores | Contacts are typed on the device; no part holds any | Use |
 | DEV-44 ✓ | A sub-part on no page is listed under **Not on a page yet**, and placed from there (the copy **Duplicate** makes of a sensor's plug) | Built | Use |
 | DEV-45 ✓ | With PLC cards named by their slot, the Devices lists name a card as the drawing does (`-N01 Slot03`) | Built | Use |
-| DEV-46 | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | A dash: a motor needs its rated current typed | Owner |
+| DEV-46 W | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | Built | Owner |
 | DEV-47 ✓ | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 ✓ | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
 | DEV-49 W | A sub-part drawn where its device is not shows its device's new location at once | Built | Review |

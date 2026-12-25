@@ -241,6 +241,19 @@ description: its symbol's name is not typed data. Until one is typed, the device
 show its symbol's name, and nothing is drawn for it on the page. A device with no part keeps its BOM row and is
 counted by the Checks row **No part chosen**.
 
+### A motor's figures
+
+Rated power, rated voltage, rated current, power factor and efficiency belong together. Type four of them, in any
+mix, and ECAD works out the fifth. It is shown faint in its field, `14.7 A (worked out)`, and used where the current is
+needed: **Current drawn**, Power, and the loads of wires and cables.
+
+- What you type always wins, and typing over a figure worked out replaces it.
+- No power factor and no efficiency is assumed. With two figures missing nothing is worked out.
+- The voltage need not be typed. It is that of the potentials the motor's wires come from, through terminals, plugs,
+  contactors and breakers, and is shown as `400 V (its supply)`. A motor that is not wired up takes the project's incoming
+  supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
+- Figures that cannot go together (a power factor over 1) give nothing.
+
 ## Find and list devices
 
 - The **Devices** panel (tool strip): search, grouping by **None**, **Location**, **Function** or
@@ -258,7 +271,7 @@ counted by the Checks row **No part chosen**.
 - **Current drawn** is what a motor, lamp, coil, sensor, PLC slot or power supply takes, the same figure
   as in [Power](power.md#current). One that is typed is shown as it is; one worked out from a power says so
   (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
-  motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
+  motor needs its rated current or [what it is worked out from](#a-motors-figures), and a lamp or coil with only a power needs the voltage of the potential it is
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
 - The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,

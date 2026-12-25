@@ -242,6 +242,7 @@ fn drawn_tip(d: &Drawn) -> Option<String> {
             CurrentFrom::Power { watts, volts } | CurrentFrom::Coil { watts, volts } => {
                 tr!("devices.list.worked_out_from_power", watts = n(*watts), volts = n(*volts))
             }
+            CurrentFrom::Motor { watts, volts } => tr!("devices.list.worked_out_from_shaft", watts = n(*watts), volts = n(*volts)),
             CurrentFrom::SupplyInput { share } => tr!("devices.list.worked_out_from_input", percent = n((share * 100.0).round())),
             CurrentFrom::Backplane => tr!("devices.list.from_the_backplane").into(),
             CurrentFrom::Typed | CurrentFrom::SupplyCurrent | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,

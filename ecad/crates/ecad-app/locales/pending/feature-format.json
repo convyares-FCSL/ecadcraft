@@ -147,7 +147,10 @@
     },
     "settings.shortcuts.group_structure": "Locations and functions",
     "symbols.name.power1": "Power contact, 1-pole",
-    "symbols.name.power2": "Power contacts, 2-pole"
+    "symbols.name.power2": "Power contacts, 2-pole",
+    "devices.list.worked_out_from_shaft": "Worked out from {watts} W at the shaft and {volts} V, with its power factor and efficiency.",
+    "inspector.fields.worked_out": "{value} (worked out)",
+    "inspector.fields.its_supply": "{value} (its supply)"
   },
   "fr": {
     "inspector.wire_category": "Catégorie de fil",
@@ -296,7 +299,10 @@
     },
     "settings.shortcuts.group_structure": "Emplacements et fonctions",
     "symbols.name.power1": "Contact de puissance, 1 pôle",
-    "symbols.name.power2": "Contacts de puissance, 2 pôles"
+    "symbols.name.power2": "Contacts de puissance, 2 pôles",
+    "devices.list.worked_out_from_shaft": "Calculé à partir de {watts} W à l'arbre et {volts} V, avec son facteur de puissance et son rendement.",
+    "inspector.fields.worked_out": "{value} (calculé)",
+    "inspector.fields.its_supply": "{value} (son alimentation)"
   },
   "de": {
     "inspector.wire_category": "Drahtkategorie",
@@ -445,6 +451,9 @@
     },
     "settings.shortcuts.group_structure": "Einbauorte und Funktionen",
     "symbols.name.power1": "Hauptkontakt, 1-polig",
-    "symbols.name.power2": "Hauptkontakte, 2-polig"
+    "symbols.name.power2": "Hauptkontakte, 2-polig",
+    "devices.list.worked_out_from_shaft": "Berechnet aus {watts} W an der Welle und {volts} V, mit Leistungsfaktor und Wirkungsgrad.",
+    "inspector.fields.worked_out": "{value} (berechnet)",
+    "inspector.fields.its_supply": "{value} (seine Versorgung)"
   }
 }

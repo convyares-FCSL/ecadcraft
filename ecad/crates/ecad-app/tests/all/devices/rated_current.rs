@@ -171,3 +171,84 @@ fn the_current_drawn_follows_the_supply_the_device_is_on() {
     h.run_steps(3);
     assert!(says(&mut h, "-P50", DRAWN).starts_with("0.042 A"), "2 W at 48 V: {}", says(&mut h, "-P50", DRAWN));
 }
+
+/// A motor with its power, power factor and efficiency has its current worked out at the voltage it is fed at: the
+/// project's incoming supply until it is wired, then that of the potential its wires come from, through a contactor too.
+/// The Device panel, the list and an agent's reading say the same, and a current typed wins.
+#[test]
+fn a_motors_current_is_worked_out_at_the_voltage_that_feeds_it() {
+    let (_tmp, mut h) = with("motor-figures", &[("motor3", "-M50", "7.5 kW"), ("coil", "-K50", ""), ("motor1", "-M51", ""), ("trafo", "-T50", "")]);
+    run(&mut h, "setdefault", json!({"key": "wiring.incoming_supply", "value": "400/230 V 3~ 50 Hz"}));
+    set(&mut h, "-M50", "rating.power_factor", "0.82");
+    assert_eq!(says(&mut h, "-M50", DRAWN), DASH, "no efficiency is assumed");
+    set(&mut h, "-M50", "rating.efficiency", "90 %");
+    let at = |h: &mut H, amps: &str, why: &str| {
+        let list = says(h, "-M50", DRAWN);
+        assert!(list.starts_with(amps) && list != amps, "{why}: {list}");
+        let m = doc(h).components_tagged("-M50")[0];
+        let d = doc(h);
+        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([m]), None);
+        let row = s.rows.iter().find(|r| r.key == "rating.current").unwrap();
+        assert!(row.inherited && row.value.starts_with(amps), "{why}: {}", row.value);
+        let read = run(h, "deviceprops", json!({"device": "-M50"}));
+        let field = read["rating_fields"].as_array().unwrap().iter().find(|f| f["key"] == "rating.current").unwrap().clone();
+        assert!(field["value"].is_null() && field["worked_out"].as_str().unwrap().starts_with(amps), "{why}: {field}");
+    };
+    at(&mut h, "14.7 A", "at the incoming 400 V");
+    assert!(tip(&mut h, "-M50", DRAWN).unwrap().contains("400 V"));
+
+    let d = doc(&mut h);
+    let [m, k] = ["-M50", "-K50"].map(|t| d.components_tagged(t)[0]);
+    let page = d.representations_of(ecad_model::Subject::Device(m)).next().unwrap().1.page;
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    let point = |h: &mut H, c, label: &str| {
+        let d = doc(h);
+        let points = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        let t = d.connection_points_of(c).find(|(_, p)| p.label.as_deref() == Some(label)).unwrap().0;
+        points.iter().find(|(x, _, _)| *x == t).unwrap().2
+    };
+    let motor = point(&mut h, m, "U1");
+    run(&mut h, "place", json!({"symbol": "power1", "at": [motor.x, motor.y + 40.0], "device": k.hex()}));
+    let (load, line) = (point(&mut h, k, "2"), point(&mut h, k, "1"));
+    let mut rows = run(&mut h, "wiresettings", json!({}))["potentials"].clone();
+    let rest = rows.as_array_mut().unwrap();
+    for r in rest.iter_mut().filter_map(Value::as_object_mut) {
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+    }
+    for (name, supply) in [("S50", "690/400 V 3~"), ("S51", "500 V 3~")] {
+        rest.push(json!({"name": name, "prefix": "", "kind": "line", "supply": supply}));
+    }
+    run(&mut h, "wiresettings", json!({"potentials": rest}));
+    run(&mut h, "wire", json!({"points": [[motor.x, motor.y], [load.x, load.y]]}));
+    // A lamp on the line side: the wire there has both its ends.
+    run(&mut h, "place", json!({"symbol": "lamp", "at": [line.x, line.y + 30.0], "tag": "-P50"}));
+    let lamp = doc(&mut h).components_tagged("-P50")[0];
+    let end = point(&mut h, lamp, "X2");
+    let up = run(&mut h, "wire", json!({"points": [[line.x, line.y], [end.x, end.y]], "potential": "S50"}));
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(6);
+    at(&mut h, "8.5 A", "at the 690 V behind the contactor");
+    run(&mut h, "potential", json!({"wire": up["wire"], "value": "S51"}));
+    at(&mut h, "11.7 A", "at the 500 V now there");
+
+    set(&mut h, "-M50", "rating.current", "15 A");
+    assert_eq!(says(&mut h, "-M50", DRAWN), "15 A", "what is typed wins");
+
+    // Behind a transformer it is not the incoming supply that feeds it.
+    set(&mut h, "-M51", "rating", "0.37 kW");
+    set(&mut h, "-M51", "rating.power_factor", "0.7");
+    set(&mut h, "-M51", "rating.efficiency", "60 %");
+    assert!(says(&mut h, "-M51", DRAWN).starts_with("3.83 A"), "at 230 V: {}", says(&mut h, "-M51", DRAWN));
+    let d = doc(&mut h);
+    let [m, t] = ["-M51", "-T50"].map(|t| d.components_tagged(t)[0]);
+    let out = d.connection_points_of(t).find(|(_, p)| p.role == Some(ecad_model::PointRole::Output)).unwrap().1.label.clone().unwrap();
+    let (a, b) = (point(&mut h, m, "U1"), point(&mut h, t, &out));
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(2);
+    run(&mut h, "wire", json!({"points": [[a.x, a.y], [a.x, b.y], [b.x, b.y]]}));
+    h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
+    h.run_steps(6);
+    assert_eq!(says(&mut h, "-M51", DRAWN), DASH, "the voltage behind the transformer is not known");
+}
