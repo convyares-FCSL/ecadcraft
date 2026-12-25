@@ -322,7 +322,8 @@ setstyle {"catalogue": "wire", "id": "l", "fields": {"rated_current": "27", "rat
 ```
 
 `rating` also takes `manual`, `protected_by`, `voltage`, `system`, `cable_type` and `many` (up to 500
-subjects at once); each call is one transaction and `null` clears a value. `ratings` only reads.
+subjects at once); each call is one transaction and `null` clears a value. It answers with the wires
+and cables it set; `ratings`, which only reads, works out what they are rated at.
 `ratingtable` with `import` or `export` works at the command window only; an agent passes `csv`.
 
 ## Limits
