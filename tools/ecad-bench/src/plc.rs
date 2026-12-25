@@ -16,8 +16,8 @@
 //!   text set (`plcchannel`), committed, updated and its card's rows made again. < 5 ms.
 //!
 //! - The PLC tag import and export, without sync:
-//!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the channels, dry run
-//!   (< 60 ms); **plcexport**, every rack as generic CSV text (< 30 ms); **drives**, Drives of every
+//!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the first CPU's channels, dry
+//!   run (< 60 ms); **plcexport**, every rack as generic CSV text (< 30 ms); **drives**, Drives of every
 //!   channel from its rows (< 20 ms).
 //!
 //! Each edit is undone after it is measured.
@@ -261,7 +261,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         }
         out.iolistupd_ms = median(&mut upd);
         measure_fenced_card_rows(&project, &mut s, runs, rack, &mut out)?;
-        measure_tag_table_rows(&project, &mut s, runs, &mut out)?;
+        measure_tag_table_rows(&project, &mut s, runs, rack, &mut out)?;
         Ok(out)
     })();
     crate::measure::release_lock_file(&copy);
@@ -279,13 +279,13 @@ fn tag_table(n: u32) -> String {
     t
 }
 
-/// The tag import, export and drives rows, on the project as [`measure`] left it.
-fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize, out: &mut MeasuredPlc) -> Result<(), String> {
+/// The tag import (for the CPU `rack`), export and drives rows, on the project as [`measure`] left it.
+fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize, rack: DeviceId, out: &mut MeasuredPlc) -> Result<(), String> {
     let five = tag_table(5_000);
     let mut imports = Vec::new();
     for _ in 0..runs {
         let t = Instant::now();
-        run(s, "plcimport", json!({"text": five, "dry_run": true}))?;
+        run(s, "plcimport", json!({"text": five, "cpu": rack.hex(), "dry_run": true}))?;
         imports.push(ms(t));
     }
     out.plcimport_ms = median(&mut imports);

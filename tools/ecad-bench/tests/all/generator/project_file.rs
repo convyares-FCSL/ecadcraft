@@ -54,6 +54,16 @@ fn a_project_written_straight_to_the_file_matches_the_generated_one() {
     }
 }
 
+/// The PLC steps are timed to their end: a command that comes to ask for more stops the whole bench.
+#[test]
+fn the_plc_steps_run_to_their_end() {
+    let tmp = dir("plc");
+    let file = direct(&generate(TINY, Variant::Lean).unwrap(), tmp.path());
+    let timed = ecad_bench::measure_part("plc", &file);
+    // A refusal repeats the whole tag table it was given: its end says why.
+    assert!(timed.is_ok(), "{}", timed.unwrap_err().rsplit("}: ").next().unwrap());
+}
+
 #[test]
 fn every_transaction_written_straight_to_version_2_matches_the_generated_history() {
     let tmp = dir("tx");
