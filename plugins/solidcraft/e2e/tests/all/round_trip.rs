@@ -86,7 +86,9 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
 
     // ECAD: a panel with three devices on a rail, one in the door and one not in panel yet, with no size.
     let project = dir.join("round-trip.ecad");
-    let mut ecad = Mcp::start("ecad-mcp", &ecad_bin, &["--write", "--create", project.to_str().unwrap()], &dir.join("ecad-mcp.log")).unwrap();
+    let root = dir.to_str().unwrap();
+    let args = ["--automation-read-root", root, "--automation-write-root", root, "--write", "--create", project.to_str().unwrap()];
+    let mut ecad = Mcp::start("ecad-mcp", &ecad_bin, &args, &dir.join("ecad-mcp.log")).unwrap();
     let k1 = place_device(&mut ecad, [100.0, 100.0], Some("45x90x75"), "rail");
     let k2 = place_device(&mut ecad, [140.0, 100.0], Some("22.5x90x70"), "rail");
     let k3 = place_device(&mut ecad, [180.0, 100.0], Some("54x90x80"), "rail");

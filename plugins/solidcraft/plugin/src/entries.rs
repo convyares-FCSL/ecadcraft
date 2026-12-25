@@ -7,20 +7,21 @@
 //!   device's id, tag, turn, place, size and part. Every component carries `ecad.role`; a device's also `ecad.device` (its ECAD id),
 //!   `ecad.face` (where the import put it; the drawing does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
 //!   One run is one undo step.
-//! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines
-//!   follow the 3D layout, not the export. It makes a drawing `Panel <location>` (replacing one of that name)
-//!   with the plate's front view and, when there is a door, the door seen from outside, both at the largest
-//!   ISO scale at which each whole view (everything in it, wherever it was moved) fits its share of the sheet;
-//!   projects each device's box to an outline in the view of the face it stands on now (`standing`), whatever face it
-//!   was imported on, with the bodies of any model nested in its component (`design`); exports the sheet as DXF
-//!   with each drawn device's tag added as text in its outline and each view's title ("Mounting plate", "Door") under the view (`dxf_tags`);
-//!   and writes `<name>.dxf` and `<name>.map.json` into the approved folder. The map's `built_from` is the
-//!   fingerprint of the export the panel was imported from; a device with no tag has no tag in the map. Its
-//!   `message` says in words how many devices it drew, names every other device of the panel with why it is not on the
-//!   sheet, and names any view that runs past its place. The map also says, for each device of the export, its place, size and part as exported and as
-//!   they are in 3D now, so ECAD can name what was changed on either side. Each map view gives the scale `drawing.view.inspect` reports for it. The map's drawing area
-//!   is the views and their titles with a little paper round them, inside SolidCraft's sheet border, so ECAD
-//!   crops the border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
+//! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines follow the 3D
+//!   layout, not the export. It brings the drawing of the asked detail up to date (`page`), made the first time: the plate's
+//!   front view and, when there is a door, the door seen from outside, both at the largest ISO scale at which each whole view
+//!   (everything in it, wherever it was moved) fits its share of the sheet. The views draw one plain box per part (`outline`)
+//!   or the models themselves. Each device's box is projected to an outline in the view of every face it stands on now
+//!   (`standing`), with the bodies of any model nested in its component (`design`), from where the view stands now.
+//! - It writes `<name>.dxf` and `<name>.map.json` into the approved folder. The outline's DXF comes as text and gets each tag and
+//!   view title as text (`dxf_tags`); full detail is written by SolidCraft itself, so its size is no matter. Either way a DXF
+//!   that cannot be replaced leaves the earlier pair.
+//! - The map's `built_from` is the fingerprint of the export the panel was imported from; a device with no tag has none in the
+//!   map. It also says, for each device of the export, its place, size and part as exported and as they are in 3D now. Its
+//!   drawing area is the views and their titles with a little paper round them, or, with anything of the person's on the
+//!   sheet, all of the space inside SolidCraft's sheet border, so ECAD crops the border off.
+//! - The `message` says how many devices it drew, names every other device of the panel with why it is not on the sheet, and
+//!   says what else the person should know: a drawing made again, a view past its place, a device in both views.
 //! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
 //!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
 //!   ([`MAX_REPLY_BYTES`]) before writing a file.
@@ -32,12 +33,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::design::{self, Built};
+use crate::design::{self, Built, Design};
 use crate::drawing_map::{BuiltDevice, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
 use crate::exchange::{self, Exchange, Face};
 use crate::layout::{self, Block, Role};
-use crate::projection::{ViewFrame, fitting_scale};
+use crate::outline::{self, Outline, Piece};
+use crate::page::{Page, Stands};
+use crate::projection::fitting_scale;
 use crate::standing::{self, Sheet};
 use crate::{Error, Host};
 
@@ -51,8 +54,14 @@ pub const MADE_BY: &str = concat!("SolidCraft with ECAD panel plugin ", env!("CA
 const MIN_SIDE_MM: f64 = 0.1;
 /// Paper margin round each view, in millimetres.
 const MARGIN_MM: f64 = 15.0;
+/// Most progress reports `import` makes: SolidCraft counts each as a command.
+const REPORTS: usize = 50;
+/// Commands `drawing` makes besides reading the design, drawing the outline and writing the tags.
+const OTHER_COMMANDS: usize = 32;
 /// Largest reply one run may give back: SolidCraft's limit on a plugin's result.
 pub const MAX_REPLY_BYTES: usize = 1024 * 1024;
+/// Largest DXF ECAD reads for a drawing from 3D.
+const ECAD_READS_BYTES: u64 = 16 * 1024 * 1024;
 /// How far, in sheet millimetres, a view may reach past its place before the reply says so.
 const FIT_SLACK_MM: f64 = 0.5;
 /// Paper kept round the views in the map's drawing area, in millimetres.
@@ -141,8 +150,14 @@ fn summary(x: &Exchange) -> Value {
 
 /// The summary of the panel this design holds, if it holds one.
 fn stored(host: &mut dyn Host) -> Result<Option<Value>, Error> {
-    let reply = host.run("storage.get", &json!({}))?;
-    Ok(reply.get("document").and_then(|d| d.get("panel")).filter(|p| p.is_object()).cloned())
+    Ok(Some(document(host)?["panel"].take()).filter(Value::is_object))
+}
+
+/// Everything the plugin keeps in the design: `panel` (the export it was built from), `drawings` (one per detail) and
+/// `outline` (its component).
+fn document(host: &mut dyn Host) -> Result<Value, Error> {
+    let kept = host.run("storage.get", &json!({}))?["document"].take();
+    Ok(if kept.is_object() { kept } else { json!({}) })
 }
 
 /// `import`: build the panel of one exchange file.
@@ -157,13 +172,14 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         return Err(Error::Unsupported(format!("this design already holds panel {loc} imported from ECAD: import into a new design")));
     }
     let plan = layout::plan(&x);
-    let needed = 3 + plan.pieces.iter().map(|p| 2 + p.blocks.len()).sum::<usize>();
+    let needed = 3 + REPORTS + plan.pieces.iter().map(|p| 2 + p.blocks.len()).sum::<usize>();
     if needed > MAX_COMMANDS {
         return Err(Error::Unsupported(format!(
             "this panel needs about {needed} SolidCraft commands and one run of the plugin may make {MAX_COMMANDS}: export a smaller enclosure"
         )));
     }
-    let total = plan.pieces.len().max(1) as f32;
+    let total = plan.pieces.len();
+    let every = total.div_ceil(REPORTS - 1).max(1);
     let mut placeholders = Vec::new();
     let mut unplaced = Vec::new();
     let mut placed = 0usize;
@@ -171,7 +187,9 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         if host.cancelled() {
             return Err(Error::Cancelled);
         }
-        host.progress(i as f32 / total, &piece.name);
+        if i % every == 0 {
+            host.progress(i as f32 / total as f32, &piece.name);
+        }
         let made = host.run("component.create", &json!({"name": piece.name, "parent": 0, "activate": true}))?;
         let component = made.get("component").cloned().ok_or_else(|| Error::command("component.create", "its reply names no component"))?;
         for b in &piece.blocks {
@@ -238,8 +256,10 @@ fn built_devices(panel: &Value, stood: &[Stood], built: &[Built]) -> Vec<BuiltDe
         let [x, y, z] = b.size();
         // The box as it stands is the device's own size turned; a placeholder's size says nothing.
         let (w, h) = if d["turn"].as_u64().is_some_and(|t| t % 180 == 90) { (z, x) } else { (x, z) };
+        // The map holds one place: for a device on both faces, the one ECAD has it on.
+        let on = s.faces.as_ref().ok().and_then(|f| f.iter().find(|f| d["exported"]["placement"]["face"] == face_word(Some(**f))).or(f.first()));
         Some(State {
-            placement: s.face.as_ref().ok().map(|f| (face_word(Some(*f)).to_string(), layout::centre_on(*f, &b, plate, door), None)),
+            placement: on.map(|f| (face_word(Some(*f)).to_string(), layout::centre_on(*f, &b, plate, door), None)),
             size: d["exported"]["size"].is_array().then_some([w, h, y]),
             manufacturer: None,
             manufacturer_part_no: c.manufacturer_part_no.clone(),
@@ -265,8 +285,8 @@ struct Stood {
     tag: Option<String>,
     /// The one component that is this device, by its place in the list read.
     component: Option<usize>,
-    /// The face it is on, or why it is on none.
-    face: Result<Face, String>,
+    /// The faces it is on, or why it is on none.
+    faces: Result<&'static [Face], String>,
 }
 
 /// Every device kept in `panel`, then any other that carries an ECAD id, each with where it stands. A device's box
@@ -297,13 +317,13 @@ fn stand(panel: &Value, built: &mut [Built], plate: &Sheet, door: &Sheet) -> Vec
                 boxes.extend(c.block().map(|b| (*i, b)));
             }
         }
-        let (component, face) = match boxes.as_slice() {
-            [(i, b)] => (Some(*i), standing::face_of(b, plate, door)),
+        let (component, faces) = match boxes.as_slice() {
+            [(i, b)] => (Some(*i), standing::faces_of(b, plate, door)),
             [] if carriers.is_empty() => (None, Err("is no longer in 3D".to_string())),
             [] => (None, Err("has no body in 3D".to_string())),
             several => (None, Err(format!("is in 3D {} times", several.len()))),
         };
-        stood.push(Stood { id, name, tag, component, face });
+        stood.push(Stood { id, name, tag, component, faces });
     }
     stood
 }
@@ -327,15 +347,134 @@ fn file_stem(name: &str) -> String {
     if s.is_empty() { "panel".into() } else { s }
 }
 
-/// `drawing`: draw the panel this design holds and write its DXF and map.
+/// How much of each part the DXF shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    /// One plain box per part (`outline`).
+    Outline,
+    /// Every line of the models, as SolidCraft draws them.
+    Full,
+}
+
+impl Detail {
+    fn of(params: &Value) -> Result<Detail, Error> {
+        match params.get("detail").filter(|v| !v.is_null()).map(Value::as_str) {
+            None | Some(Some("outline")) => Ok(Detail::Outline),
+            Some(Some("full")) => Ok(Detail::Full),
+            Some(_) => Err(Error::invalid("detail", "one of outline and full")),
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Detail::Outline => "outline",
+            Detail::Full => "full",
+        }
+    }
+}
+
+/// How to have a drawing whose DXF is too large to pass back as text.
+fn ways_out(detail: Detail) -> &'static str {
+    match detail {
+        Detail::Outline => "run drawing with `include_dxf: false` and read the files it writes",
+        Detail::Full => {
+            "run drawing with `include_dxf: false` and `files: true`, which writes the DXF as a file of any size, or with `detail: outline`, which is small"
+        }
+    }
+}
+
+/// What a full-detail view draws: `members` and nothing nested in them that belongs elsewhere.
+fn models(built: &[Built], members: &[(usize, &Built)]) -> Value {
+    // A component brings everything nested in it, so one nested in another member is there already, and one that
+    // does not belong in this view is hidden.
+    let inside = |c: &Built| members.iter().any(|(_, m)| c.is_inside(m));
+    let occurrences: Vec<&Vec<Value>> = members.iter().filter(|(_, c)| !inside(c)).map(|(_, c)| &c.path).collect();
+    let is_member = |i: usize| members.iter().any(|(m, _)| *m == i);
+    let hidden: Vec<&Vec<Value>> = built.iter().enumerate().filter(|(i, c)| inside(c) && !is_member(*i)).map(|(_, c)| &c.path).collect();
+    let boxes: Vec<Value> = members.iter().filter_map(|(_, c)| Some(json!({"body": c.set_aside.as_ref()?, "path": c.path}))).collect();
+    let mut draws = json!({"source": {"occurrences": occurrences}});
+    if !hidden.is_empty() {
+        draws["hide"] = json!(hidden);
+    }
+    if !boxes.is_empty() {
+        draws["hide_bodies"] = json!(boxes);
+    }
+    draws
+}
+
+/// The sheet as SolidCraft exports it, as text, with the tags and titles in it as text.
+fn export_text(host: &mut dyn Host, sheet: &Value, detail: Detail, tags: &[Tag], titles: &[Tag]) -> Result<String, Error> {
+    let exported = host.run("drawing.export", &json!({"sheet": sheet, "format": "dxf"})).map_err(|e| match e {
+        Error::Limit(s) if detail == Detail::Full => {
+            Error::Limit(format!("in full detail the DXF is too large to pass back as text ({s}): {}", ways_out(detail)))
+        }
+        Error::Limit(s) => Error::Limit(format!(
+            "this panel has too many parts for the outline, which SolidCraft passes back as text of at most 1 MiB ({s}): draw with `detail: full`, which goes by file"
+        )),
+        other => other,
+    })?;
+    let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?;
+    dxf_tags::add(dxf, tags, titles)
+}
+
+/// The sheet in full detail as `<name>` in the approved folder, written by SolidCraft itself, so of any size; its size in
+/// bytes.
+fn full_to_file(host: &mut dyn Host, sheet: &Value, name: &str) -> Result<u64, Error> {
+    let path = format!("grant:{GRANT}/{name}");
+    host.run("drawing.export", &json!({"sheet": sheet, "format": "dxf", "path": path})).map(|r| r["bytes"].as_u64().unwrap_or(0)).map_err(|e| match e {
+        Error::Permission(s) => Error::Permission(format!(
+            "{s}: in full detail SolidCraft writes the DXF itself, so install ECAD Panel again and approve both `file` commands and the folder `{GRANT}` (read and write), or draw with `detail: outline`, which needs only the folder"
+        )),
+        Error::Command { command, reason } => {
+            Error::Command { command, reason: format!("{name} could not be written, so the earlier drawing and its map are left as they were: {reason}") }
+        }
+        other => other,
+    })
+}
+
+/// The faces of a panel a view may look at.
+struct Panel<'a> {
+    design: &'a Design,
+    stood: &'a [Stood],
+    blocks: &'a [Option<Block>],
+}
+
+impl Panel<'_> {
+    /// The components on the face `looks` looks at that have a body, each with its place in the list read.
+    fn members(&self, looks: LooksAt) -> Vec<(usize, &Built)> {
+        let face = match looks {
+            LooksAt::Plate => Face::Plate,
+            LooksAt::Door => Face::Door,
+        };
+        let on = |i: usize, c: &Built| match c.role.as_str() {
+            "plate" | "plate runs" => face == Face::Plate,
+            "door" | "door runs" => face == Face::Door,
+            "device" => self.stood.iter().any(|s| s.component == Some(i) && s.faces.as_ref().is_ok_and(|f| f.contains(&face))),
+            _ => false,
+        };
+        self.design.built.iter().enumerate().filter(|(i, c)| self.block(*i).is_some() && on(*i, c)).collect()
+    }
+
+    fn block(&self, i: usize) -> Option<&Block> {
+        self.blocks.get(i).and_then(Option::as_ref)
+    }
+
+    fn has(&self, role: &str) -> bool {
+        self.design.built.iter().enumerate().any(|(i, c)| c.role == role && self.block(i).is_some())
+    }
+}
+
+/// `drawing`: bring the panel's drawing in this design up to date, made the first time, and write its DXF and map.
 ///
 /// # Errors
-/// `unsupported` for a design with no imported panel, or with neither its mounting plate nor its door in 3D; `limit` when the reply (the map, and the DXF when asked
-/// for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]), checked before any file is written;
-/// whatever a command or the approved folder refuses (SolidCraft refuses a sheet whose DXF alone passes 1 MiB at
-/// `drawing.export`).
+/// `unsupported` for a design with no imported panel, with neither its mounting plate nor its door in 3D, with both of
+/// the drawing's views deleted, or, for the outline, with changes its active configuration does not hold; `limit` when
+/// the reply (the map, and the DXF when asked for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]),
+/// checked before any file is written; whatever a command or the approved folder refuses.
 pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let panel = stored(host)?
+    let mut document = document(host)?;
+    let panel = Some(document["panel"].clone())
+        .filter(Value::is_object)
         .ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
     let location = panel["location"].as_str().unwrap_or("panel").to_string();
     let fingerprint = panel["fingerprint"].as_str().unwrap_or_default().to_string();
@@ -343,181 +482,226 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let write_files = params.get("files").and_then(Value::as_bool).unwrap_or(true);
     let include_dxf = params.get("include_dxf").and_then(Value::as_bool).unwrap_or(false);
     let stem = file_stem(params.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).unwrap_or(&location));
+    let detail = Detail::of(params)?;
     let paper = params.get("paper").and_then(Value::as_str).unwrap_or("a3");
     if !matches!(paper, "a4" | "a3" | "a2" | "a1" | "a0") {
         return Err(Error::invalid("paper", "one of a4, a3, a2, a1 and a0"));
     }
 
-    // The components as they are now, and the face each device stands on.
-    let mut built = design::read(host)?;
-    let sheet_of = |role: &str, name: &str| {
+    // The components as they are now, and the faces each device stands on.
+    let mut design = design::read(host, outline::component_of(&document["outline"]))?;
+    let sheet_of = |built: &[Built], role: &str, name: &str| {
         let parts: Vec<Block> = built.iter().filter(|c| c.role == role).flat_map(|c| c.bodies.iter().map(|b| b.block.clone())).collect();
         Sheet::of(name, &parts)
     };
-    let plate = sheet_of("plate", "mounting plate");
-    let door = if panel["door"].is_array() || built.iter().any(|c| c.role == "door") { sheet_of("door", "door") } else { Sheet::Absent };
-    let stood = stand(&panel, &mut built, &plate, &door);
-    let face_at: BTreeMap<usize, Face> = stood.iter().filter_map(|s| Some((s.component?, *s.face.as_ref().ok()?))).collect();
-    let blocks: Vec<Option<Block>> = built.iter().map(Built::block).collect();
-
-    // Which components each view draws: those of its face that have a body.
-    let in_view = |i: usize, c: &Built, looks: LooksAt| -> bool {
-        let face = match looks {
-            LooksAt::Plate => Face::Plate,
-            LooksAt::Door => Face::Door,
-        };
-        let on = match c.role.as_str() {
-            "plate" | "plate runs" => Some(Face::Plate),
-            "door" | "door runs" => Some(Face::Door),
-            "device" => face_at.get(&i).copied(),
-            _ => None,
-        };
-        on == Some(face) && blocks.get(i).is_some_and(Option::is_some)
-    };
-    let members_of = |looks: LooksAt| -> Vec<(usize, &Built)> { built.iter().enumerate().filter(|(i, c)| in_view(*i, c, looks)).collect() };
-    let has = |role: &str| built.iter().zip(&blocks).any(|(c, b)| c.role == role && b.is_some());
-    if !has("plate") && !has("door") {
+    let plate = sheet_of(&design.built, "plate", "mounting plate");
+    let has_door = panel["door"].is_array() || design.built.iter().any(|c| c.role == "door");
+    let door = if has_door { sheet_of(&design.built, "door", "door") } else { Sheet::Absent };
+    let stood = stand(&panel, &mut design.built, &plate, &door);
+    let blocks: Vec<Option<Block>> = design.built.iter().map(Built::block).collect();
+    let on = Panel { design: &design, stood: &stood, blocks: &blocks };
+    if !on.has("plate") && !on.has("door") {
         return Err(Error::Unsupported(
             "neither the mounting plate nor the door has a body in 3D, so no device can be drawn on them: put the plate's model in the component `Mounting plate` and the door's in `Door`".into(),
         ));
     }
-    let mut faces = vec![("Plate", LooksAt::Plate)];
-    if has("door") {
-        faces.push(("Door", LooksAt::Door));
+    let mut faces = vec![LooksAt::Plate];
+    if on.has("door") {
+        faces.push(LooksAt::Door);
     }
 
-    // One scale for both views (below), the largest that fits each view's share of the sheet.
-    let name = format!("Panel {location}");
-    let old = host.run("drawing.list", &json!({}))?;
-    for d in old["drawings"].as_array().into_iter().flatten() {
-        if d["name"].as_str() == Some(name.as_str()) {
-            host.run("drawing.delete", &json!({"drawing": d["id"]}))?;
-        }
-    }
-    let made = host.run(
-        "drawing.create",
-        &json!({"name": name, "omit_first_sheet_title_block": true, "first_sheet_name": name,
-                "first_sheet_paper": {"size": {"standard": paper}, "orientation": "landscape"}}),
-    )?;
-    let sheet = &made["sheets"][0];
-    let sheet_id = sheet["id"].clone();
-    let size = match (sheet["size_mm"][0].as_f64(), sheet["size_mm"][1].as_f64()) {
-        (Some(w), Some(h)) if w > 0.0 && h > 0.0 => [w, h],
-        _ => return Err(Error::command("drawing.create", "its reply has no sheet size")),
+    // The drawing itself: each detail has its own, so changing the detail leaves the other as the person has it.
+    let drawings = document["drawings"].take();
+    let name = match detail {
+        Detail::Outline => format!("Panel {location}"),
+        Detail::Full => format!("Panel {location} in full detail"),
     };
-    let share = [(size[0] - MARGIN_MM * (faces.len() as f64 + 1.0)) / faces.len() as f64, size[1] - 2.0 * MARGIN_MM];
-    // A view draws everything in it, so its size is the box round all its members (a run longer than the plate,
-    // a device moved past its edge), not its largest part.
+    let mut page = Page::open(host, &drawings[detail.word()], &name, paper)?;
+    let mut notes: Vec<String> = Vec::new();
+    if page.remade {
+        notes.push("the drawing made before was deleted, so it was made again".into());
+    }
+    let deleted: Vec<LooksAt> = faces.iter().copied().filter(|l| page.deleted(l.word())).collect();
+    if deleted.len() == faces.len() {
+        return Err(Error::Unsupported(format!(
+            "every view ECAD Panel made was deleted from the drawing {}: undo that, or delete the drawing and run this again to have it made anew",
+            page.name
+        )));
+    }
+    faces.retain(|l| !deleted.contains(l));
+
+    // One scale for the views made now, the largest that fits each one's share of the sheet. A view draws everything in
+    // it, so its size is the box round all its members (a run longer than the plate, a device moved past its edge), not
+    // its largest part.
+    let size = page.size;
+    let shares = (faces.len() + deleted.len()) as f64;
+    let share = [(size[0] - MARGIN_MM * (shares + 1.0)) / shares, size[1] - 2.0 * MARGIN_MM];
     let mut need = [1.0_f64, 1.0_f64];
-    for (_, looks) in &faces {
-        let mut lo = [f64::INFINITY; 2];
-        let mut hi = [f64::NEG_INFINITY; 2];
-        for b in members_of(*looks).iter().filter_map(|(i, _)| blocks.get(*i)?.as_ref()) {
-            for (k, axis) in [(0, 0), (1, 2)] {
-                lo[k] = lo[k].min(b.min[axis]);
-                hi[k] = hi[k].max(b.max[axis]);
-            }
-        }
-        if lo[0] <= hi[0] {
-            need = [need[0].max(hi[0] - lo[0]), need[1].max(hi[1] - lo[1])];
+    for looks in &faces {
+        if let Some(b) = Block::around("view", on.members(*looks).iter().filter_map(|(i, _)| on.block(*i))) {
+            let [x, _, z] = b.size();
+            need = [need[0].max(x), need[1].max(z)];
         }
     }
     let (scale_text, _) = fitting_scale(need, share);
 
+    // What is left of the run's commands for the outline's boxes and then the tags.
+    let mut room = MAX_COMMANDS.saturating_sub(design.commands + OTHER_COMMANDS);
+    let mut plain = None;
+    if detail == Detail::Outline {
+        let wanted: Vec<(LooksAt, Vec<Piece>)> = (faces.iter())
+            .map(|l| {
+                let face = match l {
+                    LooksAt::Plate => &plate,
+                    LooksAt::Door => &door,
+                };
+                (*l, outline::pieces(&on.members(*l), face.block()))
+            })
+            .collect();
+        // A box that changes face is taken out and made again.
+        let boxes = 2 * wanted.iter().map(|(_, p)| p.len()).sum::<usize>();
+        if boxes > room {
+            return Err(Error::Unsupported(format!(
+                "the outline needs about {boxes} more SolidCraft commands and this run has {room} of its {MAX_COMMANDS} left: draw in full detail"
+            )));
+        }
+        room -= boxes;
+        let mut o = Outline::update(host, &document["outline"], &design, &wanted)?;
+        if faces.iter().any(|l| page.needs(l.word(), &o.view_of(*l))) {
+            o.show(host)?;
+        }
+        plain = Some(o);
+    }
+
     let mut views = Vec::new();
-    let mut warnings = Vec::new();
     let mut drawn: BTreeSet<&str> = BTreeSet::new();
-    let mut tag_texts: Vec<Tag> = Vec::new();
-    let mut titles: Vec<Tag> = Vec::new();
+    let mut tags: Vec<(Stands, Tag)> = Vec::new();
+    let mut titles: Vec<(LooksAt, Stands, Tag)> = Vec::new();
+    let mut scales: Vec<String> = Vec::new();
     let mut area_lo = [f64::INFINITY; 2];
     let mut area_hi = [f64::NEG_INFINITY; 2];
-    for (i, (view_name, looks)) in faces.iter().enumerate() {
-        let word = looks.word();
-        let members = members_of(*looks);
+    for looks in &faces {
+        let members = on.members(*looks);
         if members.is_empty() {
             continue;
         }
-        // A component brings everything nested in it, so one nested in another member is there already, and one that
-        // does not belong in this view is hidden.
-        let inside = |c: &Built| members.iter().any(|(_, m)| c.is_inside(m));
-        let occurrences: Vec<&Vec<Value>> = members.iter().filter(|(_, c)| !inside(c)).map(|(_, c)| &c.path).collect();
-        let hidden: Vec<&Vec<Value>> = built.iter().enumerate().filter(|(i, c)| inside(c) && !in_view(*i, c, *looks)).map(|(_, c)| &c.path).collect();
-        let boxes: Vec<Value> = members.iter().filter_map(|(_, c)| Some(json!({"body": c.set_aside.as_ref()?, "path": c.path}))).collect();
-        let left = MARGIN_MM + i as f64 * (share[0] + MARGIN_MM);
-        let centre = [left + share[0] / 2.0, size[1] / 2.0];
-        let mut args =
-            json!({"sheet": sheet_id, "view": "front", "scale": scale_text, "position_mm": centre, "source": {"occurrences": occurrences}});
-        if !hidden.is_empty() {
-            args["hide"] = json!(hidden);
+        let left = MARGIN_MM + if *looks == LooksAt::Door { share[0] + MARGIN_MM } else { 0.0 };
+        // Like the place and scale, the style is the person's from then on.
+        let place = json!({"scale": scale_text, "position_mm": [left + share[0] / 2.0, size[1] / 2.0], "visual_style": "visible"});
+        let draws = plain.as_ref().map_or_else(|| models(&design.built, &members), |o| o.view_of(*looks));
+        let made_now = page.new;
+        let stands = page.view(host, looks.word(), draws, &place)?;
+        let (lo, hi) = (stands.frame.boundary_min, stands.frame.boundary_max);
+        if !scales.contains(&stands.scale_text) {
+            scales.push(stands.scale_text.clone());
         }
-        if !boxes.is_empty() {
-            args["hide_bodies"] = json!(boxes);
+        let past = |a: f64, b: f64| a > b + FIT_SLACK_MM;
+        let (word, edges) = (looks.word(), if made_now { [left, left + share[0]] } else { [0.0, size[0]] });
+        if past(edges[0], lo[0]) || past(hi[0], edges[1]) || past(0.0, lo[1]) || past(hi[1], size[1]) {
+            notes.push(format!("the {word} view runs past its place on the sheet, so it may overlap the next view or be cut at the edge"));
         }
-        if *looks == LooksAt::Door {
-            // A door device's body is behind the door, as the operator sees it: its lines show dashed.
-            args["visual_style"] = json!("visible_hidden");
-        }
-        let base = host.run("drawing.view.base", &args)?;
-        let view = base.get("view").cloned().ok_or_else(|| Error::command("drawing.view.base", "its reply names no view"))?;
-        let frame = ViewFrame::from_inspect(&host.run("drawing.view.inspect", &json!({"view": view}))?)?;
-        let (lo, hi) = (frame.boundary_min, frame.boundary_max);
         // The view's title under it, which the drawing area takes in so ECAD shows it.
         let title = dxf_tags::title_under(title_of(*looks), lo, hi, AREA_INSET_MM + AREA_MARGIN_MM + dxf_tags::TITLE_HEIGHT_MM / 2.0);
-        let half = [title.text.chars().count() as f64 * dxf_tags::WIDTH_PER_HEIGHT * title.height / 2.0, title.height / 2.0];
-        for k in 0..2 {
-            area_lo[k] = area_lo[k].min(lo[k]).min(title.at[k] - half[k]);
-            area_hi[k] = area_hi[k].max(hi[k]).max(title.at[k] + half[k]);
+        let mut reach = vec![(lo, hi)];
+        if let Some(t) = page.title(host, word, &stands, title)? {
+            let half = [t.text.chars().count() as f64 * dxf_tags::WIDTH_PER_HEIGHT * t.height / 2.0, t.height / 2.0];
+            reach.push(([t.at[0] - half[0], t.at[1] - half[1]], [t.at[0] + half[0], t.at[1] + half[1]]));
+            titles.push((*looks, stands.clone(), t));
         }
-        titles.push(title);
-        let room_lo = [left, MARGIN_MM];
-        let room_hi = [left + share[0], size[1] - MARGIN_MM];
-        let past = |a: f64, b: f64| a > b + FIT_SLACK_MM;
-        if past(room_lo[0], lo[0]) || past(room_lo[1], lo[1]) || past(hi[0], room_hi[0]) || past(hi[1], room_hi[1]) {
-            warnings.push(format!("the {word} view runs past its place on the sheet, so it may overlap the next view or be cut at the edge"));
+        for (lo, hi) in reach {
+            for k in 0..2 {
+                area_lo[k] = area_lo[k].min(lo[k]);
+                area_hi[k] = area_hi[k].max(hi[k]);
+            }
         }
         let mut devices = Vec::new();
         for s in &stood {
             let Some((i, _)) = members.iter().find(|(i, _)| s.component == Some(*i)) else { continue };
-            let Some(outline) = blocks.get(*i).and_then(Option::as_ref).and_then(|b| frame.outline(b, size)) else { continue };
+            let Some(outline) = on.block(*i).and_then(|b| stands.frame.outline(b, size)) else { continue };
             // A device with no tag has none in the map: its name in 3D is its id, never a tag.
             if let Some(t) = s.tag.as_deref().and_then(|t| dxf_tags::tag_in(t, &outline)) {
-                tag_texts.push(t);
+                tags.push((stands.clone(), t));
             }
             devices.push(MapDevice { id: s.id.clone(), tag: s.tag.clone(), outline });
             drawn.insert(&s.id);
         }
-        views.push(MapView { name: (*view_name).to_string(), looks_at: *looks, scale: frame.scale, devices });
+        let view_name = match looks {
+            LooksAt::Plate => "Plate",
+            LooksAt::Door => "Door",
+        };
+        views.push(MapView { name: view_name.to_string(), looks_at: *looks, scale: stands.frame.scale, devices });
+    }
+    if let Some(o) = plain.as_mut() {
+        o.hide(host)?;
+        if o.remade {
+            let status = host.run("drawing.status", &json!({}))?;
+            let lost = status["dimensions"].as_array().into_iter().flatten().filter(|d| d["status"] == "lost").count();
+            let lost = if lost > 0 {
+                format!("; {} on this drawing no longer finds what it measured", count(lost, "dimension", "dimensions"))
+            } else {
+                String::new()
+            };
+            notes.push(format!("some or all of the component `ECAD outline` was deleted, so it was made again{lost}"));
+        }
+        document["outline"] = o.to_json();
     }
 
-    // The views' area, a little paper round it, kept inside the sheet's border so ECAD crops the border off.
-    let drawing_area = (area_lo[0] <= area_hi[0]).then(|| {
-        let edge = |v: f64, k: usize| v.clamp(AREA_INSET_MM, size[k] - AREA_INSET_MM);
-        [
-            [edge(area_lo[0] - AREA_MARGIN_MM, 0), edge(area_lo[1] - AREA_MARGIN_MM, 1)],
-            [edge(area_hi[0] + AREA_MARGIN_MM, 0), edge(area_hi[1] + AREA_MARGIN_MM, 1)],
-        ]
-    });
+    // The views' area, a little paper round it, kept inside the sheet's border so ECAD crops the border off. With anything
+    // of the person's on the sheet, all of the space inside the border, so nothing of theirs is cut away.
+    let edge = |v: f64, k: usize| v.clamp(AREA_INSET_MM, size[k] - AREA_INSET_MM);
+    let drawing_area = if page.has_more {
+        Some([[edge(0.0, 0), edge(0.0, 1)], [edge(size[0], 0), edge(size[1], 1)]])
+    } else {
+        (area_lo[0] <= area_hi[0]).then(|| {
+            [
+                [edge(area_lo[0] - AREA_MARGIN_MM, 0), edge(area_lo[1] - AREA_MARGIN_MM, 1)],
+                [edge(area_hi[0] + AREA_MARGIN_MM, 0), edge(area_hi[1] + AREA_MARGIN_MM, 1)],
+            ]
+        })
+    };
     let drawing_area = drawing_area.filter(|[a, b]| b[0] > a[0] && b[1] > a[1]);
     let map = Map {
         made_by: MADE_BY.into(),
         built_from: fingerprint,
         enclosure,
-        sheet_name: name.clone(),
+        sheet_name: page.name.clone(),
         sheet_size: size,
         drawing_area,
         views,
-        devices: built_devices(&panel, &stood, &built),
+        devices: built_devices(&panel, &stood, &design.built),
     };
-    let exported = host.run("drawing.export", &json!({"sheet": sheet_id, "format": "dxf"}))?;
-    let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?;
-    let dxf = dxf_tags::add(dxf, &tag_texts, &titles)?;
+
+    // The DXF is the sheet's own export, so what SolidCraft shows is what is sent. As text it has the tags and titles as
+    // text; as a file it has the titles as SolidCraft writes them and no tags, which ECAD draws from the map either way.
+    let as_text = detail == Detail::Outline || include_dxf;
+    let dxf = if as_text {
+        page.lift(host, true)?;
+        let texts = |of: &mut dyn Iterator<Item = &Tag>| of.cloned().collect::<Vec<Tag>>();
+        let (t, v) = (texts(&mut tags.iter().map(|(_, t)| t)), texts(&mut titles.iter().map(|(_, _, t)| t)));
+        Some(export_text(host, &page.sheet, detail, &t, &v)?)
+    } else {
+        page.lift(host, false)?;
+        None
+    };
+    for (looks, stands, t) in &titles {
+        page.put_title(host, looks.word(), stands, t)?;
+    }
+
     let files: Vec<String> = if write_files { vec![format!("{stem}.dxf"), format!("{stem}.map.json")] } else { Vec::new() };
     let off_sheet: Vec<(String, String)> = stood
         .iter()
         .filter(|s| !drawn.contains(s.id.as_str()))
-        .map(|s| (s.name.clone(), s.face.as_ref().err().cloned().unwrap_or_else(|| "shows no outline on the sheet".into())))
+        .map(|s| {
+            let gone = s.faces.as_ref().is_ok_and(|f| {
+                let face = |l: &LooksAt| if *l == LooksAt::Plate { Face::Plate } else { Face::Door };
+                deleted.iter().any(|l| f.contains(&face(l)))
+            });
+            let why = if gone { "its view was deleted from the sheet" } else { "shows no outline on the sheet" };
+            (s.name.clone(), s.faces.as_ref().err().cloned().unwrap_or_else(|| why.into()))
+        })
         .collect();
-    let mut words = format!("Drew {name} at {scale_text} with {}", count(drawn.len(), "device", "devices"));
+
+    let mut words = format!("Drew {} at {} with {}", page.name, scales.join(" and "), count(drawn.len(), "device", "devices"));
     if stood.is_empty() {
         words.push_str("; the panel has no devices");
     }
@@ -525,46 +709,94 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         let verb = if off_sheet.len() == 1 { "is" } else { "are" };
         words.push_str(&format!("; {} {verb} not on the sheet: {}", count(off_sheet.len(), "device", "devices"), left_off(&off_sheet)));
     }
-    let modelled: Vec<&str> =
-        stood.iter().filter(|s| s.component.and_then(|i| built.get(i)).is_some_and(|c| c.set_aside.is_some())).map(|s| s.name.as_str()).collect();
+    let on_both: Vec<&str> = stood.iter().filter(|s| s.faces.as_ref().is_ok_and(|f| f.len() > 1)).map(|s| s.name.as_str()).collect();
+    if !on_both.is_empty() {
+        words.push_str(&format!("; on both the mounting plate and the door, as it reaches both: {}", on_both.join(", ")));
+    }
+    let modelled: Vec<&str> = (stood.iter())
+        .filter(|s| s.component.and_then(|i| design.built.get(i)).is_some_and(|c| c.set_aside.is_some()))
+        .map(|s| s.name.as_str())
+        .collect();
     if !modelled.is_empty() {
         words.push_str(&format!("; the import's box is left out where a model is there too: {}", modelled.join(", ")));
     }
-    for w in &warnings {
-        words.push_str(&format!("; {w}"));
+    let tags_on_sheet = 2 * tags.len() <= room;
+    if !tags_on_sheet {
+        notes.push("SolidCraft's own sheet shows no tags, as the panel has too many for one run (ECAD shows them all)".into());
+    }
+    for n in &notes {
+        words.push_str(&format!("; {n}"));
     }
     words.push('.');
     let mut reply = json!({
-        "drawing": name,
-        "sheet": sheet_id,
-        "scale": scale_text,
+        "drawing": page.name,
+        "sheet": page.sheet,
+        "scale": scales.first(),
+        "detail": detail.word(),
         "devices_drawn": drawn.len(),
         "not_drawn": off_sheet.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         "files": files,
         "map": map.to_json(),
         "message": words,
     });
-    if include_dxf {
-        reply["dxf"] = json!(dxf);
+    if let Some(text) = dxf.as_ref().filter(|_| include_dxf) {
+        reply["dxf"] = json!(text);
     }
     // Checked before any file is written: a refused run keeps none of its files.
     let bytes = reply.to_string().len();
     if bytes > MAX_REPLY_BYTES {
         let kib = |n: usize| n.div_ceil(1024);
-        return Err(Error::Limit(if include_dxf {
+        return Err(Error::Limit(if let Some(text) = dxf.as_ref().filter(|_| include_dxf) {
             format!(
-                "the DXF ({} KiB) and the map make a reply of {} KiB, past SolidCraft's 1 MiB limit on a plugin's result: run drawing with `include_dxf: false` and read the files it writes",
-                kib(dxf.len()),
-                kib(bytes)
+                "the DXF ({} KiB) and the map make a reply of {} KiB, past SolidCraft's 1 MiB limit on a plugin's result: {}",
+                kib(text.len()),
+                kib(bytes),
+                ways_out(detail)
             )
         } else {
             format!("the drawing map makes a reply of {} KiB, past SolidCraft's 1 MiB limit on a plugin's result: draw a smaller panel", kib(bytes))
         }));
     }
-    if write_files {
+    let mut keep = |host: &mut dyn Host, page: &Page| {
+        document["drawings"] = drawings.clone();
+        document["drawings"][detail.word()] = page.to_json();
+        host.run("storage.set", &json!({"document": document})).map(|_| ())
+    };
+    keep(host, &page)?;
+    if let [dxf_name, map_name] = files.as_slice() {
+        // SolidCraft publishes what a plugin writes when the run has succeeded, in the order written, and stops at the
+        // first file it cannot replace; what its own export writes is there at once. So the DXF, which another program may
+        // hold open, comes first either way: published before the map, or exported while the map is still held back. When
+        // it cannot be written, the earlier pair is left as it was.
         let without = "run drawing with `files: false` and `include_dxf: true`";
-        granted(host.write_file(GRANT, &files[0], dxf.as_bytes()), without)?;
-        granted(host.write_file(GRANT, &files[1], &map.to_file()?), without)?;
+        let map_file = map.to_file()?;
+        match (detail, &dxf) {
+            (Detail::Outline, Some(text)) => {
+                granted(host.write_file(GRANT, dxf_name, text.as_bytes()), without)?;
+                granted(host.write_file(GRANT, map_name, &map_file), without)?;
+            }
+            // The export last of all that can fail: it cannot be taken back.
+            _ => {
+                granted(host.write_file(GRANT, map_name, &map_file), without)?;
+                let bytes = full_to_file(host, &page.sheet, dxf_name)?;
+                if bytes > ECAD_READS_BYTES {
+                    words.push_str(&format!(
+                        " {dxf_name} is {} MB and ECAD reads at most {} MB: draw with `detail: outline`.",
+                        bytes.div_ceil(1024 * 1024),
+                        ECAD_READS_BYTES / (1024 * 1024)
+                    ));
+                }
+            }
+        }
     }
+    // After the export, so they are on SolidCraft's sheet as ECAD will show them and not twice in ECAD, which draws the tags
+    // from the map. The files are written by now, so a tag the sheet refuses is said and does not undo them.
+    if tags_on_sheet {
+        let put = tags.iter().try_for_each(|(stands, t)| page.put_tag(host, stands, t));
+        if put.and_then(|()| keep(host, &page)).is_err() {
+            words.push_str(" SolidCraft's own sheet lacks some of the tags.");
+        }
+    }
+    reply["message"] = json!(words);
     Ok(reply)
 }

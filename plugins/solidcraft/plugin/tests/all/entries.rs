@@ -1,7 +1,7 @@
 //! The entries against a stand-in SolidCraft: what they ask it to do, what they refuse, and what the drawing's
 //! map says about the components the import made.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::entries::{MAX_COMMANDS, MAX_REPLY_BYTES};
 use ecad_solidcraft_plugin::projection::scale_of;
@@ -13,6 +13,7 @@ use crate::common::{door_device, dxf_texts, example_text, example_value, plate_d
 const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
 
+#[derive(Clone)]
 struct Component {
     id: i64,
     /// The component it is in; 0 is the design.
@@ -36,9 +37,14 @@ struct Placed {
 
 type Corners = ([f64; 3], [f64; 3]);
 
-/// One view the stand-in drew: the model box it shows (x and z) and where that lands on the sheet.
+/// One view on a drawing's sheet: what it was asked to show, where its middle is, and, as last looked at, the model box it
+/// shows (x and z) and where that lands on the sheet.
 #[derive(Debug, Clone)]
 struct View {
+    id: i64,
+    drawing: String,
+    asked: Value,
+    at: [f64; 2],
     scale: String,
     /// The bodies it shows.
     drawn: Vec<String>,
@@ -46,9 +52,23 @@ struct View {
     boundary: ([f64; 2], [f64; 2]),
 }
 
+/// A note on a drawing's sheet, tied to a view (then `at` is from its middle) or not.
+#[derive(Debug, Clone)]
+struct Note {
+    id: String,
+    drawing: String,
+    view: Option<i64>,
+    at: [f64; 2],
+    text: String,
+    cap: f64,
+}
+
+/// A configuration table's row: its id, name and values.
+type Row = (i64, String, BTreeMap<String, String>);
+
 /// Answers the commands the plugin uses as SolidCraft would for axis-aligned boxes and front views, keeping what
 /// it would keep in the design.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Stand {
     calls: Vec<(String, Value)>,
     components: Vec<Component>,
@@ -62,6 +82,30 @@ struct Stand {
     files_refused: bool,
     dxf_bytes: usize,
     no_sheet_size: bool,
+    /// The last id given out, and the component new bodies go into.
+    made: i64,
+    active: i64,
+    /// The body each box feature made.
+    features: BTreeMap<i64, String>,
+    rows: Vec<Row>,
+    active_row: i64,
+    /// The values the design has now, and whether it has changes its row does not hold.
+    now: BTreeMap<String, String>,
+    unsaved: bool,
+    /// Each drawing: its id and name.
+    drawings: Vec<(String, String)>,
+    notes: Vec<Note>,
+    /// Each dimension: its view and the body it measures.
+    dimensions: Vec<(i64, String)>,
+    /// The approved folder's files, and those another program holds open.
+    disk: BTreeMap<String, Vec<u8>>,
+    held: BTreeSet<String>,
+    staged: Vec<(String, Vec<u8>)>,
+    no_file_commands: bool,
+    /// Progress reports, which SolidCraft counts with the commands.
+    reports: usize,
+    /// The notes that were on the sheet at the last export.
+    exported_with: Vec<String>,
 }
 
 impl Stand {
@@ -74,7 +118,111 @@ impl Stand {
     }
 
     fn drawing(&mut self, params: Value) -> Result<Value, Error> {
-        execute(self, "drawing", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap())
+        let before = self.clone();
+        let r = execute(self, "drawing", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap());
+        // As SolidCraft does: files are published in order when the run succeeded, up to the first it cannot replace, and
+        // a run that failed leaves the design as it was.
+        let staged = std::mem::take(&mut self.staged);
+        if r.is_ok() {
+            for (name, data) in staged {
+                if self.held.contains(&name) {
+                    return Err(Error::Other(format!("publication failed: {name}: Access is denied")));
+                }
+                self.disk.insert(name, data);
+            }
+        } else {
+            let run = std::mem::replace(self, before);
+            (self.calls, self.writes, self.disk) = (run.calls, run.writes, run.disk);
+        }
+        r
+    }
+
+    fn fresh(&mut self) -> i64 {
+        self.made += 1;
+        self.made
+    }
+
+    /// Delete every drawing with its views and notes, as a person would.
+    fn delete_drawings(&mut self) {
+        self.drawings.clear();
+        self.views.clear();
+        self.notes.clear();
+    }
+
+    fn component(&mut self, id: &Value) -> &mut Component {
+        self.components.iter_mut().find(|c| json!(c.id) == *id).unwrap()
+    }
+
+    /// Delete the component named `name` and everything in it, as a person would.
+    fn delete_component(&mut self, name: &str) {
+        let mut gone = vec![self.components[self.at(name)].id];
+        while let Some(id) = gone.pop() {
+            gone.extend(self.components.iter().filter(|c| c.parent == id).map(|c| c.id));
+            let at = self.components.iter().position(|c| c.id == id).unwrap();
+            for b in self.components.remove(at).bodies {
+                self.bodies.remove(&b);
+            }
+        }
+        self.features.retain(|_, b| self.bodies.contains_key(b));
+    }
+
+    fn suppressed(&self, path: &[i64]) -> bool {
+        path.iter().any(|o| self.now.get(&format!("suppress_occurrence:{o}")).is_some_and(|v| v == "true"))
+    }
+
+    /// Work out what view `at` in the list shows and where that lands: views follow the model.
+    fn look(&mut self, at: usize) {
+        let v = &self.views[at];
+        let paths = |v: &Value| -> Vec<Vec<i64>> { serde_json::from_value(v.clone()).unwrap_or_default() };
+        let (shown, hidden) = (paths(&v.asked["source"]["occurrences"]), paths(&v.asked["hide"]));
+        let left_out = |body: &str, path: &[i64]| {
+            v.asked["hide_bodies"].as_array().is_some_and(|a| a.iter().any(|h| h["body"] == body && h["path"] == json!(path)))
+        };
+        let (mut lo, mut hi, mut drawn) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2], Vec::new());
+        for (_, body, path, (blo, bhi)) in self.world() {
+            let under = |list: &[Vec<i64>]| list.iter().any(|p| path.starts_with(p));
+            if under(&shown) && !under(&hidden) && !left_out(&body, &path) {
+                lo = [lo[0].min(blo[0]), lo[1].min(blo[2])];
+                hi = [hi[0].max(bhi[0]), hi[1].max(bhi[2])];
+                drawn.push(body);
+            }
+        }
+        let s = scale_of(&v.scale).unwrap();
+        let half = [(hi[0] - lo[0]) * s / 2.0, (hi[1] - lo[1]) * s / 2.0];
+        let boundary = ([v.at[0] - half[0], v.at[1] - half[1]], [v.at[0] + half[0], v.at[1] + half[1]]);
+        let v = &mut self.views[at];
+        (v.drawn, v.extents, v.boundary) = (drawn, (lo, hi), boundary);
+    }
+
+    /// A view can be pointed only at what is not suppressed.
+    fn check_source(&self, asked: &Value) -> Result<(), Error> {
+        let paths: Vec<Vec<i64>> = serde_json::from_value(asked["source"]["occurrences"].clone()).unwrap_or_default();
+        let gone = paths.iter().any(|p| self.suppressed(p));
+        if gone { Err(Error::Command { command: "drawing.view".into(), reason: "that part is suppressed".into() }) } else { Ok(()) }
+    }
+
+    fn sheet_of(&self, drawing: &str) -> Value {
+        let notes =
+            |view: Option<i64>| -> Vec<&String> { self.notes.iter().filter(|n| n.drawing == drawing && n.view == view).map(|n| &n.id).collect() };
+        let views: Vec<Value> = (self.views.iter().filter(|v| v.drawing == drawing))
+            .map(|v| {
+                let dimensions: Vec<usize> = self.dimensions.iter().enumerate().filter(|(_, d)| d.0 == v.id).map(|(i, _)| i).collect();
+                json!({"id": v.id, "dimensions": dimensions, "balloons": [], "notes": notes(Some(v.id))})
+            })
+            .collect();
+        json!({"id": format!("sheet of {drawing}"), "size_mm": SHEET, "views": views, "notes": notes(None), "title_block": null,
+               "tables": [], "images": [], "revision_tags": []})
+    }
+
+    fn table(&self) -> Value {
+        let rows: Vec<Value> = self.rows.iter().map(|(id, name, values)| json!({"id": id, "name": name, "values": values})).collect();
+        let columns: Vec<&String> = self.now.keys().collect();
+        let active = self.rows.iter().find(|r| r.0 == self.active_row).map(|r| &r.1);
+        json!({"active": active, "columns": columns, "rows": rows, "matches": !self.unsaved})
+    }
+
+    fn row(&mut self, id: &Value) -> Option<&mut Row> {
+        self.rows.iter_mut().find(|r| json!(r.0) == *id)
     }
 
     fn at(&self, name: &str) -> usize {
@@ -104,7 +252,7 @@ impl Stand {
     }
 
     fn add(&mut self, parent: i64, name: &str) -> i64 {
-        let id = 100 * (self.components.len() as i64 + 1);
+        let id = 100 * self.fresh();
         let placements = vec![(id + 1, [0.0; 3])];
         self.components.push(Component {
             id,
@@ -174,25 +322,87 @@ fn v3(v: &Value) -> [f64; 3] {
     [v[0].as_f64().unwrap(), v[1].as_f64().unwrap(), v[2].as_f64().unwrap()]
 }
 
+/// The corners of a box as `solid.box` takes it.
+fn corners_of(args: &Value) -> Corners {
+    let lo = v3(&args["corner"]);
+    (lo, [lo[0] + args["length"].as_f64().unwrap(), lo[1] + args["width"].as_f64().unwrap(), lo[2] + args["height"].as_f64().unwrap()])
+}
+
 impl Host for Stand {
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error> {
         self.calls.push((command.into(), args.clone()));
         Ok(match command {
             "component.create" => {
                 let id = self.add(args["parent"].as_i64().unwrap(), args["name"].as_str().unwrap());
+                if args["activate"] != false {
+                    self.active = id;
+                }
                 json!({"component": id, "occurrence": id + 1})
             }
+            "component.activate" => {
+                self.active = args["component"].as_i64().unwrap();
+                json!({})
+            }
             "solid.box" => {
-                let lo = v3(&args["corner"]);
-                let hi =
-                    [lo[0] + args["length"].as_f64().unwrap(), lo[1] + args["width"].as_f64().unwrap(), lo[2] + args["height"].as_f64().unwrap()];
-                let name = args["body_name"].as_str().unwrap().to_string();
-                self.bodies.insert(name.clone(), (lo, hi));
-                self.components.last_mut().unwrap().bodies.push(name);
+                let feature = self.fresh();
+                // Bodies of one name in two components are two bodies.
+                let mut name = args["body_name"].as_str().unwrap().to_string();
+                if self.bodies.contains_key(&name) {
+                    name = format!("{name} #{feature}");
+                }
+                self.bodies.insert(name.clone(), corners_of(args));
+                let active = json!(self.active);
+                self.component(&active).bodies.push(name.clone());
+                self.features.insert(feature, name);
+                json!({"feature": feature})
+            }
+            "timeline.edit" | "timeline.delete" => {
+                let id = args["feature"].as_i64().unwrap();
+                let gone = || Error::Command { command: command.into(), reason: "there is no such feature".into() };
+                let body = self.features.get(&id).cloned().ok_or_else(gone)?;
+                if command == "timeline.edit" {
+                    self.bodies.insert(body, corners_of(&args["set"]));
+                } else {
+                    self.features.remove(&id);
+                    self.bodies.remove(&body);
+                    self.components.iter_mut().for_each(|c| c.bodies.retain(|b| *b != body));
+                }
+                json!({})
+            }
+            "config.table" => self.table(),
+            "config.configure" => {
+                if self.rows.is_empty() {
+                    self.active_row = self.fresh();
+                    self.rows.push((self.active_row, "Default".into(), BTreeMap::new()));
+                }
+                for o in args["occurrences"].as_array().unwrap() {
+                    let column = format!("suppress_occurrence:{o}");
+                    self.now.insert(column.clone(), "false".into());
+                    self.rows.iter_mut().for_each(|r| drop(r.2.insert(column.clone(), "false".into())));
+                }
+                self.table()
+            }
+            "config.row" => {
+                if args["name"].is_string() {
+                    let id = self.fresh();
+                    self.rows.push((id, args["name"].as_str().unwrap().into(), self.now.clone()));
+                    json!({"id": id})
+                } else {
+                    let row = self.row(&args["name"]).unwrap();
+                    for (k, v) in args["values"].as_object().unwrap() {
+                        row.2.insert(k.clone(), v.as_str().unwrap().into());
+                    }
+                    json!({"id": args["name"]})
+                }
+            }
+            "config.activate" => {
+                self.now = self.row(&args["row"]).unwrap().2.clone();
+                self.active_row = args["row"].as_i64().unwrap();
+                self.unsaved = false;
                 json!({})
             }
             "component.metadata.set" => {
-                let c = self.components.iter_mut().find(|c| json!(c.id) == args["component"]).unwrap();
+                let c = self.component(&args["component"]);
                 c.properties = args["properties"].clone();
                 c.manufacturer_part_no = args["part_number"].clone();
                 json!({})
@@ -202,17 +412,19 @@ impl Host for Stand {
                 json!({"properties": c.properties, "part_number": c.manufacturer_part_no})
             }
             "component.list" => {
+                let live: BTreeSet<i64> = self.placed().iter().filter(|p| !self.suppressed(&p.path)).filter_map(|p| p.path.last().copied()).collect();
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
                 list.extend(self.components.iter().map(|c| {
                     let occurrences: Vec<Value> = (c.placements.iter().enumerate())
+                        .filter(|(_, (id, _))| live.contains(id))
                         .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1)}))
                         .collect();
                     json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": c.bodies, "occurrences": occurrences})
                 }));
-                json!({"components": list})
+                json!({"components": list, "active": self.active})
             }
             "inspect.measure" => {
-                let bodies: Vec<Value> = (self.world().iter())
+                let bodies: Vec<Value> = (self.world().iter().filter(|b| !self.suppressed(&b.2)))
                     .map(|(n, body, _, (lo, hi))| {
                         let faces = if self.shaped.contains(body) { 9 } else { 6 };
                         json!({"name": n, "bbox": {"min": lo, "max": hi}, "faces": faces, "face_types": {"plane": faces}})
@@ -225,48 +437,115 @@ impl Host for Stand {
                 self.stored = Some(args["document"].clone());
                 json!({})
             }
-            "drawing.list" => json!({"drawings": []}),
-            "drawing.create" if self.no_sheet_size => json!({"sheets": [{"id": 1}]}),
-            "drawing.create" => json!({"sheets": [{"id": 1, "size_mm": SHEET}]}),
+            "drawing.list" => json!({"drawings": self.drawings.iter().map(|(id, name)| json!({"id": id, "name": name})).collect::<Vec<_>>()}),
+            "drawing.open" => {
+                let (id, name) = self.drawings.iter().find(|d| args["drawing"] == d.0).unwrap();
+                json!({"id": id, "name": name, "placed_symbols": [], "sheets": [self.sheet_of(id)]})
+            }
+            "drawing.create" if self.no_sheet_size => json!({"id": "none", "sheets": [{"id": 1}]}),
+            "drawing.create" => {
+                let id = format!("drawing {}", self.fresh());
+                self.drawings.push((id.clone(), args["name"].as_str().unwrap().into()));
+                json!({"id": id, "sheets": [self.sheet_of(&id)]})
+            }
+            "drawing.status" => {
+                let of = |b: &String| if self.bodies.contains_key(b) { "ok" } else { "lost" };
+                json!({"dimensions": self.dimensions.iter().map(|(_, b)| json!({"status": of(b)})).collect::<Vec<_>>()})
+            }
             "drawing.view.base" => {
-                let mut lo = [f64::INFINITY; 2];
-                let mut hi = [f64::NEG_INFINITY; 2];
-                let paths = |v: &Value| -> Vec<Vec<i64>> { serde_json::from_value(v.clone()).unwrap_or_default() };
-                let (shown, hidden) = (paths(&args["source"]["occurrences"]), paths(&args["hide"]));
-                let left_out = |body: &str, path: &[i64]| {
-                    args["hide_bodies"].as_array().is_some_and(|a| a.iter().any(|h| h["body"] == body && h["path"] == json!(path)))
-                };
-                let mut drawn = Vec::new();
-                for (_, body, path, (blo, bhi)) in self.world() {
-                    let under = |list: &[Vec<i64>]| list.iter().any(|p| path.starts_with(p));
-                    if under(&shown) && !under(&hidden) && !left_out(&body, &path) {
-                        lo = [lo[0].min(blo[0]), lo[1].min(blo[2])];
-                        hi = [hi[0].max(bhi[0]), hi[1].max(bhi[2])];
-                        drawn.push(body);
-                    }
-                }
-                let text = args["scale"].as_str().unwrap().to_string();
-                let s = scale_of(&text).unwrap();
-                let at = [args["position_mm"][0].as_f64().unwrap(), args["position_mm"][1].as_f64().unwrap()];
-                let half = [(hi[0] - lo[0]) * s / 2.0, (hi[1] - lo[1]) * s / 2.0];
+                self.check_source(args)?;
+                let id = self.fresh();
                 self.views.push(View {
-                    scale: text,
-                    drawn,
-                    extents: (lo, hi),
-                    boundary: ([at[0] - half[0], at[1] - half[1]], [at[0] + half[0], at[1] + half[1]]),
+                    id,
+                    drawing: args["sheet"].as_str().unwrap().trim_start_matches("sheet of ").into(),
+                    asked: args.clone(),
+                    at: [args["position_mm"][0].as_f64().unwrap(), args["position_mm"][1].as_f64().unwrap()],
+                    scale: args["scale"].as_str().unwrap().into(),
+                    drawn: vec![],
+                    extents: Default::default(),
+                    boundary: Default::default(),
                 });
-                json!({"view": self.views.len()})
+                self.look(self.views.len() - 1);
+                json!({"view": id})
+            }
+            "drawing.view.edit" => {
+                self.check_source(&args["set"])?;
+                // SolidCraft judges an edit by the configuration the view still names as well.
+                let named = self.views.iter().find(|v| args["view"] == v.id).unwrap().asked["configuration"].clone();
+                let of_row = self.row(&named).map(|r| r.2.clone());
+                let shown = self.now.clone();
+                self.now = of_row.unwrap_or(shown.clone());
+                let checked = self.check_source(&args["set"]);
+                self.now = shown;
+                checked?;
+                let v = self.views.iter_mut().find(|v| args["view"] == v.id).unwrap();
+                for (k, x) in args["set"].as_object().unwrap() {
+                    v.asked[k] = x.clone();
+                }
+                json!({})
             }
             "drawing.view.inspect" => {
-                let v = &self.views[args["view"].as_u64().unwrap() as usize - 1];
+                let at = self.views.iter().position(|v| args["view"] == v.id).unwrap();
+                self.look(at);
+                let v = &self.views[at];
                 json!({
                     "direction": {"x": [1.0, 0.0, 0.0], "y": [0.0, 0.0, 1.0]},
                     "extents": {"min": v.extents.0, "max": v.extents.1},
                     "boundary_mm": {"min": v.boundary.0, "max": v.boundary.1},
-                    "settings": {"scale": {"value": v.scale}}
+                    "settings": {"scale": {"value": v.scale}, "hide": {"set": v.asked["hide"]}, "hide_bodies": {"set": v.asked["hide_bodies"]}}
                 })
             }
-            "drawing.export" => json!({"dxf": sheet_dxf(self.dxf_bytes)}),
+            "drawing.note.add" => {
+                let id = format!("note {}", self.fresh());
+                let view = args["anchor"]["view"].as_i64();
+                let drawing = self.views.iter().find(|v| Some(v.id) == view).unwrap().drawing.clone();
+                let at = [args["at"][0].as_f64().unwrap(), args["at"][1].as_f64().unwrap()];
+                self.notes.push(Note {
+                    id: id.clone(),
+                    drawing,
+                    view,
+                    at,
+                    text: args["content"].as_str().unwrap().into(),
+                    cap: args["cap_mm"].as_f64().unwrap(),
+                });
+                json!({"note": id})
+            }
+            "drawing.note.edit" => {
+                let n = self.notes.iter_mut().find(|n| args["note"] == n.id).unwrap();
+                n.at = [args["set"]["at"][0].as_f64().unwrap(), args["set"]["at"][1].as_f64().unwrap()];
+                json!({})
+            }
+            "drawing.note.inspect" => {
+                let n = self.notes.iter().find(|n| args["note"] == n.id).unwrap();
+                json!({"text": n.text, "record": {"at": n.at, "cap_mm": n.cap}})
+            }
+            "drawing.note.delete" => {
+                let at = self.notes.iter().position(|n| args["note"] == n.id).unwrap();
+                self.notes.remove(at);
+                json!({})
+            }
+            "drawing.export" => {
+                let drawing = args["sheet"].as_str().unwrap().trim_start_matches("sheet of ");
+                self.exported_with = self.notes.iter().filter(|n| n.drawing == drawing).map(|n| n.text.clone()).collect();
+                let dxf = sheet_dxf(self.dxf_bytes);
+                let Some(path) = args["path"].as_str() else {
+                    if dxf.len() > MAX_REPLY_BYTES + 100 {
+                        return Err(Error::Limit("the reply is over 1 MiB".into()));
+                    }
+                    return Ok(json!({"dxf": dxf}));
+                };
+                if self.no_file_commands || self.files_refused {
+                    return Err(Error::Permission("drawing.export writes files, which was not approved".into()));
+                }
+                let name = path.strip_prefix("grant:panel/").unwrap().to_string();
+                if self.held.contains(&name) {
+                    return Err(Error::Command { command: command.into(), reason: "Access is denied".into() });
+                }
+                // Written at once, whatever becomes of the run.
+                let bytes = dxf.len();
+                self.disk.insert(name, dxf.into_bytes());
+                json!({"bytes": bytes})
+            }
             _ => json!({}),
         })
     }
@@ -276,14 +555,17 @@ impl Host for Stand {
         }
         Ok(self.file.clone().unwrap_or_else(example_text).into_bytes())
     }
-    fn write_file(&mut self, _grant: &str, path: &str, _data: &[u8]) -> Result<(), Error> {
+    fn write_file(&mut self, _grant: &str, path: &str, data: &[u8]) -> Result<(), Error> {
         if self.files_refused {
             return Err(Error::Permission("no folder is approved for this plugin".into()));
         }
         self.writes.push(path.into());
+        self.staged.push((path.into(), data.to_vec()));
         Ok(())
     }
-    fn progress(&mut self, _fraction: f32, _message: &str) {}
+    fn progress(&mut self, _fraction: f32, _message: &str) {
+        self.reports += 1;
+    }
     fn cancelled(&mut self) -> bool {
         false
     }
@@ -346,6 +628,14 @@ fn import_refuses_a_panel_too_large_for_one_run_before_making_anything() {
     let r = execute(&mut h, "import", &json!({"exchange": with_devices(devices)}).to_string());
     assert!(matches!(r, Err(Error::Unsupported(s)) if s.contains("commands")));
     assert!(h.calls.iter().all(|(c, _)| c != "component.create"));
+}
+
+#[test]
+fn a_large_panel_import_accepts_fits_the_calls_one_run_may_make() {
+    let devices = (0..1290).map(|n| plate_device(n, [100.0, 100.0], Some([10.0, 10.0, 10.0]), 0, false)).collect();
+    let mut h = Stand::default();
+    h.import(&with_devices(devices));
+    assert!(h.calls.len() + h.reports <= MAX_COMMANDS, "{} commands and {} reports", h.calls.len(), h.reports);
 }
 
 #[test]
@@ -439,7 +729,7 @@ fn a_device_hanging_past_the_plate_still_leaves_each_view_in_its_place() {
     h.shift("-K1", [260.0, 0.0, 0.0]);
     let b = h.bodies.get_mut("-K1").unwrap();
     (b.0[0], b.1[0]) = (b.0[0] - 250.0, b.1[0] + 250.0);
-    h.views.clear();
+    h.delete_drawings();
     let moved = h.drawing(json!({})).unwrap();
     assert_views_fit(&h);
     let s = |r: &Value| scale_of(r["scale"].as_str().unwrap()).unwrap();
@@ -507,17 +797,16 @@ fn a_model_nested_in_a_device_is_the_device_and_the_box_it_replaces_is_left_out(
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&with_devices(vec![plate_device(1, [200.0, 300.0], SMALL, 0, false)]));
     let of = |r: &Value| in_view(view(&r["map"], "plate"), &id(1)).cloned().expect("the device is drawn");
-    let boxed = of(&h.drawing(json!({})).unwrap());
+    let boxed = of(&h.drawing(json!({"detail": "full"})).unwrap());
     // Half as high again as the box, and beside it.
     let (lo, hi) = moved_by(h.corners("-K1"), [100.0, 0.0, 0.0]);
     h.insert_model("-K1", "Maker's model", (lo, [hi[0], hi[1], hi[2] + 45.0]));
-    h.views.clear();
-    let both = h.drawing(json!({})).unwrap();
+    let both = h.drawing(json!({"detail": "full"})).unwrap();
     assert!(!h.views[0].drawn.contains(&"-K1".to_string()), "the box is not in the picture: {:?}", h.views[0]);
     assert!(h.views[0].drawn.contains(&"Maker's model".to_string()));
     assert!(both["message"].as_str().unwrap().contains("left out where a model is there too: -K1"), "{}", both["message"]);
     h.delete_bodies("-K1");
-    let alone = h.drawing(json!({})).unwrap();
+    let alone = h.drawing(json!({"detail": "full"})).unwrap();
     assert_eq!(of(&both)["outline"], of(&alone)["outline"], "the model's outline, with the box and without");
     assert_eq!(of(&alone)["tag"], "-K1");
     assert_ne!(of(&alone)["outline"], boxed["outline"]);
@@ -537,7 +826,7 @@ fn every_placement_nested_in_a_device_counts_and_a_device_inside_another_is_its_
     h.components[block].placements.extend([(901, [45.0, 0.0, 0.0]), (902, [90.0, 0.0, 0.0])]);
     let (strip, inner) = (h.at("-K1"), h.at("-K2"));
     h.components[inner].parent = h.components[strip].id;
-    let reply = h.drawing(json!({})).unwrap();
+    let reply = h.drawing(json!({"detail": "full"})).unwrap();
     let width = |v: &Value| v["in_3d"]["size"][0].as_f64().unwrap();
     assert!((width(&reply["map"]["devices"][0]) - 3.0 * width(&reply["map"]["devices"][1])).abs() < 0.01, "{}", reply["map"]["devices"]);
     assert!(in_view(view(&reply["map"], "door"), &id(2)).is_some());
@@ -654,8 +943,275 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&example_text());
+    for detail in ["outline", "full"] {
+        h.drawing(json!({"detail": detail})).unwrap();
+        // Again with a device moved, another gone and the first in both views, so everything kept is brought up to date.
+        h.shift("-K01", [30.0, 0.0, 0.0]);
+        h.delete_bodies("-S01");
+        h.drawing(json!({"detail": detail})).unwrap();
+    }
+    h.delete_component("ECAD outline");
     h.drawing(json!({})).unwrap();
     for (c, _) in &h.calls {
         assert!(allowed.contains(&c.as_str()), "{c} is listed in the manifest");
     }
+}
+
+/// A panel with a device on the plate and one on the door.
+fn two_devices() -> Stand {
+    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
+    h.import(&with_devices(vec![plate_device(1, [150.0, 300.0], SMALL, 0, false), door_device(2, [300.0, 500.0], SMALL)]));
+    h
+}
+
+/// The corners of the outline's box for `name` that view `at` draws.
+fn outline_box(h: &Stand, at: usize, name: &str) -> Corners {
+    let body = h.views[at].drawn.iter().find(|b| b.split(" #").next() == Some(&format!("Outline of {name}"))).expect(name);
+    h.bodies[body]
+}
+
+#[test]
+fn a_panel_whose_detail_passes_one_mib_goes_by_file_and_as_text_is_refused_with_both_ways_out() {
+    let mut h = Stand { dxf_bytes: 3 * MAX_REPLY_BYTES, ..two_devices() };
+    let reply = h.drawing(json!({"detail": "full"})).unwrap();
+    assert_eq!(reply["files"], json!(["+CP1.dxf", "+CP1.map.json"]));
+    assert!(h.disk["+CP1.dxf"].len() > MAX_REPLY_BYTES);
+    assert_eq!(serde_json::from_slice::<Value>(&h.disk["+CP1.map.json"]).unwrap(), reply["map"], "the map of that drawing beside it");
+    h.drawing(json!({"detail": "full"})).unwrap();
+    assert!(h.notes.iter().any(|n| n.text == "-K1"), "the tags are on SolidCraft's sheet after a run");
+    assert_eq!(h.exported_with, ["Mounting plate", "Door"], "the titles are in the file, and the tags only in the map ECAD draws them from");
+    let r = h.drawing(json!({"detail": "full", "files": false, "include_dxf": true}));
+    assert!(matches!(&r, Err(Error::Limit(s)) if s.contains("files: true") && s.contains("detail: outline")), "{r:?}");
+}
+
+#[test]
+fn an_outline_of_too_many_parts_is_refused_with_the_way_out() {
+    let mut h = Stand { dxf_bytes: 3 * MAX_REPLY_BYTES, ..two_devices() };
+    let r = h.drawing(json!({}));
+    assert!(matches!(&r, Err(Error::Limit(s)) if s.contains("detail: full")), "{r:?}");
+    assert!(h.disk.is_empty());
+}
+
+#[test]
+fn full_detail_without_the_file_commands_says_what_to_approve_and_the_outline_does_without() {
+    let mut h = Stand { no_file_commands: true, ..two_devices() };
+    let r = h.drawing(json!({"detail": "full"}));
+    assert!(
+        matches!(&r, Err(Error::Permission(s)) if s.contains("approve") && s.contains("`file`") && s.contains("`panel`") && s.contains("detail: outline")),
+        "{r:?}"
+    );
+    assert!(h.disk.is_empty(), "no map without its DXF");
+    h.drawing(json!({})).unwrap();
+    assert_eq!(h.disk.len(), 2);
+}
+
+#[test]
+fn a_dxf_that_cannot_be_replaced_leaves_the_earlier_drawing_and_its_map() {
+    for detail in ["outline", "full"] {
+        let mut h = two_devices();
+        h.drawing(json!({"detail": detail})).unwrap();
+        let (before, stored) = (h.disk.clone(), h.stored.clone());
+        h.shift("-K1", [100.0, 0.0, 0.0]);
+        h.held.insert("+CP1.dxf".into());
+        assert!(h.drawing(json!({"detail": detail})).is_err());
+        assert_eq!(h.disk, before, "{detail}: both files are the earlier ones");
+        if detail == "full" {
+            assert_eq!(h.stored, stored, "the design is as it was too");
+        }
+        h.held.clear();
+        h.drawing(json!({"detail": detail})).unwrap();
+        assert_ne!(h.disk["+CP1.map.json"], before["+CP1.map.json"], "{detail}: written once the file is free");
+    }
+}
+
+#[test]
+fn a_device_reaching_the_plate_and_the_door_is_in_both_views() {
+    for detail in ["outline", "full"] {
+        let mut h = two_devices();
+        let (plate, door) = (h.corners("Mounting plate").0[1], h.corners("Door").1[1]);
+        let b = h.bodies.get_mut("-K1").unwrap();
+        (b.0[1], b.1[1]) = (door + 1.0, plate);
+        let reply = h.drawing(json!({"detail": detail})).unwrap();
+        for looks in ["plate", "door"] {
+            assert!(in_view(view(&reply["map"], looks), &id(1)).is_some(), "{detail}: on the {looks} view");
+        }
+        for v in &h.views {
+            assert!(v.drawn.iter().any(|b| b.contains("-K1")), "{detail}: drawn in {v:?}");
+        }
+        assert_eq!(reply["devices_drawn"], 2, "one device, though in two views");
+        assert!(reply["message"].as_str().unwrap().contains("reaches both: -K1"), "{}", reply["message"]);
+    }
+}
+
+/// What the person does to the drawing stays: its name, where a view and a title stand, a view's scale, and their note.
+#[test]
+fn a_later_run_keeps_the_drawing_and_the_map_follows_the_view_the_person_moved() {
+    for detail in ["outline", "full"] {
+        let mut h = two_devices();
+        let first = h.drawing(json!({"detail": detail})).unwrap();
+        let (drawing, view_id, title) =
+            (h.drawings[0].0.clone(), h.views[0].id, h.notes.iter().find(|n| n.text == "Mounting plate").unwrap().clone());
+        h.drawings[0].1 = "My cabinet".into();
+        h.views[0].at[1] += 40.0;
+        h.views[0].scale = "1:10".into();
+        h.notes.push(Note { id: "mine".into(), drawing: drawing.clone(), view: None, at: [30.0, 30.0], text: "Ask Jo".into(), cap: 3.5 });
+        h.notes.iter_mut().find(|n| n.id == title.id).unwrap().at = [5.0, 60.0];
+        h.shift("-K1", [50.0, 0.0, 0.0]);
+        let again = h.drawing(json!({"detail": detail, "paper": "a4"})).unwrap();
+        assert_eq!(h.drawings, [(drawing, "My cabinet".to_string())], "{detail}: the same drawing");
+        assert_eq!(again["sheet"], first["sheet"]);
+        assert_eq!((h.views.len(), h.views[0].id, h.views[0].scale.as_str()), (2, view_id, "1:10"), "{detail}");
+        assert!(h.notes.iter().any(|n| n.id == "mine" && n.text == "Ask Jo"), "{detail}: {:?}", h.notes);
+        let titles: Vec<&Note> = h.notes.iter().filter(|n| n.text == "Mounting plate").collect();
+        assert!(titles.len() == 1 && (titles[0].at[1] - 60.0).abs() < 0.01, "{detail}: the title where the person put it: {titles:?}");
+
+        let (v, s) = (&h.views[0], 0.1);
+        assert_eq!(view(&again["map"], "plate")["scale"].as_f64(), Some(s));
+        let k1 = h.corners("-K1");
+        let x = v.boundary.0[0] + (k1.0[0] - v.extents.0[0]) * s;
+        let z = v.boundary.0[1] + (k1.0[2] - v.extents.0[1]) * s;
+        let at = &in_view(view(&again["map"], "plate"), &id(1)).unwrap()["outline"][0];
+        assert!((at[0].as_f64().unwrap() - x).abs() < 0.01 && (at[1].as_f64().unwrap() - z).abs() < 0.01, "{detail}: {at} is not {x}, {z}");
+        let area = &again["map"]["sheet"]["drawing_area"];
+        assert!(area[0][0].as_f64().unwrap() <= 30.0 && area[0][1].as_f64().unwrap() <= 30.0, "{detail}: the person's note is kept too: {area}");
+        assert_eq!(again["map"]["sheet"]["name"], "My cabinet");
+    }
+}
+
+/// Every view is made without hidden lines until the person turns them on for it; that and what they hide in it stay,
+/// also when the parts on the door change.
+#[test]
+fn a_later_run_keeps_a_views_own_settings() {
+    let mut h = two_devices();
+    h.insert_model("Door", "Lock", moved_by(h.corners("Door"), [0.0; 3]));
+    h.drawing(json!({"detail": "full"})).unwrap();
+    h.drawing(json!({})).unwrap();
+    assert!(h.views.len() == 4 && h.views.iter().all(|v| v.asked["visual_style"] == "visible"), "off at first: {:?}", h.views);
+    let hidden_lines = |h: &Stand| h.views[1].asked["visual_style"] == "visible_hidden";
+    let lock = h.placed().into_iter().find(|p| h.components[p.component].name == "Lock").unwrap().path;
+    h.views[1].asked["visual_style"] = json!("visible_hidden");
+    h.views[1].asked["tangent_edges"] = json!("show");
+    h.views[1].asked["hide"] = json!([lock]);
+    h.drawing(json!({"detail": "full"})).unwrap();
+    assert!(hidden_lines(&h), "kept with nothing changed");
+
+    // -K1 goes to the door with a model beside its box, so what the view draws and leaves out both change.
+    let door = h.corners("Door").1[1];
+    h.stand_at("-K1", 150.0, 300.0, door + 60.0);
+    h.insert_model("-K1", "Maker's model", h.corners("-K1"));
+    h.drawing(json!({"detail": "full"})).unwrap();
+    let v = &h.views[1];
+    assert!(v.drawn.contains(&"Maker's model".to_string()) && !v.drawn.contains(&"-K1".to_string()), "{v:?}");
+    assert!(!v.drawn.contains(&"Lock".to_string()), "what the person hid stays hidden: {v:?}");
+    assert!(hidden_lines(&h) && v.asked["tangent_edges"] == "show", "{v:?}");
+}
+
+#[test]
+fn a_deleted_drawing_is_made_again_and_said_so_and_a_deleted_view_stays_deleted() {
+    let mut h = two_devices();
+    let first = h.drawing(json!({})).unwrap();
+    assert!(!first["message"].as_str().unwrap().contains("made again"));
+    h.delete_drawings();
+    let again = h.drawing(json!({})).unwrap();
+    assert!(again["message"].as_str().unwrap().contains("deleted, so it was made again"), "{}", again["message"]);
+    assert_eq!((h.drawings.len(), h.views.len()), (1, 2));
+
+    let door = h.views.remove(1).id;
+    h.notes.retain(|n| n.view != Some(door));
+    let without = h.drawing(json!({})).unwrap();
+    assert_eq!((h.views.len(), &without["not_drawn"]), (1, &json!(["-K2"])));
+    assert!(without["message"].as_str().unwrap().contains("-K2 (its view was deleted from the sheet)"), "{}", without["message"]);
+    h.views.clear();
+    let r = h.drawing(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("delete the drawing")), "{r:?}");
+    assert!(h.calls.iter().all(|(c, _)| c != "drawing.delete" && c != "drawing.view.delete"), "the plugin deletes neither");
+}
+
+/// The boxes the outline is drawn from are never read as the panel: not by the map, the full-detail views or the next
+/// import, whether they are switched off, as a run leaves them, or on, as a person may have them.
+#[test]
+fn the_outlines_boxes_are_never_taken_for_the_panel() {
+    let mut h = two_devices();
+    let devices = |r: &Value| (r["map"]["devices"].clone(), r["map"]["views"].clone(), r["not_drawn"].clone());
+    let before = devices(&h.drawing(json!({"detail": "full"})).unwrap());
+    assert!(h.components.iter().all(|c| !c.name.contains("outline")), "full detail makes no boxes");
+    h.drawing(json!({})).unwrap();
+    let own = h.components[h.at("ECAD outline")].id + 1;
+    assert!(h.suppressed(&[own]), "switched off after the run");
+
+    h.now = h.rows.iter().find(|r| r.1 == "ECAD outline").unwrap().2.clone();
+    h.active_row = h.rows.iter().find(|r| r.1 == "ECAD outline").unwrap().0;
+    assert!(!h.suppressed(&[own]), "the person's choice to look at them");
+    let full = h.drawing(json!({"detail": "full"})).unwrap();
+    assert_eq!(devices(&full), before);
+    let sheet = full["sheet"].as_str().unwrap().trim_start_matches("sheet of ").to_string();
+    for v in h.views.iter().filter(|v| v.drawing == sheet) {
+        assert!(v.drawn.iter().all(|b| !b.starts_with("Outline of")), "{v:?}");
+    }
+    assert_eq!(devices(&h.drawing(json!({})).unwrap()).0, before.0);
+    // Not even dragged into a device, where any other component would be the device's model.
+    let (at, k1) = (h.at("ECAD outline"), h.components[h.at("-K1")].id);
+    h.components[at].parent = k1;
+    assert_eq!(devices(&h.drawing(json!({"detail": "full"})).unwrap()).0, before.0);
+    h.components[at].parent = 0;
+    assert!(!h.suppressed(&[own]), "and it stays their choice");
+    let again = execute(&mut h, "import", &json!({"exchange": example_text()}).to_string());
+    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
+}
+
+#[test]
+fn a_moved_device_keeps_its_box_in_front_of_the_plate_and_a_part_gone_loses_it() {
+    let mut h = two_devices();
+    h.drawing(json!({})).unwrap();
+    let (features, first) = (h.features.clone(), outline_box(&h, 0, "-K1"));
+    h.calls.clear();
+    h.shift("-K1", [40.0, 0.0, 10.0]);
+    h.delete_bodies("-K2");
+    h.drawing(json!({})).unwrap();
+    assert_eq!(h.calls.iter().filter(|(c, _)| c == "timeline.edit").count(), 1, "only the box of what moved is touched");
+    let moved = outline_box(&h, 0, "-K1");
+    assert!((moved.0[0] - first.0[0] - 40.0).abs() < 0.01 && (moved.0[2] - first.0[2] - 10.0).abs() < 0.01, "{first:?} to {moved:?}");
+    assert!(moved.1[1] < outline_box(&h, 0, "the face").0[1], "in front of the plate");
+    assert!(h.features.iter().all(|(f, b)| features.get(f) == Some(b)), "no box is made anew: {:?}", h.features);
+    assert_eq!(h.features.len(), features.len() - 1, "only -K2's is gone");
+
+    // One the person deleted is made again, though nothing moved.
+    let (feature, body) = h.features.iter().find(|(_, b)| b.starts_with("Outline of -K1")).map(|(f, b)| (*f, b.clone())).unwrap();
+    h.features.remove(&feature);
+    h.bodies.remove(&body);
+    h.components.iter_mut().for_each(|c| c.bodies.retain(|b| *b != body));
+    let reply = h.drawing(json!({})).unwrap();
+    assert!(reply["message"].as_str().unwrap().contains("made again"), "{}", reply["message"]);
+    outline_box(&h, 0, "-K1");
+}
+
+#[test]
+fn a_deleted_outline_component_is_made_again_with_what_that_cost() {
+    let mut h = two_devices();
+    h.drawing(json!({})).unwrap();
+    h.dimensions = vec![(h.views[0].id, "Outline of -K1".into()), (h.views[0].id, "-K1".into())];
+    h.delete_component("ECAD outline");
+    let ids = (h.drawings[0].0.clone(), h.views[0].id);
+    let reply = h.drawing(json!({})).unwrap();
+    let said = reply["message"].as_str().unwrap();
+    assert!(said.contains("`ECAD outline` was deleted, so it was made again"), "{said}");
+    assert_eq!((h.drawings[0].0.clone(), h.views[0].id), ids, "the drawing and its views are kept");
+    outline_box(&h, 0, "-K1");
+    assert!(h.suppressed(&[h.components[h.at("ECAD outline")].id + 1]));
+}
+
+/// Switching the boxes on and off goes through the design's configuration, which would undo what it does not hold.
+#[test]
+fn a_design_with_changes_its_configuration_does_not_hold_is_not_switched() {
+    let mut h = two_devices();
+    h.drawing(json!({})).unwrap();
+    h.unsaved = true;
+    h.drawing(json!({})).expect("nothing to switch when the views stay as they are");
+    assert!(h.unsaved, "their changes are left alone");
+    h.delete_drawings();
+    let r = h.drawing(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("configuration")), "{r:?}");
+    assert!(h.unsaved);
+    h.drawing(json!({"detail": "full"})).expect("full detail leaves the configurations alone");
+    assert!(h.unsaved);
 }

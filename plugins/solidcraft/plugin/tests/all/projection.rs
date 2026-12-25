@@ -64,3 +64,23 @@ fn the_fitting_scale_is_the_largest_that_fits() {
     assert!(bigger > s, "more room gives a larger scale");
     assert_eq!(scale_of("five"), None);
 }
+
+/// SolidCraft gives a turned view's extents turned and its axes not: at 90 degrees the plate's x runs up the sheet and its
+/// height runs to the left.
+#[test]
+fn a_view_turned_on_the_sheet_turns_its_outlines() {
+    let f = ViewFrame::from_inspect(&json!({
+        "direction": {"x": [1.0, 0.0, 0.0], "y": [0.0, 0.0, 1.0]},
+        "rotation": 90.0,
+        "extents": {"min": [-700.0, 0.0], "max": [0.0, 500.0]},
+        "boundary_mm": {"min": [50.0, 70.0], "max": [190.0, 170.0]},
+        "settings": {"scale": {"value": "1:5"}}
+    }))
+    .unwrap();
+    let low = f.outline(&block(100.0, 100.0, 40.0, 80.0), SHEET).unwrap();
+    let right = f.outline(&block(200.0, 100.0, 40.0, 80.0), SHEET).unwrap();
+    let up = f.outline(&block(100.0, 300.0, 40.0, 80.0), SHEET).unwrap();
+    assert!((right[0][1] - low[0][1] - 100.0 * 0.2).abs() < 1e-6 && (right[0][0] - low[0][0]).abs() < 1e-6, "{low:?} {right:?}");
+    assert!((low[0][0] - up[0][0] - 200.0 * 0.2).abs() < 1e-6, "{low:?} {up:?}");
+    assert!(low[2][1] - low[0][1] < low[2][0] - low[0][0], "a tall device lies on its side: {low:?}");
+}

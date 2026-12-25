@@ -7,6 +7,8 @@
 //! - The view's `extents` are what it draws on that plane, and its `boundary_mm` where that lands on the sheet,
 //!   so a plane point q is at `boundary.min + (q − extents.min) × scale` on the sheet, in sheet millimetres
 //!   from the sheet's bottom-left corner.
+//! - A view turned on the sheet (`rotation`, degrees anticlockwise) gives its extents turned and its axes not, so the
+//!   axes are turned here.
 //! - A box's outline is the rectangle round its eight corners as the view sees them, clipped to the sheet: the
 //!   footprint a person would pick it by. A box the view does not reach at all has no outline.
 //!
@@ -35,6 +37,11 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 impl ViewFrame {
+    /// The middle of the view's drawing on the sheet, which SolidCraft places it by.
+    pub fn middle(&self) -> [f64; 2] {
+        [0, 1].map(|k| (self.boundary_min[k] + self.boundary_max[k]) / 2.0)
+    }
+
     /// The sheet point of model point `p`.
     pub fn to_sheet(&self, p: [f64; 3]) -> [f64; 2] {
         let q = [dot(p, self.x), dot(p, self.y)];
@@ -79,6 +86,8 @@ impl ViewFrame {
         let dir = &reply["direction"];
         let x = v3(&dir["x"]).ok_or_else(|| missing("direction x"))?;
         let y = v3(&dir["y"]).ok_or_else(|| missing("direction y"))?;
+        let (sin, cos) = reply["rotation"].as_f64().unwrap_or(0.0).to_radians().sin_cos();
+        let (x, y) = ([0, 1, 2].map(|k| x[k] * cos - y[k] * sin), [0, 1, 2].map(|k| x[k] * sin + y[k] * cos));
         let extents_min = v2(&reply["extents"]["min"]).ok_or_else(|| missing("extents"))?;
         let extents_max = v2(&reply["extents"]["max"]).ok_or_else(|| missing("extents"))?;
         let boundary_min = v2(&reply["boundary_mm"]["min"]).ok_or_else(|| missing("boundary"))?;

@@ -24,24 +24,65 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 | Entry | Effect | What it does |
 | --- | --- | --- |
 | `import` | edit | Reads a panel exchange file, given as its text (`exchange`) or as a file name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
-| `drawing` | edit | Reads the components as they are now (after any moves in 3D) and makes a drawing `Panel <location>`: the plate's front view and the door seen from outside, at the largest ISO scale at which each whole view fits its half of the sheet (A3 unless `paper` says otherwise), so a box moved past the plate shrinks the drawing rather than running off it. Each device is drawn on the face it stands on in 3D now ([below](#which-face-a-device-is-on)), whatever face it had at import. Projects the box round each device's bodies to an outline and writes each drawn device's tag as DXF text centred in it (layer `ECAD-TAGS`, 1.8 to 3.5 mm high, for other DXF viewers: ECAD hides that layer and draws the tags from the map) and each view's title (`Mounting plate`, `Door`) as text under the view on the layer `ECAD-TITLES`, 3.5 mm high, which ECAD shows, then writes `<name>.dxf` and `<name>.map.json` into the approved folder (`name` defaults to the location, `+CP1`), with `built_from` = the export's fingerprint, each view's `scale` (paper mm per real mm, as SolidCraft reports it: 0.2 for 1:5) and a device with no tag given no tag in the map, and `devices` = each device's place, size and part as exported and as they are in 3D now (its box, on the face it stands on, with no place when it is on none, and its part number), so ECAD can name one that was changed on either side, and returns the map (and the DXF with `include_dxf: true`). The sheet has no title block; SolidCraft has no sheet without its border, so the map's `drawing_area` is the views and their titles with 2 mm round them, kept 12 mm inside the paper's edges (inside the 10 mm border), and ECAD crops the border off. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
+| `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as `<name>.dxf` with its map `<name>.map.json` into the approved folder and returns the map. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made; `name` defaults to the location (`+CP1`). For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
+
+### The drawing
+
+- **Views.** The plate from the front and the door as the operator sees it, each in its half of the sheet, at the largest ISO
+  scale at which each whole view fits (A3 unless `paper` says otherwise). Each device is in the view of the face it stands on
+  now ([below](#which-face-a-device-is-on)), whatever face it had at import.
+- **Hidden lines are off** in every view the plugin makes, in the outline and in full detail. The person turns them on for a view in
+  SolidCraft, and later runs keep that.
+- **Kept.** The design's plugin data holds the ids of the drawing, its views and its notes, one set for each `detail`. A later run
+  opens that drawing and changes only its own: what a view draws, when the parts on that face changed, and its own notes. A view keeps its style, tangent edges and what the person hid in it. The
+  map is worked out from where each view stands then, at its scale and turn. A drawing that is gone is made again and the message
+  says so; the plugin deletes neither drawings nor views.
+- **Tags and titles** are notes tied to their view. In the outline's DXF they are text, on the layers `ECAD-TAGS` (hidden by
+  ECAD, which draws the tags from the map) and `ECAD-TITLES` (shown). In full detail SolidCraft writes the file: the titles are in it as
+  SolidCraft draws them, and the tags are put on the sheet after it, so they are not twice in ECAD.
+- **The map** has `built_from` = the export's fingerprint; each view's `scale` (0.2 for 1:5); the box round each device's
+  bodies as its outline; and `devices` = each device's place, size and part as exported and as they are in 3D now, so ECAD can
+  name one changed on either side. `drawing_area` is the views and their titles with 2 mm round them, or all of the space inside
+  the sheet's border once anything on the sheet is not the plugin's.
+- **Two files, together.** SolidCraft publishes what a plugin writes only when the run has succeeded, and what its own export writes
+  at once. So the DXF is always the first of the two to be replaced and nothing is left to fail after an export: a DXF that cannot be
+  replaced leaves the earlier pair. A map that cannot be replaced after its DXF was is reported by SolidCraft and
+  leaves the new DXF beside the old map.
+
+### The outline
+
+One box per part, in a component `ECAD outline`, which SolidCraft's own views draw: the face, each rail and trunking body that does
+not lie within another, and each device round everything in it, one in front of the other so that no line crosses a device. A
+simplified picture of the models is not something SolidCraft offers, and lines drawn on the sheet would neither follow a view the
+person moves nor appear in a detail view of it.
+
+- The component is suppressed in every row of the design's configuration table but its own, `ECAD outline`, which the views draw.
+  Hiding it or leaving it out of the bill of materials is not enough: a volume, an interference check, a STEP export and a new view would
+  still have it.
+- A view can be given a component only while it is not suppressed, so a run that makes or repoints a view switches it on and off
+  again by activating the design's own row. A design with changes that row does not hold is refused, as that would undo them. A run that
+  fails or is stopped is undone by SolidCraft as a whole.
+- Each part keeps its box, known by its feature, so a dimension on it survives a move or a new size. Only the boxes of parts that
+  changed are touched; one the person deleted is made again, and one they reshaped is put right when its part next changes.
+- The component carries a role of its own, so it is never read as a part of the panel. It may be deleted: the next outline makes it
+  again.
 
 ### In 3D
 
 World X is the plate's x and world Z its y, from the plate's bottom-left corner; devices stand out from the plate
 towards the door, at negative world Y, so SolidCraft's front view shows the plate as ECAD's panel layout page
-does. The door is drawn as the operator sees it; a door device's body is on its inside and shows dashed in the
-door view.
+does. A door device's body is on the door's inside. In full detail
+only what comes through the door is drawn of it, with its tag, unless the view's hidden lines are on.
 
 ### Which bodies are a device
 
 - Every body in the component that carries the device's `ecad.device`, and in the components nested in it at any depth,
   placed any number of times. So a maker's model inserted into `-G1` is `-G1`. A nested component that has its own
   `ecad.role` is not part of the one it lies in. The plate, the door, the rails and trunking count the same way.
-- The import's box is a stand-in. While the device holds any other body, the box is left out of the outline and of the
-  picture, and the message says so. The box is known by its name and by still being a plain box, of any size. A box with
+- The import's box is a stand-in. While the device holds any other body, the box is left out of its outline and of the
+  full-detail view, and the message says so. The box is known by its name and by still being a plain box, of any size. A box with
   a model joined to it is the model.
 - A small part added beside the box (a label, a handle) therefore replaces it too: join it to the box to keep both.
 
@@ -55,7 +96,7 @@ bodies (at least half the size of the largest), so screws, hinges and a lock do 
 2. The device is **at** the face when its box overlaps it, or is at most **20 mm** clear of it: the deepest rail (15 mm)
    and a little play. A push button through the door overlaps it. A device wholly behind the plate's front is not at the
    plate.
-3. At one face only: it is on that face. At both: it is not drawn, but named.
+3. At one face only: it is on that face. At both: it is drawn in both views, and the message names it.
 4. At neither, but at most **60 mm** off the plate and at least twice as far from the door (a rail on brackets): it is on the
    plate.
 5. Anything else is not drawn, but named with the distances, or as outside the panel.
@@ -65,7 +106,7 @@ It is also named when it is no longer in 3D, has no body, or is there more than 
 Limits of the rule:
 
 - It uses boxes, so in a shallow enclosure a device that comes within 20 mm of both faces, or a switch on the plate with its
-  handle through the door, is named and not drawn. There is no way to tell the plugin the face by hand.
+  handle through the door, is drawn in both views. There is no way to tell the plugin the face by hand.
 - A door left open is not a face to measure from: close it before drawing. A device at the plate is still drawn.
 - A maker's plate or door left outside those two components is not found. With neither of them in 3D the drawing is refused.
 - A device on a side wall is drawn only if it also meets the rule for the plate or the door.
@@ -96,6 +137,9 @@ screen asks for:
 
 - **The folder `panel`**, read and write: where the plugin reads `*.panel.json` and writes `<name>.dxf` and
   `<name>.map.json`. Approve only the folder you export to.
+- **The `file` commands**, for full detail only: SolidCraft writes that DXF itself with `drawing.export`, into the approved
+  folder. Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
+  asks for is approved.
 - **Commands per run: 4000.** A run makes about three SolidCraft commands per device. SolidCraft's own ceiling
   is 256, so raise **Max plugin host calls** to 4000 in **Preferences › Plugins** first (headless:
   `"max_host_calls": 4000` in the file given to `solidcraft-cli --plugin-limits`).
@@ -105,9 +149,14 @@ folder was not approved is reported with the approval it needs.
 
 **Limits of one run.** At 4000 commands, `import` handles a panel of up to about 1,300 devices and refuses a
 larger one before building anything (a unit test keeps the manifest's `host_calls` and the plugin's count equal).
-A plugin's reply is at most 1 MiB: SolidCraft refuses a sheet whose DXF alone is larger at `drawing.export`, and
-`drawing` refuses, in words and before writing any file, a reply that would pass it (with `include_dxf: true`,
-run it again without and read the files).
+`drawing` makes about three commands per device, so SolidCraft's own ceiling of 256 is reached at about 65 devices. Two limits of
+SolidCraft end it before the 4000 do: the outline comes back as text of at most 1 MiB, which over 600 plain devices fit in, and a
+view in full detail takes at most 1000 parts.
+
+A plugin's reply is at most 1 MiB. Full detail written to a file does not pass through a reply, so it can be of any size (ECAD
+reads up to 16 MB, and the message warns of more). A reply that would pass the limit, with `include_dxf: true` or a very large map,
+is refused in words before any file is written: use the files, or the outline. When the panel has too many tags for what is left of
+the run's commands, SolidCraft's own sheet shows none and the message says so; ECAD shows them all from the map.
 
 ## Run
 
@@ -128,7 +177,7 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, and both entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, the kept drawing and the outline's component, and both entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws

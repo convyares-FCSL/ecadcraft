@@ -11,6 +11,9 @@
 //!   ([`Built::set_box_aside`]) is left out, so the outline and the picture are the model's. It is known by the name
 //!   the import gave it and by still being a plain box, whatever its size; a box a model was joined to is the model.
 //!
+//! - The outline's component and the two in it (`outline`) carry a role of their own, so nothing in them is ever read as
+//!   the panel's, wherever the component is and whether it is suppressed or not.
+//!
 //! Excludes: which face a device is on (`standing`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,6 +54,25 @@ pub(crate) struct Built {
     pub(crate) bodies: Vec<Body>,
     /// The import's box, when a model stands in its place: the body's name.
     pub(crate) set_aside: Option<String>,
+}
+
+impl Body {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// The design as one run reads it.
+pub(crate) struct Design {
+    /// Every placed component of the panel, in the design's order, with its bodies where they are now.
+    pub(crate) built: Vec<Built>,
+    /// Commands the reading took.
+    pub(crate) commands: usize,
+    /// Every component there is, placed or not, with how many bodies are made in it, and the one that is active.
+    pub(crate) components: BTreeMap<i64, usize>,
+    pub(crate) active: i64,
+    /// Whether the outline's component is placed now, not suppressed.
+    pub(crate) outline_live: bool,
 }
 
 impl Built {
@@ -95,12 +117,12 @@ fn box_of(name: &str, v: &Value) -> Option<Block> {
     Some(Block { name: name.to_string(), min: p(&v["min"])?, max: p(&v["max"])? })
 }
 
-/// Every placed component of the panel, in the design's order, with its bodies where they are now.
+/// The design's panel. `ours` is the outline's component, when one was made.
 ///
 /// # Errors
 /// `unsupported` for a design with more components than one run may ask about, or placed too often or too deep;
 /// `cancelled`; whatever a command refuses.
-pub(crate) fn read(host: &mut dyn Host) -> Result<Vec<Built>, Error> {
+pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
     let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
@@ -109,6 +131,7 @@ pub(crate) fn read(host: &mut dyn Host) -> Result<Vec<Built>, Error> {
             comps.len()
         )));
     }
+    let mut commands = 2; // The list and the measuring.
     let mut tagged: BTreeMap<i64, Tagged> = BTreeMap::new();
     // What is placed in each component: the occurrence's id and name, and the component it places.
     let mut placed_in: BTreeMap<i64, Vec<(Value, String, i64)>> = BTreeMap::new();
@@ -124,6 +147,7 @@ pub(crate) fn read(host: &mut dyn Host) -> Result<Vec<Built>, Error> {
             let parent = o["parent"].as_i64().unwrap_or(0);
             placed_in.entry(parent).or_default().push((o["id"].clone(), o["name"].as_str().unwrap_or_default().to_string(), *id));
         }
+        commands += 1;
         let meta = host.run("component.metadata", &json!({"component": id}))?;
         let props = &meta["properties"];
         if let Some(role) = props["ecad.role"].as_str() {
@@ -193,5 +217,7 @@ pub(crate) fn read(host: &mut dyn Host) -> Result<Vec<Built>, Error> {
             steps.push(Step { component: *inner, path, names, owner });
         }
     }
-    Ok(built)
+    let outline_live = comps.iter().any(|(id, c)| Some(*id) == ours && c["occurrences"].as_array().is_some_and(|o| !o.is_empty()));
+    let components = comps.iter().map(|(id, c)| (*id, c["bodies"].as_array().map_or(0, Vec::len))).collect();
+    Ok(Design { built, commands, components, active: list["active"].as_i64().unwrap_or(0), outline_live })
 }

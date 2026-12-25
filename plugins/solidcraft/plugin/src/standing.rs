@@ -1,4 +1,4 @@
-//! Which face a device stands on, read from where it is in 3D now.
+//! Which face, or faces, a device stands on, read from where it is in 3D now.
 //!
 //! # Semantics
 //! - A face is known by its own component (`Mounting plate`, `Door`) as it is now, whoever made its bodies: the box
@@ -9,7 +9,8 @@
 //!   of it: room for a rail under it, and for models that overlap or miss by a little. The door has two sides, and a
 //!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
 //!   on it.
-//! - At one face only: it is on that face. At both: not decided. At neither, but at most [`RAISED_MM`] off the
+//! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it is on
+//!   both, and drawn in both views. At neither, but at most [`RAISED_MM`] off the
 //!   plate and at least twice as far from the door: on the plate (a rail on brackets). Anything else is on no face.
 //! - What is not decided is said in words for the person to act on, never guessed.
 //!
@@ -51,7 +52,7 @@ impl Sheet {
         if y * 2.0 < x.min(z) { Sheet::At(b) } else { Sheet::Unknown(format!("the {name} does not lie flat across the front")) }
     }
 
-    fn block(&self) -> Option<&Block> {
+    pub(crate) fn block(&self) -> Option<&Block> {
         match self {
             Sheet::At(b) => Some(b),
             Sheet::Unknown(_) | Sheet::Absent => None,
@@ -74,11 +75,11 @@ fn in_front(b: &Block, sheet: &Block) -> bool {
     })
 }
 
-/// The face the device whose box is `b` stands on.
+/// The faces the device whose box is `b` stands on: one, or the plate and the door when it reaches both.
 ///
 /// # Errors
 /// Why it is on neither, or why that cannot be told, in words that follow the device's name.
-pub fn face_of(b: &Block, plate: &Sheet, door: &Sheet) -> Result<Face, String> {
+pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> Result<&'static [Face], String> {
     // The front is towards negative world Y, so a box's back is its largest Y.
     let plate_front = plate.block().filter(|p| in_front(b, p));
     let behind = plate_front.is_some_and(|p| b.min[1] >= p.min[1]);
@@ -86,15 +87,15 @@ pub fn face_of(b: &Block, plate: &Sheet, door: &Sheet) -> Result<Face, String> {
     let off_door = door.block().filter(|d| in_front(b, d)).map(|d| (b.min[1] - d.max[1]).max(d.min[1] - b.max[1]).max(0.0));
     let at = |off: Option<f64>| off.is_some_and(|v| v <= REACH_MM);
     match (at(off_plate), at(off_door)) {
-        (true, false) => return Ok(Face::Plate),
-        (false, true) => return Ok(Face::Door),
-        (true, true) => return Err("reaches both the mounting plate and the door".into()),
+        (true, false) => return Ok(&[Face::Plate]),
+        (false, true) => return Ok(&[Face::Door]),
+        (true, true) => return Ok(&[Face::Plate, Face::Door]),
         (false, false) => {}
     }
     let unknown: Vec<&str> = [plate, door].into_iter().filter_map(Sheet::unknown).collect();
     // With the door not found, a device between the two could be on either.
     if unknown.is_empty() && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) {
-        return Ok(Face::Plate);
+        return Ok(&[Face::Plate]);
     }
     let mut clear = Vec::new();
     if behind {

@@ -2,7 +2,7 @@
 
 use ecad_solidcraft_plugin::exchange::Face;
 use ecad_solidcraft_plugin::layout::Block;
-use ecad_solidcraft_plugin::standing::{Sheet, face_of};
+use ecad_solidcraft_plugin::standing::{Sheet, faces_of};
 
 /// A box `across` wide, 100 high and `from`..`to` in depth (the front is towards minus), its middle at x and z 300.
 fn device(from: f64, to: f64) -> Block {
@@ -32,24 +32,24 @@ fn a_device_is_on_the_face_it_is_at() {
         ("a little short of the door", device(-187.0, -140.0), Face::Door),
     ];
     for (what, b, face) in cases {
-        assert_eq!(face_of(&b, &plate, &door), Ok(face), "{what}");
+        assert_eq!(faces_of(&b, &plate, &door), Ok(&[face][..]), "{what}");
     }
+    assert_eq!(faces_of(&device(-198.0, 0.0), &plate, &door), Ok(&[Face::Plate, Face::Door][..]), "from plate to door");
 }
 
 #[test]
-fn a_device_that_could_be_on_either_face_or_on_none_is_not_guessed() {
+fn a_device_near_neither_face_is_not_guessed() {
     let (plate, door) = panel();
     let mut beside = device(-60.0, 0.0);
     (beside.min[0], beside.max[0]) = (650.0, 690.0);
     let cases = [
-        ("from plate to door", device(-198.0, 0.0), "both"),
         ("half way between them", device(-120.0, -80.0), "80 mm off the mounting plate and 80 mm off the door"),
         ("in front of the closed door", device(-400.0, -350.0), "148 mm off the door"),
         ("behind the plate", device(10.0, 40.0), "behind the mounting plate"),
         ("beside the enclosure", beside, "outside the panel"),
     ];
     for (what, b, why) in cases {
-        let said = face_of(&b, &plate, &door).unwrap_err();
+        let said = faces_of(&b, &plate, &door).unwrap_err();
         assert!(said.contains(why), "{what}: {said}");
     }
 }
@@ -59,9 +59,9 @@ fn a_door_that_is_open_or_gone_leaves_only_what_is_at_the_plate() {
     let (plate, _) = panel();
     let open = Sheet::of("door", &[Block { name: "Door".into(), min: [600.0, -800.0, 0.0], max: [602.0, -200.0, 600.0] }]);
     for (door, why) in [(open, "does not lie flat"), (Sheet::of("door", &[]), "no body")] {
-        assert_eq!(face_of(&device(-60.0, 0.0), &plate, &door), Ok(Face::Plate));
-        let said = face_of(&device(-110.0, -50.0), &plate, &door).unwrap_err();
+        assert_eq!(faces_of(&device(-60.0, 0.0), &plate, &door), Ok(&[Face::Plate][..]));
+        let said = faces_of(&device(-110.0, -50.0), &plate, &door).unwrap_err();
         assert!(said.contains(why), "between the two it could be on either: {said}");
     }
-    assert_eq!(face_of(&device(-110.0, -50.0), &plate, &Sheet::Absent), Ok(Face::Plate), "a panel with no door");
+    assert_eq!(faces_of(&device(-110.0, -50.0), &plate, &Sheet::Absent), Ok(&[Face::Plate][..]), "a panel with no door");
 }
