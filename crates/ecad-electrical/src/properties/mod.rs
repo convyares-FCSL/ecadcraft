@@ -3,7 +3,7 @@
 //! UI draws, and the command line a row edit writes. Edits go through the
 //! commands' JSON forms (`setprop`, `pageprops`, `projectprops`), never through here.
 //!
-//! # Update map (`CLAUDE.md` "Derived views")
+//! # Update map (`HOW-WE-WORK.md` "Derived views")
 //! A [`PropsView`] names the objects its rows read ([`PropsView::deps`]). It is rebuilt when the
 //! selection or the active page changes, and after a change whose Properties-feed set
 //! ([`crate::views::PropsFeed`]) meets those

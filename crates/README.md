@@ -82,5 +82,5 @@ decision.
 ## Working on a crate
 
 Each README ends with how to test that crate. Everyday checks are scoped to what you changed
-(`cargo xtask test-changed`); see [`CLAUDE.md`](../CLAUDE.md) for the full process and
+(`cargo xtask test-changed`); see [`HOW-WE-WORK.md`](../HOW-WE-WORK.md) for the full process and
 [`docs/user/quick-start.md`](../docs/user/quick-start.md) to run the app.

@@ -15,7 +15,7 @@ Check the branch's diff against `dev` for:
 - Windows and Linux: anything platform-specific, path handling, file locking and line endings.
 - Never-crash rules, error types, test coverage of the brief's acceptance criteria.
 - Scope creep beyond the brief.
-- Rebuilds and update maps (see "Derived views scale with what changed" in `CLAUDE.md`): a
+- Rebuilds and update maps (see "Derived views scale with what changed" in `HOW-WE-WORK.md`): a
   view whose full rebuild is over about 5 ms per edit on the large bench needs an update map and a
   test that an unrelated edit leaves it untouched; one under the bar rebuilds from scratch, and
   incremental code kept for it is a finding.

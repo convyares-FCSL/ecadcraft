@@ -1,4 +1,4 @@
-# Continuous integration in two levels (owner decision, 2026-11-08; CLAUDE.md, "Branches and
+# Continuous integration in two levels (owner decision, 2026-11-08; HOW-WE-WORK.md, "Branches and
 # testing"):
 # - Quick check, on every pull request into dev: fmt and clippy (all targets, so tests must still
 #   compile) for the ECAD workspace on Linux, then the fast tests of the crates the pull request
@@ -211,7 +211,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      # ECAD files are LF (CLAUDE.md); the runner's Git would otherwise check out CRLF.
+      # ECAD files are LF (HOW-WE-WORK.md); the runner's Git would otherwise check out CRLF.
       - name: Check out with LF line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -2,7 +2,7 @@
 
 Every current doc, one line each. They describe ECAD as it is now; open work is in [briefs](briefs/README.md). The history (briefs, design specs, quick
 starts, discussions, reviews and plans, as written) is in the [archive](archive/README.md). Where a new doc
-goes is in "Where docs go" in [`../CLAUDE.md`](../CLAUDE.md).
+goes is in "Where docs go" in [`../HOW-WE-WORK.md`](../HOW-WE-WORK.md).
 
 - [roadmap.md](roadmap.md): **the one list** of what is planned, open or put off, numbered, release by release.
 - Contributing: [`../CONTRIBUTING.md`](../CONTRIBUTING.md), how to build, test and get a pull request reviewed.

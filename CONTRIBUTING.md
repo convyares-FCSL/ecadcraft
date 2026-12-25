@@ -60,7 +60,7 @@ before a release. The test layout (one integration test executable per crate, un
 
 ## House rules, in plain words
 
-The full rules are in [`HOW-WE-WORK.md`](HOW-WE-WORK.md), [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md). They apply to people and AI agents alike. The ones that matter most:
+The full rules are in [`HOW-WE-WORK.md`](HOW-WE-WORK.md) and [`AGENTS.md`](AGENTS.md). They apply to people and AI agents alike. The ones that matter most:
 
 - **Rust only** for anything a user runs. Developer tools under `tools/` are the one exception.
 - **Never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` outside tests; errors go through the crate's error type.

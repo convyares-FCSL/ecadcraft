@@ -486,7 +486,7 @@ overseer's yes on section 12.**
    `docs/README.md`; glossary words (section 1); tokens section; the Devices and Pages guides where they change;
    decisions.md section 13 and 15 lines for the page kind and the footprint.
 
-Tester: yes, for layers 1 and 6 (a `.ecad` format change and new movement forms), per `CLAUDE.md`.
+Tester: yes, for layers 1 and 6 (a `.ecad` format change and new movement forms), per `HOW-WE-WORK.md`.
 
 ---
 
