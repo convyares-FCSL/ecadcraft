@@ -121,7 +121,8 @@ fn the_symbol_card_names_a_power_supply_and_offers_it_no_contact_table() {
     let table = |tag: &str| {
         let c = *doc.devices().iter().find(|(_, c)| c.tag.text().is_some_and(|t| *t == tag)).unwrap().0;
         let r = doc.representations_of(ecad_model::Subject::Device(c)).next().unwrap().0;
-        let view = ecad_electrical::properties::device_section(&doc, c, Some(r));
+        let view =
+            ecad_electrical::properties::device_section(&doc, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([c]), Some(r));
         view.rows.iter().any(|r| r.key == ecad_electrical::references::devices::parse::MIRROR_KEY)
     };
     assert!(!table("-G01"));
