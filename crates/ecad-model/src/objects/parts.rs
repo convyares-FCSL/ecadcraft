@@ -16,9 +16,11 @@
 //! - **A part over a default.** Where a part has a default (a strip's accessory and terminal-type parts over the
 //!   project's, a jumper bar's over its strip's jumper part, a cable's over its cable type's), each blank field takes the default's field
 //!   ([`PartLine::over`]), and the panels show it as inherited ([`PartLine::inherits`]). One exception: the default's supplier,
-//!   supplier part number, description and stock length are the default's part's: a part with no part number of its own takes them (whether or
+//!   supplier part number, description, web addresses and stock length are the default's part's: a part with no part number of its own takes them (whether or
 //!   not the default has one); a part number of its own takes them only when the default has the same one. The defaults are stored apart; nothing copies
 //!   them into the part.
+//! - A part has two web addresses ([`WebAddress`]): `datasheet`, the manufacturer's page or document, and `link`, the
+//!   company's own place for it. Only the address is kept, never what it leads to.
 //! - A part cut from stock or used up in the work (DIN rail, ferrules, cable ties) is a **consumable**, listed in the
 //!   BOM's own group for them; a part somebody else buys is left out of the BOM. `on_bom` is the choice made on the line
 //!   ([`OnBom`]); blank, what the thing is says it (a rail, a trunking run and a busbar are consumables, a cable is listed
@@ -34,6 +36,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::naming::web::WebAddress;
 use crate::objects::bom::PackSizes;
 use crate::objects::devices::{ContactSet, PartText};
 use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
@@ -73,6 +76,12 @@ pub struct PartLine {
     /// What it is, in words (a device's main part may leave it to the device's description).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PartDescription>,
+    /// The manufacturer's page or document about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<WebAddress>,
+    /// The company's own place for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<WebAddress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qty: Option<Qty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +119,10 @@ pub const INCLUDE: &str = "Include in BOM";
 pub const CONSUMABLE: &str = "Consumable";
 /// What the length one piece is sold in is called.
 pub const STOCK_LENGTH: &str = "Stock length";
+/// What the web address of a part's datasheet is called (an English key; docs/reference/fields.md).
+pub const DATASHEET: &str = "Datasheet";
+/// What the web address of the company's own place for a part is called (an English key; docs/reference/fields.md).
+pub const LINK: &str = "Link";
 /// What the contacts a part has are called (an English key; docs/reference/fields.md).
 pub const CONTACTS: &str = "Contacts";
 
@@ -157,10 +170,22 @@ impl PartLine {
         self.supplier_part_no.as_ref().map(|t| t.as_str())
     }
 
+    /// The web address of its datasheet, when given.
+    pub fn datasheet(&self) -> Option<&str> {
+        self.datasheet.as_ref().map(|t| t.as_str())
+    }
+
+    /// The web address of the company's own place for it, when given.
+    pub fn link(&self) -> Option<&str> {
+        self.link.as_ref().map(|t| t.as_str())
+    }
+
     /// The value of the field a command calls `key`, as text (`manufacturer`, `supplier_part_no`, `pack_size` …).
     pub fn text(&self, key: &str) -> Option<String> {
         use crate::naming::words::Word;
-        use crate::objects::devices::{DESCRIPTION_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+        use crate::objects::devices::{
+            DATASHEET_KEY, DESCRIPTION_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY,
+        };
         let own = |v: Option<&str>| v.map(str::to_string);
         match key {
             MANUFACTURER_KEY => own(self.manufacturer()),
@@ -168,6 +193,8 @@ impl PartLine {
             SUPPLIER_KEY => own(self.supplier()),
             SUPPLIER_PART_NO_KEY => own(self.supplier_part_no()),
             DESCRIPTION_KEY => self.description.as_ref().map(ToString::to_string),
+            DATASHEET_KEY => own(self.datasheet()),
+            LINK_KEY => own(self.link()),
             "qty" => self.qty.map(|q| q.to_string()),
             "unit" => self.unit.map(|u| u.word().to_string()),
             "pack_size" => (!self.pack_size.is_empty()).then(|| self.pack_size.to_string()),
@@ -190,8 +217,8 @@ impl PartLine {
     }
 
     /// This part over a default one, field by field: each blank field of its own takes the default's
-    /// ([`PartField`]: the manufacturer and its part number, the supplier and its supplier part number, the description, quantity,
-    /// unit and pack each count as one field). The one rule for every part with a default (a strip's accessory over
+    /// ([`PartField`]: the manufacturer and its part number, the supplier and its supplier part number, the description, each web
+    /// address, quantity, unit and pack each count as one field). The one rule for every part with a default (a strip's accessory over
     /// the project's); [`PartLine::inherits`] names the fields that came from the default.
     ///
     /// # Example
@@ -211,7 +238,7 @@ impl PartLine {
     /// ```
     pub fn over(&self, default: &PartLine) -> PartLine {
         // A blank part number takes every blank field; a part number of its own takes the default's supplier, order
-        // code, description, quantity and pack only when the default has the same one.
+        // code, description, web addresses, quantity and pack only when the default has the same one.
         let same = match (self.manufacturer_part_no(), default.manufacturer_part_no()) {
             (None, _) => true,
             (Some(a), Some(b)) => a == b,
@@ -225,6 +252,8 @@ impl PartLine {
             supplier: self.supplier.clone().or_else(|| named.supplier.clone()),
             supplier_part_no: self.supplier_part_no.clone().or_else(|| named.supplier_part_no.clone()),
             description: self.description.clone().or_else(|| named.description.clone()),
+            datasheet: self.datasheet.clone().or_else(|| named.datasheet.clone()),
+            link: self.link.clone().or_else(|| named.link.clone()),
             qty: self.qty.or(named.qty),
             unit: self.unit.or(default.unit),
             pack_size: if self.pack_size.is_empty() { named.pack_size.clone() } else { self.pack_size.clone() },
@@ -248,6 +277,8 @@ impl PartLine {
             PartField::Supplier => self.supplier().is_some(),
             PartField::SupplierPartNo => self.supplier_part_no().is_some(),
             PartField::Description => self.description.is_some(),
+            PartField::Datasheet => self.datasheet.is_some(),
+            PartField::Link => self.link.is_some(),
             PartField::Qty => self.qty.is_some(),
             PartField::Unit => self.unit.is_some(),
             PartField::PackSize => !self.pack_size.is_empty(),
@@ -296,6 +327,8 @@ crate::word_enum! {
         Supplier,
         SupplierPartNo,
         Description,
+        Datasheet,
+        Link,
         Qty,
         Unit,
         PackSize,

@@ -232,12 +232,14 @@ impl Device {
             return self.tag();
         }
         // The main part's fields, by the words its columns and exports use.
-        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+        use crate::objects::devices::{DATASHEET_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
             MANUFACTURER_PART_NO_KEY => return self.manufacturer_part_no(),
             MANUFACTURER_KEY => return self.manufacturer(),
             SUPPLIER_KEY => return self.supplier(),
             SUPPLIER_PART_NO_KEY => return self.supplier_part_no(),
+            DATASHEET_KEY => return self.main.as_ref().and_then(|m| m.datasheet()),
+            LINK_KEY => return self.main.as_ref().and_then(|m| m.link()),
             _ => {}
         }
         match crate::TextField::of_key(key) {

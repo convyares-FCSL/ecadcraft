@@ -117,6 +117,7 @@ pub(crate) fn field_rule(f: &ecad_model::registry::styles::Field) -> String {
         Kind::Parsed { .. } if f.key == styles::cable::TYPE_RATED_VOLTAGE => {
             format!("{} is a voltage, to earth and between cores (300/500 V, 0.6/1 kV) or one (600 V)", f.key)
         }
+        Kind::Parsed { .. } if styles::is_web(f.key) => format!("{} is a web address, which starts with http:// or https://", f.key),
         Kind::Text { max_chars } | Kind::Parsed { max_chars, .. } => format!("{} is 1 to {max_chars} characters", f.key),
         Kind::Style(c) => format!("{} is a style of the {} catalogue (its ID or name)", f.key, c.catalogue),
     }

@@ -434,7 +434,8 @@ breaks a rule here is a read error, naming the field.
   type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
-  when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
+  when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
+  anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
   [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its

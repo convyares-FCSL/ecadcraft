@@ -47,6 +47,8 @@ const FIELDS: [(PartField, f32); 7] = [
     (PartField::Qty, 36.0),
     (PartField::PackSize, 50.0),
 ];
+/// The two web addresses, in rows of their own under the others: a part's are longer than a column here.
+const ADDRESSES: [PartField; 2] = [PartField::Datasheet, PartField::Link];
 /// The most a text entry grows by where the window is wide.
 const GROWS: f32 = 60.0;
 /// The item name column.
@@ -151,6 +153,8 @@ fn field_name(names: &Names, f: PartField) -> String {
         PartField::Qty => FieldId::PartQuantity,
         PartField::Unit => FieldId::PartUnit,
         PartField::PackSize => FieldId::PartPack,
+        PartField::Datasheet => return crate::text::label(ecad_model::objects::parts::DATASHEET).to_string(),
+        PartField::Link => return crate::text::label(ecad_model::objects::parts::LINK).to_string(),
         PartField::OnBom => return tr!("workspace.detail.include_in_bom").to_string(),
         PartField::StockLength => return tr!("workspace.detail.stock_length").to_string(),
     };
@@ -163,6 +167,8 @@ fn field_of(line: &PartLine, f: PartField) -> String {
         PartField::ManufacturerPartNo => line.manufacturer_part_no(),
         PartField::Supplier => line.supplier(),
         PartField::SupplierPartNo => line.supplier_part_no(),
+        PartField::Datasheet => line.datasheet(),
+        PartField::Link => line.link(),
         PartField::Description => line.description.as_ref().map(|d| d.as_str()),
         PartField::PackSize => return line.pack_size.to_string(),
         PartField::Qty => return line.qty.map(|q| q.to_string()).unwrap_or_default(),
@@ -191,6 +197,8 @@ fn part_params(owner: Owner, slot: Slot, key: &str, v: &str) -> StrippartParams 
         "manufacturer_part_no" => p.manufacturer_part_no = value,
         "supplier" => p.supplier = value,
         "supplier_part_no" => p.supplier_part_no = value,
+        "datasheet" => p.datasheet = value,
+        "link" => p.link = value,
         "qty" => p.qty = Some(value.flatten().map(TextOrNumber::Text)),
         "pack_size" => p.pack_size = value,
         "on_bom" => p.on_bom = Some(Word::parse(v)),
@@ -268,14 +276,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 for (slot, line) in &snap.rows {
                     let Some(item) = item_word(slot) else { continue };
                     let name = slot_name(slot);
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
-                    let g = ui.painter().layout(
-                        name.to_string(),
-                        crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY),
-                        ecad_widgets::color(s.text),
-                        ITEM_W,
-                    );
-                    ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
+                    item_cell(ui, &name);
                     for (f, w, field) in &fields {
                         let (f, w) = (*f, *w);
                         let id = format!("{PART}.{item}.{}", f.word());
@@ -296,6 +297,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     ui.end_row();
                 }
             });
+            ui.add_space(space::M);
+            addresses(view, ui, &snap, on, &mut todo);
             if let Some((_, why)) = view.error.as_ref().filter(|(k, _)| k.starts_with(PART)) {
                 ui.label(egui::RichText::new(why.as_str()).small().color(ecad_widgets::color(s.error)));
             }
@@ -307,6 +310,44 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(space::XL);
     let Some((id, todo)) = todo else { return };
     write(t, id, todo);
+}
+
+/// An item's name, in the column its entries start after.
+fn item_cell(ui: &mut egui::Ui, name: &str) {
+    let ink = ecad_widgets::color(ecad_widgets::SHELL.text);
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ITEM_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
+    let g = ui.painter().layout(name.to_string(), crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY), ink, ITEM_W);
+    ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, ink);
+}
+
+/// Each item's web addresses, each with what opens it.
+fn addresses(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, on: bool, todo: &mut Option<(String, Do)>) {
+    let w = ((ui.available_width() - ITEM_W - 2.0 * space::M) / 2.0).max(ITEM_W);
+    egui::Grid::new("ecad.strip_defaults.addresses").num_columns(3).spacing([space::M, space::S]).show(ui, |ui| {
+        ui.allocate_exact_size(egui::vec2(ITEM_W, 0.0), egui::Sense::hover());
+        let names = ADDRESSES.map(|f| field_name(&snap.names, f));
+        for name in &names {
+            ui.label(egui::RichText::new(name).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
+        }
+        ui.end_row();
+        for (slot, line) in &snap.rows {
+            let Some(item) = item_word(slot) else { continue };
+            let name = slot_name(slot);
+            item_cell(ui, &name);
+            for (f, field) in ADDRESSES.into_iter().zip(&names) {
+                let id = format!("{PART}.{item}.{}", f.word());
+                let (label, current) = (format!("{name}: {field}"), field_of(line, f));
+                let typed = ui.horizontal(|ui| {
+                    ui.set_width(w);
+                    crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, field, w, on))
+                });
+                if let Some(v) = typed.inner {
+                    *todo = Some((id, Do::Part(slot.clone(), f, v)));
+                }
+            }
+            ui.end_row();
+        }
+    });
 }
 
 /// The jumper bar length and markers per card a strip without its own takes.

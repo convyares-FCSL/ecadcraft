@@ -326,6 +326,10 @@ ecad_model::word_enum! {
         /// Who the part is ordered from (shown with its number for the part).
         Supplier,
         SupplierPartNo,
+        /// The web address of the part's datasheet.
+        Datasheet,
+        /// The web address of the company's own place for the part.
+        Link,
         /// `yes` for a row of the Consumables, so a buyer can filter for them.
         Consumable,
         /// The CSV: the length one piece is sold in, in metres.
@@ -355,6 +359,8 @@ impl BomField {
             BomField::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
             BomField::SupplierPartNo => FieldId::PartOrderCode.label(),
             BomField::Supplier => FieldId::PartSupplier.label(),
+            BomField::Datasheet => ecad_model::objects::parts::DATASHEET,
+            BomField::Link => ecad_model::objects::parts::LINK,
             BomField::Consumable => ecad_model::objects::parts::CONSUMABLE,
             BomField::StockLength => ecad_model::objects::parts::STOCK_LENGTH,
             BomField::CutLengths => "Cut lengths",
@@ -371,6 +377,8 @@ impl BomField {
             BomField::OrderQty => !(view.nested && group == Group::Location),
             BomField::Line => csv && view.nested && group == Group::Location,
             BomField::SupplierPartNo | BomField::Supplier => view.article,
+            BomField::Datasheet => view.datasheet,
+            BomField::Link => view.link,
             BomField::PartType => view.part_type,
             BomField::Item
             | BomField::Qty
@@ -439,6 +447,8 @@ impl BomColumn {
             }
             BomColumn::Field(BomField::SupplierPartNo) => Cell::agreed(r.article.as_ref()),
             BomColumn::Field(BomField::Supplier) => Cell::agreed(r.supplier.as_ref()),
+            BomColumn::Field(BomField::Datasheet) => Cell::agreed(r.datasheet.as_ref()),
+            BomColumn::Field(BomField::Link) => Cell::agreed(r.link.as_ref()),
             BomColumn::Field(BomField::Consumable) => Cell::word(if r.consumable() { "yes" } else { "" }),
             BomColumn::Field(BomField::StockLength) => Cell::ok(r.stock.as_ref().map(|s| s.length.to_string()).unwrap_or_default()),
             BomColumn::Field(BomField::CutLengths) => Cell::ok(r.stock.as_ref().map(cuts::Stock::lengths_text).unwrap_or_default()),
@@ -522,6 +532,8 @@ mod tests {
             for (article, nested, csv) in [(false, false, false), (true, true, true), (true, false, true), (false, true, false)] {
                 let view = BomView {
                     article,
+                    datasheet: article,
+                    link: article,
                     part_type: article,
                     ratings: ratings.clone(),
                     user: vec![FieldId::DeviceUser1, FieldId::CableUser1],

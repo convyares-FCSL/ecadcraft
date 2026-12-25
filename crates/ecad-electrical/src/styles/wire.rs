@@ -75,7 +75,7 @@ pub(crate) fn ferrule(doc: &Document, id: &StyleRef) -> PartLine {
 }
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 26] = [
+pub static FIELDS: [Field; 30] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -149,6 +149,8 @@ pub static FIELDS: [Field; 26] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
+    super::datasheet_field(),
+    super::link_field(),
     super::pack_field(),
     super::on_bom_field(),
     // The ferrule at each end of its wires.
@@ -157,7 +159,9 @@ pub static FIELDS: [Field; 26] = [
     ferrule_field(2, "Ferrule: Supplier", TEXT64),
     ferrule_field(3, "Ferrule: Supplier Part No", TEXT64),
     ferrule_field(4, "Ferrule: Description", TEXT64),
-    ferrule_field(5, "Ferrule: Pack size", super::PACK),
+    ferrule_field(5, "Ferrule: Datasheet", super::WEB),
+    ferrule_field(6, "Ferrule: Link", super::WEB),
+    ferrule_field(7, "Ferrule: Pack size", super::PACK),
     // The datasheet rating, shared by the type's wires.
     crate::circuits::fields::RATED_CURRENT,
     crate::circuits::fields::RATED_AT,
@@ -341,6 +345,8 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "manufacturer_part_no" => text(w.manufacturer_part_no.as_ref().map(|t| t.as_str())),
         "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
+        "datasheet" => text(w.datasheet.as_ref().map(|t| t.as_str())),
+        "link" => text(w.link.as_ref().map(|t| t.as_str())),
         "allowance" => w.allowance.map(|v| Value::Number(v.0)),
         "pack_size" => (!w.pack_size.is_empty()).then_some(Value::Packs(&w.pack_size)),
         "on_bom" => w.on_bom.map(Value::Flag),
@@ -389,6 +395,14 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         }
         "on_bom" => {
             w.on_bom = super::include_of(value)?;
+            return Ok(());
+        }
+        "datasheet" => {
+            w.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, value)?;
+            return Ok(());
+        }
+        "link" => {
+            w.link = crate::reports::commands::parts::web_address(ecad_model::objects::parts::LINK, value)?;
             return Ok(());
         }
         _ => {}
@@ -687,6 +701,8 @@ mod tests {
             ("manufacturer_part_no", "H07V-K 2.5"),
             ("manufacturer", "Maker"),
             ("description", "Flexible wire"),
+            ("datasheet", "https://example.com/h07v-k.pdf"),
+            ("link", "https://example.com/wire"),
             ("allowance", "0.2"),
             ("pack_size", "25, 100"),
             ("on_bom", "yes"),
@@ -695,6 +711,8 @@ mod tests {
             ("ferrule_supplier", "Shop"),
             ("ferrule_supplier_part_no", "S-25"),
             ("ferrule_description", "Ferrule, blue"),
+            ("ferrule_datasheet", "https://example.com/fe-2.5.pdf"),
+            ("ferrule_link", "https://example.com/ferrule"),
             ("ferrule_pack_size", "100, 500"),
             ("rated_current", "24"),
             ("rated_at", "30"),

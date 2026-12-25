@@ -1,10 +1,12 @@
 //! What the host program supplies: the platform's default projects folder, the settings folder, the person's login name,
-//! the file manager, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
+//! the file manager, the browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
-//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no settings folder).
+//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no browser, no settings folder).
 
 use std::path::Path;
 use std::sync::OnceLock;
+
+use ecad_model::naming::web::WebAddress;
 
 /// Facts and actions only the program can provide.
 #[derive(Debug, Clone)]
@@ -20,6 +22,8 @@ pub struct Host {
     pub user: String,
     /// Open a folder in the system's file manager.
     pub open_folder: fn(&Path) -> std::io::Result<()>,
+    /// Open a web address in the person's browser.
+    pub open_web: fn(&WebAddress) -> std::io::Result<()>,
     /// The `.ecad` file names in a folder, sorted (none when it cannot be read); the Open dialog
     /// lists them to pick from.
     pub list_projects: fn(&Path) -> Vec<String>,
@@ -32,6 +36,10 @@ pub struct Host {
 
 fn no_file_manager(_: &Path) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no file manager is available"))
+}
+
+fn no_browser(_: &WebAddress) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no browser is available"))
 }
 
 fn no_listing(_: &Path) -> Vec<String> {
@@ -57,6 +65,7 @@ impl Default for Host {
             settings: ecad_engine::cables::views::Settings::none(),
             user: String::new(),
             open_folder: no_file_manager,
+            open_web: no_browser,
             list_projects: no_listing,
             now_ms: engine_now_ms,
             local_time: utc_time,

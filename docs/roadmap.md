@@ -232,8 +232,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-71 ✓ | Contacts that come from several parts read added up: `3P+2NO+1NC`, not `3P+1NO+1NO+1NC` | Built | Use |
 | DEV-72 ✓ | A device merged into a strip does not turn its own points (A1, A2) into terminals the BOM then buys | Built: a strip and a device that is none do not merge, and the refusal says what to do | Found by the devices lane |
 | DEV-65 ✓ | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
-| DEV-73 | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Nothing | Owner |
-| DEV-74 | A device offers only the rating fields it takes: the list and the command go by one table | 24 of 77 offered over ten symbols are refused when filled in | A panel drawn on the PC |
+| DEV-73 W | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Built | Owner |
+| DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
 
 **Terminals**
 

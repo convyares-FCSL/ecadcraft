@@ -404,6 +404,8 @@ impl CardSize {
                 supplier: own(e.part.supplier()),
                 supplier_part_no: own(e.part.supplier_part_no()),
                 pack_size: e.part.pack_size.to_string(),
+                datasheet: own(e.part.datasheet()),
+                link: own(e.part.link()),
                 on_bom: crate::workspace::detail::Ticks::of(e.part.on_bom, ecad_model::objects::parts::OnBom::Listed),
                 ..crate::workspace::detail::PartLine::default()
             },

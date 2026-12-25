@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::colour::ConductorColour;
 use crate::geometry::units::{Amps, Celsius, Metres, Mm};
 use crate::naming::text::Text;
+use crate::naming::web::WebAddress;
 use crate::objects::parts::PartLine;
 use crate::objects::wire::{Colours, WireSize};
 
@@ -194,12 +195,14 @@ macro_rules! ferrule {
 
 /// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_manufacturer_part_no`), and the key of its
 /// [`PartLine`] field.
-pub const FERRULE: [(&str, &str); 6] = [
+pub const FERRULE: [(&str, &str); 8] = [
     ferrule!("manufacturer"),
     ferrule!("manufacturer_part_no"),
     ferrule!("supplier"),
     ferrule!("supplier_part_no"),
     ferrule!("description"),
+    ferrule!("datasheet"),
+    ferrule!("link"),
     ferrule!("pack_size"),
 ];
 
@@ -237,6 +240,12 @@ pub struct WireType {
     /// Extra length per wire for the cut list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowance: Option<Metres>,
+    /// The manufacturer's page or document about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<WebAddress>,
+    /// The company's own place for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<WebAddress>,
     /// The lengths its reels are sold in, in metres.
     #[serde(default, skip_serializing_if = "crate::objects::bom::PackSizes::is_empty")]
     pub pack_size: crate::objects::bom::PackSizes,
@@ -271,6 +280,8 @@ impl WireType {
         put("label_rule", self.label_rule.map(|v| crate::naming::words::Word::word(v).to_string()));
         put("manufacturer_part_no", self.manufacturer_part_no.as_ref().map(ToString::to_string));
         put("manufacturer", self.manufacturer.as_ref().map(ToString::to_string));
+        put("datasheet", self.datasheet.as_ref().map(ToString::to_string));
+        put("link", self.link.as_ref().map(ToString::to_string));
         put("description", self.description.as_ref().map(ToString::to_string));
         put("allowance", self.allowance.map(|v| v.0.to_string()));
         put("pack_size", (!self.pack_size.is_empty()).then(|| self.pack_size.to_string()));

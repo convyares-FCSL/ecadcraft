@@ -254,6 +254,8 @@ pub fn part_rows(
         described: None,
         supplier_part_no: None,
         supplier: None,
+        datasheet: None,
+        link: None,
         pack_size: None,
         on_bom: ecad_model::objects::parts::OnBom::Listed,
         on_bom_unset: ecad_model::objects::parts::OnBom::Listed,

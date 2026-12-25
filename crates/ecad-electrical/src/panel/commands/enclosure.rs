@@ -13,9 +13,11 @@
 //!   while any is typed; clearing the last leaves the enclosure with none, following the project's `power`
 //!   defaults.
 
+use crate::reports::commands::parts::web_address;
 use ecad_model::geometry::units::Celsius;
 use ecad_model::objects::panel::{Scale, Size2, Size3};
 use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{DATASHEET, LINK};
 use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
 use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op, PageKind, Word};
 use schemars::JsonSchema;
@@ -69,6 +71,12 @@ pub struct EnclosureParams {
     /// Its part in words, as the BOM lists it; with none the BOM says its size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<String>,
+    /// The web address of the company's own place for it, http:// or https:// (empty clears it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     /// The sizes it is sold in, `10` or `1, 5, 10`; null or empty clears them.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack_size: Option<Option<TextOrNumber>>,
@@ -251,6 +259,8 @@ pub(crate) struct PartTyped<'a> {
     pub(crate) supplier: Option<&'a str>,
     pub(crate) supplier_part_no: Option<&'a str>,
     pub(crate) description: Option<&'a str>,
+    pub(crate) datasheet: Option<&'a str>,
+    pub(crate) link: Option<&'a str>,
     /// Where the BOM lists it; cleared: what the thing is says it.
     pub(crate) on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
     pub(crate) stock_length: Option<Option<&'a TextOrNumber>>,
@@ -272,6 +282,12 @@ pub(crate) fn set_part(part: &mut PartLine, typed: &PartTyped<'_>) -> Result<(),
     }
     if let Some(v) = typed.description {
         part.description = part_text(v)?;
+    }
+    if let Some(v) = typed.datasheet {
+        part.datasheet = web_address(DATASHEET, Some(v))?;
+    }
+    if let Some(v) = typed.link {
+        part.link = web_address(LINK, Some(v))?;
     }
     if let Some(v) = typed.on_bom {
         part.on_bom = v;
@@ -315,6 +331,8 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         supplier: p.supplier.as_deref(),
         supplier_part_no: p.supplier_part_no.as_deref(),
         description: p.description.as_deref(),
+        datasheet: p.datasheet.as_deref(),
+        link: p.link.as_deref(),
         on_bom: p.on_bom,
         ..PartTyped::default()
     };

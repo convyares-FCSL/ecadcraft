@@ -352,6 +352,8 @@ pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> 
         PartField::Supplier => p.supplier = Some(v),
         PartField::SupplierPartNo => p.supplier_part_no = Some(v),
         PartField::Description => p.description = Some(v),
+        PartField::Datasheet => p.datasheet = Some(v),
+        PartField::Link => p.link = Some(v),
         PartField::PackSize => p.pack_size = Some(v),
         PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
         PartField::Qty => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),

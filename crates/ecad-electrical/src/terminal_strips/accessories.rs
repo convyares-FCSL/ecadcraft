@@ -15,6 +15,7 @@
 //!
 //! This module excludes drawing (`jumper_bar_lines`) and commands (`ecad_engine::terminal_strips::commands`).
 
+use ecad_model::objects::parts::{DATASHEET, LINK};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reports::Agreed;
@@ -434,6 +435,9 @@ pub struct AccBom {
     /// Who it is bought from and its code there: jumper bars cut together may each name their own.
     pub supplier_part_no: Option<Agreed>,
     pub supplier: Option<Agreed>,
+    /// Its web addresses.
+    pub datasheet: Option<Agreed>,
+    pub link: Option<Agreed>,
     /// The accessories, marker cards or bars there are.
     pub qty: usize,
     /// How many of the part each of them takes.
@@ -575,6 +579,8 @@ struct Part {
     description: Option<String>,
     supplier_part_no: Option<String>,
     supplier: Option<String>,
+    datasheet: Option<String>,
+    link: Option<String>,
     each: Qty,
     pack_size: ecad_model::objects::bom::PackSizes,
     on_bom: Option<OnBom>,
@@ -587,6 +593,8 @@ fn shown_part(l: &PartLine) -> Part {
         description: l.description.as_ref().map(|d| d.as_str().to_string()),
         supplier_part_no: l.supplier_part_no().map(str::to_string),
         supplier: l.supplier().map(str::to_string),
+        datasheet: l.datasheet().map(str::to_string),
+        link: l.link().map(str::to_string),
         each: Qty(l.count().0),
         pack_size: l.pack_size.clone(),
         on_bom: l.on_bom,
@@ -796,6 +804,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             manufacturer: part.manufacturer,
             supplier_part_no: part.supplier_part_no.map(Agreed::All),
             supplier: part.supplier.map(Agreed::All),
+            datasheet: part.datasheet.map(Agreed::All),
+            link: part.link.map(Agreed::All),
             qty,
             each: part.each,
             pack_size: part.pack_size,
@@ -890,6 +900,9 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
         // Each bar's own supplier and code are said when they differ.
         let said = |v: fn(&Part) -> Option<&str>, name: FieldId| Agreed::of(of.iter().map(|(n, p)| (v(p), format!("jumper bar {n}"))), name.label());
+        let web = |v: fn(&Part) -> Option<&str>, name: &str| {
+            Agreed::of(of.iter().filter(|(_, p)| v(p).is_some()).map(|(n, p)| (v(p), format!("jumper bar {n}"))), name)
+        };
         let mut pack_size = ecad_model::objects::bom::PackSizes::default();
         for (_, p) in &of {
             pack_size.add(&p.pack_size);
@@ -904,6 +917,8 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
             manufacturer: part.manufacturer,
             supplier_part_no: said(|p| p.supplier_part_no.as_deref(), FieldId::PartOrderCode),
             supplier: said(|p| p.supplier.as_deref(), FieldId::PartSupplier),
+            datasheet: web(|p| p.datasheet.as_deref(), DATASHEET),
+            link: web(|p| p.link.as_deref(), LINK),
             qty,
             each: part.each,
             pack_size,

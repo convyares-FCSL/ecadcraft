@@ -92,6 +92,10 @@ pub enum CableField {
     Supplier,
     SupplierPartNo,
     Description,
+    /// The web address of the manufacturer's page or document about it.
+    Datasheet,
+    /// The web address of the company's own place for it.
+    Link,
     /// The sizes it is sold in: metres on a reel, or pieces of a premade cable.
     PackSize,
     /// How it is supplied: cut from a reel, or premade.
@@ -104,7 +108,7 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 23] = [
+    pub const ALL: [CableField; 25] = [
         CableField::Tag,
         CableField::CableType,
         CableField::Cores,
@@ -114,6 +118,8 @@ impl CableField {
         CableField::Supplier,
         CableField::SupplierPartNo,
         CableField::Description,
+        CableField::Datasheet,
+        CableField::Link,
         CableField::PackSize,
         CableField::Supplied,
         CableField::OnBom,
@@ -149,6 +155,8 @@ impl CableField {
             CableField::SupplierPartNo => ecad_model::objects::devices::SUPPLIER_PART_NO_KEY,
             CableField::ManufacturerPartNo => "manufacturer_part_no",
             CableField::Description => "description",
+            CableField::Datasheet => ecad_model::objects::devices::DATASHEET_KEY,
+            CableField::Link => ecad_model::objects::devices::LINK_KEY,
             CableField::PackSize => "pack_size",
             CableField::Supplied => "supplied",
             CableField::OnBom => "on_bom",
@@ -177,6 +185,8 @@ impl CableField {
             CableField::SupplierPartNo => FieldId::CableOrderCode.label().into(),
             CableField::ManufacturerPartNo => FieldId::CableNumber.label().into(),
             CableField::Description => "Description".into(),
+            CableField::Datasheet => ecad_model::objects::parts::DATASHEET.into(),
+            CableField::Link => ecad_model::objects::parts::LINK.into(),
             CableField::PackSize => FieldId::PartPack.label().into(),
             CableField::Supplied => "Supplied".into(),
             CableField::OnBom => ecad_model::objects::parts::INCLUDE.into(),
@@ -205,6 +215,8 @@ impl CableField {
             CableField::SupplierPartNo => named(FieldId::CableOrderCode),
             CableField::ManufacturerPartNo => named(FieldId::CableNumber),
             CableField::Description => Fill::Word("description"),
+            CableField::Datasheet => Sentence::new(ecad_model::objects::parts::DATASHEET).into(),
+            CableField::Link => Sentence::new(ecad_model::objects::parts::LINK).into(),
             CableField::PackSize => named(FieldId::PartPack),
             CableField::Supplied => Fill::Word("Supplied"),
             CableField::OnBom => Sentence::new(ecad_model::objects::parts::INCLUDE).into(),
@@ -334,6 +346,7 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
         // Typed fields: what they hold is a value.
         CableField::Gland(_) | CableField::ShieldInside(_) | CableField::ShieldEarthed(_) => true,
         CableField::PackSize | CableField::Supplied | CableField::OnBom => true,
+        CableField::Datasheet | CableField::Link => ecad_model::naming::web::WebAddress::new(v).is_ok(),
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Manufacturer | CableField::ManufacturerPartNo | CableField::Supplier | CableField::SupplierPartNo | CableField::Description => {
             text_ok(v, MAX_TEXT)
@@ -480,6 +493,8 @@ fn part_field(field: CableField) -> Option<PartField> {
         CableField::Manufacturer => PartField::Manufacturer,
         CableField::ManufacturerPartNo => PartField::ManufacturerPartNo,
         CableField::Description => PartField::Description,
+        CableField::Datasheet => PartField::Datasheet,
+        CableField::Link => PartField::Link,
         CableField::Supplier => PartField::Supplier,
         CableField::SupplierPartNo => PartField::SupplierPartNo,
         CableField::PackSize => PartField::PackSize,
@@ -504,6 +519,8 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
         PartField::ManufacturerPartNo => line.manufacturer_part_no(),
         PartField::Supplier => line.supplier(),
         PartField::SupplierPartNo => line.supplier_part_no(),
+        PartField::Datasheet => line.datasheet(),
+        PartField::Link => line.link(),
         _ => line.description.as_ref().map(|t| t.as_str()),
     }?;
     Some((v.to_string(), from))

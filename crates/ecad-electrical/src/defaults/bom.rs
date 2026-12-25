@@ -31,6 +31,13 @@ const fn entry(key: &'static str, label: &'static str, kind: Kind) -> Entry {
 /// off until the user adds it.
 pub(crate) static COLUMN_ARTICLE: Entry = entry("bom.column.supplier_part_no", "Supplier Part No column", Kind::Flag);
 
+/// `bom.column.datasheet`: the Datasheet column of the BOM window, the BOM page as a list and the CSV: off until the user
+/// adds it.
+pub(crate) static COLUMN_DATASHEET: Entry = entry("bom.column.datasheet", "Datasheet column", Kind::Flag);
+
+/// `bom.column.link`: the Link column of the same places: off until the user adds it.
+pub(crate) static COLUMN_LINK: Entry = entry("bom.column.link", "Link column", Kind::Flag);
+
 /// `bom.column.part_type`: the Part type column of the BOM window, the BOM page as a list and the CSV: off until the
 /// user adds it (the ruled page has its own list, `bom.page.columns`).
 pub(crate) static COLUMN_PART_TYPE: Entry = entry("bom.column.part_type", "Part type column", Kind::Flag);
@@ -483,6 +490,8 @@ pub fn cable_type_columns(doc: &ecad_model::Document) -> Vec<CableTypeColumn> {
 /// The BOM entries, in Standards order.
 pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_ARTICLE,
+    &COLUMN_DATASHEET,
+    &COLUMN_LINK,
     &COLUMN_PART_TYPE,
     &COLUMN_RATING,
     &COLUMN_USER,

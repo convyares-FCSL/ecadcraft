@@ -71,7 +71,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
-- **Columns ▾** adds **Supplier Part No**, **Rating ▸** (one column per rating field, such as Rated
+- **Columns ▾** adds **Supplier Part No**, **Datasheet** and **Link** ([web addresses](devices.md#datasheet-and-link)), **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
   `↳`). These choices are project defaults, also listed in Settings ▸ Standards.
 - A supplier part number or rating is shown only when every device in the row has the same one. When

@@ -290,6 +290,12 @@ impl DeviceType {
         }
     }
 
+    /// The rating fields this device takes, in its group's order: those of [`DeviceGroup::rating_fields`] its kind has.
+    /// What is offered for it and what is written on it both go by the field's `set`.
+    pub fn rating_fields(&self) -> impl Iterator<Item = &'static RatingField> {
+        self.group().rating_fields().iter().filter(|f| (f.set)(&mut self.clone(), None) != Err(fields::FieldError::NotHere))
+    }
+
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
     /// in the order [`DeviceType::rating`] writes them.
     pub fn rating_parts(&self) -> Vec<(&'static str, String)> {
@@ -749,6 +755,10 @@ pub const MANUFACTURER_KEY: &str = "manufacturer";
 pub const SUPPLIER_PART_NO_KEY: &str = "supplier_part_no";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
+/// The key of the web address of a part's datasheet.
+pub const DATASHEET_KEY: &str = "datasheet";
+/// The key of the web address of the company's own place for a part.
+pub const LINK_KEY: &str = "link";
 
 /// One of a device's text fields ([`crate::Device`]), named by the `setprop` key that routes to it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -92,6 +92,10 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
             format!("No gland type {shown:?}: pick one of the project's gland types, or none for an end without a gland.")
         }
         (CableField::PackSize, _) => crate::reports::bom::pack_words(),
+        (CableField::Datasheet | CableField::Link, _) => match ecad_model::naming::web::WebAddress::new(value) {
+            Err(why) => format!("{} is refused: {why}.", field.label()),
+            Ok(_) => format!("{} is refused.", field.label()),
+        },
         (CableField::Supplied, _) => "Supplied is reel or premade.".to_string(),
         (CableField::OnBom, _) => format!("{} is yes or no.", field.label()),
         (CableField::ShieldInside(_), _) => "Shield connected inside is yes or no.".to_string(),
@@ -132,6 +136,8 @@ pub struct CableInput {
     pub supplier: Option<Option<String>>,
     pub supplier_part_no: Option<Option<String>>,
     pub description: Option<Option<String>>,
+    pub datasheet: Option<Option<String>>,
+    pub link: Option<Option<String>>,
     pub pack_size: Option<Option<String>>,
     pub supplied: Option<Option<String>>,
     pub on_bom: Option<Option<String>>,
@@ -155,6 +161,8 @@ impl CableInput {
             CableField::ManufacturerPartNo => &mut self.manufacturer_part_no,
             CableField::Supplier => &mut self.supplier,
             CableField::SupplierPartNo => &mut self.supplier_part_no,
+            CableField::Datasheet => &mut self.datasheet,
+            CableField::Link => &mut self.link,
             CableField::PackSize => &mut self.pack_size,
             CableField::Supplied => &mut self.supplied,
             CableField::OnBom => &mut self.on_bom,
@@ -182,6 +190,8 @@ impl CableInput {
         push(&mut v, CableField::Supplier, &self.supplier);
         push(&mut v, CableField::SupplierPartNo, &self.supplier_part_no);
         push(&mut v, CableField::Description, &self.description);
+        push(&mut v, CableField::Datasheet, &self.datasheet);
+        push(&mut v, CableField::Link, &self.link);
         push(&mut v, CableField::PackSize, &self.pack_size);
         push(&mut v, CableField::Supplied, &self.supplied);
         push(&mut v, CableField::OnBom, &self.on_bom);
@@ -236,6 +246,10 @@ fn checked(
         CableField::ShieldInside(_) => {
             let on = ecad_model::naming::words::flag(&t).ok_or_else(|| bad(BadReason::NotAWord))?;
             Ok(on.then(|| ecad_model::naming::words::flag_word(true).to_string()))
+        }
+        CableField::Datasheet | CableField::Link => {
+            let a = crate::reports::commands::parts::web_address(&field.label(), Some(&t))?;
+            Ok(a.map(|a| a.to_string()))
         }
         CableField::PackSize => {
             let p = ecad_model::objects::bom::PackSizes::parse(&t).ok_or_else(|| bad(BadReason::NotANumber))?;
@@ -457,12 +471,14 @@ fn take_fields(mut cable: ecad_model::Cable, state: ecad_model::naming::tag::Tag
 /// # Errors
 /// A company or code that is too long or holds a hidden character: nothing is written.
 fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Result<(), CmdError> {
+    use crate::reports::commands::parts::web_address;
     use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, PartText, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
     use ecad_model::objects::loose_part::{ItemUnit, Qty};
-    use ecad_model::objects::parts::PartLine;
+    use ecad_model::objects::parts::{DATASHEET, LINK, PartLine};
     let mut take = |k: &str| cable.properties.remove(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let (manufacturer, number, supplier, article) =
         (take(MANUFACTURER_KEY), take(MANUFACTURER_PART_NO_KEY), take(SUPPLIER_KEY), take(SUPPLIER_PART_NO_KEY));
+    let (datasheet, link) = (take(CableField::Datasheet.key()), take(CableField::Link.key()));
     let length = take(CableField::Length.key());
     let (pack_size, on_bom) = (take(CableField::PackSize.key()), take(CableField::OnBom.key()));
     cable.length = length.as_deref().and_then(length_of).map(|m| Qty((m * 1000.0).round() as u64));
@@ -476,6 +492,8 @@ fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Resul
     line.manufacturer_part_no = text(number)?;
     line.supplier = text(supplier)?;
     line.supplier_part_no = text(article)?;
+    line.datasheet = web_address(DATASHEET, datasheet.as_deref())?;
+    line.link = web_address(LINK, link.as_deref())?;
     line.pack_size = pack_size.and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default();
     line.on_bom = on_bom.and_then(|v| ecad_model::naming::words::flag(&v)).map(crate::styles::listed);
     // The ordered length follows the run until one is typed.
@@ -483,15 +501,15 @@ fn take_part(cable: &mut ecad_model::Cable, before: &ecad_model::Cable) -> Resul
     if followed {
         line.qty = cable.length;
     }
-    let bought = line.is_bought() || line.description.is_some();
+    let bought = line.is_bought() || line.description.is_some() || line.datasheet.is_some() || line.link.is_some();
     cable.part = (bought || !line.pack_size.is_empty() || line.on_bom.is_some()).then(|| Box::new(line));
     Ok(())
 }
 
 /// The part fields of `cab` as scratch properties, for an edit to change them ([`take_part`] reads them back).
 fn put_part(after: &mut ecad_model::Properties, cab: &ecad_model::Cable) {
-    use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
-    for k in [MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY] {
+    use ecad_model::objects::devices::{DATASHEET_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+    for k in [MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY, DATASHEET_KEY, LINK_KEY] {
         if let Some(v) = cab.get(k) {
             after.insert(k.to_string(), v.to_string());
         }
@@ -944,6 +962,12 @@ pub struct CablenewParams {
     /// The description.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<TextOrNumber>>,
+    /// The web address of the manufacturer's page or document about it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<Option<TextOrNumber>>,
+    /// The web address of the company's own place for it (http:// or https://).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: Option<Option<TextOrNumber>>,
     /// The sizes it is sold in: reel lengths in metres, or pieces of a premade cable (`50, 100`).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub pack_size: Option<Option<TextOrNumber>>,
@@ -978,6 +1002,8 @@ impl CablenewParams {
             CableField::Supplier => p.supplier = Some(v),
             CableField::SupplierPartNo => p.supplier_part_no = Some(v),
             CableField::Description => p.description = Some(v),
+            CableField::Datasheet => p.datasheet = Some(v),
+            CableField::Link => p.link = Some(v),
             CableField::PackSize => p.pack_size = Some(v),
             CableField::Supplied => p.supplied = Some(ecad_model::Word::parse(text.trim())),
             CableField::OnBom => p.on_bom = Some(ecad_model::naming::words::flag(text)),
@@ -1012,7 +1038,7 @@ pub struct CablenewReply {
     /// Its tag (-W05).
     pub tag: String,
     /// The part fields it takes from its cable type ([`crate::cables::part_of`]): `manufacturer`, `manufacturer_part_no`,
-    /// `supplier`, `supplier_part_no`, `description`.
+    /// `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`.
     #[serde(default)]
     pub inherited: Vec<String>,
     /// What to tell the person.
@@ -1062,7 +1088,7 @@ pub struct CableeditReply {
     /// Whether a transaction was recorded (false: every value was already so).
     pub written: bool,
     /// The part fields it takes from its cable type after the edit ([`crate::cables::part_of`]): `manufacturer`,
-    /// `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`.
+    /// `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`.
     #[serde(default)]
     pub inherited: Vec<String>,
     /// What to tell the person, when something was written.
@@ -1132,6 +1158,8 @@ impl From<CablenewParams> for CableInput {
             supplier: TextOrNumber::nullable_text(p.supplier),
             supplier_part_no: TextOrNumber::nullable_text(p.supplier_part_no),
             description: TextOrNumber::nullable_text(p.description),
+            datasheet: TextOrNumber::nullable_text(p.datasheet),
+            link: TextOrNumber::nullable_text(p.link),
             pack_size: TextOrNumber::nullable_text(p.pack_size),
             supplied: p.supplied.map(|s| s.map(|s| ecad_model::Word::word(s).to_string())),
             on_bom: p.on_bom.map(|on| on.map(|on| ecad_model::naming::words::flag_word(on).to_string())),

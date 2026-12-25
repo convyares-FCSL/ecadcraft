@@ -45,7 +45,7 @@ const fn field(key: &'static str, label: &'static str, kind: Kind) -> Field {
 const DIAMETER: Kind = Kind::Parsed { max_chars: 16, parse: is_diameter };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: |_| true };
 
-static FIELDS: [Field; 12] = [
+static FIELDS: [Field; 14] = [
     field(SIZE, "Gland size", Kind::Parsed { max_chars: ecad_model::objects::styles::gland::MAX_SIZE, parse: is_size }),
     field(DIAMETER_FROM, "Cable diameter from (mm)", DIAMETER),
     field(DIAMETER_TO, "Cable diameter to (mm)", DIAMETER),
@@ -56,6 +56,8 @@ static FIELDS: [Field; 12] = [
     field("supplier", FieldId::TypeSupplier.label(), TEXT64),
     field("supplier_part_no", FieldId::TypeOrderCode.label(), TEXT64),
     field("description", FieldId::TypeDescription.label(), TEXT64),
+    super::datasheet_field(),
+    super::link_field(),
     super::on_bom_field(),
     field(CONSUMABLE, ecad_model::objects::parts::CONSUMABLE, Kind::Flag),
 ];

@@ -115,7 +115,7 @@ pub fn read(t: &DeviceType, text: &str) -> Reading {
         return Reading::NotARating;
     }
     // A kind with none of its group's rating fields (a contact sensor): its text is the note.
-    if fields.iter().filter(|f| in_the_text(f)).all(|f| (f.set)(&mut t.clone(), None) == Err(FieldError::NotHere)) {
+    if !t.rating_fields().any(in_the_text) {
         return Reading::NotARating;
     }
     let ps = expand(t, pieces(text));

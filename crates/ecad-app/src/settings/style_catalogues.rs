@@ -399,8 +399,13 @@ pub(crate) fn show_detail(
                 text = ecad_model::naming::words::flag_word(on).to_string();
                 r
             } else {
-                ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui))
-                    .inner
+                ui.horizontal(|ui| {
+                    crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
+                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH);
+                        ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner
+                    })
+                })
+                .inner
             };
             if r.changed() {
                 st.field = Some(f.key);

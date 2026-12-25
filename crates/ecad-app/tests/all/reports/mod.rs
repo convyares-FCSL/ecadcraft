@@ -12,5 +12,6 @@ pub(crate) mod part_lines;
 mod part_types;
 pub(crate) mod printed;
 pub(crate) mod ui;
+mod web_addresses;
 mod whole_parts;
 pub(crate) mod wire_lists;
