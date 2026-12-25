@@ -62,9 +62,13 @@ pub(crate) fn plan_unlink(doc: &Document, id: LinkId) -> Result<Vec<Op>, CmdErro
     Ok(vec![Op::RemoveDeviceLink { id, link: *link }])
 }
 
-/// The `RemoveDeviceLink`s of every link naming device `d`: deleting it goes after them.
-pub(crate) fn unlink_ops(doc: &Document, d: DeviceId) -> Vec<Op> {
-    doc.device_links().iter().filter(|(_, l)| l.names(d)).map(|(id, l)| Op::RemoveDeviceLink { id: *id, link: *l }).collect()
+/// The `RemoveDeviceLink`s of every link naming one of the devices `ds`: deleting them goes after them.
+pub(crate) fn unlink_ops(doc: &Document, ds: &std::collections::BTreeSet<DeviceId>) -> Vec<Op> {
+    doc.device_links()
+        .iter()
+        .filter(|(_, l)| ds.contains(&l.a) || ds.contains(&l.b))
+        .map(|(id, l)| Op::RemoveDeviceLink { id: *id, link: *l })
+        .collect()
 }
 
 /// Links naming device `from` re-pointed at `into` (a merge of two devices): each is removed and

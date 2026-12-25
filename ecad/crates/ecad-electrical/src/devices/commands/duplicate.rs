@@ -99,7 +99,7 @@ impl NotDuplicated {
 }
 
 /// Why `device` is not duplicated, or `None` when it can be.
-pub fn not_duplicated(device: &Device) -> Option<NotDuplicated> {
+fn not_duplicated(device: &Device) -> Option<NotDuplicated> {
     if device.part_of.is_some() {
         return Some(NotDuplicated::SubPart);
     }
@@ -118,6 +118,20 @@ pub fn not_duplicated(device: &Device) -> Option<NotDuplicated> {
         | DeviceType::PlcModule(_)
         | DeviceType::General => numbered_prefix(device).is_none().then_some(NotDuplicated::NoNumber),
     }
+}
+
+/// Whether a copy of one of `with` has a copy of `id` already: its device's sub-part, or its node's slot.
+fn copied_with(doc: &Document, id: DeviceId, device: &Device, with: &BTreeSet<DeviceId>) -> bool {
+    let node = matches!(crate::plc::rack::rack_ref(doc, id), crate::plc::rack::RackRef::Rack(r) if with.contains(&r));
+    node || device.part_of.as_ref().is_some_and(|p| with.contains(&p.device))
+}
+
+/// Why the devices `ids` are not duplicated together, or `None` when they can be.
+pub fn not_duplicated_together(doc: &Document, ids: &BTreeSet<DeviceId>) -> Option<NotDuplicated> {
+    ids.iter()
+        .filter_map(|id| Some((*id, doc.devices().get(id)?)))
+        .filter(|(id, d)| !copied_with(doc, *id, d, ids))
+        .find_map(|(_, d)| not_duplicated(d))
 }
 
 /// The prefix of `device`'s tag (`-K` of `-K01`).
@@ -203,11 +217,7 @@ fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
         let device = doc.devices().get(&id).ok_or(CmdError::NotFound(Noun::Device))?;
-        let node = match crate::plc::rack::rack_ref(doc, id) {
-            crate::plc::rack::RackRef::Rack(r) => Some(r),
-            _ => None,
-        };
-        if node.is_some_and(|r| seen.contains(&r)) || device.part_of.as_ref().is_some_and(|p| seen.contains(&p.device)) {
+        if copied_with(doc, id, device, &seen) {
             continue;
         }
         let refused = |why: NotDuplicated| CmdError::refused(why.words(&tag_words(doc, id)));
@@ -215,6 +225,10 @@ fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<
             return Err(refused(why));
         }
         let prefix = numbered_prefix(device).ok_or_else(|| refused(NotDuplicated::NoNumber))?;
+        let node = match crate::plc::rack::rack_ref(doc, id) {
+            crate::plc::rack::RackRef::Rack(r) => Some(r),
+            _ => None,
+        };
         let slot = node.map(|r| free.entry(r).or_insert_with(|| crate::plc::rack::FreeSlots::of(doc, r)).take(doc)).transpose()?;
         out.push(Asked { id, device, prefix, slot });
     }

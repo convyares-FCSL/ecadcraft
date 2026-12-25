@@ -289,16 +289,19 @@ pub fn protected_by(doc: &Document, text: &str) -> Option<ecad_model::objects::w
     Some(ecad_model::objects::wire::ProtectedBy { device, position })
 }
 
-/// How many wires and cables name device `c` as their protection: the ones deleting it clears.
-pub(crate) fn protected_count(doc: &Document, c: DeviceId) -> (usize, usize) {
-    let names = |p: Option<ecad_model::objects::wire::ProtectedBy>| p.is_some_and(|p| p.device == c);
+/// How many wires and cables name one of the devices `cs` as their protection: the ones deleting them clears.
+pub(crate) fn protected_count(doc: &Document, cs: &std::collections::BTreeSet<DeviceId>) -> (usize, usize) {
+    let names = |p: Option<ecad_model::objects::wire::ProtectedBy>| p.is_some_and(|p| cs.contains(&p.device));
     (doc.wires().values().filter(|w| names(w.protected_by)).count(), doc.cables().values().filter(|k| names(k.protected_by)).count())
 }
 
-/// What deleting device `c` says of the `protected_by`s it clears (`protected_by cleared on 2
+/// What deleting the devices `cs` says of the `protected_by`s it clears (`protected_by cleared on 2
 /// wires and 1 cable`); `None` when none name it.
-pub(crate) fn cleared_words(doc: &Document, c: DeviceId) -> Option<String> {
-    let (w, k) = protected_count(doc, c);
+pub(crate) fn cleared_words(doc: &Document, cs: &std::collections::BTreeSet<DeviceId>) -> Option<String> {
+    if cs.is_empty() {
+        return None;
+    }
+    let (w, k) = protected_count(doc, cs);
     let n = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
     let parts: Vec<String> = [(w, "wire"), (k, "cable")].into_iter().filter(|(c, _)| *c > 0).map(|(c, one)| n(c, one)).collect();
     (!parts.is_empty()).then(|| format!("protected_by cleared on {}", parts.join(" and ")))

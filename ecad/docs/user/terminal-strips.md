@@ -115,7 +115,8 @@ plan: clamp 1's columns (**From**, **Cable**, **Core**, **Wire**) towards the st
 **Core**, **Cable**, **To**) away from it, and **Page**. **Terminal** and **Label** rename a position or
 one level's label; **Rating** sets a fuse position's rating. Everything else is read from the drawing.
 
-The ribbon edits the strip shown and the terminal picked in the table. Each is one undo step:
+The ribbon edits the strip shown and the terminals picked in the table. Each is one undo step. **Duplicate** and **Delete**
+take every terminal picked (typed: `stripposition` with a list in `at`), or every strip picked in the upper list:
 
 - **New strip** makes a strip with the next tag and one spare position, before anything is drawn. Set how many
   positions it offers in Properties; draw its terminals on their wires later.

@@ -150,11 +150,27 @@ impl crate::shell::app::App {
         }
     }
 
-    /// Insert a spare like the picked terminal after it, or delete the picked terminal or accessory.
-    pub(crate) fn edit_picked_position(&mut self, edit: PositionEdit) {
-        if let Some((strip, picked)) = self.picked_position() {
-            self.edit_position(strip, picked, edit);
+    /// Insert a spare like each picked terminal after it, or delete the picked terminals or accessory.
+    pub(crate) fn edit_picked_positions(&mut self, edit: PositionEdit) {
+        let Some((strip, picked)) = self.picked_position() else { return };
+        let labels = self.picked_labels(strip);
+        if labels.len() < 2 {
+            return self.edit_position(strip, picked, edit);
         }
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, Some(WordsParam::List(labels)));
+    }
+
+    /// The labels of the terminals picked, each once, in rail order.
+    pub(crate) fn picked_labels(&self, strip: DeviceId) -> Vec<String> {
+        let mut labels: Vec<String> = Vec::new();
+        for r in self.picked_blocks(strip) {
+            if let PlanRow::Block { row, .. } = r
+                && labels.last() != Some(&row.label)
+            {
+                labels.push(row.label.clone());
+            }
+        }
+        labels
     }
 
     /// Run `edit` on strip `strip` at the row picked; a refusal shows at the row.
@@ -175,6 +191,11 @@ impl crate::shell::app::App {
             Some((_, Picked::Position(l))) => Some(l.clone()),
             _ => None,
         };
+        self.run_position_edit(strip, picked.map(|(k, _)| k), edit, at.map(WordsParam::Text));
+    }
+
+    /// Run `edit` at `at`; a refusal shows at `row`.
+    fn run_position_edit(&mut self, strip: DeviceId, row: Option<BlockKey>, edit: PositionEdit, at: Option<WordsParam>) {
         match self.call::<Stripposition>(StrippositionParams { strip, edit, at, ty: None }) {
             Ok(done) => {
                 if edit == PositionEdit::Delete {
@@ -184,7 +205,7 @@ impl crate::shell::app::App {
                     r.connection_points.pick = Some((strip, l));
                 }
             }
-            Err(e) => self.position_edited(picked.map(|(k, _)| k), Some(e.to_string())),
+            Err(e) => self.position_edited(row, Some(e.to_string())),
         }
     }
 

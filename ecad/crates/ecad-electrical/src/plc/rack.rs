@@ -471,13 +471,14 @@ pub(crate) fn slot_ops(doc: &Document, card: DeviceId, to: Option<(DeviceId, u32
 
 /// What deleting rack `rack` adds: every card naming it
 /// taken out of its slot, and how many cards that is. Nothing when `rack` is not named by any card.
-pub(crate) fn release_cards(doc: &Document, rack: DeviceId) -> (Vec<Op>, usize) {
-    let cards = cards_naming(doc, rack);
+pub(crate) fn release_cards(doc: &Document, rack: DeviceId, except: &BTreeSet<DeviceId>) -> (Vec<Op>, usize) {
     let mut ops = Vec::new();
-    for (c, _) in &cards {
-        put(doc, &mut ops, *c, None);
+    let mut n = 0;
+    for c in doc.plc_modules(rack).filter(|c| !except.contains(c)) {
+        ops.extend(slot_ops(doc, c, None));
+        n += 1;
     }
-    (ops, cards.len())
+    (ops, n)
 }
 
 /// `6 cards are now in no rack.`

@@ -71,7 +71,17 @@ impl TagHigh {
         match typed {
             Some(tag::Entry::Tag(g)) => Ok(g.placed()),
             Some(tag::Entry::Next(p)) => Ok(tag::Given::new(self.next_provisional_in(doc, &p), tag::TagState::Provisional)),
-            None => self.next_auto_in(doc, prefix),
+            None => {
+                // The log is read, so a prefix given out in this edit counts on without reading the tags in use again.
+                let p = prefix.trim_start_matches('-').to_ascii_uppercase();
+                if ecad_model::naming::numbering::provisional_on(doc)
+                    && let Some(n) = self.prov.get_mut(&p)
+                {
+                    *n = n.saturating_add(1);
+                    return Ok(tag::Given::new(crate::defaults::print::tag_style(doc).provisional(&p, *n), tag::TagState::Provisional));
+                }
+                self.next_auto_in(doc, prefix)
+            }
         }
     }
 

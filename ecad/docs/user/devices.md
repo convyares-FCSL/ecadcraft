@@ -240,7 +240,7 @@ counted by the Checks row **No part chosen**.
   (`0.125 A worked out`), and its tooltip says from what. One that is not known is a dash, and its tooltip says why: a
   motor needs its rated current typed, and a lamp or coil with only a power needs the voltage of the potential it is
   on. No voltage is assumed. A breaker or a terminal strip draws nothing of its own: a dash with no tooltip.
-- The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on the row picked
+- The ribbon's **Add**, **Place**, **Duplicate**, **Delete**, **Its page** and **On panel** act on what is picked
   ([Workspace](workspace.md#the-project-workspace)). **Duplicate** copies the device's description, parts, ratings,
   location, function and [sub-parts](#sub-parts), not its symbols, wires or links. A copied terminal strip has the same
   terminals, all [spare](terminal-strips.md#project--terminals-the-terminal-manager); a copied PLC slot goes in the next
@@ -293,10 +293,11 @@ What each row and column becomes is set out in [Importing a list](../design/list
 - A device deleted either way takes its [sub-parts](#sub-parts) with it.
 
 Typed: `devicedelete {"device":"<id>"}` answers what went (`Deleted -K01 with its 3 symbols on pages 2, 3 and its
-place on the panel; 6 wires now end free.`). `ecadduplicate {"device":"<id>"}` (or `cable`, a tag) makes the copy.
-`ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer
-says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
-or `released_cards` (a node's slots left it, with how many). What each device command takes and
+place on the panel; 6 wires now end free.`). `ecadduplicate {"device":"<id>"}` (or `cable`, a tag) makes the copy,
+and `devices` and `cables` take lists: one copy each, in one undo step.
+`ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`), or lists of them together (`wires`, `devices`,
+`cables`); its answer says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many),
+`released_cards` (a node's slots left it, with how many) or `several`. What each device command takes and
 answers is in `describe_command`.
 
 ## Numbering and renumbering

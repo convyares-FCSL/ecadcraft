@@ -223,7 +223,7 @@ impl App {
         self.open_reports();
         self.show_list(shell::ListsView::Cables);
         if let Some(r) = &mut self.dialogs.reports {
-            r.cables.pending_select = Some(cable);
+            r.cables.pending_select = vec![cable];
             r.invalidate();
         }
     }

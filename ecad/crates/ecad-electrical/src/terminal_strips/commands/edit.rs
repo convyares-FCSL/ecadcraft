@@ -5,6 +5,7 @@
 //! - Inserting, deleting and moving **relabel** the terminals after the change, so the labels count on along the rail. What
 //!   a position holds (its rating, own numbering, level labels, marker, the accessory after it, its place in a jumper bar
 //!   or a part line's list) goes with its terminal, so no net changes.
+//! - Several positions are inserted after or deleted in one edit, as if one after another from the highest number down.
 //! - **Insert** makes room after a position and offers one more; the labels that follow without a gap count up.
 //! - **Delete** takes the position off: its symbols go from every page and its wires stay with an open end, as erasing
 //!   them does; the labels that follow without a gap count down.
@@ -18,6 +19,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, Op, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
+use super::accessories::WordsParam;
 use crate::commands::input::Said;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -75,22 +77,72 @@ impl Held {
         }
         n
     }
+}
 
-    /// The labels after `label` that follow it with no number left out, in order.
-    fn run_after(&self, label: &str) -> Vec<u32> {
-        let Some(mut n) = number(label) else { return Vec::new() };
-        let mut out = Vec::new();
-        while let Some(next) = n.checked_add(1).filter(|m| self.type_of(&m.to_string()).is_some()) {
-            out.push(next);
-            n = next;
+/// What is at each plain number of a strip while an edit moves them: the label a position had, or a new spare.
+struct Numbers(BTreeMap<u32, At>);
+
+enum At {
+    Was(String),
+    New(&'static BlockType),
+}
+
+impl Numbers {
+    fn of(held: &Held) -> Numbers {
+        Numbers(held.drawn.iter().chain(&held.spare).filter_map(|(l, _)| Some((number(l)?, At::Was(l.clone())))).collect())
+    }
+
+    /// The numbers after `n` that follow it with none left out.
+    fn run_after(&self, n: u32) -> Vec<u32> {
+        (n + 1..).take_while(|m| self.0.contains_key(m)).collect()
+    }
+
+    /// Move the run after `n` one up and put a spare of type `ty` in the room made.
+    fn insert_after(&mut self, n: u32, ty: &'static BlockType) {
+        for m in self.run_after(n).into_iter().rev() {
+            if let Some(x) = self.0.remove(&m) {
+                self.0.insert(m + 1, x);
+            }
         }
-        out
+        self.0.insert(n + 1, At::New(ty));
+    }
+
+    /// Take `n` out and move the run after it one down.
+    fn take_out(&mut self, n: u32) {
+        let run = self.run_after(n);
+        self.0.remove(&n);
+        for m in run {
+            if let Some(x) = self.0.remove(&m) {
+                self.0.insert(m - 1, x);
+            }
+        }
+    }
+
+    /// Each label that is another number now, old to new.
+    fn moved(&self) -> BTreeMap<String, String> {
+        let new = |(n, x): (&u32, &At)| match x {
+            At::Was(l) if *l != n.to_string() => Some((l.clone(), n.to_string())),
+            _ => None,
+        };
+        self.0.iter().filter_map(new).collect()
+    }
+
+    /// The spares put in, by number.
+    fn put_in(&self) -> Vec<(String, &'static BlockType)> {
+        self.0.iter().filter_map(|(n, x)| if let At::New(t) = x { Some((n.to_string(), *t)) } else { None }).collect()
     }
 }
 
 /// A label that is a plain number (`7`, not `07` or `7a`).
 fn number(label: &str) -> Option<u32> {
     label.parse::<u32>().ok().filter(|n| n.to_string() == label)
+}
+
+/// The plain numbers among `labels`, highest first: what an edit does after one leaves the lower ones where they are.
+fn from_the_last(labels: &[String]) -> Vec<(u32, &str)> {
+    let mut v: Vec<(u32, &str)> = labels.iter().filter_map(|l| Some((number(l)?, l.as_str()))).collect();
+    v.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    v
 }
 
 fn add(counts: &mut Counts, t: &BlockType, by: i64) {
@@ -119,7 +171,7 @@ struct Plan {
 ///
 /// # Errors
 /// Not a strip, no such position, no neighbour to change places with, or spares that would not come out where asked.
-fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&str>, ty: Option<&'static BlockType>) -> Result<Plan, CmdError> {
+fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: &[String], ty: Option<&'static BlockType>) -> Result<Plan, CmdError> {
     let device = doc.devices().get(&c).ok_or(CmdError::NotFound(Noun::Strip))?;
     let held = Held::of(doc, c);
     let tag = held.tag.clone();
@@ -127,16 +179,19 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
         return Err(CmdError::refused(format!("{tag} is not a terminal strip.")));
     };
     let order = &held.order;
-    let at = at.map(str::trim).filter(|a| !a.is_empty());
-    if let Some(a) = at
-        && !order.iter().any(|o| o == a)
-    {
+    let at: BTreeSet<&str> = at.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).collect();
+    if let Some(a) = at.iter().find(|a| !order.iter().any(|o| o == **a)) {
         return Err(CmdError::refused(format!("{tag} has no position {a}.")));
     }
+    // In rail order.
+    let at: Vec<String> = order.iter().filter(|o| at.contains(o.as_str())).cloned().collect();
     if ty.is_some() && edit != PositionEdit::Insert {
         return Err(CmdError::input("`type` goes with \"insert\" only."));
     }
-    let here = |what: &str| at.map(str::to_string).ok_or_else(|| CmdError::input(format!("Name the position to {what} with `at`.")));
+    let here = |what: &str| match at.as_slice() {
+        [a] => Ok(a.clone()),
+        _ => Err(CmdError::input(format!("Name the one position to {what} with `at`."))),
+    };
     let index = |l: &str| order.iter().position(|o| o == l);
     // Old label to new label, and the position that goes.
     let mut map: BTreeMap<String, String> = BTreeMap::new();
@@ -144,34 +199,42 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
     let mut counts: Option<Counts> = None;
     let mut ops = Vec::new();
     let mut strip = typed.clone();
-    let mut wanted: Option<(String, &'static BlockType)> = None;
+    let mut wanted: Vec<(String, &'static BlockType)> = Vec::new();
     let (label, message, position) = match edit {
         PositionEdit::Insert => {
-            let ty = ty.or_else(|| at.or(order.last().map(String::as_str)).and_then(|a| held.type_of(a))).unwrap_or_else(tt::feedthrough);
+            let type_at = |a: &str| ty.or_else(|| held.type_of(a)).unwrap_or_else(tt::feedthrough);
+            let mut numbers = Numbers::of(&held);
+            if at.is_empty() {
+                // After the last: the first number free.
+                let new = (1..=MAX_POSITIONS).find(|m| !numbers.0.contains_key(m)).ok_or(CmdError::refused("No number is free."))?;
+                numbers.0.insert(new, At::New(type_at(order.last().map_or("", String::as_str))));
+            }
+            if let Some(a) = at.iter().find(|a| number(a).is_none()) {
+                return Err(CmdError::refused(format!(
+                    "{tag}:{a} is not a plain number, so a spare cannot be numbered after it. Place a terminal there with the position you want."
+                )));
+            }
+            for (n, a) in from_the_last(&at) {
+                numbers.insert_after(n, type_at(a));
+            }
+            map = numbers.moved();
+            wanted = numbers.put_in();
             let mut n = held.counts();
-            add(&mut n, ty, 1);
+            for (_, ty) in &wanted {
+                add(&mut n, ty, 1);
+            }
             if n.iter().sum::<u32>() > MAX_POSITIONS {
                 return Err(CmdError::refused(format!("A strip offers at most {MAX_POSITIONS} positions, of every type together.")));
             }
             counts = Some(n);
-            let new = match at {
-                Some(a) => {
-                    let k = number(a).ok_or_else(|| {
-                        CmdError::refused(format!(
-                            "{tag}:{a} is not a plain number, so a spare cannot be numbered after it. Place a terminal there with the position you want."
-                        ))
-                    })?;
-                    for l in held.run_after(a) {
-                        map.insert(l.to_string(), (l + 1).to_string());
-                    }
-                    k + 1
+            let first = wanted.first().map(|(l, _)| l.clone());
+            match wanted.as_slice() {
+                [(new, ty)] => (format!("Insert position {tag}:{new}"), format!("Inserted {tag}:{new}, a spare {}.", ty.name.to_lowercase()), first),
+                many => {
+                    let labels = many.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>().join(", ");
+                    (format!("Insert {} positions on {tag}", many.len()), format!("Inserted {} spares on {tag}: {labels}.", many.len()), first)
                 }
-                // After the last: the first number free.
-                None => (1..=MAX_POSITIONS).find(|m| held.type_of(&m.to_string()).is_none()).ok_or(CmdError::refused("No number is free."))?,
             }
-            .to_string();
-            wanted = Some((new.clone(), ty));
-            (format!("Insert position {tag}:{new}"), format!("Inserted {tag}:{new}, a spare {}.", ty.name.to_lowercase()), Some(new))
         }
         PositionEdit::Up | PositionEdit::Down => {
             let a = here("move")?;
@@ -187,40 +250,50 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
             (format!("Move position {tag}:{a}"), format!("{tag}:{a} is now {tag}:{b}, and {tag}:{b} is {tag}:{a}."), Some(b.clone()))
         }
         PositionEdit::Delete => {
-            let a = here("delete")?;
-            let ty = held.type_of(&a).unwrap_or_else(tt::feedthrough);
+            let (Some(first), Some(last)) = (at.first(), at.last()) else {
+                return Err(CmdError::input("Name the position to delete with `at`."));
+            };
             // Its place in the offer goes too: the offer becomes the positions left. A strip with no offer keeps none.
             if held.offer.is_some() {
                 let mut n = held.counts();
-                add(&mut n, ty, -1);
+                for a in &at {
+                    add(&mut n, held.type_of(a).unwrap_or_else(tt::feedthrough), -1);
+                }
                 counts = Some(n);
             }
-            for l in held.run_after(&a) {
-                map.insert(l.to_string(), (l - 1).to_string());
+            let mut numbers = Numbers::of(&held);
+            for (n, _) in from_the_last(&at) {
+                numbers.take_out(n);
             }
-            gone.insert(a.clone());
-            let before = index(&a).and_then(|i| i.checked_sub(1)).and_then(|i| order.get(i));
+            map = numbers.moved();
+            gone.extend(at.iter().cloned());
+            let before = index(first).and_then(|i| i.checked_sub(1)).and_then(|i| order.get(i));
             let points: BTreeSet<ConnectionPointId> =
-                tt::positions(doc, c).iter().filter(|p| p.label == a).flat_map(tt::Position::connection_points).collect();
+                tt::positions(doc, c).iter().filter(|p| gone.contains(&p.label)).flat_map(tt::Position::connection_points).collect();
             let open: usize = points.iter().map(|t| doc.routes_at(*t).count()).sum();
             let (off, pages) = remove_points(doc, c, &points);
             ops.extend(off);
             // The position that takes its place, else the next one, else the one before it.
-            let follows = map.values().any(|n| *n == a).then(|| a.clone());
-            let next = index(&a).and_then(|i| order.get(i + 1)).cloned();
-            let mut words = format!("Deleted {tag}:{a}.");
+            let follows = map.values().any(|n| n == first).then(|| first.clone());
+            let next = index(last).and_then(|i| order.get(i + 1)).cloned();
+            let labels = at.join(", ");
+            let mut words = format!("Deleted {tag}:{labels}.");
+            let its = if at.len() == 1 { "Its" } else { "Their" };
             // The table does not show the drawing, so the pages that lose a symbol are named.
             match pages.as_slice() {
                 [] => {}
-                [page] => words.push_str(&format!(" Its symbol is off page {page} too.")),
-                many => words.push_str(&format!(" Its symbols are off pages {} too.", many.join(", "))),
+                [page] if at.len() == 1 => words.push_str(&format!(" Its symbol is off page {page} too.")),
+                [page] => words.push_str(&format!(" Their symbols are off page {page} too.")),
+                many => words.push_str(&format!(" {its} symbols are off pages {} too.", many.join(", "))),
             }
             match open {
                 0 => {}
                 1 => words.push_str(" The wire end on the terminal stays, open; Checks lists it."),
-                n => words.push_str(&format!(" The {n} wire ends on the terminal stay, open; Checks lists them.")),
+                n => words
+                    .push_str(&format!(" The {n} wire ends on the terminal{} stay, open; Checks lists them.", if at.len() == 1 { "" } else { "s" })),
             }
-            (format!("Delete position {tag}:{a}"), words, follows.or(next).or_else(|| before.cloned()))
+            let what = if at.len() == 1 { "position" } else { "positions" };
+            (format!("Delete {what} {tag}:{labels}"), words, follows.or(next).or_else(|| before.cloned()))
         }
     };
     if let Some(n) = counts {
@@ -261,16 +334,18 @@ fn plan_position(doc: &Document, c: DeviceId, edit: PositionEdit, at: Option<&st
     let mut for_ops = Vec::new();
     let emptied = crate::reports::bom::moved_for_ops(&scratch, c, &map, &gone, &mut for_ops, &mut lines);
     if let Some(n) = emptied.first() {
-        return Err(CmdError::refused(format!("Part line {n} of {tag} is only for this position. Remove the line or change what it is for first.")));
+        return Err(CmdError::refused(format!(
+            "Part line {n} of {tag} is only for what is deleted. Remove the line or change what it is for first."
+        )));
     }
     let mut after = device.clone();
     if let Some(Op::ModifyDevice { after: x, .. }) = crate::reports::accessories::fold(doc, &scratch, for_ops)?.into_iter().next() {
         after = x;
     }
     items::relabel(&mut strip, &map, &gone);
-    if let Some(a) = gone.first() {
-        let left: Vec<String> = order.iter().filter(|l| *l != a).map(moved).collect();
-        let before = order.iter().position(|l| l == a).and_then(|i| i.checked_sub(1)).and_then(|i| order.get(i));
+    let left: Vec<String> = order.iter().filter(|l| !gone.contains(*l)).map(moved).collect();
+    for (i, _) in order.iter().enumerate().filter(|(_, l)| gone.contains(*l)) {
+        let before = order.iter().take(i).rev().find(|l| !gone.contains(*l));
         let gap = before.map_or(Spot::Start, |b| Spot::After(moved(b))).items(&strip, &left).len();
         if gap > MAX_ITEMS {
             return Err(CmdError::refused(format!("The gap left would hold {gap} accessories; it holds at most {MAX_ITEMS}. Remove some first.")));
@@ -316,8 +391,8 @@ fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Resu
     }
 }
 
-/// Inserts, deletes or moves one position of a terminal strip, drawn or spare. The labels after it count on, and what
-/// each position holds (rating, accessories, jumper bars) goes with its terminal. One transaction.
+/// Inserts, deletes or moves positions of a terminal strip, drawn or spare. The labels after them count on, and what each
+/// position holds (rating, accessories, jumper bars) goes with its terminal. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StrippositionParams {
@@ -325,9 +400,9 @@ pub struct StrippositionParams {
     pub strip: DeviceId,
     /// What to do.
     pub edit: PositionEdit,
-    /// The position's label (absent with "insert": after the last).
+    /// The position's label (absent with "insert": after the last). With "insert" and "delete", several as a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<String>,
+    pub at: Option<WordsParam>,
     /// With "insert": the terminal type (absent: as the position it goes after).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
@@ -360,7 +435,12 @@ impl Generic for Stripposition {
     const TITLE: &'static str = "Strip Position";
 
     fn run(p: StrippositionParams, cx: &mut Cx<'_>) -> Result<Outcome<StrippositionReply>, CmdError> {
-        let plan = plan_position(cx.doc, p.strip, p.edit, p.at.as_deref(), p.ty.map(|t| t.0))?;
+        let at = match p.at {
+            Some(WordsParam::Text(one)) => vec![one],
+            Some(WordsParam::List(several)) => several,
+            None => Vec::new(),
+        };
+        let plan = plan_position(cx.doc, p.strip, p.edit, &at, p.ty.map(|t| t.0))?;
         let answer = StrippositionReply { strip: p.strip, position: plan.position, message: plan.message.clone(), lines: plan.lines };
         Ok(Outcome::edit(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }

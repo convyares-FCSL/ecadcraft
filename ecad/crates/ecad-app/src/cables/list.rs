@@ -464,7 +464,7 @@ pub struct CablesView {
     /// The selected cable's editor, a cable to select once the list has it (after Add cable or Show
     /// cores), and the cables not drawn (each with its line).
     pub edit: crate::cables::editor::Editor,
-    pub pending_select: Option<CableId>,
+    pub pending_select: Vec<CableId>,
     pub undrawn: Vec<(CableId, String)>,
     /// The Details pane's tab, Cable (0) or Checks (1), and the
     /// selected cable's Checks rows with their place (`2/E3`), read with its copy.
@@ -501,7 +501,7 @@ impl Default for CablesView {
             details: false,
             colours_of: None,
             edit: Default::default(),
-            pending_select: None,
+            pending_select: Vec::new(),
             undrawn: Vec::new(),
             stack: crate::workspace::panels::Stack::new(3),
             detail_tab: 0,
@@ -532,19 +532,19 @@ impl CablesView {
             self.undrawn.sort_by(|a, b| a.1.cmp(&b.1));
             self.copies += 1;
             self.source.refresh();
-            if let Some(k) = self.pending_select.and_then(|want| self.ids.iter().position(|c| *c == want)) {
+            let want: std::collections::BTreeSet<CableId> = self.pending_select.iter().copied().collect();
+            let found: Vec<usize> = self.ids.iter().enumerate().filter(|(_, c)| want.contains(c)).map(|(k, _)| k).collect();
+            if !found.is_empty() {
                 // A new cable is shown on its page.
                 self.source.find.clear();
                 self.source.refresh();
-                self.source.show_row(k);
+                found.iter().for_each(|k| self.source.show_row(*k));
             }
             self.table.update(&self.source, Changed::All);
-            if let Some(want) = self.pending_select
-                && let Some(k) = self.ids.iter().position(|c| *c == want)
-            {
-                self.pending_select = None;
-                self.table.selection.set([k]);
-                self.table.reveal(&[k]);
+            if !found.is_empty() {
+                self.pending_select.clear();
+                self.table.selection.set(found.iter().copied());
+                self.table.reveal(&found);
             }
             // The first cable is shown until one is picked.
             if self.table.selection.is_empty()

@@ -70,11 +70,11 @@
       "one": "{n} slot is left on no node",
       "other": "{n} slots are left on no node"
     },
-    "workspace.rows.also_goes": "With it: {what}",
+    "workspace.rows.also_goes": "Also: {what}",
     "workspace.rows.made_a_copy": "Made {tag}. It is not on a page yet.",
     "workspace.rows.the_wire": "The wire",
     "workspace.rows.deleted": "Deleted: {what}. Undo brings it back.",
-    "workspace.rows.deleted_with": "Deleted: {what}. With it: {with}. Undo brings it back.",
+    "workspace.rows.deleted_with": "Deleted: {what}. Also: {with}. Undo brings it back.",
     "workspace.rows.n_joined_end_free": {
       "one": "{n} line joined to it is left with a free end",
       "other": "{n} lines joined to it are left with a free end"

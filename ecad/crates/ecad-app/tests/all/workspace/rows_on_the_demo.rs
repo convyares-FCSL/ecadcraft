@@ -118,14 +118,9 @@ fn the_keyboard_does_the_same_to_the_picked_device() {
     key(&mut h, Key::Delete, Modifiers::NONE);
     assert_eq!(devices(&mut h), before);
 
-    // With two rows picked neither guesses which one is meant.
-    let two = [k, *before.iter().find(|c| **c != k).unwrap()];
-    pick_devices(&mut h, &two);
-    assert!(ribbon_greyed(&h, "Delete") && ribbon_greyed(&h, "Duplicate"));
-    key(&mut h, Key::Delete, Modifiers::NONE);
-    assert_eq!(devices(&mut h), before);
-    // Nor is a row deleted that the filter hides.
-    pick_devices(&mut h, &[k]);
+    // A row the filter hides is not deleted, alone or with others.
+    let other = *before.iter().find(|c| **c != k).unwrap();
+    pick_devices(&mut h, &[k, other]);
     h.state_mut().panel.devices.filter = "no such device".into();
     h.run_steps(4);
     key(&mut h, Key::Delete, Modifiers::NONE);
@@ -324,4 +319,50 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     assert_eq!(slots(&mut h, new), slots(&mut h, node));
     let tags: std::collections::BTreeSet<_> = doc(&mut h).devices().values().filter_map(|x| x.tag().map(str::to_string)).collect();
     assert_eq!(tags.len(), doc(&mut h).devices().values().filter(|x| x.tag().is_some()).count(), "every tag is its own");
+}
+
+/// Several picked rows are duplicated, and deleted, in one undo step, in the lists of devices, wires and terminals.
+#[test]
+fn several_picked_rows_are_duplicated_and_deleted_in_one_step() {
+    let (_tmp, mut h, _) = demo("rows-several");
+    let k = relay(&mut h);
+    let d = doc(&mut h);
+    let motor = *d.devices().iter().find(|(_, x)| matches!(x.device_type, ecad_model::DeviceType::Motor(_)) && x.part_of.is_none()).unwrap().0;
+    let before = devices(&mut h);
+    pick_devices(&mut h, &[k, motor]);
+    assert!(ribbon_greyed(&h, "Its page"), "one page is gone to, so one row is picked for it");
+    let at = head(&mut h);
+    ribbon(&mut h, "Duplicate");
+    assert_eq!(head(&mut h), at + 1, "one undo step");
+    let copies = picked_devices(&h);
+    assert!(copies.len() == 2 && copies.iter().all(|c| !before.contains(c)), "both copies are picked: {copies:?}");
+    key(&mut h, Key::Delete, Modifiers::NONE);
+    assert_eq!(devices(&mut h), before, "both went");
+
+    pick_devices(&mut h, &[k, motor]);
+    hover(&mut h, "Delete");
+    assert!(says(&h, &["symbols", "on the panel"]), "the button says what goes with them");
+    let at = head(&mut h);
+    ribbon(&mut h, "Delete");
+    assert_eq!(head(&mut h), at + 1, "one undo step");
+    assert!(devices(&mut h).iter().all(|c| ![k, motor].contains(c)));
+    key(&mut h, Key::Z, Modifiers::COMMAND);
+    assert_eq!(devices(&mut h), before, "one undo brings both back");
+
+    // Terminals: the levels of one are one, and each picked gets a spare after it.
+    h.state_mut().show_project_tab(ListsView::TerminalBlocks);
+    h.run_steps(8);
+    let strip = h.state().dialogs.reports.as_ref().unwrap().strip_list.selected().unwrap();
+    let positions = |h: &mut H| ecad_electrical::terminal_strips::accessories::positions(&doc(h), strip);
+    let was = positions(&mut h);
+    let v = &mut h.state_mut().dialogs.reports.as_mut().unwrap().connection_points;
+    let is = |k: &_, labels: &[&str]| matches!(v.source.row(*k), Some(ecad_app::terminal_strips::plan::PlanRow::Block { row, .. }) if labels.contains(&row.label.as_str()));
+    let two: Vec<_> = v.table.view.visible_keys().into_iter().filter(|k| is(k, &["1", "2"])).collect();
+    v.table.selection.set(two);
+    h.run_steps(3);
+    let at = head(&mut h);
+    ribbon(&mut h, "Duplicate");
+    assert_eq!((positions(&mut h).len(), head(&mut h)), (was.len() + 2, at + 1));
+    key(&mut h, Key::Z, Modifiers::COMMAND);
+    assert_eq!(positions(&mut h), was);
 }

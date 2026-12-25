@@ -213,3 +213,25 @@ fn a_copied_strip_keeps_what_its_terminals_hold() {
     assert_eq!((marked.len(), joined.is_empty()), (1, false), "the marker and the jumper bar went along");
     f.same_as_built();
 }
+
+/// Several positions in one edit come out as one after another would, in one transaction.
+#[test]
+fn several_positions_are_deleted_and_inserted_in_one_edit() {
+    let edit_all = |f: &mut F, edit: &str, at: &[&str]| f.h.run("stripposition", json!({"strip": f.strip.hex(), "edit": edit, "at": at})).unwrap();
+    for (edit, at) in [("delete", ["2", "5"]), ("insert", ["1", "3"])] {
+        let (mut together, mut apart) = (dressed(0x0360_0c02), dressed(0x0360_0c02));
+        let steps = together.h.cfg(|p| p.ledger.log().len());
+        edit_all(&mut together, edit, &at);
+        assert_eq!(together.h.cfg(|p| p.ledger.log().len()), steps + 1, "one undo step");
+        together.same_as_built();
+        for one in at.iter().rev() {
+            edit_all(&mut apart, edit, &[one]);
+        }
+        assert_eq!(together.labels(), apart.labels(), "{edit}");
+        let holds = |f: &mut F| {
+            let strip = f.h.doc().devices()[&f.strip].device_type.as_strip().unwrap().clone();
+            (strip.items.into_iter().map(|i| i.kind).collect::<Vec<_>>(), strip.jumper_bars, strip.offer)
+        };
+        assert_eq!(holds(&mut together), holds(&mut apart), "{edit}: what the terminals hold follows them");
+    }
+}

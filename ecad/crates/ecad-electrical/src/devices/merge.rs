@@ -268,10 +268,10 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
         }
         if remaining.is_empty() {
             // A rack's cards leave it in the same transaction.
-            let (released, n) =
-                if crate::plc::edit::station_of(doc, c).is_some() { crate::plc::rack::release_cards(doc, c) } else { (Vec::new(), 0) };
+            let one = BTreeSet::from([c]);
+            let (released, n) = crate::plc::rack::release_cards(doc, c, &one);
             ops.extend(released);
-            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, c));
+            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &one));
             ops.push(Op::DeleteDevice { id: c, device: component.clone() });
             if n > 0 {
                 notes.push(format!("Deleted {who}; {}", crate::plc::rack::released_words(n)));
@@ -288,7 +288,7 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             } else {
                 notes.push(format!("Deleted {who} with its last symbol; U brings it back."));
             }
-            notes.extend(crate::circuits::trace::cleared_words(doc, c).map(|w| format!("{who}: {w}")));
+            notes.extend(crate::circuits::trace::cleared_words(doc, &one).map(|w| format!("{who}: {w}")));
         } else {
             // A level's own label and a fuse position's rating go with
             // the last terminal of their level or position, never left to come back later.
