@@ -99,7 +99,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripplan",
     "cablecores",
     "accessory",
-    "jumper",
+    "jumperbar",
     "strippart",
     "strip",
     "prerelease",
@@ -348,7 +348,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
             vec!["Wire", "Bridge", "Continuation"],
-            vec!["Cable slash", "Continue cable"],
+            vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],
             vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
@@ -360,9 +360,9 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
     // A panel layout page has Select, Draw and Text, then its own groups.
     let panel: Vec<&str> = ToolGroup::ALL.iter().filter(|g| g.on_strip(true)).map(|g| g.name()).collect();
     assert_eq!(panel, ["Select", "Draw", "Text", "Device", "Rail", "Trunking", "Cut-out", "Dimension"]);
-    // Draw a jumper bar makes the part on the strip (`jumper`); Bridge draws a wire (`bridge`).
+    // Draw a jumper bar makes the part on the strip (`jumperbar`); Bridge draws a wire (`bridge`).
     let command = |id: &str| actions::find(id).map(|a| a.command);
-    assert_eq!(command("terminal_block.jumper_bar"), Some("jumper"));
+    assert_eq!(command("terminal_block.jumper_bar"), Some("jumperbar"));
     assert_eq!(command("wire.bridge"), Some("bridge"));
     // An item is a tool, a window action, or a placeholder that never runs (greyed in place).
     let cx = actions::Context { target: None, writable: true };

@@ -116,7 +116,7 @@ fn open_cell(h: &mut H, name: &str, col: ecad_widgets::table::ColumnId) {
 }
 
 /// Following is what the row says, not that the voltages are the same: the very voltage of the incoming supply typed in a
-/// row is that row's own, and **Voltage from** puts the row back to following.
+/// row is that row's own, and **Supply from** puts the row back to following.
 #[test]
 fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
     use ecad_app::settings::potentials::{FROM, SUPPLY};
@@ -132,7 +132,7 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
     assert_eq!(row(&mut h, "L2"), on(EUROPE));
     open_cell(&mut h, "L2", SUPPLY);
     h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, Key::A);
-    h.get_by_label("Edit Voltage").type_text(EUROPE);
+    h.get_by_label("Edit Supply").type_text(EUROPE);
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(6);
@@ -175,7 +175,7 @@ fn a_voltage_typed_by_hand_is_the_rows_own_even_when_it_is_the_same() {
 }
 
 /// Nothing on the tab but typing in its own row takes a typed voltage away: not the incoming supply chosen, changed or
-/// taken off, not **Check**, and not **Voltage from** set to nothing or to an incoming supply nobody chose.
+/// taken off, not **Check**, and not **Supply from** set to nothing or to an incoming supply nobody chose.
 #[test]
 fn a_typed_voltage_is_never_cleared_by_another_choice() {
     use ecad_app::settings::potentials::FROM;
@@ -185,7 +185,7 @@ fn a_typed_voltage_is_never_cleared_by_another_choice() {
     h.run_steps(6);
     let kept = (Some("24 V DC".to_string()), false);
     // From Own up to Incoming supply, and up again to nothing.
-    for (ups, says) in [(1, "Choose the incoming supply first"), (2, "clear it under Voltage")] {
+    for (ups, says) in [(1, "Choose the incoming supply first"), (2, "clear it under Supply")] {
         open_cell(&mut h, "24V", FROM);
         for _ in 0..ups {
             h.key_press(Key::ArrowUp);

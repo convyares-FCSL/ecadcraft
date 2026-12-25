@@ -889,7 +889,7 @@ fn the_plc_commands_refuse_input_uniformly() {
         ("plcchannel", json!({"card": "-A1", "channel": 0, "pins": {"in": 4}}), "`pins` must be an object, or null"),
         ("iolist", json!({"state": "busy"}), "`state` must be one of \"used\", \"reserved\", \"spare\", \"not_used\", or null"),
         ("iolist", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
-        ("plcaddress", json!({"card": "-A1", "start": true}), "`start` must be text, or null"),
+        ("plcaddress", json!({"card": "-A1", "input_start": true}), "`input_start` must be text, or null"),
         ("plcpage", json!({}), "`card` (text) is required"),
         ("plcpage", json!({"card": "-A1", "after": []}), "`after` must be text, or null"),
         ("plcmaketags", json!({"card": 1}), "`card` must be text, or null"),
@@ -959,12 +959,12 @@ fn the_typed_plc_commands_still_work() {
     let ch = h.run("plcchannel", json!({"card": card, "channel": 0, "text": "Start", "tag": "START"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ch["changed"], json!(true), "{ch}");
     let pins = h.run("plcchannel", json!({"card": card, "index": 0, "pins": {"in": "4"}})).unwrap_or_else(|e| json!(e));
-    assert_eq!(pins, json!("Channel 0 of -A02 has no in point."), "an undrawn channel has no points to relabel");
+    assert_eq!(pins, json!("Channel 0 of -N01S03 has no in point."), "an undrawn channel has no points to relabel");
     let io = h.run("iolist", json!({"state": "used", "limit": 5})).unwrap_or_else(|e| json!(e));
     assert_eq!(io["cards"].as_array().map(Vec::len), Some(1), "{io}");
-    let addr = h.run("plcaddress", json!({"card": card, "start": 8})).unwrap_or_else(|e| json!(e));
+    let addr = h.run("plcaddress", json!({"card": card, "input_start": 8})).unwrap_or_else(|e| json!(e));
     assert_eq!(addr["changed"], json!(true), "{addr}");
-    let unpin = h.run("plcaddress", json!({"card": card, "start": null})).unwrap_or_else(|e| json!(e));
+    let unpin = h.run("plcaddress", json!({"card": card, "input_start": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(unpin["changed"], json!(true), "{unpin}");
     let ty = h.run("plccardtype", json!({"card": card, "type": "di"})).unwrap_or_else(|e| json!(e));
     assert_eq!(ty["changed"], json!(false), "{ty}");
@@ -1076,7 +1076,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cableedit",
             json!({"cable": "-W01", "set": {"from": {"colour": 1}}}),
-            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`, `shield_inside`",
+            "`set.from.colour` is not a field of `set.from`; it takes `function`, `gland`, `location`, `shield_earthed`, `shield_inside`",
         ),
         ("cableedit", json!({"set": {}}), "`cable` (text) is required"),
         ("cableedit", json!({"cable": "-W01"}), "`set` (object) is required, or `swap_ends`: true to swap the ends only"),
@@ -1541,9 +1541,9 @@ fn the_accessory_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("accessory", json!({"strip": "zz"}), "No device -ZZ."),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "on": "yes"}), "`on` must be true or false, or null"),
-        ("jumper", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
-        ("jumper", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
+        ("jumperbar", json!({"connection_points": "1"}), "`connection_points` must be a list of pin name or hex ids, or null"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "skip": 1}), "`skip` must be true or false, or null"),
+        ("jumperbar", json!({"jumper_bar": 5}), "`jumper_bar` must be an object, or null"),
     ];
     let mut h = H::new(7057);
     for (cmd, params, says) in rows {
@@ -1558,9 +1558,9 @@ fn the_accessory_commands_keep_their_rule_words() {
         ("accessory", json!({"at": "start"}), "`strip` or `connection_point` (hex id) is required"),
         ("accessory", json!({"strip": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such strip."),
         ("accessory", json!({"connection_point": "00000000000000000000000000000001", "at": "start", "add": ["end_stop"]}), "No such terminal block."),
-        ("jumper", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
-        ("jumper", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
-        ("jumper", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
+        ("jumperbar", json!({}), "`strip` with `positions`, or `connection_points`, is required"),
+        ("jumperbar", json!({"jumper_bar": {"n": 1}}), "`strip` (hex id) is required"),
+        ("jumperbar", json!({"strip": "00000000000000000000000000000001", "positions": "1-2"}), "No such strip."),
     ];
     let mut h = H::new(7058);
     for (cmd, params, says) in rows {
@@ -1584,11 +1584,11 @@ fn the_typed_accessory_commands_still_work() {
     assert_eq!(m["places"].as_array().map(Vec::len), Some(3), "{m}");
     let none = h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": null})).unwrap_or_else(|e| json!(e));
     assert_eq!(none["places"][0]["items"], json!([]), "{none}");
-    let l = h.run("jumper", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
+    let l = h.run("jumperbar", json!({"strip": strip, "positions": "1-3"})).unwrap_or_else(|e| json!(e));
     assert_eq!((l["jumper_bar"].clone(), l["changed"].clone()), (json!(1), json!(true)), "{l}");
-    let e = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
+    let e = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "remove": ["3"]})).unwrap_or_else(|e| json!(e));
     assert_eq!(e["positions"], json!("1-2"), "{e}");
-    let d = h.run("jumper", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
+    let d = h.run("jumperbar", json!({"jumper_bar": {"strip": strip, "n": 1}, "delete": true})).unwrap_or_else(|e| json!(e));
     assert_eq!((d["positions"].clone(), d["changed"].clone()), (Value::Null, json!(true)), "{d}");
 }
 
@@ -1888,7 +1888,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
         ("strip data", [&strip, &strip2], "block_label.1", &long),
-        ("PLC slot fields", [&card, &card2], "plc.addr.start", "x"),
+        ("PLC slot fields", [&card, &card2], "plc.addr.start.input", "x"),
         ("rating", [&coil, &coil2], "rating.1", "10A"),
         ("parts and items", [&coil, &coil2], "part.1.qty", "lots"),
         ("strip data", [&strip, &strip2], "jumper_bar.1", "zz"),

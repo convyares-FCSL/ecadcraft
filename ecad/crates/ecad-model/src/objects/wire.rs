@@ -102,6 +102,7 @@ pub struct Wire {
     pub busbar: Option<DeviceId>,
     /// Its run length in metres (thousandths, as a cable's): what a volt drop uses. Left out when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(show = crate::merge::shown::metres)]
     pub length: Option<crate::objects::loose_part::Qty>,
     /// Display choices and defaults-registry values only.
     #[serde(default, skip_serializing_if = "Properties::is_empty")]
@@ -192,6 +193,8 @@ impl Wire {
         out.extend(self.colours.as_ref().map(|c| ("colours", c.to_string())));
         out.extend(self.rating.values());
         out.extend(self.load.map(|a| ("load", a.to_string())));
+        out.extend(self.protected_by.as_ref().map(|p| ("protected by", p.device.to_string())));
+        out.extend(self.length.map(|q| ("length", format!("{q} m"))));
         out.extend(self.busbar.map(|d| ("busbar", d.to_string())));
         out
     }

@@ -19,6 +19,7 @@ fn def(name: &str) -> Definition {
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         ..Definition::new("d".parse().unwrap())
     }

@@ -347,6 +347,9 @@ pub struct PotentialRowParam {
     /// false: left out of the checks on supplies and joins (short circuits, voltage, volt drop). Absent: checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked: Option<bool>,
+    /// true: its name is drawn past each open end of its lines. Absent: not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_at_ends: Option<bool>,
     /// What it is in a circuit. Absent: not known, and Power walks it like a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<wiring::PotentialKind>,
@@ -452,7 +455,10 @@ pub struct PotentialSetting {
     pub follows_incoming: bool,
     /// Whether the checks on supplies and joins count it.
     pub checked: bool,
-    /// What it is in a circuit (none: not known).
+    /// Whether its name is drawn past each open end of its lines.
+    #[serde(default)]
+    pub name_at_ends: bool,
+    /// What it is in a circuit (none: not known, and Power walks it like a line).
     pub kind: Option<wiring::PotentialKind>,
     /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
     pub fed_by: Option<String>,
@@ -773,6 +779,7 @@ impl Generic for Wiresettings {
                             supply,
                             follows_incoming: r.follows_incoming.unwrap_or(false),
                             checked: r.checked.unwrap_or(true),
+                            name_at_ends: r.name_at_ends.unwrap_or(false),
                             kind: r.kind,
                             fed_by,
                             description: r.description.unwrap_or_default(),

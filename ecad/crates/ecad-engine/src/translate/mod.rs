@@ -306,6 +306,14 @@ fn dragged_wire_label(
     found.filter(|(_, _, by)| by.is_finite() && (by.x != 0.0 || by.y != 0.0))
 }
 
+/// How far text `h` was moved, turned or resized by nothing else.
+fn moved_by(h: Handle, before: &HashMap<Handle, &Arc<Entity>>, after: &HashMap<Handle, &Arc<Entity>>) -> Option<Pt> {
+    use ecad_canvas::doc::EntityKind as K;
+    let (K::Text(a), K::Text(b)) = (&before.get(&h)?.kind, &after.get(&h)?.kind) else { return None };
+    let by = Pt::new(b.insert.x - a.insert.x, b.insert.y - a.insert.y);
+    (by.is_finite() && a.rotation == b.rotation && a.height == b.height && a.value == b.value).then_some(by)
+}
+
 /// A head's contact table dragged as one object: every changed handle is a part of the same head's table, all moved by
 /// the same distance. The head and that distance.
 fn dragged_table(
@@ -374,7 +382,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Device cross-references too.
     let drawn = |map: &HandleMap, h: Handle| {
         matches!(map.get(h), Some(Mapped::Fan(k)) if !map.is_fan(k))
-            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)))
+            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)))
     };
     // Device tag texts and terminal labels are left out the same way when changed or
     // copied with other objects; erasing one erases its symbol (below).
@@ -442,6 +450,23 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         t.amended.extend(changed_handles.iter().copied());
         return Ok(t);
     }
+    // A cable's length dragged on its own: it goes beside the nearest place on its cores (`textplace`).
+    if removed.is_empty()
+        && added_handles.is_empty()
+        && let [h] = changed_handles.as_slice()
+        && let Some(cable) = cx.map.length_of(*h)
+        && let Some(by) = moved_by(*h, &before, &after)
+    {
+        use ecad_electrical::styles::commands::text_places::{MOVE_CABLE_LENGTH, cable_length_ops};
+        let (doc, look) = (cx.ledger.document(), &crate::styles::draw::LOOK);
+        let now = ecad_electrical::cables::layout::length_place(doc, cx.page, cable, look);
+        let to = now.map(|(at, _)| Pt::new(at.x + by.x, at.y + by.y));
+        t.ops = cable_length_ops(doc, cx.page, cable, to, look).map_err(|e| ProjectError::refused(e.to_string()))?;
+        t.summary = MOVE_CABLE_LENGTH.to_string();
+        t.label = Some(MOVE_CABLE_LENGTH);
+        t.amended.insert(*h);
+        return Ok(t);
+    }
     // A contact table dragged as one object: it keeps that place (`mirrormove` at its new top).
     if removed.is_empty()
         && added_handles.is_empty()
@@ -498,6 +523,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
             return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED));
         }
+        let end_name = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::EndName(_)));
+        if skipped.iter().all(|h| end_name(cx.map, *h) || copied_source(h, &end_name)) {
+            return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED));
+        }
         return Err(ProjectError::refused(if tags_only {
             ecad_electrical::devices::TAG_DERIVED
         } else if labels_only {
@@ -538,9 +567,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 counts[2] += 1;
             }
             // Left out (above); drawn again from the document.
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => {
                 erased_labels.insert(k);
             }
@@ -651,9 +681,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                     counts[1] += 1;
                 }
             }
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => dragged_labels.entry(k).or_default().push(*h),
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
@@ -979,6 +1010,7 @@ fn copy_batch(
             Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
             Some(Mapped::Frame(_)) => return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
             _ => {}
         }
         src_doc = Some(doc);

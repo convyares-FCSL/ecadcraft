@@ -5623,10 +5623,6 @@
     "en": "All slots",
     "status": "draft"
   },
-  "plc.list.all_racks": {
-    "en": "All nodes",
-    "status": "draft"
-  },
   "plc.list.card": {
     "en": "Slot tag",
     "status": "draft"

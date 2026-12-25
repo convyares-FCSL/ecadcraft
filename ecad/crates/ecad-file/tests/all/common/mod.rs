@@ -50,6 +50,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
@@ -57,6 +58,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
                 polarity: None,
+                role: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())
@@ -212,6 +214,7 @@ pub(crate) fn fixture() -> Fixture {
     let (c2, t2) = f.place(d1, Pt::new(150.0, 0.0), 0.0);
     let mut newer_def = coil(4.0);
     newer_def.defaults.family = Some(ecad_model::SymbolFamily::Contacts);
+    newer_def.connection_points[1].role = Some(PointRole::Output);
     let newer = from_library(newer_def, DefinitionId(0x77), 9);
     f.commit("Embed newer", vec![Op::EmbedDefinition { id: d2, definition: newer }]);
     let (c3, t3) = f.place(d2, Pt::new(200.0, 0.0), std::f64::consts::PI);
@@ -226,10 +229,14 @@ pub(crate) fn fixture() -> Fixture {
     f.commit(
         "WIRE",
         vec![
-            // Its wire label placed 20 mm along it.
+            // Its wire label placed 20 mm along it, its cable's length 30 mm along it.
             Op::AddRoute {
                 id: route,
-                route: Route { label_at: vec![20.0], ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])]) },
+                route: Route {
+                    label_at: vec![20.0],
+                    length_at: Some(30.0),
+                    ..Route::new(page, points.clone(), [RouteEnd::Point(t1[0]), RouteEnd::Point(t2[0])])
+                },
             },
             Op::AddItem {
                 id: item,
@@ -299,6 +306,7 @@ pub(crate) fn fixture() -> Fixture {
                         from: ecad_model::document::doc::cable::EndPlan {
                             gland: ecad_model::document::doc::cable::EndGland::Type(ecad_model::objects::styles::StyleRef::Builtin("m20".into())),
                             shield_inside: true,
+                            shield_earthed: Some(ecad_model::objects::styles::cable::Shield::Overall),
                             ..Default::default()
                         },
                         to: ecad_model::document::doc::cable::EndPlan {
@@ -476,6 +484,9 @@ pub(crate) fn fixture() -> Fixture {
                             ..Default::default()
                         }),
                         armoured: Some(true),
+                        rated_voltage: ecad_model::objects::styles::cable::CableVoltage::parse("0.6/1 kV"),
+                        sheath: Some("PVC".parse().unwrap()),
+                        approval: Some("VDE".parse().unwrap()),
                         supplied: Some(ecad_model::objects::styles::cable::Supplied::Reel),
                         ..Default::default()
                     }),
@@ -872,14 +883,15 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     };
     let fuse =
         || Fuse { rated_current: Some(Amps(10.0)), class: Some(FuseClass::Gg), size: None, breaking: Some(KiloAmps(50.0)), rated_voltage: None };
-    let rack: DeviceId = f.ids.fresh();
+    let (rack, cpu): (DeviceId, DeviceId) = (f.ids.fresh(), f.ids.fresh());
     let types = vec![
+        (cpu, DeviceType::PlcRack(PlcRack::default())),
         (
             rack,
             DeviceType::PlcRack(PlcRack {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: RackHead::Coupler { protocol: Protocol::Profinet },
+                head: RackHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
                 address_style: Some(AddressStyle::ByteBit),
                 supply: None,
                 backplane_budget: None,
@@ -897,7 +909,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 plc_type: PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
                 groups: Vec::new(),
                 attributes: ModuleAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
-                address: AddressPin { start: Some(4), size: Some(8) },
+                address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
@@ -1176,6 +1188,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
     use ecad_model::geometry::units::{Hertz, Volts};
     let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
     for p in &mut w.potentials {
+        p.name_at_ends = p.name.as_str() == "24V";
         p.supply = match p.name.as_str() {
             "L1" => Some(Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral: Some(Volts(230.0)), frequency: Some(Hertz(50.0)) }),
             "24V" => Some(Supply::Dc { nominal: Volts(24.0) }),
@@ -1634,6 +1647,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
         s.items.push(StripItem::block(StripItemId(n), b));
         if n == 4 {
             s.items.push(StripItem::accessory(StripItemId(0x101), GapItem::Partition, false));
+            s.items.push(StripItem::accessory(StripItemId(0x103), GapItem::parse("custom:Cable foot").unwrap(), false));
         }
     }
     let by_rule = Accessory { item: GapItem::EndPlate, closes: true, by_rule: true };
@@ -1644,6 +1658,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
     s.jumper_bars.insert(1, JumperBar { part: Some(strip_part("JB-1")), ..bar(1..=4, 1, 1) });
     s.jumper_bars.insert(2, JumperBar { shown: false, ..bar(6..=7, 2, 2) });
     s.parts.insert(StripPart::EndStop, strip_part("ES-1"));
+    s.parts.insert(StripPart::parse("custom:Cable foot").unwrap(), strip_part("CF-1"));
     s.offer = vec![TypeCount { terminal_type: t, count: 12 }];
     s.terminal_parts = vec![TypePart { terminal_type: t, part: strip_part("PE-4") }];
     s.bar_length = Some(10);

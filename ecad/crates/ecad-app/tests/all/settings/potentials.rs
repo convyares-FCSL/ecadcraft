@@ -4,7 +4,7 @@
 //! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
 use crate::common::ById;
-use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, MERGE, NAME, NEW_NAME, Potentials, SUPPLY};
+use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, KIND_BLANK, MERGE, NAME, NEW_KIND, NEW_NAME, Potentials, SUPPLY};
 
 /// The ribbon's button.
 const ADD: &str = "Add potential";
@@ -64,7 +64,12 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
+    // What it is in a circuit is asked before it is made; left blank it counts as a line, and its row says so.
+    assert_eq!(head(&mut h), before, "nothing until it is answered");
+    h.get_by_id(&format!("{NEW_KIND}.blank")).click();
+    h.run_steps(6);
     assert_eq!(head(&mut h), before + 1, "one transaction");
+    assert!(h.query_all_by_label_contains(KIND_BLANK).next().is_some(), "a blank kind says what it counts as");
     assert!(doc(&mut h).settings().wiring.potential("48V").is_some(), "the row is in the project");
 
     // The cells, on the table alone.
@@ -141,7 +146,11 @@ fn potentials_have_their_own_tab_and_open_potentials_shows_it() {
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(6);
-    assert!(doc(&mut h).settings().wiring.potential("TRY24").is_some(), "the row is in the project");
+    // Enter again takes what its name suggests: a line.
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    let made = doc(&mut h).settings().wiring.potential("TRY24").cloned().expect("the row is in the project");
+    assert_eq!(made.kind, Some(ecad_model::connectivity::wiring::PotentialKind::Line));
     // For the picture: a transformer's secondary, said in words.
     let mut rows = h.state().settings.potentials.source.rows.clone();
     let k = rows.iter().position(|r| r.name.as_str() == "TRY24").unwrap();

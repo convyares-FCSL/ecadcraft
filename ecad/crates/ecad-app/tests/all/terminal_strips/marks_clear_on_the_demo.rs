@@ -103,7 +103,7 @@ fn touching(across: bool) -> Vec<String> {
             place.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
             let strip = t.cad.run("terminalblocks", place).unwrap()["strip"].clone();
             if bar {
-                t.cad.run("jumper", json!({"strip": strip, "positions": format!("1{level}-4{level}")})).unwrap();
+                t.cad.run("jumperbar", json!({"strip": strip, "positions": format!("1{level}-4{level}")})).unwrap();
             }
         }
         let d = doc(&mut t);
@@ -155,7 +155,7 @@ fn a_pe_terminal_whose_number_is_hidden_has_one_earth_mark() {
         place.as_object_mut().unwrap().extend(ends.as_object().unwrap().clone());
         let strip = t.cad.run("terminalblocks", place).unwrap()["strip"].clone();
         if bar {
-            t.cad.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
+            t.cad.run("jumperbar", json!({"strip": strip, "positions": "1-2"})).unwrap();
         }
         let shown = printed_lines(&mut t, page);
         for x in ecad_engine::devices::draw::all_texts_on_page(&doc(&mut t), page) {

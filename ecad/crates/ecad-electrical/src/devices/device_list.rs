@@ -71,7 +71,7 @@ pub struct DeviceEntry {
     /// (converted outlines, older coils).
     pub tag: Option<String>,
     /// Its full name where another device names it ([`devices::tags::tag_shown_of`]): a sub-part (`-B01 X01`), which has
-    /// no tag of its own, or a PLC slot named by its place (`-N01 Slot03`).
+    /// no tag of its own, or a PLC slot named by its place (`-N01S03`).
     pub named_in: Option<String>,
     /// Its number in its group, by which it is listed; that of the device that names it, where one does.
     number: u64,

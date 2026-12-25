@@ -10,8 +10,9 @@ Words used here are in the [glossary](../reference/glossary.md). A command's nam
 
 ## Nodes and slots
 
-1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It is a node (`-A01`). A bus coupler
-   (`plcim`) makes a remote I/O node of its own, with a coupler head. No page is added by itself:
+1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It is a node (`-N01`). A bus coupler
+   (`plcim`) makes a remote I/O node of its own, with a coupler head. While the project has one CPU, a new coupler
+   belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:
    while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
    To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
@@ -21,17 +22,17 @@ Words used here are in the [glossary](../reference/glossary.md). A command's nam
    `plcpm`, `plccm`). ECAD asks **Node** (the node of the last slot placed, else the only node; `None`
    for no node) and **Slot** (the next free one): Enter, Enter takes both. A number already taken is refused
    with the slot that has it and the next free number.
-3. A slot in a node has a caption under its body, `-A01 slot 2`.
+3. A slot in a node is tagged by its node and its number, `-N01S02`.
 
-A slot is tagged by its own tag (`-A03`) unless the project tags slots by their number: Settings ▸ Standards ▸ PLC
-▸ **A slot is tagged by** `slot` (`setdefault {"key": "plc.card.tag", "value": "slot"}`). A slot in a node then
-prints everywhere as its node's tag and its **Slot name in its node** (`plc.card.slot_name`, `Slot{slot:02}`):
-`-N01 Slot02`, with the separator of [sub-parts](devices.md#sub-parts), on its name block too (without the slot caption,
-which would repeat it). A slot in no node keeps its own tag.
+The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
+It is the node's tag and then the **Slot name in its node** (`plc.card.slot_name`, `S{slot:02}`), so it follows when the
+slot moves or its node is retagged. A slot in no node has a tag of its own (`-A03`). To tag every slot by its own tag,
+pick `own` for Settings ▸ Standards ▸ PLC ▸ **A slot is tagged by**
+(`setdefault {"key": "plc.card.tag", "value": "own"}`); a slot then has a caption under its body, `-N01 slot 2`.
 
 Moving a slot to another number shifts the automatic addresses of the slots after it; the echo says how
 many change. Deleting a node keeps its slots and takes them out of it in the same step
-(`Deleted -A01; 6 slots are now in no node.`); undo puts both back.
+(`Deleted -N01; 6 slots are now in no node.`); undo puts both back.
 
 A slot has one PLC type, picked from a list wherever it is set:
 
@@ -52,7 +53,7 @@ The type does not decide what each channel
 is: [each channel says so itself](#a-channels-signal). It keeps its channel count, drawn or not; a
 type without channels is refused while a channel is in use or described. A new slot takes the project's channel count for
 its type (16 for DI and DQ, 4 for the others; 8 DI and 8 DQ for a mixed one; none for a drive, safety logic or your own type) when it is placed. **Channels** in its Properties, or
-`setprop {"device": "-A05", "key": "plc.channels", "value": "8"}`, sets how many it has, or how many of each kind:
+`setprop {"device": "-N01S04", "key": "plc.channels", "value": "8"}`, sets how many it has, or how many of each kind:
 `4 DI, 2 DQ, 2 AI`. Fewer is refused, naming the channels,
 when one of those left out is wired or has a description, a PLC variable or a typed address.
 
@@ -99,9 +100,9 @@ channels table (double-click the cell, or press Enter on it). The signal list ha
 carries, an analogue input's in groups (current and voltage, RTD, thermocouples); type to narrow it, and pick **Custom**, last, for a
 name of your own. To set several channels together, pick their rows (Ctrl or Shift and click) and click the cell on one of
 them; a signal goes to those of its type. By command:
-`plcchannel {"card": "-A02", "channel": 6, "kind": "AI", "signal": "Pt100"}`, and for several
-`plcchannel {"card": "-A02", "channels": [4, 5, 6], "kind": "DQ"}`. The signal of every channel of a slot at
-once is `setprop {"device": "-A05", "key": "plc.signal", "value": "0..10 V"}`, where they are all of one kind.
+`plcchannel {"card": "-N01S01", "channel": 6, "kind": "AI", "signal": "Pt100"}`, and for several
+`plcchannel {"card": "-N01S01", "channels": [4, 5, 6], "kind": "DQ"}`. The signal of every channel of a slot at
+once is `setprop {"device": "-N01S04", "key": "plc.signal", "value": "0..10 V"}`, where they are all of one kind.
 
 A channel already drawn whose kind changes stays as drawn, and Checks says so.
 
@@ -110,20 +111,20 @@ channels table, `0`, `10` and `bar` over `4..20 mA`. Type the whole of it in any
 own; on picked rows it goes to every one that can have a range. The **Unit** list has temperatures, pressures, flows and the
 like, narrowed as you type, and ends in **Custom** for a unit of your own. A Pt100 or a thermocouple can have one as well, or a
 unit alone. What is left blank stays blank. A range can run downwards (`100..0 %`), for a signal that acts in reverse. Checks says so where the minimum and maximum are the same. By command:
-`plcchannel {"card": "-A05", "channel": 0, "range": "0..10 bar"}`, or `min`, `max` and `unit` apart; a unit of your own is
+`plcchannel {"card": "-N01S04", "channel": 0, "range": "0..10 bar"}`, or `min`, `max` and `unit` apart; a unit of your own is
 `custom: pulses`, and `null` clears it.
 
 **Its safety.** A channel of a safety-rated slot is a safety channel. Where the part has both kinds, pick **Safety** or
 **Standard** for the channels that differ from their slot; **As its slot** takes that back. By command:
-`plcchannel {"card": "-A05", "channels": [6, 7], "safety": "standard"}`, or `safety` or `slot`.
+`plcchannel {"card": "-N01S04", "channels": [6, 7], "safety": "standard"}`, or `safety` or `slot`.
 
 A slot of several kinds is said by what it has, `4 DI, 2 DQ, 2 AI`. Its inputs and its outputs are addressed apart, each
 from bit 0 of its own first byte (`I0.0`, `Q0.0`): the bits first, then the values, from an even byte. Where each channel
 of the part can be set as an input or an output, pick **By the channel's place** under **Channel addresses** in the slot's
-Properties, in place of **Each kind from bit 0** (`setprop {"device": "-A02", "key": "plc.groups", "value": "by_place"}`, or `separate`): channel 4 is then
+Properties, in place of **Each kind from bit 0** (`setprop {"device": "-N01S01", "key": "plc.groups", "value": "by_place"}`, or `separate`): channel 4 is then
 bit 4 whichever it is.
 
-**Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"card": "-A02", "channel": 7,
+**Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"card": "-N01S01", "channel": 7,
 "not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
 channel marked not used**), and none of the checks on a channel is raised for it. With a wire, a
 description or a PLC variable on it it still counts as used or reserved; with nothing it is counted by itself,
@@ -147,7 +148,7 @@ placed at the end of the cells it closes the box.
   a cell is wide (20 mm for DI and DQ, 40 mm for AI and RTD) are refused before anything is written, saying
   both ways out: the cell's width between wires, or N wires at the pitch per cell. The same tool draws a slot's remaining channels as spares, each with the cell of its signal,
   continuing the line of its cells on the page, turned as they are, inside the same box, spaced as its last two cells
-  are, or at the `pitch` given (`plcchannels {"card": "-A02", "rest": true, "pitch": 50}`; at least a cell's width).
+  are, or at the `pitch` given (`plcchannels {"card": "-N01S01", "rest": true, "pitch": 50}`; at least a cell's width).
 - Cells are turned 180° (the box above them) where their wires run down, so an output slot's texts stay clear
   of its wires. A cell placed into a slot without a rotation takes the rotation and line of that slot's cells
   near it, so it joins their box.
@@ -158,10 +159,10 @@ placed at the end of the cells it closes the box.
   `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` numbers channel 0 `1`/`9`. `plcadd` takes `channels` and the
   `signal` its channels carry: `plcadd {"plc_type": "AI", "signal": "Thermocouple K", "channels": 8}` makes an AI slot
   drawn with `chtc` cells.
-- A channel point's label is its **pin** (`-A02:4`), numbered for the slot's channel count: role by role (on 8
+- A channel point's label is its **pin** (`-N01S01:4`), numbered for the slot's channel count: role by role (on 8
   thermocouple channels, every `+` is `1`–`8` and every `-` is `9`–`16`), or
   channel by channel with the project default **Pin layout of a slot**, or the slot's own
-  (`setprop {"device": "-A02", "key": "plc.pins", "value": "channel"}`).
+  (`setprop {"device": "-N01S01", "key": "plc.pins", "value": "channel"}`).
 - A slot that grows is numbered as if it had been made that long, whichever cell came first: raising its count, or
   drawing a channel beyond its count (Checks then offers to raise the count), moves the pins the layout gave its
   other channels, in the same step. A pin typed by hand (`plcchannel … "pins"`) stays, and no other pin takes its
@@ -171,7 +172,7 @@ placed at the end of the cells it closes the box.
 
 ## Addresses
 
-Addresses are automatic by slot and channel, per node, in the project's **Address style**:
+Addresses are automatic by slot and channel, over all the nodes of a CPU, in the project's **Address style**:
 
 | Style | Example |
 | --- | --- |
@@ -181,16 +182,19 @@ Addresses are automatic by slot and channel, per node, in the project's **Addres
 | `slot` | `I:3/04` |
 | `none` | no address |
 
+A value is written by its width: `IB4` one byte, `IW4` two, `ID4` four. One of any other width, as an IO-Link port of
+eight bytes, is written by its first byte (`IB4`).
+
 A slot can have its own style over its node's, so one slot prints its addresses where the rest show none:
-`plcaddress {"card": "-A05", "style": "slot"}` (`null` follows the node's again).
+`plcaddress {"card": "-N01S04", "style": "slot"}` (`null` follows the node's again).
 
 A slot's style is also in its Properties, **Address style** (its node's first, then each style by an address it writes).
 
 A whole node is addressed in one go in its Properties, under **Addresses** (the ribbon's **Addresses** goes there):
-**Address style**, **First input byte** and **First output byte**; the project's apply where the node sets none. What would change is
-listed before it does, slot by slot (`-A02: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
+**Address style**, **First input byte** and **First output byte**; where the node sets none, it goes on after the CPU's nodes before it, and
+the first counts from the project's. What would change is listed before it does, slot by slot (`-N01S01: I2.0 – I2.7 → I6.0 – I6.7`); **Change addresses** makes it, in one step, and
 **Cancel** leaves everything as it is. An address typed by hand stays, and the list says how many do; tick **Replace
-them too** to have them follow like the rest. A slot with a typed **Start** stays where it is. An address that two channels of the node would share is named in the list, and
+them too** to have them follow like the rest. A slot with a typed **First input byte** or **First output byte** stays where it is. An address that two channels of the CPU would share is named in the list, and
 is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and `I2.0` are the same address.
 `plcaddress` does the same: `dry_run` says what would change (`slots`, `typed`, `twice`) and writes nothing, and
 `clear_typed` takes the typed addresses off too.
@@ -198,6 +202,22 @@ is a row in Checks (**Address given twice**) for as long as they do. `%I2.0` and
 A typed address wins and shows `*` in lists. Fixing a whole node's addresses keeps them where they are
 when slots move. The first input and output byte, bytes per analogue channel and per IO-Link port are
 project defaults (Settings ▸ Standards ▸ **PLC**).
+
+### The CPU of a node
+
+A node with a CPU belongs to it. A node with a bus coupler names the CPU it belongs to: its **CPU**, in its Properties
+beside **Network** and **Address**, is that CPU's node (`-N01`). A new coupler names the project's CPU while there is
+only one. Left blank, the node is on its own.
+
+The nodes of one CPU are one PLC:
+
+- Their automatic addresses follow one another: the CPU's own slots first, then the other nodes by tag. A node with a
+  **First input byte** or **First output byte** of its own counts from there.
+- Checks finds blocks that overlap, an address given twice and a PLC variable given twice between any of them.
+- A tag table goes out and in for the CPU with all its nodes.
+
+Deleting a CPU leaves its other nodes on their own. `setprop {"device": "-N02", "key": "plc.cpu", "value": "-N01"}` says
+the same; `none` leaves it blank.
 
 ## The PLC workspace
 
@@ -229,11 +249,11 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 
 **Properties** follows the level picked last:
 
-- A **node** shows its tag, description, location and function, its **Network** and **Address** (typed
-  here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
+- A **node** shows its tag, description, location and function, its **Network**, **Address** and, with a bus coupler,
+  **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
   from the head's datasheet: see [Datasheet fields](#datasheet-fields).
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **Start**, typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -259,13 +279,13 @@ or a PLC variable, **reserved**; with none of them, **not used** when it is mark
 CSV count them the same way, over the channels the slot has.
 
 **PLC variables** are unique within one PLC, ignoring case: a duplicate is refused
-(`PLC variable "Valve_Inlet" is already -A03 channel 2 (%Q2.2).`). **Make PLC variables** fills the empty ones of used and
+(`PLC variable "Valve_Inlet" is already -N01S02 channel 2 (%Q2.2).`). **Make PLC variables** fills the empty ones of used and
 reserved channels from their descriptions (`Inlet valve open` → `Inlet_valve_open`), made unique with
 `_2`, `_3`.
 
 **Safe state**: a digital output defaults to `Off`, an analogue output to `Hold`; type `On`, `Off` or `Hold`, or for
 an analogue output `Hold`, `Min`, `Max` or a value (`4 mA`). Inputs have none. A safety-rated digital output slot
-(**Safety-rated** in its Properties, or `setprop {"device": "-A05", "key": "plc.safety_rated", "value": "yes"}`)
+(**Safety-rated** in its Properties, or `setprop {"device": "-N01S04", "key": "plc.safety_rated", "value": "yes"}`)
 switches off, and nothing changes that (Off is the fixed safe state of every one): its channels read `Off (fixed)`,
 whatever was typed before or the project's default says, and another value is refused. A channel of it stated to be **Standard**
 is set as any other output.
@@ -295,13 +315,16 @@ out in [Importing a list](../design/lists.md).
 
 ## PLC variables in and out
 
-- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`; **All nodes** for every node). The
+- **Export PLC variables** writes a CSV tag table (`<project> PLC variables.csv`) of the CPU of the node in view, with all its
+  nodes; **Every CPU** for all of them. The
   echo counts channels left out (those without a PLC variable). Values a spreadsheet would run as a formula
   (starting `=`, `+`, `-` or `@`, as device tags do) are written with a leading `'`. Export changes
   nothing.
 - **Import PLC variables** reads a CSV of the PLC project's variables (comma, or `;` with a BOM). Each row's channel,
-  found by address, takes the row's name as its PLC variable and its comment as its description, in one step. Rows at an
-  address no slot has are named in the echo. If the result would give two channels of one PLC the same PLC variable,
+  found by address, takes the row's name as its PLC variable and its comment as its description, in one step. It fills
+  the CPU of the node in view; **Every CPU** fills all of them, and is refused when an address of the table is on two of
+  them. An IO-Link port is at two addresses, its input's and its output's: a row at either fills it. Where the table names the
+  two otherwise, the input's name counts and the output's row is named in the echo, as are rows at an address no slot has. If the result would give two channels of one PLC the same PLC variable,
   nothing is imported.
 
 This is a one-way exchange: nothing of an imported table is kept, and nothing is compared afterwards.
@@ -309,14 +332,14 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 ## PLC pages and lists
 
 - **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the node's last
-  slot page, titled `-A03 DQ 16`, with every channel not yet drawn and the slot body. Output slots are
+  slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. Output slots are
   drawn upside down, points on the bottom edge. A node's page has its CPU or bus coupler, and goes after the last
   page one of its slots is drawn on.
 - **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
-  - Over each node's slots: `Node -A01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
+  - Over each node's slots: `Node -N01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
     Manufacturer Acme`, said again at the top of each sheet the node goes on to; what is not set is left out.
-  - Over each slot: `Slot 2 · -A03 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
+  - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
     kinds reads `4 DI, 2 DQ, 2 AI` in place of `DQ 16`. A slot
     longer than a sheet goes on with `(continued)`.
   - Per channel: **Channel**, **Address** (`*` marks a typed one), **Output address** (a channel with both, such as an
@@ -367,30 +390,31 @@ n channels**, **Clear the typed address**, …).
 
 ```
 plcadd {"plc_type": "CPU"}
-plcadd {"plc_type": "DQ", "rack": "-A01", "slot": 2, "channels": 8}
-plcadd {"plc_type": "MIXED", "rack": "-A01", "channels": "4 DI, 2 DQ, 2 AI"}
-plcadd {"plc_type": "custom: Weighing", "rack": "-A01", "channels": "2 AI"}
-plcslot {"card": "<id>", "rack": "-A01", "slot": 5}
+plcadd {"plc_type": "DQ", "rack": "-N01", "slot": 2, "channels": 8}
+plcadd {"plc_type": "MIXED", "rack": "-N01", "channels": "4 DI, 2 DQ, 2 AI"}
+plcadd {"plc_type": "custom: Weighing", "rack": "-N01", "channels": "2 AI"}
+plcslot {"card": "<id>", "rack": "-N01", "slot": 5}
 plcracks {}
-plcchannels {"card": "-A02", "from": [x0, y], "to": [x1, y]}
-plcchannels {"card": "-A02", "rest": true, "pitch": 50}
-plcchannel {"card": "-A02", "channel": 3, "text": "Pump 1 run", "tag": "Pump_1_run", "safe": "off"}
-plcaddress {"rack": "-A01", "style": "iec"}
-plcaddress {"rack": "-A01", "fix": true}
-plcaddress {"rack": "-A01", "input_start": 4, "dry_run": true}
-plcaddress {"card": "-A05", "style": "slot"}
+plcchannels {"card": "-N01S01", "from": [x0, y], "to": [x1, y]}
+plcchannels {"card": "-N01S01", "rest": true, "pitch": 50}
+plcchannel {"card": "-N01S01", "channel": 3, "text": "Pump 1 run", "tag": "Pump_1_run", "safe": "off"}
+plcaddress {"rack": "-N01", "style": "iec"}
+plcaddress {"rack": "-N01", "fix": true}
+plcaddress {"rack": "-N01", "input_start": 4, "dry_run": true}
+plcaddress {"card": "-N01S04", "style": "slot"}
+plcaddress {"card": "-N01S05", "input_start": 100, "output_start": 200}
 plccardtype {"card": "<id>", "type": "dq"}
 plccardtype {"card": "<id>", "type": "safety logic"}
-plcchannel {"card": "-A02", "channels": [4, 5], "not_used": true}
+plcchannel {"card": "-N01S01", "channels": [4, 5], "not_used": true}
 plcmaketags {"card": "<id>"}
-plcexport {"rack": "-A01", "path": "C:/tmp/tags.csv"}
+plcexport {"cpu": "-N01", "path": "C:/tmp/tags.csv"}
 plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
-plcpage {"card": "-A01"}
+plcpage {"card": "-N01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
-setprop {"device": "-A01", "key": "plc.slots", "value": "12"}
+setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 
 **A colour for each PLC type.** Settings ▸ Content ▸ PLC has **Colour of a DI slot** and one like it for every type:
@@ -405,11 +429,12 @@ slot's own first channel, pin layout and bytes a channel, are set with `setprop`
 keys (`plc.slots`, `plc.slot.first`, `plc.address.start.input`, `plc.address.start.output`,
 `plc.channel.first`, `plc.pins`, `plc.address.analog.bytes` on a slot whose channels are not IO-Link ports,
 `plc.address.iol.bytes` on an IO-Link master); an empty value goes back to the project's. `plcaddress` sets a
-node's starts too (`input_start`, `output_start`). They are typed values of the node or slot, so
+node's starts too (`input_start`, `output_start`), and with `card` where a slot's inputs and outputs are pinned
+(`plc.addr.start.input`, `plc.addr.start.output` on the slot). They are typed values of the node or slot, so
 `setdefault` at object level refuses them and names `setprop`.
 
 `plcracks`, `iolist`, `plcexport`, and `plcaddress` and `plcimport` with `dry_run`, only read. `plcimport` also takes
-`text` instead of `path` and `what` (`both`, `tags` or `descriptions`).
+`text` instead of `path` and `what` (`both`, `tags` or `descriptions`). Both take `cpu`: the CPU's node, or any other node of it.
 
 What each answers is its reply in `describe_command`. In `plcracks`, each entry of a node's `cards` says
 what it is in `entry`: `free` (an empty slot), `card` (a slot) or `outside` (a slot of the node

@@ -496,11 +496,11 @@ pub(crate) fn plan_article(
         *counts.entry(t.what()).or_default() += 1;
         let (object, key) = match t {
             ArticleTarget::Strip(owner, slot) => {
-                let mut line = crate::terminal_strips::parts::own(doc, *owner, *slot);
+                let mut line = crate::terminal_strips::parts::own(doc, *owner, slot);
                 put(&mut line);
                 match slots.iter_mut().find(|(o, _)| o == owner) {
-                    Some((_, v)) => v.push((*slot, line)),
-                    None => slots.push((*owner, vec![(*slot, line)])),
+                    Some((_, v)) => v.push((slot.clone(), line)),
+                    None => slots.push((*owner, vec![(slot.clone(), line)])),
                 }
                 continue;
             }

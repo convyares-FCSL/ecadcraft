@@ -273,7 +273,8 @@ pub const RESERVED: &[PropKey] = &[
     PropKey("plc.rack"),
     PropKey("plc.slot"),
     PropKey("plc.channels"),
-    PropKey("plc.addr.start"),
+    PropKey("plc.addr.start.input"),
+    PropKey("plc.addr.start.output"),
     PropKey("plc.addr.size"),
     PropKey("plc.kind"),
 ];
@@ -320,6 +321,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("gland.to")),
     (Holder::Cable, PropKey("end.from.shield_inside")),
     (Holder::Cable, PropKey("end.to.shield_inside")),
+    (Holder::Cable, PropKey("end.from.shield_earthed")),
+    (Holder::Cable, PropKey("end.to.shield_earthed")),
     (Holder::Cable, PropKey("end.from.location")),
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),

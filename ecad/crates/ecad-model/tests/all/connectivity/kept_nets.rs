@@ -45,8 +45,14 @@ const SYMBOLS: [(DefinitionId, &[&[&str]]); 10] = [
 ];
 
 fn definition(bridges: &[&[&str]]) -> Definition {
-    let point =
-        |k: &str| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: Pt::new(0.0, 0.0), accepts: Default::default(), polarity: None };
+    let point = |k: &str| ConnectionPointDef {
+        key: k.parse().unwrap(),
+        label: None,
+        at: Pt::new(0.0, 0.0),
+        accepts: Default::default(),
+        polarity: None,
+        role: None,
+    };
     Definition {
         connection_points: ["1", "2", "3"].map(point).to_vec(),
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),

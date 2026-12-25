@@ -272,7 +272,7 @@ pub fn plan_place(
                         accepts: td.accepts,
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                        role: crate::symbols::seeds_role(device_type, label),
+                        role: crate::symbols::starts_on(device_type, td, label),
                     },
                 });
                 cps.insert(tid, td.at);
@@ -418,7 +418,7 @@ fn new_device_ops(
                 accepts: td.accepts,
                 polarity: td.polarity,
                 protective_earth: crate::symbols::seeds_pe(def, &td.key),
-                role: crate::symbols::seeds_role(Some(&device_type), &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
+                role: crate::symbols::starts_on(Some(&device_type), td, &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string)),
             },
         });
         made.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));

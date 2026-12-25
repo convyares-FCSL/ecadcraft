@@ -18,6 +18,12 @@ fn format_named(id: Option<&str>) -> Result<&'static dyn TagFormat, CmdError> {
     }
 }
 
+/// The node of the CPU that node `t` (an ID or a tag) belongs to.
+fn cpu_named(doc: &ecad_model::Document, t: Option<&str>) -> Result<Option<ecad_model::DeviceId>, CmdError> {
+    use crate::plc::rack;
+    t.map(|t| rack::rack_named(doc, t).map(|r| rack::cpu_of(doc, r))).transpose()
+}
+
 /// The file name of `path` (no directory, house rule 10).
 fn file_name(path: &str) -> String {
     std::path::Path::new(path).file_name().map_or_else(|| "a file".to_string(), |n| n.to_string_lossy().into_owned())
@@ -83,6 +89,10 @@ pub struct PlcimportParams {
     /// The format: csv (absent: read from the file).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The CPU the table is for: its node or any other node of it, an ID or a tag (absent: every CPU; needed when an
+    /// address of the table is one of more than one CPU).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<String>,
     /// Say what it would set; write nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dry_run: Option<bool>,
@@ -156,7 +166,8 @@ impl Generic for Plcimport {
         let read = read_tags(&bytes, format)?;
         let skipped = ImportSkipped { not_io: read.not_io, bad_address: read.bad, bad_name: read.bad_name, twice: read.twice };
         let doc = cx.doc;
-        let fill = plan_fill(doc, cx.derived.plc(doc), &read.rows, tags, texts)?;
+        let cpu = cpu_named(doc, p.cpu.as_deref())?;
+        let fill = plan_fill(doc, cx.derived.plc(doc), &read.rows, cpu, tags, texts)?;
         let report = |fill: &Fill, written: bool| {
             let lead = if written { format!("Imported {source}") } else { format!("{source} would set") };
             let words = if written { fill.words() } else { fill.words().replacen(" set on ", " on ", 1) };
@@ -180,7 +191,7 @@ impl Generic for Plcimport {
     }
 }
 
-/// The tag table of a node, or of every node: written to `path`, or without it answered as its text. Changes
+/// The tag table of a CPU with all its nodes, or of every CPU: written to `path`, or without it answered as its text. Changes
 /// nothing in the project.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -188,9 +199,9 @@ pub struct PlcexportParams {
     /// The format: csv.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    /// Only this node: an ID or a tag (absent: every node).
+    /// Only this CPU: its node or any other node of it, an ID or a tag (absent: every CPU).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack: Option<String>,
+    pub cpu: Option<String>,
     /// The file to write (absent: the text is returned).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -258,10 +269,10 @@ impl Generic for Plcexport {
         let f = format_named(p.format.as_deref())?;
         let doc = cx.doc;
         let plc = cx.derived.plc(doc);
-        let rack = p.rack.as_deref().map(|r| crate::plc::rack::rack_named(doc, r)).transpose()?;
-        let ex = export_rows(doc, plc, rack, f);
+        let cpu = cpu_named(doc, p.cpu.as_deref())?;
+        let ex = export_rows(doc, plc, cpu, f);
         let bytes = f.write(&ex.rows)?;
-        let scope = rack.map_or_else(|| "every node".to_string(), |r| format!("node {}", crate::devices::tags::tag_words(doc, r)));
+        let scope = cpu.map_or_else(|| "every node".to_string(), |r| crate::devices::tags::tag_words(doc, r));
         let n = ex.rows.len();
         let left = ex.left_out_words();
         let left_out = ExportLeftOut { no_tag: ex.no_tag, no_address: ex.no_address, refused: ex.refused };

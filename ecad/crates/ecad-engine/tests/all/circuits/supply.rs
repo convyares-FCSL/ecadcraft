@@ -233,3 +233,45 @@ fn a_lone_line_is_fed_as_its_loads_other_side_says() {
     h.run("potential", json!({"wire": second.hex(), "value": null})).unwrap();
     assert_eq!(missing(&mut h, trafo), json!(["phases"]));
 }
+
+/// A cable behind a breaker is judged by the supply the breaker is fed from, and again when that changes; a cable whose
+/// type says no rated voltage, and a supply nobody typed, say nothing.
+#[test]
+fn a_cable_rated_below_the_supply_it_is_fed_from_is_a_warning() {
+    let mut h = H::new(0x0320_0611);
+    supplies(&mut h, &[("L1", "690/400 V 3~ 50 Hz"), ("24V", "24 V DC")]);
+    h.run("place", json!({"symbol": "terminal_block", "at": [100, 60]})).unwrap();
+    h.run("place", json!({"symbol": "mcb1", "at": [100, 20]})).unwrap();
+    h.run("place", json!({"symbol": "terminal_block", "at": [100, -40]})).unwrap();
+    let feed = h.run("wire", json!({"points": [[100, 60], [100, 30]], "potential": "L1"})).unwrap()["wire"].clone();
+    h.run("wire", json!({"points": [[100, 15], [100, -40]]})).unwrap();
+    assert_eq!(h.doc().wires().len(), 2, "both sides of the breaker are wired");
+    let k: CableId = id(&h.run("cableslash", json!({"from": [95, -15], "to": [105, -15], "tag": "-W01"})).unwrap(), "cable");
+    let ty = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth 1x1.5", "fields": {"size": "1.5"}})).unwrap()["id"].clone();
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": ty}})).unwrap();
+    let kind = "rating-cable-voltage";
+    let said = |h: &mut H, what: &str| {
+        h.checks_as_built(what);
+        rows(h, kind)
+    };
+    assert!(said(&mut h, "no rated voltage").is_empty());
+    let rate = |h: &mut H, v: &str| h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"rated_voltage": v}})).unwrap();
+    rate(&mut h, "300/500 V");
+    assert_eq!(said(&mut h, "rated"), ["-W01 is rated 300/500 V, below the supply of L1 (690/400 V 3~ 50 Hz)"]);
+    rate(&mut h, "0,6/1 kV");
+    assert!(said(&mut h, "made for it").is_empty());
+    // Between the cores it would do, to earth it does not.
+    rate(&mut h, "300/750 V");
+    assert_eq!(said(&mut h, "to earth").len(), 1);
+    h.run("potential", json!({"wire": feed, "value": "24V"})).unwrap();
+    assert!(said(&mut h, "fed from another potential").is_empty());
+    h.run("potential", json!({"wire": feed, "value": "L1"})).unwrap();
+    assert_eq!(said(&mut h, "fed from it again").len(), 1);
+    supplies(&mut h, &[("L1", "")]);
+    assert!(said(&mut h, "no supply typed").is_empty());
+    // A voltage typed on the cable is what it is fed with.
+    h.run("rating", json!({"cable": k.hex(), "voltage": 1000, "system": "dc"})).unwrap();
+    assert_eq!(said(&mut h, "typed on it"), ["-W01 is rated 300/750 V, below its supply of 1000 V"]);
+    let e = h.run("setstyle", json!({"catalogue": "cable", "id": ty, "fields": {"rated_voltage": "500/300 V"}})).unwrap_err();
+    assert!(e.contains("300/500 V"), "{e}");
+}

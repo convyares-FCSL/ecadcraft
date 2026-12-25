@@ -1,5 +1,5 @@
 //! MCP contract: `connection_points` with a
-//! type and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumper` with levels,
+//! type and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumperbar` with levels,
 //! a level's own label, `setprop` of `rating.*`, `strip` offers with type codes, and `strippart` of a terminal type on a
 //! strip and on the project, through `execute` record the agent's transaction and are
 //! refused with writes off; `stripplan`, `bom`, `checks` and `defaults {group: "Terminals"}` work
@@ -87,9 +87,9 @@ fn multi_level_terminal_block_commands_through_execute() {
         .find(|r| r["label"] == "3.N")
         .map(|r| hex(r, "connection_point"))
         .unwrap();
-    c.exec("jumper", json!({"connection_points": [n2, n3]}));
+    c.exec("jumperbar", json!({"connection_points": [n2, n3]}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.1").as_deref(), Some("2.2-3.2"));
-    c.exec("jumper", json!({"strip": strip, "positions": "2.1-2.2"}));
+    c.exec("jumperbar", json!({"strip": strip, "positions": "2.1-2.2"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.2").as_deref(), Some("2.1-2.2"));
     // Offers by type, part per type, a project default.
     c.exec("strip", json!({"strip": strip, "offer": "2+4LNPE"}));
@@ -135,7 +135,7 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
         ("place", json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0]})),
         ("terminalblocklabel", json!({"connection_point": "1", "text": "1L"})),
         ("toposition", json!({"device": "1"})),
-        ("jumper", json!({"connection_points": ["1", "2"]})),
+        ("jumperbar", json!({"connection_points": ["1", "2"]})),
         ("terminalblocklabel", json!({"strip": "1", "at": "1", "text": "x"})),
         ("setprop", json!({"device": "1", "key": "rating.1", "value": "2A"})),
         ("strippart", json!({"strip": "1", "item": "LNPE", "part_number": "P"})),

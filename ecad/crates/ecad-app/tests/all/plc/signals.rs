@@ -46,14 +46,14 @@ pub(crate) fn p56(h: &mut H) {
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
         ok(h, &format!(r#"place {{"symbol":"{key}","at":[{},250]}}"#, 70 + 40 * i));
     }
-    ok(h, r#"plcaddress {"rack":"-A01","style":"percent","output_start":2}"#);
+    ok(h, r#"plcaddress {"rack":"-N01","style":"percent","output_start":2}"#);
     for i in 0..9 {
         let x = 60 + 20 * i;
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
     ok(h, r#"place {"symbol":"terminal_block","at":[100,130]}"#);
-    ok(h, r#"plcchannels {"card":"-A03","from":[55,100],"to":[225,100]}"#);
+    ok(h, r#"plcchannels {"card":"-N01S02","from":[55,100],"to":[225,100]}"#);
     let a03 = [
         ("Fan_On", "Fan contactor on"),
         ("Heater_On", "Heater relay on"),
@@ -66,9 +66,9 @@ pub(crate) fn p56(h: &mut H) {
         ("Dosing_On", "Dosing pump on"),
     ];
     for (ch, (tag, text)) in a03.iter().enumerate() {
-        ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
     }
-    let (a02, a03) = (tagged(h, "-A02").hex(), tagged(h, "-A03").hex());
+    let (a02, a03) = (tagged(h, "-N01S01").hex(), tagged(h, "-N01S02").hex());
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
@@ -100,7 +100,7 @@ fn act(h: &mut H, a: ListAction) {
 }
 
 fn tagged(h: &mut H, tag: &str) -> DeviceId {
-    doc(h).components_tagged(tag).first().copied().unwrap_or_else(|| panic!("{tag}"))
+    ecad_electrical::devices::tags::device_named(&doc(h), tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 pub(crate) fn import(h: &mut H) {
@@ -115,7 +115,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let mut h = harness(deltas.clone());
     p56(&mut h);
     show_plc(&mut h);
-    let a03 = tagged(&mut h, "-A03");
+    let a03 = tagged(&mut h, "-N01S02");
 
     // A: the rack heading and the tiles.
     let v = view(&h);
@@ -127,13 +127,13 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     assert!(v.strip[6].dashed && v.strip[6].title.is_empty(), "and has no tag");
     assert!(view(&h).book_page.is_some(), "the overview page is in the book");
 
-    // B: -A03 selected: the slot named in the Channels head, the columns, every channel listed.
+    // B: -N01S02 selected: the slot named in the Channels head, the columns, every channel listed.
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     let v = view(&h);
     assert_eq!(v.source.only(), Some(a03));
     let head = v.head.clone().unwrap();
-    assert_eq!(head.title, "Slot: 2, Tag: -A03, Desc: Outputs, pumps and valves");
+    assert_eq!(head.title, "Slot: 2, Tag: -N01S02, Desc: Outputs, pumps and valves");
     assert_eq!(head.page.as_ref().map(|(_, n)| n.as_str()), Some("1"), "it is drawn in detail there");
     let titles: Vec<&str> = v.source.columns().iter().map(|c| c.title.as_ref()).collect();
     assert_eq!(
@@ -203,7 +203,7 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     // The import then visibly brings channel 2's tag back.
-    ok(&mut h, r#"plcchannel {"card":"-A03","channel":2,"tag":null}"#);
+    ok(&mut h, r#"plcchannel {"card":"-N01S02","channel":2,"tag":null}"#);
     let file = dir.join("P56-tags.csv");
     std::fs::write(&file, TAGS).unwrap();
     // A file that is not a tag table is refused in the path row, in words, and writes nothing.
@@ -247,9 +247,9 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     show_plc(&mut h);
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
-    let a03 = tagged(&mut h, "-A03");
+    let a03 = tagged(&mut h, "-N01S02");
     // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
-    for label in ["tag", "description", "type", "rack", "slot", "start"] {
+    for label in ["tag", "description", "type", "rack", "slot", "output_start"] {
         assert!(h.query_by_id(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
     assert!(h.query_by_id("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");
@@ -290,7 +290,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
     assert_eq!(view(&h).card_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
-    let confirm = "Change -A03 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
+    let confirm = "Change -N01S07 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");
     h.get_by_label("Cancel").click();
@@ -336,7 +336,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     ok(&mut h, &line);
     assert_eq!(head_of(&mut h), before, "export records nothing");
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-A03,2,Off,'-P03:X2,"), "{text}");
+    assert!(text.contains("Valve_Inlet,%Q2.2,Bool,Inlet valve open,'-N01S02,2,Off,'-P03:X2,"), "{text}");
 }
 
 #[test]
@@ -355,4 +355,53 @@ fn the_rack_sheet_prints_the_new_tile_lines() {
     h.state_mut().zoom_to_drawing();
     h.run_steps(6);
     take(&h, &deltas, "056-rack-sheet.png");
+}
+
+/// The button of a PLC variable given twice opens that channel's cell for typing, from another node and from a later
+/// page of the table; the button of any other PLC check carries out the command it names.
+#[test]
+fn a_plc_checks_button_does_what_it_says() {
+    use ecad_electrical::checks::Fix;
+    use ecad_electrical::plc::PlcFix;
+    let mut h = harness(Deltas::default());
+    p56(&mut h);
+    let (one, two) = (tagged(&mut h, "-N01S01"), tagged(&mut h, "-N01S02"));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.ch.7.tag","value":"Fan_On"}}"#, two.hex()));
+    // Two slots in one place.
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.slot","value":"3"}}"#, one.hex()));
+    // Another node is the one shown.
+    ok(&mut h, r#"place {"symbol":"plccpu","at":[330,250]}"#);
+    show_plc(&mut h);
+    act(&mut h, ListAction::Chip(1));
+    assert!(view(&h).tiles.iter().all(|t| t.card() != Some(two)));
+    h.state_mut().show_checks();
+    h.run_steps(4);
+    let rows = h.state().panel.checks.rows().to_vec();
+    let mut seen = 0;
+    for f in rows.iter().filter_map(|r| r.check.fix).filter(|f| matches!(f, Fix::Plc(_, p) if !matches!(p, PlcFix::Rename(_)))) {
+        let p = h.state().project().expect("open").clone();
+        let commands = p
+            .configure(&mut h.state_mut().cad.session, |p| {
+                let d = p.ledger.document();
+                ecad_electrical::reports::accessory_fix_commands(d, p.derived().plc(d), f)
+            })
+            .unwrap();
+        let names = ecad_app::checks::list::fix_names(f);
+        assert_eq!(names.len(), commands.len(), "{names:?} {commands:?}");
+        for (n, c) in names.iter().zip(&commands) {
+            assert_eq!(n.split(' ').next(), c.0.split(' ').next(), "the button names its command");
+        }
+        seen += 1;
+    }
+    assert!(seen > 0, "no PLC check to try");
+    let row = rows.iter().find(|r| matches!(r.check.fix, Some(Fix::Plc(c, PlcFix::Rename(7))) if c == two)).expect("Fan_On twice").clone();
+    h.state_mut().panel.checks.table.query = row.check.which();
+    h.run_steps(3);
+    let name = ecad_app::checks::list::fix_names(row.check.fix.unwrap()).remove(0);
+    h.get_all_by_label(&name).next().unwrap().click();
+    h.run_steps(6);
+    let v = view(&h);
+    let e = v.table.edit.as_ref().expect("its cell is open");
+    assert_eq!((e.key, e.col), ((two, 7), list::TAG));
+    assert!(v.source.keys().contains(&e.key), "and on the page shown");
 }

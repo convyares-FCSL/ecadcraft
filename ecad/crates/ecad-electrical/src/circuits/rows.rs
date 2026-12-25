@@ -28,6 +28,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingNoCurrent
             | CheckKind::VoltdropMissing
             | CheckKind::RatingBadValue
+            | CheckKind::RatingCableVoltage
             | CheckKind::RatingSupplyMixed
             | CheckKind::RatingSupplyNoVoltage
     )
@@ -217,6 +218,16 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                     _ => (Sentence::new("{who}: how many conductors are loaded is not known, single- or three-phase not known"), show),
                 };
                 row(CheckKind::RatingNoTable, said.with("who", who.clone()), fix);
+            }
+            Issue::VoltageLow { rated, over } => {
+                let said = match over {
+                    super::supply::Fed::SetHere(volts) => Sentence::new("{who} is rated {rated}, below its supply of {volts} V")
+                        .with("volts", crate::devices::ratings::dataset::fmt_num(*volts)),
+                    super::supply::Fed::Potentials(names, supply) => Sentence::new("{who} is rated {rated}, below the supply of {names} ({supply})")
+                        .with("names", crate::checks::nets::potentials_fill(doc, names))
+                        .with("supply", supply.to_string()),
+                };
+                row(CheckKind::RatingCableVoltage, said.with("who", who.clone()).with("rated", rated.to_string()), show);
             }
             Issue::SupplyMixed(what) => row(
                 CheckKind::RatingSupplyMixed,

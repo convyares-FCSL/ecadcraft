@@ -391,6 +391,9 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
         }
         return Some(Kind::Fixed { exclusive: join_of(d) != Join::Part });
     }
+    if crate::cables::cable_marks::is_wide_screen(d) {
+        return Some(Kind::CableMark);
+    }
     let s = of_definition(d)?;
     Some(match s.kind {
         Kind::ConnectorHalf { .. } if !is_mating(d) => HEAD,

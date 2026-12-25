@@ -99,7 +99,7 @@ fn a_jumper_bar_is_hidden_and_shown_by_a_right_click() {
     let (_tmp, mut h, page) = demo_page();
     wires(&mut h, &[[100, 110, 100, 210], [140, 110, 140, 210]]);
     let strip = terminals(&mut h, [90, 160], [150, 160], json!({}));
-    h.state_mut().cad.run("jumper", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": strip.hex(), "positions": "1-2"})).unwrap();
     let bar = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().jumper_bars[&1].clone();
     let lines = |h: &mut H| ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc(h), page).len();
     assert!(bar(&mut h).shown && lines(&mut h) > 0);
@@ -273,9 +273,10 @@ fn pasted_cells_become_terminals_of_the_strip_shown() {
     show(&mut h, strip);
     h.query_all_by_label_contains(":1").next().expect("the terminal's row").click();
     h.run_steps(4);
-    h.event(egui::Event::Paste("2\tPE\n3\tFUSE\n9\n".to_string()));
+    h.event(egui::Event::Paste("2\tPE\n3\tFUSE\n9\n2\n".to_string()));
     h.run_steps(8);
     assert_eq!(row(&h, strip, "2").ty.type_word(), "pe");
     assert_eq!(row(&h, strip, "3").ty.type_word(), "fuse");
-    assert!(h.query_all_by_label_contains("Left out: row 3").next().is_some(), "it says what was not taken");
+    assert_eq!(row(&h, strip, "9").ty.type_word(), "feed-through", "a gap in the numbers is kept");
+    assert!(h.query_all_by_label_contains("Left out: row 4").next().is_some(), "it says what was not taken");
 }

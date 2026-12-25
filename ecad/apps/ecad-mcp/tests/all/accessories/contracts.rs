@@ -1,4 +1,4 @@
-//! MCP contract: `accessory`, `jumper`
+//! MCP contract: `accessory`, `jumperbar`
 //! (make, extend, shorten, split, delete), `strippart` and `strip` on a strip and on the project, and `renumber {kind: "terminal_blocks"}` with
 //! accessory keys and jumper bars, through `execute`, record the agent's transaction and are refused
 //! with writes off; `stripplan`, `bom`, `checks` and the renumber preview work with writes off and
@@ -63,20 +63,20 @@ fn accessory_and_jumper_commands_through_execute() {
         );
     }
     // Jumpers: from terminals (a range), from positions with skip, then edits.
-    one(&mut c, "jumper", json!({"connection_points": [terms[0], terms[2]]}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"connection_points": [terms[0], terms[2]]}), "jumper_bar.1");
     let (_, ops) = last_by_agent(&mut c);
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyWire { before, after, .. } if before.number != after.number)),
         "wire numbers in the jumper bar's transaction"
     );
-    one(&mut c, "jumper", json!({"strip": strip, "positions": "2, 4", "skip": true}), "jumper_bar.2");
+    one(&mut c, "jumperbar", json!({"strip": strip, "positions": "2, 4", "skip": true}), "jumper_bar.2");
     let l1 = json!({"strip": strip, "n": 1});
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "remove": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "split_at": "2"}), "jumper_bar.3");
-    one(&mut c, "jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), "jumper_bar.3");
-    one(&mut c, "jumper", json!({"jumper_bar": l1, "positions": "1-4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "remove": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "split_at": "2"}), "jumper_bar.3");
+    one(&mut c, "jumperbar", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), "jumper_bar.3");
+    one(&mut c, "jumperbar", json!({"jumper_bar": l1, "positions": "1-4"}), "jumper_bar.1");
     one(&mut c, "strip", json!({"strip": strip, "bar_length": 2}), "jumper.bar");
     // Renumber moves the keys and rewrites the jumper bars, in its one transaction.
     let n = c.log().len();
@@ -106,8 +106,8 @@ fn with_writes_off_the_accessory_writes_are_refused_and_the_reads_work() {
     let before = c.log();
     for (cmd, params) in [
         ("accessory", json!({"strip": "1", "at": "start", "items": ["end_stop"]})),
-        ("jumper", json!({"strip": "1", "positions": "1-4"})),
-        ("jumper", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
+        ("jumperbar", json!({"strip": "1", "positions": "1-4"})),
+        ("jumperbar", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
         ("strippart", json!({"strip": "1", "item": "partition", "part_number": "TP-1"})),
         ("strip", json!({"strip": "1", "bar_length": 4})),
         ("strip", json!({"project": true, "bar_length": 4})),

@@ -327,6 +327,9 @@ pub struct EndPlan {
     /// The cable's shield is connected inside, past the gland: a gland for a cable without a shield is then right.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shield_inside: bool,
+    /// Which of the cable's shields are earthed at this end; `None` while nobody said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_earthed: Option<crate::objects::styles::cable::Shield>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<crate::naming::id::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -391,7 +394,7 @@ fn end_key(key: &str) -> Option<(&str, &str)> {
     }
     let rest = key.strip_prefix("end.")?;
     let (side, field) = rest.split_once('.')?;
-    matches!(field, "location" | "function" | "shield_inside").then_some((side, field))
+    matches!(field, "location" | "function" | "shield_inside" | "shield_earthed").then_some((side, field))
 }
 
 thread_local! {
@@ -486,6 +489,7 @@ impl Cable {
             Some((s, "function")) => self.ends.end(s).and_then(|e| e.function).map(|id| id.hex()),
             Some((s, "gland")) => self.ends.end(s).and_then(|e| e.gland.text()),
             Some((s, "shield_inside")) => self.ends.end(s).filter(|e| e.shield_inside).map(|_| crate::naming::words::flag_word(true).to_string()),
+            Some((s, "shield_earthed")) => self.ends.end(s).and_then(|e| e.shield_earthed).map(|x| crate::Word::word(x).to_string()),
             _ => self.get(key).map(str::to_string),
         }
     }
@@ -517,6 +521,7 @@ impl Cable {
                 match field {
                     "gland" => e.gland = trimmed.and_then(EndGland::parse).unwrap_or_default(),
                     "shield_inside" => e.shield_inside = trimmed.and_then(crate::naming::words::flag).unwrap_or(false),
+                    "shield_earthed" => e.shield_earthed = trimmed.and_then(crate::Word::parse),
                     "location" => e.location = trimmed.and_then(id).map(crate::naming::id::LocationId),
                     _ => e.function = trimmed.and_then(id).map(crate::naming::id::FunctionId),
                 }

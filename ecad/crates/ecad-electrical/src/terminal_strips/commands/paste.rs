@@ -1,12 +1,10 @@
 //! `strippaste`: terminals typed or pasted from a spreadsheet, a row each.
 //!
 //! # Semantics
-//! - The columns are Terminal (its number), Type and the terminal's own part, matched by a heading row; with no heading row
+//! - The columns are Terminal (its number or name), Type and the terminal's own part, matched by a heading row; with no heading row
 //!   the first column is the number and the second the type. A column that is none of these is named in the answer.
-//! - A number the strip does not have is a new spare terminal; one it has takes what the row gives. A blank cell changes
-//!   nothing. A drawn terminal's type is its symbol's, so a row that gives it another is left out.
-//! - A terminal that is not drawn takes a number from 1 up with none missed ([`spare_positions`]), so a new number past a gap
-//!   is left out.
+//! - A number or name the strip does not have (`20`, `N`, `PE1`) is a new spare terminal; one it has takes what the row gives.
+//!   A blank cell changes nothing. A drawn terminal's type is its symbol's, so a row that gives it another is left out.
 //! - A row that cannot be taken is left out whole, with why; the others are taken in one transaction.
 //!
 //! O(rows + the strip's terminals).
@@ -19,7 +17,8 @@ use ecad_model::{DeviceId, DeviceType, Noun, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::edit::{Held, add, number, spares_on};
+use super::edit::{Held, add, only_these_spares};
+use super::levels::position_ok;
 use super::strip::{StrippartParams, edited};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -27,11 +26,11 @@ use crate::lists::columns::{self, ListField};
 use crate::lists::file::{self, Row};
 use crate::terminal_strips::strip_model::type_part;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Counts};
-use crate::terminal_strips::{MAX_POSITIONS, Offer, items};
+use crate::terminal_strips::{MAX_POSITIONS, items, plain_number};
 
-/// Adds and changes terminals of a strip from pasted rows: a terminal's number, its type (`feed-through`, `PE`, `x2`, `x3`,
+/// Adds and changes terminals of a strip from pasted rows: a terminal's number or name, its type (`feed-through`, `PE`, `x2`, `x3`,
 /// `DIS`, `FUSE`, …) and its own part, under the headings Terminal, Type, Manufacturer, Manufacturer Part No, Supplier and
-/// Supplier Part No. With no headings the columns are the number and the type. A number the strip has not is a new spare
+/// Supplier Part No. With no headings the columns are the number and the type. A number or name the strip has not is a new spare
 /// terminal. Rows that cannot be taken are left out and told, with why. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -207,7 +206,7 @@ fn label_of<'a>(cell: &'a str, tag: &str) -> Result<&'a str, CmdError> {
 }
 
 /// The offer for the positions `drawn` and `spare`, as counts.
-fn counts(drawn: &[(String, &'static BlockType)], spare: &BTreeMap<u32, &'static BlockType>) -> Counts {
+fn counts(drawn: &[(String, &'static BlockType)], spare: &BTreeMap<String, &'static BlockType>) -> Counts {
     let mut n: Counts = [0; tt::TYPE_COUNT];
     for t in drawn.iter().map(|(_, t)| *t).chain(spare.values().copied()) {
         add(&mut n, t, 1);
@@ -235,7 +234,7 @@ impl Generic for Strippaste {
         let read = Read::of(&p.text)?;
         let mut left_out: Vec<LeftOut> = Vec::new();
         let drawn: BTreeMap<&str, &'static BlockType> = held.drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect();
-        let mut spare: BTreeMap<u32, &'static BlockType> = held.spare.iter().filter_map(|(l, t)| Some((number(l)?, *t))).collect();
+        let mut spare: BTreeMap<String, &'static BlockType> = held.spare.iter().cloned().collect();
         let was = spare.clone();
         // What each terminal is asked to be, by its label.
         let mut asked: BTreeMap<String, Asked> = BTreeMap::new();
@@ -251,9 +250,18 @@ impl Generic for Strippaste {
                     if a.ty.is_some_and(|t| !std::ptr::eq(t, *ty)) {
                         return Err(CmdError::refused(format!("{label} is drawn as {}, and its type is its symbol's", ty.type_word())));
                     }
-                } else if number(&label).is_none_or(|n| n == 0) {
-                    let shown = ecad_model::naming::text::clip(&label, 32);
-                    return Err(CmdError::refused(format!("{shown} is not drawn, and a terminal that is not drawn has a plain number (1, 2, 3)")));
+                } else if !spare.contains_key(&label) {
+                    position_ok(&label).map_err(|_| {
+                        let shown = ecad_model::naming::text::clip(&label, 32);
+                        CmdError::refused(format!("{shown} is no terminal number or name: 1 to 16 characters, without spaces, commas or dashes"))
+                    })?;
+                    if drawn.len() + spare.len() >= MAX_POSITIONS as usize {
+                        return Err(CmdError::refused(format!("a strip has at most {MAX_POSITIONS} terminals")));
+                    }
+                    spare.insert(label.clone(), tt::feedthrough());
+                }
+                if let (Some(t), Some(ty)) = (spare.get_mut(&label), a.ty) {
+                    *t = ty;
                 }
                 Ok::<_, CmdError>((label, a))
             })();
@@ -264,50 +272,13 @@ impl Generic for Strippaste {
                 Err(why) => left_out.push(LeftOut { row: row.number, why: why.to_string() }),
             }
         }
-        // The new numbers, up to the first gap.
-        let new: BTreeMap<u32, String> = asked
-            .keys()
-            .filter_map(|l| Some((number(l)?, l.clone())))
-            .filter(|(n, l)| !drawn.contains_key(l.as_str()) && !was.contains_key(n))
-            .collect();
-        let mut next = 1;
-        for (n, label) in new {
-            while next < n && (drawn.contains_key(next.to_string().as_str()) || spare.contains_key(&next)) {
-                next += 1;
-            }
-            let full = drawn.len() + spare.len() >= MAX_POSITIONS as usize;
-            let Some(a) = asked.get(&label) else { continue };
-            if next == n && !full {
-                spare.insert(n, a.ty.unwrap_or_else(tt::feedthrough));
-                next += 1;
-                continue;
-            }
-            let why = if full {
-                format!("a strip has at most {MAX_POSITIONS} terminals")
-            } else {
-                format!("{tag} has no {next}, and terminals that are not drawn are numbered with none missed")
-            };
-            left_out.push(LeftOut { row: a.row, why });
-            asked.remove(&label);
-        }
-        for (n, ty) in &mut spare {
-            if let Some(t) = asked.get(&n.to_string()).and_then(|a| a.ty) {
-                *ty = t;
-            }
-        }
         let mut after = device.clone();
         let mut on = strip.clone();
         if spare != was {
             let unknown: Vec<_> = on.offer.iter().filter(|x| tt::by_type_ref(x.terminal_type).is_none()).cloned().collect();
             on.offer = tt::count_entries(&counts(&held.drawn, &spare)).into_iter().chain(unknown).collect();
             items::hold_all(&mut on, c, &spare);
-            let come: BTreeMap<u32, &'static BlockType> =
-                spares_on(&on, Offer::of_entries(&on.offer).as_ref(), &held.drawn).into_iter().filter_map(|(l, t)| Some((number(&l)?, t))).collect();
-            if come != spare {
-                return Err(CmdError::refused(format!(
-                    "{tag}'s terminals that are not drawn would not come out with these numbers. Renumber the strip first."
-                )));
-            }
+            only_these_spares(&tag, &on, &held.drawn, &spare)?;
         }
         // The parts, over what each type is bought as.
         let mut defaults: BTreeMap<usize, PartLine> = BTreeMap::new();
@@ -342,21 +313,27 @@ impl Generic for Strippaste {
     }
 }
 
+/// `labels` in words, three or more numbers that follow each other as a run: `1 to 12, 20, N`.
+fn numbers_said(labels: &[String]) -> String {
+    let runs = labels.chunk_by(|a, b| matches!((plain_number(a), plain_number(b)), (Some(a), Some(b)) if a + 1 == b));
+    let said = runs.map(|r| match r {
+        [a, _, .., z] => format!("{a} to {z}"),
+        _ => r.join(", "),
+    });
+    said.collect::<Vec<_>>().join(", ")
+}
+
 /// How many left-out rows the message tells of; the answer has all.
 const TOLD: usize = 5;
 
 /// `Pasted on -X1: 4 terminals added (7 to 10), 2 changed (1, 2). Left out: row 5 (…).`
 fn said(tag: &str, made: &[String], changed: &[String], same: usize, left: &[LeftOut], unused: &[String]) -> String {
-    let which = |v: &[String]| match v {
-        [a, .., z] if v.len() > 2 => format!("{a} to {z}"),
-        _ => v.join(", "),
-    };
     let mut did = Vec::new();
     if !made.is_empty() {
-        did.push(format!("{} terminal{} added ({})", made.len(), if made.len() == 1 { "" } else { "s" }, which(made)));
+        did.push(format!("{} terminal{} added ({})", made.len(), if made.len() == 1 { "" } else { "s" }, numbers_said(made)));
     }
     if !changed.is_empty() {
-        did.push(format!("{} changed ({})", changed.len(), changed.join(", ")));
+        did.push(format!("{} changed ({})", changed.len(), numbers_said(changed)));
     }
     if same > 0 {
         did.push(format!("{same} already as pasted"));

@@ -1453,7 +1453,6 @@
   "plc.detail.test": "Test",
   "plc.list.a_to_b": "{a} bis {b}",
   "plc.list.all_cards": "Alle Steckplätze",
-  "plc.list.all_racks": "Alle Knoten",
   "plc.list.card": "Steckplatzkennzeichen",
   "plc.list.cards_totals": "{cards} · {totals}",
   "plc.list.cards_totals_2": "{cards}, {totals}",

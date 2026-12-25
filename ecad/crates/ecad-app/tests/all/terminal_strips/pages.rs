@@ -71,7 +71,7 @@ fn fixture_g(h: &mut H) -> DeviceId {
     let f = exec(h, "terminalblocks", json!({"strip": s, "type": "FUSE", "level": "All", "from": [330, 200], "to": [350, 200]}));
     let fuse = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     exec(h, "strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"}));
-    exec(h, "jumper", json!({"strip": s, "positions": "1-4"}));
+    exec(h, "jumperbar", json!({"strip": s, "positions": "1-4"}));
     exec(h, "setprop", json!({"device": s, "key": format!("rating.{fuse}"), "value": "2A"}));
     exec(h, "bridge", json!({"from": terms[2], "to": terms[3]}));
     exec(h, "accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]}));
@@ -119,7 +119,7 @@ fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-detail.png"));
     // A 45-position strip's second sheet, with a link over the break.
     exec(&mut h, "strip", json!({"strip": x1.hex(), "offer": "45"}));
-    exec(&mut h, "jumper", json!({"strip": x1.hex(), "positions": "30-45"}));
+    exec(&mut h, "jumperbar", json!({"strip": x1.hex(), "positions": "30-45"}));
     view(&mut h, 470.0, 0.0, 890.0, 297.0);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-sheet2.png"));
     view(&mut h, 0.0, 0.0, 420.0, 297.0);

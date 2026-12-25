@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::pages::frame::Part;
-use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Op, PageId, PointKey};
 use serde_json::{Value, json};
 
 use crate::common::place;
-use crate::common::{H, id};
+use crate::common::{H, id, sides_of};
 
 /// Fixture G's objects.
 struct G {
@@ -64,7 +64,7 @@ fn fixture(seed: u64) -> G {
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
     h.run("strip", json!({"strip": s, "offer": "12+2PE+3LNPE+2FUSE"})).unwrap();
-    h.run("jumper", json!({"strip": s, "positions": "1-4"})).unwrap();
+    h.run("jumperbar", json!({"strip": s, "positions": "1-4"})).unwrap();
     h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
@@ -174,7 +174,7 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
     g.h.run("strip", json!({"strip": s, "offer": "45"})).unwrap();
-    g.h.run("jumper", json!({"strip": s, "positions": "30-45"})).unwrap();
+    g.h.run("jumperbar", json!({"strip": s, "positions": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();
@@ -403,4 +403,27 @@ fn a_style_switch_moves_the_total_on_the_shown_page() {
     assert_eq!(n, 1, "the shown page's frame (Total) is redrawn");
     g.h.check();
     let _ = plain;
+}
+
+/// A wire on a terminal's third clamp is in every plan, on clamp 2's side, and says its clamp there.
+#[test]
+fn a_wire_on_a_third_clamp_is_shown_with_its_clamp() {
+    let mut g = fixture(0x46_12);
+    let doc = g.h.doc();
+    // The terminal's lower side as a symbol with a third clamp has it.
+    let third = sides_of(&doc, g.terms[0]).into_iter().find(|t| doc.connection_points()[t].key == PointKey::parse(".edge.s").ok()).unwrap();
+    let before = doc.connection_points()[&third].clone();
+    let after = ecad_model::ConnectionPoint { key: PointKey::parse(".1.3").ok(), ..before.clone() };
+    let ops = vec![Op::RemoveConnectionPoint { id: third, connection_point: before }, Op::AddConnectionPoint { id: third, connection_point: after }];
+    g.h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "a third clamp", ops)).unwrap();
+    let want = "-M01:U1 (clamp 3)";
+    let o = reports(&mut g.h);
+    for t in [o.terminal_block_table(Some(g.x1)).0, o.terminal_block_plan_csv()] {
+        let on = t.rows.iter().filter(|r| r.iter().any(|c| c.text == want)).count();
+        assert_eq!(on, 1, "{t:#?}");
+    }
+    let page = strip_page(&mut g);
+    assert!(has(&parts(&mut g.h, page), want), "{:?}", texts(&parts(&mut g.h, page)));
+    let plan: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks", "strip": g.x1.hex()})).unwrap(), "page");
+    assert!(has(&parts(&mut g.h, plan), want), "{:?}", texts(&parts(&mut g.h, plan)));
 }

@@ -289,6 +289,9 @@ pub struct Route {
     /// Where its wire labels sit, millimetres along it from its first point, one per leg moved; left out for the automatic places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub label_at: Vec<f64>,
+    /// Where its cable's length text sits, millimetres along it from its first point; left out for the automatic place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_at: Option<f64>,
 }
 
 /// What one end of a route lands on.
@@ -516,6 +519,9 @@ pub struct ConnectionPointDef {
     /// The + or the − of a DC device (`plus`, `minus`); left out when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<m::Polarity>,
+    /// The side of its device it is on (`supply`, `output`); left out when the symbol does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<m::PointRole>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -686,6 +692,9 @@ pub struct PotentialDef {
     /// Whether the checks on supplies and joins count it; left out when they do.
     #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
     pub checked: bool,
+    /// The name is drawn past each open end of its lines; left out when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_at_ends: bool,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<m::connectivity::wiring::PotentialKind>,
@@ -754,6 +763,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     supply: p.supply,
                     follows_incoming: p.follows_incoming,
                     checked: p.checked,
+                    name_at_ends: p.name_at_ends,
                     kind: p.kind,
                     fed_by: p.fed_by,
                     description: p.description.clone(),
@@ -816,6 +826,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     supply: p.supply,
                     follows_incoming: p.follows_incoming,
                     checked: p.checked,
+                    name_at_ends: p.name_at_ends,
                     kind: p.kind,
                     fed_by: p.fed_by,
                     description: p.description,
@@ -1443,6 +1454,7 @@ impl From<&m::Route> for Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at.clone(),
+            length_at: r.length_at,
         }
     }
 }
@@ -1460,6 +1472,7 @@ impl From<Route> for m::Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at,
+            length_at: r.length_at,
         }
     }
 }
@@ -1514,7 +1527,14 @@ impl From<&m::Definition> for Definition {
             connection_points: d
                 .connection_points
                 .iter()
-                .map(|t| ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity })
+                .map(|t| ConnectionPointDef {
+                    key: t.key.clone(),
+                    label: t.label.clone(),
+                    at: pt(t.at),
+                    accepts: t.accepts,
+                    polarity: t.polarity,
+                    role: t.role,
+                })
                 .collect(),
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
@@ -1925,7 +1945,7 @@ impl From<Definition> for m::Definition {
             connection_points: d
                 .connection_points
                 .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity })
+                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role })
                 .collect(),
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),

@@ -102,6 +102,8 @@ pub enum Value<'a> {
     CoreColours(&'a crate::objects::styles::cable::CoreColours),
     /// A typed style field's core offer: a cable type's cores.
     CoreOffer(&'a crate::objects::styles::cable::CoreOffer),
+    /// A typed style field's rated voltage: a cable type's.
+    CableVoltage(crate::objects::styles::cable::CableVoltage),
     /// A typed style field's pack sizes: a wire or cable type's.
     Packs(&'a crate::objects::bom::PackSizes),
 }
@@ -123,6 +125,7 @@ impl Value<'_> {
             | Value::Margins(_)
             | Value::CoreColours(_)
             | Value::CoreOffer(_)
+            | Value::CableVoltage(_)
             | Value::Packs(_) => None,
         }
     }
@@ -318,6 +321,7 @@ impl Resolved<'_> {
             Value::Margins(m) => crate::document::sheet::margins_text(&m),
             Value::CoreColours(c) => c.to_string(),
             Value::CoreOffer(c) => c.to_string(),
+            Value::CableVoltage(v) => v.to_string(),
             Value::Packs(p) => p.to_string(),
         }
     }
@@ -380,6 +384,7 @@ pub fn accepts(kind: Kind, value: &Value<'_>) -> bool {
                 | Value::Margins(_)
                 | Value::CoreColours(_)
                 | Value::CoreOffer(_)
+                | Value::CableVoltage(_)
                 | Value::Packs(_)
                 | Value::Number(_),
             ) => parse(&Resolved { value: *value, from: Source::Builtin }.text()),

@@ -109,7 +109,7 @@ pub const TOOLS: &[Tool] = &[
         group: "Components",
         label: "Jumper bar",
         tooltip: "Click a terminal, then the next: a jumper bar through every position between (Skip: only those picked); Enter writes the jumper bar",
-        kind: Kind::Start("jumper"),
+        kind: Kind::Start("jumperbar"),
     },
     Tool {
         id: "ecad.deviceprops",
@@ -438,8 +438,8 @@ impl Picked {
                 Some(Mapped::Label(w)) => {
                     subjects.insert(Subject::Wire(w));
                 }
-                // A T's dot names the wire its line carries.
-                Some(Mapped::Tee(r)) => {
+                // A T's dot and the name at an open end name the wire their line carries.
+                Some(Mapped::Tee(r) | Mapped::EndName(r)) => {
                     if let Some(w) = ecad_electrical::wires::routes::wire_of_route(doc, r) {
                         subjects.insert(Subject::Wire(w));
                     }

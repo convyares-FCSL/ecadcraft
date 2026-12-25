@@ -141,7 +141,7 @@ right.** What each one does not see is listed under the table.
 | Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
 | Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. With more outputs: a + and a -, or all of them. Joined on a terminal strip with its potentials named, the bar has the row instead. |
 | DC device connected the wrong way round | `reversed` | Error | On a device that [has a polarity](wires.md#which-points-are--and--), a + point is on a return potential (such as 0V), or a - point is on a line (such as 24V). The row names the device, the point and the potential. Terminals, plugs, fuses and breakers in between are followed. A coil or a lamp is judged only when **Has polarity** is on for it, as a plain one works either way round. |
-| Terminals of one potential not joined | `strip-not-linked` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
+| Terminals of one potential not joined | `strip-not-joined` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
 
 What they do not see:
 
@@ -288,6 +288,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Cables with no cable type (values assumed) | `rating-assumed` | Note |
 | Cables with no load and no device (no volt drop) | `rating-no-current` | Note |
 | Wires and cables with no volt drop (a value is missing) | `voltdrop-missing` | Note |
+| Cable rated below its supply's voltage | `rating-cable-voltage` | Warning |
 | Cable cores on different supplies | `rating-supply-mixed` | Note |
 | Cable supply with no line-to-neutral voltage | `rating-supply-no-voltage` | Note |
 | Rating value ECAD does not read | `rating-bad-value` | Note |
@@ -352,6 +353,22 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | PLC texts wider than their cells | `plc-text-wide` | Note |
 | PLC variable given twice in one PLC | `plc-tag-twice` | Error |
 | PLC variable an export leaves out | `plc-tag-chars` | Warning |
+
+The buttons of these rows:
+
+| Row | Button |
+| --- | --- |
+| Slot number given twice in one node | **Move to free slot**, while its node has one |
+| Slot names a node that is not in the project | **Put in node…**, **Take out of node** |
+| Slot number its node does not have | **Raise slots**, where more slots reach it, and **Move to free slot**, where there is one |
+| PLC slots in no node | **Put in node…** |
+| Channel drawn twice | **Move to free channel** |
+| Channel beyond the slot's count | **Raise channels** |
+| Address blocks overlap | **Move after the others**, **Unpin** |
+| Address block past byte 65535 | **Unpin** |
+| Address given twice | **Clear the typed address** |
+| Used channels with no address | **Set address style** |
+| PLC variable given twice in one PLC, or an export leaves out | **Go to its cell**: opens the channel's PLC variable cell in Project ▸ PLC, ready to type |
 
 ### Connectors
 

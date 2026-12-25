@@ -134,6 +134,10 @@ pub struct PotentialDef {
     /// `false`: left out of the checks on supplies and joins; left out of the file when it is checked.
     #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
     pub checked: bool,
+    /// Its name is drawn past each open end of its lines; left out of the file when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[merge(label = "name at open ends")]
+    pub name_at_ends: bool,
     /// What it is in a circuit, when typed: the load tree walks only `line` potentials and those with
     /// no kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -335,6 +339,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         supply: None,
         follows_incoming: false,
         checked: true,
+        name_at_ends: false,
         kind: Some(kind),
         fed_by: None,
         description: None,

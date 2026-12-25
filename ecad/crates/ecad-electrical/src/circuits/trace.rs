@@ -252,9 +252,9 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
 }
 
 /// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
-/// wires of a net all have the same one.
+/// wires of a net all have the same one. Beside them, the nets each net's supply is read through.
 #[derive(Debug, Default)]
-pub(crate) struct Traces(BTreeMap<NetKey, Found>);
+pub(crate) struct Traces(BTreeMap<NetKey, Found>, BTreeMap<NetKey, BTreeSet<NetKey>>);
 
 impl Traces {
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
@@ -278,6 +278,10 @@ impl Traces {
                 }
                 if !all.devices.is_empty() {
                     all.bounded = false;
+                }
+                // Its supply is read beyond its protective device.
+                for n in super::supply::nets_of(doc, s) {
+                    all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
                 }
                 all
             }

@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Mm};
 use ecad_model::objects::parts::OnBom;
-use ecad_model::objects::styles::cable::{CoreColours, CoreOffer, CoreScheme, Supplied};
+use ecad_model::objects::styles::cable::{CableVoltage, CoreColours, CoreOffer, CoreScheme, Supplied};
 use ecad_model::objects::styles::{CableType, StyleLayer};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{CableId, Document, StyleRef, Word};
@@ -49,7 +49,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 20] = [
+static FIELDS: [Field; 23] = [
     Field {
         key: "size",
         label: "Size",
@@ -113,6 +113,15 @@ static FIELDS: [Field; 20] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
+    Field {
+        key: TYPE_RATED_VOLTAGE,
+        label: "Rated voltage",
+        kind: Kind::Parsed { max_chars: 24, parse: is_voltage },
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
+    Field { key: TYPE_SHEATH, label: "Sheath", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    Field { key: TYPE_APPROVAL, label: "Approval", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
 ];
 
 /// The cable type's core offer (`4G`, `BN,BK,GY,GNYE`), used when the cable has no
@@ -126,6 +135,12 @@ pub(crate) const TYPE_SUPPLIED: &str = "supplied";
 pub(crate) const TYPE_ARMOURED: &str = "armoured";
 /// The cable type's outer diameter in millimetres, 1 to 200: what its glands are chosen for.
 pub(crate) const TYPE_OUTER_DIAMETER: &str = "outer_diameter";
+/// The voltage the cable type is made for (`300/500 V`), checked against its supply.
+pub(crate) const TYPE_RATED_VOLTAGE: &str = "rated_voltage";
+/// What the cable type's sheath is made of (`PVC`).
+pub(crate) const TYPE_SHEATH: &str = "sheath";
+/// The approvals the cable type has (`VDE, UL/CSA`).
+pub(crate) const TYPE_APPROVAL: &str = "approval";
 /// The shield words, as stored.
 pub const SHIELDS: [&str; 4] = ["none", "overall", "pairs", "overall+pairs"];
 
@@ -140,6 +155,10 @@ fn is_shield(s: &str) -> bool {
 /// An outer diameter: a number of millimetres from 1 to 200 (`9.5`, `9,5`).
 pub fn outer_diameter(s: &str) -> Option<f64> {
     ecad_model::objects::devices::reading::decimal(s).filter(|v| v.is_finite() && (1.0..=200.0).contains(v))
+}
+
+fn is_voltage(s: &str) -> bool {
+    CableVoltage::parse(s).is_some()
 }
 
 fn is_outer_diameter(s: &str) -> bool {
@@ -266,10 +285,15 @@ pub(crate) fn sync_offered_cores(doc: &Document, before: &ecad_model::Cable, aft
         }
     }
     // Each offered core's group, and the earth core's green-yellow when it has no colours of its own.
+    // A core keeps the group a person put it in while the offer says the same of it as before.
     let offered = offer_value(doc, after).map(|(o, _)| o.cores()).unwrap_or_default();
+    let was = offer_value(doc, before).map(|(o, _)| o.cores()).unwrap_or_default();
     for m in &mut after.cores {
         let Some(o) = m.label_str().and_then(|l| offered.iter().find(|o| o.label.eq_ignore_ascii_case(l.trim()))) else { continue };
-        m.group = o.group;
+        let same = was.iter().find(|w| w.label.eq_ignore_ascii_case(&o.label)).is_some_and(|w| w.group == o.group);
+        if !same || m.group.is_none() {
+            m.group = o.group;
+        }
         if o.earth && m.colours.is_none() {
             m.colours = ecad_model::objects::wire::Colours::parse(ecad_model::objects::styles::cable::EARTH_LABEL);
         }
@@ -332,6 +356,46 @@ pub fn unused_key(label: &str) -> String {
 /// The `setprop` key ticking core `label` as the cable's drain.
 pub fn drain_key(label: &str) -> String {
     format!("{DRAIN_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The `setprop` key word putting core `<label>` in a pair or group of the cable: `group.<label>` = its number, from 1.
+/// A pair's own shield and twist are drawn round the cores of one group.
+pub(crate) const GROUP_PREFIX: &str = "group.";
+/// The highest group number a person types.
+const MAX_GROUP: u16 = 999;
+
+/// The `setprop` key putting core `label` in a group.
+pub fn group_key(label: &str) -> String {
+    format!("{GROUP_PREFIX}{}", label.trim().chars().take(MAX_LABEL_CHARS).collect::<String>())
+}
+
+/// The op putting core `label` of cable `k` in group `value` (`None`: in none). A core with no label is named by its
+/// place, as [`core_labels`] lists it. `None` when it is there already.
+///
+/// # Errors
+/// No such core; a value that is not a whole number from 1.
+pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
+    let group = match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v) => Some(v.parse::<u16>().ok().filter(|g| (1..=MAX_GROUP).contains(g)).ok_or_else(|| {
+            CmdError::refused(format!("{:?} is not a pair or group: give its number, 1 to {MAX_GROUP}, or nothing for none.", crate::cables::clip(v)))
+        })?),
+    };
+    let label = label.trim();
+    let named = |m: &ecad_model::Core| m.label_str().is_some_and(|l| l.trim().eq_ignore_ascii_case(label));
+    let by_place = || label.parse::<usize>().ok()?.checked_sub(1).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
+    let at = cab
+        .cores
+        .iter()
+        .position(named)
+        .or_else(by_place)
+        .ok_or_else(|| CmdError::refused(format!("{} has no core {}.", crate::cables::cable_title(doc, k), crate::cables::clip(label))))?;
+    let mut after = cab.clone();
+    if let Some(m) = after.cores.get_mut(at) {
+        m.group = group;
+    }
+    Ok(ecad_model::Op::modify_cable(k, cab, after))
 }
 
 /// Whether `key` ticks a core's purpose (`unused.<core>` or `drain.<core>`).
@@ -498,6 +562,9 @@ pub fn get<'a>(t: &'a CableType, key: &str) -> Option<Value<'a>> {
         "pack" => t.part.as_ref().map(|p| &p.packs).filter(|p| !p.is_empty()).map(Value::Packs),
         "on_bom" => t.part.as_ref().and_then(|p| p.on_bom).map(|v| Value::Flag(v != OnBom::LeftOut)),
         TYPE_OUTER_DIAMETER => t.outer_diameter.map(|v| Value::Number(v.0)),
+        TYPE_RATED_VOLTAGE => t.rated_voltage.map(Value::CableVoltage),
+        TYPE_SHEATH => t.sheath.as_deref().map(Value::Text),
+        TYPE_APPROVAL => t.approval.as_deref().map(Value::Text),
         _ => t.part.as_ref().and_then(|p| super::part_text(p, key)).map(Value::Text),
     }
 }
@@ -538,6 +605,9 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         (TYPE_ARMOURED, None) => t.armoured = None,
         (TYPE_SUPPLIED, None) => t.supplied = None,
         (TYPE_OUTER_DIAMETER, None) => t.outer_diameter = None,
+        (TYPE_RATED_VOLTAGE, None) => t.rated_voltage = None,
+        (TYPE_SHEATH, None) => t.sheath = None,
+        (TYPE_APPROVAL, None) => t.approval = None,
         ("size", Some(v)) => t.size = Some(WireSize::parse(v).ok_or_else(|| bad("a wire size"))?),
         ("material", Some(v)) => r.material = Some(Word::parse(v).ok_or_else(|| bad("cu"))?),
         ("max_temperature", Some(v)) => r.max_temperature = Some(Celsius(number(v)?)),
@@ -553,6 +623,9 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         (TYPE_ARMOURED, Some(v)) => t.armoured = Some(ecad_model::naming::words::flag(v).ok_or_else(|| bad("yes or no"))?),
         (TYPE_SUPPLIED, Some(v)) => t.supplied = Some(Word::parse(v).ok_or_else(|| bad(&<Supplied as Word>::WORDS.join(" or ")))?),
         (TYPE_OUTER_DIAMETER, Some(v)) => t.outer_diameter = Some(Mm(outer_diameter(v).ok_or_else(|| bad("1 to 200 mm"))?)),
+        (TYPE_RATED_VOLTAGE, Some(v)) => t.rated_voltage = Some(CableVoltage::parse(v).ok_or_else(|| bad("a voltage such as 300/500 V or 600 V"))?),
+        (TYPE_SHEATH, Some(v)) => t.sheath = Some(ecad_model::naming::text::Text::new(v).map_err(|_| bad("up to 64 characters"))?),
+        (TYPE_APPROVAL, Some(v)) => t.approval = Some(ecad_model::naming::text::Text::new(v).map_err(|_| bad("up to 64 characters"))?),
         _ => return Err(CmdError::refused(format!("Cable types have no field {key:?}."))),
     }
     Ok(())

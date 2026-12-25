@@ -88,13 +88,13 @@ pub(crate) fn fix_commands(doc: &Document, fix: Fix) -> Vec<(String, &'static st
         Fix::JumperBarAcrossPartition(c, n, i) => {
             let Some(label) = strip(doc, c).and_then(|s| Some(s.rows.get(usize::from(i))?.label.clone())) else { return Vec::new() };
             vec![
-                (format!("Split jumper bar at {label}"), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "split_at": label})),
+                (format!("Split jumper bar at {label}"), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "split_at": label})),
                 ("Remove partition".to_string(), "accessory", json!({"strip": c.hex(), "at": label, "remove": ["partition"]})),
             ]
         }
         Fix::JumperBarOrphan(c, n) => vec![
-            ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
-            ("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
+            ("Drop missing positions".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
+            ("Delete jumper bar".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
         ],
         Fix::MoveToNextFree(t) => {
             vec![("Move to next free".to_string(), "terminalblocklabel", json!({"connection_point": t.hex(), "move_to": "next"}))]
@@ -117,9 +117,9 @@ pub(crate) fn fix_commands(doc: &Document, fix: Fix) -> Vec<(String, &'static st
                 && !v.0.is_empty()
             {
                 let at = json!({"strip": c.hex(), "n": n});
-                out.push(("Drop missing levels".to_string(), "jumper", json!({"jumper_bar": at, "positions": v.text()})));
+                out.push(("Drop missing levels".to_string(), "jumperbar", json!({"jumper_bar": at, "positions": v.text()})));
             }
-            out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
+            out.push(("Delete jumper bar".to_string(), "jumperbar", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out
         }
         Fix::PlaceByRule(c) => vec![("Place them".to_string(), "placebyrule", json!({"strips": [c.hex()]}))],

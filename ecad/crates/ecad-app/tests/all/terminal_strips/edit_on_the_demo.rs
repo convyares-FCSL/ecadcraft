@@ -8,6 +8,7 @@ use ecad_app::terminal_strips::plan::PlanRow;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::terminal_blocks::positions;
 use ecad_model::DeviceId;
+use ecad_model::objects::devices::GapItem;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
@@ -81,7 +82,7 @@ fn the_ribbon_edits_the_picked_strip() {
     // An accessory picked in the table is deleted from its gap; no terminal goes.
     crate::pages::project_panel::ok(&mut h, &format!(r#"accessory {{"strip":"{}","at":"1","add":["partition"]}}"#, strip.hex()));
     h.run_steps(4);
-    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "1"));
+    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Gap(GapItem::Partition), .. } if gap == "1"));
     assert!(ribbon_greyed(&h, "Move up"), "an accessory is not moved");
     ribbon(&mut h, "Delete");
     h.run_steps(4);
@@ -158,7 +159,7 @@ fn accessory_goes_after_the_picked_terminal() {
     assert_eq!(head(&mut h), at + 1, "one transaction");
     assert!(h.query_by_label("After 2: partition").is_none(), "the menu closes");
     assert_eq!(picked(&h).as_deref(), Some("2"), "the terminal stays picked");
-    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Partition, .. } if gap == "2"));
+    pick(&mut h, |r| matches!(r, PlanRow::Gap { gap, acc: Acc::Gap(GapItem::Partition), .. } if gap == "2"));
 
     // A marker sits on the terminal and has no row to delete, so the menu takes it off again.
     let marked = |h: &mut H| doc(h).devices()[&strip].device_type.as_strip().unwrap().block("2").unwrap().marker;
@@ -179,13 +180,13 @@ fn a_jumper_bar_typed_on_a_level_goes_to_it_or_says_why_not() {
     let s = super::strip_tags_on_the_demo::terminals(&mut h, [90, 160], [170, 160], json!({"type": "LNPE", "level": "All"}));
     // A new bar on a level its terminals lack names nothing: refused with the reason, and none is made.
     for (typed, why) in [("1.4-3.4", "no level 4"), ("1, 2.4", "position 2 has no level 4"), ("1.1-1.4", "position 1 has no level 4")] {
-        let said = h.state_mut().cad.run("jumper", json!({"strip": s, "positions": typed})).map_err(|e| e.to_string());
+        let said = h.state_mut().cad.run("jumperbar", json!({"strip": s, "positions": typed})).map_err(|e| e.to_string());
         assert!(said.as_ref().is_err_and(|e| e.contains(why)), "{typed}: {said:?}");
         assert!(bars(&mut h, s).is_empty(), "{typed}");
     }
-    h.state_mut().cad.run("jumper", json!({"strip": s, "positions": "1-3"})).unwrap();
+    h.state_mut().cad.run("jumperbar", json!({"strip": s, "positions": "1-3"})).unwrap();
     let edit = |h: &mut H, what: &str, text: &str| {
-        let said = h.state_mut().cad.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
+        let said = h.state_mut().cad.run("jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, what: text})).map_err(|e| e.to_string());
         (said, bars(h, s)[0].1.clone())
     };
     // To a level by number or by name, and back to level 1 written out; with no level the bar keeps its own.

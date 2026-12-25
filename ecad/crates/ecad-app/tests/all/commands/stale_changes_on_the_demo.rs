@@ -100,7 +100,7 @@ fn no_command_plans_a_change_from_a_stale_view_of_the_document() {
     teed_leads(&mut h, 200);
     if let Some(r) = run(&mut h, &mut found, "terminalblocks", json!({"from": [90, 150], "to": [170, 150], "type": "x3", "level": "1"})) {
         for p in ["1-4", "2.1-2.3", "1-2, 2.1-2.2"] {
-            run(&mut h, &mut found, "jumper", json!({"strip": r["strip"], "positions": p}));
+            run(&mut h, &mut found, "jumperbar", json!({"strip": r["strip"], "positions": p}));
         }
     }
 

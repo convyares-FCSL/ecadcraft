@@ -296,6 +296,36 @@ fn a_wire_ends_conflict_offers_main_and_branch() {
 }
 
 #[test]
+fn two_changes_to_a_wires_length_or_protection_say_what_each_was() {
+    let mut a = doc_with(&[(1, "-F01"), (2, "-F02")]);
+    wire(&mut a, 5, 11, 12);
+    let with = |length: &str, device: u128| {
+        let mut d = a.clone();
+        let w = d.wires.get_mut(&WireId(5)).unwrap();
+        w.length = crate::objects::loose_part::Qty::parse(length);
+        w.protected_by = Some(crate::objects::wire::ProtectedBy { device: DeviceId(device), fuse: None });
+        d
+    };
+    let (t, s) = (with("4.5", 1), with("6", 2));
+    let p = run(&a, &t, &s, &scope_all(&[Obj::Wire(WireId(5))]), &BTreeMap::new());
+    let said = |field: &str| {
+        let c = p.conflicts.iter().find(|c| c.id.ends_with(field)).unwrap();
+        (c.target.clone(), c.source.clone())
+    };
+    let (main, branch) = said("length");
+    assert!(main.contains("4.5 m") && branch.contains("6 m"), "{main} {branch}");
+    let (main, branch) = said("protected_by");
+    assert!(main.contains("-F01") && branch.contains("-F02"), "{main} {branch}");
+    // The list of changes says it too: the length alone, and the protection alone.
+    let mut one = a.clone();
+    one.wires.get_mut(&WireId(5)).unwrap().length = crate::objects::loose_part::Qty::parse("6");
+    assert!(change_detail(&a, &one, Obj::Wire(WireId(5))).contains("length (none) → \"6 m\""));
+    let other = with("4.5", 2);
+    let said = change_detail(&t, &other, Obj::Wire(WireId(5)));
+    assert!(said.contains("\"-F01\" → \"-F02\""), "{said}");
+}
+
+#[test]
 fn a_point_the_branch_uses_and_main_removed_is_brought_back_or_its_wire_removed() {
     let mut a = Document::default();
     device(&mut a, 1, "-K01", &[11]);

@@ -247,6 +247,11 @@ impl Reports {
         self.seen.as_ref().map(|(o, ..)| o.1)
     }
 
+    /// Which report models the lists were last brought up to date with.
+    pub(crate) fn models_counted(&self) -> Option<u64> {
+        self.counted.map(|(_, build, _)| build)
+    }
+
     /// Bring what follows the edits by itself up to date: the rating results, Power, the picked cable's colours and checks.
     pub(crate) fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         // The rating results the Wires and Cables tabs show (kept by their own view).
@@ -293,7 +298,7 @@ impl Reports {
             self.strip_list.sync(serial, doc, o);
         }
         if self.wires_shown {
-            self.wires.sync(serial, o);
+            self.wires.sync(serial, o, self.writable);
         }
         if self.cables_shown {
             self.cables.sync(serial, o);
@@ -1055,6 +1060,8 @@ pub(crate) fn accessory_menu_at(c: ecad_model::DeviceId, at: &str, marked: bool)
         (tr!("reports.panel.after_end_plate", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_plate"]})),
         (tr!("reports.panel.after_end_stop", at = at.to_string()), json!({"strip": s, "at": at, "add": ["end_stop"]})),
         (tr!("reports.panel.after_strip_label", at = at.to_string()), json!({"strip": s, "at": at, "add": ["strip_label"]})),
+        (tr!("reports.panel.after_test_plug", at = at.to_string()), json!({"strip": s, "at": at, "add": ["test_plug"]})),
+        (tr!("reports.panel.after_shield_clamp", at = at.to_string()), json!({"strip": s, "at": at, "add": ["shield_clamp"]})),
         marker,
     ]
 }

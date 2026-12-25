@@ -624,6 +624,7 @@ fn place_line(
         representation: Some(rep),
         wire: None,
         route: None,
+        cable: None,
         leg: None,
         place: None,
         another: None,

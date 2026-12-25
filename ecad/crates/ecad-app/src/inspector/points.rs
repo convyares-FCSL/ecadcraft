@@ -1,7 +1,8 @@
 //! The Symbol level's Connection points: whether the device has a polarity; and for each point drawn on the selected
 //! symbol, its name and its sign (+ or -, to read: it is the symbol's), how many wires it takes and, on a power supply
 //! or a transformer, the side it is on. Each change is one `setprop`, `pointwires` or `pointrole`. The entry for the
-//! number of wires is the symbol builder's too, and the list of a point's polarity is only the builder's.
+//! number of wires and the list of a point's side are the symbol builder's too, and the list of its polarity is only the
+//! builder's.
 
 use ecad_electrical::devices::commands::point_role::{Pointrole, PointroleParams, RoleWord};
 use ecad_electrical::devices::commands::point_wires::{Pointwires, PointwiresParams};
@@ -52,6 +53,18 @@ pub(crate) fn polarity_list(ui: &mut egui::Ui, (point, id): (&str, &str), now: O
     let label = tr!("inspector.points.polarity_of", point = point.to_string());
     let r = Select::new(&mut at, &names, &label).author_id(id).read_only(!writable).width(POLARITY_WIDTH).show(ui);
     (r.changed() && at != was).then(|| POLARITIES.get(at).copied().flatten())
+}
+
+/// The list of the side of its device a point is on, as [`polarity_list`].
+pub(crate) fn side_list(
+    ui: &mut egui::Ui, (point, id): (&str, &str), now: Option<PointRole>, writable: bool, width: f32,
+) -> Option<Option<PointRole>> {
+    let names = SIDES.map(side_words);
+    let was = SIDES.iter().position(|s| *s == now).unwrap_or(0);
+    let mut at = was;
+    let label = tr!("inspector.points.side_of", point = point.to_string());
+    let r = Select::new(&mut at, &names, &label).author_id(id).read_only(!writable).width(width).show(ui);
+    (r.changed() && at != was).then(|| SIDES.get(at).copied().flatten())
 }
 
 /// The switch of `row`, whether the device has a polarity: what to write (`None`: its symbol's again), when it was changed.
@@ -138,14 +151,9 @@ impl Inspector {
                     out.push(InspectorAction::Run(POINTS, line));
                 }
                 if d.has_sides {
-                    let names = SIDES.map(side_words);
-                    let now = SIDES.iter().position(|s| *s == p.role).unwrap_or(0);
-                    let mut at = now;
-                    let label = tr!("inspector.points.side_of", point = p.name.clone());
                     let id = format!("{POINTS}.{}.side", p.name);
-                    let r = Select::new(&mut at, &names, &label).author_id(&id).read_only(!writable).width(side_w).show(ui);
-                    if r.changed() && at != now {
-                        let role = SIDES.get(at).copied().flatten().map(|s| match s {
+                    if let Some(side) = side_list(ui, (&p.name, &id), p.role, writable, side_w) {
+                        let role = side.map(|s| match s {
                             PointRole::Supply => RoleWord::Supply,
                             PointRole::Output => RoleWord::Output,
                         });

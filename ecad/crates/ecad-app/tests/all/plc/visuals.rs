@@ -36,7 +36,7 @@ fn harness(deltas: Deltas) -> H {
 }
 
 fn tagged(h: &mut H, tag: &str) -> DeviceId {
-    doc(h).components_tagged(tag).first().copied().unwrap_or_else(|| panic!("{tag}"))
+    ecad_electrical::devices::tags::device_named(&doc(h), tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
 /// Fixture P51 in short: a CPU with six cards in slots 1–6 on the rack page; the DI card's first
@@ -52,12 +52,12 @@ fn fixture(h: &mut H) {
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
-    ok(h, r#"plcchannels {"card":"-A02","from":[55,100],"to":[205,100]}"#);
+    ok(h, r#"plcchannels {"card":"-N01S01","from":[55,100],"to":[205,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {
-        ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"text":"{text}"}}"#));
     }
-    ok(h, r#"plcpage {"card":"-A04"}"#);
-    ok(h, r#"plcchannel {"card":"-A02","channel":3,"address":"I0.0"}"#);
+    ok(h, r#"plcpage {"card":"-N01S03"}"#);
+    ok(h, r#"plcchannel {"card":"-N01S01","channel":3,"address":"I0.0"}"#);
 }
 
 fn show_plc(h: &mut H) {
@@ -75,7 +75,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let mut h = harness(deltas.clone());
     fixture(&mut h);
     show_plc(&mut h);
-    let (di, dq) = (tagged(&mut h, "-A02"), tagged(&mut h, "-A03"));
+    let (di, dq) = (tagged(&mut h, "-N01S01"), tagged(&mut h, "-N01S02"));
     let v = view(&h);
     assert!(v.chips.len() == 1, "one rack, no chips drawn: {:?}", v.chips);
     let names: Vec<String> = v.strip.iter().map(|t| t.name.clone()).collect();
@@ -166,7 +166,7 @@ fn edit_lines_follow_the_column() {
     use ecad_electrical::plc::iolist::Row;
     let row = |pins: Vec<(ecad_model::ChannelRole, String)>| Row {
         card: DeviceId(1),
-        card_tag: "-A02".into(),
+        card_tag: "-N01S01".into(),
         rack: None,
         slot: None,
         ty: "DI".into(),
@@ -246,7 +246,7 @@ fn screenshots_of_the_io_and_rack_sheets() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     fixture(&mut h);
-    let di = tagged(&mut h, "-A02").hex();
+    let di = tagged(&mut h, "-N01S01").hex();
     ok(&mut h, &format!(r#"partset {{"device":"{di}","made_by":{{"company":"Maker","part_number":"DI-16-24V"}}}}"#));
     for (name, kind) in [("051-rack-sheet.png", "plcrack"), ("051-iolist-sheet.png", "iolist")] {
         ok(&mut h, &format!(r#"newpage {{"generated":"{kind}"}}"#));
@@ -273,9 +273,9 @@ fn screenshots_of_the_cards_on_the_page() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     fixture(&mut h);
-    let di = tagged(&mut h, "-A02").hex();
+    let di = tagged(&mut h, "-N01S01").hex();
     ok(&mut h, &format!(r#"partset {{"device":"{di}","made_by":{{"company":"Maker A","part_number":"DI-16-24V"}}}}"#));
-    ok(&mut h, r#"plcpage {"card":"-A03"}"#);
+    ok(&mut h, r#"plcpage {"card":"-N01S02"}"#);
     let d = doc(&mut h);
     let (first, last) = (d.page_order()[0], *d.page_order().last().unwrap());
     let view = |h: &mut H, x: f64, y: f64, height: f64| {

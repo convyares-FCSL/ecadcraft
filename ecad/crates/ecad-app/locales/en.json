@@ -1453,7 +1453,6 @@
   "plc.detail.test": "Test",
   "plc.list.a_to_b": "{a} to {b}",
   "plc.list.all_cards": "All slots",
-  "plc.list.all_racks": "All nodes",
   "plc.list.card": "Slot tag",
   "plc.list.cards_totals": "{cards} · {totals}",
   "plc.list.cards_totals_2": "{cards}, {totals}",

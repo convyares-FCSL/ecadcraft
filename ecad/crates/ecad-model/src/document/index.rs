@@ -81,6 +81,8 @@ pub(crate) struct Index {
     pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
     /// PLC station → the modules naming it.
     pub(crate) station_modules: Multi<DeviceId, DeviceId>,
+    /// PLC CPU → the stations whose coupler names it.
+    pub(crate) cpu_stations: Multi<DeviceId, DeviceId>,
     /// Device → its sub-parts.
     pub(crate) sub_parts: Multi<DeviceId, DeviceId>,
     /// Device → the links naming it.
@@ -269,6 +271,11 @@ impl Index {
             && let Some(r) = m.rack
         {
             bump(&mut self.station_modules, r, id, delta);
+        }
+        if let crate::DeviceType::PlcRack(s) = &c.device_type
+            && let Some(cpu) = s.head.cpu()
+        {
+            bump(&mut self.cpu_stations, cpu, id, delta);
         }
         if let Some(p) = &c.part_of {
             bump(&mut self.sub_parts, p.device, id, delta);

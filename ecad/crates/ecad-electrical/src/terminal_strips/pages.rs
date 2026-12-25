@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
+use ecad_model::objects::devices::GapItem;
 use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
@@ -161,12 +162,13 @@ impl Geometry {
     }
 
     /// The width of a gap column.
-    fn gap_width(acc: Acc) -> f64 {
+    fn gap_width(acc: &Acc) -> f64 {
         match acc {
-            Acc::EndStop => 3.0,
-            Acc::EndPlate => 1.5,
-            Acc::Partition => 2.0,
-            Acc::StripLabel | Acc::Marker => 8.0,
+            Acc::Gap(GapItem::EndStop) => 3.0,
+            Acc::Gap(GapItem::EndPlate) => 1.5,
+            Acc::Gap(GapItem::Partition) => 2.0,
+            Acc::Gap(GapItem::TestPlug | GapItem::ShieldClamp | GapItem::Custom(_)) => 5.0,
+            Acc::Gap(GapItem::StripLabel) | Acc::Marker => 8.0,
         }
     }
 
@@ -189,7 +191,7 @@ pub enum Col<'a> {
     /// A plan row (one level of a position): its index in `StripData::rows`.
     Block(usize, &'a BlockRow),
     /// A gap accessory.
-    Gap(Acc),
+    Gap(&'a Acc),
 }
 
 /// A position block of a strip's layout: a position's columns, which stay on one sheet.

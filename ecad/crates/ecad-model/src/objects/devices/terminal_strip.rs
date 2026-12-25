@@ -136,10 +136,10 @@ impl StripItem {
     }
 
     /// The accessory it is, if it is one.
-    pub fn as_accessory(&self) -> Option<Accessory> {
+    pub fn as_accessory(&self) -> Option<&Accessory> {
         match &self.kind {
             StripItemKind::TerminalBlock(_) => None,
-            StripItemKind::Accessory(a) => Some(*a),
+            StripItemKind::Accessory(a) => Some(a),
         }
     }
 
@@ -150,7 +150,7 @@ impl StripItem {
 }
 
 /// An accessory on the rail.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accessory {
     pub item: GapItem,
@@ -286,41 +286,169 @@ impl TerminalNumbering {
     }
 }
 
-crate::word_enum! {
-    /// Which accessory: a part on the rail that is not a terminal block.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum GapItem {
-        EndStop,
-        EndPlate,
-        Partition,
-        StripLabel,
+/// The name typed for an accessory of one's own.
+pub type AccessoryName = crate::objects::styles::StyleName;
+
+/// Before the name of an accessory of one's own, in a text form.
+const CUSTOM: &str = "custom:";
+
+/// `name` as an accessory's own name: one line, not empty, with no comma (commands list accessories with commas).
+fn accessory_name(name: &str) -> Option<AccessoryName> {
+    AccessoryName::new(name.trim()).ok().filter(|n| !n.as_str().contains(','))
+}
+
+/// What a text names: one of `words` (in any case, spaces and `-` as `_`), else after `custom:` a name of one's own; a
+/// built-in's own name after `custom:` is that built-in, so one kind has one form.
+fn word_or_name<T: Clone>(text: &str, words: &[(T, &'static str)], custom: fn(AccessoryName) -> T) -> Option<T> {
+    let word = |t: &str| {
+        let t: String = t.trim().to_ascii_lowercase().chars().map(|c| if c == ' ' || c == '-' { '_' } else { c }).collect();
+        words.iter().find(|(_, w)| *w == t).map(|(k, _)| k.clone())
+    };
+    let t = text.trim();
+    match t.get(..CUSTOM.len()).filter(|p| p.eq_ignore_ascii_case(CUSTOM)) {
+        Some(p) => {
+            let name = t.get(p.len()..)?;
+            word(name).or_else(|| accessory_name(name).map(custom))
+        }
+        None => word(t),
     }
 }
 
-crate::word_enum! {
-    /// What a strip buys besides its terminals: each accessory, the PE end plate, and its jumper bars.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub enum StripPart {
-        EndStop,
-        EndPlate,
-        /// The end plate after a PE position.
-        EndPlatePe,
-        Partition,
-        Marker,
-        StripLabel,
-        Jumper,
-    }
+/// Text in and out for an accessory kind: its word (`end_stop`), or `custom:` and the name.
+macro_rules! accessory_text {
+    ($name:ident, $what:literal) => {
+        impl $name {
+            /// The kind a text names; `None` for a word that names none.
+            pub fn parse(text: &str) -> Option<$name> {
+                word_or_name(text, &$name::BUILT_IN, $name::Custom)
+            }
+
+            /// In plain English: `end stop`, or the name of one of one's own.
+            pub fn words(&self) -> String {
+                self.own_name().map_or_else(|| self.to_string().replace('_', " "), ToString::to_string)
+            }
+
+            /// The name of one of one's own.
+            pub fn own_name(&self) -> Option<&AccessoryName> {
+                match self {
+                    $name::Custom(n) => Some(n),
+                    _ => None,
+                }
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    $name::Custom(n) => write!(f, "{CUSTOM}{n}"),
+                    built_in => f.write_str($name::BUILT_IN.iter().find(|(k, _)| k == built_in).map_or("", |(_, w)| *w)),
+                }
+            }
+        }
+
+        impl Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.collect_str(self)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let text = String::deserialize(d)?;
+                $name::parse(&text).ok_or_else(|| {
+                    let mut allowed: Vec<&str> = $name::BUILT_IN.iter().map(|(_, w)| *w).collect();
+                    allowed.push("custom:<name>");
+                    serde::de::Error::custom(crate::naming::words::unknown_word_message(&text, $what, &allowed))
+                })
+            }
+        }
+    };
 }
+
+/// Which accessory: a part on the rail that is not a terminal block.
+///
+/// Its text form, stored and in commands, is its word (`end_stop`), or `custom:` and the name typed.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::devices::GapItem;
+/// assert_eq!(GapItem::parse("shield clamp"), Some(GapItem::ShieldClamp));
+/// assert_eq!(GapItem::parse("custom:Cover").unwrap().to_string(), "custom:Cover");
+/// // A built-in's own name is that built-in, so one kind has one form.
+/// assert_eq!(GapItem::parse("custom:End stop"), Some(GapItem::EndStop));
+/// assert_eq!(GapItem::parse("cover"), None);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GapItem {
+    EndStop,
+    EndPlate,
+    Partition,
+    StripLabel,
+    TestPlug,
+    ShieldClamp,
+    /// A name typed for a part of one's own.
+    Custom(AccessoryName),
+}
+
+impl GapItem {
+    /// The built-in kinds, each with its word.
+    pub const BUILT_IN: [(GapItem, &'static str); 6] = [
+        (GapItem::EndStop, "end_stop"),
+        (GapItem::EndPlate, "end_plate"),
+        (GapItem::Partition, "partition"),
+        (GapItem::StripLabel, "strip_label"),
+        (GapItem::TestPlug, "test_plug"),
+        (GapItem::ShieldClamp, "shield_clamp"),
+    ];
+}
+
+accessory_text!(GapItem, "accessory");
+
+/// What a strip buys besides its terminals: each kind of accessory, the PE end plate, and its jumper bars. Its text form is
+/// as [`GapItem`]'s.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StripPart {
+    EndStop,
+    EndPlate,
+    /// The end plate after a PE position.
+    EndPlatePe,
+    Partition,
+    Marker,
+    StripLabel,
+    JumperBar,
+    TestPlug,
+    ShieldClamp,
+    /// Every accessory of this name.
+    Custom(AccessoryName),
+}
+
+accessory_text!(StripPart, "strip part");
 
 impl StripPart {
+    /// The built-in parts, each with its word.
+    pub const BUILT_IN: [(StripPart, &'static str); 9] = [
+        (StripPart::EndStop, "end_stop"),
+        (StripPart::EndPlate, "end_plate"),
+        (StripPart::EndPlatePe, "end_plate_pe"),
+        (StripPart::Partition, "partition"),
+        (StripPart::Marker, "marker"),
+        (StripPart::StripLabel, "strip_label"),
+        (StripPart::JumperBar, "jumper_bar"),
+        (StripPart::TestPlug, "test_plug"),
+        (StripPart::ShieldClamp, "shield_clamp"),
+    ];
+
     /// The part a gap item is bought as (`pe`: the end plate follows a PE position).
-    pub fn of_gap(item: GapItem, pe: bool) -> StripPart {
+    pub fn of_gap(item: &GapItem, pe: bool) -> StripPart {
         match item {
             GapItem::EndStop => StripPart::EndStop,
             GapItem::EndPlate if pe => StripPart::EndPlatePe,
             GapItem::EndPlate => StripPart::EndPlate,
             GapItem::Partition => StripPart::Partition,
             GapItem::StripLabel => StripPart::StripLabel,
+            GapItem::TestPlug => StripPart::TestPlug,
+            GapItem::ShieldClamp => StripPart::ShieldClamp,
+            GapItem::Custom(n) => StripPart::Custom(n.clone()),
         }
     }
 }
@@ -392,7 +520,7 @@ fn sizes_problem(bar_length: Option<u32>, marker_card: Option<u32>) -> Option<St
 }
 
 fn parts_problem(parts: &BTreeMap<StripPart, PartLine>) -> Option<String> {
-    parts.iter().find_map(|(k, p)| p.problem_in_pieces().map(|m| format!("part {}: {m}", crate::naming::words::Word::word(*k))))
+    parts.iter().find_map(|(k, p)| p.problem_in_pieces().map(|m| format!("part {k}: {m}")))
 }
 
 fn type_parts_problem(parts: &[TypePart]) -> Option<String> {

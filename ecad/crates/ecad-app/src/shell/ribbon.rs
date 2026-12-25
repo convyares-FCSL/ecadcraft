@@ -72,6 +72,8 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
+    /// The name typed there for an accessory of one's own.
+    pub accessory_name: String,
     /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
     pub paste: bool,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.

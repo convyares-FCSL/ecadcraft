@@ -888,6 +888,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         at: p(x, y),
         accepts: Default::default(),
         polarity: None,
+        role: None,
     };
     let side = |k: PointKey, x: f64, y: f64| ConnectionPointDef {
         label: ecad_model::PointLabel::new(&k.to_string()).ok(),
@@ -895,6 +896,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         at: p(x, y),
         accepts: Default::default(),
         polarity: None,
+        role: None,
     };
     let plus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Plus), ..t(k, x, y) };
     let minus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Minus), ..t(k, x, y) };
@@ -921,8 +923,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:
         // a wire runs into the tail of an arrow that points away from it, and onto the tip of one that points at it.
         K::Continuation | K::ContinuationFilled => vec![
-            ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default(), polarity: None },
-            ConnectionPointDef { key: PointKey::def("2"), label: None, at: p(0.0, -5.0), accepts: Default::default(), polarity: None },
+            ConnectionPointDef { key: PointKey::def("1"), label: None, at: p(0.0, 0.0), accepts: Default::default(), polarity: None, role: None },
+            ConnectionPointDef { key: PointKey::def("2"), label: None, at: p(0.0, -5.0), accepts: Default::default(), polarity: None, role: None },
         ],
         // A channel symbol's point is keyed by its role; the label is what it shows.
         K::Di => vec![ConnectionPointDef {
@@ -931,6 +933,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
             at: p(0.0, 10.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         K::Do => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::Out),
@@ -938,6 +941,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
             at: p(0.0, -10.0),
             accepts: Default::default(),
             polarity: None,
+            role: None,
         }],
         // ---- Contacts: definition order is common, NC, NO.
         K::Co | K::Swco => vec![t("11", 0.0, 10.0), t("12", 5.0, -10.0), t("14", 0.0, -10.0)],
@@ -991,6 +995,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
                         at: p(*x, 5.0),
                         accepts: Default::default(),
                         polarity: role.polarity(),
+                        role: None,
                     })
                     .collect()
             })

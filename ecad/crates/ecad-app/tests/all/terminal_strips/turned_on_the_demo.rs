@@ -181,7 +181,7 @@ fn jumper_bars_and_ratings_read_right_on_terminals_the_wire_turned() {
         across(&mut h);
         let s = terminals(&mut h, [X, 210], [X, 130], json!({"type": ty}));
         for b in &bars {
-            h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": b})).unwrap();
+            h.state_mut().cad.run("jumperbar", json!({"strip": s.hex(), "positions": b})).unwrap();
         }
         if ty == "FUSE" {
             for n in 1..=3 {
@@ -254,7 +254,7 @@ fn a_whole_multi_level_terminal_on_wires_down_the_page_is_turned_with_them() {
         // And one placed by itself, on the strip that is there.
         let symbol = ecad_model::Word::word(ecad_electrical::terminal_strips::terminal_blocks::by_word(ty).unwrap().starter_key(None));
         assert_eq!(place(&mut h, json!({"symbol": symbol, "at": [220, 160], "device": s.hex()})), s, "{ty}");
-        h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": "1-3"})).unwrap();
+        h.state_mut().cad.run("jumperbar", json!({"strip": s.hex(), "positions": "1-3"})).unwrap();
         h.run_steps(2);
         let bars = ecad_electrical::terminal_strips::jumper_bars::parts_on_page(&doc(&mut h), page);
         let across = |a: i32, b: i32| {
@@ -276,7 +276,7 @@ fn a_bar_on_whole_multi_level_terminals_on_wires_across_runs_from_terminal_to_te
         let s = terminals(&mut h, [X, 210], [X, 130], json!({"type": ty, "level": "All"}));
         // Two bars, one on the levels the wires are on and one on the next level of the first two terminals.
         for b in ["1-3", "1.2-2.2"] {
-            h.state_mut().cad.run("jumper", json!({"strip": s.hex(), "positions": b})).unwrap();
+            h.state_mut().cad.run("jumperbar", json!({"strip": s.hex(), "positions": b})).unwrap();
         }
         h.run_steps(2);
         let d = doc(&mut h);

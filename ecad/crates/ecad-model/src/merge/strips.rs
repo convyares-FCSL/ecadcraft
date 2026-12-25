@@ -86,7 +86,7 @@ impl Strip<'_, '_, '_> {
         }
         Some(self.field(&format!("item.{}", id.hex()), "accessory", [a, t, s], &|i| match &i.kind {
             StripItemKind::TerminalBlock(b) => format!("position {}", b.label),
-            StripItemKind::Accessory(x) => x.item.word().replace('_', " "),
+            StripItemKind::Accessory(x) => x.item.words(),
         }))
     }
 
@@ -166,7 +166,7 @@ pub(super) fn merge_strip(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &Termi
     let (ia, it, is) = (of(a), of(t), of(s));
     let mut jumper_bars = m.bars(a, t, s);
     let mut items: BTreeMap<StripItemId, StripItem> = BTreeMap::new();
-    for id in ia.keys().chain(it.keys()).chain(is.keys()).copied().collect::<BTreeSet<_>>() {
+    for id in ia.keys().chain(it.keys()).chain(is.keys()).cloned().collect::<BTreeSet<_>>() {
         items.extend(m.item(id, ia.get(&id), it.get(&id), is.get(&id)).map(|i| (id, i)));
     }
     for id in jumper_bars.values().flat_map(|j| &j.ends).map(|e| e.item) {
@@ -197,10 +197,10 @@ pub(super) fn merge_strip(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &Termi
     let added = is.keys().filter(|i| !it.contains_key(i) && !ia.contains_key(i)).copied().collect();
     let words = |v: Option<u32>| none(v);
     let mut parts = BTreeMap::new();
-    for k in a.parts.keys().chain(t.parts.keys()).chain(s.parts.keys()).copied().collect::<BTreeSet<_>>() {
+    for k in a.parts.keys().chain(t.parts.keys()).chain(s.parts.keys()).cloned().collect::<BTreeSet<_>>() {
         let v = [a, t, s].map(|x| x.parts.get(&k).cloned());
-        let name = k.word().replace('_', " ");
-        let v: Option<PartLine> = m.field(&format!("part.{}", k.word()), &format!("{name} part"), [&v[0], &v[1], &v[2]], &|p| part_words(p.as_ref()));
+        let name = k.words();
+        let v: Option<PartLine> = m.field(&format!("part.{k}"), &format!("{name} part"), [&v[0], &v[1], &v[2]], &|p| part_words(p.as_ref()));
         parts.extend(v.map(|v| (k, v)));
     }
     let mut out = TerminalStrip {

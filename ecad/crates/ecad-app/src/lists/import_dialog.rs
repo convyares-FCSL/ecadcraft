@@ -92,7 +92,7 @@ fn state_ink(s: RowState) -> ecad_model::palette::Color {
     }
 }
 
-/// Where row `r`'s channel is: `-A01 / 2 / 5` for a node, a slot and a channel.
+/// Where row `r`'s channel is: `-N01 / 2 / 5` for a node, a slot and a channel.
 fn place_words(r: &ListRow) -> String {
     let Some(p) = &r.place else { return "\u{2013}".into() };
     let number = |n: Option<u32>| n.map_or_else(|| "\u{2013}".to_string(), |n| n.to_string());

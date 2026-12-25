@@ -341,6 +341,11 @@ pub enum Issue {
     Assumed,
     /// A cable with no load and no device.
     NoCurrent,
+    /// A cable made for less than the voltage it is on.
+    VoltageLow {
+        rated: ecad_model::objects::styles::cable::CableVoltage,
+        over: supply::Fed,
+    },
     /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
     SupplyMixed(Vec<(String, ecad_model::connectivity::supply::Supply)>),
     /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral

@@ -34,7 +34,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
     // (components, key, refused value, accepted value, stored value)
     let cases: Vec<(Vec<DeviceId>, &str, &str, &str, &str)> = vec![
         (conns.clone(), "pins", "abc", " 6 ", "6"),
-        (cards, "plc.addr.start", "x1", "12", "12"),
+        (cards, "plc.addr.start.input", "x1", "12", "12"),
         (vec![strip], "terminal_block.level.separator", "too-long", ":", ":"),
     ];
     for (cs, key, bad, good, stored) in cases {

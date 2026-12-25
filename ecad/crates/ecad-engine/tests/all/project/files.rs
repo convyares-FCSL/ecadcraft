@@ -267,8 +267,8 @@ fn accessories_and_links_survive_save_and_reopen() {
     h.run("accessory", json!({"strip": strip, "at": "start", "items": ["end_stop", "strip_label"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "2", "add": ["partition"]})).unwrap();
     h.run("accessory", json!({"strip": strip, "at": "all", "on": true, "items": ["marker"]})).unwrap();
-    h.run("jumper", json!({"strip": strip, "positions": "1-2"})).unwrap();
-    h.run("jumper", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
+    h.run("jumperbar", json!({"strip": strip, "positions": "1-2"})).unwrap();
+    h.run("jumperbar", json!({"strip": strip, "positions": "3, 5, 7", "skip": true})).unwrap();
     h.run("strippart", json!({"strip": strip, "jumper_bar": 2, "part_number": "JB-BU"})).unwrap();
     h.write().unwrap();
     let (doc, log) = (h.doc(), h.p(|p| p.ledger.full_log().unwrap()));

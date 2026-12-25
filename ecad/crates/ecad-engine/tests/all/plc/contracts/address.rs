@@ -11,19 +11,19 @@ use serde_json::{Value, json};
 
 use crate::plc::contracts::*;
 
-/// Fixture P with check F's fence on `-A03` and every channel of every card drawn (rest), so each
+/// Fixture P with check F's fence on `-N01S02` and every channel of every card drawn (rest), so each
 /// card's addresses are on a page.
 fn all_drawn(seed: u64) -> (P, BTreeMap<&'static str, DeviceId>) {
     let (mut p, c) = with_cards(seed);
-    fence_inputs(&mut p, c["-A03"]);
-    p.h.run("plcchannels", json!({"card": c["-A03"].hex(), "rest": true})).unwrap();
-    p.h.run("plcchannels", json!({"card": c["-A04"].hex(), "rest": true, "at": [100, 50]})).unwrap();
+    fence_inputs(&mut p, c["-N01S02"]);
+    p.h.run("plcchannels", json!({"card": c["-N01S02"].hex(), "rest": true})).unwrap();
+    p.h.run("plcchannels", json!({"card": c["-N01S03"].hex(), "rest": true, "at": [100, 50]})).unwrap();
     p.h.activate(p.analogue);
-    p.h.run("plcchannels", json!({"card": c["-A05"].hex(), "rest": true, "at": [100, 200]})).unwrap();
+    p.h.run("plcchannels", json!({"card": c["-N01S04"].hex(), "rest": true, "at": [100, 200]})).unwrap();
     p.h.activate(p.iolink);
-    p.h.run("plcchannels", json!({"card": c["-A06"].hex(), "rest": true, "at": [100, 200]})).unwrap();
+    p.h.run("plcchannels", json!({"card": c["-N01S05"].hex(), "rest": true, "at": [100, 200]})).unwrap();
     p.h.activate(p.outputs);
-    p.h.run("plcchannels", json!({"card": c["-A07"].hex(), "rest": true, "at": [100, 50]})).unwrap();
+    p.h.run("plcchannels", json!({"card": c["-N01S06"].hex(), "rest": true, "at": [100, 50]})).unwrap();
     (p, c)
 }
 
@@ -73,21 +73,21 @@ fn block_start(p: &mut P, card: &str, dir: &str) -> Option<u64> {
 
 // ------------------------------------------------------------------------------- addresses by style
 
-/// `byte.bit` (built-in): `-A03` I0.0–I1.7, `-A04` I2.0–I3.7, `-A05` IW4…IW10, `-A06` inputs
-/// IW12…IW18 and outputs from QW0, `-A07` Q8.0–Q9.7; the CM takes no address.
+/// `byte.bit` (built-in): `-N01S02` I0.0–I1.7, `-N01S03` I2.0–I3.7, `-N01S04` IW4…IW10, `-N01S05` inputs
+/// IW12…IW18 and outputs from QW0, `-N01S06` Q8.0–Q9.7; the CM takes no address.
 #[test]
 fn byte_bit_addresses() {
     let (mut p, _) = all_drawn(0x7045_3e001);
     let t = all_texts(&mut p);
-    has_all(&t, &digital("I", 0..=1), "-A03");
-    has_all(&t, &digital("I", 2..=3), "-A04");
-    has_all(&t, &words("IW", &[4, 6, 8, 10]), "-A05");
-    has_all(&t, &words("IW", &[12, 14, 16, 18]), "-A06 inputs");
-    has_all(&t, &digital("Q", 8..=9), "-A07");
+    has_all(&t, &digital("I", 0..=1), "-N01S02");
+    has_all(&t, &digital("I", 2..=3), "-N01S03");
+    has_all(&t, &words("IW", &[4, 6, 8, 10]), "-N01S04");
+    has_all(&t, &words("IW", &[12, 14, 16, 18]), "-N01S05 inputs");
+    has_all(&t, &digital("Q", 8..=9), "-N01S06");
     assert!(!t.contains("IW20") && !t.contains("Q10.0") && !t.contains("I4.0"), "nothing beyond the blocks");
-    assert_eq!(block_start(&mut p, "-A06", "outputs"), Some(0), "IO-Link outputs QW0");
-    assert_eq!(block_start(&mut p, "-A07", "outputs"), Some(8));
-    assert_eq!(block_start(&mut p, "-A05", "inputs"), Some(4));
+    assert_eq!(block_start(&mut p, "-N01S05", "outputs"), Some(0), "IO-Link outputs QW0");
+    assert_eq!(block_start(&mut p, "-N01S06", "outputs"), Some(8));
+    assert_eq!(block_start(&mut p, "-N01S04", "inputs"), Some(4));
     p.h.check();
 }
 
@@ -108,12 +108,12 @@ fn each_address_style() {
     let a03: Vec<String> = (0..16).map(|n| format!("I:2/{n:02}")).collect();
     let a05: Vec<String> = (0..4).map(|n| format!("I:4/{n:02}")).collect();
     let a07: Vec<String> = (0..16).map(|n| format!("O:6/{n:02}")).collect();
-    has_all(&t, &a03, "slot -A03");
-    has_all(&t, &a05, "slot -A05 (analogue: the same)");
-    has_all(&t, &a07, "slot -A07");
-    assert!(t.contains("I:5/00"), "slot -A06");
-    // `n` is the channel number shown: plc.channel.first 1 on -A03.
-    p.h.run("setprop", json!({"device": c["-A03"].hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
+    has_all(&t, &a03, "slot -N01S02");
+    has_all(&t, &a05, "slot -N01S04 (analogue: the same)");
+    has_all(&t, &a07, "slot -N01S06");
+    assert!(t.contains("I:5/00"), "slot -N01S05");
+    // `n` is the channel number shown: plc.channel.first 1 on -N01S02.
+    p.h.run("setprop", json!({"device": c["-N01S02"].hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
     let t = all_texts(&mut p);
     assert!(t.contains("I:2/16") && !t.contains("I:2/00"), "slot numbers follow the shown channel number");
     step(&mut p.h, "plcaddress", json!({"rack": rack, "style": "none"}));
@@ -132,19 +132,19 @@ fn rack_starts() {
     let (mut p, _) = all_drawn(0x7045_3e003);
     step(&mut p.h, "plcaddress", json!({"rack": p.rack.hex(), "input_start": 100, "output_start": 200}));
     let t = all_texts(&mut p);
-    has_all(&t, &digital("I", 100..=101), "-A03 from 100");
-    has_all(&t, &words("IW", &[104]), "-A05 from 104");
-    has_all(&t, &digital("Q", 208..=209), "-A07 after the IOL outputs from 200");
+    has_all(&t, &digital("I", 100..=101), "-N01S02 from 100");
+    has_all(&t, &words("IW", &[104]), "-N01S04 from 104");
+    has_all(&t, &digital("Q", 208..=209), "-N01S06 after the IOL outputs from 200");
 }
 
 /// A card's size override (`plcaddress {card, size}`) moves the cards after it.
 #[test]
 fn size_override() {
     let (mut p, c) = all_drawn(0x7045_3e004);
-    step(&mut p.h, "plcaddress", json!({"card": c["-A03"].hex(), "size": 4}));
+    step(&mut p.h, "plcaddress", json!({"card": c["-N01S02"].hex(), "size": 4}));
     let t = all_texts(&mut p);
-    has_all(&t, &digital("I", 4..=5), "-A04 after a 4-byte -A03");
-    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "the address size");
+    has_all(&t, &digital("I", 4..=5), "-N01S03 after a 4-byte -N01S02");
+    assert_eq!(doc_prop(&p.h.doc(), c["-N01S02"], "plc.addr.size").as_deref(), Some("4"), "the address size");
 }
 
 /// A card's own bytes a channel (`setprop plc.address.analog.bytes`) widens its block and moves the card after
@@ -153,17 +153,17 @@ fn size_override() {
 #[test]
 fn own_bytes_a_channel() {
     let (mut p, c) = all_drawn(0x7045_3e005);
-    let a05 = c["-A05"].hex();
-    let before = block_start(&mut p, "-A06", "inputs").expect("-A06 inputs");
+    let a05 = c["-N01S04"].hex();
+    let before = block_start(&mut p, "-N01S05", "inputs").expect("-N01S05 inputs");
     step(&mut p.h, "setprop", json!({"device": a05, "key": "plc.address.analog.bytes", "value": "4"}));
-    let after = block_start(&mut p, "-A06", "inputs").expect("-A06 inputs");
-    assert!(after > before, "-A06 moves after a wider -A05: {before} -> {after}");
-    let own = match &p.h.doc().devices()[&c["-A05"]].device_type {
+    let after = block_start(&mut p, "-N01S05", "inputs").expect("-N01S05 inputs");
+    assert!(after > before, "-N01S05 moves after a wider -N01S04: {before} -> {after}");
+    let own = match &p.h.doc().devices()[&c["-N01S04"]].device_type {
         ecad_model::DeviceType::PlcModule(m) => m.channel_bytes,
         _ => None,
     };
     assert!(own.is_some(), "the card's own field holds it");
-    assert!(!p.h.doc().devices()[&c["-A05"]].properties.contains_key("plc.address.analog.bytes"), "never the property bag");
+    assert!(!p.h.doc().devices()[&c["-N01S04"]].properties.contains_key("plc.address.analog.bytes"), "never the property bag");
     let e = p.h.run("setprop", json!({"device": a05, "key": "plc.address.iol.bytes", "value": "4"})).unwrap_err().to_string();
     assert!(e.contains("plc.address.analog.bytes"), "{e}");
     let e = p.h.run("setprop", json!({"device": a05, "key": "plc.slots", "value": "4"})).unwrap_err().to_string();
@@ -175,7 +175,7 @@ fn own_bytes_a_channel() {
 
 // ------------------------------------------------------------------------------- slot moves
 
-/// Moving `-A03` to slot 9 shifts every later input card and the echo counts the 4 cards whose
+/// Moving `-N01S02` to slot 9 shifts every later input card and the echo counts the 4 cards whose
 /// addresses change; after `plcaddress fix` the same move changes no address; `clear` makes them
 /// automatic again.
 #[test]
@@ -183,14 +183,14 @@ fn live_addresses_fix_and_clear() {
     let (mut p, c) = all_drawn(0x7045_4e001);
     let rack = p.rack.hex();
     let before = all_texts(&mut p);
-    p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 9})).unwrap();
+    p.h.run("plcslot", json!({"card": c["-N01S02"].hex(), "slot": 9})).unwrap();
     let e = echo(&p.h, 3);
-    // As built the count leaves out the moved card itself (-A04, -A05, -A06; -A07's outputs stay).
+    // As built the count leaves out the moved card itself (-N01S03, -N01S04, -N01S05; -N01S06's outputs stay).
     assert!(e.contains("addresses of 3 slots change"), "{e}");
     let t = all_texts(&mut p);
-    has_all(&t, &digital("I", 0..=1), "-A04 now first");
-    has_all(&t, &digital("I", 18..=19), "-A03 after -A06 (bytes 2–17)");
-    has_all(&t, &digital("Q", 8..=9), "-A07 unchanged");
+    has_all(&t, &digital("I", 0..=1), "-N01S03 now first");
+    has_all(&t, &digital("I", 18..=19), "-N01S02 after -N01S05 (bytes 2–17)");
+    has_all(&t, &digital("Q", 8..=9), "-N01S06 unchanged");
     p.h.cmdline("u");
     assert_eq!(all_texts(&mut p), before, "u puts every address back");
     // Fix: one transaction, a pinned start on each card.
@@ -198,14 +198,14 @@ fn live_addresses_fix_and_clear() {
     let e = echo(&p.h, 3);
     assert!(e.contains("slots pinned at their current addresses"), "{e}");
     let d = p.h.doc();
-    assert_eq!(doc_prop(&d, c["-A04"], "plc.addr.start").as_deref(), Some("2"));
-    assert_eq!(doc_prop(&d, c["-A05"], "plc.addr.start").as_deref(), Some("4"));
-    p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 9})).unwrap();
+    assert_eq!(doc_prop(&d, c["-N01S03"], "plc.addr.start.input").as_deref(), Some("2"));
+    assert_eq!(doc_prop(&d, c["-N01S04"], "plc.addr.start.input").as_deref(), Some("4"));
+    p.h.run("plcslot", json!({"card": c["-N01S02"].hex(), "slot": 9})).unwrap();
     assert_eq!(addresses(&all_texts(&mut p)), addresses(&before), "pinned: a slot move changes no address");
-    // Clear: automatic again, -A03 now after -A06.
+    // Clear: automatic again, -N01S02 now after -N01S05.
     step(&mut p.h, "plcaddress", json!({"rack": rack, "clear": true}));
     let d = p.h.doc();
-    assert!(c.values().all(|x| doc_prop(&d, *x, "plc.addr.start").is_none()), "every pin removed");
+    assert!(c.values().all(|x| doc_prop(&d, *x, "plc.addr.start.input").is_none()), "every pin removed");
     has_all(&all_texts(&mut p), &digital("I", 18..=19), "automatic again");
     p.h.check();
 }
@@ -214,19 +214,19 @@ fn live_addresses_fix_and_clear() {
 #[test]
 fn pinned_start_on_one_card() {
     let (mut p, c) = all_drawn(0x7045_4e002);
-    step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": 20}));
+    step(&mut p.h, "plcaddress", json!({"card": c["-N01S04"].hex(), "input_start": 20}));
     let e = echo(&p.h, 3);
-    // The echo reads "-A05: addresses of n slots change.".
-    assert!(e.contains("-A05") && e.contains("slots change"), "{e}");
+    // The echo reads "-N01S04: addresses of n slots change.".
+    assert!(e.contains("-N01S04") && e.contains("slots change"), "{e}");
     let t = all_texts(&mut p);
-    has_all(&t, &words("IW", &[20, 22, 24, 26]), "-A05 at 20");
-    has_all(&t, &words("IW", &[28, 30, 32, 34]), "-A06 follows it");
+    has_all(&t, &words("IW", &[20, 22, 24, 26]), "-N01S04 at 20");
+    has_all(&t, &words("IW", &[28, 30, 32, 34]), "-N01S05 follows it");
     has_all(&t, &digital("I", 0..=3), "cards before it stay");
     // Moving an earlier card does not move the pinned one.
-    p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 10})).unwrap();
-    has_all(&all_texts(&mut p), &words("IW", &[20]), "-A05 keeps its start");
-    step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": null}));
-    assert_eq!(doc_prop(&p.h.doc(), c["-A05"], "plc.addr.start"), None);
+    p.h.run("plcslot", json!({"card": c["-N01S02"].hex(), "slot": 10})).unwrap();
+    has_all(&all_texts(&mut p), &words("IW", &[20]), "-N01S04 keeps its start");
+    step(&mut p.h, "plcaddress", json!({"card": c["-N01S04"].hex(), "input_start": null}));
+    assert_eq!(doc_prop(&p.h.doc(), c["-N01S04"], "plc.addr.start.input"), None);
 }
 
 // ------------------------------------------------------------------------------- typed and pinned addresses, address rows
@@ -237,16 +237,16 @@ fn pinned_start_on_one_card() {
 #[test]
 fn address_twice_within_a_rack_only() {
     let (mut p, c) = all_drawn(0x7045_5e101);
-    p.h.run("plcchannel", json!({"card": c["-A03"].hex(), "channel": 3, "address": "I2.3"})).unwrap();
+    p.h.run("plcchannel", json!({"card": c["-N01S02"].hex(), "channel": 3, "address": "I2.3"})).unwrap();
     let rows = checks_of(&mut p.h, "address-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
     assert!(t.contains("I2.3 is the address of") && t.contains("(typed)"), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "address-twice");
-    step(&mut p.h, "plcchannel", json!({"card": c["-A03"].hex(), "channel": 3, "address": null}));
+    step(&mut p.h, "plcchannel", json!({"card": c["-N01S02"].hex(), "channel": 3, "address": null}));
     assert!(checks_of(&mut p.h, "address-twice").is_empty());
-    // A second station: its own I0.0 does not clash with -A01's.
+    // A second station: its own I0.0 does not clash with -N01's.
     p.h.activate(p.cpu_page);
     let im = p.h.run("place", json!({"symbol": "plcim", "at": [600, 200]})).unwrap();
     let card = place_card(&mut p.h, "plcdi", 640.0, json!({"rack": im["device"].clone(), "slot": 1}));
@@ -254,17 +254,17 @@ fn address_twice_within_a_rack_only() {
     assert!(checks_of(&mut p.h, "address-twice").is_empty(), "racks are separate stations");
 }
 
-/// `address-overlap`: `-A05` pinned at 0 overlaps `-A03`; **Unpin -A05** clears it.
+/// `address-overlap`: `-N01S04` pinned at 0 overlaps `-N01S02`; **Unpin -N01S04** clears it.
 #[test]
 fn address_overlap_and_unpin() {
     let (mut p, c) = all_drawn(0x7045_7e401);
-    p.h.run("plcaddress", json!({"card": c["-A05"].hex(), "start": 0})).unwrap();
+    p.h.run("plcaddress", json!({"card": c["-N01S04"].hex(), "input_start": 0})).unwrap();
     let rows = checks_of(&mut p.h, "address-overlap");
     assert!(!rows.is_empty());
-    assert!(rows.iter().any(|r| r.to_string().contains("-A05 inputs") && r.to_string().contains("overlap -A03 inputs")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.to_string().contains("-N01S04 inputs") && r.to_string().contains("overlap -N01S02 inputs")), "{rows:?}");
     assert!(rows.iter().all(|r| !r["object"].to_string().contains(&p.rack.hex())), "{rows:?}");
     rows_have_a_way_out(&mut p.h, "address-overlap");
-    step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": null}));
+    step(&mut p.h, "plcaddress", json!({"card": c["-N01S04"].hex(), "input_start": null}));
     assert!(checks_of(&mut p.h, "address-overlap").is_empty());
 }
 
@@ -273,15 +273,15 @@ fn address_overlap_and_unpin() {
 #[test]
 fn address_overflow() {
     let (mut p, c) = all_drawn(0x7045_7e402);
-    p.h.run("plcaddress", json!({"card": c["-A04"].hex(), "start": 65535, "size": 4096})).unwrap();
+    p.h.run("plcaddress", json!({"card": c["-N01S03"].hex(), "input_start": 65535, "size": 4096})).unwrap();
     let rows = checks_of(&mut p.h, "address-overflow");
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].to_string().contains("-A04's block passes byte 65535"), "{}", rows[0]);
+    assert!(rows[0].to_string().contains("-N01S03's block passes byte 65535"), "{}", rows[0]);
     rows_have_a_way_out(&mut p.h, "address-overflow");
     read_everything(&mut p.h);
     let t = all_texts(&mut p);
     assert!(!t.iter().any(|x| x.starts_with("I65535.") || x.starts_with("I65536")), "no address past the limit: {t:?}");
-    p.h.run("plcaddress", json!({"card": c["-A04"].hex(), "start": null})).unwrap();
+    p.h.run("plcaddress", json!({"card": c["-N01S03"].hex(), "input_start": null})).unwrap();
     assert!(checks_of(&mut p.h, "address-overflow").is_empty());
     p.h.check();
 }
@@ -305,21 +305,21 @@ fn no_address_count_row() {
 #[test]
 fn hostile_addresses() {
     let (mut p, c) = all_drawn(0x7045_ae401);
-    let a03 = c["-A03"].hex();
+    let a03 = c["-N01S02"].hex();
     let rack = p.rack.hex();
     for v in [json!(-1), json!(65536), json!(1e300), json!("x"), json!(u64::MAX)] {
-        survives(&mut p.h, "plcaddress", json!({"card": a03, "start": v}));
+        survives(&mut p.h, "plcaddress", json!({"card": a03, "input_start": v}));
         survives(&mut p.h, "plcaddress", json!({"card": a03, "size": v}));
         survives(&mut p.h, "plcaddress", json!({"rack": rack, "input_start": v}));
     }
     survives(&mut p.h, "plcaddress", json!({"rack": rack, "style": "vendor"}));
     survives(&mut p.h, "plcaddress", json!({"rack": rack, "fix": true, "clear": true}));
     survives(&mut p.h, "plcaddress", json!({"rack": a03, "fix": true}));
-    survives(&mut p.h, "plcaddress", json!({"card": rack, "start": 1}));
+    survives(&mut p.h, "plcaddress", json!({"card": rack, "input_start": 1}));
     survives(&mut p.h, "plcaddress", json!({}));
     for v in ["0", "4097", "99999999999999999999", "-3"] {
         survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.addr.size", "value": v}));
-        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.addr.start", "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.addr.start.input", "value": v}));
     }
     raw_setprop(&mut p.h, p.rack, "plc.address.start.input", Some("65535"));
     let mut h = reload(p.h, "hostile addresses", 0x7045_ae402);
