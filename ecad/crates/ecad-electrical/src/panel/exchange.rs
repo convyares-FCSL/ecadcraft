@@ -171,7 +171,6 @@ pub struct ExchangeDevice {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    pub type_text: Option<String>,
     /// Width, height, depth from its datasheet; `null` when it has none.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
@@ -310,7 +309,6 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
             manufacturer: d.manufacturer().map(str::to_string),
             article_number: d.article_number().map(str::to_string),
         },
-        type_text: text_of(&d.type_text),
         // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
         size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
         mounting: sheet.mounting,
@@ -424,7 +422,7 @@ fn sorted(v: Value) -> Value {
 }
 
 /// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's name, the
-/// enclosure's description and each device's `description` and `type_text` left out (a drawing does not show them).
+/// enclosure's description and each device's `description` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
@@ -441,7 +439,6 @@ pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
         if let Some(Value::Array(ds)) = m.get_mut("devices") {
             for d in ds.iter_mut().filter_map(Value::as_object_mut) {
                 d.remove("description");
-                d.remove("type_text");
             }
         }
     }

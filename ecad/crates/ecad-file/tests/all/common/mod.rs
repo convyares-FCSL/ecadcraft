@@ -288,9 +288,7 @@ pub(crate) fn fixture() -> Fixture {
                 cable: Cable {
                     cores: vec![drain],
                     shield: Some(ecad_model::objects::styles::cable::Shield::Overall),
-                    // Its type as written, and the cores its notation names (read once by the command).
-                    type_text: ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").ok(),
-                    type_cores: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
+                    offer: Some(ecad_model::objects::styles::cable::CoreOffer::Counted {
                         n: 7,
                         earth: ecad_model::objects::styles::cable::Earth::With,
                         size: ecad_model::objects::wire::WireSize::parse("1.5"),

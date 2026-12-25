@@ -88,7 +88,6 @@ fn the_fingerprint_covers_what_ecads_covers() {
     v["project"]["name"] = json!("Line 3");
     v["enclosure"]["description"] = json!("Main cabinet");
     v["devices"][1]["description"] = json!("Pump contactor");
-    v["devices"][1]["type_text"] = json!("Contactor 3 kW");
     assert!(read(v.to_string().as_bytes()).is_ok(), "names and descriptions are not in the fingerprint");
     for (path, value) in [("tag", json!("-K99")), ("size", json!([45.0, 90.0, 80.0]))] {
         let mut v = example_value();

@@ -210,7 +210,6 @@ pub struct Device {
     /// Its accessories; left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accessories: Vec<m::objects::parts::Accessory>,
-    pub type_text: Option<m::objects::devices::PartText>,
     /// Ids of the project's lists, each with how it came to be.
     pub location: m::document::book::Place<m::LocationId>,
     /// Where its parts are when not where it is, by part; left out when none.
@@ -485,10 +484,6 @@ pub struct Cable {
     /// Its values of a cable's user fields, by number; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub user: m::UserValues,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub type_text: Option<m::document::doc::cable::CableTypeText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub type_cores: Option<m::objects::styles::cable::CoreOffer>,
     /// How it is drawn (`slash` or `text`); left out when it follows the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<m::document::doc::cable::CableForm>,
@@ -1349,7 +1344,6 @@ impl From<&m::Device> for Device {
             description: c.description.clone(),
             main: c.main.clone(),
             accessories: c.accessories.clone(),
-            type_text: c.type_text.clone(),
             location: c.location,
             part_locations: c.part_locations.clone(),
             function: c.function,
@@ -1498,8 +1492,6 @@ impl From<&m::Cable> for Cable {
             length: c.length,
             ends: c.ends.clone(),
             user: c.user.clone(),
-            type_text: c.type_text.clone(),
-            type_cores: c.type_cores.clone(),
             form: c.form,
         }
     }
@@ -1794,7 +1786,6 @@ impl From<Device> for m::Device {
             description: c.description,
             main: c.main,
             accessories: c.accessories,
-            type_text: c.type_text,
             location: c.location,
             part_locations: c.part_locations,
             function: c.function,
@@ -1909,8 +1900,6 @@ impl From<Cable> for m::Cable {
             length: c.length,
             ends: c.ends,
             user: c.user,
-            type_text: c.type_text,
-            type_cores: c.type_cores,
             form: c.form,
         }
     }

@@ -79,7 +79,6 @@ impl Side {
 pub enum CableField {
     Tag,
     CableType,
-    Type,
     Cores,
     Length,
     Gland(Side),
@@ -102,10 +101,9 @@ pub enum CableField {
 
 impl CableField {
     /// Every field, in the Details pane's order.
-    pub const ALL: [CableField; 22] = [
+    pub const ALL: [CableField; 21] = [
         CableField::Tag,
         CableField::CableType,
-        CableField::Type,
         CableField::Cores,
         CableField::Shield,
         CableField::Maker,
@@ -132,7 +130,6 @@ impl CableField {
         match self {
             CableField::Tag => ecad_model::naming::tag::TAG_KEY,
             CableField::CableType => cable::CABLE_TYPE,
-            CableField::Type => "type",
             CableField::Cores => crate::cables::cores::CORES_KEY,
             CableField::Length => "length",
             CableField::Gland(Side::From) => "gland.from",
@@ -165,7 +162,6 @@ impl CableField {
         match self {
             CableField::Tag => "Tag".into(),
             CableField::CableType => FieldId::CableType.label().into(),
-            CableField::Type => FieldId::CableType.label().into(),
             CableField::Cores => "Cores".into(),
             CableField::Length => "Length".into(),
             CableField::Shield => "Shield".into(),
@@ -193,7 +189,6 @@ impl CableField {
         match self {
             CableField::Tag => Fill::Word("tag"),
             CableField::CableType => Fill::Word("cable type"),
-            CableField::Type => Fill::Word("cable type"),
             CableField::Cores => Fill::Word("cores"),
             CableField::Length => Fill::Word("length"),
             CableField::Shield => Fill::Word("shield"),
@@ -216,12 +211,11 @@ impl CableField {
 use ecad_model::objects::styles::cable::Shield;
 
 /// Where a shown value comes from: the hint `set here`, `from type`,
-/// `from notation`, `chosen by rule`.
+/// `chosen by rule`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Here,
     Type,
-    Notation,
     Rule,
 }
 
@@ -230,7 +224,6 @@ impl Source {
         match self {
             Source::Here => "set here",
             Source::Type => "from type",
-            Source::Notation => "from notation",
             Source::Rule => "chosen by rule",
         }
     }
@@ -252,7 +245,7 @@ pub(crate) const MIN_LENGTH: f64 = 0.1;
 
 pub(crate) const MAX_LENGTH: f64 = 10_000.0;
 
-/// Longest free text stored (`type`, maker, part number, description).
+/// Longest text stored (maker, part number, description).
 pub const MAX_TEXT: usize = 64;
 
 /// A length read from text: metres, within bounds.
@@ -333,12 +326,9 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
         CableField::Gland(_) | CableField::ShieldInside(_) => true,
         CableField::Pack | CableField::Supplied | CableField::OnBom => true,
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
-        CableField::Maker
-        | CableField::PartNumber
-        | CableField::Supplier
-        | CableField::ArticleNumber
-        | CableField::Description
-        | CableField::Type => text_ok(v, MAX_TEXT),
+        CableField::Maker | CableField::PartNumber | CableField::Supplier | CableField::ArticleNumber | CableField::Description => {
+            text_ok(v, MAX_TEXT)
+        }
         CableField::Cores => crate::cables::cores::parse_core_offer(v).is_ok(),
         CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
         CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
@@ -514,13 +504,11 @@ pub fn supplier_of(doc: &Document, k: CableId) -> (String, String) {
 /// Cable `k`'s core offer as written (`4G`, `BN,BK,GY`) and where it comes from.
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
     let (_, src, text) = cable::offer(doc, k)?;
-    let own = doc.cables().get(&k)?.offer.is_some();
     Some((
         text,
         match src {
-            crate::cables::cores::OfferSource::Cores if own => Source::Here,
-            crate::cables::cores::OfferSource::Cores => Source::Type,
-            crate::cables::cores::OfferSource::Type => Source::Notation,
+            crate::cables::cores::OfferSource::Cores => Source::Here,
+            crate::cables::cores::OfferSource::Type => Source::Type,
         },
     ))
 }
@@ -760,18 +748,20 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
     out
 }
 
-/// The notation a cable type gives `type` (`H07RN-F 4G1.5`): its name when it carries a core
-/// notation, else its cores and cross-section (`4G1.5`).
-pub(crate) fn type_notation(doc: &Document, id: &StyleRef) -> Option<String> {
-    let name = ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, id);
-    if crate::cables::cores::type_offer(&name).is_some() {
-        return Some(name);
+/// What cable `k` is, in a few words, beside its slash and where one is picked: its cable type's name when that
+/// carries a core notation (`H07RN-F 4G1.5`), else its core offer with the cross-section (`4G1.5`), else the type's
+/// name; `None` for a cable that has none of them.
+pub fn kind_words(doc: &Document, k: CableId) -> Option<String> {
+    let cat = &crate::styles::cable::CATALOGUE;
+    let ty = type_of(doc, k);
+    let name = ty.as_ref().filter(|id| !ecad_model::registry::styles::is_custom(doc, cat, id));
+    let name = name.map(|id| ecad_model::registry::styles::name(doc, cat, id));
+    if name.as_deref().is_some_and(|n| crate::cables::cores::type_offer(n).is_some()) {
+        return name;
     }
-    let cores = cable::type_offer(doc, id)?;
-    if cores.size().is_some() {
-        return Some(cores.to_string());
-    }
-    let size = cable::type_text(doc, id, "size").unwrap_or_default();
+    let Some((cores, from)) = doc.cables().get(&k).and_then(|c| cable::offer_value(doc, c)) else { return name };
+    let size = ty.filter(|_| from == crate::cables::cores::OfferSource::Type && cores.size().is_none());
+    let size = size.and_then(|id| cable::type_text(doc, &id, "size")).unwrap_or_default();
     Some(format!("{cores}{size}"))
 }
 

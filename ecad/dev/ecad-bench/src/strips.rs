@@ -188,8 +188,7 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                 for two in halves.chunks(2) {
                     let k: CableId = p.ids.fresh();
                     let mut cable = ecad_model::Cable::default();
-                    cable.type_text = Some(ecad_model::document::doc::cable::CableTypeText::new("YSLY-JZ 7G1.5").map_err(|e| e.to_string())?);
-                    ecad_electrical::cables::cores::set_type_cores(&mut cable);
+                    cable.offer = Some(ecad_electrical::cables::cores::parse_core_offer("7G1.5").map_err(|e| e.to_string())?);
                     serial += 1;
                     cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
                     cable.cores =
@@ -572,7 +571,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let mut v = Vec::new();
             for i in 0..runs {
                 let t = Instant::now();
-                run(&mut s, "setprop", json!({"cable": k.hex(), "key": "type", "value": format!("{}G1.5", 3 + i % 5)}))?;
+                run(&mut s, "setprop", json!({"cable": k.hex(), "key": "cores", "value": format!("{}G1.5", 3 + i % 5)}))?;
                 v.push(ms(t));
                 run(&mut s, "undo", json!({}))?;
             }

@@ -122,7 +122,7 @@ fn the_tag_is_a_field_not_a_property() {
     assert_eq!(Device::default().with_tag(Some("-K02"), ecad_model::naming::tag::TagState::Automatic).value("tag").as_deref(), Some("-K02"));
 }
 
-/// Description, part number, maker, article number and type text are
+/// Description, part number, maker and article number are
 /// fields; a device's bag never holds their keys, `SetProperty` refuses them, the values are
 /// validated text, and `setprop`'s keys route to them.
 #[test]
@@ -142,22 +142,18 @@ fn the_text_fields_are_fields_not_properties() {
         assert!(matches!(l.commit(Author::User, "set", vec![op]), Err(ModelError::Precondition(_))), "{}", f.key());
     }
     let mut d = Device::default();
-    for (f, v) in TextField::ALL.into_iter().zip(["Main pump", "UK 2,5"]) {
+    for (f, v) in TextField::ALL.into_iter().zip(["Main pump"]) {
         d.set_value(f.key(), Some(v)).unwrap();
         assert_eq!(d.text(f), Some(v));
         assert_eq!(d.get(f.key()), Some(v));
         assert_eq!(d.value(f.key()).as_deref(), Some(v));
     }
     assert!(d.properties.is_empty(), "set_value routes the keys to the fields");
-    assert_eq!(d.type_text.as_ref().map(|t| t.as_str()), Some("UK 2,5"), "`type` is the type text");
     // Too long, or a hidden character: refused; blank clears.
-    assert!(d.with_text(TextField::TypeText, Some(&"9".repeat(65))).is_err());
     assert!(d.with_text(TextField::Description, Some(&"d".repeat(256))).is_ok());
     assert!(d.with_text(TextField::Description, Some(&"d".repeat(257))).is_err());
-    assert!(d.with_text(TextField::TypeText, Some("UK\u{200b}2,5")).is_err());
+    assert!(d.with_text(TextField::Description, Some("UK\u{200b}2,5")).is_err());
     assert_eq!(d.with_text(TextField::Description, Some("  ")).unwrap().description, None);
-    let json = serde_json::to_value(&d).unwrap();
-    assert_eq!(json["type_text"], "UK 2,5");
     let hidden = r#"{"tag":null,"tag_state":"automatic","description":"Pu\u202emp","properties":{},"definition":null,"device_type":"general"}"#;
     assert!(serde_json::from_str::<Device>(hidden).is_err(), "a bidi character in a description does not read");
 }

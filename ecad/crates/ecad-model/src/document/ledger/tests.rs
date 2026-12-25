@@ -365,7 +365,7 @@ fn nets_found_wrong_are_built_again_and_said() {
 fn only_a_step_that_can_change_a_net_has_the_nets_compared() {
     let mut l = ledger();
     let device = l.document().devices()[&DeviceId(3)].clone();
-    let described = Device { type_text: Some("text".parse().unwrap()), ..device.clone() };
+    let described = Device { description: Some("text".parse().unwrap()), ..device.clone() };
     l.commit(Author::User, "describe", vec![Op::ModifyDevice { id: DeviceId(3), before: device, after: described }]).unwrap();
     l.renew_nets("a merge");
     l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(77), layer: Layer { name: "L".parse().unwrap() } }]).unwrap();

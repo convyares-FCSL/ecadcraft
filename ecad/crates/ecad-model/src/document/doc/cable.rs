@@ -175,8 +175,6 @@ impl Core {
 
 /// The style-choice index key of a cable's cable type ([`Cable::cable_type`]); never a property.
 pub const CABLE_TYPE_KEY: &str = "cable_type";
-/// A cable's type as the person wrote it, its field [`Cable::type_text`].
-pub const TYPE_KEY: &str = "type";
 
 crate::word_enum! {
     /// How a cable is drawn on its pages: a slash across its cores with its tag and type beside it, or as text, each
@@ -250,16 +248,6 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "CableEnds::is_empty")]
     #[merge(show = cable_ends_shown)]
     pub ends: Box<CableEnds>,
-    /// Its type as the person wrote it (`YSLY-JZ 7G1.5`), one line: shown on the cable list and beside its slash,
-    /// never read for meaning.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub type_text: Option<CableTypeText>,
-    /// The cores and cross-section [`Cable::type_text`]'s notation names (`7G1.5`), read once by the command
-    /// that wrote the text; `None` when it names none. The last source of its offer: after its own
-    /// [`Cable::offer`] and its cable type's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[merge(label = "cores from the type")]
-    pub type_cores: Option<crate::objects::styles::cable::CoreOffer>,
     /// How it is drawn ([`CableForm`]); `None` follows the project's `wiring.cable_form`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "drawn as")]
@@ -312,11 +300,6 @@ impl EndGland {
         if text.trim() == NO_GLAND { Some(EndGland::None) } else { crate::StyleRef::parse(text).map(EndGland::Type) }
     }
 }
-
-/// Most characters of a cable's type as written.
-pub const MAX_TYPE_TEXT: usize = 64;
-/// A cable's type as written, one line.
-pub type CableTypeText = crate::naming::text::Text<MAX_TYPE_TEXT>;
 
 /// What one end of a cable is planned to be.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -472,7 +455,6 @@ impl Cable {
             PART_NUMBER_KEY => self.part.as_ref().and_then(|p| p.part_number()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
             ARTICLE_KEY => self.part.as_ref().and_then(|p| p.order_code()),
-            TYPE_KEY => self.type_text.as_ref().map(|d| d.as_str()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),
@@ -506,9 +488,6 @@ impl Cable {
             }
             crate::objects::devices::DESCRIPTION_KEY => {
                 self.description = trimmed.map(crate::objects::devices::Description::new).transpose()?;
-            }
-            TYPE_KEY => {
-                self.type_text = trimmed.map(CableTypeText::new).transpose()?;
             }
             k if end_key(k).is_some() => {
                 let Some((side, field)) = end_key(k) else { return Ok(()) };

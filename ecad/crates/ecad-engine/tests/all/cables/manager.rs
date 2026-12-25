@@ -161,18 +161,16 @@ fn cores_in_use_are_never_reduced() {
 }
 
 #[test]
-fn a_cable_type_fills_type_only_when_empty_or_its_own() {
+fn a_cable_is_called_by_its_type_as_the_type_is_now() {
     let mut h = H::new(5905);
     let a = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth A", "fields": {"cores": "4G", "size": "1.5"}})).unwrap();
-    let b = h.run("setstyle", json!({"catalogue": "cable", "new": true, "name": "Synth B", "fields": {"cores": "7G", "size": "2.5"}})).unwrap();
-    let k = new_cable(&mut h, json!({}));
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("4G1.5"));
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": b["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("7G2.5"), "came from the old type");
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"type": "Hand typed"}})).unwrap();
-    h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
-    assert_eq!(h.doc().cables()[&k].get("type"), Some("Hand typed"), "a hand-typed type stays");
+    let k = new_cable(&mut h, json!({"cable_type": a["id"]}));
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("4G1.5"));
+    h.run("setstyle", json!({"catalogue": "cable", "id": a["id"], "fields": {"size": "2.5"}})).unwrap();
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("4G2.5"), "no copy of the type is kept to go stale");
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "5G6"}})).unwrap();
+    assert_eq!(cables::kind_words(&h.doc(), k).as_deref(), Some("5G6"), "its own cores say what it is");
+    h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null}})).unwrap();
     // The cable type's cores are the offer.
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.0).as_deref(), Some("4G"));
@@ -292,10 +290,11 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
 fn removing_a_core_follows_one_rule() {
     use ecad_electrical::cables::commands::cables::{CoreKept, mark_spare_check, offer_without};
     let mut h = H::new(5912);
-    h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}})).unwrap();
+    h.run("setstyle", json!({"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"cores":"4G","size":"1.5","core_colours":"BN,BK,GY,GNYE"}}))
+        .unwrap();
     let ty = ecad_model::registry::styles::rows(&h.doc(), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
     // Its cores from its type: numbered, the last the earth (the type colours them by place).
-    let typed = new_cable(&mut h, json!({"cable_type": ty, "type": "H07RN-F 4G1.5"}));
+    let typed = new_cable(&mut h, json!({"cable_type": ty}));
     let listed = new_cable(&mut h, json!({"cores": "BN,BK,GY"}));
     let counted_g = new_cable(&mut h, json!({"cores": "4G"}));
     let counted = new_cable(&mut h, json!({"cores": "7"}));
@@ -632,8 +631,6 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     );
     let k = new_cable_json(&mut h, json!({"cable_type": ty, "length": 12.5}));
     let doc = h.doc();
-    let cab = &doc.cables()[&k];
-    assert!(cab.get("type").is_some(), "the type's notation fills `type`: {:?}", cab.type_text);
     assert_eq!(cables::cores_shown(&doc, k).map(|c| (c.0, c.1)), Some(("4G".to_string(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Synthmaker".into(), Source::Type)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("SYN-0004".into(), Source::Type)));
@@ -643,7 +640,7 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     // Overridden per cable, in one transaction.
     h.run(
         "cableedit",
-        json!({"cable": k.hex(), "set": {"cores": "7G", "maker": "Othermaker", "part_number": "OTH-7", "shield": "none", "type": "Hand 7G1.5", "length": 30}}),
+        json!({"cable": k.hex(), "set": {"cores": "7G", "maker": "Othermaker", "part_number": "OTH-7", "shield": "none", "length": 30}}),
     )
     .unwrap();
     let (label, _) = last_tx(&mut h);
@@ -653,7 +650,6 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     assert_eq!(cables::part_value(&doc, k, CableField::Maker), Some(("Othermaker".into(), Source::Here)));
     assert_eq!(cables::part_value(&doc, k, CableField::PartNumber), Some(("OTH-7".into(), Source::Here)));
     assert_eq!(cables::shield(&doc, k).map(|s| s.1), Some(Source::Here));
-    assert_eq!(doc.cables()[&k].get("type"), Some("Hand 7G1.5"));
     // null clears back to the type's value.
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null, "maker": null}})).unwrap();
     let doc = h.doc();
@@ -662,7 +658,7 @@ fn type_cores_length_maker_and_part_come_from_the_type_and_are_overridden_per_ca
     // Everything at once in cablenew, ends included.
     let k2 = new_cable_json(
         &mut h,
-        json!({"tag": "-W20", "type": "Synth 3G1", "cores": "BN,BK,GNYE", "length": "8 m", "shield": "pairs", "maker": "M", "part_number": "P",
+        json!({"tag": "-W20", "cores": "BN,BK,GNYE", "length": "8 m", "shield": "pairs", "maker": "M", "part_number": "P",
                "description": "D", "from": {"location": "+CAB1", "function": "=PUMP", "gland": "M20"}, "to": {"location": "+FIELD", "function": "=PUMP", "gland": "M25"}}),
     );
     let doc = h.doc();
@@ -779,8 +775,8 @@ fn reducing_cores_below_those_assigned_is_refused_naming_them() {
         assert!(e.contains(words), "{cores}: {e}");
         bounded(&e, cores);
     }
-    // Through the type notation when the offer comes from it.
-    let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cores": null, "type": "2G1.5"}}));
+    // Through the cable type when the offer comes from it.
+    let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": {"cores": null, "cable_type": "Flex 2G1.5"}}));
     assert!(e.contains("has wires on cores"), "{e}");
     // Not below: allowed (a spare core removed, a core added).
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": "BN,BK,GY"}})).unwrap();
@@ -797,7 +793,7 @@ fn an_offer_with_enough_cores_but_other_labels_is_refused_naming_the_labels() {
     let k = new_cable_json(&mut h, json!({}));
     slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(k)).unwrap();
     h.run("cablecore", json!({"cable": k.hex(), "cores": ["BK1", "BK2"]})).unwrap();
-    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"type": "2X1.5"})] {
+    for set in [json!({"cores": "2X1.5"}), json!({"cores": "2G1.5"}), json!({"cable_type": "2X1.5"})] {
         let e = refused(&mut h, "cableedit", json!({"cable": k.hex(), "set": set}));
         assert!(e.contains("has wires on cores BK1 and BK2"), "{set}: {e}");
         assert!(e.contains("does not name BK1 and BK2"), "the labels, not the count: {e}");
@@ -967,8 +963,8 @@ fn hostile_new() -> Vec<(Value, &'static str)> {
         (json!({"tag": big.clone()}), ""),
         (json!({"tag": "-W\u{0007}1"}), ""),
         (json!({"tag": {"a": 1}}), ""),
-        (json!({"type": big.clone()}), "at most 64"),
-        (json!({"type": "a\nb"}), ""),
+        (json!({"cable_type": big.clone()}), "No cable type"),
+        (json!({"cable_type": "a\nb"}), ""),
         (json!({"maker": big.clone()}), "at most 64"),
         (json!({"part_number": "x".repeat(65)}), "at most 64"),
         (json!({"description": [1, 2]}), ""),
@@ -1135,8 +1131,6 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
     for (key, v) in [("cores", "4X1.5".to_string()), ("cable_type", "#ffffffffffffffffffffffffffffffff".to_string())] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    // Its type as written is a typed field: text too long for it is refused, never stored.
-    assert!(h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": big.clone()})).is_err());
     // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
     // A part's maker and number, a gland and a planned end are typed: hostile values are refused, never stored.
@@ -1373,7 +1367,7 @@ fn the_picker_lists_not_drawn_first_matches_marked_then_drawn() {
     // Not drawn: -W10 plans nothing, -W11 plans its field end at +CAB1, -W12 its cabinet end.
     let a = new_cable_json(&mut h, json!({"tag": "-W10"}));
     let b = new_cable_json(&mut h, json!({"tag": "-W11", "to": {"location": "+CAB1"}}));
-    let c = new_cable_json(&mut h, json!({"tag": "-W12", "from": {"location": "+CAB1"}, "type": "Synth 4G1"}));
+    let c = new_cable_json(&mut h, json!({"tag": "-W12", "from": {"location": "+CAB1"}, "cable_type": "Synth 4G1"}));
     page_at(&mut h, p1, "+CAB1");
     let items = ecad_electrical::cables::commands::cables::picker(&h.doc(), p1);
     let order: Vec<CableId> = items.iter().map(|i| i.cable).collect();
@@ -1598,4 +1592,24 @@ fn a_cable_whose_cores_land_in_more_than_two_places_is_a_checks_row() {
     let rows = checks_of(&mut h, "cable-end-places");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(text(&rows[0]).contains("+CAB2") && text(&rows[0]).contains("+CAB3"), "the places are named: {rows:?}");
+}
+
+/// Nothing is kept on a device or a cable that no rule reads: a key it does not have is refused, saying where a value
+/// of one's own goes, and a cable's pack sizes are its part's by `setprop` as by `cableedit`.
+#[test]
+fn a_key_a_device_or_cable_does_not_have_is_refused() {
+    let mut h = H::new(59_830);
+    let d = crate::common::id::<ecad_model::DeviceId>(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device").hex();
+    let k = new_cable(&mut h, json!({}));
+    for on in [
+        json!({"device": d, "key": "remark", "value": "x"}),
+        json!({"cable": k.hex(), "key": "remark", "value": "x"}),
+        json!({"cable": k.hex(), "key": "type", "value": "x"}),
+    ] {
+        let e = refused(&mut h, "setprop", on);
+        assert!(e.contains("user field"), "{e}");
+    }
+    h.run("setprop", json!({"cable": k.hex(), "key": "pack", "value": "50, 100"})).unwrap();
+    let cab = h.doc().cables()[&k].clone();
+    assert!(cab.properties.is_empty() && cab.part.is_some_and(|p| !p.packs.is_empty()));
 }

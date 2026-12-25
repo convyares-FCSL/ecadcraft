@@ -25,7 +25,7 @@ fn cabled(h: &mut H) -> (DeviceId, PageId) {
     let s = terminals(h, [90, 165], [230, 165], json!({}));
     for (tag, from, to, y) in [("-W91", 90, 200, 210), ("-W92", 90, 140, 115), ("-W93", 150, 200, 115)] {
         let made = h.state_mut().cad.run("cableslash", json!({"from": [from, y], "to": [to, y], "tag": tag})).unwrap();
-        h.state_mut().cad.run("setprop", json!({"cable": made["cable"], "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+        h.state_mut().cad.run("setprop", json!({"cable": made["cable"], "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     }
     h.state_mut().cad.run("newpage", json!({"generated": "terminal_blocks", "style": "table", "strip": s.hex()})).unwrap();
     h.run_steps(3);

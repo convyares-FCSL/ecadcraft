@@ -62,7 +62,7 @@ fn fixture(seed: u64) -> T {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     let wires = [wires[0], wires[1], wires[2], wires[3]];
     T { h, page, k1, wires, cable, m1 }
 }
@@ -203,7 +203,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(doc.cables()[&t.cable].cores.iter().find(|m| m.wire() == Some(w5)).unwrap().label_str(), Some("5"));
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     assert_eq!(cores["offer"], "7G1.5", "the type notation's size is part of the offer");
-    assert_eq!(cores["source"], "type");
+    assert_eq!(cores["source"], "cores");
     assert_eq!(cores["cores"].as_array().unwrap().len(), 7);
     assert_eq!(cores["cores"][6]["state"], "spare");
     // Three more: an eighth member gives too-many-cores; nothing is refused.
@@ -216,7 +216,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let checks = t.h.run("checks", json!({"kinds": ["too-many-cores"]})).unwrap();
     let rows = checks["checks"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "{checks}");
-    assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (YSLY-JZ 7G1.5)");
+    assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (7G1.5)");
     same_as_built(&mut t.h);
     // The plan: clamp 1 to -K0x, clamp 2 the -W01 cores to -M01/-S01.
     let plan = strip_plan(&mut t.h);
@@ -355,7 +355,7 @@ fn core_rows_of_the_checks_list() {
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let no_cores = |c: &&ecad_electrical::checks::Check| c.kind == Kind::RequiredBlank && c.which().ends_with("no Cores");
     assert!(!rows.iter().any(|c| no_cores(&c)), "-W01 has a type");
-    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
+    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})).unwrap();
     let rows = ecad_engine::checks::all(&t.h.doc(), 1e-6);
     let n: Vec<_> = rows.iter().filter(no_cores).collect();
     assert_eq!(n.len(), 1);
@@ -603,7 +603,7 @@ fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
     let spare = cores["cores"].as_array().unwrap().iter().find(|c| c["state"] == "spare").unwrap().clone();
     assert!(spare.get("from").is_none() && spare.get("wire").is_none(), "{spare}");
-    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "type", "value": null})).unwrap();
+    t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})).unwrap();
     let cl = t.h.run("cablelist", json!({})).unwrap();
     assert!(cl["rows"][0].get("spare").is_none(), "unknown offer: no spare key: {cl}");
     let cores = t.h.run("cablecores", json!({"cable": t.cable.hex()})).unwrap();
@@ -650,7 +650,7 @@ fn fixture_strips(seed: u64) -> TStrips {
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
-    h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": cable.hex(), "key": "cores", "value": "YSLY-JZ 7G1.5"})).unwrap();
     TStrips { h, page, k2, wires: [wires[0], wires[1], wires[2], wires[3]], cable }
 }
 

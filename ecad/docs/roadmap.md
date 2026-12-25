@@ -202,7 +202,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-27 ✓ | The Devices list has a Rating column and a Current drawn column, and motors, lamps, coils and sensors show their current | Built | Review |
 | DEV-28 W | A loose BOM item has one description, and its function can be set | Built | Review |
 | DEV-29 W | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Built: typed values on the device, in a PLC channel's own words; ten plain symbols | Review |
-| DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
+| DEV-30 W | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Built: Type text is gone from devices and cables, and a key nothing reads is refused | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 W | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Built: in the lists, the BOM, the cable list and their CSV, each off until ticked, and on a title block for a page. There is no list of pages with columns to put them in | Review |
 | DEV-32 W | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | Built | Use |

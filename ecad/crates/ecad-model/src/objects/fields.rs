@@ -110,7 +110,6 @@ field_ids! {
     DeviceLocation, Device, "device.location", "Location", true;
     DeviceFunction, Device, "device.function", "Function", true;
     DeviceRating, Device, "device.rating", "Rating", true;
-    DeviceTypeText, Device, "device.type_text", "Type text", false;
     DeviceDatasheet, Device, "device.datasheet", "Datasheet", false;
     DeviceUser1, Device, "device.user_1", "User field 1", false;
     DeviceUser2, Device, "device.user_2", "User field 2", false;

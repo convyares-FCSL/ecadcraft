@@ -789,7 +789,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     h.run("setprop", json!({"device": rack.hex(), "key": "plc.slots", "value": "12"})).unwrap();
     h.run("setprop", json!({"device": card.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
     h.run("plcaddress", json!({"card": card.hex(), "style": "slot"})).unwrap();
-    h.run("cablenew", json!({"type": "YSLY-JZ 7G1.5"})).unwrap();
+    h.run("cablenew", json!({"cores": "7G1.5"})).unwrap();
     h.run("setprop", json!({"wire": w.hex(), "key": "length", "value": "12.5"})).unwrap();
     h.write().unwrap();
     let mut panel = Panel::default();
@@ -800,7 +800,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
         ("\"slots\":12", "ModifyDevice"),
         ("\"pins\":\"channel\"", "ModifyDevice"),
         ("\"address_style\":\"slot\"", "ModifyDevice"),
-        ("\"type_cores\"", "CreateCable"),
+        ("\"offer\"", "CreateCable"),
         ("\"length\":\"12.5\"", "ModifyWire"),
     ] {
         let found = panel.log.iter().rev().find_map(|t| {

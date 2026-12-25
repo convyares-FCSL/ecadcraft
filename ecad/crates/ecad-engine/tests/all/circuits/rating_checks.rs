@@ -135,7 +135,7 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     let mut f = fixture();
     let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "source": "made up for tests", "csv": SYNTHETIC})).unwrap();
     f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     setprop(&mut f.h, "cable", f.w01.hex(), "length", json!("12 m"));
     f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "system": "ac3", "voltage": 400}))
         .unwrap();
@@ -249,7 +249,7 @@ fn protected_by() {
 #[test]
 fn no_data_no_nagging() {
     let mut f = fixture();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     assert!(rating_rows(&mut f.h).is_empty(), "{:?}", texts(&rating_rows(&mut f.h)));
     rate_category(&mut f.h);
     assert!(!rating_rows(&mut f.h).is_empty());
@@ -258,7 +258,7 @@ fn no_data_no_nagging() {
 #[test]
 fn no_table() {
     let mut f = fixture();
-    setprop(&mut f.h, "cable", f.w01.hex(), "type", json!("H07RN-F 4G1.5"));
+    setprop(&mut f.h, "cable", f.w01.hex(), "cores", json!("H07RN-F 4G1.5"));
     f.h.run("rating", json!({"cable": f.w01.hex(), "basis": "table"})).unwrap();
     let rows = texts(&checks_of(&mut f.h, "rating-no-table"));
     assert!(rows.iter().any(|t| t.contains("No rating table chosen")), "{rows:?}");
@@ -781,7 +781,7 @@ fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &
     h.run("wire", json!({"points": pts(&[(x, 115.0), (x, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [x - 5.0, 70.0], "to": [x + 5.0, 70.0], "tag": tag})).unwrap();
     let c = s(&v["cable"]);
-    h.run("setprop", json!({"cable": c, "key": "type", "value": type_text})).unwrap();
+    h.run("setprop", json!({"cable": c, "key": "cores", "value": type_text})).unwrap();
     h.run("setprop", json!({"cable": c, "key": "length", "value": len})).unwrap();
     dev
 }
@@ -980,11 +980,11 @@ fn missing_table_data_says_what_is_missing() {
     assert!(fixes(&mut h, "rating-no-table").iter().any(|f| f.contains("ChooseRatingTable")), "Choose a table");
     table(&mut h, "");
     let w01 = s(&cable_r(&mut h, "-W01")["subject"]["id"]);
-    h.run("setprop", json!({"cable": w01.clone(), "key": "type", "value": "H07RN-F 3G2.5"})).unwrap();
+    h.run("setprop", json!({"cable": w01.clone(), "key": "cores", "value": "H07RN-F 3G2.5"})).unwrap();
     h.run("rating", json!({"cable": "-W01", "system": "ac1", "voltage": 230})).unwrap();
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("no capacity for 2.5 mm², E, pvc, 2 loaded")), "{rows:?}");
-    h.run("setprop", json!({"cable": w01, "key": "type", "value": "H07RN-F 4G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": w01, "key": "cores", "value": "H07RN-F 4G1.5"})).unwrap();
     h.run("rating", json!({"cable": "-W01", "system": "ac3", "voltage": 400, "grouped": 5})).unwrap();
     let rows = rows_text(&mut h, "rating-no-table");
     assert!(rows.iter().any(|r| r.contains("no grouping factor for 5 circuits, E")), "{rows:?}");
@@ -1144,7 +1144,7 @@ fn no_current_no_volt_drop() {
     h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 25.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [295, 70], "to": [305, 70], "tag": "-W20"})).unwrap();
     let c = s(&v["cable"]);
-    h.run("setprop", json!({"cable": c, "key": "type", "value": "4G1.5"})).unwrap();
+    h.run("setprop", json!({"cable": c, "key": "cores", "value": "4G1.5"})).unwrap();
     h.run("setprop", json!({"cable": c, "key": "length", "value": "10 m"})).unwrap();
     assert_eq!(checks_of(&mut h, "rating-no-current").len(), 1);
     assert_eq!(vd_percent(&cable_r(&mut h, "-W20")), None);
@@ -1657,7 +1657,7 @@ fn cored(h: &mut H, x0: f64, tag: &str, type_text: &str) -> ecad_model::CableId 
     }
     let v = h.run("cableslash", json!({"from": [x0 - 5.0, 120.0], "to": [x0 + 45.0, 120.0], "tag": tag})).unwrap();
     let k = ecad_model::CableId::parse(&s(&v["cable"])).unwrap();
-    h.run("setprop", json!({"cable": k.hex(), "key": "type", "value": type_text})).unwrap();
+    h.run("setprop", json!({"cable": k.hex(), "key": "cores", "value": type_text})).unwrap();
     k
 }
 

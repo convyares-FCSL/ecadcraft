@@ -1063,7 +1063,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `on_bom`, `pack`, `part_number`, `shield`, `supplied`, `supplier`, `tag`, `to`, `type`",
+            "`colour` is not a parameter of this command; it takes `article_number`, `cable_type`, `cores`, `description`, `from`, `length`, `maker`, `on_bom`, `pack`, `part_number`, `shield`, `supplied`, `supplier`, `tag`, `to`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),
@@ -1847,9 +1847,9 @@ fn the_typed_setprop_still_works() {
     assert_eq!(v, json!({"changed": true, "value": "Pump", "device": a}), "{v}");
     let same = h.run("setprop", json!({"device": a, "key": "description", "value": "Pump"})).unwrap_or_else(|e| json!(e));
     assert_eq!(same, json!({"changed": false, "value": "Pump"}), "{same}");
-    let free = h.run("setprop", json!({"device": a, "key": "note", "value": "x"})).unwrap_or_else(|e| json!(e));
+    let free = h.run("setprop", json!({"device": a, "key": "connector.half.separator", "value": "."})).unwrap_or_else(|e| json!(e));
     assert_eq!(free, json!({"changed": true}), "{free}");
-    let many = h.run("setprop", json!({"devices": [a, b], "key": "note", "value": "y"})).unwrap_or_else(|e| json!(e));
+    let many = h.run("setprop", json!({"devices": [a, b], "key": "connector.half.separator", "value": "/"})).unwrap_or_else(|e| json!(e));
     assert_eq!(many, json!({"changed": true, "devices": 2}), "{many}");
     let tag = h.run("setprop", json!({"device": a, "key": "tag", "value": "-K07"})).unwrap_or_else(|e| json!(e));
     assert_eq!(tag, json!({"changed": true, "value": "-K07", "tag": {"state": "fixed", "tag": "-K07"}}), "{tag}");

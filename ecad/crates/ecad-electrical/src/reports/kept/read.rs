@@ -338,11 +338,12 @@ pub(crate) fn cable_go(doc: &Document, k: CableId) -> Option<(PageId, Pt)> {
     })
 }
 
-/// The type of cable `k` as the reports name it.
+/// The type of cable `k` as the reports name it: its cable type's name, else its own cores when they say the size too
+/// (`7G1.5`).
 pub(crate) fn cable_kind(doc: &Document, k: CableId, cab: &ecad_model::Cable) -> Option<String> {
     crate::styles::cable::of(doc, k)
         .map(|id| ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, &id))
-        .or_else(|| clean(cab.get("type")))
+        .or_else(|| cab.offer.as_ref().filter(|o| o.size().is_some()).map(ToString::to_string))
 }
 
 /// Cable `k`'s cores: those on wires, in member order, then the stored cores with no wire (spare or on a loose line),

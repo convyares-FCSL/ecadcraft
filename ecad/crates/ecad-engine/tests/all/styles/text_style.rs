@@ -1650,6 +1650,6 @@ fn text_keys_are_refused_by_the_property_commands() {
     refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": "text.tag.show", "value": "off"}), s);
     refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": format!("text.{}.tag.show", f.r1[0].hex()), "value": "no"}), s);
     refused(&mut f.h, "setprop", json!({"devices": [f.k1.hex(), f.k2.hex()], "key": "text.tag.show", "value": "off"}), s);
-    // Keys that only start alike are not reserved by this rule.
-    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "textile", "value": "cotton"})).unwrap();
+    // A key that only starts alike is not one of them.
+    refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": "textile", "value": "cotton"}), "no property \"textile\"");
 }

@@ -765,10 +765,9 @@ fn trunk_to_marker(a: &FannedEnd, m: Pt, tol: f64) -> Vec<Pt> {
 
 /// The label box on the trunk: its parts and the trunk clipped by it.
 fn label_box(doc: &Document, cable: CableId, trunk: &[Pt], tol: f64, measure: &dyn Fn(&str) -> f64, look: &dyn ecad_model::look::Look) -> Vec<Part> {
-    let cab = doc.cables().get(&cable);
-    let get = |k: &str| cab.and_then(|c| c.get(k)).filter(|v| !v.is_empty()).map(|v| shorten(v, MAX_SHOWN_CHARS));
-    let mut lines = vec![get("tag").unwrap_or_else(|| "?".to_string())];
-    lines.extend(get("type"));
+    let tag = doc.cables().get(&cable).and_then(|c| c.tag()).map(|t| shorten(t, MAX_SHOWN_CHARS));
+    let mut lines = vec![tag.unwrap_or_else(|| "?".to_string())];
+    lines.extend(crate::cables::kind_words(doc, cable).map(|w| shorten(&w, MAX_SHOWN_CHARS)));
     let h = label_height(doc, look);
     let widths: Vec<f64> = lines.iter().map(|l| measure(l) * h).collect();
     let width = widths.iter().copied().fold(0.0, f64::max) + 2.0 * box_pad(h);
@@ -835,16 +834,12 @@ fn slash_labels(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &d
 /// The longest type drawn under a slash's tag.
 const MAX_SLASH_TYPE_CHARS: usize = 64;
 
-/// The cable's tag, with its type under it (its `type`, else its cores as typed), beside each slash's right-hand
+/// The cable's tag, with what it is under it ([`crate::cables::kind_words`]), beside each slash's right-hand
 /// end, upright, at the label height.
 fn slash_tag(doc: &Document, slashes: &[ShownSlash], cable: CableId, look: &dyn ecad_model::look::Look) -> Vec<Part> {
     let Some(c) = doc.cables().get(&cable) else { return Vec::new() };
     let Some(tag) = c.tag_shown() else { return Vec::new() };
-    let kind = c
-        .get(ecad_model::document::doc::cable::TYPE_KEY)
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty())
-        .or_else(|| crate::styles::cable::offer(doc, cable).map(|(_, _, text)| text));
+    let kind = crate::cables::kind_words(doc, cable);
     let length = (crate::defaults::wires::slash_length(doc) == crate::defaults::wires::SlashLength::Show)
         .then(|| crate::cables::read(doc, cable, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of))
         .flatten()

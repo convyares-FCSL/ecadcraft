@@ -222,7 +222,7 @@ fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     demo(&mut h, &dir);
-    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G","type":"H07RN-F 4G1.5","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
+    ok(&mut h, r#"cablenew {"tag":"-W05","cores":"4G1.5","from":{"location":"+CAB1"},"to":{"location":"+FIELD"}}"#);
     let d = doc(&mut h);
     let k = d.cables_tagged("-W05")[0];
     let head = d.cables().len();
@@ -272,7 +272,7 @@ fn mark_spare_keeps_a_typed_cable_and_its_type() {
     demo_in_temp(&mut h, tmp.path());
     ok(&mut h, r#"setstyle {"catalogue":"cable","new":true,"name":"T 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE"}}"#);
     let ty = ecad_model::registry::styles::rows(&doc(&mut h), &ecad_electrical::styles::cable::CATALOGUE)[0].id.text();
-    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}","type":"H07RN-F 4G1.5"}}"#));
+    ok(&mut h, &format!(r#"cablenew {{"tag":"-W09","cable_type":"{ty}"}}"#));
     let w09 = doc(&mut h).cables_tagged("-W09")[0];
     let i = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w09).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([i]);

@@ -61,7 +61,7 @@ fn core_fixes_go_to_the_cable_and_mark_spare_in_one_transaction() {
     ok(&mut h, r#"cableslash {"from": [295, 60], "to": [305, 60], "tag": "-W90"}"#);
     let d = doc(&mut h);
     let w90 = *d.cables_tagged("-W90").first().unwrap();
-    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"type","value":"H07RN-F 4G1.5"}}"#, w90.hex()));
+    ok(&mut h, &format!(r#"setprop {{"cable":"{}","key":"cores","value":"H07RN-F 4G1.5"}}"#, w90.hex()));
     let d = doc(&mut h);
     let row = core_rows(&mut h).into_iter().find(|c| c.object == Object::Cable(w90)).expect("a core-open row for -W90");
     let fix = row.fix.unwrap();

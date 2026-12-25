@@ -219,8 +219,6 @@ pub const MAKER: PropKey = PropKey(crate::objects::devices::MAKER_KEY);
 pub(crate) const ARTICLE_NUMBER: PropKey = PropKey(crate::objects::devices::ARTICLE_KEY);
 /// A device's supplier.
 pub(crate) const SUPPLIER: PropKey = PropKey(crate::objects::devices::SUPPLIER_KEY);
-/// A device's type text.
-pub(crate) const TYPE_TEXT: PropKey = PropKey(crate::objects::devices::TYPE_KEY);
 /// A device's or cable's tag.
 pub const TAG: PropKey = PropKey(crate::naming::tag::TAG_KEY);
 /// Whether the project gives provisional tags (yes/no).
@@ -324,8 +322,6 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Cable, PropKey("end.from.function")),
     (Holder::Cable, PropKey("end.to.location")),
     (Holder::Cable, PropKey("end.to.function")),
-    // A cable's type as written is `Cable.type_text` (its notation's cores `Cable.type_cores`).
-    (Holder::Cable, PropKey(crate::document::doc::cable::TYPE_KEY)),
     // A terminal strip's offer is `TerminalStrip.offer`.
     (Holder::Device, PropKey("terminal_blocks")),
 ];
@@ -399,8 +395,7 @@ pub const RATING: PropKey = PropKey(crate::objects::devices::RATING_KEY);
 /// Keys that became fields of [`crate::Device`] while other holders still keep
 /// them in their bags (a cable's `tag`): a device's bag holding one is a read error,
 /// and `SetProperty` refuses them on a device.
-pub const DEVICE_FIELDS: &[PropKey] =
-    &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, SUPPLIER, TYPE_TEXT, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
+pub const DEVICE_FIELDS: &[PropKey] = &[TAG, DESCRIPTION, PART_NUMBER, MAKER, ARTICLE_NUMBER, SUPPLIER, LOCATION, FUNCTION, PINS, PIN_NAMES, RATING];
 
 /// The area `key` belongs to.
 ///

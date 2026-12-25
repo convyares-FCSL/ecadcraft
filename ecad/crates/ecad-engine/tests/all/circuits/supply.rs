@@ -46,7 +46,7 @@ fn cable(h: &mut H, x: f64, potentials: &[&str], tag: &str) -> CableId {
     }
     let top = 10.0 * potentials.len() as f64 - 5.0;
     let k: CableId = id(&h.run("cableslash", json!({"from": [x, -5], "to": [x, top], "tag": tag})).unwrap(), "cable");
-    for (key, v) in [("type", "H07RN-F 4G1.5"), ("length", "12 m")] {
+    for (key, v) in [("cores", "4G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
     h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();
@@ -132,7 +132,7 @@ fn a_cables_supply_comes_from_its_cores_potentials() {
 /// `cable`'s settings on a cable slashed from `from` to `to`: 1.5 mm², 12 m, a 5 A load.
 fn slashed(h: &mut H, from: [f64; 2], to: [f64; 2], tag: &str) -> CableId {
     let k: CableId = id(&h.run("cableslash", json!({"from": from, "to": to, "tag": tag})).unwrap(), "cable");
-    for (key, v) in [("type", "H07RN-F 3G1.5"), ("length", "12 m")] {
+    for (key, v) in [("cores", "3G1.5"), ("length", "12 m")] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
     h.run("rating", json!({"cable": k.hex(), "load": "5"})).unwrap();

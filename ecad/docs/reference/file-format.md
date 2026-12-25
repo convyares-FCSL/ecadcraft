@@ -535,13 +535,12 @@ Each field is left out while empty.
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
   its first point: the number is shown at each of them.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
-- A **core offer** (a cable's `offer` and `type_cores`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
+- A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
   `{"listed": [labels]}`. A core has an `id` of its own in the cable (two cores of one cable with one id is a read error). It has its own `size` and its `group` (from 1), each left out when none, and a `purpose`
   (`in_use`, `spare` or `drain`).
-- A cable's `type_text` (at most 64 characters) is its type as the person wrote it, shown and never read for meaning;
-  `type_cores` is the core offer that notation names, written by the command that sets the type, and the last source of
-  the cable's offer, after its own and its cable type's.
+- A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
+  defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
   lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "location", "function"}}`, each left out while empty: a
   `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it.
