@@ -87,8 +87,8 @@ core on a cable with no screen**, with **Show** on its Shield field.
 A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
 connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
 connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
-wire that is no drain keeps the nearer end of the line it lands on. With arrows, slash the cable on the line that
-lands on the connector: the one between the arrow and the T gives a core no ends yet.
+wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
+slash, also the one between the arrow and the T.
 
 ## Screen, pairs and length
 

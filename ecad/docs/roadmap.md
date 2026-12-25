@@ -298,7 +298,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-23 W | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | Built | Use |
 | WIR-24 W | Add to cable takes the core picked, not only the cable | Built | Use |
 | WIR-25 W | A cable's drain core listed as its drain in the core table and the cable list | Built | Use |
-| WIR-26 | A cable slashed only on the line between an arrow and a T gives its core both ends | The core is listed with no ends; slash the line on the connector's side of the arrow | Use |
+| WIR-26 W | A cable slashed only on the line between an arrow and a T gives its core both ends | Built | Use |
 | WIR-27 W | Renaming a potential renames the wire numbers made from its name: `24V-07` becomes `24VDC-07`; a typed number stays | Built | Review |
 | WIR-28 | Wire type everywhere, with a full part, and its looks kept apart as a wire style; cable type, rating table, heat transfer and page type kept as types, not styles | "Category" in lists, checks and CSV; looks and data in one style. Your decision first. | Review |
 | WIR-29 | A cable has one type, picked or made from what you type | A type, a text, and a core count read from the text. Your decision first. | Review |
