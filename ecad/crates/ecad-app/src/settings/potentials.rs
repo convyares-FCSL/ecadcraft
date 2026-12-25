@@ -65,10 +65,10 @@ pub struct OnIt {
 }
 
 impl OnIt {
-    /// Its load against each source, and the worst of their checks.
+    /// Its load against each source, and the worst of their checks. A source of whose loads none is known has no figure.
     fn load(&self) -> Option<(String, ecad_widgets::prim::Tone)> {
         use ecad_widgets::prim::Tone;
-        let all: Vec<String> = self.sources.iter().map(crate::power::list::load_words).collect();
+        let all: Vec<String> = self.sources.iter().filter(|s| !(s.at_least && s.running == 0.0)).map(crate::power::list::load_words).collect();
         let tones: Vec<Tone> = self.sources.iter().map(|s| crate::power::list::tone_of(&s.check)).collect();
         let worst = [Tone::Error, Tone::Warning].into_iter().find(|t| tones.contains(t)).unwrap_or(Tone::Neutral);
         (!all.is_empty()).then(|| (all.join(" \u{b7} "), worst))

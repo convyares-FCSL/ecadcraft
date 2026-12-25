@@ -112,18 +112,21 @@ fn a_potentials_load_and_line_pattern_are_read() {
     use ecad_widgets::table::{Cell, TableSource as _};
     let (_tmp, mut h) = demo(Deltas::default());
     all_supplies(&mut h);
+    draws(&mut h, "K01", Some("0.5"));
     let sources = run(&mut h, "power", json!({}))["sources"].clone();
     let gives = sources.as_array().unwrap().iter().find(|s| s["potential"] == "24V").expect("the demo's 24 V has a source");
     h.state_mut().open_potentials();
     h.run_steps(8);
-    let cell = |h: &H, col| {
+    let of = |h: &H, name: &str, col| {
         let s = &h.state().settings.potentials.source;
-        let k = s.rows.iter().position(|r| r.name.as_str() == "24V").unwrap();
+        let k = s.rows.iter().position(|r| r.name.as_str() == name).unwrap();
         match s.cell(k, col) {
             Cell::Read { text, .. } | Cell::Badge(text, _) => text,
             c => panic!("{c:?}"),
         }
     };
+    let cell = |h: &H, col| of(h, "24V", col);
+    assert!(!of(&h, "L1", LOAD).contains('A'), "nothing known is no figure, not 0 A");
     let load = cell(&h, LOAD);
     assert!(load.contains(gives["source"].as_str().unwrap()) && load.contains(" A"), "{load} for {gives}");
     assert_eq!(cell(&h, LINE), "continuous");

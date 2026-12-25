@@ -168,7 +168,8 @@ The table also reads, from the drawing and from [Power](power.md):
 - **Load**: what the potential's source runs against what it may give (`-G01: 6.2 A of 10 A`), one after the other when
   it has several. A source fed from another of the same potential is part of that one's load. Of a breaker on several
   lines it is the most loaded one, which it names. It says `at least` when some loads have no known current, and `over`
-  or `above 80 %` as Power does; a dash when no source is drawn.
+  or `above 80 %` as Power does; a dash when no source is drawn
+  or none of its loads has a known current.
 - **Line pattern**: how its wires are drawn (continuous, dashed, dash-dot). Change it in the wire type
   ([Styles](styles.md)).
 
