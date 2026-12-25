@@ -25,6 +25,8 @@
 //!   as its type and the BOM's setup say, anything else is listed).
 //! - `stock_length` is the length one piece is sold in, in metres: a part counted by its length is then bought in whole
 //!   pieces. It means nothing for a part counted in pieces.
+//! - A device's main part and its accessories may bring contacts ([`PartLine::contacts`]): what one piece has. The device
+//!   has them all ([`crate::Device::part_contacts`]) while no list is typed on it. Nothing else's part brings any.
 //! - An accessory may say what it is ([`PartType`]): a built-in kind, a type on the project's list, or
 //!   a name typed for it alone. It is told apart from
 //!   the main part by where it is stored, never by its type, and the type changes no quantity, tick or purchase.
@@ -34,7 +36,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::objects::bom::PackSizes;
-use crate::objects::devices::PartText;
+use crate::objects::devices::{ContactSet, PartText};
 use crate::objects::loose_part::{ItemUnit, MAX_QTY_MILLI, Qty};
 use crate::objects::styles::StyleRef;
 
@@ -95,6 +97,9 @@ pub struct PartLine {
     /// The length of one piece as sold, in metres, for a part cut to length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Qty>,
+    /// The contacts one piece of it has (a contactor's own, an auxiliary contact block's).
+    #[serde(default, skip_serializing_if = "ContactSet::is_empty")]
+    pub contacts: ContactSet,
 }
 
 crate::word_enum! {
@@ -116,6 +121,11 @@ pub const INCLUDE: &str = "Include in BOM";
 pub const CONSUMABLE: &str = "Consumable";
 /// What the length one piece is sold in is called.
 pub const STOCK_LENGTH: &str = "Stock length";
+/// What the contacts a part has are called (an English key; docs/reference/fields.md).
+pub const CONTACTS: &str = "Contacts";
+
+/// Why contacts on the part of anything but a device are refused.
+pub const NO_CONTACTS: &str = "only a device's main part and its accessories have contacts";
 
 impl PartLine {
     /// One piece made by `made_by`.
@@ -131,6 +141,11 @@ impl PartLine {
     /// What it counts in, for sums: its unit, else pieces.
     pub fn counted_in(&self) -> ItemUnit {
         self.unit.unwrap_or_default()
+    }
+
+    /// How many pieces it is: its quantity, or one of a part counted by its length.
+    pub fn pieces(&self) -> u64 {
+        if self.counted_in() == ItemUnit::Metres { 1 } else { self.count().0 / 1000 }
     }
 
     /// The manufacturer, when given.
@@ -169,6 +184,7 @@ impl PartLine {
             "pack" => (!self.packs.is_empty()).then(|| self.packs.to_string()),
             "on_bom" => self.on_bom.map(|on| on.word().to_string()),
             "stock_length" => self.stock_length.map(|l| l.to_string()),
+            "contacts" => (!self.contacts.is_empty()).then(|| self.contacts.to_string()),
             _ => None,
         }
     }
@@ -230,6 +246,7 @@ impl PartLine {
             packs: if self.packs.is_empty() { named.packs.clone() } else { self.packs.clone() },
             on_bom: self.on_bom.or(default.on_bom),
             stock_length: self.stock_length.or(named.stock_length),
+            contacts: if self.contacts.is_empty() { named.contacts.clone() } else { self.contacts.clone() },
         }
     }
 
@@ -270,14 +287,17 @@ impl PartLine {
         if let Some(l) = self.stock_length.filter(|l| l.0 == 0 || l.0 > MAX_QTY_MILLI) {
             return Some(format!("a stock length of {l} m is out of range (more than 0, at most 9999)"));
         }
-        self.packs.problem()
+        self.packs.problem().or_else(|| self.contacts.problem())
     }
 
     /// [`PartLine::problem`] of a part counted in pieces and no other way (a connector's half, a strip's terminals and
-    /// accessories): metres and a stock length are one too.
+    /// accessories): metres, a stock length and contacts are one too.
     pub fn problem_in_pieces(&self) -> Option<String> {
         if self.counted_in() == ItemUnit::Metres || self.stock_length.is_some() {
             return Some("it is counted in pieces".to_string());
+        }
+        if !self.contacts.is_empty() {
+            return Some(NO_CONTACTS.to_string());
         }
         self.problem()
     }
@@ -452,6 +472,14 @@ pub struct Accessory {
 }
 
 impl Accessory {
+    /// How many of its part are fitted: its quantity, per sub-item it is bought for; none of a spare, one of a length.
+    pub fn fitted(&self) -> u64 {
+        if self.part_type == Some(PartType::Spare) {
+            return 0;
+        }
+        self.line.pieces().saturating_mul(u64::try_from(self.applies_to.len().max(1)).unwrap_or(u64::MAX))
+    }
+
     /// `line`, with no type, kit, sub-items or half.
     pub fn of(line: PartLine) -> Accessory {
         Accessory { line, part_type: None, kit: None, applies_to: Vec::new(), half: None }

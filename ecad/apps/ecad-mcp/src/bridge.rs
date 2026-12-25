@@ -70,6 +70,9 @@ pub fn not_answering(port: u16) -> String {
     format!("The ECAD window at {} is not answering (closed?). Reopen ECAD with agent access on; nothing was changed.", addr(port))
 }
 
+/// What `craft-control` puts in the place of the reply of a request its app let go unanswered: the window went away.
+const NO_REPLY_MADE: &str = "the app ended the request without a reply";
+
 /// Why a call to the window has no result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Failure {
@@ -83,6 +86,8 @@ enum Failure {
     Busy(String),
     /// The window began it, and its reply did not come in time.
     Late,
+    /// The window closed with the call begun and no reply made.
+    ClosedDuring,
     /// The connection was lost during the call.
     Lost,
     /// The window's own answer: a refusal, or a failed call.
@@ -109,6 +114,7 @@ impl Failure {
             Failure::Late => {
                 format!("The ECAD window at {at} started the call but did not answer within {} s: {unsure}", channel::REPLY_WAIT.as_secs())
             }
+            Failure::ClosedDuring => format!("The ECAD window at {at} closed during the call: {unsure} once ECAD is open again"),
             Failure::Lost => format!("The ECAD window at {at} went away or stopped answering during the call: {unsure}"),
             Failure::Answered(e) => e.clone(),
         }
@@ -150,8 +156,9 @@ fn call(port: u16, method: &str, params: &Value) -> Result<Value, Failure> {
     // Its wait is over: take it back, unless the window has begun it.
     match window.cancel(json!({})) {
         Ok(r) if !r["cancelled"].is_null() => Err(Failure::NotBegun),
+        Ok(r) if r["reply"]["error"] == json!(NO_REPLY_MADE) => Err(Failure::ClosedDuring),
         // It ended meanwhile, and its own reply is here.
-        Ok(r) if r["reply"]["ok"] == json!(true) || r["reply"].get("state").is_some() => Failure::of_reply(&r["reply"]),
+        Ok(r) if r["reply"].is_object() => Failure::of_reply(&r["reply"]),
         _ => Err(Failure::Late),
     }
 }
@@ -300,9 +307,9 @@ mod tests {
             assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 "), "{r}");
             assert!(r.contains("nothing was changed") && r.contains("safe to send it again"), "{r}");
         }
-        for f in [Failure::Late, Failure::Lost] {
+        for f in [Failure::Late, Failure::Lost, Failure::ClosedDuring] {
             let r = f.say(47823, "ecad.execute");
-            assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 ") && r.ends_with("check ecad_history"), "{r}");
+            assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 ") && r.contains("may or may not") && r.contains("check ecad_history"), "{r}");
             assert!(!r.contains("safe to send"), "{r}");
         }
         // The window's own refusals keep their sentence.
@@ -311,6 +318,19 @@ mod tests {
         assert_eq!(new_session_id().len(), 16);
         assert!(not_offered("cmdline.input").contains("execute only"));
         assert!(not_offered("ui.click").contains("mouse and keyboard"));
+    }
+
+    /// A window that began a call and went away is said to have closed, not to have taken too long.
+    #[test]
+    fn a_window_that_closes_during_a_call_is_said_to_have_closed() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let window = channel::listen(port, || {});
+        let caller = std::thread::spawn(move || call(port, "ecad.execute", &json!({})));
+        let request = window.requests.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(request.begin());
+        drop(request);
+        assert_eq!(caller.join().unwrap(), Err(Failure::ClosedDuring));
+        window.revoke();
     }
 
     /// A window that takes a call and closes without a reply gets it once: it may have run it.

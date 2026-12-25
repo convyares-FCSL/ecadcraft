@@ -46,6 +46,7 @@ pub fn as_keys(accessories: &[Accessory]) -> Properties {
         put(Field::Unit, l.unit.map(|u| ecad_model::Word::word(u).to_string()));
         put(Field::OnBom, l.on_bom.map(|t| ecad_model::Word::word(t).to_string()));
         put(Field::StockLength, l.stock_length.map(|q| q.to_string()));
+        put(Field::Contacts, (!l.contacts.is_empty()).then(|| l.contacts.to_string()));
         put(Field::Kit, a.kit.as_ref().map(ToString::to_string));
         // The sub-items in their short form (`1, 5-6`).
         let subs: Vec<String> = a.applies_to.iter().map(ToString::to_string).collect();
@@ -84,6 +85,7 @@ pub(crate) fn from_keys(props: &Properties) -> Result<Vec<Accessory>, CmdError> 
                 packs: l.packs,
                 on_bom: l.on_bom,
                 stock_length: l.stock_length.map(|q| ecad_model::objects::loose_part::Qty(q.0)),
+                contacts: l.contacts,
             };
             let applies_to = l
                 .subs
@@ -146,7 +148,7 @@ pub(crate) fn keyed<'a>(doc: &'a Document, cs: Option<&[DeviceId]>) -> Keyed<'a>
 /// they are.
 ///
 /// # Errors
-/// A part line that does not read.
+/// A part line that does not read; more contacts together than a device has.
 pub(crate) fn fold(keyed: &Keyed<'_>, ops: Vec<Op>) -> Result<Vec<Op>, CmdError> {
     let real = keyed.doc;
     let mut work: BTreeMap<DeviceId, ecad_model::Device> = BTreeMap::new();
@@ -187,6 +189,7 @@ pub(crate) fn fold(keyed: &Keyed<'_>, ops: Vec<Op>) -> Result<Vec<Op>, CmdError>
         let mut after = v;
         after.properties.retain(|k, _| !k.starts_with(PART_PREFIX));
         after.accessories = from_keys(&keys)?;
+        crate::references::devices::parse::parts_fit(&after, &crate::devices::tags::tag_words(real, c))?;
         if after != *d {
             first.push(Op::ModifyDevice { id: c, before: d.clone(), after });
         }

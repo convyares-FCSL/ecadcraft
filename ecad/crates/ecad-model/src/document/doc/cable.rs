@@ -394,6 +394,16 @@ fn end_key(key: &str) -> Option<(&str, &str)> {
     matches!(field, "location" | "function" | "shield_inside").then_some((side, field))
 }
 
+thread_local! {
+    static SEARCHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many cores this thread has looked at to find one ([`Cable::place_of`]): what a test counts to see that an edit of
+/// many cores does not search the cable once for each.
+pub fn cores_searched() -> u64 {
+    SEARCHED.with(std::cell::Cell::get)
+}
+
 impl Cable {
     /// Add `core` after the cable's others, with an id none of them has. Its id.
     pub fn add_core(&mut self, mut core: Core) -> CoreId {
@@ -408,7 +418,16 @@ impl Cable {
 
     /// Core `id`.
     pub fn core(&self, id: CoreId) -> Option<&Core> {
-        self.cores.iter().find(|m| m.id == id)
+        self.cores.get(self.place_of(|m| m.id == id)?)
+    }
+
+    /// The place of the first core that is `wanted`, looking at one after another. For one core: an edit of many keeps a
+    /// map, or asks the document's index ([`Document::cable_point`]).
+    pub fn place_of(&self, wanted: impl Fn(&Core) -> bool) -> Option<usize> {
+        let place = self.cores.iter().position(wanted);
+        let looked_at = place.map_or(self.cores.len(), |i| i + 1);
+        SEARCHED.with(|n| n.set(n.get() + looked_at as u64));
+        place
     }
 
     /// Its tag as text.

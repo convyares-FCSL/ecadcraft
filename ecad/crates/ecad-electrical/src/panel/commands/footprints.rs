@@ -297,7 +297,7 @@ impl Generic for PlaceFootprintCmd {
 /// Which footprint or item a move, turn or removal names.
 enum Subjected {
     Footprint(Footprint, EnclosureId),
-    Item(PanelItemId, PanelItem),
+    Item(PanelItemId, Box<PanelItem>),
 }
 
 fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> Result<Subjected, CmdError> {
@@ -309,7 +309,7 @@ fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> R
             let (e, _) = enclosure_of_page(doc, page)?;
             Ok(Subjected::Footprint(f, e))
         }
-        (None, Some(id)) => doc.panel_items().get(&id).cloned().map(|it| Subjected::Item(id, it)).ok_or(CmdError::NotFound(Noun::Object)),
+        (None, Some(id)) => doc.panel_items().get(&id).cloned().map(|it| Subjected::Item(id, Box::new(it))).ok_or(CmdError::NotFound(Noun::Object)),
         _ => Err(CmdError::refused("Give `device` or `item`.")),
     }
 }
@@ -412,6 +412,7 @@ impl Generic for PanelMoveCmd {
         let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Item(id, before) => {
+                let before = *before;
                 let m = move_item(doc, id, before, p.by, p.face)?;
                 let reply = item_reply(id, m.message);
                 Ok(Outcome::edit(m.label, m.ops, reply).echo_message())
@@ -493,6 +494,7 @@ impl Generic for PanelRotateCmd {
                 Ok(Outcome::edit(format!("Turn {t} on {cp}"), ops, reply).echo_message())
             }
             Subjected::Item(id, before) => {
+                let before = *before;
                 let mut after = before.clone();
                 let origin = match &mut after.kind {
                     PanelItemKind::Rail { from, axis, length, .. } | PanelItemKind::Trunking { from, axis, length, .. } => {

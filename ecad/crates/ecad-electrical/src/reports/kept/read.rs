@@ -348,7 +348,8 @@ pub(crate) fn cable_kind(doc: &Document, k: CableId, cab: &ecad_model::Cable) ->
 /// Cable `k`'s cores: those on wires, in member order, then the stored cores with no wire (spare or on a loose line),
 /// and their count against its type.
 pub(crate) fn cable_cores(doc: &Document, k: CableId, cab: &ecad_model::Cable) -> (Vec<ecad_model::Core>, crate::cables::cores::CoreCount) {
-    let heads: Vec<ecad_model::Core> = cab.cores.iter().filter_map(|m| Some(ecad_model::Core::on_wire(m.wire()?, m.label.clone()))).collect();
+    let head = |m: &ecad_model::Core| Some(ecad_model::Core { purpose: m.purpose, ..ecad_model::Core::on_wire(m.wire()?, m.label.clone()) });
+    let heads: Vec<ecad_model::Core> = cab.cores.iter().filter_map(head).collect();
     let all: Vec<ecad_model::Core> = heads.iter().chain(cab.cores.iter().filter(|m| m.wire().is_none())).cloned().collect();
     let count = crate::cables::cores::count_cores(crate::styles::cable::offer(doc, k), &all);
     (heads, count)

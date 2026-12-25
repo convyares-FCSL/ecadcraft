@@ -307,6 +307,10 @@ impl ReportModels {
                     .collect();
                 let bridges: Vec<String> =
                     r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
+                // What it is bought as: its own part, else its type's.
+                let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+                let (maker, part_number) = part.map(|p| (p.maker(), p.part_number())).unwrap_or_default();
+                let (maker, part_number) = (maker.unwrap_or_default(), part_number.unwrap_or_default());
                 let lines = r.lines();
                 for i in 0..lines {
                     let (c1, c2) = (r.clamp(1).get(i), r.clamp(2).get(i));
@@ -334,8 +338,8 @@ impl ReportModels {
                         Cell::word("terminal"),
                         Cell::default(),
                         Cell::default(),
-                        Cell::default(),
-                        Cell::default(),
+                        Cell::ok(maker.to_string()),
+                        Cell::ok(part_number.to_string()),
                         Cell::word(marker),
                         Cell::ok(jumper_bars.join("; ")),
                     ]);
@@ -419,53 +423,28 @@ impl ReportModels {
     /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),
     /// in row order.
     pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {
-        use crate::cables::cores::CoreState;
         let mut t = Table { names: Vec::new(), headers: CoreColumn::headers(), rows: Vec::new() };
         let mut states = Vec::new();
         let Some(r) = self.cables.get(&k) else { return (t, states) };
         let style = self.style;
-        let member = |i: usize, label: Option<String>, state: CoreState| {
-            let w = r.members.get(i).and_then(|w| self.wires.get(w));
-            let (from, to) = self.chain_ends(r, i, style);
-            vec![
-                Cell::opt(&label, || "The core has no label.".into()),
-                Cell::ok(w.and_then(|w| w.wire_number.clone()).unwrap_or_default()),
-                Cell::ok(from.unwrap_or_default()),
-                Cell::ok(to.unwrap_or_default()),
-                Cell::word(state.word()),
-            ]
-        };
-        match &r.count.offer {
-            Some(offer) => {
-                for label in offer {
-                    match r.count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
-                        Some(i) => {
-                            t.rows.push(member(i, Some(label.clone()), CoreState::Used));
-                            states.push(CoreState::Used);
-                        }
-                        None => {
-                            t.rows.push(vec![
-                                Cell::ok(label.clone()),
-                                Cell::default(),
-                                Cell::word(CoreState::Spare.word()),
-                                Cell::default(),
-                                Cell::word(CoreState::Spare.word()),
-                            ]);
-                            states.push(CoreState::Spare);
-                        }
-                    }
+        for (member, label, state) in r.core_list() {
+            t.rows.push(match member {
+                Some(i) => {
+                    let w = r.members.get(i).and_then(|w| self.wires.get(w));
+                    let (from, to) = self.chain_ends(r, i, style);
+                    vec![
+                        Cell::opt(&label, || "The core has no label.".into()),
+                        Cell::ok(w.and_then(|w| w.wire_number.clone()).unwrap_or_default()),
+                        Cell::ok(from.unwrap_or_default()),
+                        Cell::ok(to.unwrap_or_default()),
+                        Cell::word(state.word()),
+                    ]
                 }
-                for i in &r.count.over {
-                    t.rows.push(member(*i, r.member_cores.get(*i).cloned().flatten(), CoreState::Over));
-                    states.push(CoreState::Over);
+                None => {
+                    vec![Cell::ok(label.unwrap_or_default()), Cell::default(), Cell::word(state.word()), Cell::default(), Cell::word(state.word())]
                 }
-            }
-            None => {
-                for i in 0..r.members.len() {
-                    t.rows.push(member(i, r.member_cores.get(i).cloned().flatten(), CoreState::Used));
-                    states.push(CoreState::Used);
-                }
-            }
+            });
+            states.push(state);
         }
         (t, states)
     }

@@ -1177,8 +1177,11 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
         // The terminals that are another part than their type's.
         for p in &s.own_parts {
             if let Some(pn) = &p.bought.part_number {
-                let said = lang.said(&Sentence::new("(part: {part})").with("part", pn.as_str()));
-                head.push_str(&format!("  {} {said}", p.positions.join(", ")));
+                let said = match p.positions.as_slice() {
+                    [one] => Sentence::new("terminal {terminal} (part: {part})").with("terminal", one.as_str()),
+                    several => Sentence::new("terminals {terminals} (part: {part})").with("terminals", several.join(", ")),
+                };
+                head.push_str(&format!("  {}", lang.said(&said.with("part", pn.as_str()))));
             }
         }
         // The accessory totals.

@@ -433,7 +433,9 @@ breaks a rule here is a read error, naming the field.
   type's, a gland type's, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
-  when nobody has said) and `stock_length` (metres).
+  when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
+  [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
+  refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`

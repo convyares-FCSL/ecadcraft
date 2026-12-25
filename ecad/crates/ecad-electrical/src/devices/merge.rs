@@ -1,6 +1,7 @@
 //! Merging devices and erasing their symbols.
 
 mod parts;
+mod strips;
 
 use super::*;
 use ecad_model::objects::parts::Half;
@@ -48,11 +49,12 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
 /// representation and terminal of `from` moves to `into` (contacts, terminals and PLC channels
 /// are renumbered as when joining), wires stay attached, and `from` is deleted. `into` keeps its
 /// tag and properties, and has the parts of both ([`parts`]). Two connectors become one that mates: each pin keeps its half
-/// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]).
+/// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]). Two terminal strips become
+/// one with the terminals of both ([`strips`]).
 ///
 /// # Errors
 /// A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
-/// device holds.
+/// device holds, or more positions or jumper bars than a strip has.
 pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
         return Err(CmdError::refused("A device cannot be merged with itself."));
@@ -71,6 +73,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
     let is_connector = |c: DeviceId| crate::connectors::connector_of(doc, c).is_some_and(|x| x.mating);
     let connectors = is_connector(from) && is_connector(into);
+    // Two strips: every point of a terminal goes with the terminal's new label.
+    let strips = strips::join(doc, from, into);
     let mut ops_add = Vec::new();
     let mut ops_reps = Vec::new();
     let mut exclusive_taken = crate::symbols::reps::head(doc, into).is_some();
@@ -94,7 +98,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             }
             Err(CmdError::refused(format!("{who} already has connection point {label}.")))
         };
-    // A connector's pin as it moves: its name, and its label when it prints one.
+    // A connector's pin or a strip's terminal as it moves: its name, and its label when it prints one.
     let pin_name = |old: ConnectionPointId, name: String| -> Result<(String, Option<ecad_model::PointLabel>), CmdError> {
         let labelled = doc.connection_points().get(&old).is_some_and(|x| x.label.is_some());
         let shown = labelled.then(|| crate::devices::point_label(&name)).transpose()?;
@@ -107,8 +111,9 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
                map: &mut BTreeMap<ConnectionPointId, ConnectionPointId>|
      -> ConnectionPointId {
         let nt: ConnectionPointId = ids.fresh();
-        // A connector's pin is its half's.
-        let half = doc.connection_points().get(&old).and_then(|p| p.key.clone()).filter(|_| connectors);
+        // A connector's pin is its half's, and a terminal's point is on its level and clamp.
+        let kept = |k: &PointKey| connectors || (strips.is_some() && !matches!(k, PointKey::Def(_)));
+        let half = doc.connection_points().get(&old).and_then(|p| p.key.clone()).filter(kept);
         ops.push(Op::AddConnectionPoint {
             id: nt,
             connection_point: ConnectionPoint {
@@ -147,6 +152,11 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             }
         }
     }
+    // The name of a point of `from` as it moves, before a device it joins gives it another.
+    let moved = |t: ConnectionPointId| {
+        let name = label_of(doc, t);
+        strips.as_ref().map_or_else(|| name.clone(), |s| s.label(&name))
+    };
     let reps: Vec<(RepresentationId, Representation)> = doc.representations_of(Subject::Device(from)).map(|(id, r)| (id, r.clone())).collect();
     let from_words = tag_words(doc, from);
     // Each symbol's own text keys move with it to its new representation.
@@ -164,6 +174,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         }
         let starter = rep_starter(doc, r);
         let labels: Vec<String> = match starter {
+            _ if strips.is_some() => shown.iter().map(|(t, _)| moved(*t)).collect(),
             Some(s) if !connectors && !matches!(s.kind, Kind::Fixed { .. }) => {
                 let l = join_labels(doc, into, s, &assigned)?;
                 if l.len() != shown.len() {
@@ -187,7 +198,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         for ((old, at), label) in shown.iter().zip(labels) {
             let nt = match new_connection_point.get(old) {
                 Some(nt) if connectors => *nt,
-                None if connectors => add(*old, pin_name(*old, label)?, &mut ops_add, ids, &mut new_connection_point),
+                Some(nt) if strips.is_some() => *nt,
+                None if connectors || strips.is_some() => add(*old, pin_name(*old, label)?, &mut ops_add, ids, &mut new_connection_point),
                 known => {
                     let known = known.copied();
                     let named = name_for(*old, label, &assigned)?;
@@ -210,8 +222,8 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         if new_connection_point.contains_key(&t) {
             continue;
         }
-        let label = label_of(doc, t);
-        let named = if connectors { pin_name(t, label)? } else { name_for(t, label, &assigned)? };
+        let label = moved(t);
+        let named = if connectors || strips.is_some() { pin_name(t, label)? } else { name_for(t, label, &assigned)? };
         assigned.insert(named.0.clone());
         add(t, named, &mut ops_add, ids, &mut new_connection_point);
     }
@@ -225,7 +237,12 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         connector_halves(doc, from, into, &mut after);
     }
     let halves = connectors.then(|| [one_half(into), one_half(from)]);
-    let mut said = parts::take(&mut after, &parts::Sides { theirs: &from_c, from: from_words, who, halves })?;
+    let mut said = match &strips {
+        Some(s) => s.take(doc, &mut after, &from_words, &who)?,
+        None => Vec::new(),
+    };
+    let theirs = strips.as_ref().map_or_else(|| from_c.clone(), |s| s.renamed(&from_c));
+    said.extend(parts::take(&mut after, &parts::Sides { theirs: &theirs, from: from_words, who, halves })?);
     said.extend(crate::user_fields::take(doc, &mut after.user, &from_c.user));
     let mut ops: Vec<Op> = Vec::new();
     if after != *into_c {

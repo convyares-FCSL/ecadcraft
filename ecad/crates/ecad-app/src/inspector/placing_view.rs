@@ -222,13 +222,20 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
 fn contacts(ui: &mut egui::Ui, writable: bool, p: &Placing, o: &Offer, out: &mut Vec<InspectorAction>) {
     let label = tr!("inspector.device.contacts_offered");
     if !writable {
-        w::read(ui, label, &o.contacts, CONTACTS);
+        w::read(ui, label, if o.contacts.is_empty() { &o.parts } else { &o.contacts }, CONTACTS);
         return;
     }
     // What was refused stays in the field to put right.
     let value = p.refusal.as_ref().map_or(&o.contacts, |(typed, _)| typed);
-    let row = ecad_electrical::properties::Row::rw(ecad_electrical::references::devices::parse::CONTACTS_KEY, label, value.clone());
-    let typed = fields::typed(ui, &row, label, "", CONTACTS, "placing", p.refusal.is_some());
+    // With none of its own, its parts' show faint.
+    let parts = value.is_empty() && !o.parts.is_empty();
+    let shown = if parts { &o.parts } else { value };
+    let row = ecad_electrical::properties::Row {
+        inherited: parts,
+        ..ecad_electrical::properties::Row::rw(ecad_electrical::references::devices::parse::CONTACTS_KEY, label, shown.clone())
+    };
+    let whose = if parts { tr!("inspector.device.the_parts") } else { "" };
+    let typed = fields::typed(ui, &row, label, whose, CONTACTS, "placing", p.refusal.is_some());
     if let Some((_, why)) = &p.refusal {
         fields::refusal(ui, why);
     }

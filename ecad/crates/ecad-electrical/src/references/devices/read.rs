@@ -8,6 +8,7 @@ use ecad_model::objects::devices::{ContactTable, TableRows};
 use ecad_model::{CableId, Device as StoredDevice, DeviceId, DeviceType, Document, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::classify::{Class, Device, Group, anchor, device};
@@ -612,7 +613,7 @@ pub(super) fn table_rows_key(key: &str) -> bool {
 /// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its
 /// table goes or which contacts it lists.
 pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> bool {
-    let of = |d: &StoredDevice| d.device_type.as_contacts().map(|x| (x.contacts().clone(), x.contact_table()));
+    let of = |d: &StoredDevice| (super::parse::offered(d).map(Cow::into_owned), d.device_type.as_contacts().and_then(|x| x.contact_table()));
     let own_rows = |d: &StoredDevice| -> Option<TableRows> {
         match &d.device_type {
             DeviceType::Switching(s) => s.contact_table_rows,

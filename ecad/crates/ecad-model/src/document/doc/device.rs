@@ -100,6 +100,31 @@ impl Device {
         Device { properties, definition: Some(id), device_type: definition.device_type.clone(), ..Device::default() }
     }
 
+    /// The contacts its parts bring together, in part order: its main part's, then each accessory's, as many times as it is
+    /// fitted ([`crate::objects::parts::Accessory::fitted`]). A list typed on the device wins over them.
+    ///
+    /// # Errors
+    /// More than one list holds ([`crate::objects::devices::contacts::MAX_POLES`]).
+    pub fn part_contacts(&self) -> Result<crate::objects::devices::ContactSet, crate::objects::devices::contacts::TooManyContacts> {
+        use crate::objects::devices::ContactSet;
+        use crate::objects::devices::contacts::{MAX_POLES, TooManyContacts};
+        let mut all = Vec::new();
+        let mut poles = 0u64;
+        let main = self.main.as_deref().map(|m| (m, m.pieces()));
+        for (line, times) in main.into_iter().chain(self.accessories.iter().map(|a| (&a.line, a.fitted()))) {
+            let each = u64::try_from(line.contacts.poles()).unwrap_or(u64::MAX);
+            poles = poles.saturating_add(each.saturating_mul(times));
+            if poles > MAX_POLES as u64 {
+                return Err(TooManyContacts(poles));
+            }
+            // Bounded by the check above: a line with no contacts adds none however many there are.
+            if each > 0 {
+                (0..times).for_each(|_| all.extend_from_slice(line.contacts.entries()));
+            }
+        }
+        Ok(ContactSet::new(all))
+    }
+
     /// Whether its tag is fixed.
     pub fn is_fixed(&self) -> bool {
         self.tag.is_fixed()

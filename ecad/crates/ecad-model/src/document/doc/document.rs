@@ -1007,9 +1007,7 @@ impl Document {
 
     /// The cable and core index whose named point `t` is (a point of a cable reference), through the index.
     pub fn cable_point(&self, t: ConnectionPointId) -> Option<(CableId, usize)> {
-        let cable = referrers(&self.index.cable_points, &t).next()?;
-        let index = self.cables.get(&cable)?.cores.iter().position(|c| c.through.contains(&t))?;
-        Some((cable, index))
+        referrers(&self.index.cable_points, &t).next()
     }
 
     /// Whether `t` is a connection point: a component's terminal or a cable reference's point.

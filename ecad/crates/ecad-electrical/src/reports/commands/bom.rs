@@ -670,6 +670,10 @@ pub struct LineParams {
     /// The sub-items the line is for ("1,2,4").
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub r#for: FieldValue,
+    /// The contacts one of it has, as `setprop contacts` takes them (`1NO+1NC`, `53/54 NO`): the device's, while no list is typed
+    /// on the device itself. Qty counts them; a spare adds none.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub contacts: FieldValue,
     /// On a connector: the half the line belongs to (s or p).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub half: FieldValue,
@@ -862,6 +866,7 @@ impl LineParams {
             (Field::Kit, self.kit),
             (Field::For, self.r#for),
             (Field::Half, self.half),
+            (Field::Contacts, self.contacts),
         ])
     }
 }

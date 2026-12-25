@@ -171,6 +171,10 @@ pub struct CableaddParams {
     pub cable: Option<CableId>,
     /// The wires, in order.
     pub wires: Bounded<WireId, 1, MAX_CABLE_MEMBERS>,
+    /// The spare core of `cable` each wire takes (`["3"]`), one for each wire in the same order; without it, the next
+    /// spare ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cores: Option<Vec<String>>,
     /// The new cable's tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
@@ -195,8 +199,8 @@ impl Request for Cableadd {
 impl Command for Cableadd {
     fn run(params: CableaddParams, s: &mut Session) -> Result<CableaddReply, CmdError> {
         in_project(s, |p, pg, _| {
-            let (cable, ops) =
-                rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.wires.0, params.tag.as_deref())?;
+            let (cores, tag) = (params.cores.as_deref(), params.tag.as_deref());
+            let (cable, ops) = rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.wires.0, cores, tag)?;
             p.apply_edit(pg, "cableadd", "Add to cable", ops)?;
             Ok(CableaddReply { cable })
         })

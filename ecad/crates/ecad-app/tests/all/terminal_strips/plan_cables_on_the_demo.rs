@@ -144,6 +144,8 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
     let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     run("accessory", json!({"strip": s.hex(), "at": "end", "items": ["end_stop"]}));
     run("strippart", json!({"strip": s.hex(), "item": "end_stop", "maker": "Generic", "part_number": "ES-1"}));
+    let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run("strippart", json!({"strip": s.hex(), "item": "feedthrough", "maker": "Generic", "part_number": "TB-2"}));
     let d = doc(&mut h);
     let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
     let tag = reports.strips.get(s).unwrap().tag.clone();
@@ -162,6 +164,9 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
             assert_eq!(cell("cable"), cell("core"), "a core is named with its cable: {r:?}");
         }
     }
+    let block = rows.iter().find(|r| r[at("Row")].text == "terminal").unwrap();
+    assert_eq!(["Manufacturer", "Manufacturer Part No"].map(|n| block[at(n)].text.as_str()), ["Generic", "TB-2"]);
+    assert!(!block[at("Terminal type")].text.is_empty());
     let stop = rows.iter().find(|r| r[at("Row")].text == "accessory").expect("the end stop's line");
     let part = ["Manufacturer", "Manufacturer Part No", "Place"].map(|n| stop[at(n)].text.as_str());
     assert_eq!(part, ["Generic", "ES-1", ""], "its part under the part's own headings");

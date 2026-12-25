@@ -26,6 +26,11 @@ pub const MAX_LABEL_CHARS: usize = 16;
 /// Most millimetres a moved table is from its coil, in each direction.
 pub const MAX_OFFSET_MM: f64 = 2_000.0;
 
+/// A device's parts bring more contacts together than one list holds ([`MAX_POLES`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("its parts have {0} contacts together; a device has at most {MAX_POLES}")]
+pub struct TooManyContacts(pub u64);
+
 /// One label of an explicit pole (`13`, `L1`).
 pub type ContactLabel = crate::naming::text::Text<MAX_LABEL_CHARS>;
 

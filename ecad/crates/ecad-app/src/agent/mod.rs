@@ -449,8 +449,14 @@ impl Agent {
         self.listen_port = Some(port);
     }
 
-    /// Revoke the token file (the app is exiting).
+    /// Revoke the token file (the app is exiting), and answer the calls that never began: they changed nothing.
     pub fn shut_down(&mut self) {
+        let Some(port) = self.listen_port else { return };
+        self.take_arrivals();
+        let unbegun = self.waiting.drain(..).map(|w| w.req).filter(Request::begin);
+        for req in unbegun.chain(self.forwarded.drain(..).map(|f| f.req)) {
+            req.reply(channel::closed(port));
+        }
         if let Some(l) = &self.listener {
             l.revoke();
         }
@@ -846,6 +852,17 @@ impl App {
                 tools::say_not_kept(&mut reply, why);
             }
             req.reply(reply);
+        }
+    }
+
+    /// The window is closing and has written what it could: the calls whose changes are kept get their replies. Another's is
+    /// let go, so its client hears that the window closed and the change may be lost.
+    pub(crate) fn agent_reply_last(&mut self) {
+        let kept = self.project.clone().is_none_or(|p| p.keeping(&mut self.cad.session) == Keeping::Kept);
+        for Unkept { req, reply } in std::mem::take(&mut self.agent.unkept) {
+            if kept {
+                req.reply(reply);
+            }
         }
     }
 

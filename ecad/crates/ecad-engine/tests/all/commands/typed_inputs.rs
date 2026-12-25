@@ -1244,7 +1244,7 @@ fn the_bom_commands_keep_their_rule_words() {
         ("partline", json!({"device": k, "add": {"part_number": " "}}), "A part line needs at least one field: part_number, maker or description."),
         ("partline", json!({"device": k, "set": {"maker": "M"}}), "`line` (1 to 99) is required with `set` or `remove`, or give `add`"),
         ("partline", json!({"device": k, "line": 1}), "-K"),
-        ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use description,"),
+        ("bomitem", json!({"description": "x", "set": {}}), "`set` is not an item field. Use tag, description,"),
         ("bomitem", json!({"item": k, "delete": true}), "is not an item."),
         ("article", json!({"part_number": " ", "article_number": "A"}), "`part_number` is required"),
         ("article", json!({"part_number": "NOPE", "article_number": "A"}), "No part NOPE in this project."),
@@ -2011,7 +2011,7 @@ fn the_device_commands_keep_their_rule_words() {
     let rows: &[(&str, Value, &str)] = &[
         ("deviceprops", json!({"device": "000000000000000000000000000000ab"}), "No such device."),
         ("devicedelete", json!({"device": "000000000000000000000000000000ab"}), "No such device."),
-        ("ecaddelete", json!({}), "`wire`, `device` or `cable` (hex id) is required"),
+        ("ecaddelete", json!({}), "say what to delete with `wire`, `device`, `cable`, `wires`, `devices` or `cables` (hex ids)"),
         ("ecaddelete", json!({"wire": "000000000000000000000000000000ab"}), "No such wire."),
         ("ecaddelete", json!({"cable": "000000000000000000000000000000ab"}), "No such cable."),
         ("tagsettings", json!({"padding": 7}), "`padding` must be a whole number from 1 to 6"),
