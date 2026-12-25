@@ -10,10 +10,12 @@
 //! models were worked out again, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
+use crate::reports::report::{user_columns, user_field};
 use ecad_electrical::cables::CableField;
 use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
 use ecad_model::CableId;
+use ecad_model::objects::fields::Object;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -32,8 +34,8 @@ pub(crate) const CHECKS: ColumnId = ColumnId(8);
 
 /// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
 /// Properties sets them); the rest is read from the drawing and the plan.
-pub fn columns() -> Vec<Column> {
-    vec![
+pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+    let mut cols = vec![
         Column::set(CABLE.0, en!("cables.list.cable"), Width::Initial(90.0)),
         Column::set(TYPE.0, en!("cables.editor.cable_type"), Width::Initial(150.0)),
         Column::read(CORES.0, en!("cables.editor.cores"), Width::Initial(110.0)),
@@ -42,8 +44,10 @@ pub fn columns() -> Vec<Column> {
         Column::read(TO.0, en!("cables.list.to"), Width::Initial(390.0)),
         Column::read(GLANDS.0, en!("cables.list.glands"), Width::Initial(120.0)),
         Column::read(USED.0, en!("cables.list.cores_used"), Width::Initial(110.0)),
-        Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder),
-    ]
+    ];
+    cols.extend(user_columns(Object::Cable, names, true));
+    cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder));
+    cols
 }
 
 /// The cable report as a table source.
@@ -60,6 +64,8 @@ pub struct CablesSource {
     pub info: Vec<RowInfo>,
     /// Each row's cable type, by name (empty: none): the Type column shows and picks it.
     pub type_names: Vec<String>,
+    /// Each row's user fields.
+    pub user: Vec<ecad_model::UserValues>,
     /// What the rows are narrowed to (tag, type or an end holds it), the rows that match, the page of
     /// them shown and how many a page holds.
     pub find: String,
@@ -82,6 +88,7 @@ impl CablesSource {
                 || [CableColumn::Tag, CableColumn::Type, CableColumn::From, CableColumn::To]
                     .iter()
                     .any(|c| self.rows.text(*k, c.header()).to_lowercase().contains(&find))
+                || self.cols.iter().filter_map(|c| self.user.get(*k)?.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&find))
         };
         self.matches = self.rows.keys.iter().copied().filter(hit).collect();
         let per = self.per_page.max(1);
@@ -120,7 +127,7 @@ pub const EMPTY: &str = "No cables yet. The ribbon's Add cable builds one; a sla
 impl Default for CablesSource {
     fn default() -> Self {
         Self {
-            cols: columns(),
+            cols: columns(&Default::default()),
             rows: ReportRows::default(),
             ids: Vec::new(),
             rating: Default::default(),
@@ -132,6 +139,7 @@ impl Default for CablesSource {
             per_page: CABLES_PER_PAGE,
             shown: Vec::new(),
             type_names: Vec::new(),
+            user: Vec::new(),
         }
     }
 }
@@ -190,6 +198,7 @@ impl ReportColumns for CablesSource {
             },
             // The cable type, by name: the one thing the cable's cores, size and colours come from (typed, it picks
             // one of the project's cable types; no free text stands for a type).
+            _ if let Some(n) = user_field(col) => Cell::Input(self.user.get(k).map(|u| ecad_electrical::user_fields::text(u, n)).unwrap_or_default()),
             TYPE => Cell::Input(self.type_names.get(k).cloned().unwrap_or_default()),
             // The tag and length as typed (a value the report marks `?` is none yet).
             CABLE | LENGTH => {
@@ -622,6 +631,13 @@ impl CablesView {
             self.source.type_names = names;
             self.table.update(&self.source, Changed::All);
         }
+        let user: Vec<ecad_model::UserValues> = self.ids.iter().map(|k| doc.cables().get(k).map(|c| c.user.clone()).unwrap_or_default()).collect();
+        let cols = columns(&ecad_electrical::required_fields::renamed(doc));
+        if user != self.source.user || cols != self.source.cols {
+            (self.source.user, self.source.cols) = (user, cols);
+            self.source.refresh();
+            self.table.update(&self.source, Changed::All);
+        }
         self.colours_of = want;
         let c = &mut self.cores;
         c.colours = selected.map(|k| cable::core_colours(doc, k)).unwrap_or_default();
@@ -810,6 +826,8 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     let cable = picked.and_then(|k| v.ids.get(k).copied());
     let mut tick = None;
     let mut typed: Option<(CableId, CableField, String)> = None;
+    // A user field typed in the table.
+    let mut own: Option<(CableId, ecad_model::UserFieldNo, String)> = None;
     for (at, panel) in v.stack.order.clone().into_iter().enumerate() {
         let below = v.stack.below(panel);
         let shown = Stack::frame().show(ui, |ui| {
@@ -865,6 +883,10 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
                                 TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                                 TableEvent::Commit { key, col, value } => {
+                                    if let (Some(n), Some(k)) = (user_field(col), v.ids.get(key).copied()) {
+                                        own = Some((k, n, value));
+                                        continue;
+                                    }
                                     let field = match col {
                                         CABLE => Some(CableField::Tag),
                                         TYPE => Some(CableField::CableType),
@@ -980,6 +1002,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
         let _ = t.run_value("setprop", serde_json::json!({"cable": cable.hex(), "key": key, "value": value}));
     }
     // A cell typed in the table: one `cableedit`, as Properties sets that field.
+    if let Some((k, n, value)) = own {
+        t.run_line(&crate::workspace::detail::FieldOn::Cable(k).line(ecad_electrical::user_fields::key(n), &value));
+    }
     if let Some((k, field, value)) = typed {
         let set = ecad_electrical::cables::commands::cables::CablenewParams::one(field, &value);
         t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));

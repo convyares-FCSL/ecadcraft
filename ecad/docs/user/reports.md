@@ -21,7 +21,9 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
 the rating fields some device has a value for; another shows there once a device has one (set it in the
-device's Properties, under Rating); **Part type** shows what each part is on its device. The
+device's Properties, under Rating); **Part type** shows what each part is on its device; a [user field](properties.md#user-fields) with a name has a tick too: one
+column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
+listed, `C100, C200`). The cable list has its own **Columns** for a cable's user fields. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
 (it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.

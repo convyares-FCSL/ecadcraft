@@ -184,7 +184,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-9 W | Contact table: used contacts only or all, with change-over contacts listed | Built | Design |
 | DEV-10 W | Import a device list or I/O list from CSV or Excel and draw from it | Built | Owner |
 | DEV-11 W | Add, duplicate and delete rows from the ribbon in every list, and go to a row's page or its place on the panel | Built | Design |
-| DEV-12 | Your own fields on a device, shown and typed in its panel | Command only | Design |
+| DEV-12 W | Your own fields on a device, shown and typed in its panel | Built: five, named in Settings (SET-11) | Design |
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 ✓ | Set the contacts while placing a device | Built | Use |
 | DEV-14 ✓ | A breaker's own rated current in the Devices list | Built | Design |
@@ -204,7 +204,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-29 | Sensors for pressure, flow, level, light and gas, with 4-20 mA, 0-10 V, RTD, IO-Link and safety outputs and a measuring range | Proximity, float, limit, interlock and temperature only | Review |
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
-| DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
+| DEV-31 W | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Built: in the lists, the BOM, the cable list and their CSV, each off until ticked, and on a title block for a page. There is no list of pages with columns to put them in | Review |
 | DEV-32 W | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | Built | Use |
 | DEV-33 W | The Symbol card's header names what is selected | Built | Use |
 | DEV-34 W | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | Built | Use |
@@ -562,7 +562,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-4 | Project details that print: site and customer reference | Placeholder | Design |
 | SET-5 | Where each title block field gets its value, shown and chosen | Placeholder | Design |
 | SET-10 | Project title, site, company and project number each have one name, one box and a place in the title block, which can also show page type and scale; with SET-4 and SET-5 | "Title" and "Project name" are one field; site is stored with no box; company always prints blank | Review |
-| SET-11 | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Devices only, each with names of its own | Owner |
+| SET-11 W | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 | Which fields are required, set in Settings, Checks | Commands only | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
 | SET-8 | Automatic backups | Text only | Design |

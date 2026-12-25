@@ -44,6 +44,8 @@ pub enum Selected {
     Enclosure(usize),
 }
 
+/// A typed field's stable id (author id), followed by `.<key>` (`size`, `user.1`).
+pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 /// What the panel says with nothing selected.
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The greyed parts buttons' reason.
@@ -402,6 +404,10 @@ pub(crate) enum FieldOn {
     Door(ecad_model::EnclosureId, String, String),
     /// A location's or function's description, `key` its language: `designationedit`.
     Description(Aspect, u128),
+    /// A cable: `setprop`.
+    Cable(ecad_model::CableId),
+    /// A loose item: `bomitem`.
+    Item(ecad_model::LoosePartId),
 }
 
 /// Whose fields the store holds.
@@ -421,13 +427,25 @@ impl FieldOn {
             FieldOn::Device(c) => FieldOwner::Device(*c),
             FieldOn::Enclosure(e, _) | FieldOn::PanelPage(e, _) | FieldOn::Door(e, ..) => FieldOwner::Enclosure(*e),
             FieldOn::Description(a, id) => FieldOwner::Designation(*a, *id),
+            FieldOn::Cable(c) => FieldOwner::Cable(*c),
+            FieldOn::Item(i) => FieldOwner::Item(*i),
         }
     }
 
     /// The command line that sets `key` to `value` (an empty value clears it).
-    fn line(&self, key: &str, value: &str) -> String {
+    pub(crate) fn line(&self, key: &str, value: &str) -> String {
         let v = value.trim();
+        let or_none = || if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
+        let user = key.strip_prefix(ecad_electrical::user_fields::PREFIX).map(|n| serde_json::json!({ n: or_none() }));
         match self {
+            FieldOn::Cable(c) => format!("setprop {}", serde_json::json!({"cable": c.hex(), "key": key, "value": or_none()})),
+            FieldOn::Item(i) => {
+                let set = user.map_or_else(|| serde_json::json!({ key: or_none() }), |u| serde_json::json!({ "user": u }));
+                format!("bomitem {}", serde_json::json!({"item": i.hex(), "set": set}))
+            }
+            FieldOn::Enclosure(_, location) if user.is_some() => {
+                format!("enclosure {}", serde_json::json!({"location": location, "user": user}))
+            }
             FieldOn::Device(c) => {
                 let value = if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v) };
                 format!("setprop {}", serde_json::json!({"device": c.hex(), "key": key, "value": value}))
@@ -611,6 +629,47 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
     }
 }
 
+/// `d` with its object's user fields that have a name, after its other sections; the object is the one its part list
+/// belongs to, else `device`.
+fn with_user_fields(t: &mut App, mut d: Detail, device: Option<DeviceId>) -> Detail {
+    use ecad_electrical::user_fields as user;
+    use ecad_model::objects::fields::Object;
+    let owner = d.sections.iter().find_map(|s| s.parts.as_ref()).map(|p| p.owner.clone());
+    let on = match owner {
+        Some(PartsOwner::Device(c)) => FieldOn::Device(c),
+        Some(PartsOwner::Cable(c)) => FieldOn::Cable(c),
+        Some(PartsOwner::Enclosure(e, code)) => FieldOn::Enclosure(e, code),
+        Some(PartsOwner::Item(i)) => FieldOn::Item(i),
+        Some(PartsOwner::Terminal(..)) => return d,
+        Some(PartsOwner::Read) | None => match device {
+            Some(c) => FieldOn::Device(c),
+            None => return d,
+        },
+    };
+    let Some(p) = t.project.clone() else { return d };
+    let read = p.read(&mut t.cad.session, |p, _| {
+        let doc = p.ledger.document();
+        let (object, values) = match &on {
+            FieldOn::Device(c) => (Object::Device, doc.devices().get(c).map(|x| &x.user)),
+            FieldOn::Cable(c) => (Object::Cable, doc.cables().get(c).map(|x| &x.user)),
+            FieldOn::Item(i) => (Object::Item, doc.loose_parts().get(i).map(|x| &x.user)),
+            FieldOn::Enclosure(e, _) => (Object::PanelPart, doc.enclosures().get(e).map(|x| &x.user)),
+            FieldOn::PanelPage(..) | FieldOn::Door(..) | FieldOn::Description(..) => return Vec::new(),
+        };
+        let Some(values) = values else { return Vec::new() };
+        user::named(doc, object).into_iter().map(|(n, name)| (user::key(n), name, user::text(values, n))).collect()
+    });
+    let fields: Vec<FieldEdit> = read
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(key, label, value)| FieldEdit { label, on: on.clone(), key, value, choices: &[], placeholder: String::new() })
+        .collect();
+    if !fields.is_empty() {
+        d.sections.push(Section { title: tr!("settings.user_fields.user_fields"), fields, ..Section::default() });
+    }
+    d
+}
+
 /// One value row: the label, the value (boxed when set here), its hint at the right.
 pub(crate) fn prop_row(ui: &mut egui::Ui, p: &Prop) {
     let kind = match (p.later.is_some(), p.set) {
@@ -675,7 +734,13 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
             }
             let e = store.text(f.on.owner(), FIELD_LINE, f.key, &f.value);
             let r = crate::inspector::widgets::row(ui, &f.label, |ui| {
-                ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextEntry::new(&mut e.1, &f.label).placeholder(&f.placeholder).show(ui)).inner
+                ui.add_enabled_ui(writable, |ui| {
+                    ecad_widgets::control::TextEntry::new(&mut e.1, &f.label)
+                        .placeholder(&f.placeholder)
+                        .author_id(&format!("{DETAIL_FIELD}.{}", f.key))
+                        .show(ui)
+                })
+                .inner
             });
             let done = r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if done && e.1.trim() != e.0.trim() {
@@ -1346,7 +1411,11 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         }
     }
     let s = ecad_widgets::SHELL;
-    let Some(d) = detail(t, key) else {
+    let group = match key {
+        Some(Selected::Strip(c) | Selected::Node(c)) => Some(c),
+        _ => owner,
+    };
+    let Some(d) = detail(t, key).map(|d| with_user_fields(t, d, group)) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
             ui.label(egui::RichText::new(crate::text::label(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });

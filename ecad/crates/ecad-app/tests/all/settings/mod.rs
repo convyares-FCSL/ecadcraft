@@ -17,4 +17,5 @@ pub(crate) mod standards;
 pub(crate) mod styles;
 pub(crate) mod text;
 pub(crate) mod topics;
+mod user_fields;
 pub(crate) mod wire_numbers;

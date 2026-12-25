@@ -16,9 +16,26 @@ fn project_default(key: &str, value: &str) -> Option<Out> {
     use ecad_electrical::styles::commands::defaults::{Setdefault, Target, call};
     ecad_engine::commands::line::<Setdefault>(&call(key, ecad_model::registry::Level::Project, Target::Project, Some(value))).ok().map(Out::Run)
 }
+/// A tick for each of `fields`, by its name: the report has a column for those in `ticked`, which `key` stores.
+fn user_columns(ui: &mut egui::Ui, fields: &[(FieldId, String)], ticked: &[String], key: &str, out: &mut Option<Out>) {
+    // A column is ticked for its name, whichever type's field of that name it was ticked for.
+    let on = |name: &str| ticked.iter().any(|t| t.to_lowercase() == name.to_lowercase());
+    for (field, name) in fields {
+        let mut now = on(name);
+        let r = Checkbox::new(&mut now, name).show(ui);
+        prim::author_id(&r, &format!("{COLUMN_USER}.{}", field.word()));
+        if r.changed() {
+            let words: Vec<&str> = fields.iter().filter(|(f, n)| if f == field { now } else { on(n) }).map(|(f, _)| f.word()).collect();
+            *out = project_default(key, &if words.is_empty() { "none".to_string() } else { words.join(", ") });
+            ui.close();
+        }
+    }
+}
+
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::defaults::print::PrintColour;
 use ecad_engine::reports::commands::{PrintbookParams, ScopeParam};
+use ecad_model::objects::fields::{FieldId, Object};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, SearchField, Tone};
 use ecad_widgets::tokens::{size, space};
@@ -182,6 +199,8 @@ pub struct Reports {
     /// add-item button are greyed when not), each BOM row's item when it lists one item only, and
     /// the BOM as CSV (Qty a number, a Unit column), row for row with the shown table.
     pub view: BomView,
+    /// The user fields the cable report shows.
+    cable_user: Vec<FieldId>,
     /// The fields the project shows by another name (Settings ▸ Checks).
     pub(crate) names: crate::reports::report::Names,
     pub writable: bool,
@@ -205,6 +224,8 @@ pub const COLUMN_PART_TYPE: &str = "ecad.reports.columns.part_type";
 pub const COLUMN_NESTED: &str = "ecad.reports.columns.nested";
 /// The Columns menu's Rating submenu; each of its checkboxes is `ecad.reports.columns.rating.<word>`.
 pub const COLUMN_RATING: &str = "ecad.reports.columns.rating";
+/// A user field's checkbox in a Columns menu: `ecad.reports.columns.user.<field>`.
+pub const COLUMN_USER: &str = "ecad.reports.columns.user";
 pub const ADD_ITEM: &str = "ecad.reports.additem";
 pub const SETUP: &str = "ecad.reports.setup";
 /// The status words for an item row (it is on no page).
@@ -292,6 +313,7 @@ impl Reports {
         }
         self.gos.clear();
         self.view = o.view.clone();
+        self.cable_user = o.cable_user_columns().to_vec();
         self.places = crate::reports::bom_setup::location_levels(doc);
         self.names.clone_from(o.field_names());
         self.ratings_in_use = o.ratings_in_use();
@@ -384,6 +406,11 @@ impl Reports {
         Table { names: t.names.clone(), headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
     }
 
+    /// The names `fields` are shown by.
+    fn names_of(&self, fields: &[FieldId]) -> Vec<String> {
+        fields.iter().filter_map(|f| self.names.get(f).cloned()).collect()
+    }
+
     /// The BOM tab's Columns menu and + Item.
     pub(crate) fn bom_tools(&mut self, ui: &mut egui::Ui, out: &mut Option<Out>, item: bool) {
         let writable = self.writable;
@@ -430,6 +457,12 @@ impl Reports {
                     ui.label(egui::RichText::new(tr!("reports.panel.other_ratings")).small().weak());
                 });
                 prim::author_id(&rating.response, COLUMN_RATING);
+                // A user field of the devices, items, enclosures or cables the BOM lists, once for each name.
+                let mut names = std::collections::BTreeSet::new();
+                let lists = |f: &FieldId| f.user_no().is_some() && f.object() != Object::Page;
+                let fields: Vec<_> =
+                    self.names.iter().filter(|(f, n)| lists(f) && names.insert(n.to_lowercase())).map(|(f, n)| (*f, n.clone())).collect();
+                user_columns(ui, &fields, &self.names_of(&self.view.user), "bom.column.user", out);
                 if self.group == Group::Location {
                     let mut nested = self.view.nested;
                     let r = Checkbox::new(&mut nested, tr!("reports.panel.lines_under_devices")).show(ui);
@@ -565,6 +598,19 @@ impl Reports {
                         {
                             self.hide_not_drawn = !on;
                         }
+                    }
+                    let fields: Vec<_> = self
+                        .names
+                        .iter()
+                        .filter(|(f, _)| f.user_no().is_some() && f.object() == Object::Cable)
+                        .map(|(f, n)| (*f, n.clone()))
+                        .collect();
+                    if self.tab == Tab::Cables && self.cores_of.is_none() && !fields.is_empty() {
+                        let ticked = self.names_of(&self.cable_user);
+                        let menu = ui.add_enabled_ui(self.writable, |ui| {
+                            ui.menu_button(tr!("reports.panel.columns"), |ui| user_columns(ui, &fields, &ticked, "bom.column.cable_user", &mut out))
+                        });
+                        prim::author_id(&menu.inner.response, COLUMNS);
                     }
                     if self.tab == Tab::Cables && self.cores_of.is_some() {
                         let back = ui.add(Button::new(tr!("reports.panel.all_cables")).small());
