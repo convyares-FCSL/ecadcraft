@@ -15,7 +15,7 @@
 //! | Merge, both automatic | the lower number wins, one of the net's own potential before any other ([`kept_of`]) |
 //! | Merge, one fixed | the fixed number wins, written fixed on all |
 //! | Merge, two different fixed | nothing is rewritten (a Checks error); the net shows the lower |
-//! | Split, automatic | the part with more conductors keeps it (tie: the lowest conductor ID); the other gets the next free |
+//! | Split, automatic | the part with more conductors keeps it (tie: the part first in drawing order); the other gets the next free |
 //! | Split, fixed | both keep it (a Checks error) |
 //! | Its potential changed and the automatic number has another prefix | the next free of the new potential |
 //! | A terminal block it runs through is numbered `new_number` | the wires on the block's clamp 2 take a number of their own, from the potential's sequence |
@@ -38,6 +38,7 @@
 //! This module reads the document and returns ops; it changes nothing itself.
 
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_merge_derive::Merge3;
@@ -966,15 +967,20 @@ pub(crate) fn nets_touched(doc: &Document, ops: &[Op]) -> (BTreeSet<NetKey>, BTr
     (nets, potential)
 }
 
-/// What [`net_rank`] orders nets carrying one number by: fixed first, then more conductors,
-/// then the lower first conductor.
-fn net_rank(net: &NetData, number: &str) -> (bool, usize, std::cmp::Reverse<Option<WireId>>) {
-    (net.fixed.contains_key(number), net.wires.len(), std::cmp::Reverse(net.first_conductor()))
+/// What orders nets carrying one number: fixed first, then more conductors. Two alike go by [`drawn_before`].
+fn net_rank(net: &NetData, number: &str) -> (bool, usize) {
+    (net.fixed.contains_key(number), net.wires.len())
+}
+
+/// Whether the wires `a` come before `b` in drawing order; at one place, or drawn nowhere, the lower first ID.
+fn drawn_before(doc: &Document, a: &BTreeSet<WireId>, b: &BTreeSet<WireId>) -> bool {
+    let mut places = crate::naming::numbering::Places::new(doc);
+    (places.first_landing(a), a.first()) < (places.first_landing(b), b.first())
 }
 
 /// Whether `unit` (a group of net `id`, [`units`]) keeps `number` among every group carrying it:
-/// per net, against the other nets ([`net_rank`]); per conductor, against every other wire
-/// carrying it (fixed first, then the earlier in its net's order, then the lower ID).
+/// per net, against the other nets ([`net_rank`], then the drawing); per conductor, against every other wire
+/// carrying it (fixed first, then the earlier in its net's order, then the drawing).
 fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
     let conn = doc.connectivity();
     match doc.settings.wiring.number_by {
@@ -983,16 +989,25 @@ fn keeps(doc: &Document, id: NetKey, unit: &NetData, number: &str) -> bool {
             let mine = net_rank(me, number);
             // A net that only just got a wire carrying it, and keeps its own number, has no claim.
             let claims = |o: &NetData| units(doc, o).iter().any(|u| net_number(doc, u).as_deref() == Some(number));
-            conn.nets_numbered(number).filter(|(n, _)| *n != id).filter_map(|(n, _)| conn.net(n)).all(|o| net_rank(o, number) < mine || !claims(o))
+            conn.nets_numbered(number).filter(|(n, _)| *n != id).filter_map(|(n, _)| conn.net(n)).all(|o| match net_rank(o, number).cmp(&mine) {
+                Ordering::Less => true,
+                Ordering::Equal => drawn_before(doc, &me.wires, &o.wires) || !claims(o),
+                Ordering::Greater => !claims(o),
+            })
         }
         NumberBy::Conductor => {
-            let rank = |w: WireId| doc.wires.get(&w).map(|x| (x.number_fixed(), std::cmp::Reverse((x.net_order, w))));
-            let Some(mine) = unit.first_conductor().and_then(rank) else { return true };
+            let rank = |w: WireId| doc.wires.get(&w).map(|x| (x.number_fixed(), std::cmp::Reverse(x.net_order)));
+            let Some((me, mine)) = unit.first_conductor().and_then(|w| Some((w, rank(w)?))) else { return true };
             conn.nets_numbered(number)
                 .filter_map(|(n, _)| conn.net(n))
                 .flat_map(|n| n.wires.iter().copied())
                 .filter(|w| !unit.wires.contains(w) && doc.wires.get(w).and_then(|x| x.number_text()) == Some(number))
-                .all(|w| rank(w).is_none_or(|o| o < mine))
+                .all(|w| {
+                    rank(w).is_none_or(|o| match o.cmp(&mine) {
+                        Ordering::Equal => drawn_before(doc, &BTreeSet::from([me]), &BTreeSet::from([w])),
+                        other => other.is_lt(),
+                    })
+                })
         }
     }
 }

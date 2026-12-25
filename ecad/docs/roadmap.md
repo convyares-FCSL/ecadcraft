@@ -293,7 +293,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-18 ✓ | Joining two numbered wires keeps the same number every time, and says which | Built | Use |
 | WIR-19 | A wire's number shown at more than one place on a page, and a plain answer when it can't print where asked | Once a page; the command says shown when nothing prints | Use |
 | WIR-20 ✓ | A cable screen drawn as a tee listed with its own two ends in the wire list | Built | Use |
-| WIR-21 | A net split into two equal halves gives the same half its old number every time | Either half, from run to run | Use |
+| WIR-21 W | A net split into two equal halves gives the same half its old number every time | Built | Use |
 | WIR-22 | Merging two potentials takes everything with it: a wire type into a potential that has none, and lines with a free end | The merge is refused with "potential is 1 to 24 characters"; such a line loses its potential | Use |
 | WIR-23 | The Cables table keeps the same cable picked when a rename or a deletion moves the rows | The highlight stays on the row, so another cable is picked | Use |
 | WIR-24 | Add to cable takes the core picked, not only the cable | The cable's next spare core; `cableadd` takes none | Use |

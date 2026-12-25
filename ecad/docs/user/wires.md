@@ -120,6 +120,8 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   dropped.` The Wire tool's joins, Join Wires and `connectpoints` refuse two different numbers both fixed by hand: change
   one first. Where a join does happen (a line drawn from point to point, a continuation, a jumper bar), both fixed
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
+- **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
+  many wires on each, the part that comes first in the drawing order keeps it, every time.
 - **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
