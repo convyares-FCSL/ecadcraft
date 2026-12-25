@@ -13,6 +13,7 @@ pub(crate) mod rating;
 pub(crate) mod routing;
 pub(crate) mod same_build;
 mod series_poles;
+mod sized_upstream;
 pub(crate) mod teed_leads_on_the_demo;
 mod traced_supply;
 pub(crate) mod volt_drop;

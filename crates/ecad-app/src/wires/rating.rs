@@ -230,20 +230,48 @@ fn rows(r: &Rating) -> Vec<Row> {
 }
 
 fn carries(r: &Rating) -> Row {
-    let iz =
-        r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))).unwrap_or_else(|| "\u{2014}".into());
+    let iz = r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))).unwrap_or_else(|| "\u{2014}".into());
     let mut x = row(tr!("wires.rating.carries"), iz, tr!("wires.rating.no_protective_device"));
     x.strong = true;
     if let Some(d) = &r.device {
+        // What it is sized for, when that is less than all of the device upstream.
+        let counted = r.sized_for().filter(|a| Some(*a) != d.amps);
+        let of = |a: f64| match counted {
+            Some(counted) => tr!(
+                "wires.rating.tag_amps_counted_of_it",
+                tag = d.tag.to_string(),
+                amps = dataset::fmt_num(a),
+                counted = circuits::circuit::fmt_amps(counted, None)
+            ),
+            None => format!("{} {} A", d.tag, dataset::fmt_num(a)),
+        };
         match (d.amps, r.iz) {
             (Some(a), Some(iz)) => {
-                let ok = iz >= a;
-                x.note = format!("{} {} A {}", d.tag, dataset::fmt_num(a), if ok { "\u{2713}" } else { "\u{d7}" });
+                let ok = iz >= counted.unwrap_or(a);
+                x.note = format!("{} {}", of(a), if ok { "\u{2713}" } else { "\u{d7}" });
                 x.tone = Some(if ok { Tone::Ok } else { Tone::Error });
                 x.tip = tr!("wires.rating.tag_how_ib_in_iz_for", tag = d.tag.to_string(), how = d.how.word().to_string());
             }
             (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = d.tag.to_string()),
-            (Some(a), None) => x.note = format!("{} {} A", d.tag, dataset::fmt_num(a)),
+            (Some(a), None) => x.note = of(a),
+        }
+        if let Some(l) = &r.limit {
+            let mut why = Vec::new();
+            if let Some(b) = &l.breakers {
+                why.push(tr!("wires.rating.sized_for_breakers", amps = circuits::circuit::fmt_amps(b.amps, None), breakers = b.words()));
+            }
+            if let Some(s) = &l.share {
+                let n = s.among.to_string();
+                why.push(if s.taken_as_equal {
+                    tr!("wires.rating.shared_equally", n = n)
+                } else {
+                    tr!("wires.rating.shared_by_size_and_length", n = n)
+                });
+            }
+            for w in why {
+                x.tip.push_str(if x.tip.is_empty() { "" } else { "\n" });
+                x.tip.push_str(&w);
+            }
         }
     }
     x

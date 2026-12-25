@@ -291,6 +291,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Panel wires with no bundling factor | `rating-bundling-unset` | Warning |
 | Protected by names no device | `rating-device-missing` | Warning |
 | Rated wires and cables with no protective device | `rating-no-device` | Note |
+| Wires sized for the breakers they feed, not for the power supply | `rating-fed-breakers` | Note (one row per supply) |
 | Fed by two protective devices | `rating-two-devices` | Note |
 | Device rating has no readable current | `rating-device-unread` | Note |
 | Protected by a device that is not a protective kind | `rating-named-device` | Note |
@@ -307,6 +308,108 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Rating value ECAD does not read | `rating-bad-value` | Note |
 
 What the rating checks calculate is in [circuits.md](circuits.md).
+
+#### Wire or cable rated below its protective device
+
+**What it means.** The wire or cable can carry less than what is upstream of it lets through. In a fault or an overload it
+overheats, and nothing switches it off in time.
+
+**The rule.** A wire is sized for what is upstream of it, back towards the supply, never for what it happens to feed. The
+first of these found from the wire counts, in full:
+
+| Upstream | The current that counts |
+| --- | --- |
+| A protective device: a breaker, a fuse, a fuse of a bank or a strip | Its In |
+| A DC power supply, with no protective device between | Its **Output current** |
+| A transformer, with no protective device between | Its rated secondary current: **Output current** when typed, else its power over its secondary voltage, or for `3~` over 1.732 times that voltage |
+
+A transformer can feed a short circuit with many times its rating. So what follows it never makes its wires smaller, and the
+note **Rated wires and cables with no protective device** stays beside this row.
+
+**Exceptions.**
+
+- *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
+  feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
+  - all that the wire feeds, through terminals and branches, is breakers, fuses or fuse banks, each with its rating typed. A
+    lamp, a contact or a plug on the way ends the exception. A fuse bank counts the fuses of all its outputs;
+  - it is a panel wire, not a core of a cable;
+  - the supply has a location, and every terminal and breaker on the way is at that same location.
+
+  Its length plays no part. A note says so for each supply:
+  [Wires sized for the breakers they feed](#wires-sized-for-the-breakers-they-feed-not-for-the-power-supply).
+- *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
+  for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
+  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
+
+**What it leaves out.** The way back (0V, N) of a supply or a transformer is not judged by it. Nor is a wire with no size or no
+rating table, or one whose upstream device has no rating: those have rows of their own. A transformer with more than two
+output points and no **Phases** typed gives no result.
+
+**Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
+counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A.
+
+**Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
+2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`.
+
+**To put it right.** Use a larger size (the row offers it when the table has one), or put a protective device with a smaller
+In nearer the supply. For a supply that feeds breakers, type the rating of each and set the locations.
+
+**Settings.** The rating table, installation method and temperatures set what a wire carries ([circuits.md](circuits.md)).
+**Protected by** on the wire names the device by hand; a supply named so counts its whole output current.
+
+#### Wires sized for the breakers they feed, not for the power supply
+
+**What it means.** Some wires from a DC power supply are smaller than its output current asks for, because they feed breakers
+only. They hold only while each breaker keeps its load under its In. A short circuit on such a wire itself is limited by the
+supply alone, so keep them short.
+
+**The rule.** One note for each supply that has such a wire, with the In of all the breakers those wires feed and the supply's
+output current. When it holds is under
+[Wire or cable rated below its protective device](#wire-or-cable-rated-below-its-protective-device).
+
+**What it leaves out.** A supply whose output current is no more than its breakers together: its wires are sized for that
+output. How long the wires are is not checked.
+
+**Example.** -G01 gives 40 A and feeds two 6 A breakers: `Wires from -G01 are sized for the breakers they feed, 12 A together,
+not for its 40 A output; keep them short.` With an output of 10 A there is no note, as 10 A is what the wires count.
+
+**To put it right.** Nothing is wrong when the wires are short. Else size them for the whole output, or fit a breaker at the
+supply. Ignore the row, or turn the check off, once you have looked.
+
+**Settings.** None of its own.
+
+#### Rated wires and cables with no protective device
+
+**What it means.** No breaker or fuse was found upstream, so nothing on the drawing switches the wire off in a fault.
+
+**The rule.** From the wire back through terminals and contacts, no protective device is reached. A DC power supply counts as
+one, as it limits its own current. A transformer does not: its wires are judged by its secondary current and are counted here
+too.
+
+**What it leaves out.** Wires and cables with no rating data.
+
+**Fine.** A 2 A fuse straight after the transformer: the wires past the fuse are not counted. **Not fine.** A transformer that
+feeds a coil straight: 1 is counted, whatever the wire's size.
+
+**To put it right.** Draw the breaker or fuse, or name it in **Protected by** when it is on no page.
+
+**Settings.** None of its own.
+
+#### Device rating has no readable current
+
+**What it means.** A device upstream of a rated wire has no current to compare with, so the wire is not judged.
+
+**The rule.** A breaker or fuse needs its rating, a DC power supply its **Output current**, and a transformer its **Output
+current** or its power, secondary voltage and phases. Blank phases count as one phase on a transformer with at most two
+output points.
+
+**What it leaves out.** Devices that no rated wire comes from.
+
+**Fine.** `400/24 V` and `240 VA`: 10 A. **Not fine.** `240 VA` with no voltage: `-T01's secondary current is not known`.
+
+**To put it right.** Type the missing value on the device.
+
+**Settings.** None of its own.
 
 ### Terminal strips
 

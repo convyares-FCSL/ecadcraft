@@ -493,6 +493,34 @@ pub struct ProtectingDevice {
     pub how: circuits::trace::How,
 }
 
+/// The current a wire or cable is sized for.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct SizedFor {
+    /// In (A) of the device upstream, but where the two below say why it is less.
+    pub amps: f64,
+    /// The protective devices it feeds, and nothing else, from a DC power supply: their In added up counts, not all the
+    /// supply can give. The first few, when there are many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breakers: Vec<String>,
+    /// How many conductors between the same two places share the current, itself among them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_parallel: Option<usize>,
+    /// They are taken to share it equally, as a size or a length of one is not known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken_as_equal: bool,
+}
+
+impl SizedFor {
+    fn of(l: &circuits::upstream::Limit) -> Self {
+        SizedFor {
+            amps: l.amps,
+            breakers: l.breakers.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
+            in_parallel: l.share.map(|s| s.among),
+            taken_as_equal: l.share.is_some_and(|s| s.taken_as_equal),
+        }
+    }
+}
+
 /// The running design current.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct LoadRow {
@@ -581,6 +609,9 @@ pub struct RatingRow {
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
     pub device: Option<ProtectingDevice>,
+    /// The current it is sized for by that device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sized_for: Option<SizedFor>,
     /// The running design current.
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
@@ -663,9 +694,10 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             .map(|f| FactorRow { name: f.name.to_string(), factor: f.factor, input: f.input.clone(), from: f.from.words() })
             .collect(),
         iz: r.iz,
-        iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
+        iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))),
         summary: r.summary(),
         device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
+        sized_for: r.limit.as_ref().map(SizedFor::of),
         load: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
