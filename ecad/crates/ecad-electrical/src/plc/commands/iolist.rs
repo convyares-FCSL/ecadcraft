@@ -264,7 +264,7 @@ impl Generic for Iolist {
         let limit = p.limit.map_or(crate::reports::DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)).clamp(1, crate::reports::MAX_LIMIT);
         let after = p.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
         let doc = cx.doc;
-        let plc = &cx.derived.reports(doc).plc;
+        let plc = cx.derived.plc(doc);
         let only_rack = p.rack.as_deref().map(|t| rack_named(doc, t)).transpose()?;
         let only_card = p.card.as_deref().map(|t| card_named(doc, t)).transpose()?;
         let mut cards = Vec::new();

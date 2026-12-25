@@ -61,24 +61,21 @@ fn points(h: &mut H, c: DeviceId) -> Vec<(String, String)> {
 }
 
 fn addr(h: &mut H, c: DeviceId, i: u32) -> Option<String> {
-    h.cfg(|p| {
-        p.reports();
-        let o = p.kept_reports().unwrap();
-        o.plc.address_of(c, i).0
-    })
+    h.cfg(|p| p.reports().plc.address_of(c, i).0)
 }
 
 fn out_addr(h: &mut H, c: DeviceId, i: u32) -> Option<String> {
-    h.cfg(|p| {
-        p.reports();
-        let o = p.kept_reports().unwrap();
-        o.plc.automatic(c, i, true)
-    })
+    h.cfg(|p| p.reports().plc.automatic(c, i, true))
 }
 
 fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
     let (cmd, params) = h
-        .cfg(|p| accessory_fix_commands(p.reports(), fix).into_iter().nth(i).map(|(_, c, v)| (c.to_string(), v)))
+        .cfg(|p| {
+            accessory_fix_commands(p.ledger.document(), p.derived().plc(p.ledger.document()), fix)
+                .into_iter()
+                .nth(i)
+                .map(|(_, c, v)| (c.to_string(), v))
+        })
         .unwrap_or_else(|| panic!("no button {i} for {fix:?}"));
     h.run(&cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"))
 }
@@ -305,10 +302,7 @@ fn registry_switches_change_the_texts() {
     assert!(texts(&mut h, di, |t| t.of == TextOf::Address).iter().all(|(_, shown)| !shown));
     h.run("setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"})).unwrap();
     assert!(texts(&mut h, di, |t| t.of == TextOf::ChannelText && t.rotation.is_upright()).contains(&("Pump 1 running".into(), true)));
-    // An object value changes its card only.
     h.run("setprop", json!({"device": di.hex(), "key": "plc.channel.first", "value": "1"})).unwrap();
-    let changed = h.cfg(|p| p.reports().plc.last_changed.clone());
-    assert!(changed.contains(&di) && changed.len() <= 2, "an object value changes its card only ({changed:?})");
     let nums = texts(&mut h, di, |t| t.of == TextOf::ChannelNo);
     assert!(nums.iter().any(|(v, _)| v == "1") && !nums.iter().any(|(v, _)| v == "0"), "{nums:?}");
     same_as_built(&mut h);

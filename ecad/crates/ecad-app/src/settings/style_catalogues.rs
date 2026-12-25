@@ -485,9 +485,13 @@ pub(crate) fn show_detail(
     }
     if let Some(pick) = &mut st.replace {
         let users = d.users.1.clone();
+        // The accessories of a part type keep its name: nothing takes its place.
+        let keeps_name = cat.catalogue == ecad_model::StyleCatalogue::PartType;
         ui.label(
             RichText::new(if users.is_empty() {
                 tr!("settings.style_catalogues.delete_name", name = d.name.to_string())
+            } else if keeps_name {
+                tr!("settings.style_catalogues.delete_name_kept", name = d.name.to_string())
             } else {
                 tr!("settings.style_catalogues.users_use_name_replace_with", users = users.to_string(), name = d.name.to_string())
             })
@@ -498,12 +502,13 @@ pub(crate) fn show_detail(
         ui.horizontal(|ui| {
             let names: Vec<&str> = others.iter().map(|o| o.1.as_str()).collect();
             let mut at = others.iter().position(|o| o.0 == *pick).unwrap_or(usize::MAX);
-            if Select::new(&mut at, &names, tr!("settings.style_catalogues.replace_with"))
-                .author_id(REPLACE_WITH)
-                .placeholder(pick.as_str())
-                .width(NAME_WIDTH)
-                .show(ui)
-                .changed()
+            if !keeps_name
+                && Select::new(&mut at, &names, tr!("settings.style_catalogues.replace_with"))
+                    .author_id(REPLACE_WITH)
+                    .placeholder(pick.as_str())
+                    .width(NAME_WIDTH)
+                    .show(ui)
+                    .changed()
                 && let Some((oid, _)) = others.get(at)
             {
                 *pick = oid.clone();
@@ -512,7 +517,7 @@ pub(crate) fn show_detail(
             cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });
         if go {
-            let replace_with = (!users.is_empty() && !pick.is_empty()).then(|| pick.clone());
+            let replace_with = (!keeps_name && !users.is_empty() && !pick.is_empty()).then(|| pick.clone());
             out.push(run::<Deletestyle>(&DeletestyleParams { catalogue: cat.catalogue, id: Some(d.id.text()), name: None, replace_with }));
         }
         if go || cancel {

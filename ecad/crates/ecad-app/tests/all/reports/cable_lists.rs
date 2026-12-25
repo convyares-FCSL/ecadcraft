@@ -33,8 +33,8 @@ fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>, (usi
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let l = Laid::of(d, page, kind, p.kept_reports());
-        let printed = ecad_electrical::pages::generated::sheets_of(d, page, p.kept_reports());
+        let l = Laid::of(d, page, kind, Some(p.reports()));
+        let printed = ecad_electrical::pages::generated::sheets_of(d, page, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows, (printed, l.sheets.len()))
     })
     .unwrap()
@@ -52,12 +52,7 @@ fn col(cols: &[String], name: &str) -> usize {
 fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| {
-        let mut rows: Vec<_> = p.checks().rows().cloned().collect();
-        rows.extend(p.reports().checks());
-        rows
-    })
-    .unwrap()
+    p.configure(&mut t.cad.session, |p| p.checks().rows().cloned().collect::<Vec<_>>()).unwrap()
 }
 
 #[test]

@@ -335,7 +335,7 @@ impl Generic for Plcracks {
             Some(t) => Some(rack_named(doc, t)?),
             None => None,
         };
-        let plc = &cx.derived.reports(doc).plc;
+        let plc = cx.derived.plc(doc);
         let racks = plc.racks_by_tag().into_iter().filter(|r| only.is_none_or(|x| x == r.id)).map(|r| plc.rack_plan(doc, r)).collect();
         let unracked = if only.is_some() { Vec::new() } else { plc.unracked_by_tag().into_iter().filter_map(|c| plc.card_plan(doc, c)).collect() };
         Ok(Outcome::answer(PlcracksReply { racks, unracked }))

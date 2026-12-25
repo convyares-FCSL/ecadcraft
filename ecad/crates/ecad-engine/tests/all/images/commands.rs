@@ -290,6 +290,45 @@ fn a_missing_or_damaged_picture_is_named_in_checks_and_replace_puts_it_back() {
     }
 }
 
+/// Two projects with the same picture, one of them open: the other's lost copy is a frame and is named in Checks, and
+/// the sound one still shows.
+#[test]
+fn a_lost_picture_is_lost_while_another_open_project_shows_the_same_one() {
+    for (seed, damaged) in [(5013, false), (5015, true)] {
+        let (d, d2) = (TempDir::new("image-sound"), TempDir::new("image-lost"));
+        let project = |d: &TempDir, seed| {
+            let (mut h, path) = saved(d, seed);
+            add(&mut h, d, "Logo.png", &logo(310, 124));
+            h.run("placeimage", json!({"image": "Logo", "at": [100, 100]})).unwrap();
+            h.write().unwrap();
+            (h, path)
+        };
+        let (mut sound, _) = project(&d, seed);
+        let (mut other, path) = project(&d2, seed + 1);
+        let hash = other.doc().images().values().next().unwrap().hash;
+        close(other);
+        break_asset(&path, &hash, damaged);
+
+        let mut lost = reopen(&path, 14);
+        assert_eq!(image_checks(&mut lost).len(), 1, "damaged: {damaged}");
+        assert!(!has_its_file(&mut lost));
+        assert_eq!(image_checks(&mut sound), Vec::<String>::new());
+        assert!(has_its_file(&mut sound));
+        close(lost);
+        close(sound);
+    }
+}
+
+/// Whether the one picture on the page shown, and on a drawing of it made afresh, has its file.
+fn has_its_file(h: &mut H) -> bool {
+    use ecad_canvas::doc::{Drawing, EntityKind};
+    let of = |d: &Drawing| d.model.iter().find_map(|e| if let EntityKind::Picture(p) = &e.kind { Some(p.source.bytes.is_some()) } else { None });
+    let shown = of(h.s.doc().unwrap()).unwrap();
+    let page = h.first_page();
+    assert_eq!(h.p(|p| of(&ecad_engine::pages::preview::preview_drawing(p, page).unwrap())), Some(shown));
+    shown
+}
+
 /// Take the bytes of `hash` out of the file, or change one of them.
 pub(super) fn break_asset(path: &str, hash: &AssetHash, damaged: bool) {
     use redb::ReadableTable as _;
@@ -346,6 +385,110 @@ fn a_damaged_page_inside_a_picture_stops_nobody_working() {
     assert!(shown_bytes(&mut h, &hash).is_ok());
     close(h);
     verify(&path);
+}
+
+/// The project file with the first page of the picture `hash` damaged: where its key is, and so its place in the file.
+fn without_first_page(path: &str, hash: &AssetHash) -> Vec<u8> {
+    const PAGE: usize = 4096;
+    let mut file = std::fs::read(path).unwrap();
+    let hits: Vec<usize> = (0..file.len() - 32).filter(|at| at % PAGE < 64 && file[*at..].starts_with(&hash.0)).collect();
+    assert!(!hits.is_empty());
+    for at in hits {
+        file[at / PAGE * PAGE..][..PAGE].fill(0);
+    }
+    file
+}
+
+/// A place that is damaged after the project was opened, a step in the middle of another branch, is met when that branch is
+/// shown: the project is read-only from then on, with the damage as the reason, and Save As keeps what is shown, what was
+/// drawn since and the picture.
+#[test]
+fn a_page_found_damaged_while_the_project_is_open_makes_it_read_only() {
+    const PAGE: usize = 4096;
+    let d = TempDir::new("image-later");
+    let (mut h, path) = saved(&d, 5014);
+    let image: ImageId = id(&add(&mut h, &d, "Logo.png", &logo(300, 120)), "image");
+    let kept = hash_of(&mut h, image);
+    raw(&mut h, "branch", json!({"name": "Long"})).unwrap();
+    for i in 0..80 {
+        raw(&mut h, "wire", json!({"points": [[200, 10 + i], [260, 10 + i]]})).unwrap();
+    }
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
+    close(h);
+    let mut steps = std::collections::BTreeMap::<Vec<u8>, Vec<Vec<u8>>>::new();
+    let store = ecad_file::Store::open(std::path::Path::new(&path), false).unwrap();
+    let mut each = |table: &str, key: &[u8], value: &[u8]| {
+        if table == "transactions" {
+            steps.entry(key[..16].to_vec()).or_default().push(value.to_vec());
+        }
+        Ok(())
+    };
+    store.reader().unwrap().raw_rows(&mut each).unwrap();
+    drop(store);
+    let long = steps.values().max_by_key(|s| s.len()).unwrap();
+    let file = std::fs::read(&path).unwrap();
+    let step = &long[long.len() / 2];
+    let hits: Vec<usize> = (0..file.len() - step.len()).filter(|at| file[*at..].starts_with(step)).collect();
+    assert!(!hits.is_empty());
+
+    let file = std::path::Path::new(&path);
+    let drive = ecad_store::dev::drive::Drive::at(file.parent().unwrap());
+    let mut h = reopen(&path, 16);
+    for at in hits {
+        let page = (at / PAGE * PAGE) as u64;
+        drive.damage(file, page..page + PAGE as u64);
+    }
+    assert_eq!(h.p(|p| p.file_status().read_only), None, "nothing of it is known yet");
+    raw(&mut h, "switchbranch", json!({"branch": "Long"})).unwrap_err();
+    raw(&mut h, "wire", json!({"points": [[200, 10], [260, 10]]})).unwrap();
+    let shown = h.doc();
+    h.project.autosave(&mut h.s, std::time::Instant::now());
+    assert_eq!(h.p(|p| p.saving()), ecad_engine::Saving::ReadOnly);
+    let why = h.p(|p| p.file_status().read_only).expect("read-only");
+    assert!(why.contains("the file is damaged"), "{why}");
+    let copy = d.path("copy.ecad");
+    raw(&mut h, "saveas", json!({"path": copy})).unwrap();
+    close(h);
+    let mut h = reopen(&copy, 17);
+    assert_eq!(h.p(|p| p.file_status().read_only), None);
+    assert_eq!(h.doc().wires(), shown.wires());
+    assert!(shown_bytes(&mut h, &kept).is_ok(), "the picture came along");
+    close(h);
+}
+
+/// The first page of a picture is damaged, and with it the picture's place in the file, so that nothing could be written:
+/// the project opens read-only and says why, and Save As makes a sound file with everything but that picture.
+#[test]
+fn a_damaged_first_page_of_a_picture_opens_read_only_and_save_as_keeps_the_rest() {
+    let d = TempDir::new("image-first-page");
+    let (mut h, path) = saved(&d, 5013);
+    let image: ImageId = id(&add(&mut h, &d, "Photo.jpg", &photo_jpeg(1600, 900)), "image");
+    let other: ImageId = id(&add(&mut h, &d, "Logo.png", &logo(300, 120)), "image");
+    let (lost, kept) = (hash_of(&mut h, image), hash_of(&mut h, other));
+    h.run("wire", json!({"points": [[200, 10], [260, 10]]})).unwrap();
+    let shown = h.doc();
+    close(h);
+    let file = without_first_page(&path, &lost);
+    std::fs::write(&path, &file).unwrap();
+
+    let mut s = ecad_canvas::Session::empty();
+    let (project, summary) = ecad_engine::ProjectHandle::open_file(&mut s, &path, 14).unwrap();
+    assert!(summary.contains("Opened read-only: the file is damaged") && summary.contains("The picture \"Photo\" is lost"), "{summary}");
+    let mut h = H { s, project, trail: Vec::new() };
+    assert_eq!(h.doc(), shown);
+    assert_eq!(image_checks(&mut h).len(), 1);
+    let copy = d.path("copy.ecad");
+    h.run("saveas", json!({"path": copy})).unwrap();
+    assert!(h.p(|p| p.file_status().read_only.is_none()));
+    h.run("undo", json!({})).unwrap();
+    h.run("redo", json!({})).unwrap();
+    close(h);
+    assert!(std::fs::read(&path).unwrap() == file, "the damaged file is as it was");
+    let mut h = reopen(&copy, 15);
+    assert_eq!(h.doc(), shown);
+    assert!(shown_bytes(&mut h, &kept).is_ok() && shown_bytes(&mut h, &lost).is_err());
+    assert_eq!(image_checks(&mut h).len(), 1, "Checks names the lost picture");
+    close(h);
 }
 
 /// One branch removes the image that the other places: the merge ends whole, and undo takes it back.

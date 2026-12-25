@@ -2,7 +2,7 @@
 //!
 //! - `style-unknown` (Info): an object's (or the project's, or the standard's) style choice names
 //!   no style of its catalogue; the object is drawn with the next level's style. A cable's
-//!   `cable_type` naming no cable type is one too.
+//!   `cable_type` naming no cable type is one too, and so is an accessory's listed part type.
 //! - `style-limits` (Info): style records past the bounds, which are ignored.
 //! - `defaults-damaged` (Warning): a built-in default failed to load.
 //!
@@ -39,7 +39,9 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         // The BOM's setup says which wire types it buys.
         Effect::Prop { key, .. } => is_choice_key(key.raw) || key.raw == crate::defaults::bom::WIRES.key,
         // A deleted object takes its choices with it.
-        Effect::Device { before: Some(component), after: None, .. } => component.properties.keys().any(|k| is_choice_key(k)),
+        Effect::Device { before: Some(component), after: None, .. } => {
+            component.properties.keys().any(|k| is_choice_key(k)) || component.accessories.iter().any(|a| a.listed_type().is_some())
+        }
         Effect::Wire { before: Some(wire), after: None, .. } => wire.wire_type.is_some() || wire.display.keys().any(|k| is_choice_key(k)),
         Effect::Wire { before: Some(before), after: Some(after), .. } => before.wire_type != after.wire_type || before.display != after.display,
         // A removed page takes its choices with it; a page's type is a choice.
@@ -48,6 +50,13 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         // A cable's type (a dangling one is a row).
         Effect::Cable { before: Some(before), after: Some(after), .. } => before.cable_type != after.cable_type,
         Effect::Cable { before, after, .. } => before.or(*after).is_some_and(|c| c.cable_type.is_some()),
+        // An accessory's listed part type.
+        Effect::Device { before, after, .. } => {
+            let listed = |d: Option<&ecad_model::Device>| -> Vec<StyleRef> {
+                d.map_or_else(Vec::new, |d| d.accessories.iter().filter_map(|a| a.listed_type().cloned()).collect())
+            };
+            listed(*before) != listed(*after)
+        }
         // A location box's own style.
         Effect::Aid { before, after, .. } => {
             before.and_then(|a| a.as_box()).and_then(|b| b.style.as_ref()) != after.and_then(|a| a.as_box()).and_then(|b| b.style.as_ref())
@@ -55,7 +64,6 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Item { .. }
-        | Effect::Device { .. }
         | Effect::DeviceDefinition { .. }
         | Effect::ConnectionPoint { .. }
         | Effect::Rep { .. }
@@ -85,6 +93,9 @@ fn catalogue_of(registry: &Registry, key: &str) -> Option<&'static Catalogue> {
     }
     if key == crate::styles::gland::PICKED {
         return Some(&crate::styles::gland::CATALOGUE);
+    }
+    if key == ecad_model::objects::parts::PART_TYPE_KEY {
+        return Some(&crate::styles::parttype::CATALOGUE);
     }
     match registry.find(key)?.kind {
         ecad_model::registry::Kind::Style(c)

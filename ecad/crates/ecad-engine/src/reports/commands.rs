@@ -98,17 +98,25 @@ impl Reply for PrintbookReply {}
 pub(crate) fn print_project(
     p: &mut Project, scope: &Scope, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<PrintbookReply, CmdError> {
-    if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
-        p.reports();
-    }
     // The book shows the pending marker as the screen does.
     p.refresh_pending();
     let o = Options { pending: p.frame.pending, ..o };
     let doc = p.ledger.document();
-    let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
-    let _images = p.images_for(doc, &resolved.pages);
-    let done = printbook::print(doc, &resolved.pages, &resolved.only, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress)
-        .map_err(CmdError::from)?;
+    let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
+    let images = p.images_for(doc, &resolved.pages);
+    let done = printbook::print(
+        doc,
+        &resolved.pages,
+        &resolved.only,
+        &images,
+        &p.display.views,
+        p.tolerance,
+        p.derived().page_reports(doc),
+        o,
+        path,
+        progress,
+    )
+    .map_err(CmdError::from)?;
     let files: Vec<PrintedFile> = done
         .files
         .iter()

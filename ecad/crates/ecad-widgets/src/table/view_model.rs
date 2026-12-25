@@ -261,11 +261,19 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
         let mut prints = Vec::with_capacity(cols.len());
         let mut groups = Vec::new();
         let mut sort = SortVal::None;
+        let stays = src.rows_stay();
+        let searched = !stays || !self.query.is_empty();
         for c in cols {
+            let arranged = self.group_by == Some(c.id) || self.sort.is_some_and(|(s, _)| s == c.id);
+            if !searched && !arranged {
+                continue;
+            }
             let cell = src.cell(key, c.id);
-            prints.push(cell.fingerprint());
+            if !stays {
+                prints.push(cell.fingerprint());
+            }
             let text = cell.text(&self.words);
-            if !text.is_empty() {
+            if searched && !text.is_empty() {
                 hay.push_str(&text.to_lowercase());
                 hay.push('\u{1f}');
             }
@@ -372,7 +380,17 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> ViewModel<K> {
     pub fn set_query<S: TableSource<Key = K>>(&mut self, src: &S, query: &str) {
         let q = query.trim().to_lowercase();
         if q != self.query {
+            // Rows that stay as they are have their texts made when the first search reads them.
+            let unread = self.query.is_empty() && src.rows_stay();
             self.query = q;
+            if unread {
+                let keys: Vec<K> = self.entries.keys().copied().collect();
+                for k in keys {
+                    let idx = self.entries.get(&k).map_or(0, |e| e.idx);
+                    let e = self.entry(src, k, idx);
+                    self.entries.insert(k, e);
+                }
+            }
             self.layout(src);
         }
     }

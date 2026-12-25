@@ -5,9 +5,12 @@
 //! # Semantics
 //! - **Off the commit path.** After each commit the project sends copies of the new transactions
 //!   over a channel ([`Project::journal_sync`], called where every commit ends). One thread per
-//!   open project encodes them, appends them and flushes them to disk at once; what arrives meanwhile goes in the
-//!   next append. The thread says which of what it was sent is flushed, so an agent is answered only once its change is
+//!   open project encodes them and appends them at once, which hands them to the operating system: they outlive ECAD from
+//!   then on. The thread says which of what it was sent is flushed, so an agent is answered only once its change is
 //!   ([`Project::keeping`]), and a frame never waits.
+//! - **A flush holds up no write.** It runs on a second thread ([`Flusher`]), one at a time, and covers all that was
+//!   written before it; what is written meanwhile goes in the next. The transactions are kept here until they are
+//!   flushed: when a write or a flush fails, all after the last good flush are written again.
 //! - **The file has it.** When the file holds everything, the journal is deleted
 //!   ([`Project::journal_written`]). While work goes on past what the file holds the journal goes on too: reading
 //!   it skips what the file has already.
@@ -34,7 +37,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel}
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use ecad_file::journal::{self, Header, JournalError, Recoverable, Writer};
+use ecad_file::journal::{self, Flush, Header, JournalError, Recoverable, Writer};
 use ecad_model::Transaction;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
@@ -87,11 +90,13 @@ enum Msg {
     /// The lock this session already holds on a journal in the settings folder.
     Hold(WriterLock),
     /// Go on writing a journal found on open.
-    Resume(Target, Writer),
+    Resume(Target, Box<Writer>),
     /// Hold at most this many transactions per journal (a test of a full journal).
     Limit(u64),
-    /// Write what waits now, then answer.
+    /// Write what waits now, and answer once it is flushed, or was tried.
     Flush(Sender<()>),
+    /// The flusher of this writing of the journal ([`Thread::epoch`]) ran the flush of everything up to this sending.
+    Flushed { epoch: u64, flush: Flush, sending: u64, done: Result<(), JournalError> },
     /// The project was closed and its file has everything: delete the journal and stop.
     Close,
     /// The project was closed and its file lacks something: write what waits, leave the journal and stop.
@@ -146,6 +151,7 @@ impl std::fmt::Debug for Msg {
             Msg::Resume(..) => "Resume",
             Msg::Limit(_) => "Limit",
             Msg::Flush(_) => "Flush",
+            Msg::Flushed { .. } => "Flushed",
             Msg::Close => "Close",
             Msg::Leave => "Leave",
         })
@@ -156,8 +162,8 @@ impl Link {
     fn send(&mut self, m: Msg) {
         if self.tx.is_none() {
             let (tx, rx) = channel();
-            let state = self.state.clone();
-            match std::thread::Builder::new().name("ecad-journal".into()).spawn(move || run(&rx, &state)) {
+            let (state, me) = (self.state.clone(), tx.clone());
+            match std::thread::Builder::new().name("ecad-journal".into()).spawn(move || run(&rx, me, &state)) {
                 Ok(h) => {
                     self.thread = Some(h);
                     self.tx = Some(tx);
@@ -173,7 +179,7 @@ impl Link {
         }
     }
 
-    /// Wait until everything sent is written, or was tried.
+    /// Wait until everything sent is flushed, or was tried.
     pub fn flush(&self) {
         let Some(tx) = &self.tx else { return };
         let (done, wait) = channel();
@@ -197,10 +203,7 @@ impl Link {
 impl Drop for Link {
     /// The session ended without closing the project: what was sent is written, the journal stays.
     fn drop(&mut self) {
-        self.tx = None;
-        if let Some(h) = self.thread.take() {
-            let _ = h.join();
-        }
+        self.end(Msg::Leave);
     }
 }
 
@@ -213,8 +216,34 @@ struct Old {
     wrote: Option<u64>,
 }
 
+/// Runs the flushes of one writing of the journal on a thread of its own. Let go of, it ends after the flush under way,
+/// which nobody waits for: a flush of a drive that is away can take long.
+struct Flusher {
+    jobs: Sender<(Flush, u64)>,
+    /// A flush is under way.
+    busy: bool,
+}
+
+impl Flusher {
+    /// `epoch` goes with every answer to `back`.
+    fn start(back: Sender<Msg>, epoch: u64) -> std::io::Result<Self> {
+        let (jobs, todo) = channel::<(Flush, u64)>();
+        std::thread::Builder::new().name("ecad-journal-flush".into()).spawn(move || {
+            for (flush, sending) in todo {
+                let done = flush.run();
+                if back.send(Msg::Flushed { epoch, flush, sending, done }).is_err() {
+                    return;
+                }
+            }
+        })?;
+        Ok(Self { jobs, busy: false })
+    }
+}
+
 /// The thread's state.
 struct Thread {
+    /// To this thread, for its flushers.
+    me: Sender<Msg>,
     target: Option<Target>,
     /// The lock on the target's journal when it is in the settings folder.
     lock: Option<WriterLock>,
@@ -222,12 +251,24 @@ struct Thread {
     old: Vec<Old>,
     /// They stay until the file is confirmed.
     keep: bool,
-    /// Transactions sent and not written yet.
+    /// Transactions sent and not flushed yet.
     waiting: Vec<Transaction>,
+    /// Some of them are not written yet.
+    unwritten: bool,
     /// The last sending received.
     sending: u64,
+    /// The last sending written.
+    written: u64,
     writer: Option<Writer>,
-    /// A write failed: the writer opens the journal again after what was confirmed before writing.
+    /// Flushes what `writer` writes; made with the first write.
+    flusher: Option<Flusher>,
+    /// Counts the writings of a journal: what a flusher of an earlier one says is of no use.
+    epoch: u64,
+    /// Who waits for a flush, and of what.
+    asked: Vec<(u64, Sender<()>)>,
+    /// The project was closed: the thread ends once what was written is flushed, or was tried.
+    leaving: bool,
+    /// A write or a flush failed: the writer opens the journal again after the last flush before writing.
     reopen: bool,
     /// A batch was refused (full, or a transaction that does not encode): nothing more is written
     /// until the next rebase, and what is written stays.
@@ -238,15 +279,22 @@ struct Thread {
     state: Shared,
 }
 
-fn run(rx: &Receiver<Msg>, state: &Shared) {
+fn run(rx: &Receiver<Msg>, me: Sender<Msg>, state: &Shared) {
     let mut t = Thread {
+        me,
         target: None,
         lock: None,
         old: Vec::new(),
         keep: false,
         waiting: Vec::new(),
+        unwritten: false,
         sending: 0,
+        written: 0,
         writer: None,
+        flusher: None,
+        epoch: 0,
+        asked: Vec::new(),
+        leaving: false,
         reopen: false,
         stopped: false,
         limit: None,
@@ -254,15 +302,21 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
         state: state.clone(),
     };
     loop {
+        t.answer();
+        if t.leaving && t.settled() {
+            t.writer = None;
+            return t.release();
+        }
+        // The thread holds a sender itself, so the channel does not end before the thread does.
         let msg = match t.retry {
             // What waits is written as soon as nothing else has been sent.
-            None if !t.waiting.is_empty() => match rx.try_recv() {
+            None if t.unwritten => match rx.try_recv() {
                 Ok(m) => m,
                 Err(TryRecvError::Empty) => {
                     t.write();
                     continue;
                 }
-                Err(TryRecvError::Disconnected) => return t.write(),
+                Err(TryRecvError::Disconnected) => return,
             },
             None => match rx.recv() {
                 Ok(m) => m,
@@ -274,13 +328,14 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
                     t.write();
                     continue;
                 }
-                Err(RecvTimeoutError::Disconnected) => return t.write(),
+                Err(RecvTimeoutError::Disconnected) => return,
             },
         };
         match msg {
             Msg::Txs(v, sending) => {
                 t.sending = sending;
                 if !t.stopped {
+                    t.unwritten |= !v.is_empty();
                     t.waiting.extend(v);
                 }
             }
@@ -288,7 +343,7 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
                 t.sending = sending;
                 t.rebase(target, txs, keep);
                 if t.waiting.is_empty() && !t.stopped {
-                    t.flushed();
+                    t.flushed(sending);
                 }
             }
             Msg::Relock(lock) => {
@@ -302,8 +357,10 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
                     w.limit(n);
                 }
                 t.waiting.retain(|x| x.seq > w.head());
+                t.unwritten = !t.waiting.is_empty();
                 t.target = Some(target);
-                t.writer = Some(w);
+                t.anew();
+                t.writer = Some(*w);
             }
             Msg::Limit(n) => {
                 t.limit = Some(n);
@@ -313,8 +370,10 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
             }
             Msg::Flush(done) => {
                 t.write();
-                let _ = done.send(());
+                t.asked.push((t.sending, done));
             }
+            Msg::Flushed { epoch, flush, sending, done } if epoch == t.epoch => t.flush_ended(&flush, sending, done),
+            Msg::Flushed { .. } => {}
             Msg::Close => {
                 t.writer = None;
                 if let Some(now) = t.target.take() {
@@ -326,8 +385,7 @@ fn run(rx: &Receiver<Msg>, state: &Shared) {
             }
             Msg::Leave => {
                 t.write();
-                t.writer = None;
-                return t.release();
+                t.leaving = true;
             }
         }
     }
@@ -404,9 +462,11 @@ impl Thread {
     /// once `txs` are written when it is at another place, and not before the file is confirmed with `keep`.
     fn rebase(&mut self, target: Option<Target>, txs: Vec<Transaction>, keep: bool) {
         let wrote = self.writer.take().map(|w| w.written_bytes());
+        self.anew();
         self.reopen = false;
         self.stopped = false;
         self.retry = None;
+        self.unwritten = !txs.is_empty();
         self.waiting = txs;
         self.keep = keep;
         if let Ok(mut s) = self.state.lock() {
@@ -445,16 +505,42 @@ impl Thread {
         self.target = target;
     }
 
-    /// Everything received is on the disk.
-    fn flushed(&self) {
+    /// Everything up to `sending` is on the disk.
+    fn flushed(&self, sending: u64) {
         if let Ok(mut s) = self.state.lock() {
-            (s.failure, s.flushed) = (None, self.sending);
+            s.flushed = sending;
+            if !self.stopped {
+                s.failure = None;
+            }
+        }
+    }
+
+    /// A flusher at work is of no more use: the journal is written from another point or at another place.
+    fn anew(&mut self) {
+        self.flusher = None;
+        self.epoch += 1;
+    }
+
+    /// Whether nothing more is to be waited for now: all is flushed, or it was tried.
+    fn settled(&self) -> bool {
+        self.waiting.is_empty() || self.stopped || self.retry.is_some() || self.target.is_none()
+    }
+
+    /// Tell those whose sending is flushed, or was tried.
+    fn answer(&mut self) {
+        if self.asked.is_empty() {
+            return;
+        }
+        let flushed = if self.settled() { u64::MAX } else { self.state.lock().map_or(u64::MAX, |s| s.flushed) };
+        for (_, done) in self.asked.extract_if(.., |(sending, _)| *sending <= flushed) {
+            let _ = done.send(());
         }
     }
 
     /// Write nothing more until the next rebase; what is written stays.
     fn stop(&mut self, why: String) {
         self.stopped = true;
+        self.unwritten = false;
         self.waiting.clear();
         self.retry = None;
         if let Ok(mut s) = self.state.lock() {
@@ -462,13 +548,15 @@ impl Thread {
         }
     }
 
+    /// Hand what is not written yet to the operating system, and have it flushed. A flush under way goes on.
     fn write(&mut self) {
         self.retry = None;
-        if self.waiting.is_empty() || self.stopped {
+        if !self.unwritten || self.stopped {
             return;
         }
         let Some(t) = &self.target else {
             self.waiting.clear();
+            self.unwritten = false;
             return;
         };
         if (self.writer.is_none() || self.reopen) && !t.ours() {
@@ -493,20 +581,52 @@ impl Thread {
                 Err(e) => return self.try_again(e.to_string()),
             }
         }
-        match w.append(&self.waiting) {
+        match w.write(&self.waiting) {
             Ok(_) => {
-                let head = w.head();
-                self.waiting.retain(|x| x.seq > head);
-                self.flushed();
-                self.delete_old();
+                self.unwritten = false;
+                self.written = self.sending;
+                self.flush();
             }
-            Err(JournalError::Io(e)) => {
-                // How much reached the file is unknown: the next try reopens after what was confirmed.
-                self.reopen = true;
-                self.try_again(JournalError::Io(e).to_string());
-            }
+            // How much reached the file is unknown.
+            Err(e @ JournalError::Io(_)) => self.failed(&e),
             Err(e) => self.stop(e.to_string()),
         }
+    }
+
+    /// Start the flush of what is written, unless one is under way: then its end starts the next.
+    fn flush(&mut self) {
+        let Some(flush) = self.writer.as_ref().and_then(Writer::flush) else { return };
+        let f = match self.flusher.take().map_or_else(|| Flusher::start(self.me.clone(), self.epoch), Ok) {
+            Ok(f) => self.flusher.insert(f),
+            Err(e) => return self.failed(&e.into()),
+        };
+        if !f.busy {
+            f.busy = f.jobs.send((flush, self.written)).is_ok();
+        }
+    }
+
+    fn flush_ended(&mut self, flush: &Flush, sending: u64, done: Result<(), JournalError>) {
+        if let Some(f) = self.flusher.as_mut() {
+            f.busy = false;
+        }
+        if let Err(e) = done {
+            return if self.stopped { self.anew() } else { self.failed(&e) };
+        }
+        if let Some(w) = self.writer.as_mut() {
+            w.flushed(flush);
+        }
+        self.waiting.retain(|x| x.seq > flush.head());
+        self.flushed(sending);
+        self.delete_old();
+        self.flush();
+    }
+
+    /// A write or a flush failed: what is not known to be on the disk is written again, on a new handle.
+    fn failed(&mut self, e: &JournalError) {
+        self.anew();
+        self.reopen = true;
+        self.unwritten = true;
+        self.try_again(e.to_string());
     }
 
     /// Try again after [`RETRY_AFTER`].
@@ -877,7 +997,7 @@ impl Project {
                 }
                 let file = if k.in_settings { None } else { self.file_and_lock() };
                 let target = Target { path: k.path, header: k.found.header, file };
-                self.storage.journal.send(Msg::Resume(target, w));
+                self.storage.journal.send(Msg::Resume(target, Box::new(w)));
             }
             Err(e) => {
                 self.events.record(EventKind::JournalFailed, None, head, None, e.to_string());

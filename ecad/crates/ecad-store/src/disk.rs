@@ -23,6 +23,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::dev::fault;
 
@@ -123,6 +124,8 @@ pub const HOLDER_SHOWN: bool = cfg!(not(windows));
 pub struct WriterLock {
     file: File,
     path: PathBuf,
+    /// Its file is not on a disk of this computer, as far as the system says.
+    remote: bool,
     on: fault::Handle,
 }
 
@@ -171,20 +174,44 @@ impl WriterLock {
         file.write_all(holder.as_bytes())?;
         file.sync_data()?;
         on.locks(&file);
-        Ok(LockAttempt::Acquired { lock: WriterLock { file, path, on }, leftover })
+        Ok(LockAttempt::Acquired { lock: WriterLock { remote: remote(&path), file, path, on }, leftover })
     }
 
     /// Whether this session still holds the lock. The connection to a network drive can end and come back with
     /// nobody told: the handle is then dead for good, the server has let the lock go, and another session may have
-    /// it. Asked of the file system each time (the handle is flushed and compared with the file at the path), so not
-    /// for a thread that must not wait.
+    /// it. Asked of the file system each time: the handle is compared with the file at the path, and off this computer
+    /// it is flushed too, which asks the server. On a disk of this computer that would only wait for the disk. Not for a
+    /// thread that must not wait.
     pub fn held(&self) -> bool {
-        self.on.alive().is_ok() && self.file.sync_data().is_ok() && still_at(&self.file, &self.path)
+        self.on.alive().is_ok() && (!self.remote || self.file.sync_data().is_ok()) && still_at(&self.file, &self.path)
     }
 
     /// The lock file's path.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+/// Whether the file at `path` may be on another computer: anything the system does not say is on a disk of this one.
+fn remote(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        // A mapped letter is resolved to its share.
+        let on_a_disk =
+            |p: PathBuf| matches!(p.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::VerbatimDisk(_) | Prefix::Disk(_)));
+        !path.canonicalize().is_ok_and(on_a_disk)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // File systems with no block device of their own (NFS, SMB, FUSE) are numbered under major 0.
+        std::fs::metadata(path).map_or(true, |m| (m.dev() >> 8) & 0xfff == 0)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        true
     }
 }
 
@@ -357,19 +384,55 @@ pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     r
 }
 
-/// A file written only by appending, each append flushed to disk before it returns: a side file such
-/// as a project's recovery journal.
+/// A file written only by appending: a side file such as a project's recovery journal. Writing hands the bytes to the
+/// operating system, so they outlive this program; [`FlushFile`] then puts them on the disk, on any thread, while more is
+/// appended.
 #[derive(Debug)]
 pub struct AppendFile {
     file: File,
+    flush: Arc<FlushFile>,
+    on: fault::Handle,
+}
+
+/// The flushing side of an [`AppendFile`].
+///
+/// # Semantics
+/// It has a handle of its own, opened on the same file: Windows runs the calls made through one handle one after the
+/// other, so a flush would hold up every write made through the same one. A flush is of the file, whichever handle the
+/// bytes came through (`fdatasync`, `FlushFileBuffers`): it covers all that was written before it began.
+#[derive(Debug)]
+pub struct FlushFile {
+    file: File,
     on: fault::Handle,
     /// A file just made: the folders whose entries are flushed after its first bytes.
-    entries: Vec<PathBuf>,
+    entries: Mutex<Vec<PathBuf>>,
+}
+
+impl FlushFile {
+    /// Put what was written on the disk.
+    ///
+    /// # Errors
+    /// Flushing failed; what of the bytes written since the last flush is on the disk is then unknown.
+    pub fn flush(&self) -> io::Result<()> {
+        self.on.flushes();
+        self.on.alive()?;
+        self.file.sync_data()?;
+        for dir in std::mem::take(&mut *self.entries.lock().unwrap_or_else(PoisonError::into_inner)) {
+            // Best effort: the bytes themselves are flushed.
+            let _ = sync_dir(&dir);
+        }
+        Ok(())
+    }
 }
 
 impl AppendFile {
+    fn new(path: &Path, file: File, on: fault::Handle, entries: Vec<PathBuf>) -> io::Result<Self> {
+        let flush = FlushFile { file: OpenOptions::new().write(true).open(path)?, on: fault::Handle::on(path), entries: Mutex::new(entries) };
+        Ok(AppendFile { file, flush: Arc::new(flush), on })
+    }
+
     /// Create the file at `path`, or empty it if it exists, making its folder first. On Unix the
-    /// first [`AppendFile::append`] flushes the new folder entries too (the file's folder, and its parent when the
+    /// first flush covers the new folder entries too (the file's folder, and its parent when the
     /// folder was made), so the file is still there after a power cut; NTFS keeps its folders itself.
     ///
     /// # Errors
@@ -385,7 +448,7 @@ impl AppendFile {
         let file = File::create(path)?;
         let up = dir.filter(|_| made).and_then(Path::parent).filter(|u| !u.as_os_str().is_empty());
         let entries = if cfg!(unix) { dir.into_iter().chain(up).map(Path::to_path_buf).collect() } else { Vec::new() };
-        Ok(AppendFile { file, on, entries })
+        Self::new(path, file, on, entries)
     }
 
     /// Open the existing file at `path` to append after its first `keep` bytes; anything after
@@ -400,23 +463,40 @@ impl AppendFile {
         file.set_len(keep)?;
         file.seek(SeekFrom::End(0))?;
         file.sync_data()?;
-        Ok(AppendFile { file, on, entries: Vec::new() })
+        Self::new(path, file, on, Vec::new())
     }
 
-    /// Append `bytes` and flush them to disk.
+    /// Open the file at `path` again to write the same bytes once more from `at` on, after a write or a flush that
+    /// failed. What is there after `at` stays until it is written over, so a program that ends in between loses none of
+    /// it.
     ///
     /// # Errors
-    /// Writing or flushing failed; how much of `bytes` reached the file is then unknown.
-    pub fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.on.alive()?;
-        self.file.write_all(bytes)?;
-        self.on.flushes();
-        self.file.sync_data()?;
-        for dir in std::mem::take(&mut self.entries) {
-            // Best effort: the bytes themselves are flushed.
-            let _ = sync_dir(&dir);
+    /// The file cannot be opened, or is shorter than `at`.
+    pub fn again(path: &Path, at: u64) -> io::Result<Self> {
+        fault::reach(path)?;
+        let on = fault::Handle::on(path);
+        let mut file = OpenOptions::new().write(true).create(at == 0).truncate(false).open(path)?;
+        if file.metadata()?.len() < at {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the file is shorter than what was written to it"));
         }
-        Ok(())
+        file.seek(SeekFrom::Start(at))?;
+        let entries = if cfg!(unix) && at == 0 { vec![parent_dir(path)] } else { Vec::new() };
+        Self::new(path, file, on, entries)
+    }
+
+    /// Append `bytes`: they are the operating system's when this returns, and not on the disk before the next flush.
+    ///
+    /// # Errors
+    /// Writing failed; how much of `bytes` reached the file is then unknown.
+    pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.on.writes();
+        self.on.alive()?;
+        self.file.write_all(bytes)
+    }
+
+    /// The handle that flushes the file.
+    pub fn flusher(&self) -> Arc<FlushFile> {
+        self.flush.clone()
     }
 }
 

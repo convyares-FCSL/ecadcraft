@@ -696,7 +696,7 @@ impl Op {
             }
             Op::DeleteDevice { id, device } => {
                 holds(&doc.devices, *id, device, "device", checked)?;
-                if doc.device_links.values().any(|l| l.names(*id)) {
+                if doc.links_of(*id).next().is_some() {
                     return Err(pre(format!("device {id} is linked to another device; remove its links first")));
                 }
                 if let Some(old) = doc.devices.remove(id) {
@@ -1013,14 +1013,17 @@ impl Op {
                 if link.a == link.b || !doc.devices.contains_key(&link.a) || !doc.devices.contains_key(&link.b) {
                     return Err(pre(format!("device link {id} must join two different devices that exist")));
                 }
-                if doc.device_links.values().any(|l| l.same_as(link)) {
+                if doc.links_of(link.a).any(|(_, l)| l.same_as(link)) {
                     return Err(pre(format!("device link {id} repeats a link the devices already have")));
                 }
+                doc.index.device_link(*id, link, Delta::Add);
                 doc.device_links.insert(*id, *link);
             }
             Op::RemoveDeviceLink { id, link } => {
                 holds(&doc.device_links, *id, link, "device link", checked)?;
-                doc.device_links.remove(id);
+                if let Some(old) = doc.device_links.remove(id) {
+                    doc.index.device_link(*id, &old, Delta::Remove);
+                }
             }
             Op::AddDesignation(e) => doc.project.change_entry(None, Some(e), checked)?,
             Op::RemoveDesignation(e) => doc.project.change_entry(Some(e), None, checked)?,

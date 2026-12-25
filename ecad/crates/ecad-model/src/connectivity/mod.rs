@@ -126,6 +126,49 @@ pub struct NetData {
 }
 
 impl NetData {
+    /// The net of `members`, with what its wires carry.
+    fn of<'a>(doc: &Document, members: impl Iterator<Item = &'a Node>) -> Self {
+        let mut net = NetData::default();
+        for node in members {
+            match node {
+                Node::ConnectionPoint(t) => {
+                    net.connection_points.insert(*t);
+                }
+                Node::Wire(c) => {
+                    net.wires.insert(*c);
+                    if let Some(w) = doc.wires.get(c) {
+                        net.count(&Contribution::of(w), true);
+                    }
+                }
+                Node::Name(k) => {
+                    net.names.insert(k.clone());
+                }
+                Node::Route(r) => {
+                    net.routes.insert(*r);
+                }
+            }
+        }
+        net
+    }
+
+    /// Add (`up`) or take away one wire's values.
+    fn count(&mut self, con: &Contribution, up: bool) {
+        let step = if up { count_up } else { count_down };
+        if let Some(n) = &con.number {
+            step(&mut self.numbers, n);
+            if con.fixed {
+                step(&mut self.fixed, n);
+            }
+        }
+        if let Some(p) = con.potential {
+            let n = self.potentials.entry(p).or_insert(0);
+            *n = if up { n.saturating_add(1) } else { n.saturating_sub(1) };
+            if *n == 0 {
+                self.potentials.remove(&p);
+            }
+        }
+    }
+
     fn len(&self) -> usize {
         self.connection_points.len() + self.wires.len() + self.names.len() + self.routes.len()
     }
@@ -170,6 +213,9 @@ fn count_down(map: &mut BTreeMap<String, u32>, key: &str) {
         }
     }
 }
+
+/// Fewer nodes than this are not worth a thread of their own.
+const SIDE_BY_SIDE: usize = 256;
 
 /// The nets of a document, kept incrementally (see the module docs).
 ///
@@ -330,14 +376,16 @@ fn neighbors_base(doc: &Document, node: &Node) -> Vec<Node> {
 impl Connectivity {
     /// The nets of `doc`, computed from scratch: every node, walked once.
     pub fn build(doc: &Document) -> Self {
-        let mut c = Connectivity::default();
-        let all = doc
+        use rayon::prelude::*;
+        // In their own order, so that a node's place is found by a binary search.
+        let nodes: Vec<Node> = doc
             .connection_points
             .keys()
             .map(|t| Node::ConnectionPoint(*t))
             .chain(doc.wires.keys().map(|k| Node::Wire(*k)))
             .chain(doc.index.continuations.keys().map(|k| Node::Name(k.clone())))
-            .chain(doc.routes.keys().map(|r| Node::Route(*r)));
+            .chain(doc.routes.keys().map(|r| Node::Route(*r)))
+            .collect();
         // Link edges, worked out once per component with links (a chain per link).
         let mut link_edges: HashMap<ConnectionPointId, Vec<ConnectionPointId>> = HashMap::new();
         for (id, comp) in &doc.devices {
@@ -350,26 +398,132 @@ impl Connectivity {
                 }
             }
         }
-        for node in all {
-            if c.node_net.contains_key(&node) {
-                continue;
-            }
-            let id = c.fresh();
-            c.nets.insert(id, NetData::default());
-            let mut stack = vec![node];
-            while let Some(n) = stack.pop() {
-                if c.node_net.contains_key(&n) {
-                    continue;
-                }
-                let mut next = neighbors_base(doc, &n);
-                if let Node::ConnectionPoint(t) = &n {
+        // What each node is joined to is most of the work, and reads the document alone: side by side.
+        let place = |n: &Node| nodes.binary_search(n).ok();
+        let joined: Vec<Vec<usize>> = nodes
+            .par_iter()
+            .with_min_len(SIDE_BY_SIDE)
+            .map(|n| {
+                let mut next = neighbors_base(doc, n);
+                if let Node::ConnectionPoint(t) = n {
                     next.extend(link_edges.get(t).into_iter().flatten().map(|x| Node::ConnectionPoint(*x)));
                 }
-                stack.extend(next.into_iter().filter(|m| !c.node_net.contains_key(m)));
-                c.attach(doc, n, id);
+                next.iter().filter_map(place).collect()
+            })
+            .collect();
+        // The walk: every node once.
+        let mut seen = vec![false; nodes.len()];
+        let mut parts: Vec<Vec<usize>> = Vec::new();
+        for start in 0..nodes.len() {
+            let mut part = Vec::new();
+            let mut stack = vec![start];
+            while let Some(n) = stack.pop() {
+                let Some(s) = seen.get_mut(n).filter(|s| !**s) else { continue };
+                *s = true;
+                part.push(n);
+                stack.extend(joined.get(n).into_iter().flatten().filter(|m| seen.get(**m) == Some(&false)));
+            }
+            if !part.is_empty() {
+                parts.push(part);
             }
         }
+        let data: Vec<NetData> =
+            parts.par_iter().with_min_len(SIDE_BY_SIDE).map(|part| NetData::of(doc, part.iter().filter_map(|n| nodes.get(*n)))).collect();
+        let mut c = Connectivity::default();
+        for net in data {
+            let id = c.fresh();
+            for (number, n) in &net.numbers {
+                c.by_number.entry(number.clone()).or_default().insert(id, *n);
+                if let Some((prefix, seq)) = split_number(number) {
+                    let v = c.seqs.entry(prefix.to_string()).or_default().entry(seq).or_insert(0);
+                    *v = v.saturating_add(*n);
+                }
+            }
+            c.nets.insert(id, net);
+        }
+        c.node_net.reserve(nodes.len());
+        for (part, id) in parts.iter().zip((1..).map(NetKey)) {
+            c.node_net.extend(part.iter().filter_map(|n| nodes.get(*n)).map(|n| (n.clone(), id)));
+        }
         c
+    }
+
+    /// Whether `op` changes anything the nets are built from ([`Connectivity::build`]): the connection points, wires,
+    /// routes, aids, devices, definitions and symbols, but for a device's texts and place, which join nothing.
+    pub(crate) fn reads(op: &Op) -> bool {
+        use crate::ObjectRef;
+        match op {
+            Op::ModifyDevice { before, after, .. } => !before.only_text_differs(after) && !before.only_place_differs(after),
+            Op::SetProperty { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_) | ObjectRef::Cable(_), .. }
+            | Op::AddPage { .. }
+            | Op::RemovePage { .. }
+            | Op::ModifyPage { .. }
+            | Op::AddLayer { .. }
+            | Op::RemoveLayer { .. }
+            | Op::CreateLoosePart { .. }
+            | Op::DeleteLoosePart { .. }
+            | Op::ModifyLoosePart { .. }
+            | Op::CreateEnclosure { .. }
+            | Op::DeleteEnclosure { .. }
+            | Op::ModifyEnclosure { .. }
+            | Op::CreatePanelItem { .. }
+            | Op::DeletePanelItem { .. }
+            | Op::ModifyPanelItem { .. }
+            | Op::CreateUnderlay { .. }
+            | Op::DeleteUnderlay { .. }
+            | Op::ModifyUnderlay { .. }
+            | Op::CreateImage { .. }
+            | Op::DeleteImage { .. }
+            | Op::ModifyImage { .. }
+            | Op::CreatePlacedImage { .. }
+            | Op::DeletePlacedImage { .. }
+            | Op::ModifyPlacedImage { .. }
+            | Op::CreateCable { .. }
+            | Op::DeleteCable { .. }
+            | Op::ModifyCable { .. }
+            | Op::AddDeviceLink { .. }
+            | Op::RemoveDeviceLink { .. }
+            | Op::SetProjectSettings { .. }
+            | Op::NameVersion { .. }
+            | Op::UnnameVersion { .. }
+            | Op::AddFolder { .. }
+            | Op::RemoveFolder { .. }
+            | Op::ModifyFolder { .. }
+            | Op::AddDesignation(_)
+            | Op::RemoveDesignation(_)
+            | Op::ModifyDesignation { .. }
+            | Op::ModifyProject { .. }
+            | Op::SetStyle { .. }
+            | Op::SetStandard { .. }
+            | Op::SetFieldRule { .. }
+            | Op::SetCheckSwitch { .. }
+            | Op::SetBomOrder { .. }
+            | Op::SetIgnore { .. } => false,
+            Op::SetProperty { object: ObjectRef::Device(_) | ObjectRef::Wire(_), .. }
+            | Op::AddItem { .. }
+            | Op::ModifyItem { .. }
+            | Op::RemoveItem { .. }
+            | Op::CreateDevice { .. }
+            | Op::DeleteDevice { .. }
+            | Op::SetDeviceDefinition { .. }
+            | Op::AddConnectionPoint { .. }
+            | Op::RemoveConnectionPoint { .. }
+            | Op::ModifyConnectionPoint { .. }
+            | Op::LinkRepresentation { .. }
+            | Op::ModifyRepresentation { .. }
+            | Op::UnlinkRepresentation { .. }
+            | Op::CreateWire { .. }
+            | Op::DeleteWire { .. }
+            | Op::ModifyWire { .. }
+            | Op::AddRoute { .. }
+            | Op::RemoveRoute { .. }
+            | Op::ModifyRoute { .. }
+            | Op::CreateAid { .. }
+            | Op::DeleteAid { .. }
+            | Op::ModifyAid { .. }
+            | Op::EmbedDefinition { .. }
+            | Op::RemoveDefinition { .. } => true,
+        }
     }
 
     fn fresh(&mut self) -> NetKey {
@@ -409,12 +563,8 @@ impl Connectivity {
     /// Add (`up`) or remove one conductor's values to net `id`'s counts and the number index.
     fn contribute(&mut self, id: NetKey, con: &Contribution, up: bool) {
         let Some(net) = self.nets.get_mut(&id) else { return };
-        let step = if up { count_up } else { count_down };
+        net.count(con, up);
         if let Some(n) = &con.number {
-            step(&mut net.numbers, n);
-            if con.fixed {
-                step(&mut net.fixed, n);
-            }
             let slot = self.by_number.entry(n.clone()).or_default();
             if up {
                 let v = slot.entry(id).or_insert(0);
@@ -427,13 +577,6 @@ impl Connectivity {
             }
             if slot.is_empty() {
                 self.by_number.remove(n);
-            }
-        }
-        if let Some(p) = con.potential {
-            let n = net.potentials.entry(p).or_insert(0);
-            *n = if up { n.saturating_add(1) } else { n.saturating_sub(1) };
-            if *n == 0 {
-                net.potentials.remove(&p);
             }
         }
     }

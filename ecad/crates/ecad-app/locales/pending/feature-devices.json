@@ -202,7 +202,8 @@
     "workspace.part_type.plural": "Part types",
     "workspace.part_type.column": "Part type column",
     "workspace.part_type.none": "No part types in this standard yet.",
-    "workspace.part_type.name": "Name of the type"
+    "workspace.part_type.name": "Name of the type",
+    "settings.style_catalogues.delete_name_kept": "Delete {name}? Its accessories keep the name."
   },
   "fr": {
     "inspector.images.x": "Milieu depuis la gauche",
@@ -406,7 +407,8 @@
     "workspace.part_type.plural": "Types de pièce",
     "workspace.part_type.column": "Colonne Type de pièce",
     "workspace.part_type.none": "Pas encore de types de pièce dans ce standard.",
-    "workspace.part_type.name": "Nom du type"
+    "workspace.part_type.name": "Nom du type",
+    "settings.style_catalogues.delete_name_kept": "Supprimer {name} ? Ses accessoires gardent ce nom."
   },
   "de": {
     "inspector.images.x": "Mitte von links",
@@ -610,6 +612,7 @@
     "workspace.part_type.plural": "Teilearten",
     "workspace.part_type.column": "Spalte Teileart",
     "workspace.part_type.none": "Noch keine Teilearten in diesem Standard.",
-    "workspace.part_type.name": "Name der Art"
+    "workspace.part_type.name": "Name der Art",
+    "settings.style_catalogues.delete_name_kept": "{name} löschen? Das Zubehör behält den Namen."
   }
 }

@@ -12,8 +12,8 @@
 //! # Update map
 //! The rows are worked out again, from the load tree the project keeps
 //! ([`crate::circuits::power_view::PowerView`], updated in the stage before), after a commit that may
-//! reach them ([`touches`]): a page, representation, device, connection point, wire, route,
-//! continuation, symbol, property, setting, standard, style, the project's lists or an enclosure.
+//! reach them ([`touches`]): a page, representation, device, continuation, symbol, property, setting, standard, style,
+//! the project's lists or an enclosure; a connection point, wire or route through the tree.
 //! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
 //! panel item, a drawing from 3D, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
 
@@ -21,27 +21,25 @@ use std::collections::BTreeSet;
 
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
-use ecad_model::{DeviceId, Document};
+use ecad_model::{DeviceId, Document, Subject};
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind, Object, Sentence};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType};
 use crate::panel::heat::EnclosureBudget;
 
-/// Whether `effect` may change the Power or Heat rows (the module's update map).
+/// Whether `effect` may change the Power or Heat rows (the module's update map). A wire, its route and the points it lands on
+/// change them through the load tree alone, which says when it is another ([`crate::circuits::power_view::PowerView`]).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     // With no devices and no enclosures there is nothing to sum until one is added.
     if doc.devices().is_empty() && doc.enclosures().is_empty() && !matches!(effect, Effect::Device { .. } | Effect::Enclosure { .. }) {
         return false;
     }
     match effect {
+        Effect::Rep { before, after, .. } => before.iter().chain(after.iter()).any(|r| !matches!(r.subject, Subject::Wire(_) | Subject::Route(_))),
         Effect::Page { .. }
-        | Effect::Rep { .. }
         | Effect::Device { .. }
         | Effect::DeviceDefinition { .. }
-        | Effect::ConnectionPoint { .. }
-        | Effect::Wire { .. }
-        | Effect::Route { .. }
         | Effect::Aid { .. }
         | Effect::Definition { .. }
         | Effect::Prop { .. }
@@ -56,6 +54,9 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Enclosure { .. } => true,
         Effect::Layer { .. }
         | Effect::Item { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Route { .. }
         | Effect::Cable { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }

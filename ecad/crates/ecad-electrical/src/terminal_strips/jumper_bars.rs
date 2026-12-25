@@ -517,8 +517,15 @@ fn centre(pts: &[Pt]) -> Pt {
     Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
 }
 
+/// How many bars jumper bar `n` of strip `c` takes.
+pub fn bars(doc: &Document, c: DeviceId, n: u32) -> Option<usize> {
+    crate::terminal_strips::checks::strip(doc, c)?.acc.jumper_bars.iter().find(|l| l.n == n).map(|l| l.bars)
+}
+
 /// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.
-pub fn hover(doc: &Document, data: Option<&crate::terminal_strips::strip_model::StripData>, c: DeviceId, n: u32) -> String {
+pub fn hover(doc: &Document, c: DeviceId, n: u32) -> String {
+    let data = crate::terminal_strips::checks::strip(doc, c);
+    let data = data.as_ref();
     let tag = crate::devices::tags::tag_words(doc, c);
     let Some(l) = data.and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)) else { return format!("{tag} jumper bar {n}") };
     let bars = if l.bars == 1 { "1 bar".to_string() } else { format!("{} bars", l.bars) };

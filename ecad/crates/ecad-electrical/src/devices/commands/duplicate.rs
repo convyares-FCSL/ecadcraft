@@ -120,18 +120,15 @@ fn not_duplicated(device: &Device) -> Option<NotDuplicated> {
     }
 }
 
-/// Whether a copy of one of `with` has a copy of `id` already: its device's sub-part, or its node's slot.
-fn copied_with(doc: &Document, id: DeviceId, device: &Device, with: &BTreeSet<DeviceId>) -> bool {
+/// Whether a copy of one of `with` has a copy of `id` already: a sub-part of its, at any depth, or its node's slot.
+fn copied_with(doc: &Document, id: DeviceId, with: &BTreeSet<DeviceId>) -> bool {
     let node = matches!(crate::plc::rack::rack_ref(doc, id), crate::plc::rack::RackRef::Rack(r) if with.contains(&r));
-    node || device.part_of.as_ref().is_some_and(|p| with.contains(&p.device))
+    node || doc.belongs_to(id).iter().any(|d| with.contains(d))
 }
 
 /// Why the devices `ids` are not duplicated together, or `None` when they can be.
 pub fn not_duplicated_together(doc: &Document, ids: &BTreeSet<DeviceId>) -> Option<NotDuplicated> {
-    ids.iter()
-        .filter_map(|id| Some((*id, doc.devices().get(id)?)))
-        .filter(|(id, d)| !copied_with(doc, *id, d, ids))
-        .find_map(|(_, d)| not_duplicated(d))
+    ids.iter().filter_map(|id| Some((*id, doc.devices().get(id)?))).filter(|(id, _)| !copied_with(doc, *id, ids)).find_map(|(_, d)| not_duplicated(d))
 }
 
 /// The prefix of `device`'s tag (`-K` of `-K01`).
@@ -163,10 +160,6 @@ struct Copier<'a, 'c> {
     ledger: &'a Ledger,
     ids: &'c mut IdAllocator,
     high: &'c mut TagHigh,
-    /// Each copied device's sub-parts, read in one pass.
-    sub_parts: BTreeMap<DeviceId, Vec<DeviceId>>,
-    /// The document with the copied strips' part lines written out, when one of them has any.
-    keyed: Option<Document>,
     ops: Vec<Op>,
 }
 
@@ -176,10 +169,18 @@ impl Copier<'_, '_> {
         let given = self.high.given(self.ledger, None, prefix)?;
         let new: DeviceId = self.ids.fresh();
         self.ops.push(Op::CreateDevice { id: new, device: crate::devices::with_given(undrawn(&device), &given)? });
-        for sub in self.sub_parts.remove(&id).unwrap_or_default() {
-            let Some(d) = self.ledger.document().devices().get(&sub) else { continue };
-            let part_of = d.part_of.as_ref().map(|p| Box::new(PartOf { device: new, name: p.name.clone() }));
-            self.ops.push(Op::CreateDevice { id: self.ids.fresh(), device: Device { part_of, ..undrawn(d) } });
+        // Each sub-part's copy belongs to the copy of its device, which is made before it.
+        let doc = self.ledger.document();
+        let mut copies = BTreeMap::from([(id, new)]);
+        for sub in doc.all_sub_parts_of(id) {
+            let Some(d) = doc.devices().get(&sub) else { continue };
+            let Some((p, device)) = d.part_of.as_ref().and_then(|p| Some((p, *copies.get(&p.device)?))) else { continue };
+            let copy = self.ids.fresh();
+            copies.insert(sub, copy);
+            self.ops.push(Op::CreateDevice {
+                id: copy,
+                device: Device { part_of: Some(Box::new(PartOf { device, name: p.name.clone() })), ..undrawn(d) },
+            });
         }
         Ok(new)
     }
@@ -217,7 +218,7 @@ fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
         let device = doc.devices().get(&id).ok_or(CmdError::NotFound(Noun::Device))?;
-        if copied_with(doc, id, device, &seen) {
+        if copied_with(doc, id, &seen) {
             continue;
         }
         let refused = |why: NotDuplicated| CmdError::refused(why.words(&tag_words(doc, id)));
@@ -238,20 +239,7 @@ fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<
 /// The ops that copy `list`, the copies, and what a person is told of each beside its tag.
 fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, list: &[Asked<'_>]) -> Result<(Vec<Op>, Vec<Copied>), CmdError> {
     let doc = ledger.document();
-    let mut wanted: BTreeSet<DeviceId> = list.iter().map(|a| a.id).collect();
-    for a in list.iter().filter(|a| matches!(a.device.device_type, DeviceType::PlcRack(_))) {
-        wanted.extend(doc.plc_modules(a.id));
-    }
-    let mut sub_parts: BTreeMap<DeviceId, Vec<DeviceId>> = BTreeMap::new();
-    for (id, d) in doc.devices() {
-        if let Some(p) = d.part_of.as_ref().filter(|p| wanted.contains(&p.device)) {
-            sub_parts.entry(p.device).or_default().push(*id);
-        }
-    }
-    let lined: Vec<DeviceId> =
-        list.iter().filter(|a| a.device.device_type.as_strip().is_some() && !a.device.accessories.is_empty()).map(|a| a.id).collect();
-    let keyed = (!lined.is_empty()).then(|| crate::reports::accessories::keyed(doc, Some(&lined)));
-    let mut to = Copier { ledger, ids, high, sub_parts, keyed, ops: Vec::new() };
+    let mut to = Copier { ledger, ids, high, ops: Vec::new() };
     let mut made = Vec::with_capacity(list.len());
     for Asked { id, device, prefix, slot } in list {
         let mut said = Vec::new();
@@ -272,7 +260,7 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
                 to.device(*id, Device { device_type: DeviceType::PlcModule(copy), ..(*device).clone() }, prefix)?
             }
             DeviceType::TerminalStrip(s) => {
-                let copy = crate::terminal_strips::commands::copy::copy_of(doc, to.keyed.as_ref().unwrap_or(doc), *id, device, s)?;
+                let copy = crate::terminal_strips::commands::copy::copy_of(doc, *id, device, s)?;
                 said.push("Its terminals are all spare.".into());
                 if copy.renumbered > 0 {
                     said.push(format!("Spares are numbered by type, so {} of them have another number.", copy.renumbered));

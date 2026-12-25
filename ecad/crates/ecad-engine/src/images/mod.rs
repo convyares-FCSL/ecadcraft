@@ -77,13 +77,24 @@ impl Project {
             Ok(bytes) => return Ok(bytes),
             Err(lost) => lost,
         };
+        self.say_lost(hash, found);
+        Err(found)
+    }
+
+    /// Tell the Checks list what is wrong with the picture `hash`, when something is.
+    fn tell_lost(&mut self, hash: &AssetHash) {
+        if let Err(found) = self.read_picture(hash) {
+            self.say_lost(hash, found);
+        }
+    }
+
+    fn say_lost(&mut self, hash: &AssetHash, found: Lost) {
         let known = &self.derived.inputs().lost_images;
         if known.get(hash) != Some(&found) {
             let mut lost = LostImages::clone(known);
             lost.insert(*hash, found);
             self.set_lost_images(lost);
         }
-        Err(found)
     }
 
     /// [`Project::picture`] without telling the Checks list.

@@ -187,9 +187,18 @@ fn designation_pages(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         for (c, x) in doc.devices() {
             if device_keys(x).iter().any(|(_, v)| changed.contains(v)) {
                 extend(out, subject_pages(doc, Subject::Device(*c)));
+                sub_part_pages(doc, *c, out);
             }
         }
         extend(out, doc.pages().keys().copied().filter(|p| inherited_key(doc, *p, a).is_some_and(|k| changed.contains(&k))));
+    }
+}
+
+/// The pages of every sub-part below device `c`: each prints its device's tag, after its device's function and location
+/// where the page has others.
+fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
+    for s in doc.all_sub_parts_of(c) {
+        extend(out, subject_pages(doc, Subject::Device(s)));
     }
 }
 
@@ -280,10 +289,9 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             extend(out, subject_pages(doc, Subject::Device(*c)));
             if b.tag != a.tag {
                 extend(out, crate::plc::pages_touched(doc, None, *c, ecad_model::naming::tag::TAG_KEY, a.tag()));
-                // A sub-part prints its parent's tag.
-                for s in doc.sub_parts_of(*c) {
-                    extend(out, subject_pages(doc, Subject::Device(s)));
-                }
+            }
+            if crate::locations::sub_parts_read(b) != crate::locations::sub_parts_read(a) {
+                sub_part_pages(doc, *c, out);
             }
             if crate::plc::is_plc(b) || crate::plc::is_plc(a) {
                 extend(out, crate::plc::pages_modified(doc, None, *c, b, a));

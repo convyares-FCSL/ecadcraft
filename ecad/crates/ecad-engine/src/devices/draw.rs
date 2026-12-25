@@ -13,13 +13,6 @@ use {
     ecad_electrical::devices::texts::PageText, ecad_electrical::devices::texts::kind_of,
 };
 
-/// [`all_texts_on_page`], reading PLC addresses from the kept model `plc` when there is one;
-/// measured with the canvas's fonts
-/// ([`ecad_electrical::devices::texts::all_texts_measured`]).
-pub fn all_texts_on_page_with(doc: &Document, page: PageId, plc: Option<&ecad_electrical::plc::kept::Plc>) -> Vec<PageText> {
-    ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &LOOK)
-}
-
 /// Every derived text shown on `page` (what the page draws and prints), measured with the canvas's
 /// fonts ([`ecad_electrical::devices::texts::texts_on_page_measured`]).
 pub fn texts_on_page(doc: &Document, page: PageId) -> Vec<DerivedText> {
@@ -39,7 +32,7 @@ pub fn hover_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<e
 /// the first symbol of its run only. Hostile values (non-finite placements) give nothing
 /// for that representation.
 pub fn all_texts_on_page(doc: &Document, page: PageId) -> Vec<PageText> {
-    all_texts_on_page_with(doc, page, None)
+    ecad_electrical::devices::texts::all_texts_measured(doc, page, None, &LOOK)
 }
 
 /// A derived text as an entity on [`TAG_LAYER`], in its kind's style from `draw`.

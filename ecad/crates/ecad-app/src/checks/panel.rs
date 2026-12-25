@@ -2,9 +2,9 @@
 //! false-looking connections, nets with one connection point, unconnected device points and
 //! number or potential conflicts, each row with where it is and a go-to.
 //!
-//! The rows are a copy of [`ecad_electrical::checks::kept::Checks`], which the project builds whole on the
-//! tab's first show and then keeps from each transaction's ops; the copy is taken again only when
-//! that list's revision moved (or the project, the Show filter or the language changed). Live: no refresh button.
+//! The rows are a copy of [`ecad_electrical::checks::kept::Checks`], which the project builds whole off the window's thread
+//! and then keeps from each transaction's ops; the copy takes in the rows that changed in a frame after the edit. Live: no
+//! refresh button.
 //! The rows are drawn by the one table ([`crate::checks::list`]), patched with the rows
 //! that appeared or went; this tab is its host until the shell places it.
 
@@ -156,11 +156,11 @@ fn run_ignore(r: &Row, reason: Option<String>, back: bool) -> Option<Action> {
 /// The tab's state.
 #[derive(Debug)]
 pub struct ChecksPanel {
-    /// How many of the source's rows are open: they come first, the ignored ones after them.
-    open: usize,
-    /// (project serial, list revision, filter, the language shown) the copy was taken at: the table keeps each row's
-    /// words, so a new language copies it again.
+    /// (project serial, change count, filter, the language shown) the copy was taken at: a row is known by its words, so a
+    /// new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
+    /// What the table does not show yet: it is brought up to date when it is drawn.
+    unshown: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
     /// The row gone to last (highlighted).
@@ -175,9 +175,10 @@ pub struct ChecksPanel {
     pub rows_drawn: usize,
     /// The project cannot be written: no fix buttons.
     pub read_only: bool,
-    /// The first build of the Checks list and the report models is still running (issue 48): the
-    /// tab says so instead of the rows.
+    /// The first build of the Checks list is still running: the tab says so instead of the rows.
     pub building: bool,
+    /// The list was drawn in the last frame.
+    pub(crate) on_screen: bool,
     /// The rows as a table source, and the table.
     pub source: crate::checks::list::ChecksSource,
     pub table: ecad_widgets::table::Table<crate::checks::list::CheckKey>,
@@ -191,8 +192,8 @@ impl Default for ChecksPanel {
         let mut table = ecad_widgets::table::Table::new("ecad.checks", tr!("cables.list.checks"));
         table.empty = crate::text::label(NO_PROBLEMS);
         Self {
-            open: 0,
             seen: None,
+            unshown: None,
             hidden: BTreeSet::new(),
             selected: None,
             armed: false,
@@ -201,6 +202,7 @@ impl Default for ChecksPanel {
             rows_drawn: 0,
             read_only: false,
             building: false,
+            on_screen: false,
             source: Default::default(),
             table,
             last_change: None,
@@ -212,7 +214,7 @@ impl Default for ChecksPanel {
 impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
-        self.source.rows().get(..self.open).unwrap_or_default()
+        self.source.open_rows()
     }
 
     /// Errors and warnings among the rows shown (the shell's Checks pill).
@@ -222,10 +224,11 @@ impl ChecksPanel {
 
     /// The title of the tab: `Checks (5)`.
     pub fn title(&self) -> String {
-        if self.open == 0 {
+        let open = self.rows().len();
+        if open == 0 {
             crate::text::label(CHECKS_TAB).to_string()
         } else {
-            tr!("checks.panel.tab_count", tab = crate::text::label(CHECKS_TAB).to_string(), count = self.open.to_string())
+            tr!("checks.panel.tab_count", tab = crate::text::label(CHECKS_TAB).to_string(), count = open.to_string())
         }
     }
 
@@ -236,50 +239,65 @@ impl ChecksPanel {
         self.table.reset();
     }
 
-    /// Bring the copy up to date with the project's kept list (built on the first call).
+    /// Bring the copy up to date with the project's kept list, as it was last caught up with
+    /// ([`ecad_engine::Project::catch_up`]): the rows that changed, or all of them when the copy is not of this list.
     pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
-        let hidden = self.hidden.clone();
         let language = crate::text::current();
-        // The location rows come from the report models, kept the same way.
-        // Both are kept by now (the caller waits for the background build); never built here.
-        let (Some(checks), Some(reports)) = (p.kept_checks(), p.kept_reports()) else { return };
-        let revision = checks.revision.wrapping_mul(1_000_003).wrapping_add(reports.revision);
-        if self.seen.as_ref().is_some_and(|(s, r, h, l)| *s == serial && *r == revision && *h == hidden && *l == language) {
+        if p.kept_checks().is_none() {
             return;
         }
-        // Built now if it was not; read without changing anything from here on.
+        let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == self.hidden && *l == language);
+        let count = p.change_count();
+        let followed = p.follow_checks().filter(|_| same_view);
+        let since = self.seen.as_ref().map_or(0, |s| s.1);
+        if let Some(f) = &followed
+            && since == count
+            && f.before.is_empty()
+            && f.now.is_empty()
+        {
+            return;
+        }
         let p: &ecad_engine::Project = p;
         let doc = p.ledger.document();
-        let Some(list) = p.kept_checks() else { return };
-        let mut all: Vec<Check> = list.rows().cloned().collect();
-        all.extend(p.kept_reports().map(|o| o.checks()).unwrap_or_default());
         let mut places = ecad_model::naming::numbering::Places::new(doc);
-        let mut row = |check: Check, ignored: Option<String>| Row { locator: check.locator(&mut places), check, ignored };
-        let mut rows: Vec<Row> =
-            ecad_electrical::checks::sort(doc, all).into_iter().filter(|c| !hidden.contains(&c.kind)).map(|c| row(c, None)).collect();
-        // The ignored rows go to the table alone: no counter or card reads them.
-        let mut ignored: Vec<_> = list.ignored().collect();
-        ignored.extend(p.kept_reports().map(|o| o.ignored_checks()).unwrap_or_default());
+        let mut row = |(check, ignored): ecad_electrical::checks::kept::Shown| Row { locator: check.locator(&mut places), check, ignored };
+        let shown = |(c, _): &ecad_electrical::checks::kept::Shown| !self.hidden.contains(&c.kind);
         let order = ecad_electrical::checks::book_order(doc);
-        ignored.sort_by_cached_key(|r| r.check.order_key(&order));
-        self.counts = (
-            rows.iter().filter(|r| r.check.severity() == Severity::Error).count(),
-            rows.iter().filter(|r| r.check.severity() == Severity::Warning).count(),
-        );
-        let open = rows.len();
-        rows.extend(ignored.into_iter().filter(|r| !hidden.contains(&r.check.kind)).map(|r| row(r.check, Some(r.reason.unwrap_or_default()))));
-        // The update map: a new project or Show filter rebuilds; otherwise only the rows that
-        // appeared or went are patched.
-        let same_view = self.seen.as_ref().is_some_and(|(s, _, h, l)| *s == serial && *h == hidden && *l == language);
-        let changed = self.source.set(rows);
-        let changed = if same_view { changed } else { ecad_widgets::table::Changed::All };
-        self.table.update(&self.source, changed.clone());
+        // The pages' places in the book as they were, and only so many pages changed: the rows are where they were.
+        let pages = p.changes_since(since).filter(|_| p.device_changes_since(since).is_some_and(|t| !t.pages));
+        let patched = followed.zip(pages).and_then(|(f, pages)| {
+            let went: Vec<Row> = f.before.into_iter().filter(&shown).map(|(check, ignored)| Row { check, locator: String::new(), ignored }).collect();
+            let came: Vec<Row> = f.now.into_iter().filter(&shown).map(&mut row).collect();
+            let mut places = ecad_model::naming::numbering::Places::new(doc);
+            self.source.patch(&order, &went, came, &pages, |c| c.locator(&mut places))
+        });
+        let changed = match patched {
+            Some(changed) => changed,
+            None => {
+                let mut rows: Vec<Row> = p.kept_checks().into_iter().flat_map(|c| c.all_shown()).filter(&shown).map(&mut row).collect();
+                rows.sort_by_cached_key(|r| (r.ignored.is_some(), r.check.order_key(&order)));
+                self.source.set(rows);
+                ecad_widgets::table::Changed::All
+            }
+        };
+        self.seen = Some((serial, count, self.hidden.clone(), language));
+        if changed == ecad_widgets::table::Changed::Nothing {
+            return;
+        }
+        let of = |s: Severity| self.source.open_rows().iter().filter(|r| r.check.severity() == s).count();
+        self.counts = (of(Severity::Error), of(Severity::Warning));
+        self.unshown = Some(match (self.unshown.take(), changed.clone()) {
+            (Some(ecad_widgets::table::Changed::Keys(mut a)), ecad_widgets::table::Changed::Keys(b)) => {
+                a.extend(b);
+                ecad_widgets::table::Changed::Keys(a)
+            }
+            (Some(ecad_widgets::table::Changed::All), _) => ecad_widgets::table::Changed::All,
+            (_, now) => now,
+        });
         self.last_change = Some(changed);
-        self.open = open;
-        if self.selected.is_some_and(|i| i >= open) {
+        if self.selected.is_some_and(|i| i >= self.source.open_rows().len()) {
             self.selected = None;
         }
-        self.seen = Some((serial, revision, hidden, language));
         self.copies += 1;
     }
 
@@ -409,7 +427,7 @@ impl ChecksPanel {
     /// Show row `key` on its page, and mark it picked.
     fn goto(&mut self, key: crate::checks::list::CheckKey) -> Option<Action> {
         let r = self.source.row(key)?;
-        self.selected = self.source.place(key).filter(|i| *i < self.open);
+        self.selected = self.source.place(key).filter(|i| *i < self.source.open_rows().len());
         Some(Action::GotoCheck(Box::new(r.check.clone())))
     }
 
@@ -418,6 +436,7 @@ impl ChecksPanel {
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Action> {
         use ecad_widgets::table::TableEvent;
         let mut out = Vec::new();
+        self.on_screen = true;
         if self.building {
             ecad_widgets::prim::note(ui, crate::text::label(RUNNING), ecad_widgets::prim::Tone::Neutral);
             return out;
@@ -441,6 +460,9 @@ impl ChecksPanel {
             let (e, w) = self.counts;
             ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
         });
+        if let Some(changed) = self.unshown.take() {
+            self.table.update(&self.source, changed);
+        }
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {
             self.source.fixes = fixes;

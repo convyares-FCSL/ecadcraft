@@ -77,11 +77,10 @@ fn tag_list(tags: &[String]) -> String {
     }
 }
 
-/// Where device `d` is on a panel: its own footprint, or that of the device it belongs to.
+/// Where device `d` is on a panel: its own footprint, or that of the nearest device it belongs to.
 fn footprint(doc: &Document, d: DeviceId) -> Option<RepresentationId> {
-    let parent = || doc.devices().get(&d).and_then(|x| x.part_of.as_ref()).map(|p| p.device);
     let of = |d| ecad_electrical::panel::footprint_of(doc, d).map(|f| f.rep);
-    of(d).or_else(|| parent().and_then(of))
+    of(d).or_else(|| doc.belongs_to(d).into_iter().find_map(of))
 }
 
 /// What a delete of `one` row, or of several, takes with it, in the language shown; empty when it is the rows alone.

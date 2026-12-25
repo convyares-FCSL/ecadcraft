@@ -109,3 +109,55 @@ fn one_part_of_two_types_is_one_row_that_lists_both() {
     set(&mut h, "K01", Value::Null).unwrap();
     assert!(types(&mut h).contains(&("AB-1".into(), "Accessory, Brake".into(), json!(3))));
 }
+
+/// The BOM's Part type cell of AB-1.
+fn cell(h: &mut H) -> String {
+    let rows = bought(h, json!({"columns": ["part_type"]}));
+    rows.iter().find(|r| r["part_number"] == "AB-1").unwrap()["part_type"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn a_saved_type_renamed_or_deleted_is_followed_by_its_accessories_in_one_step() {
+    let mut h = two_contactors(9205);
+    // Typed on -K02 before it is saved from -K01: one name is one type.
+    set(&mut h, "K02", json!("custom:brake")).unwrap();
+    h.run("customtype", json!({"device": "K01", "line": 1, "save_as": "Brake"})).unwrap();
+    assert_eq!(cell(&mut h), "Brake");
+    let list = h.run("styles", json!({"catalogue": "parttype", "users": true})).unwrap();
+    assert_eq!(list["styles"][0]["users"]["explicit"], 2, "{list}");
+
+    h.run("setstyle", json!({"catalogue": "parttype", "name": "Brake", "rename": "Holding brake"})).unwrap();
+    let both = |h: &mut H| (read(h, "K01"), read(h, "K02"));
+    let named = |n: &str| (json!(format!("custom:{n}")), json!(format!("custom:{n}")));
+    assert_eq!(both(&mut h), named("Holding brake"));
+    assert_eq!(cell(&mut h), "Holding brake", "the kept BOM follows");
+    h.run("undo", json!({})).unwrap();
+    assert_eq!((both(&mut h), cell(&mut h)), (named("Brake"), "Brake".to_string()));
+    h.run("redo", json!({})).unwrap();
+
+    // Another edit of the line leaves the link.
+    h.run("partline", json!({"device": "K01", "line": 1, "set": {"qty": 3}})).unwrap();
+    h.run("setstyle", json!({"catalogue": "parttype", "name": "Holding brake", "rename": "Brake"})).unwrap();
+    assert_eq!(both(&mut h), named("Brake"));
+
+    // Deleted, they keep the name as their own, and nothing is missing.
+    let asked = checks(&mut h);
+    h.run("deletestyle", json!({"catalogue": "parttype", "name": "Brake"})).unwrap();
+    assert_eq!((both(&mut h), cell(&mut h)), (named("Brake"), "Brake".to_string()));
+    assert_eq!(checks(&mut h), asked);
+    h.run("setstyle", json!({"catalogue": "parttype", "new": true, "name": "Clutch"})).unwrap();
+    assert_eq!(both(&mut h), named("Brake"), "another type is not theirs");
+    h.run("undo", json!({})).unwrap();
+    h.run("undo", json!({})).unwrap();
+    h.run("setstyle", json!({"catalogue": "parttype", "name": "Brake", "rename": "Stop"})).unwrap();
+    assert_eq!(both(&mut h), named("Stop"), "undo gives the link back");
+}
+
+#[test]
+fn a_deleted_type_can_give_its_accessories_another() {
+    let mut h = two_contactors(9206);
+    h.run("customtype", json!({"device": "K01", "line": 1, "save_as": "Brake"})).unwrap();
+    h.run("setstyle", json!({"catalogue": "parttype", "new": true, "name": "Clutch"})).unwrap();
+    h.run("deletestyle", json!({"catalogue": "parttype", "name": "Brake", "replace_with": "Clutch"})).unwrap();
+    assert_eq!(read(&mut h, "K01"), "custom:Clutch");
+}

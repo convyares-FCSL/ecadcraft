@@ -111,8 +111,14 @@ impl DocumentOwner for Project {
             return Verdict::Refuse(m);
         }
         // The moved device symbols' contexts before the move.
-        let moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
-        let pending = self.derived.begin(self.ledger.document(), &t.ops);
+        let mut moved = ecad_electrical::symbols::proposals::before_move(self.ledger.document(), &t.ops);
+        // A symbol pasted from another page is proposed this page's, as one placed here is.
+        moved.extend(t.arrived.iter().map(|(device, rep)| ecad_electrical::symbols::proposals::Moved {
+            device: *device,
+            rep: *rep,
+            before: [None, None],
+        }));
+        let pending = self.note_views(&t.ops);
         let numbers = ecad_electrical::wires::kept_number::NumbersBefore::of(self.ledger.document(), &t.ops);
         // The passes extend the same transaction.
         let last = self.extending(true);
@@ -226,7 +232,7 @@ impl DocumentOwner for Project {
         if done {
             // What is left goes into the file; what the file does not take stays in the journal for the next open. Then
             // the file and its writer lock are let go.
-            if let Err(e) = self.write_rest(&mut Pages(s)) {
+            if let Err(e) = self.write_last(&mut Pages(s)) {
                 self.journal_flush();
                 // A journal that could not be written beside the file goes to the settings folder now or not at all.
                 self.journal_tend();
@@ -357,7 +363,7 @@ impl Project {
             return Err(EngineError::Other(format!("{} Use Undo Merge (`undomerge`) to confirm.", q.replace('\n', " "))));
         }
         self.asks.merge_undo_question = None;
-        let pending = self.derived.begin(self.ledger.document(), &ops);
+        let pending = self.note_views(&ops);
         let renewed = self.ledger.nets_renewed();
         let r =
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };

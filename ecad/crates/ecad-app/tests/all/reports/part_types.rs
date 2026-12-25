@@ -1,6 +1,6 @@
 //! What an accessory is, chosen on its line in both of a device's panels, and the BOM's Part type column, on the demo.
 
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
 
 use super::part_lines::{in_devices, k01_in_draw, run, type_into};
@@ -8,10 +8,10 @@ use crate::common::{ById as _, get_by_key, has_key};
 use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
 
-/// The type of `-K01`'s line `n`, in its text form.
+/// The type of `-K01`'s line `n` as it is shown, in its text form.
 fn stored(h: &mut H, n: usize) -> Option<String> {
     let k = doc(h).components_tagged("-K01")[0];
-    doc(h).devices()[&k].accessories[n - 1].part_type.as_ref().map(ToString::to_string)
+    ecad_electrical::reports::bom::part_rows(&doc(h), k)[n].part_type.as_ref().map(ToString::to_string)
 }
 
 /// Pick `name` on the list with the stable id `id`.
@@ -56,6 +56,11 @@ fn an_accessorys_type_is_chosen_in_both_panels_and_a_name_of_ones_own_is_saved()
     h.run_steps(4);
     pick(&mut h, "ecad.project.detail.part.1.type", "Brake");
     assert_eq!(stored(&mut h, 1).as_deref(), Some("custom:Brake"));
+    // Renamed on the list, it reads so on the panel that is open.
+    run(&mut h, "setstyle", json!({"catalogue": "parttype", "name": "Brake", "rename": "Holding brake"}));
+    h.run_steps(4);
+    let shown = h.get_by_id("ecad.project.detail.part.1.type").accesskit_node().value();
+    assert_eq!(shown.as_deref(), Some("Holding brake"));
     pick(&mut h, "ecad.project.detail.part.1.type", "Accessory");
     assert_eq!(stored(&mut h, 1), None);
 }

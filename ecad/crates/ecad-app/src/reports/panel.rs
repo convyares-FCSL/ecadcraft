@@ -3,10 +3,10 @@
 //! **Terminals** tab (the terminal plan, per strip or all) and a cable's core list on the Cables
 //! tab (double-click a cable).
 //!
-//! The Reports window shows a copy of a table of the project's kept report models
-//! ([`ecad_electrical::reports::kept::ReportModels`], built on first show and then kept from each change's
-//! ops); the copy is taken again only when the models' revision, the tab or the grouping changed.
-//! Live while open: no refresh button. Rows are virtualised.
+//! The Reports window shows a copy of a table of the project's report models
+//! ([`ecad_electrical::reports::kept::ReportModels`]); the copy is taken again only when they were worked out again, or the
+//! tab or the grouping changed. After an edit they are worked out off the window's thread, because the window is open; the
+//! last rows stay until then. No refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
 use ecad_text_macros::tr;
@@ -116,10 +116,10 @@ pub struct Reports {
     /// The project's table copy and the (serial, revision, tab and whether by type, group) it was taken at.
     table: Table,
     counts: [usize; 4],
-    seen: Option<(u64, u64, (Tab, bool, Numbered), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
-    /// The (project, models revision) the tab counts were taken at.
+    seen: Option<((u64, u64, u64), (Tab, bool, Numbered), Group, Option<ecad_model::DeviceId>, Option<ecad_model::CableId>)>,
+    /// The (project, report models) the tab counts were taken at.
     counted: Option<(u64, u64, Group)>,
-    /// The strips revision the strip picker was taken at.
+    /// The report models the strip picker was taken at.
     strips_seen: Option<(u64, u64)>,
     /// The strip the Terminals tab shows (`None`: all), and the strips to pick from.
     pub strip: Option<ecad_model::DeviceId>,
@@ -218,15 +218,13 @@ impl Reports {
         &self.table
     }
 
-    /// Bring the copy up to date with the project's kept models (built on the first call).
-    pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
-        // Lists ▸ I/O follows the PLC model's own update map while it is shown.
-        if self.io_shown {
-            p.reports();
-            if let Some(o) = p.kept_reports() {
-                self.io.sync(serial, p.ledger.document(), o, self.writable);
-            }
-        }
+    /// Which report models the rows shown were made from ([`ecad_electrical::reports::kept::ReportModels::build_id`]).
+    pub fn models_shown(&self) -> Option<u64> {
+        self.seen.as_ref().map(|(o, ..)| o.1)
+    }
+
+    /// Bring what follows the edits by itself up to date: the rating results, Power, the picked cable's colours and checks.
+    pub(crate) fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         // The rating results the Wires and Cables tabs show (kept by their own view).
         if self.wires_shown || self.cables_shown {
             let kept = p.rating();
@@ -247,19 +245,21 @@ impl Reports {
             // The Details pane's Checks tab.
             self.cables.sync_checks(p, count);
         }
-        let reference_style = p.ledger.document().settings().reference_style();
+        self.has_standard = p.ledger.document().standard().is_some();
+    }
+
+    /// Bring the lists made from the report models up to date with them, once they are of the project as it is.
+    pub(crate) fn sync_reports(&mut self, serial: u64, p: &ecad_engine::Project) {
+        let (doc, o) = (p.ledger.document(), p.reports());
+        let reference_style = doc.settings().reference_style();
         let style = reference_style as u64;
+        if self.io_shown {
+            self.io.sync(serial, doc, o, self.writable);
+        }
         // Project ▸ Terminals' strip list reads the pages too (each strip's plan page).
         if self.tab == Tab::TerminalBlocks {
-            p.reports();
-            if let Some(o) = p.kept_reports() {
-                self.strip_list.sync(serial, p.ledger.document(), o);
-            }
+            self.strip_list.sync(serial, doc, o);
         }
-        self.has_standard = p.ledger.document().standard().is_some();
-        p.reports();
-        let doc = p.ledger.document();
-        let Some(o) = p.kept_reports() else { return };
         if self.wires_shown {
             self.wires.sync(serial, o);
         }
@@ -267,20 +267,14 @@ impl Reports {
             self.cables.sync(serial, o);
         }
         // The counts on the tabs, from kept counts (no rows made).
-        if self.counted != Some((serial, o.build_id ^ o.revision, self.group)) {
+        if self.counted != Some((serial, o.build_id, self.group)) {
             self.counts = [o.bom_count(self.group), o.wire_count(), o.cable_count(), o.strips.len()];
             let connection_points = o.strips.sorted().iter().map(|s| s.rows.len()).sum();
             let channels = o.plc.cards.values().map(|c| c.counts().total() as usize).sum();
             self.tab_counts = [connection_points, channels, o.wire_count(), o.cable_count()];
-            self.counted = Some((serial, o.build_id ^ o.revision, self.group));
+            self.counted = Some((serial, o.build_id, self.group));
         }
-        // The Terminals tab follows only the strips it shows:
-        // an edit that changes none leaves its copy; the others follow the models.
-        let revision = match self.tab {
-            Tab::TerminalBlocks => o.build_id.wrapping_mul(1 << 40).wrapping_add(o.strips.changed_at(self.strip).wrapping_mul(8)).wrapping_add(style),
-            _ => o.revision,
-        };
-        let revision = revision.wrapping_add(u64::from(self.hide_accessories)).wrapping_add(u64::from(self.hide_not_drawn) << 1);
+        let shown = style.wrapping_mul(4).wrapping_add(u64::from(self.hide_accessories)).wrapping_add(u64::from(self.hide_not_drawn) << 1);
         if self.tab == Tab::TerminalBlocks {
             self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
         }
@@ -289,7 +283,7 @@ impl Reports {
             let page = ecad_electrical::reports::bom::PageView::of(doc);
             (page.form, page.group)
         });
-        let key = (serial, revision, (self.tab, self.by_type, numbered), self.group, self.strip, self.cores_of);
+        let key = ((serial, o.build_id, shown), (self.tab, self.by_type, numbered), self.group, self.strip, self.cores_of);
         if self.seen == Some(key) {
             self.filter();
             return;
@@ -323,15 +317,12 @@ impl Reports {
                 t
             }
         };
-        if self.strips_seen != Some((serial, o.strips.revision)) {
+        if self.strips_seen != Some((serial, o.build_id)) {
             self.strips = o.strips.sorted().iter().map(|s| (s.component, s.tag.clone())).collect();
-            self.strips_seen = Some((serial, o.strips.revision));
+            self.strips_seen = Some((serial, o.build_id));
         }
-        if self.tab == Tab::Wires
-            && self.by_type
-            && let Some(o) = p.kept_reports()
-        {
-            self.table = o.wire_type_table(&ecad_electrical::reports::wire_types::rows(p.ledger.document(), o.wires()));
+        if self.tab == Tab::Wires && self.by_type {
+            self.table = o.wire_type_table(&ecad_electrical::reports::wire_types::rows(doc, o.wires()));
         }
         self.seen = Some(key);
         self.copies += 1;

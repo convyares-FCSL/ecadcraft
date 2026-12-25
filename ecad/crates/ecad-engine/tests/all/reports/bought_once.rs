@@ -475,9 +475,6 @@ fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
             return Err(format!("{g:?}: {} rows counted, {} listed", o.bom_count(g), o.bom_with(g, o.view.nested).len()));
         }
     }
-    if o.check_counts() != built.check_counts() {
-        return Err(format!("checks kept {:?}, built {:?}", o.check_counts(), built.check_counts()));
-    }
     Ok(())
 }
 
@@ -485,14 +482,13 @@ fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
 fn judge(h: &mut H) -> Result<(), String> {
     let (doc, kept, built, checks) = h.cfg(|p| {
         let kept = p.reports().clone();
-        let mut checks: Vec<Check> = p.checks().rows().cloned().collect();
-        checks.extend(kept.checks());
-        checks.extend(kept.required_checks());
+        let checks: Vec<Check> = p.checks().rows().cloned().collect();
         let doc = p.ledger.document().clone();
         let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
         (doc, kept, built, checks)
     });
     as_built(&kept, &built)?;
+    h.checks_as_built("bought once");
     let c = count(&doc, &built.strips);
     let parts = |v: Vec<BomRow>| -> Vec<BomRow> { v.into_iter().filter(|r| r.section != Section::WiresAndCables).collect() };
     compare("by location", &parts(kept.bom_with(Group::Location, false)), &c, true)?;

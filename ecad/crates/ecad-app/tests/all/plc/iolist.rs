@@ -14,10 +14,7 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> serde_json::Val
 
 fn sync(view: &mut IoView, s: &mut Session, p: &ProjectHandle) {
     p.configure(s, |p| {
-        p.reports();
-        if let Some(o) = p.kept_reports() {
-            view.sync(1, p.ledger.document(), o, true);
-        }
+        view.sync(1, p.ledger.document(), p.reports(), true);
     })
     .unwrap();
 }

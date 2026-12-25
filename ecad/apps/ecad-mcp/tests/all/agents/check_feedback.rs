@@ -19,7 +19,7 @@ fn new_checks(reply: &Value) -> Vec<String> {
 
 #[test]
 fn a_reply_names_the_checks_warning_it_leaves_and_a_second_terminal_joins_the_strip() {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE31, Options { write: true, agent: None }).unwrap();
+    let mut mcp = in_memory("demo", 0xDE31, Options { write: true, agent: None });
     demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
     execute(&mut mcp, "newpage", json!({"title": "Spare terminals"}));
     let r = execute(&mut mcp, "place", json!({"symbol": "terminal_block", "at": [300, 100], "tag": "X9"}));
@@ -35,6 +35,13 @@ fn counts<R>(mcp: &mut EcadMcp, read: impl FnOnce(&mut ecad_engine::Project) -> 
     mcp.with_session(|s, p| p.configure(s, read).unwrap()).unwrap()
 }
 
+/// A session whose Checks list is built: the first replies of any other say that it is not there yet.
+fn in_memory(name: &str, seed: u64, options: Options) -> EcadMcp {
+    let mut mcp = EcadMcp::in_memory(name, seed, options).unwrap();
+    assert!(counts(&mut mcp, |p| p.warm.wait(std::time::Duration::from_secs(60)) && p.pump_checks()));
+    mcp
+}
+
 /// A line that ends nowhere, which Checks lists.
 fn loose_wire(mcp: &mut EcadMcp, y: f64) -> Value {
     execute(mcp, "wire", json!({"points": [[40, y], [90, y]]}))
@@ -44,12 +51,27 @@ fn is_loose(l: &str) -> bool {
     l.contains("Loose wire")
 }
 
+/// The first command does not wait for the Checks list: its reply says that the checks are still being worked out, and what it
+/// changed is on the list once that is there.
+#[test]
+fn a_command_before_the_list_is_built_says_so_and_waits_for_nothing() {
+    let mut mcp = EcadMcp::in_memory("p", 0xDE34, Options { write: false, agent: None }).unwrap();
+    // Opened without writes, nothing was started: the first command that changes something finds no list.
+    assert!(counts(&mut mcp, |p| p.kept_checks().is_none() && p.warm.running() == 0));
+    let mut mcp = EcadMcp::in_memory("p", 0xDE35, Options { write: true, agent: None }).unwrap();
+    let r = loose_wire(&mut mcp, 100.0);
+    let named = new_checks(&r).iter().any(|l| is_loose(l));
+    assert!(named || r["checks_pending"].is_string(), "{r}");
+    let rows = execute(&mut mcp, "checks", json!({}));
+    assert!(rows.to_string().contains("Loose wire"), "{rows}");
+}
+
 /// A command's reply is worked out from the check rows the command changed. Going through every row of the project for
 /// it made each command on a large project take seconds.
 #[test]
 fn what_a_reply_goes_through_does_not_grow_with_the_project() {
     let compared = |pages: usize| {
-        let mut mcp = EcadMcp::in_memory("p", 0xDE32, Options { write: true, agent: None }).unwrap();
+        let mut mcp = in_memory("p", 0xDE32, Options { write: true, agent: None });
         for n in 0..pages {
             execute(&mut mcp, "newpage", json!({"title": format!("Page {n}")}));
             // Each is named, though the last one on the page before reads the same.
@@ -75,7 +97,7 @@ fn what_a_reply_goes_through_does_not_grow_with_the_project() {
 /// Rows can come and go without their subject being touched: a check turned on again, and the whole list built again.
 #[test]
 fn a_check_turned_on_again_is_named_and_a_list_built_again_names_only_what_is_new() {
-    let mut mcp = EcadMcp::in_memory("p", 0xDE33, Options { write: true, agent: None }).unwrap();
+    let mut mcp = in_memory("p", 0xDE33, Options { write: true, agent: None });
     loose_wire(&mut mcp, 100.0);
     let off = execute(&mut mcp, "checkrule", json!({"check": "loose-wire", "on": "no"}));
     assert!(new_checks(&off).is_empty(), "{off}");

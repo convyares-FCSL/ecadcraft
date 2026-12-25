@@ -100,6 +100,14 @@ impl ProjectHandle {
         Ok(f(&mut p))
     }
 
+    /// Draw the page in the window again when the report models it is drawn from were brought up to date since. With
+    /// `read`, a page drawn from them brings them up to date first: before an agent or a picture reads the drawing.
+    pub fn follow_reports(&self, s: &mut Session, read: bool) {
+        if let Ok(mut p) = self.lock(s) {
+            p.follow_reports(&mut Pages(s), read);
+        }
+    }
+
     /// Write the project's file when it is due ([`crate::project::autosave`]): the window calls it each frame.
     /// Returns when to call again; `None` when nothing waits. A busy project is looked at again shortly.
     pub fn autosave(&self, s: &mut Session, now: std::time::Instant) -> Option<std::time::Duration> {
@@ -156,6 +164,31 @@ impl ProjectHandle {
     /// not be written (the changes stay in the journal).
     pub fn write_rest(&self, s: &mut Session) -> Result<(), ProjectError> {
         self.lock(s)?.write_rest(&mut Pages(s))
+    }
+
+    /// Start putting everything in the file, as closing does, and go on: [`ProjectHandle::still_writing`] says when it is
+    /// done. A busy project does nothing.
+    pub fn start_rest(&self, s: &mut Session) {
+        if let Ok(mut p) = self.lock(s) {
+            p.start_rest(&mut Pages(s));
+        }
+    }
+
+    /// Whether what [`ProjectHandle::start_rest`] began is still under way, after at most `wait`. Not so once the file has
+    /// everything, or cannot be written and the journal is as safe as it will be.
+    pub fn still_writing(&self, s: &mut Session, wait: std::time::Duration) -> bool {
+        match self.lock(s) {
+            Ok(mut p) => p.still_writing(&mut Pages(s), wait),
+            Err(e) => e == ProjectError::Busy,
+        }
+    }
+
+    /// [`ProjectHandle::write_rest`] for a close, which does not try a file again that could not be written a moment ago.
+    ///
+    /// # Errors
+    /// As [`ProjectHandle::write_rest`].
+    pub fn write_last(&self, s: &mut Session) -> Result<(), ProjectError> {
+        self.lock(s)?.write_last(&mut Pages(s))
     }
 
     /// What to say when the project is left though [`ProjectHandle::write_rest`] failed with `e`: where the changes are.

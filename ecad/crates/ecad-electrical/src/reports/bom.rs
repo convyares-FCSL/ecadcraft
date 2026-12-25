@@ -436,12 +436,12 @@ fn check_for(doc: &Document, c: DeviceId, text: &str) -> Result<Option<String>, 
 /// relabels their terminals (as it keeps the strips' jumper bars), and the preview lines
 /// (`-X05: part line 1 for 1, 5-6 → 1-2, 6`). A list naming no relabelled position is left as
 /// typed; names no terminal had stay.
-pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<String>) {
+pub(crate) fn renumber_for_ops(keyed: &crate::reports::accessories::Keyed<'_>, ops: &[Op]) -> (Vec<Op>, Vec<String>) {
     let mut out = Vec::new();
     let mut lines = Vec::new();
     for (c, map) in crate::terminal_strips::accessories::relabels(ops) {
-        if crate::terminal_strips::strip_of(doc, c).is_some() {
-            moved_for_ops(doc, c, &map, &BTreeSet::new(), &mut out, &mut lines);
+        if crate::terminal_strips::strip_of(keyed.doc, c).is_some() {
+            moved_for_ops(keyed, c, &map, &BTreeSet::new(), &mut out, &mut lines);
         }
     }
     (out, lines)
@@ -450,11 +450,12 @@ pub(crate) fn renumber_for_ops(doc: &Document, ops: &[Op]) -> (Vec<Op>, Vec<Stri
 /// Strip `c`'s part of [`renumber_for_ops`]: `map` its relabels (old → new), `gone` the positions that leave the lists
 /// naming them. Returns the lines whose every position goes.
 pub(crate) fn moved_for_ops(
-    doc: &Document, c: DeviceId, map: &BTreeMap<String, String>, gone: &BTreeSet<String>, out: &mut Vec<Op>, lines: &mut Vec<String>,
+    keyed: &crate::reports::accessories::Keyed<'_>, c: DeviceId, map: &BTreeMap<String, String>, gone: &BTreeSet<String>, out: &mut Vec<Op>,
+    lines: &mut Vec<String>,
 ) -> Vec<u8> {
     let mut emptied = Vec::new();
-    if let Some(props) = doc.devices().get(&c).map(|x| &x.properties) {
-        let tag = crate::devices::tags::tag_words(doc, c);
+    if let Some(props) = keyed.device(c).map(|x| &x.properties) {
+        let tag = crate::devices::tags::tag_words(keyed.doc, c);
         for n in used_lines(props) {
             let key = part_key(n, Field::For);
             let Some(before) = props.get(&key) else { continue };
@@ -615,7 +616,7 @@ pub fn next_line(used: &BTreeSet<u8>) -> Option<u8> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartSetRow {
     pub n: u8,
-    /// What an accessory is, when that was chosen.
+    /// What an accessory is, when that was chosen; a listed type by its name.
     pub part_type: Option<PartType>,
     /// `1`, `3`, `2.5 m`; a `for` line's total (per sub-item × names).
     pub qty: String,
@@ -706,7 +707,7 @@ pub fn part_rows(doc: &Document, c: DeviceId) -> Vec<PartSetRow> {
         };
         out.push(PartSetRow {
             n: l.n,
-            part_type: l.part_type,
+            part_type: l.part_type.as_ref().and_then(|t| crate::styles::parttype::shown(doc, t)),
             qty: words(total),
             each: (total != l.qty).then(|| words(l.qty)),
             maker: l.maker,
@@ -742,8 +743,11 @@ pub(crate) fn is_bom_key(key: &str) -> bool {
 ///
 /// # Errors
 /// Every refusal, in words. Clearing a part line key is always allowed.
-pub(crate) fn setprop_rule(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<String>, CmdError> {
-    let props = doc.devices().get(&c).map(|x| &x.properties);
+pub(crate) fn setprop_rule(
+    keyed: &crate::reports::accessories::Keyed<'_>, c: DeviceId, key: &str, value: Option<&str>,
+) -> Result<Option<String>, CmdError> {
+    let doc = keyed.doc;
+    let props = keyed.device(c).map(|x| &x.properties);
     let clearing = value.map(str::trim).is_none_or(str::is_empty);
     let Some(parsed) = parse_part_key(key) else { return Ok(value.map(str::to_string)) };
     if clearing {
@@ -977,8 +981,10 @@ pub fn item_unit_metres(doc: &Document) -> bool {
 }
 
 /// The ops writing `fields` on line `n` of `c`, every value checked.
-pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Option<String>)]) -> Result<Vec<Op>, CmdError> {
-    let props = doc.devices().get(&c).map(|x| &x.properties).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+pub(crate) fn line_ops(
+    keyed: &crate::reports::accessories::Keyed<'_>, c: DeviceId, n: u8, fields: &[(Field, Option<String>)],
+) -> Result<Vec<Op>, CmdError> {
+    let props = keyed.device(c).map(|x| &x.properties).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let given = |f: Field| fields.iter().find(|(g, _)| *g == f).map(|(_, v)| v.clone());
     let metres = match given(Field::Unit) {
         Some(u) => parse_unit(u.as_deref().unwrap_or(""))?,
@@ -992,7 +998,7 @@ pub(crate) fn line_ops(doc: &Document, c: DeviceId, n: u8, fields: &[(Field, Opt
     for (f, v) in fields {
         let after = match f {
             Field::Unit => unit_value(qty.as_deref(), v.as_deref())?,
-            _ => field_value(doc, c, *f, v.as_deref(), metres, qty.as_deref())?,
+            _ => field_value(keyed.doc, c, *f, v.as_deref(), metres, qty.as_deref())?,
         };
         let key = part_key(n, *f);
         let before = props.get(&key).cloned();
@@ -1044,7 +1050,8 @@ impl ArticleTarget {
 /// The article keys `article` writes for part number `pn` (and maker `maker`) on `doc`. A strip's
 /// terminal, accessory and jumper parts are written at the level their part number is stored at:
 /// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
-pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
+pub(crate) fn article_targets(keyed: &crate::reports::accessories::Keyed<'_>, pn: &str, maker: Option<&str>) -> Vec<ArticleTarget> {
+    let doc = keyed.doc;
     let mut out = Vec::new();
     for (id, p) in doc.loose_parts() {
         let maker_ok = maker.is_none_or(|m| same(p.part.maker(), m));
@@ -1052,7 +1059,8 @@ pub(crate) fn article_targets(doc: &Document, pn: &str, maker: Option<&str>) -> 
             out.push(ArticleTarget::Item(*id));
         }
     }
-    for (c, comp) in doc.devices() {
+    for c in doc.devices().keys() {
+        let Some(comp) = keyed.device(*c) else { continue };
         let props = &comp.properties;
         if comp.tag.is_none() {
             continue;

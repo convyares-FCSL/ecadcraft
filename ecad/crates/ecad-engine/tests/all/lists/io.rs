@@ -74,7 +74,7 @@ fn a_list_makes_a_node_from_a_row_that_says_it_is_one() {
 fn a_row_is_found_by_its_address_and_one_with_no_place_is_said_and_its_device_kept() {
     let mut h = with_a_node(33);
     let doc = h.doc();
-    let address = h.p(|p| p.derived().detached(&doc).reports().plc.address_of(slot_in(&doc, 1), 3).0.unwrap());
+    let address = h.p(|p| p.derived().detached().reports(&doc).plc.address_of(slot_in(&doc, 1), 3).0.unwrap());
     let list = format!("Address,Tag,Description\n{address},B4,Door shut\n%I900.0,B5,Unknown\n,B6,Nowhere\n%I900.1,,\n");
     let r = io(&mut h, &list, false).unwrap();
     assert_eq!(r["rows"][0]["place"]["channel"], ecad_electrical::plc::channels::first_number(&doc, slot_in(&doc, 1)) + 3);

@@ -77,14 +77,13 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
     let picked = picked(t);
     let (&[device], []) = (picked.devices.as_slice(), picked.items.as_slice()) else { return None };
     let p = t.project.clone()?;
+    t.seen.bom_number_shown = true;
     p.read(&mut t.cad.session, |p, _| {
         let doc = p.ledger.document();
         let shown = doc.pages().get(&page).filter(|p| matches!(p.kind, PageKind::PanelLayout { .. }))?;
         let of = Labelled::Footprint(ecad_electrical::panel::footprint_of(doc, device)?.rep);
-        let refs = match p.kept_reports() {
-            Some(k) => k.bom_refs(doc),
-            None => ecad_electrical::reports::kept::ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK).bom_refs(doc),
-        };
+        // As last brought up to date, and brought up to date after this frame while it is shown.
+        let refs = p.last_reports().unwrap_or_else(|| p.reports()).bom_refs(doc);
         let label = |shows| shown.panel_labels.shown(LabelKey { of, shows });
         let number = refs.get(&Owner::Device(device)).cloned();
         Some(LabelsView {

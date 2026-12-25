@@ -1,277 +1,206 @@
-//! What one command costs whoever gives it: an agent through the MCP server, headless and on the window, and a person
-//! in the window. The other rows time the edit itself; this one times everything around it as well: the gate, the
-//! checks the reply names, the file's write being started, and the frames the window draws after it.
+//! What a command costs the agent that gives it: the whole call through the real `ecad-mcp` program, from the request
+//! written to its input until the answer is read from its output. The other rows time the edit itself; this one has
+//! everything around it as well: the program, the gate, the checks the answer names, the file's write being started.
 //!
 //! # Semantics
-//! - Three commands: a `wire` in open space, `u` after it, and a `wire` refused for its input. Each is given `runs`
-//!   times on a copy of the project; the times are medians.
-//! - **edit**: the wire and its undo given to the drawing session itself, its page redrawn, before the Checks list or a
-//!   report is built: what the edit costs on its own. A refused command has none.
-//! - **first**: the first command of a headless session, which builds the Checks list and the report models.
-//! - **agent**: from the request line to its answer, headless ([`EcadMcp::handle_line`]).
-//! - **window**: the same line to a server connected to a window (`--connect`) that shows the project, until its answer.
-//! - **frame**: the longest frame that window worked out from the request until [`QUIET`] frames after the answer: how
-//!   long it stood still. **person**: the longest frame of a wire the person drew, the command and the [`QUIET`] frames
-//!   after it. A frame is worked out and cut into triangles; the graphics card is not in it.
-//! - Targets: an agent's call costs its edit and at most [`ADDED_MS`] more, whatever the size of the project (medium and
-//!   large about the same); no frame of the window takes over [`FRAME_MS`].
+//! - **first**: the first command of a session, a wire that works, right after the program opened the project. Each is a
+//!   session of its own.
+//! - **wire**, **undo**: a wire in open space, and `u` after it.
+//! - **move**: the first symbol drawn on the page that takes it moved by 5 mm; moving it back is not timed.
+//! - **refused**: a wire refused for its input.
+//! - Each is given [`CALLS`] times on a copy of the project: the median and the worst. All but **first** are given once
+//!   the program has worked its Checks list out.
+//! - The program is the `ecad-mcp` beside this one, which `cargo xtask bench` builds first.
 
-use std::path::Path;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::Instant;
 
-use ecad_app::shell::app::App;
-use ecad_engine::cables::views::Settings;
-use ecad_mcp::{EcadMcp, Options};
 use serde_json::{Value, json};
 
-use crate::measure::{median, path_text, remove};
+use crate::measure::{copied, median, ms, path_text, remove};
 
-/// The most the request, the reply and the changed check rows may add to an edit, in ms.
-pub const ADDED_MS: f64 = 2.0;
-/// The longest a frame may take, in ms: one frame at 60 a second.
-pub const FRAME_MS: f64 = 16.0;
-/// Frames worked out after an answer, in which the panels take in the change.
-const QUIET: usize = 5;
-/// How long an answer, or the window's first builds, may take before the measurement is given up.
-const PATIENCE: Duration = Duration::from_secs(120);
+/// How many times each command is given.
+pub const CALLS: usize = 10;
+/// The most wires drawn and undone while waiting for the Checks list.
+const WAITS: usize = 1_000;
 
-/// One command's times, in ms.
+/// The median and the worst of the times taken, in ms.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Call {
-    /// The edit alone; 0 for the refused command.
-    pub edit_ms: f64,
-    pub agent_ms: f64,
-    pub window_ms: f64,
-    pub frame_ms: f64,
+pub struct Took {
+    pub median: f64,
+    pub worst: f64,
+}
+
+impl Took {
+    pub(crate) fn of(mut times: Vec<f64>) -> Took {
+        Took { median: median(&mut times), worst: times.last().copied().unwrap_or(0.0) }
+    }
 }
 
 /// What [`measure`] measured.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct MeasuredCalls {
-    pub first_ms: f64,
-    pub wire: Call,
-    pub undo: Call,
-    pub refused: Call,
-    pub person_frame_ms: f64,
+    pub first: Took,
+    pub wire: Took,
+    pub undo: Took,
+    pub moved: Took,
+    pub refused: Took,
 }
 
-/// The three commands, in the order they are given: the undo takes back the wire.
-fn commands(run: usize) -> [(&'static str, Value, bool); 3] {
-    // Right of the sheet, clear of the generated pattern.
+impl MeasuredCalls {
+    /// Each command's name and times.
+    pub fn named(&self) -> [(&'static str, Took); 5] {
+        [("first", self.first), ("wire", self.wire), ("undo", self.undo), ("move", self.moved), ("refused", self.refused)]
+    }
+}
+
+/// The parameters of wire number `run`: right of the sheet, clear of the generated pattern.
+pub(crate) fn wire(run: usize) -> Value {
     let x = 600.0 + run as f64 * 5.0;
-    [("wire", json!({"points": [[x, 40.0], [x, 60.0]]}), true), ("u", json!({}), true), ("wire", json!({"points": []}), false)]
+    json!({"points": [[x, 40.0], [x, 60.0]]})
 }
 
-fn line(command: &str, params: &Value) -> String {
-    json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": command, "params": params}}})
-        .to_string()
+/// The `ecad-mcp` program, serving one project.
+struct Program {
+    child: Child,
+    /// `None` once it is told to end.
+    ask: Option<ChildStdin>,
+    answers: BufReader<ChildStdout>,
 }
 
-/// Whether the answer is what the command should give.
-fn checked(command: &str, answer: Option<&str>, works: bool) -> Result<(), String> {
-    let v: Value = serde_json::from_str(answer.unwrap_or_default()).map_err(|e| format!("{command}: no answer ({e})"))?;
-    let failed = v.get("error").is_some() || v.pointer("/result/isError") == Some(&Value::Bool(true));
-    if failed == works { Err(format!("{command}: {v}")) } else { Ok(()) }
-}
-
-fn ms(t: Instant) -> f64 {
-    t.elapsed().as_secs_f64() * 1000.0
-}
-
-fn options() -> Options {
-    Options { write: true, agent: Some("bench".into()) }
-}
-
-/// What the headless server measured.
-struct Headless {
-    first: f64,
-    /// Per command: the edit alone, and the agent's call.
-    edit: [f64; 3],
-    agent: [f64; 3],
-}
-
-/// The headless server's times: the edits alone, the first command's, then the medians of the three.
-fn headless(path: &Path, runs: usize) -> Result<Headless, String> {
-    let (mut server, _) = EcadMcp::open(path_text(path)?, options())?;
-    let mut edits: [Vec<f64>; 3] = Default::default();
-    for run in 0..runs.max(1) {
-        for ((command, params, works), times) in commands(run).into_iter().zip(&mut edits) {
-            if works {
-                let took = server.with_session(|s, _| {
-                    let t = Instant::now();
-                    s.execute(command, &params).map(|_| ms(t)).map_err(|e| format!("{command} {params}: {e}"))
-                });
-                times.push(took??);
-            }
-        }
-    }
-    let t = Instant::now();
-    let answer = server.handle_line(&line("wire", &json!({"points": []})));
-    let first = ms(t);
-    checked("wire", answer.as_deref(), false)?;
-    let mut times: [Vec<f64>; 3] = Default::default();
-    for run in 0..runs.max(1) {
-        for ((command, params, works), times) in commands(run).into_iter().zip(&mut times) {
-            let t = Instant::now();
-            let answer = server.handle_line(&line(command, &params));
-            times.push(ms(t));
-            checked(command, answer.as_deref(), works)?;
-        }
-    }
-    Ok(Headless { first, edit: edits.map(|mut v| median(&mut v)), agent: times.map(|mut v| median(&mut v)) })
-}
-
-/// A window without a screen, showing the project.
-struct Window {
-    app: App,
-    ctx: egui::Context,
-}
-
-impl Call {
-    /// What the agent's call adds to the edit, in ms.
-    pub fn added_ms(&self) -> f64 {
-        self.agent_ms - self.edit_ms
+impl Drop for Program {
+    fn drop(&mut self) {
+        // It ends when its input does, and lets go of the file.
+        self.ask = None;
+        let _ = self.child.wait();
     }
 }
 
-impl Window {
-    /// Works out one frame and returns how long it took, in ms.
-    fn frame(&mut self) -> f64 {
-        self.frame_with(|_| ())
+impl Program {
+    /// Start it on `project`, and wait until it has opened it.
+    fn start(exe: &Path, project: &Path) -> Result<Program, String> {
+        let folder = path_text(project.parent().ok_or("the project has no folder")?)?;
+        let mut child = Command::new(exe)
+            .args(["--automation-read-root", folder, "--automation-write-root", folder, "--write", "--agent", "bench"])
+            .arg(project)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("{}: {e}; build it first (cargo xtask bench does)", exe.display()))?;
+        let (Some(ask), Some(answers)) = (child.stdin.take(), child.stdout.take()) else { return Err("ecad-mcp has no input or output".into()) };
+        let mut p = Program { child, ask: Some(ask), answers: BufReader::new(answers) };
+        let hello = json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ecad-bench", "version": "1"}});
+        p.request("initialize", hello)?;
+        Ok(p)
     }
 
-    /// As [`Window::frame`], with `input` done in it first, as a key or a click is.
-    fn frame_with(&mut self, input: impl FnOnce(&mut App)) -> f64 {
+    /// One request: its answer's line, and the time until it was read, in ms.
+    fn request(&mut self, method: &str, params: Value) -> Result<(String, f64), String> {
+        let line = format!("{}\n", json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}));
+        let ask = self.ask.as_mut().ok_or("ecad-mcp has ended")?;
+        let mut answer = String::new();
         let t = Instant::now();
-        input(&mut self.app);
-        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1200.0))), ..Default::default() };
-        let app = &mut self.app;
-        let out = self.ctx.run_ui(raw, |ui| {
-            app.logic(&ui.ctx().clone());
-            app.ui(ui);
-        });
-        std::hint::black_box(self.ctx.tessellate(out.shapes, out.pixels_per_point));
-        ms(t)
-    }
-
-    /// The longest of the next [`QUIET`] frames.
-    fn quiet(&mut self) -> f64 {
-        (0..QUIET).map(|_| self.frame()).fold(0.0, f64::max)
-    }
-}
-
-/// The window showing the project at `path`, its lists built, with agent access on at `port`.
-fn window(path: &Path, port: u16, scratch: &Path) -> Result<Window, String> {
-    ecad_engine::install();
-    let mut app = App::new(None).map_err(|e| e.to_string())?;
-    // As the program does: the lists are built beside the frames.
-    app.warm.set_inline(false);
-    app.agent.use_settings(Settings::at(scratch.join("settings")));
-    app.agent.control_flag(port);
-    if app.project_open() {
-        app.close_project();
-    }
-    app.open_project(path_text(path)?).map_err(|e| e.to_string())?;
-    let ctx = egui::Context::default();
-    ecad_app::shell::runtime::install_headless(&ctx);
-    let mut w = Window { app, ctx };
-    let start = Instant::now();
-    loop {
-        w.frame();
-        if !w.app.panel.checks.building && w.app.warm.running() == 0 {
-            break;
-        }
-        if start.elapsed() > PATIENCE {
-            return Err("the window did not finish building its lists".into());
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    w.quiet();
-    Ok(w)
-}
-
-/// A server connected to the window on `port`, on a thread of its own: a line in, its answer out.
-fn connected(port: u16) -> (Sender<String>, Receiver<Result<Option<String>, String>>) {
-    let (ask, asked) = channel::<String>();
-    let (answer, answered) = channel();
-    std::thread::spawn(move || {
-        let mut server = match EcadMcp::connect(port, false, ecad_mcp::opener(None, false, true), options()) {
-            Ok(s) => s,
-            Err(e) => {
-                let _ = answer.send(Err(e));
-                return;
-            }
-        };
-        for line in asked {
-            if answer.send(Ok(server.handle_line(&line))).is_err() {
-                return;
-            }
-        }
-    });
-    (ask, answered)
-}
-
-/// The times on a window: per command the answer's and the longest frame's, then the person's wire.
-fn windowed(path: &Path, runs: usize, scratch: &Path) -> Result<([(f64, f64); 3], f64), String> {
-    let port = std::net::TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
-    let mut w = window(path, port, scratch)?;
-    let (ask, answered) = connected(port);
-    let give = |w: &mut Window, command: &str, params: &Value, works: bool| -> Result<(f64, f64), String> {
-        let t = Instant::now();
-        ask.send(line(command, params)).map_err(|e| e.to_string())?;
-        let mut longest = 0.0_f64;
-        let answer = loop {
-            longest = longest.max(w.frame());
-            match answered.recv_timeout(Duration::from_millis(1)) {
-                Ok(a) => break a?,
-                Err(_) if t.elapsed() > PATIENCE => return Err(format!("{command}: the window did not answer")),
-                Err(_) => {}
-            }
-        };
+        ask.write_all(line.as_bytes()).and_then(|()| ask.flush()).map_err(|e| format!("ecad-mcp: {e}"))?;
+        let read = self.answers.read_line(&mut answer).map_err(|e| format!("ecad-mcp: {e}"))?;
         let took = ms(t);
-        checked(command, answer.as_deref(), works)?;
-        Ok((took, longest.max(w.quiet())))
-    };
-    // The first request says hello as well.
-    give(&mut w, "wire", &json!({"points": []}), false)?;
-    let mut times: [(Vec<f64>, Vec<f64>); 3] = Default::default();
-    for run in 0..runs.max(1) {
-        for ((command, params, works), (window, frame)) in commands(run).into_iter().zip(&mut times) {
-            let (took, longest) = give(&mut w, command, &params, works)?;
-            window.push(took);
-            frame.push(longest);
-        }
+        if read == 0 { Err(format!("ecad-mcp ended without an answer to {method}")) } else { Ok((answer, took)) }
     }
-    let mut person = Vec::new();
-    for run in 0..runs.max(1) {
-        let [(command, params, _), ..] = commands(runs + run);
-        let mut refused = None;
-        let first = w.frame_with(|app| refused = app.submit_command(&format!("{command} {params}")));
-        if let Some(why) = refused {
-            return Err(format!("the person's {command}: {why}"));
-        }
-        person.push(first.max(w.quiet()));
+
+    /// What tool `name` answers, or the refusal, and the time it took.
+    fn tool(&mut self, name: &str, arguments: &Value) -> Result<(Result<String, String>, f64), String> {
+        let (line, took) = self.request("tools/call", json!({"name": name, "arguments": arguments}))?;
+        let v: Value = serde_json::from_str(&line).map_err(|e| format!("{name}: {e}"))?;
+        let text = v.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or(&line).to_string();
+        let failed = v.get("error").is_some() || v.pointer("/result/isError") == Some(&Value::Bool(true));
+        Ok((if failed { Err(text) } else { Ok(text) }, took))
     }
-    Ok((times.map(|(mut window, mut frame)| (median(&mut window), median(&mut frame))), median(&mut person)))
+
+    /// A command that works: its answer and its time.
+    fn command(&mut self, command: &str, params: Value) -> Result<(String, f64), String> {
+        let (answer, took) = self.tool("execute", &json!({"command": command, "params": params}))?;
+        Ok((answer.map_err(|e| format!("{command}: {e}"))?, took))
+    }
+
+    /// Draw a wire and undo it until its answer names the checks: the list is worked out beside the first commands.
+    fn settle(&mut self) -> Result<(), String> {
+        for _ in 0..WAITS {
+            let (answer, _) = self.command("wire", wire(0))?;
+            self.command("u", json!({}))?;
+            if !answer.contains("checks_pending") {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Err("ecad-mcp did not finish its Checks list".into())
+    }
+
+    /// Move `handle` across by `x` mm; `None` when it is refused.
+    fn shift(&mut self, handle: &Value, x: f64) -> Result<Option<f64>, String> {
+        let params = json!({"handles": [handle], "from": [0, 0], "to": [x, 0]});
+        let (answer, took) = self.tool("execute", &json!({"command": "move", "params": params}))?;
+        Ok(answer.is_ok().then_some(took))
+    }
+
+    /// The first symbol drawn on the page that can be moved and moved back.
+    fn movable(&mut self) -> Result<Value, String> {
+        let (answer, _) = self.tool("query_entities", &json!({"type": "Insert"}))?;
+        let found: Value = serde_json::from_str(&answer?).map_err(|e| format!("query_entities: {e}"))?;
+        for e in found["entities"].as_array().into_iter().flatten() {
+            let handle = &e["handle"];
+            if self.shift(handle, SHIFT)?.is_some() {
+                self.shift(handle, -SHIFT)?.ok_or("a symbol was moved and cannot be moved back")?;
+                return Ok(handle.clone());
+            }
+        }
+        Err("the page has no symbol that can be moved".into())
+    }
 }
 
-/// Measure on copies of the project at `path`.
+/// How far a symbol is moved, in mm.
+const SHIFT: f64 = 5.0;
+
+/// The `ecad-mcp` program beside this one.
+fn program() -> Result<PathBuf, String> {
+    let here = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(here.with_file_name(format!("ecad-mcp{}", std::env::consts::EXE_SUFFIX)))
+}
+
+/// Measure on a copy of the project at `path`.
 ///
 /// # Errors
-/// The copy cannot be opened, or a command did not answer as it should.
-pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredCalls, String> {
-    let copy = scratch.join("calls.ecad");
-    let fresh = || -> Result<(), String> {
-        remove(&copy);
-        std::fs::copy(path, &copy).map(drop).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))
-    };
-    fresh()?;
-    let headless = headless(&copy, runs);
-    fresh()?;
-    let windowed = windowed(&copy, runs, scratch);
+/// The program is not there or cannot open the copy, or a command did not answer as it should.
+pub fn measure(path: &Path, scratch: &Path) -> Result<MeasuredCalls, String> {
+    let exe = program()?;
+    let copy = copied(path, scratch, "calls.ecad")?;
+    let r = timed(&exe, &copy);
     remove(&copy);
-    let (Headless { first, edit, agent }, (window, person_frame_ms)) = (headless?, windowed?);
-    let call = |i: usize| Call { edit_ms: edit[i], agent_ms: agent[i], window_ms: window[i].0, frame_ms: window[i].1 };
-    Ok(MeasuredCalls { first_ms: first, wire: call(0), undo: call(1), refused: call(2), person_frame_ms })
+    r
+}
+
+fn timed(exe: &Path, project: &Path) -> Result<MeasuredCalls, String> {
+    let mut first = Vec::new();
+    for run in 0..CALLS {
+        let mut p = Program::start(exe, project)?;
+        first.push(p.command("wire", wire(run))?.1);
+        p.command("u", json!({}))?;
+    }
+    let mut p = Program::start(exe, project)?;
+    p.settle()?;
+    let handle = p.movable()?;
+    let [mut wires, mut undos, mut moves, mut refusals] = [const { Vec::new() }; 4];
+    for run in 0..CALLS {
+        wires.push(p.command("wire", wire(run))?.1);
+        undos.push(p.command("u", json!({}))?.1);
+        moves.push(p.shift(&handle, SHIFT)?.ok_or("the move was refused")?);
+        p.shift(&handle, -SHIFT)?.ok_or("the move back was refused")?;
+        let (answer, took) = p.tool("execute", &json!({"command": "wire", "params": {"points": []}}))?;
+        if answer.is_ok() {
+            return Err("a wire without points was not refused".into());
+        }
+        refusals.push(took);
+    }
+    let [first, wire, undo, moved, refused] = [first, wires, undos, moves, refusals].map(Took::of);
+    Ok(MeasuredCalls { first, wire, undo, moved, refused })
 }

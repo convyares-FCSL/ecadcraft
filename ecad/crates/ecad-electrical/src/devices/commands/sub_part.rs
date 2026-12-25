@@ -17,7 +17,7 @@ use crate::error::CmdError;
 /// part that belongs to its device and prints with it (`-B07 X01`). A sub-part has no tag of its own:
 /// a tag it had is dropped, and Renumber leaves it alone. Leave `of` out to make it a device of its
 /// own again (it then has no tag until one is given). One name names one sub-part of a device; a
-/// sub-part has no sub-parts of its own.
+/// sub-part may have sub-parts of its own (`-B07 X01 A1`).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SubpartParams {
@@ -57,8 +57,7 @@ pub const SUB_PART_TAG: &str = "A sub-part is named by its device and has no tag
 /// The `part_of` device `c` would get from `of` and `name`, every rule checked.
 ///
 /// # Errors
-/// A missing name, a bad name, a device of itself, a parent that is a sub-part, a device with
-/// sub-parts of its own, or a name the parent already uses.
+/// A missing name, a bad name, a device of itself or of one of its own sub-parts, or a name the parent already uses.
 pub fn part_of(doc: &Document, c: DeviceId, of: Option<&str>, name: Option<&str>) -> Result<Option<PartOf>, CmdError> {
     let Some(of) = of.map(str::trim).filter(|o| !o.is_empty()) else { return Ok(None) };
     let parent = device_named(doc, of)?;
@@ -66,11 +65,8 @@ pub fn part_of(doc: &Document, c: DeviceId, of: Option<&str>, name: Option<&str>
     if parent == c {
         return Err(CmdError::refused(format!("{} cannot be a sub-part of itself.", tag_words(doc, c))));
     }
-    if doc.devices().get(&parent).is_some_and(|p| p.part_of.is_some()) {
-        return Err(CmdError::refused(format!("{} is itself a sub-part: a sub-part belongs to a device of its own.", tag_words(doc, parent))));
-    }
-    if doc.sub_parts_of(c).next().is_some() {
-        return Err(CmdError::refused(format!("{} has sub-parts of its own, so it cannot be a sub-part.", tag_words(doc, c))));
+    if doc.belongs_to(parent).contains(&c) {
+        return Err(CmdError::refused(format!("{} already belongs to {}.", tag_words(doc, parent), tag_words(doc, c))));
     }
     let taken = doc
         .sub_parts_of(parent)

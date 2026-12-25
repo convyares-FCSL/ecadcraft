@@ -77,12 +77,7 @@ fn same_as_built(h: &mut H) {
     }
     assert_eq!(kept.bom_count(Group::Location), built.bom_count(Group::Location));
     assert_eq!(kept.bom_sheets(44), built.bom_sheets(44));
-    assert_eq!(kept.check_counts(), built.check_counts());
-    let mut a = kept.checks();
-    let mut b = built.checks();
-    a.sort_by_key(|c| format!("{c:?}"));
-    b.sort_by_key(|c| format!("{c:?}"));
-    assert_eq!(a, b);
+    h.checks_as_built("BOM");
 }
 
 fn hexes(cs: &[DeviceId]) -> Vec<String> {
@@ -389,9 +384,9 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(c[0]["severity"], "warning");
     same_as_built(&mut f.h);
     let fixes = f.h.cfg(|p| {
-        let o = p.reports();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::ArticleConflict).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p.checks().sorted(&doc).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::ArticleConflict).and_then(|c| c.fix).unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes.len(), 1);
     assert_eq!(fixes[0].0, "Use A-0110 for all");
@@ -490,9 +485,9 @@ fn missing_for_names_are_checked_and_fixed() {
     assert_eq!(c.len(), 1, "{c:?}");
     assert_eq!(c[0]["which"], "-F01 line 1 names fuse 9, which -F01 does not have");
     let fixes = f.h.cfg(|p| {
-        let o = p.reports();
-        let fix = o.checks().into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::PartForMissing).and_then(|c| c.fix).unwrap();
-        ecad_electrical::reports::accessory_fix_commands(o, fix)
+        let doc = p.ledger.document().clone();
+        let fix = p.checks().sorted(&doc).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::PartForMissing).and_then(|c| c.fix).unwrap();
+        ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), fix)
     });
     assert_eq!(fixes[0].0, "Remove 9");
     f.h.run(fixes[0].1, fixes[0].2.clone()).unwrap();
@@ -511,29 +506,18 @@ fn a_part_on_lines_for_other_fuses_is_no_repeat() {
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "1"}})).unwrap();
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
     assert!(checks(&mut f.h, "part-twice").is_empty());
-    let warnings = f.h.cfg(|p| p.reports().check_counts().1);
+    let warnings = f.h.cfg(|p| p.checks().counts().1);
     f.h.run("partline", json!({"device": bank, "add": {"part_number": "FU-5T", "for": "2"}})).unwrap();
     assert_eq!(checks(&mut f.h, "part-twice").len(), 1);
-    assert_eq!(f.h.cfg(|p| p.reports().check_counts().1), warnings + 1, "the badge counts it");
+    assert_eq!(f.h.cfg(|p| p.checks().counts().1), warnings + 1, "the badge counts it");
     same_as_built(&mut f.h);
 }
 
-/// A part line edit recomputes only its device; an unrelated edit leaves the BOM entries alone.
+/// A new BOM item takes the unit the project sets.
 #[test]
-fn a_part_line_edit_recomputes_one_device() {
+fn a_new_bom_item_takes_the_projects_unit() {
     let mut f = fixture(0x47_0b);
-    f.h.run("partline", json!({"devices": hexes(&f.k), "add": {"part_number": "AB-1NO"}})).unwrap();
-    let _ = f.h.cfg(|p| p.reports().bom_count(Group::Location));
-    f.h.run("partline", json!({"device": f.k[1].hex(), "line": 1, "set": {"part_number": "AB-1NC"}})).unwrap();
-    let work = f.h.cfg(|p| p.reports().last_work);
-    assert_eq!(work, 1, "only -K04");
-    same_as_built(&mut f.h);
-    let revision = f.h.cfg(|p| p.reports().revision);
     f.h.run("setdefault", json!({"key": "bom.item.unit", "level": "project", "value": "m"})).unwrap();
-    let (work, rev) = f.h.cfg(|p| (p.reports().last_work, p.reports().revision));
-    assert_eq!(work, 0, "a report setting recomputes no row");
-    assert!(rev > revision);
-    // The new item takes the registry's unit.
     f.h.run("bomitem", json!({"description": "Cable tray", "qty": "1.5"})).unwrap();
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(rows.iter().find(|r| r["description"] == "Cable tray").unwrap()["unit"], "m");

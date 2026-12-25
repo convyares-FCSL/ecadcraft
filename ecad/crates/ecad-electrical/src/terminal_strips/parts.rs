@@ -341,39 +341,3 @@ pub fn moved_project_key(key: &str) -> Option<&'static str> {
         .starts_with("strip_")
         .then_some("The project's strip defaults are written with `strippart {project: true}` and `strip {project: true}`.")
 }
-
-/// Whether a change of the project's strip defaults from `before` to `after` changes what strip `c` reads: a part
-/// it buys (an accessory it has placed, a jumper part when it has jumper bars, one of `types`, the terminal types it
-/// has) that takes a field from the default, or a size it uses and has none of its own of.
-pub fn defaults_reach<'a>(
-    doc: &Document, c: DeviceId, types: impl IntoIterator<Item = &'a BlockType>, before: &ecad_model::objects::devices::StripDefaults,
-    after: &ecad_model::objects::devices::StripDefaults,
-) -> bool {
-    let Some(d) = doc.devices().get(&c) else { return false };
-    let Some(s) = d.device_type.as_strip() else { return false };
-    let blank = PartLine::default();
-    let differs =
-        |own: &PartLine, b: Option<&PartLine>, a: Option<&PartLine>| b != a && own.over(b.unwrap_or(&blank)) != own.over(a.unwrap_or(&blank));
-    let mut used: std::collections::BTreeSet<StripPart> = std::collections::BTreeSet::new();
-    for g in s.items.iter().filter_map(|i| i.as_accessory()).map(|a| a.item) {
-        // An end plate is bought as the PE end plate after a PE position: either may be read.
-        used.insert(StripPart::of_gap(g, false));
-        used.insert(StripPart::of_gap(g, true));
-    }
-    let marked = s.blocks().any(|(_, b)| b.marker);
-    if marked {
-        used.insert(StripPart::Marker);
-    }
-    if !s.jumper_bars.is_empty() {
-        used.insert(StripPart::Jumper);
-    }
-    let parts = used.iter().any(|p| differs(s.parts.get(p).unwrap_or(&blank), before.parts.get(p), after.parts.get(p)));
-    let types = types.into_iter().any(|t| {
-        let r = tt::type_ref(t);
-        let own = if *t == *tt::feedthrough() { d.main.as_deref() } else { s.terminal_part(r) };
-        differs(own.unwrap_or(&blank), before.terminal_part(r), after.terminal_part(r))
-    });
-    let bar = !s.jumper_bars.is_empty() && s.bar_length.is_none() && before.bar_length != after.bar_length;
-    let card = marked && s.marker_card.is_none() && before.marker_card != after.marker_card;
-    parts || types || bar || card
-}

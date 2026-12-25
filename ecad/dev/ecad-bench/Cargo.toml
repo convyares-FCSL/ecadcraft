@@ -20,8 +20,7 @@ ecad-file = { workspace = true }
 # The first-page timing only: open a project in a headless canvas session and project page 1.
 ecad-engine = { path = "../../crates/ecad-engine" }
 ecad-canvas = { workspace = true }
-# One command as an agent and a person give it: through the MCP server and in the window.
-ecad-mcp = { path = "../../apps/ecad-mcp" }
+# A wire drawn by hand in the window.
 ecad-app = { path = "../../crates/ecad-app" }
 egui = { version = "0.37", default-features = false }
 serde_json = { workspace = true }
@@ -30,6 +29,8 @@ thiserror = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
+# The growth guards give their commands as an agent does.
+ecad-mcp = { path = "../../apps/ecad-mcp" }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # Each test that writes files gets a folder of its own (removed when dropped).

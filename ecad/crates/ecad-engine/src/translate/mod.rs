@@ -18,7 +18,7 @@ use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use ecad_canvas::doc::{Drawing, Entity, Handle};
+use ecad_canvas::doc::{Drawing, Entity, Handle, NamedList};
 use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
 use ecad_model::objects::panel_labels::LabelKey;
@@ -78,18 +78,27 @@ pub(crate) struct Translation {
     pub label: Option<&'static str>,
     /// Lines to echo after the commit (for example why a wire end was not connected).
     pub notes: Vec<String>,
+    /// The device symbols pasted from another page: their devices are proposed this page's function and location.
+    pub arrived: Vec<(DeviceId, RepresentationId)>,
+}
+
+/// Whether a named list changed; after a paste, more than by what was added at its end.
+fn list_changed<T: PartialEq>(last: &NamedList<T>, now: &NamedList<T>, pasted: bool) -> bool {
+    if pasted { !last.iter().eq(now.iter().take(last.len())) } else { last != now }
 }
 
 /// Parts of the drawing outside model-space entities that ECAD pages do not record yet. A change
-/// to any of them is refused.
-fn table_changes(last: &Drawing, now: &Drawing) -> Vec<&'static str> {
+/// to any of them is refused. A paste (`pasted`) brings what its shapes use and this page has not: a symbol's block, a text
+/// style, a line type. That is no change; the page's own are still compared.
+fn table_changes(last: &Drawing, now: &Drawing, pasted: bool) -> Vec<&'static str> {
     let mut out = Vec::new();
     let user_groups = |d: &Drawing| d.groups.iter().filter(|g| !g.name.starts_with(ECAD_PREFIX)).cloned().collect::<Vec<_>>();
+    let blocks = if pasted { last.blocks.iter().any(|(name, b)| now.blocks.get(name) != Some(b)) } else { last.blocks != now.blocks };
     let checks: [(&'static str, bool); 5] = [
-        ("layers", last.layers != now.layers),
-        ("linetypes", last.linetypes != now.linetypes),
-        ("text styles", last.text_styles != now.text_styles),
-        ("block definitions", last.blocks != now.blocks),
+        ("layers", list_changed(&last.layers, &now.layers, pasted)),
+        ("linetypes", list_changed(&last.linetypes, &now.linetypes, pasted)),
+        ("text styles", list_changed(&last.text_styles, &now.text_styles, pasted)),
+        ("block definitions", blocks),
         ("groups", user_groups(last) != user_groups(now)),
     ];
     for (name, changed) in checks {
@@ -331,7 +340,8 @@ fn dragged_table(
 }
 
 pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
-    let changed_tables = table_changes(cx.last, cx.now);
+    let pasted = cx.provenance.iter().any(|p| matches!(p.source, Source::Clipboard { .. }));
+    let changed_tables = table_changes(cx.last, cx.now, pasted);
     if !changed_tables.is_empty() {
         return Err(ProjectError::refused(format!("changes to {} are not recorded on ECAD pages yet", changed_tables.join(", "))));
     }
@@ -951,6 +961,8 @@ fn copy_batch(
     // Resolve sources against the live document or the clipboard snapshot.
     let mut src_doc: Option<CopyFrom<'_>> = None;
     let mut src_map: Option<&HandleMap> = None;
+    // The page the objects were copied from: this one, unless they were pasted from another.
+    let mut src_page = cx.page;
     let mut by_source: HashMap<Handle, Handle> = HashMap::new();
     for (new, src) in batch {
         let (doc, map, h) = match src {
@@ -958,9 +970,7 @@ fn copy_batch(
             Source::Clipboard { serial, handle } => {
                 let snap =
                     cx.clips.get(serial).ok_or(ProjectError::refused("the clipboard was filled before this project recorded it; copy again"))?;
-                if snap.page != cx.page {
-                    return Err(ProjectError::refused("pasting onto another page is not supported yet; paste on the page you copied from"));
-                }
+                src_page = snap.page;
                 (CopyFrom::Clip(&snap.source), &snap.map, *handle)
             }
         };
@@ -981,7 +991,7 @@ fn copy_batch(
 
     // Whole component representations: independent copies. Each source device's copy, and its symbols with theirs.
     let mut devices: BTreeMap<DeviceId, (DeviceId, Vec<(RepresentationId, RepresentationId)>)> = BTreeMap::new();
-    for (rid, r) in sdoc.representations_on(cx.page) {
+    for (rid, r) in sdoc.representations_on(src_page) {
         let Subject::Device(src_comp) = r.subject else { continue };
         let item_handles: Vec<Handle> = r.items.iter().filter_map(|i| smap.item(*i)).collect();
         let marker_handles: Vec<(ConnectionPointId, Handle)> =
@@ -1054,6 +1064,9 @@ fn copy_batch(
         if let Some((_, symbols)) = devices.get_mut(&src_comp) {
             symbols.push((*rid, new_rep));
         }
+        if src_page != cx.page {
+            t.arrived.push((new_comp, new_rep));
+        }
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,
             rep: Representation {
@@ -1081,7 +1094,7 @@ fn copy_batch(
     }
 
     // Whole routes: new routes; ends follow copied connection points, else are resolved later.
-    for (_, r) in sdoc.representations_on(cx.page) {
+    for (_, r) in sdoc.representations_on(src_page) {
         let Subject::Route(src_r) = r.subject else { continue };
         let handles: Vec<Handle> = r.items.iter().filter_map(|i| smap.item(*i)).collect();
         if handles.is_empty() || handles.len() != r.items.len() || !handles.iter().all(|h| by_source.contains_key(h)) {

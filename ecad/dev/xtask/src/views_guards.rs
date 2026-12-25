@@ -31,12 +31,10 @@ const OWN_MODULES: &[&str] = &[
     "crates/ecad-electrical/src/connectors/view.rs",
     "crates/ecad-electrical/src/devices/view.rs",
     "crates/ecad-electrical/src/pages/frame_view.rs",
-    "crates/ecad-electrical/src/pages/generated_view.rs",
     "crates/ecad-electrical/src/pages/tree_view.rs",
     "crates/ecad-electrical/src/pages/view.rs",
     "crates/ecad-electrical/src/properties/view.rs",
     "crates/ecad-electrical/src/references/view.rs",
-    "crates/ecad-electrical/src/reports/view.rs",
     "crates/ecad-electrical/src/reports/kept/",
     "crates/ecad-electrical/src/reports/mod.rs",
     "crates/ecad-electrical/src/terminal_strips/pages.rs",
@@ -67,22 +65,14 @@ const FRESH_BUILDS: &[(&str, &str)] = &[
     ("crates/ecad-engine/src/dev/checks.rs", "debugger projection check, on a copy, must not trust the kept models"),
     ("crates/ecad-engine/src/checks.rs", "the `checks` command's from-scratch pass, on request"),
     ("crates/ecad-engine/src/pages/preview.rs", "previews: a page outside its window, and an issued revision's state"),
-    ("crates/ecad-engine/src/project/changes.rs", "recovery check of a rebuilt page, must not trust the kept models"),
     ("crates/ecad-engine/src/project/mod.rs", "live facts: an open page against a fresh projection"),
     ("crates/ecad-engine/src/releases/release.rs", "release: the issued and the finalised states, not kept"),
-    ("dev/ecad-bench/src/bom.rs", "bench verify mode: the kept BOM model against a rebuild"),
 ];
 
 /// Every own-module file (not `Views` or a view note) with a direct build, and why: each must be a
 /// view rebuilding itself or its parts, or a verify pass against a rebuild.
 const OWN_BUILDS: &[(&str, &str)] = &[
-    ("crates/ecad-electrical/src/pages/front.rs", "Uses rebuilds itself on a project-wide change (wire style, potentials)"),
     ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips and strip pages on first show"),
-    ("crates/ecad-electrical/src/reports/kept/update.rs", "The verify pass compares the strips with a rebuild and the strip pages follow"),
-    (
-        "crates/ecad-electrical/src/terminal_strips/pages.rs",
-        "StripPages builds itself again after every commit (no update map, decision 7: 0.5 ms on large)",
-    ),
     ("crates/ecad-electrical/src/references/devices/index.rs", "RefIndex::verify compares the kept index with a rebuild"),
 ];
 
@@ -93,12 +83,10 @@ const DERIVED: &[&str] = &[
     "crates/ecad-electrical/src/connectors/view.rs",
     "crates/ecad-electrical/src/devices/view.rs",
     "crates/ecad-electrical/src/pages/frame_view.rs",
-    "crates/ecad-electrical/src/pages/generated_view.rs",
     "crates/ecad-electrical/src/pages/tree_view.rs",
     "crates/ecad-electrical/src/pages/view.rs",
     "crates/ecad-electrical/src/properties/view.rs",
     "crates/ecad-electrical/src/references/view.rs",
-    "crates/ecad-electrical/src/reports/view.rs",
 ];
 
 /// Whether `rel` is `Views` or a feature's view module.

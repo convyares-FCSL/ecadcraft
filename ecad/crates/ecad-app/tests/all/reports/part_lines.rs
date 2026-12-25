@@ -186,10 +186,10 @@ fn twice(h: &mut H, tag: &str) -> Vec<(String, Vec<String>, Vec<(&'static str, V
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     let rows = p.configure(&mut t.cad.session, |p| {
-        let o = p.reports();
-        let own = o.checks().into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
+        let doc = p.ledger.document().clone();
+        let own = p.checks().sorted(&doc).into_iter().filter(|c| c.kind == ecad_electrical::checks::Kind::PartTwice);
         own.map(|c| {
-            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(o, f)));
+            let fix = c.fix.map(|f| (f, ecad_electrical::reports::accessory_fix_commands(&doc, p.derived().plc(&doc), f)));
             (c.which(), fix)
         })
         .collect::<Vec<_>>()
@@ -612,7 +612,7 @@ fn an_accessory_just_added_has_no_description() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let (d, o) = (p.ledger.document(), p.kept_reports().expect("the reports"));
+            let (d, o) = (p.ledger.document(), p.reports());
             let at = o.bom(Group::Location).iter().position(|r| r.entries == [(ecad_electrical::reports::Owner::Device(k), 1)]).expect("its row");
             let mut out = Vec::new();
             for csv in [false, true] {

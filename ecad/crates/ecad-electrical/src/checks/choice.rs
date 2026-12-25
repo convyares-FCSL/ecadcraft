@@ -62,11 +62,6 @@ impl Choice {
         (off(doc) != self.off || *doc.ignored() != self.ignored).then(|| Choice::of(doc))
     }
 
-    /// Whether every row is open: no check is off and nothing is ignored.
-    pub(crate) fn is_all_open(&self) -> bool {
-        self.off.is_empty() && self.ignored.is_empty()
-    }
-
     fn ignore(&self, row: &Check) -> Option<&Ignore> {
         self.kinds.contains(&row.kind).then(|| self.ignored.get(&row.finding())).flatten()
     }

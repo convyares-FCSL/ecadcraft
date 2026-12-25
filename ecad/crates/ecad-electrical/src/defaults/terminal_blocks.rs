@@ -232,12 +232,6 @@ descriptions! {
     DESC_TERMINAL_BLOCK_FUSE = "terminal_block_fuse", "Fuse terminal";
 }
 
-/// Whether `key` is one of this file's keys a strip may hold (the separator, level names): what
-/// [`crate::terminal_strips`]'s update map watches on a strip and on the project.
-pub(crate) fn is_label_key(key: &str) -> bool {
-    key == SEPARATOR.key || (ecad_model::naming::keys::in_area(key, ecad_model::naming::keys::Area::TerminalBlock) && key.ends_with(".levels"))
-}
-
 /// The value `setprop` stores for `key` (`""` on the separator is `none`), or `None` when the key
 /// is not this file's.
 ///

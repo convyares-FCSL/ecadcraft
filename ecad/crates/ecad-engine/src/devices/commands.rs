@@ -48,7 +48,8 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Place>(), Typed::of::<Convertco
 pub struct PlaceParams {
     /// Where the symbol goes, [x, y].
     pub at: Point,
-    /// The rotation in degrees. A terminal or pin at 0 on a wire lies along the wire.
+    /// The rotation in degrees. A terminal at 0 on a wire lies along the wire; a connector pin on a wire always
+    /// does, turned end for end from 180.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Degrees>,
     /// Mirrored.

@@ -638,8 +638,8 @@ fn hostile_input_is_refused_in_words() {
     let w0 = r.w[0].hex();
     let many: Vec<String> = (0..10_001).map(|i| format!("{i:032x}")).collect();
     let rows: Vec<(&str, Value, &str)> = vec![
-        ("cablereference", json!({"at": [0, 0]}), "`cable` (hex id) is required"),
-        ("cablereference", json!({"cable": "zz", "at": [0, 0]}), "`cable` must be a hex id"),
+        ("cablereference", json!({"at": [0, 0]}), "`cable` (tag or hex id) is required"),
+        ("cablereference", json!({"cable": "zz", "at": [0, 0]}), "No cable \"zz\""),
         ("cablereference", json!({"cable": "00000000000000000000000000000001", "at": [0, 0]}), "No such cable."),
         ("cablereference", json!({"cable": c1}), "`at` (point [x, y]) is required"),
         ("cablereference", json!({"cable": c1, "at": [f64::NAN, 0]}), "`at` must be a point [x, y]"),
@@ -647,12 +647,20 @@ fn hostile_input_is_refused_in_words() {
         ("cablereference", json!({"cable": c1, "at": "x"}), "`at` must be a point [x, y]"),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0]}), "`toward` (point [x, y]) is required"),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": "x"}), "`members` must be a list of hex ids, or null"),
-        ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": [1]}), "`members` must be a list of hex ids, or null"),
+        (
+            "cablecontinue",
+            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": "x"}),
+            "`members` must be a list of wire number or hex ids, or null",
+        ),
+        (
+            "cablecontinue",
+            json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": [1]}),
+            "`members` must be a list of wire number or hex ids, or null",
+        ),
         ("cablecontinue", json!({"cable": c1, "at": [0, 0], "toward": [1, 0], "members": many}), "`members` lists more than 10000 wires"),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
         ("cablegoto", json!({"reference": w0}), "No such reference."),
-        ("cablereferences", json!({"cable": "nope"}), "`cable` must be a hex id, or null"),
+        ("cablereferences", json!({"cable": "nope"}), "No cable \"nope\""),
         ("cablereferences", json!({"cable": "00000000000000000000000000000001"}), "No such cable."),
         ("renamepage", json!({"page": page, "title": ""}), "`title` must be a non-empty string of at most 200 characters"),
         ("renamepage", json!({"page": page, "title": "   "}), "`title` must be a non-empty string"),

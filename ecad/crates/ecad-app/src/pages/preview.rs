@@ -126,8 +126,8 @@ impl Preview {
                     page = (ecad_electrical::references::cables::page_number(&doc, page)).to_string(),
                     title = (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()
                 );
-                let _images = project.read(s, |p, _| p.images_for(&doc, &[page]));
-                match ecad_engine::pages::preview::preview_drawing_of(&doc, page, tol, sheet) {
+                let images = project.read(s, |p, _| p.images_for(&doc, &[page])).unwrap_or_default();
+                match ecad_engine::pages::preview::preview_drawing_of(&doc, page, images, tol, sheet) {
                     Ok(d) => {
                         if self.view.height <= 0.0 {
                             self.view = PreviewView::extents(&d, self.size[0], self.size[1]);
@@ -158,7 +158,7 @@ impl Preview {
             let stale = *p.display.sheet != *shown_on
                 || match since {
                     None => true,
-                    Some(n) => p.changes_since(n).is_none_or(|t| t.contains(&page)),
+                    Some(n) => p.shown_changes_since(n).is_none_or(|t| t.contains(&page)),
                 };
             let drawing = stale.then(|| preview_drawing(p, page));
             Some((count, title, drawing, p.display.sheet))

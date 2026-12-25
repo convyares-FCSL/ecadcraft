@@ -57,7 +57,7 @@ pub struct DeviceDetails {
     pub rep: Option<RepresentationId>,
     pub tag: String,
     pub description: String,
-    /// `coil A1–A2`.
+    /// `coil A1–A2`, `Power supply L, N, PE, +, -`.
     pub symbol_words: String,
     /// `2/D4`.
     pub place: String,
@@ -108,15 +108,16 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         deps.insert(ObjectRef::Page(r.page));
         d.symbol_name = ecad_electrical::devices::tags::rep_definition(doc, r)
             .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| crate::text::label(&d.name).to_string());
-        let role = if dev.head == Some(rep) {
-            tr!("inspector.details.coil").to_string()
-        } else if dev.children.contains(&rep) {
-            tr!("inspector.details.contact").to_string()
-        } else {
-            d.symbol_name.to_lowercase()
-        };
+        // A coil and a contact are read across their numbers (`A1–A2`); any other symbol's points are a list.
         let labels = crate::references::drawn::rep_labels(doc, c, r);
-        d.symbol_words = if labels.is_empty() { role } else { format!("{role} {}", crate::references::drawn::pins(&labels)) };
+        let (role, points) = if dev.head == Some(rep) && ecad_electrical::references::devices::classify::has_coil(doc, c) {
+            (tr!("inspector.details.coil").to_string(), crate::references::drawn::pins(&labels))
+        } else if dev.children.contains(&rep) {
+            (tr!("inspector.details.contact").to_string(), crate::references::drawn::pins(&labels))
+        } else {
+            (d.symbol_name.clone(), labels.join(", "))
+        };
+        d.symbol_words = if labels.is_empty() { role } else { format!("{role} {points}") };
         d.place = place_of(&mut places, r);
         d.symbol_description = r.description.as_ref().map(ToString::to_string).unwrap_or_default();
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {

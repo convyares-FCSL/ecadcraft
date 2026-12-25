@@ -410,6 +410,7 @@ pub(crate) fn fixture() -> Fixture {
                     accessories: vec![
                         typed_part("AB-1", ecad_model::objects::parts::PartType::ContactBlock),
                         typed_part("BR-1", ecad_model::objects::parts::PartType::named("Brake").unwrap()),
+                        typed_part("BR-2", ecad_model::objects::parts::PartType::Listed(ecad_model::objects::styles::StyleRef::Own(0x9a47))),
                     ],
                     main: Some(Box::new(ecad_model::objects::parts::PartLine {
                         bought_from: Some(ecad_model::objects::parts::PartRef {

@@ -8,7 +8,7 @@ on the drawing, never a block on your work. Every check is worked out from the p
 ## Where to see them
 
 - **The bottom bar's checks counter** shows the number of errors (red) and warnings (yellow), or
-  `No problems`. Click it to open the Checks screen from anywhere.
+  `No problems`. Click it to open the Checks screen from anywhere. The count follows a moment after each edit.
 - **The Checks screen** (Release ▸ **Checks**, beside Output and Revisions): every check in the project as a
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
@@ -225,7 +225,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | --- | --- | --- | --- |
 | Two cables share a tag | `duplicate-tag` | Error | Two cables, or a cable and a device, share a tag. |
 | Provisional tag | `provisional-tag` | Warning | |
-| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists or is itself a sub-part (left by a merge or an import). |
+| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists, or the two belong to each other (left by a merge or an import). |
 | Sub-part name used twice on one device | `subpart-twice` | Error | Two sub-parts of one device have one name. |
 | Location used by none of its symbols | `location-unused` | Warning | |
 | Function used by none of its symbols | `function-unused` | Warning | |

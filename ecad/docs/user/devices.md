@@ -72,7 +72,7 @@ At the command line: `PLACE`, the device's tag, then the contact's numbers (`21/
 While a symbol is placed, the Device panel is about the device the click makes or adds to, whatever is selected: its tag is
 in the panel's header, and its **Function** and **Location** are the ones it has after the click.
 
-- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's location is its
+- A device that exists keeps its own. One it has no value of is taken from the page. A sub-part's are its
   device's, marked *inherited*.
 - A new device takes the page's, else the project's. With the pointer inside a location box, it takes the box's.
 
@@ -176,6 +176,10 @@ share one name, which gives its first side; give the ID for another side. Case a
 name the project does not have, or one that two points share, is refused and nothing changes. The rule that a tag has
 no spaces is for a tag you give, not for one you name.
 
+A cable goes by its tag (`"cable": "-W01"`) and a wire by its number (`"wire": "24V-05"`) the same way. Wires joined to
+each other share a number: when more than one has it, the command is refused and lists each one's ends with the ID that
+names it alone.
+
 ## Sub-parts
 
 A **sub-part** is a device that belongs to another device and is named by it: a connector on a sensor, a plug on
@@ -189,7 +193,8 @@ have an `X01`.
 - A sub-part has **no tag of its own**: a tag it had is dropped, its Tag field shows the full name and cannot be
   typed, and Renumber leaves it alone. Rename its device and it follows.
 - A name is 1 to 16 characters with no spaces, dots or colons, and one device uses a name once (`x01` and `X01`
-  are the same). A sub-part has no sub-parts of its own and is never part of itself.
+  are the same). A sub-part can have sub-parts of its own: a module `A1` in that connector prints as `-B07 X01 A1`. No
+  device belongs to itself or to one of its own sub-parts.
 - **Make it a device of its own again**: clear **Part of** (`subpart {"device": "-B07 X01"}`). It then has no tag
   until one is given; its parts stay on the BOM, under no tag.
 - **Delete** its device and its sub-parts go with it, in one undo step: `Deleted -B07 with its sub-parts -B07 X01`.
@@ -198,9 +203,10 @@ have an `X01`.
   either list finds it by that name. The table's Tag cell is read, not typed. One on no page yet, such as the plug
   **Duplicate** copies with a sensor, waits under **Not on a page yet** and is
   [placed from there](#place-a-device-from-the-devices-list).
-- **Where it is**: a sub-part is where its device is. A plug drawn on a panel page, or inside a location box,
-  still lists its device's location in reports, cable lists and the tag it prints; Properties shows that location
-  faint, marked *inherited*. A location typed on the sub-part itself (in Properties or with `setlocation`) wins.
+- **Where it is and what it is for**: a sub-part has its device's location and function. A plug drawn on a panel page,
+  or inside a location box, still lists its device's in reports, cable lists and the tag it prints; Properties shows them
+  faint, marked *inherited*. A location or function typed on the sub-part itself (in Properties, or with `setlocation` and
+  `setfunction`) wins, for it and for its own sub-parts.
 
 Settings ▸ Standards ▸ Tags ▸ **Separator between a device and its sub-part** (`tags.sub.separator`): `space`
 (the default, `-B07 X01`) or 1 to 3 marks that are not letters, digits, dots, colons or commas (`/` gives

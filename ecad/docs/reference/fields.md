@@ -103,7 +103,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
 | Kit, sub-items, half (accessory) | typed | no |
-| Part type (accessory) | typed: a built-in kind, or a name of one's own | no |
+| Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
 
 #### Part type
 
@@ -128,8 +128,8 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 - It is chosen, never worked out from a description.
 - It changes no quantity, neither **Consumable** nor **Include in BOM**, and not what is ordered: one part with two part
   types is one BOM row, whose cell lists both.
-- The accessory holds the name itself. Renaming or deleting a saved part type changes the list, not the accessories that
-  have it.
+- An accessory of a saved part type is linked to it, so a rename on the list shows on every accessory that has it. Deleting
+  the type leaves them its name as one of their own. A name that is put on the list links the accessories that have it.
 - A terminal strip's end plates, end stops and markers are placed on its rail and have kinds of their own
   ([Terminal strips](../user/terminal-strips.md#accessories)); on the BOM their part type is Accessory.
 

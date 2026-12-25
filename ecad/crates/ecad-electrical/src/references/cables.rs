@@ -883,8 +883,15 @@ pub fn diagnostics(doc: &Document) -> Vec<String> {
 
 /// The cable whose tag is `typed` (normalised as tags are), if any.
 pub(crate) fn cable_tagged(doc: &Document, typed: &str) -> Option<CableId> {
-    let ecad_model::naming::tag::Entry::Tag(given) = ecad_model::naming::tag::enter(typed, crate::devices::padding(doc)).ok()? else { return None };
-    doc.cables_with(&given.key()).into_iter().next()
+    cables_tagged(doc, typed).into_iter().next()
+}
+
+/// Every cable whose tag is `typed`, in ID order, through the tag index.
+pub(crate) fn cables_tagged(doc: &Document, typed: &str) -> Vec<CableId> {
+    match ecad_model::naming::tag::enter(typed, crate::devices::padding(doc)) {
+        Ok(ecad_model::naming::tag::Entry::Tag(given)) => doc.cables_with(&given.key()),
+        _ => Vec::new(),
+    }
 }
 
 /// `-W04` in messages: the cable's title.

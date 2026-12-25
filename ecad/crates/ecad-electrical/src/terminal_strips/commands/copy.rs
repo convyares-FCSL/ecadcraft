@@ -47,12 +47,11 @@ fn renumbering(held: &Held, copy: &TerminalStrip) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Strip `c` as a new one with nothing drawn. `keyed` is `doc` with the strip's part lines written out
-/// ([`crate::reports::accessories::keyed`]).
+/// Strip `c` as a new one with nothing drawn.
 ///
 /// # Errors
 /// A part line that does not read.
-pub(crate) fn copy_of(doc: &Document, keyed: &Document, c: DeviceId, device: &Device, strip: &TerminalStrip) -> Result<StripCopy, CmdError> {
+pub(crate) fn copy_of(doc: &Document, c: DeviceId, device: &Device, strip: &TerminalStrip) -> Result<StripCopy, CmdError> {
     let held = Held::of(doc, c);
     let mut copy = offering(strip, &held);
     let map = renumbering(&held, &copy);
@@ -60,9 +59,10 @@ pub(crate) fn copy_of(doc: &Document, keyed: &Document, c: DeviceId, device: &De
     let on: BTreeSet<&str> = held.order.iter().map(String::as_str).collect();
     let gone: BTreeSet<String> = strip.blocks().map(|(_, b)| b.label.to_string()).filter(|l| !on.contains(l.as_str())).collect();
     items::relabel(&mut copy, &map, &gone);
+    let keyed = crate::reports::accessories::keyed(doc, Some(&[c]));
     let mut lines = Vec::new();
-    crate::reports::bom::moved_for_ops(keyed, c, &map, &gone, &mut lines, &mut Vec::new());
-    let mut after = match crate::reports::accessories::fold(doc, keyed, lines)?.into_iter().next() {
+    crate::reports::bom::moved_for_ops(&keyed, c, &map, &gone, &mut lines, &mut Vec::new());
+    let mut after = match crate::reports::accessories::fold(&keyed, lines)?.into_iter().next() {
         Some(Op::ModifyDevice { after, .. }) => after,
         _ => device.clone(),
     };

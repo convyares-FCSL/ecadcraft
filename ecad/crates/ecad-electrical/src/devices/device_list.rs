@@ -244,7 +244,8 @@ fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
     let device = doc.devices().get(&c);
     let parent = device.and_then(|d| d.part_of.as_ref()).map(|p| p.device);
     let slot = crate::plc::slot_tag(doc, c);
-    let names = parent.or_else(|| device.filter(|_| slot.is_some()).and_then(node_of));
+    // Listed by the tag its name starts with: that of the device of its own it belongs to.
+    let names = parent.map(|p| doc.belongs_to(c).last().copied().unwrap_or(p)).or_else(|| device.filter(|_| slot.is_some()).and_then(node_of));
     let listed_by = names.map_or(device, |p| doc.devices().get(&p));
     let place = listed_by.and_then(|d| Some(group_and_number(d.tag()?, d.tag.state().unwrap_or_default())));
     let mut symbols: Vec<(usize, Option<u32>, SymbolEntry)> = doc

@@ -153,7 +153,7 @@ fn a_schema_says_what_the_command_takes() {
     assert_eq!(wire["properties"]["points"]["items"]["format"], json!("point"));
     assert_eq!(wire["additionalProperties"], json!(false), "unknown parameters are refused");
     let net = schema_of("net").unwrap_or(Value::Null);
-    assert!(net["properties"]["wire"].to_string().contains("hex-id"), "{net}");
+    assert!(net["properties"]["wire"].to_string().contains("WireId"), "{net}");
     let renumber = schema_of("renumberwires").unwrap_or(Value::Null);
     assert!(renumber.to_string().contains("\"unnumbered\""), "{renumber}");
 }
@@ -169,7 +169,7 @@ fn the_wire_commands_refuse_input_uniformly() {
         ("wire", json!({"points": [[0, 0], [9, 0]], "potential": 5}), "`potential` must be text, or null"),
         ("wire", json!({"points": [[0, 0], [9, 0]], "join": 1}), "`join` must be true or false, or null"),
         ("nets", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
-        ("net", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("net", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("wirenumber", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
         ("wirenumber", json!({"wire": "00000000000000000000000000000001", "value": 3}), "`value` must be text, or null"),
         (
@@ -180,7 +180,7 @@ fn the_wire_commands_refuse_input_uniformly() {
         ("potential", json!({}), "`value` (text, or null) is required"),
         ("potential", json!({"value": "24V"}), "Give one of `wire` or `line`."),
         ("potential", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
-        ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of hex ids, or null"),
+        ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of wire number or hex ids, or null"),
         ("wiresettings", json!({"scheme": 1}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"scheme": "pages"}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"potentials": 1}), "`potentials` must be a list of objects, or null"),
@@ -746,7 +746,7 @@ fn the_reference_commands_refuse_input_uniformly() {
     let rows: &[(&str, Value, &str)] = &[
         ("references", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("references", json!({"after": -1}), "`after` must be a whole number, or null"),
-        ("references", json!({"cable": "zz"}), "`cable` must be a hex id, or null"),
+        ("references", json!({"cable": "zz"}), "No cable \"zz\"."),
         ("contacts", json!({}), "`device` (tag or hex id) is required"),
         ("refgoto", json!({"target": "00000000000000000000000000000001"}), "`source` (hex id) is required"),
         ("mirrormove", json!({"device": "00000000000000000000000000000001", "at": [1]}), "`at` must be a point [x, y], or null"),
@@ -817,7 +817,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (pin name or hex id) is required"),
         ("stripplan", json!({"limit": "x"}), "`limit` must be a whole number, or null"),
         ("stripplan", json!({"accessories": 1}), "`accessories` must be true or false, or null"),
-        ("cablecores", json!({}), "`cable` (hex id) is required"),
+        ("cablecores", json!({}), "`cable` (tag or hex id) is required"),
         ("cablecores", json!({"cable": "00000000000000000000000000000001", "x": 1}), "`x` is not a parameter of this command; it takes `cable`"),
     ];
     let mut h = H::new(7026);
@@ -1483,7 +1483,7 @@ fn the_connector_commands_refuse_input_uniformly() {
         ("connector", json!({"pins": "4"}), "`pins` must be a whole number, or null"),
         ("connector", json!({"swap": 1}), "`swap` must be true or false, or null"),
         ("connector", json!({"device": 5}), "`device` must be text, or null"),
-        ("connector", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("connector", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("pinlabel", json!({"device": "-X1"}), "`to` (text) is required"),
         ("pinlabel", json!({"to": 3}), "`to` must be text"),
     ];
@@ -1992,7 +1992,7 @@ fn the_device_commands_refuse_input_uniformly() {
         ("deviceprops", json!({}), "`device` (tag or hex id) is required"),
         ("deviceprops", json!({"device": "zz"}), "No device -ZZ."),
         ("devicedelete", json!({}), "`device` (tag or hex id) is required"),
-        ("ecaddelete", json!({"wire": "zz"}), "`wire` must be a hex id, or null"),
+        ("ecaddelete", json!({"wire": "zz"}), "No wire is numbered zz."),
         ("tagsettings", json!({"padding": "x"}), "`padding` must be a whole number, or null"),
         ("tagsettings", json!({"prefixes": {"coil": 5}}), "`prefixes` must be an object, or null"),
         ("convertcomponent", json!({"handles": "x"}), "`handles` must be a list of texts, or null"),

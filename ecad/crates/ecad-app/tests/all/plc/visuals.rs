@@ -106,8 +106,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(v.source.only(), Some(di));
     assert_eq!(v.table.selection.keys().iter().copied().collect::<Vec<_>>(), [(di, 5)]);
 
-    // M: Description edited in the table is one `plcchannel`; the tile is patched, not rebuilt.
-    let (builds, patched) = (view(&h).strip_builds, view(&h).tiles_patched);
+    // M: Description edited in the table is one `plcchannel`; its tile shows it.
     let before = head(&mut h);
     {
         let t = h.state_mut();
@@ -121,8 +120,6 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let v = view(&h);
     assert_eq!(v.source.row((di, 8)).and_then(|r| r.text.clone()).as_deref(), Some("Spare sensor"));
-    assert_eq!(v.strip_builds, builds, "no strip rebuild");
-    assert!(v.tiles_patched > patched, "the DI tile patched");
     assert_eq!(v.strip[1].marks[8], ecad_widgets::table::strip::Mark::Soft);
     // Too long: refused on the cell, nothing written.
     let before = head(&mut h);
@@ -137,11 +134,11 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert!(view(&h).table.refusal.is_some(), "the refusal shows on the cell");
 
     // P: a commit touching no PLC data changes neither the strip nor the rows.
-    let (builds, patched, rows) = (view(&h).strip_builds, view(&h).tiles_patched, view(&h).patched);
+    let look = |v: &IoView| (v.strip.iter().map(|t| (t.name.clone(), t.marks.clone())).collect::<Vec<_>>(), v.patched);
+    let before = look(view(&h));
     ok(&mut h, r#"wire {"points":[[300,0],[300,50]]}"#);
     show_plc(&mut h);
-    let v = view(&h);
-    assert_eq!((v.strip_builds, v.tiles_patched, v.patched), (builds, patched, rows));
+    assert!(look(view(&h)) == before, "no tile and no row changed");
 
     // L: Make its page draws the DQ card on a new page, one transaction; the tile then links it.
     let pages = doc(&mut h).page_order().len();

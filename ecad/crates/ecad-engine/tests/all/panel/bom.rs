@@ -93,7 +93,7 @@ fn same_as_built(h: &mut H) {
         assert_eq!(kept.bom_with(g, false), built.bom_with(g, false), "{g:?}");
         assert_eq!(kept.bom_with(g, true), built.bom_with(g, true), "{g:?} nested");
     }
-    assert_eq!(kept.check_counts(), built.check_counts());
+    h.checks_as_built("panel");
 }
 
 fn kinds(h: &mut H, kind: &str) -> Vec<String> {

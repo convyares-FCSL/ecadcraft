@@ -14,8 +14,6 @@
 //! - **plcstyle**: one rack's address style changed (`plcaddress`), committed and updated. < 16 ms.
 //! - **iolist**: every I/O row made (the models built). < 50 ms. **iolistupd**: one channel's
 //!   text set (`plcchannel`), committed, updated and its card's rows made again. < 5 ms.
-//! - **work**: how many racks and cards read differently after a slot move (the model itself is
-//!   rebuilt after every commit).
 //!
 //! - The PLC tag import and export, without sync:
 //!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the channels, dry run
@@ -46,8 +44,6 @@ pub struct MeasuredPlc {
     pub plcbuild_ms: f64,
     pub racks: usize,
     pub cards: usize,
-    /// Racks and cards one slot move recomputed.
-    pub work: usize,
     pub slotmove_ms: f64,
     /// Place Channels across 16 wires (a new DI card), committed and updated.
     pub chfence_ms: f64,
@@ -175,7 +171,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let built = ecad_engine::plc::draw::Plc::build(doc);
+                        let built = ecad_electrical::plc::kept::Plc::build_with(doc, &*p.derived().look());
                         let took = ms(t);
                         std::hint::black_box(&built);
                         took
@@ -186,12 +182,9 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.plcbuild_ms = median(&mut build);
         let (racks, cards, first) = project
             .read(&mut s, |p, _| {
-                let o = p.kept_reports();
-                let racks = o.map_or(0, |o| o.plc.racks.len());
-                let cards = o.map_or(0, |o| o.plc.cards.len());
-                let first =
-                    o.and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)).and_then(|r| o.and_then(|o| o.plc.cards_of(r).get(1).map(|c| c.id)));
-                (racks, cards, first)
+                let plc = &p.reports().plc;
+                let first = plc.racks_by_tag().first().and_then(|r| plc.cards_of(r.id).get(1).map(|c| c.id));
+                (plc.racks.len(), plc.cards.len(), first)
             })
             .map_err(|e| e.to_string())?;
         (out.racks, out.cards) = (racks, cards);
@@ -202,8 +195,6 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "plcslot", json!({"card": card.hex(), "slot": 20}))?;
             moves.push(ms(t));
-            out.work =
-                out.work.max(project.read(&mut s, |p, _| p.kept_reports().map_or(0, |o| o.plc.last_changed.len())).map_err(|e| e.to_string())?);
             run(&mut s, "undo", json!({}))?;
         }
         out.slotmove_ms = median(&mut moves);
@@ -221,10 +212,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             run(&mut s, "undo", json!({}))?;
         }
         out.chfence_ms = median(&mut fences);
-        let rack = project
-            .read(&mut s, |p, _| p.kept_reports().and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)))
-            .map_err(|e| e.to_string())?
-            .ok_or("no rack")?;
+        let rack = project.read(&mut s, |p, _| p.reports().plc.racks_by_tag().first().map(|r| r.id)).map_err(|e| e.to_string())?.ok_or("no rack")?;
         let mut styles = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
@@ -240,7 +228,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                     .configure(&mut s, |p| {
                         p.reports();
                         let doc = p.ledger.document();
-                        let Some(o) = p.kept_reports() else { return (0.0, 0) };
+                        let o = p.reports();
                         let t = Instant::now();
                         let n: usize = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
                             .into_iter()
@@ -262,12 +250,9 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 .configure(&mut s, |p| {
                     p.reports();
                     let doc = p.ledger.document();
-                    if let Some(o) = p.kept_reports() {
-                        for c in &o.plc.rows_changed {
-                            if let Some(cd) = o.plc.cards.get(c) {
-                                std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
-                            }
-                        }
+                    let o = p.reports();
+                    if let Some(cd) = o.plc.cards.get(&card) {
+                        std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
                     }
                 })
                 .map_err(|e| e.to_string())?;
@@ -318,7 +303,7 @@ fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize,
                 .configure(s, |p| {
                     p.reports();
                     let doc = p.ledger.document();
-                    let Some(o) = p.kept_reports() else { return 0.0 };
+                    let o = p.reports();
                     let t = Instant::now();
                     for c in ecad_electrical::plc::iolist::cards_in_order(&o.plc) {
                         for r in ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c) {
@@ -377,7 +362,7 @@ fn measure_fenced_card_rows(
                 .configure(s, |p| {
                     p.reports();
                     let doc = p.ledger.document();
-                    let Some(o) = p.kept_reports() else { return 0.0 };
+                    let o = p.reports();
                     let Some(r) = o.plc.racks.get(&rack) else { return 0.0 };
                     let t = Instant::now();
                     std::hint::black_box(ecad_electrical::plc::overview::rack_tiles(doc, &o.plc, r));
@@ -397,7 +382,7 @@ fn measure_fenced_card_rows(
                     p.reports();
                     let doc = p.ledger.document();
                     let t = Instant::now();
-                    std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, p.kept_reports()));
+                    std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, Some(p.reports())));
                     ms(t)
                 })
                 .map_err(|e| e.to_string())?,

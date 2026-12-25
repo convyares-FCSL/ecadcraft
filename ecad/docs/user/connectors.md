@@ -26,6 +26,9 @@ Words used here are in the [glossary](../reference/glossary.md).
    With one half (socket only or plug only), each wire runs through its pin: both parts land on the pin, so
    the circuit and the wire list carry on past it. A half is drawing; it never breaks a circuit.
 
+A single pin placed from **Symbol** (or `place`) on a wire lies along that wire too, whatever its rotation: 180 or 270
+turns it end for end, 0 and 90 leave it.
+
 A later group of pins on the same connector (give its tag at **Connector**, or `device`) takes the next free pins,
 or the names you give in order: `pin` and `names` `["7", "5", "2", "12"]` put 7, 5, 2 and 12 on the wires the
 line cuts, left to right. Fewer names than wires is refused. A wire teed onto two of the wires (two leads sharing a
@@ -34,6 +37,11 @@ terminal) stays on both after they are split.
 To draw the second half on another page, run **Connector** again there and type the first half's tag at
 **Connector**: **Halves** then offers the missing half. A half that already exists is refused:
 `-X10 already has a socket half. Place a plug half, or Enter for a new connector.`
+
+Two halves drawn as two connectors (the socket as `-X10`, the plug as `-X11`) are made one by giving the second the
+first's tag and choosing **Merge** (`setprop {"device": "-X11", "key": "tag", "value": "-X10", "conflict": "merge"}`): pin 3
+of one then mates with pin 3 of the other. The half keeps its wires, its own part and its own location. When both draw
+the same pin of the same half, it is refused with that pin named.
 
 Single pins and pin pairs can also be placed from the symbol picker (`socket4`, `plug4`, `pinpair`,
 `pins`, `pinp`, and others); give **Device** to join an existing connector.

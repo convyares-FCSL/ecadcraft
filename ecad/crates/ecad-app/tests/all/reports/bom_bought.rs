@@ -24,7 +24,7 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
         let d = p.ledger.document();
         let page =
             *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, p.kept_reports());
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::BomLocation, Some(p.reports()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -51,12 +51,7 @@ fn ruled(rows: &[TRow]) -> Vec<&TRow> {
 fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.configure(&mut t.cad.session, |p| {
-        let mut rows: Vec<_> = p.checks().rows().cloned().collect();
-        rows.extend(p.reports().checks());
-        rows
-    })
-    .unwrap()
+    p.configure(&mut t.cad.session, |p| p.checks().rows().cloned().collect::<Vec<_>>()).unwrap()
 }
 
 fn device(h: &mut H, tag: &str) -> ecad_model::DeviceId {

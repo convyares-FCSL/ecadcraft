@@ -17,8 +17,10 @@ use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
 type H = Harness<'static, App>;
 
+// Wide enough that no group of the ribbon is folded with the font of the tests, which is wider than the app's.
 fn harness() -> H {
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+    // Wide enough that no group of the ribbon is folded with the font of the tests, which is wider than the app's.
+    let mut h = Harness::builder().with_size(vec2(2560.0, 1080.0)).with_step_dt(1.0 / 60.0).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);

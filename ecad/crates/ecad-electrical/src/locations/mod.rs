@@ -287,8 +287,8 @@ pub enum Source {
     Device,
     /// The device's override for a type of its symbols (`location.<type>`).
     Override,
-    /// The location of the device a sub-part belongs to (inherited): a sub-part is where its device is, unless one
-    /// is set on it by hand.
+    /// The function or location of a device a sub-part belongs to (inherited): a sub-part has its device's, unless one is
+    /// set on it by hand.
     Parent(DeviceId),
     /// A location box on a page.
     Box { aid: AidId, page: PageId },
@@ -509,35 +509,44 @@ pub fn shared_context(doc: &Document, c: DeviceId, a: Aspect) -> Option<String> 
     shared.and_then(|s| s.value)
 }
 
-/// Device `c`'s value of aspect `a`: its own field, else none; a sub-part's location is its device's unless one is
-/// set on it by hand ([`location_id`]).
+/// Device `c`'s value of aspect `a`: its own field, else none; a sub-part's is its device's unless one is set on it by
+/// hand ([`holder`]).
 pub(crate) fn resolve_in(doc: &Document, c: DeviceId, a: Aspect) -> Located {
-    if a == Aspect::Location
-        && let Some(parent) = inherits_location(doc, c)
-    {
-        return Located { source: Source::Parent(parent), ..resolve_in(doc, parent, a) };
-    }
-    match doc.devices().get(&c).and_then(|x| designations::device_key(x, a)) {
-        Some(k) => Located::of(doc, a, &k, Source::Device),
+    let at = holder(doc, c, a);
+    match doc.devices().get(&at).and_then(|x| designations::device_key(x, a)) {
+        Some(k) => Located::of(doc, a, &k, if at == c { Source::Device } else { Source::Parent(at) }),
         None => Located::none(),
     }
 }
 
-/// The device whose location sub-part `c` takes: its device, when `c` has no location set by hand and its device
-/// has one. `None` for a device that is not a sub-part, or one with a location set on it on purpose (typed; a page or
-/// a box only proposes).
-fn inherits_location(doc: &Document, c: DeviceId) -> Option<DeviceId> {
-    let d = doc.devices().get(&c)?;
-    let parent = d.part_of.as_ref()?.device;
-    (!d.location.is_manual() && doc.devices().get(&parent)?.location.id().is_some()).then_some(parent)
+/// What of a device its sub-parts read: how it is named, and its function and location. When it changes, every sub-part below
+/// it is drawn and listed anew.
+pub(crate) fn sub_parts_read(
+    d: &ecad_model::Device,
+) -> (&ecad_model::naming::tag::TagSlot, Option<&ecad_model::objects::sub_part::PartOf>, [(Option<String>, bool); 2]) {
+    (&d.tag, d.part_of.as_deref(), Aspect::ALL.map(|a| (designations::device_key(d, a), designations::device_fixed(d, a))))
 }
 
-/// Device `c`'s location entry: its own, but a sub-part's is its device's unless one is set on it by hand. The one
-/// rule every reader of a device's place uses (reports, panels, the tag prefix). A sub-part has no sub-parts of its
-/// own, so its device's is that device's own field.
+/// The device whose function or location device `c` has: `c` itself, or for a sub-part the nearest of itself and the
+/// devices it belongs to with one set by hand, else the outermost that has any (a page or a box only proposes one, so
+/// it gives way to the device's). The one rule every reader uses (reports, panels, the tag prefix).
+fn holder(doc: &Document, c: DeviceId, a: Aspect) -> DeviceId {
+    let mut at = c;
+    for d in std::iter::once(c).chain(doc.belongs_to(c)) {
+        let Some(device) = doc.devices().get(&d) else { break };
+        if designations::device_fixed(device, a) {
+            return d;
+        }
+        if designations::device_key(device, a).is_some() {
+            at = d;
+        }
+    }
+    at
+}
+
+/// Device `c`'s location entry: its own, but a sub-part's is its device's unless one is set on it by hand ([`holder`]).
 pub fn location_id(doc: &Document, c: DeviceId) -> Option<ecad_model::LocationId> {
-    let at = inherits_location(doc, c).unwrap_or(c);
-    doc.devices().get(&at)?.location.id()
+    doc.devices().get(&holder(doc, c, Aspect::Location))?.location.id()
 }
 
 /// Device `c`'s location: its stored `location` (a sub-part's, its device's unless set by hand), else none. `cache` is not

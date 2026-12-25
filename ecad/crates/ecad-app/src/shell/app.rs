@@ -180,8 +180,8 @@ pub struct App {
     pub developer: developer::Developer,
     /// The read-only debugger panel (closed until opened from ECAD Dev).
     pub debugger: Debugger,
-    /// The kept views' first builds, on the background pool (issue 48).
-    pub warm: ecad_engine::warm::Warm,
+    /// Lists are built on the calling thread, not on the background pool (headless runs).
+    pub builds_inline: bool,
     /// The Release dialog's view, built on the background pool (its rev, `None` for the pending
     /// one, and tick), and the rev, tick and state it was asked for.
     pub release_build: ecad_engine::background::Jobs<(Option<String>, bool, ecad_engine::releases::release::View)>,
@@ -234,6 +234,8 @@ pub struct Files {
     pub home: Option<PathBuf>,
     /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
+    /// A close or quit that waits until the file has everything; the window says that it is saving.
+    pub(crate) leaving: Option<Leaving>,
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
@@ -255,6 +257,17 @@ pub struct Files {
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
+}
+
+/// What is done once the file has everything ([`App::leave`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leaving {
+    /// The project closes.
+    Project,
+    /// The window closes.
+    Window,
+    /// The wait is over and the window is on its way out.
+    Ready,
 }
 
 /// What follows the close that New or Open started.
@@ -330,6 +343,13 @@ pub struct Seen {
     /// The lineweight display the app last set when it opened a project; `None` before the
     /// first. A different value now means the user chose Show/Hide Lineweight, which is kept.
     pub(crate) lwdisplay_set: Option<bool>,
+    /// The project and change count when the lists were last followed ([`App::follow_edits`]).
+    pub(crate) followed: Option<(u64, u64)>,
+    /// The pages of the Book, and the project, change count and build of the reports they were counted at: a report's
+    /// sheets are laid out to count them.
+    pub(crate) book_pages: Option<((u64, u64, Option<u64>), usize)>,
+    /// The Labels card showed a device's BOM number in the last frame.
+    pub(crate) bom_number_shown: bool,
 }
 
 /// The open dialogs and what they wait on.
@@ -390,7 +410,7 @@ impl App {
         // Headless: the kept views' first builds run on the calling thread, as the tests that read
         // them at once need (the desktop builds them on the background pool: `App::start`).
         let mut t = Self::start::<dyn StartMarks>(snapshots, None, None)?;
-        t.warm.set_inline(true);
+        t.builds_inline = true;
         if !t.project_open() {
             t.new_project()?;
         }
@@ -403,7 +423,7 @@ impl App {
     /// None today; a start that fails says why.
     pub fn with_file(snapshots: Option<PathBuf>, path: &str) -> Result<Self, AppError> {
         let mut t = Self::start::<dyn StartMarks>(snapshots, Some(path), None)?;
-        t.warm.set_inline(true);
+        t.builds_inline = true;
         Ok(t)
     }
 
@@ -453,7 +473,7 @@ impl App {
             project: None,
             developer: developer::Developer::default(),
             debugger: Debugger::default(),
-            warm: ecad_engine::warm::Warm::default(),
+            builds_inline: false,
             release_build: Default::default(),
             release_asked: None,
             panel: ProjectPanel::default(),
@@ -475,6 +495,7 @@ impl App {
                 confirming_close: false,
                 home: crate::shell::host::host().home.clone(),
                 list_projects: crate::shell::host::host().list_projects,
+                leaving: None,
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
@@ -497,6 +518,9 @@ impl App {
                 title_sent: TITLE.to_string(),
                 interface_scale: None,
                 lwdisplay_set: None,
+                followed: None,
+                book_pages: None,
+                bom_number_shown: false,
                 props_seen: None,
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
@@ -557,13 +581,14 @@ impl App {
             return None;
         }
         let p = self.project.as_ref()?;
-        p.read(&mut self.cad.session, |p, _| Status {
-            name: p.name.clone(),
+        let (serial, counted) = (self.seen.project_serial, &mut self.seen.book_pages);
+        p.read(&mut self.cad.session, |p, _| {
             // Pages of the Book: a report's every sheet is one.
-            pages: ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.kept_reports()),
-            unsaved: p.unsaved_transactions(),
-            saving: p.saving(),
-            file: p.file_status(),
+            let key = (serial, p.change_count(), p.last_reports().map(|o| o.build_id));
+            let count = || ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.last_reports());
+            let pages = counted.take().filter(|(k, _)| *k == key).map_or_else(count, |(_, n)| n);
+            *counted = Some((key, pages));
+            Status { name: p.name.clone(), pages, unsaved: p.unsaved_transactions(), saving: p.saving(), file: p.file_status() }
         })
         .ok()
     }
@@ -659,12 +684,13 @@ impl App {
         }
         self.after_logic();
         self.autosave(ctx);
+        self.go_on_leaving(ctx);
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
         // closes with its window) decides whether the window waits.
-        embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
+        embed::logic(ctx, || if self.leave(Leaving::Window) || self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
@@ -753,7 +779,7 @@ impl App {
 
     /// The app is exiting normally: put what is left in the file, export a final snapshot if enabled and a project is open.
     pub fn on_exit(&mut self) {
-        let _ = self.write_rest();
+        let _ = self.write_last();
         if self.files.snapshots.is_some() && self.project_open() {
             let _ = self.export_snapshot("exit");
         }
@@ -824,8 +850,8 @@ impl App {
                 panel.starts_at = Some(p.change_count());
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown
-            // sheet or the report models move.
-            let models = p.kept_reports().map(|o| (o.build_id, o.revision));
+            // sheet or the report models move. Page numbers go by the reports as they were last brought up to date.
+            let models = p.last_reports().map(|o| o.build_id);
             let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0), models);
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();
@@ -834,14 +860,14 @@ impl App {
                     .page_order()
                     .iter()
                     .filter(|pg| ecad_electrical::pages::generated::kind_of(doc, **pg).is_some())
-                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.kept_reports())))
+                    .map(|pg| (*pg, ecad_electrical::pages::generated::sheet_numbers(doc, &book, *pg, p.last_reports())))
                     .filter(|(_, n)| n.len() > 1)
                     .collect();
                 panel.set_reports(reports);
                 let sheets = match p.active_page() {
                     Some(pg) if ecad_electrical::pages::generated::kind_of(doc, pg).is_some() => {
                         let book = ecad_model::document::book::Book::of(doc);
-                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &book, pg, p.kept_reports());
+                        let numbers = ecad_electrical::pages::generated::sheet_numbers(doc, &book, pg, p.last_reports());
                         crate::pages::project_panel::Sheets { page: Some(pg), shown: p.shown_sheet(pg).0, numbers }
                     }
                     _ => crate::pages::project_panel::Sheets::default(),
@@ -862,19 +888,55 @@ impl App {
                 panel.history.sync(serial, p);
             }
         });
-        // The Checks copy, for the shell's drawer and Checks pill: the
-        // project builds its list on the first show and keeps it from each change; the copy
-        // follows its revision.
-        {
-            let (checks, warm) = (&mut self.panel.checks, &mut self.warm);
-            let _ = p.configure(&mut self.cad.session, |p| {
-                checks.building = !warm.pump(p);
-                if !checks.building {
-                    checks.sync(serial, p);
-                }
-            });
+        if self.builds_inline {
+            self.follow_lists();
         }
         self.panel.previewed = self.dialogs.preview.as_ref().map(|v| v.page);
+    }
+
+    /// What follows an edit, once a frame and in a frame after it: the edit's own frame draws its page and no more.
+    pub(crate) fn follow_edits(&mut self, ctx: &egui::Context) {
+        if self.builds_inline {
+            return;
+        }
+        let Some(p) = self.project.clone() else { return };
+        let Ok(count) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };
+        let now = Some((self.seen.project_serial, count));
+        if self.seen.followed != now {
+            self.seen.followed = now;
+            ctx.request_repaint();
+            return;
+        }
+        self.follow_lists();
+        // A build off the thread is looked at again shortly.
+        if p.read(&mut self.cad.session, |p, _| p.warm.running()).is_ok_and(|n| n > 0) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
+    }
+
+    /// Bring what is shown up to date with the project: the Checks list and its count take in the rows that changed (its
+    /// first build runs on the background pool), and a page, a preview or a list drawn from the reports on screen has them
+    /// worked out again there. A list of Lists follows in [`App::refresh_reports`].
+    pub fn follow_lists(&mut self) {
+        let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else { return };
+        let (inline, serial) = (self.builds_inline, self.seen.project_serial);
+        let previewed = self.dialogs.preview.as_ref().map(|v| v.page);
+        let number = std::mem::take(&mut self.seen.bom_number_shown);
+        let checks = &mut self.panel.checks;
+        let _ = p.configure(&mut self.cad.session, |p| {
+            p.warm.inline = inline;
+            checks.building = !p.pump_checks();
+            let listed = std::mem::take(&mut checks.on_screen) && ecad_electrical::checks::follow_reports(p.ledger.document());
+            let behind = |page: Option<PageId>| page.is_some_and(|page| p.page_behind(page));
+            if number || listed || behind(p.active_page()) || behind(previewed) {
+                p.pump_reports();
+            }
+            p.catch_up();
+            if !checks.building {
+                checks.sync(serial, p);
+            }
+        });
+        p.follow_reports(&mut self.cad.session, false);
     }
 
     /// What the panel's header shows.

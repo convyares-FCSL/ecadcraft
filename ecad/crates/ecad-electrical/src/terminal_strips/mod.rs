@@ -19,25 +19,8 @@
 //!   shows them as **free** rows; spare positions come per type from the offer (`12+2PE+4x3`), each
 //!   with its type's levels. Counts (`drawn`, `spare`) and BOM quantities are in positions.
 //!
-//! # Update map
-//! [`strip_model::Strips`] lives inside `crate::reports::kept::ReportModels` and is updated with it from the same
-//! [`crate::reports::Scope`], after the device, wire and cable rows:
-//!
-//! | In scope (from the ops) | Recomputed |
-//! | --- | --- |
-//! | a device that is a strip (its create, delete, terminals, symbols, items, properties) | that strip |
-//! | a device or tagless component (tag, location, continuation name) | the strips whose rows end on it (`Strips::far`) |
-//! | a conductor (create, delete, attach, route, properties) and its net mates (wire numbers) | the strips it was on (kept) and is on now |
-//! | a cable (create, delete, members, properties) | the strips its members were on (kept) and are on now |
-//! | a page whose number or position changed (`SetProperty` number, book order, the sheet) | the strips with terminals on it (their Place) |
-//! | a strip's typed data (jumper bars, accessories, parts, offer, level labels, fuse ratings: its `ModifyDevice`) or its `terminal_block.*` properties: a device in scope | that strip |
-//! | project `terminal_block.level.separator` or `terminal_block.<code>.levels` | the strips inheriting it (`inherits`, recorded only by strips with a multi-level position): rebuilt |
-//! | project `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`strip_model::Strips::recompute_acc`]) |
-//! | `SetProjectSettings` changing the strip defaults (`ProjectSettings.strips`) | every strip: its type part data and accessories only |
-//! | a fuse terminal device created, changed or deleted | the `fuse-device` set ([`strip_model::Strips::note_devices`]) |
-//! | anything else | nothing |
-//!
-//! A full build happens only with the report models: open, reload, first show.
+//! [`strip_model::Strips`] is built with the report models (`crate::reports::kept::ReportModels`); the Checks list reads a
+//! strip's own rows from [`strip_model::strip_data`] when that strip changes.
 
 pub mod accessories;
 pub mod checks;

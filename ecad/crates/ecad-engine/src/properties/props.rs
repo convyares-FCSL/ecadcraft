@@ -150,12 +150,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         && let Some((c, n)) = k.jumper_bars.first().copied()
     {
         v.deps.insert(ObjectRef::Device(c));
-        v.sections.push(jumper_bar_section(
-            doc,
-            c,
-            n,
-            p.kept_reports().and_then(|o| o.strips.get(c)).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map(|l| l.bars),
-        ));
+        v.sections.push(jumper_bar_section(doc, c, n, ecad_electrical::terminal_strips::jumper_bars::bars(doc, c, n)));
         return v;
     }
     let kinds = [
@@ -212,7 +207,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         if let Some(r) = k.symbol.and_then(|s| doc.representations().get(&s)) {
             v.deps.insert(ObjectRef::Page(r.page));
         }
-        v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, p.kept_reports().map(|o| &o.plc), &k.devices, k.symbol));
+        v.sections.push(device_section(doc, &ecad_drawing_style::REGISTRY, Some(p.derived().plc(doc)), &k.devices, k.symbol));
     } else if !k.boxes.is_empty() {
         // An aid has no `ObjectRef`, so an aid op rebuilds the view
         // (`ecad_electrical::properties::view`). Devices inside and codes: its page and the list.

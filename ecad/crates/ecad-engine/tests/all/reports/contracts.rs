@@ -72,11 +72,7 @@ fn same_as_built(h: &mut H) {
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
     assert_eq!(kept.wire_table(), built.wire_table());
     assert_eq!(kept.cable_table(), built.cable_table());
-    let mut a = kept.checks();
-    let mut b = built.checks();
-    a.sort_by_key(|c| format!("{c:?}"));
-    b.sort_by_key(|c| format!("{c:?}"));
-    assert_eq!(a, b);
+    h.checks_as_built("reports");
 }
 
 /// A device's location is its own stored value; a new project location is proposed to the unset
@@ -423,11 +419,9 @@ fn opening_a_box_outline_is_refused_with_the_way_out() {
     assert_eq!(loc(&h.doc(), k), (s("+JB1"), "device"));
 }
 
-/// Project settings changes go through the update map. A potential's default reaches only its
-/// wires; colour and reference style re-format, recompute nothing; the sheet reaches the wires of
-/// pages using the project's sheet. The kept models always equal a fresh build.
+/// Project settings reach the wire list: a potential's default its wires; colour and reference style every row's words.
 #[test]
-fn settings_changes_update_only_the_rows_they_reach() {
+fn settings_changes_reach_the_wire_list() {
     let mut h = H::new(0x24_09);
     h.cfg(|p| {
         p.reports();
@@ -440,23 +434,18 @@ fn settings_changes_update_only_the_rows_they_reach() {
         h.run("wire", json!({"points": pts(&[(0.0, y), (60.0, y)]), "potential": potential})).unwrap();
     }
     same_as_built(&mut h);
-    let work = |h: &mut H| h.p(|p| p.kept_reports().map_or(0, |o| o.last_work));
-    // The 24V wires' colour default changes: only the 24V wire.
+    // The 24V wires' colour default changes.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
-    assert_eq!(work(&mut h), 1, "only the one 24V wire");
     same_as_built(&mut h);
     let table = h.cfg(|p| p.reports().wire_table());
     assert!(table.rows.iter().any(|r| r[6].text == "RD"), "{table:?}");
-    // Styles: nothing recomputed, the tables follow.
     h.run("wiresettings", json!({"colour_style": "code3"})).unwrap();
     h.run("projectprops", json!({"reference_style": "page-column"})).unwrap();
     same_as_built(&mut h);
     let table = h.cfg(|p| p.reports().wire_table());
     assert!(table.rows.iter().any(|r| r[6].text == "RED"), "{table:?}");
     assert!(table.rows.iter().all(|r| r[10].text.starts_with('/')), "{table:?}");
-    // The sheet: the wires of pages that use it.
     h.run("projectprops", json!({"sheet": "A2"})).unwrap();
-    assert_eq!(work(&mut h), 4);
     same_as_built(&mut h);
 }
 
@@ -528,11 +517,7 @@ fn verify(h: &mut H, what: &str) {
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
     assert_eq!(kept.wire_table(), built.wire_table(), "{what}: wire report");
     assert_eq!(kept.cable_table(), built.cable_table(), "{what}: cable report");
-    let mut a: Vec<String> = kept.checks().iter().map(|c| format!("{c:?}")).collect();
-    let mut b: Vec<String> = built.checks().iter().map(|c| format!("{c:?}")).collect();
-    a.sort();
-    b.sort();
-    assert_eq!(a, b, "{what}: location checks");
+    h.checks_as_built(what);
     assert_eq!(kept.device_count(), built.device_count(), "{what}: device count");
     for c in devices(&doc) {
         let want = ecad_electrical::locations::resolve(&doc, c);

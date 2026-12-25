@@ -742,7 +742,8 @@ replay, every chunk against its hash on load, every head against its log, and th
 own rules (every reference leads somewhere, every value is within its bounds).
 
 **Damage found while opening** (a failed hash, chain or replay check, a drawing that breaks the model's rules, a head
-that is not the last row, a missing chunk, an asset that is gone or does not match its hash) opens the project **read-only
+that is not the last row, a missing chunk, an underlay's asset that is gone or does not match its hash, a page that would
+stop the next save) opens the project **read-only
 at the newest state that can be proved** (`ecad_file::Project::open_sound`). The file is kept as it is.
 
 1. Every row that reads is copied into a database in memory, table by table: from the front to the first place that does
@@ -755,7 +756,13 @@ at the newest state that can be proved** (`ecad_file::Project::open_sound`). The
    Older snapshots follow, then the branch's start. When only the rows under the snapshot are lost, the state is
    shown without undo. `main` and then the other open branches are tried only when that branch gives nothing.
 4. The report says the time of the last change shown, how many are missing (or that it is not known), the branch
-   that was lost, and the pages of underlays that lost their kept drawing.
+   that was lost, the pages of underlays that lost their kept drawing, and the names of images that lost their bytes.
+
+**A page that would stop the next save** is looked for at every open of a file that opens as it is (`Store::unwritable`).
+A save is tried on the file with every write kept in memory (`ecad_store`'s `Database::open_dry`): `meta` and `branches` rows
+written over, a transaction and a version added on each branch, and the commit. Then the keys and lengths of `assets`,
+`versions` and `chunks` are read, of a row that has pages of its own only the first page, since a new row may go
+beside any of them.
 
 The damaged file is let go of before the project is shown; undo, branches and Save As read the copy. A file that was not
 closed cleanly and is damaged too is repaired by the engine in memory only.
@@ -767,9 +774,10 @@ the head is lost, or Verify finds anything, the new file holds what is shown as 
 **Damage found beside the open project.** Opening reads the latest snapshot and the rows after it, so the rows before
 it are taken on trust. Once the project is shown they are read in the background (`ecad_file::project::HistoryCheck`):
 each against its chain value, applied from the first, and the objects they give compared with the snapshot's. A
-difference or an unreadable row makes the project read-only, and the file is kept as it is. **Save As** then writes
-what is shown as a file of one step: its history, branches and named versions are left out, because with them the new
-file would be damaged too. Indexes, nets, tag numbers and undo stacks are not compared here: they are worked out by the
+difference or an unreadable row makes the project read-only, and the file is kept as it is. **Save As** then reads the file
+again as above, and copies it when that gives the state shown and Verify finds nothing in the new file. Otherwise it writes
+what is shown as a file of one step, with the images that read: history, branches and named versions are left out, because
+with them the new file would be damaged too. Indexes, nets, tag numbers and undo stacks are not compared here: they are worked out by the
 program, so a difference is a fault of the program and not of the file. Only Verify compares them.
 
 **Damage below the records** (a damaged redb page) can make redb panic on an ordinary read; redb does not promise
@@ -778,8 +786,8 @@ reports it as `StoreError::Halted` ("the file is damaged and cannot be read: the
 page (redb: …, at …)") and halts that handle: nothing more is read or written through it. While opening, the rows
 that still read are gathered as above; a file of which no state can be proved is refused. After open (an
 earlier state, undo past the snapshot, a branch switch, Verify), the read fails with that error and the session goes
-on: what is shown stays, edits work in memory, and nothing more is read from or written to that file, so writing it
-fails and Save As keeps what is shown, without the history.
+on: what is shown stays, edits work in memory, and nothing more is read from or written to that file through that handle.
+The project becomes read-only, and Save As goes as for damage found beside the open project.
 
 **Verify** checks a whole file, on request only (never as part of open):
 

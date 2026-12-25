@@ -38,6 +38,7 @@ tagged on `dev`. To take an item on, ask in Discussions › Proposals first.
 | **0.3.0** | **The app mostly complete** |
 | 0.4.0 | Libraries, parts and standards |
 | 0.5.0 | Manufacturer data, and the first public release |
+| 0.6.0 | Looked into then: ECADCraft on macOS and in a browser |
 | [Deferred](#deferred) | Agreed ideas with no release |
 
 **What decides where an item goes:** would the app feel unfinished at 0.3.0 without it? Then it is in a 0.2.x release. Libraries, parts and
@@ -145,10 +146,11 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | FIL-15 W | A printed language held by the project, apart from the app's language | Built | Owner |
 | FIL-28 W | Images in a project (a logo, now and then a device photo, a nameplate or a switch setting) kept as items of their own in the file, named by a link in the history: each stored once, made smaller when added unless **Keep original** is ticked, read only when its page is shown, listed with size and use, and a **Clean up** for what no page, undo or issue needs; attachments must fit later | Built: images are kept, made smaller, listed in Library ▸ Images, checked and cleaned up; placed on a page by hand or by command, moved, sized and turned there, and drawn in the window, in pictures and in the PDF, each held once; a device's own images are in its panel. With DRW-26 for logos | Owner |
 | FIL-31 W | No code kept for old files before 0.5.0: a file of another version is refused with one plain sentence, and the read-only opening of older files, the notes on old formats and the pinned hashes of record versions 2 to 12 go | Built | Owner |
+| FIL-35 W | A command costs its edit and nothing you can notice more on a large project, by hand or by an agent, and the window never stands still for it | Built: a command is the edit and its record; Checks follow for what changed; the reports are a step of their own. On the large bench project (500 pages, 25,000 wires): an agent's whole call takes 10 to 12 ms for a wire (was 6.7 s), about 10 ms for a moved device, 0.1 ms for a refusal and 9 ms for the first command of a session (was 6 s); the longest frame of a wire drawn by hand is 14 ms (was 1.5 s), and of an agent's wire 15 ms. What is left of it is the page drawn again. Renumbering every device of the project takes 0.25 s, since it changes them all | Owner |
 | FIL-33 W | A drawing from 3D is in the file at once, as an added image is, so a crash in the 2 seconds before the write cannot lose it | Built | Found by the devices lane |
-| FIL-34 W | What ECAD says is done is never lost, and no command waits for the file | Built. Adding a picture or a drawing from 3D still waits for the file, because the journal holds no bytes. Left: in the window, what is drawn while a slow disk still flushes the change before it is in memory only until that ends. To be tried on Windows: a drive that goes away while drawing | PC |
-| FIL-37 | A file whose damage stops it being written opens read-only and says so; Save As makes a sound copy | It opens as if it could be written, the write fails with a misleading reason, and the work stays in the journal: seen when the first part of a picture is damaged | Found by the saving lane |
-| FIL-35 W | A command costs its edit and nothing you can notice more on a large project, by hand or by an agent, and the window never stands still for it | Partly. On the large bench project (500 pages, 25,000 wires): an agent's wire answers in 15 ms (was 6.7 s) and a refused command in 5 ms (was 3.2 s); through the window a wire answers in 0.09 s (was 8.2 s); the longest frame of a wire drawn by hand is 70 to 95 ms (was 1.5 s). Left: Checks, reports and lists follow a command instead of running in it, so that a call adds at most 2 ms to the edit and no frame takes over 16 ms; the first command of an agent's session without a window waits 2 s for the Checks list (was 6 s) | Owner |
+| FIL-34 W | What ECAD says is done is never lost, and no command waits for the file | Built. Adding a picture or a drawing from 3D still waits for the file, because the journal holds no bytes. What a person draws is handed to the system at once, also while the disk is still busy with the change before. To be tried on Windows: a drive that goes away while drawing, and a crash on a busy disk | PC |
+| FIL-37 W | A file whose damage stops it being written opens read-only and says so; Save As makes a sound copy | Built: a save is tried in memory at every open (3 ms on the large project), and a lost picture is named. A page that is damaged later makes the project read-only when it is met | Found by the saving lane |
+| FIL-38 W | Opening, merging, restoring and changing branch are as quick as in 0.2.7 | Built: a loaded project is still checked every time it is opened, now beside the building of its nets, and both use every core; the nets are compared with a full build only when a step read back, merged or restored can change one. Opening after a crash still costs that one comparison when a wire was among the steps read back: it catches a wrong net. ECAD no longer waits for the list of installed fonts when it draws its first page. Left: merging one location into another still takes about a fifth longer; where that goes is to be measured once the kept reports are rebuilt | PC |
 
 **Checks**
 
@@ -186,10 +188,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-13 | Linked devices seen, edited and used | Command only, and nothing reads a link | Design |
 | DEV-15 ✓ | Set the contacts while placing a device | Built | Use |
 | DEV-14 ✓ | A breaker's own rated current in the Devices list | Built | Design |
-| DEV-16 | Merge two connectors that each hold one half | Not built | Owner |
+| DEV-16 W | Merge two connectors that each hold one half | Built | Owner |
 | DEV-17 ✓ | Printed names accepted everywhere, a connector on its device and a pin included | Built | Use |
-| DEV-18 | Sub-parts follow their device's function as well as its location, and can nest | Partly: location, one level | Use |
-| DEV-19 | A connector's own location, and its plug direction taken from the drawing | To check | Use |
+| DEV-18 W | Sub-parts follow their device's function as well as its location, and can nest | Built | Use |
+| DEV-19 W | A connector's own location, and its plug direction taken from the drawing | Built: each half has its own location, else the connector's; which half a wire is on is where its pin is drawn, and nothing else states it | Use |
 | DEV-20 | A part's fields have the same names in commands and in the file as on the screen: manufacturer, manufacturer part no, supplier, supplier part no, qty, unit, pack size | `maker`, `article_number`, `order_code` and `pcs` | Use |
 | DEV-21 ✓ | Jump from a hand switch's contact block to its lead, and "also drawn on" for a second main symbol | Built | Use |
 | DEV-22 ✓ | Turn or swap a wire connector while placing it | Built | Use |
@@ -203,10 +205,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-30 | Every stored device and cable value is a typed field, and Type text is renamed or gone; before FIL-9 | Some values are kept as free text keys | Review |
 | FIL-9 | Each field stored as its own change, so two people's edits join cleanly | Not built | Design |
 | DEV-31 | Your own fields on cables, enclosures, loose items and pages, and as report columns; with DEV-12 | Devices only, never exported. Your decision first. | Review |
-| DEV-32 | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | By ID; a renumber takes a cable's tag | Use |
-| DEV-33 | The Symbol card's header names what is selected | A power supply's reads "coil L–N–PE–+–-", and it is offered a contact table | Use |
-| DEV-34 | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | `place` with a `pinpair` at 180 on a wire across the page leaves the pin upright and draws the wire slanted to it | Use |
-| DEV-35 | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | The point prompt covers it | Use |
+| DEV-32 W | A command takes a cable or a wire by its printed tag or number, as it takes a device or a pin | Built | Use |
+| DEV-33 W | The Symbol card's header names what is selected | Built | Use |
+| DEV-34 W | A single connector pin placed with a rotation (Symbol, or `place`) lies along its wire | Built | Use |
+| DEV-35 W | What the connector tool says at the cursor (the wires it cuts) can be read while a line is drawn | Built | Use |
 | DEV-36 W | Delete or duplicate several picked rows in one undo step | Built | Use |
 | DEV-37 W | Show plan opens Terminals at its strip the first time too | Built | Use |
 | DEV-38 ✓ | The BOM has a **Consumables** group for what is cut or used up: DIN rail, trunking, busbar, and any item put there by hand (ferrules, labels, cable ties). A part cut from stock can have a stock length, and the BOM then buys whole pieces with the cut length beside them. Wires and cables stay in the group of WIR-30 | Built | Owner |
@@ -220,13 +222,15 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-46 | A motor's power, voltage, power factor, efficiency and current: what is missing is worked out from what is typed, whichever way round, marked as worked out, in Power and the Devices list alike; what is typed wins | A dash: a motor needs its rated current typed | Owner |
 | DEV-47 ✓ | A part on a connector half that is not drawn, while the other half is, is on the BOM | Built | Review |
 | DEV-48 ✓ | The parts of a device with no tag (a sub-part taken off its device) are on the BOM, under no tag | Built | Review |
-| DEV-49 | A sub-part drawn where its device is not shows its device's new location at once | Its printed name keeps the old location until the page is drawn again | Review |
+| DEV-49 W | A sub-part drawn where its device is not shows its device's new location at once | Built | Review |
 | DEV-50 ✓ | Checks names a connector bought as one part whose halves also have parts; the BOM lists them all | Built | Review |
 | DEV-51 ✓ | An accessory just added has no description until one is typed | Built | Review |
 | DEV-52 | A strip's part uses the Qty and Pack size typed for it, and its jumper bars of one part number from two suppliers show both | Qty and pack are ignored; the first bar's supplier is shown | Review |
 | DEV-60 | The tick **Consumable** on a strip's accessories, an enclosure's part and a gland type's part, as other parts have it | Only a device's part and part lines, items and what is drawn as a run have it | Review |
-| DEV-61 | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Refused with a sentence; paste works on the same page | Found by the devices lane |
+| DEV-61 W | Paste onto another page than the one copied from: a symbol, a wire, a text or an image | Built | Found by the devices lane |
 | DEV-62 | Make an accessory the main part, and the main part an accessory, in one step | Type both again | Found by the devices lane |
+| DEV-64 | The reference to a connector's other half stands clear of the half's pin numbers | On a plug with its pins below, it is printed over them | Found by the format lane |
+| DEV-65 | Merging two devices keeps the parts of the one merged away, or says they go | Its parts leave the BOM without a word; a connector half's own part is kept | Found by the format lane |
 
 **Terminals**
 
@@ -343,6 +347,12 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | CHK-10 | Checks say Note, not Info, and their words match the settled names | Info, note and old names | Review |
 | CHK-11 | Two lines joined by a plain wire (L1 to L3, no terminal strip) stand out as they do at a jumper bar | A note: Mixed potentials in one net | Use |
 | CHK-12 | The Release button's error and warning counts are those of the Checks screen | They leave out the PLC rows and the arrows' rows, until a check is off or a row ignored; the Checks screen and the release itself have them | Review |
+
+**Project and tests**
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| TOOL-15 W | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -563,7 +573,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | An agent works on its own branch, and you review and merge it ([brief](briefs/agent-panel-design.md)) | Greyed; undo is the way back | Design |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Not built | Design |
+| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
 | AGT-3 W | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 
 ## In parallel: leaving CADCraft
@@ -799,7 +809,7 @@ SolidCraft, through the panel exchange file.
 
 ## Dropped
 
-Decided against, so nobody builds them again: a web version; terminal sides called inside and outside; a "generated on" date in the title
+Decided against, so nobody builds them again: terminal sides called inside and outside; a "generated on" date in the title
 block; automatic wire numbers by default; Git merge drivers for project files; symbols matched to the reference pack's look; opening older
 files before the first public release.
 

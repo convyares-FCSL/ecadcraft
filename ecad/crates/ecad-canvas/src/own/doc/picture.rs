@@ -5,11 +5,15 @@
 //! - Its file's bytes are held, not its pixels: [`crate::own::pictures`] reads those when it is drawn.
 //! - Without bytes the picture is lost. It is still there: a frame with its name is drawn in its place.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::own::geom::{EPS, Vec2};
+
+/// The files of pictures, by the key of each ([`Source::key`]).
+pub type PictureFiles = BTreeMap<[u8; 32], Arc<[u8]>>;
 
 /// A picture as it lies on the page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

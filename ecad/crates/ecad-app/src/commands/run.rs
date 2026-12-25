@@ -422,7 +422,7 @@ impl App {
             A::NewProject => self.close_then(AfterClose::New),
             A::OpenProject => self.open_project_dialog(),
             A::SaveAs => self.request_save_as(),
-            A::CloseProject => self.close_project(),
+            A::CloseProject => self.ask_to_close(),
             A::RenameInBox(page) => self.open_rename_box(Some(page)),
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
@@ -571,8 +571,11 @@ impl App {
             A::AccessoryFix(fix, i) => {
                 let cmd: Option<String> = self.project.clone().and_then(|p| {
                     p.configure(&mut self.cad.session, |p| {
-                        let o = p.reports();
-                        ecad_electrical::reports::accessory_fix_commands(o, fix).into_iter().nth(i).map(|(_, c, v)| format!("{c} {v}"))
+                        let doc = p.ledger.document();
+                        ecad_electrical::reports::accessory_fix_commands(doc, p.derived().plc(doc), fix)
+                            .into_iter()
+                            .nth(i)
+                            .map(|(_, c, v)| format!("{c} {v}"))
                     })
                     .ok()
                     .flatten()

@@ -366,7 +366,7 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
-        let mut d = super::printbook::printed_page(doc, *page, fan, tol, &parts, reports, o.colour)?;
+        let mut d = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour)?;
         tidy(&mut d, doc, *page, o.colour);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);

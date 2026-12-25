@@ -156,7 +156,7 @@ impl Generic for Plcimport {
         let read = read_tags(&bytes, format)?;
         let skipped = ImportSkipped { not_io: read.not_io, bad_address: read.bad, bad_name: read.bad_name, twice: read.twice };
         let doc = cx.doc;
-        let fill = plan_fill(doc, &cx.derived.reports(doc).plc, &read.rows, tags, texts)?;
+        let fill = plan_fill(doc, cx.derived.plc(doc), &read.rows, tags, texts)?;
         let report = |fill: &Fill, written: bool| {
             let lead = if written { format!("Imported {source}") } else { format!("{source} would set") };
             let words = if written { fill.words() } else { fill.words().replacen(" set on ", " on ", 1) };
@@ -257,9 +257,9 @@ impl Generic for Plcexport {
     fn run(p: PlcexportParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcexportReply>, CmdError> {
         let f = format_named(p.format.as_deref())?;
         let doc = cx.doc;
-        let o = cx.derived.reports(doc);
+        let plc = cx.derived.plc(doc);
         let rack = p.rack.as_deref().map(|r| crate::plc::rack::rack_named(doc, r)).transpose()?;
-        let ex = export_rows(doc, &o.plc, rack, f);
+        let ex = export_rows(doc, plc, rack, f);
         let bytes = f.write(&ex.rows)?;
         let scope = rack.map_or_else(|| "every node".to_string(), |r| format!("node {}", crate::devices::tags::tag_words(doc, r)));
         let n = ex.rows.len();

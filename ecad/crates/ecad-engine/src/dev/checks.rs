@@ -22,6 +22,8 @@ pub struct ProjectionInputs {
     pub tolerance: f64,
     /// Show Hidden Text: the fresh projection draws hidden texts the same way.
     pub hidden_text: bool,
+    /// The report models the pages were drawn from, when these are older than `doc`; none: they are worked out here.
+    pub reports: Option<ecad_electrical::reports::kept::ReportModels>,
     /// The project's pending flag, so the fresh frame shows the same Rev box.
     pub pending: bool,
     /// The sheet the pages are shown on, so the fresh projection draws the same colours.
@@ -296,7 +298,7 @@ pub fn verify_projection(inputs: &ProjectionInputs) -> Check {
         lines.push("no page is open".into());
     }
     // The report models of this copy, worked out once for every page.
-    let reports = crate::project::engine_views().report_models(&inputs.doc);
+    let reports = inputs.reports.clone().or_else(|| crate::project::engine_views().report_models(&inputs.doc));
     for p in &inputs.pages {
         let title = inputs.doc.pages().get(&p.id).map_or_else(|| p.id.short(), |x| x.title.to_string());
         let same = crate::project::project_page_pending(

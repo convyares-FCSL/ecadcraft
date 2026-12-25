@@ -172,15 +172,21 @@ pub fn tag_of(doc: &Document, c: DeviceId) -> Option<&str> {
     doc.devices().get(&c)?.tag()
 }
 
-/// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's tag, the
-/// sub-part separator and its own name (`-B07 X01`; `?` for a parent that is gone); a card the
+/// A component's tag as drawn: a provisional one with its `?`; a sub-part as its parent's printed tag, the
+/// sub-part separator and its own name (`-B07 X01`, `-B07 X01 A1`; `?` for a parent that is gone); a card the
 /// project names by its slot as its rack's tag and slot name ([`crate::plc::slot_tag`]). The one
 /// place a device's printed name is made: drawings, hover, reports and answers read it.
 pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     let d = doc.devices().get(&c)?;
-    if let Some(p) = &d.part_of {
-        let parent = doc.devices().get(&p.device).and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
-        return Some(format!("{parent}{}{}", crate::defaults::print::sub_separator(doc), p.name));
+    if d.part_of.is_some() {
+        let above = doc.belongs_to(c);
+        let own = above.last().and_then(|p| doc.devices().get(p)).filter(|p| p.part_of.is_none());
+        let mut tag = own.and_then(ecad_model::Device::tag_shown).unwrap_or_else(|| "?".into());
+        for p in above.iter().rev().chain([&c]).filter_map(|x| doc.devices().get(x)?.part_of.as_ref()) {
+            tag.push_str(&crate::defaults::print::sub_separator(doc));
+            tag.push_str(p.name.as_str());
+        }
+        return Some(tag);
     }
     if matches!(d.device_type, ecad_model::DeviceType::PlcModule(_))
         && let Some(t) = crate::plc::slot_tag(doc, c)

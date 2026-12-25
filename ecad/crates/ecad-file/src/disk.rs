@@ -90,8 +90,8 @@ impl std::fmt::Display for ReadOnly {
 }
 
 /// A ledger whose one step makes the project `ledger` holds now: no undo, branches or named versions, and no underlay
-/// whose kept drawing is lost.
-fn without_history(ledger: &Ledger) -> Result<Ledger, DiskError> {
+/// whose kept drawing is lost. A picture that `ledger` cannot read any more comes from `read`.
+fn without_history(ledger: &Ledger, read: Option<&Project>) -> Result<Ledger, DiskError> {
     let cannot = |e: ecad_model::ModelError| DiskError::BeforeReplacement { error: e.to_string() };
     let mut doc = std::borrow::Cow::Borrowed(ledger.document());
     let mut whole = Ledger::new(disk::now_secs());
@@ -99,6 +99,14 @@ fn without_history(ledger: &Ledger) -> Result<Ledger, DiskError> {
         match ledger.asset(&underlay.dxf) {
             Some(asset) => whole.keep_asset(underlay.dxf, asset),
             None => ecad_model::Op::DeleteUnderlay { id: *id, underlay: Box::new(underlay.clone()) }.apply(doc.to_mut()).map_err(cannot)?,
+        }
+    }
+    // A picture that is lost stays on its pages, empty and named by Checks, until it is replaced.
+    for hash in ledger.document().images().values().map(|i| i.hash) {
+        let sound = |a: &ecad_model::objects::underlay::Asset| super::schema::asset_hash(&a.bytes) == hash.0;
+        let read = || read?.history().asset(&hash).ok().flatten();
+        if let Some(asset) = ledger.asset(&hash).filter(sound).or_else(|| read().filter(sound)) {
+            whole.keep_asset(hash, asset);
         }
     }
     let ops = ecad_model::document::diff::ops_between(&ecad_model::Document::default(), &doc, &|_| true);
@@ -495,7 +503,11 @@ impl DiskProject {
             Some(bytes) => Store::from_bytes(bytes.clone()),
             None => Store::open(path, false),
         };
-        let opened = Project::open_sound(store, &again, seed, writer);
+        // One that was not closed cleanly was read whole, and is open for writing or is a copy by now.
+        let as_it_is = copy.is_none() && !store.repaired();
+        let ours = lock.is_some();
+        let unwritable = || if as_it_is { Store::unwritable(path, ours) } else { None };
+        let opened = Project::open_sound(store, &again, &unwritable, seed, writer);
         // A drive that went away while the file was read says nothing about the file.
         if !matches!(&opened, Ok(o) if o.report.damage.is_none())
             && let Err(e) = disk::read_head(path, MAGIC.len())
@@ -734,6 +746,21 @@ impl DiskProject {
         !self.history_damaged && self.project.chain_of(self.project.branch(), seq).is_ok_and(|c| c == chain)
     }
 
+    /// Whether the file was found damaged, while it was opened or since.
+    fn damaged(&self) -> bool {
+        self.project.salvaged() || self.history_damaged || self.project.store().halted().is_some()
+    }
+
+    /// What can be read of the file now that it is known to be damaged, when that is the state this session goes on from.
+    fn read_again(&self) -> Option<Project> {
+        if self.project.salvaged() {
+            return None;
+        }
+        let again = || Store::open(&self.path, false);
+        let read = Project::read_damaged(&again, self.project.writer()).ok()?.project;
+        (read.branch() == self.project.branch() && read.head() == self.project.head()).then_some(read)
+    }
+
     /// The save `written` is in the file: the project follows it and `ledger` is marked persisted up to it.
     ///
     /// # Errors
@@ -764,17 +791,25 @@ impl DiskProject {
             return Ok(None);
         }
         let id = self.project.project_id();
-        let copied = self.history_to_copy().then(|| Self::create(path, id, ledger, Some(&self.project), created_ms, writer));
-        let damaged = || self.project.salvaged() || self.project.store().halted().is_some();
-        let (next, unconfirmed) = match copied {
-            Some(Err(DiskError::BeforeReplacement { .. })) if damaged() => None,
-            Some(made) => Some(made?),
-            None => None,
+        let mut made = None;
+        if self.history_to_copy() {
+            made = match Self::create(path, id, ledger, Some(&self.project), created_ms, writer) {
+                Err(DiskError::BeforeReplacement { .. }) if self.damaged() => None,
+                made => Some(made?),
+            };
         }
-        .map_or_else(
+        // Found damaged after it was opened: what can still be read of the file now stands for it.
+        let read = (made.is_none() && self.damaged()).then(|| self.read_again()).flatten();
+        if let Some(read) = &read {
+            made = match Self::create(path, id, ledger, Some(read), created_ms, writer) {
+                Err(DiskError::BeforeReplacement { .. }) => None,
+                made => Some(made?),
+            };
+        }
+        let (next, unconfirmed) = made.map_or_else(
             || {
                 // Copied, damage would make the new file read-only too: what is shown is kept, as one step.
-                let mut whole = without_history(ledger)?;
+                let mut whole = without_history(ledger, read.as_ref())?;
                 let made = Self::create(path, id, &mut whole, None, created_ms, writer)?;
                 *ledger = whole;
                 Ok::<_, DiskError>(made)
@@ -829,11 +864,22 @@ impl DiskProject {
     }
 
     /// The history of the file is damaged ([`super::project::HistoryCheck`]): nothing is written to it from here on, and
-    /// Save As makes a file without that history. A project that is read-only already keeps its reason.
+    /// Save As makes a file with what of it can still be proved. A project that is read-only already keeps its reason.
     pub fn refuse_damaged_history(&mut self) {
         self.history_damaged = true;
         let why = self.read_only.get_or_insert(ReadOnly::HistoryDamaged).to_string();
         self.project.refuse_writes(why);
+    }
+
+    /// The storage engine stopped at a damaged page since the file was opened, and will do nothing more with it: nothing is
+    /// written to it from here on. Whether that is news.
+    pub fn refuse_if_stopped(&mut self) -> bool {
+        let news = self.read_only.is_none() && self.project.store().halted().is_some();
+        if news {
+            self.read_only = Some(ReadOnly::Damaged);
+            self.project.refuse_writes(ReadOnly::Damaged.to_string());
+        }
+        news
     }
 
     /// Whether the history of the file was found damaged.

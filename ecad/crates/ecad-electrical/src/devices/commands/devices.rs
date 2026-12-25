@@ -182,10 +182,10 @@ pub fn joined_to_wires(doc: &Document, ws: &BTreeSet<WireId>) -> usize {
     doc.routes().iter().filter(|(id, r)| !direct.contains(id) && lands(r)).count()
 }
 
-/// The sub-parts of the devices `cs` that are not in `cs` themselves. One pass over the devices.
+/// The sub-parts of the devices `cs`, and theirs, that are not in `cs` themselves.
 fn sub_parts(doc: &Document, cs: &BTreeSet<DeviceId>) -> Vec<DeviceId> {
-    let of_one = |d: &Device| d.part_of.as_ref().is_some_and(|p| cs.contains(&p.device));
-    doc.devices().iter().filter(|(id, d)| of_one(d) && !cs.contains(id)).map(|(id, _)| *id).collect()
+    let mut seen = cs.clone();
+    cs.iter().flat_map(|c| doc.all_sub_parts_of(*c)).filter(|s| seen.insert(*s)).collect()
 }
 
 /// `ecaddelete`: the objects with their drawings, in one transaction. A wire goes with the routes drawn straight between

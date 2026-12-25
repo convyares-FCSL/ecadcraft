@@ -61,7 +61,7 @@ impl ReportModels {
             })
             .collect();
         devices.sort_by_cached_key(|(tag, _)| tag_key(tag));
-        let mut panel: Vec<(String, Sentence)> = self.panel_no_part.values().map(|n| (String::new(), n.said.clone())).collect();
+        let mut panel: Vec<(String, Sentence)> = self.panel_no_part.values().map(|said| (String::new(), said.clone())).collect();
         panel.sort_by_cached_key(|(_, what)| locations::natural_key(&what.english()));
         let mut glands: Vec<(String, Sentence)> = self
             .gland_no_part

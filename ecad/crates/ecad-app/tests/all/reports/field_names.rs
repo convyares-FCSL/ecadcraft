@@ -41,7 +41,7 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
     p.configure(&mut t.cad.session, |p| {
         p.reports();
         let d = p.ledger.document().clone();
-        let o = p.kept_reports().unwrap();
+        let o = p.reports();
         let csv = ecad_electrical::reports::csv(
             &o.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
             true,

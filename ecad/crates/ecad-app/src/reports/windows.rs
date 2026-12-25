@@ -95,19 +95,24 @@ impl App {
         });
     }
 
-    /// Bring the Reports window's copy up to date with the project's kept models. Until the report
-    /// models and the Checks list are built (on the background pool, first show) the window says
-    /// "Running…" and nothing is read.
-    pub(crate) fn refresh_reports(&mut self) {
+    /// Bring the lists shown up to date with the project. The report models are worked out on the background pool: until
+    /// they first are the window says "Running…", and after an edit it shows the lists as they were until then.
+    pub fn refresh_reports(&mut self) {
         let serial = self.seen.project_serial;
         let writable = !self.header().read_only;
         if let (Some(r), Some(p)) = (&mut self.dialogs.reports, self.project.clone()) {
             r.writable = writable;
-            let warm = &mut self.warm;
+            let inline = self.builds_inline;
             let _ = p.configure(&mut self.cad.session, |p| {
-                r.building = !warm.pump(p);
-                if !r.building {
+                p.warm.inline = inline;
+                let checks = p.pump_checks();
+                let current = p.pump_reports();
+                r.building = !checks || p.last_reports().is_none();
+                if checks {
                     r.sync(serial, p);
+                }
+                if current {
+                    r.sync_reports(serial, p);
                 }
             });
         }
@@ -287,11 +292,12 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let Some(d) = &self.dialogs.release else { return };
         let (rev, accept, key) = (d.rev.clone(), d.accept, d.key);
-        let (warm, jobs, asked) = (&mut self.warm, &mut self.release_build, &mut self.release_asked);
+        let (inline, jobs, asked) = (self.builds_inline, &mut self.release_build, &mut self.release_asked);
         let r = p.configure(&mut self.cad.session, |p| {
             // The kept Checks and report models the pending view reads are built on the
             // background pool; the dialog says "Running…" until they are (issue 48).
-            if rev.is_none() && !warm.pump(p) {
+            p.warm.inline = inline;
+            if rev.is_none() && !(p.pump_checks() & p.pump_reports()) {
                 return Ok(None);
             }
             // An issued revision's view is built once (its state never changes); the pending one
@@ -307,7 +313,7 @@ impl App {
             // another rev, tick or state is dropped.
             let key_now =
                 |p: &ecad_engine::Project| if rev.is_some() { 0 } else { ecad_engine::releases::release::dialog_key(p, accept).unwrap_or(0) };
-            if !warm.inline() {
+            if !inline {
                 let now = p.at();
                 for (r, a, v) in jobs.take(now).into_iter().flatten() {
                     if r == rev && a == accept {

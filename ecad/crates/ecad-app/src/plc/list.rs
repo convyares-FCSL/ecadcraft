@@ -4,19 +4,16 @@
 //! (`All cards`). Description, Address and Pins are inputs that run `plcchannel`, a channel's type and signal are picked
 //! from lists ([`offers`]) for every channel picked; everything else is read.
 //!
-//! **Update map.** The rows and tiles come from the kept PLC model (`ReportModels::plc`). After a commit
-//! only the cards in `Plc::rows_changed` have their rows re-read and patched, and only the tiles
-//! of the cards in `Plc::last_changed` or `rows_changed` are made again (a rack among them, or a
-//! change in the chips, makes the shown rack's tiles again). A page renumber changes only the link
-//! words of the tiles whose pages moved (their numbers are compared per tile, no rows made). A
-//! commit that touches no PLC data patches nothing. Full rebuild only on first show, a reload of
-//! the models (`build_id`), or another rack chip.
+//! **Update map.** The rows and tiles come from the report models' PLC lists (`ReportModels::plc`), once they are worked out
+//! again. Only the cards whose rows differ are patched in the table, so what is selected, edited and scrolled to stays; the
+//! shown rack's few tiles are made again. A page renumber changes only the link words of the tiles whose pages moved.
+//! Full rebuild only on first show, or another rack chip.
 //!
 //! The rack heading line, the tiles' kind words, the
 //! card header with the PLC chip, **Compare**, **Export PLC variables** and **→ Page**, the signal columns
 //! `Ch, Address, Tag, Description, Type, Safe, Drives, Page, PLC, Test`, free channels folded
 //! after the first of a run, and Import tags with its preview. Each row
-//! carries its sync state from the kept index (`Plc::sync`); the same update map patches it.
+//! carries its sync state from the kept index (`Plc::sync`).
 
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -294,6 +291,12 @@ impl Default for IoSource {
 
 impl IoSource {
     /// Replace card `c`'s rows; the keys that changed.
+    /// Whether card `c` shows `rows` already.
+    fn holds(&self, c: DeviceId, rows: &[Row]) -> bool {
+        let keys = self.by_card.get(&c).map(Vec::as_slice).unwrap_or_default();
+        keys.len() == rows.len() && keys.iter().zip(rows).all(|(k, r)| k.1 == r.index && self.rows.get(k) == Some(r))
+    }
+
     fn set_card(&mut self, c: DeviceId, rows: Vec<Row>) -> Vec<IoKey> {
         let mut touched: Vec<IoKey> = self.by_card.remove(&c).unwrap_or_default();
         for k in &touched {
@@ -685,10 +688,10 @@ pub(crate) fn milliamps(v: Option<f64>) -> String {
 pub struct IoView {
     pub source: IoSource,
     pub table: Table<IoKey>,
-    /// (project serial, models build) of the last full build, and the models' revision read.
-    built: Option<(u64, u64)>,
-    /// The model's update count read (`Plc::updates`).
-    revision: u64,
+    /// The project serial of the last full build.
+    built: Option<u64>,
+    /// The report models last read.
+    read: u64,
     /// Full rebuilds, and the cards patched in all (tests).
     pub rebuilds: u64,
     pub patched: u64,
@@ -710,9 +713,6 @@ pub struct IoView {
     pub selected: Option<usize>,
     /// `All cards` (else `This card`).
     pub all_cards: bool,
-    /// Tile builds of the whole strip, and single tiles made again (tests: the update map).
-    pub strip_builds: u64,
-    pub tiles_patched: u64,
     /// The cell whose edit is running, for its refusal.
     pending: Option<(IoKey, ColumnId)>,
     /// A row to select once the table shows its card.
@@ -811,7 +811,7 @@ impl Default for IoView {
             source: IoSource::default(),
             table,
             built: None,
-            revision: 0,
+            read: 0,
             rebuilds: 0,
             patched: 0,
             chips: Vec::new(),
@@ -824,8 +824,6 @@ impl Default for IoView {
             totals: String::new(),
             selected: None,
             all_cards: false,
-            strip_builds: 0,
-            tiles_patched: 0,
             pending: None,
             pending_reveal: None,
             slots_line: String::new(),
@@ -971,28 +969,6 @@ impl IoView {
         // Keep the selected card when it is still shown, else the first card tile.
         self.selected =
             card.and_then(|c| self.tiles.iter().position(|t| t.card() == Some(c))).or_else(|| self.tiles.iter().position(|t| t.card().is_some()));
-        self.strip_builds += 1;
-    }
-
-    /// Make tile `i` again from the model.
-    fn patch_tile(&mut self, doc: &Document, o: &ReportModels, i: usize) {
-        let Some(c) = self.tiles.get(i).and_then(Tile::card) else { return };
-        let Some(card) = o.plc.cards.get(&c) else { return };
-        let head = self.tiles.get(i).map(|t| t.head.clone()).unwrap_or_default();
-        let t = overview::card_tile(doc, &o.plc, card, head);
-        let numbers = Self::numbers_of(doc, &t);
-        let (st, links) = strip_tile(&t, &numbers, self.source.writable, doc, &self.source.colours);
-        if let Some(s) = self.symbols.get_mut(i) {
-            *s = symbols_of(doc, &t);
-        }
-        if let (Some(a), Some(b), Some(c2), Some(d)) = (self.tiles.get_mut(i), self.strip.get_mut(i), self.links.get_mut(i), self.numbers.get_mut(i))
-        {
-            *a = t;
-            *b = st;
-            *c2 = links;
-            *d = numbers;
-        }
-        self.tiles_patched += 1;
     }
 
     /// The table's scope from the selection: the selected card, or every card.
@@ -1023,7 +999,7 @@ impl IoView {
             self.source.colours = colours;
             self.built = None;
         }
-        if self.built != Some((serial, o.build_id)) {
+        if self.built != Some(serial) {
             let only = self.source.only();
             self.source = IoSource {
                 writable,
@@ -1039,8 +1015,8 @@ impl IoView {
             self.build_strip(doc, o);
             self.source.set_scope(only);
             self.source.order(&cards);
-            self.built = Some((serial, o.build_id));
-            self.revision = o.plc.updates;
+            self.built = Some(serial);
+            self.read = o.build_id;
             self.rebuilds += 1;
             self.table.reset();
             self.table.update(&self.source, Changed::All);
@@ -1048,56 +1024,27 @@ impl IoView {
             self.after_sync(doc, o);
             return;
         }
-        if o.plc.updates == self.revision {
+        if o.build_id == self.read {
             self.renumbered(doc);
             self.apply_scope(&cards);
             self.after_sync(doc, o);
             return;
         }
-        // An update missed (the view was not shown): read everything again.
-        if o.plc.updates != self.revision.wrapping_add(1) {
-            self.built = None;
-            return self.sync(serial, doc, o, writable);
-        }
-        self.revision = o.plc.updates;
+        self.read = o.build_id;
         let mut touched = Vec::new();
-        for c in &o.plc.rows_changed {
-            let rows = o.plc.cards.get(c).filter(|x| x.has_channels).map(|card| iolist::rows_of(doc, &o.plc, card)).unwrap_or_default();
-            touched.extend(self.source.set_card(*c, rows));
-            self.patched += 1;
+        for card in iolist::cards_in_order(&o.plc) {
+            let rows = iolist::rows_of(doc, &o.plc, card);
+            if !self.source.holds(card.id, &rows) {
+                touched.extend(self.source.set_card(card.id, rows));
+                self.patched += 1;
+            }
         }
         // A card gone or no longer listed.
         let gone: Vec<DeviceId> = self.source.by_card.keys().copied().filter(|c| !cards.contains(c)).collect();
         for c in gone {
             touched.extend(self.source.set_card(c, Vec::new()));
         }
-        // The strip: the tiles of the changed cards; a changed rack or chip set makes it again.
-        let changed: BTreeSet<DeviceId> = o.plc.last_changed.iter().chain(o.plc.rows_changed.iter()).copied().collect();
-        if !changed.is_empty() {
-            let rack_changed = changed.iter().any(|c| o.plc.racks.contains_key(c) || !o.plc.cards.contains_key(c));
-            let chips_moved = overview::chips(&o.plc) != self.chips;
-            let shown: Vec<usize> =
-                self.tiles.iter().enumerate().filter(|(_, t)| t.card().is_some_and(|c| changed.contains(&c))).map(|(i, _)| i).collect();
-            // A card that moved in or out of the shown rack changes the layout.
-            let moved = changed.iter().any(|c| {
-                let here = self.tiles.iter().any(|t| t.card() == Some(*c));
-                let belongs = o.plc.cards.get(c).is_some_and(|card| match (self.chips.get(self.chip), card.rack) {
-                    (Some(Chip::Rack(r, _)), ecad_electrical::plc::rack::RackRef::Rack(x)) => *r == x,
-                    (Some(Chip::NoRack(_)), ecad_electrical::plc::rack::RackRef::Rack(_)) => false,
-                    (Some(Chip::NoRack(_)), _) => true,
-                    _ => false,
-                });
-                here != belongs || (here && o.plc.cards.get(c).map(|x| x.slot) != self.tiles.iter().find(|t| t.card() == Some(*c)).map(|t| t.slot))
-            });
-            if rack_changed || chips_moved || moved {
-                self.build_strip(doc, o);
-            } else {
-                for i in shown {
-                    self.patch_tile(doc, o, i);
-                }
-                self.totals = self.chips.get(self.chip).map(|c| counts_words(overview::chip_counts(&o.plc, c))).unwrap_or_default();
-            }
-        }
+        self.build_strip(doc, o);
         if !touched.is_empty() {
             self.source.order(&cards);
             self.table.update(&self.source, Changed::Keys(touched));
@@ -1251,7 +1198,6 @@ impl IoView {
                     *c = links;
                     *d = now;
                 }
-                self.tiles_patched += 1;
             }
         }
     }

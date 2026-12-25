@@ -735,7 +735,8 @@ fn same_as_built(h: &mut H) {
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "kept BOM differs from a rebuild");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "kept BOM by part differs from a rebuild");
     assert_eq!(kept.wire_table(), built.wire_table(), "kept wire list differs from a rebuild");
-    assert!(kept.strips.same_as(&built.strips), "kept strips differ from a rebuild");
+    assert!(kept.strips == built.strips, "kept strips differ from a rebuild");
+    h.checks_as_built("connectors");
 }
 
 fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
@@ -1159,6 +1160,34 @@ fn pins_on_one_wire() {
     let d = c.h.doc();
     assert_eq!(side_labels(&d, x, ".s"), ["1"]);
     assert_eq!(side_labels(&d, x, ".p"), ["1"]);
+}
+
+/// A pin placed by `place` lies along its wire whatever rotation is asked for, down the page or across it: both its
+/// points are on the wire, and a half turn puts the other half first.
+#[test]
+fn a_placed_pin_lies_along_its_wire_at_every_rotation() {
+    let mut c = fixture_c(0x7044_0024);
+    c.h.activate(c.p100);
+    for (i, across) in [false, true].into_iter().enumerate() {
+        let mut first = Vec::new();
+        for (j, rotation) in [0, 90, 180, 270].into_iter().enumerate() {
+            let k = 200.0 + (i * 60 + j * 15) as f64;
+            let line = if across { [(200.0, k - 160.0), (300.0, k - 160.0)] } else { [(k, 250.0), (k, 150.0)] };
+            let at = if across { [250.0, k - 160.0] } else { [k, 200.0] };
+            c.h.points_at(&line);
+            c.h.run("wire", json!({"points": pts(&line)})).unwrap();
+            let v = step(&mut c.h, "place", json!({"symbol": "pinpair", "at": at, "rotation": rotation}));
+            let x = conn_of(&v);
+            let d = c.h.doc();
+            let [s, p] = [".s", ".p"].map(|side| shown_at(&d, c.p100, pin_json(&d, x, side, "1")).unwrap());
+            let off = |q: Pt| if across { (q.y - at[1]).abs() } else { (q.x - at[0]).abs() };
+            assert!(off(s) < 0.01 && off(p) < 0.01, "across {across}, {rotation}: {s:?} {p:?}");
+            first.push(if across { s.x < p.x } else { s.y > p.y });
+        }
+        assert_eq!(first[0], first[1]);
+        assert_eq!(first[2], first[3]);
+        assert_ne!(first[0], first[2], "a half turn turns it end for end");
+    }
 }
 
 /// A one-side pin on a wire: both parts of the wire land on its one point, so the circuit runs on through it (a half

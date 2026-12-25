@@ -7,7 +7,7 @@
 //! edits it ([`crate::cables::editor`]).
 //!
 //! **Update map:** see [`crate::reports::report`]: the cable copy is taken again only when the report
-//! models' revision changed, and only while the tab is shown; the core table also when another
+//! models were worked out again, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
 use ecad_electrical::cables::CableField;
@@ -512,10 +512,10 @@ impl Default for CablesView {
 }
 
 impl CablesView {
-    /// Bring the copies up to date (the cables when the models' revision changed; the cores also
+    /// Bring the copies up to date (the cables when the models were worked out again; the cores also
     /// when the selected cable changed).
     pub fn sync(&mut self, serial: u64, o: &ReportModels) {
-        let key = (serial, o.build_id ^ o.revision);
+        let key = (serial, o.build_id);
         if self.seen != Some(key) {
             self.seen = Some(key);
             self.source.rows.take(o.cable_table());
