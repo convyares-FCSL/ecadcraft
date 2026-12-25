@@ -50,10 +50,11 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
 /// are renumbered as when joining), wires stay attached, and `from` is deleted. `into` keeps its
 /// tag and properties, and has the parts of both ([`parts`]). Two connectors become one that mates: each pin keeps its half
 /// and its name, and the halves of `from` keep their part and their place ([`connector_halves`]). Two terminal strips become
-/// one with the terminals of both ([`strips`]).
+/// one with the terminals of both ([`strips`]). A device may join a strip; a strip joins only a strip, as its terminals and
+/// what they are bought as have no place on another device.
 ///
 /// # Errors
-/// A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
+/// A strip into a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
 /// device holds, or more positions or jumper bars than a strip has.
 pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
@@ -68,6 +69,10 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
             tag_words(doc, from),
             tag_words(doc, from)
         )));
+    }
+    if from_c.device_type.as_strip().is_some() && into_c.device_type.as_strip().is_none() {
+        let (from, into) = (tag_words(doc, from), tag_words(doc, into));
+        return Err(CmdError::refused(format!("{from} is a terminal strip and {into} is not: merge {into} into {from} instead.")));
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();

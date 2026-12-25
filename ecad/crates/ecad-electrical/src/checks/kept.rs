@@ -34,7 +34,7 @@ pub struct Checks {
     provisional: bool,
     /// Bumped on every change, for views that copy the rows.
     pub revision: u64,
-    /// Rows by severity (errors, warnings, info), kept by [`Checks::set`] (the badge reads
+    /// Rows by severity (errors, warnings, notes), kept by [`Checks::set`] (the badge reads
     /// them; nothing recounts the rows).
     counts: [usize; 3],
     /// What the project turned off and ignored: [`Checks::rows`] and the counts leave those rows out.
@@ -44,6 +44,8 @@ pub struct Checks {
     pub changed: u64,
     /// How many times the rows of an object or a value were read again since the list was built.
     read_again: u64,
+    /// How many wires had their own fields (type, size, colours) read for the required-field counts since the list was built.
+    pub(super) wires_read: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
@@ -317,12 +319,17 @@ impl Checks {
         self.changed += 1;
     }
 
+    /// How many wires had their own fields read for the required-field counts, since the list was built.
+    pub fn wires_read(&self) -> u64 {
+        self.wires_read
+    }
+
     /// How many times the rows of an object or a value were read, since the list was built.
     pub fn read_again(&self) -> u64 {
         self.read_again
     }
 
-    /// The open rows by severity: (errors, warnings, info). O(1): kept by every change.
+    /// The open rows by severity: (errors, warnings, notes). O(1): kept by every change.
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.counts[0], self.counts[1], self.counts[2])
     }
@@ -397,8 +404,14 @@ impl Checks {
             let marked = self.take_mark();
             let pages = marked.as_ref().map_or_else(|| self.by_key.get(&Key::ReportPages), |m| m.rows.get(&Key::ReportPages)).cloned();
             let built = Checks::build_with(doc, tol, m, registry, kept, power.tree(), plc);
-            *self =
-                Checks { revision: self.revision + 1, changed: self.changed + 1, read_again: self.read_again + built.read_again, marked, ..built };
+            *self = Checks {
+                revision: self.revision + 1,
+                changed: self.changed + 1,
+                read_again: self.read_again + built.read_again,
+                wires_read: self.wires_read + built.wires_read,
+                marked,
+                ..built
+            };
             self.set_lost_images(doc, &lost);
             self.set_pages(pages.unwrap_or_default());
             return;

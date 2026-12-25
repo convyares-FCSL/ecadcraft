@@ -1,4 +1,4 @@
-//! Two potentials joined on a terminal strip (docs/user/checks.md, "Two potentials joined on a strip"), drawn on a new
+//! Two potentials joined on a terminal strip (docs/user/checks.md, "Two potentials joined"), drawn on a new
 //! page of the demo: a short circuit is one error at the bar, the bridge or the terminal; a join that may be meant is a
 //! warning; two terminals of one potential, an unnamed net and two 0V are quiet.
 
@@ -207,5 +207,30 @@ fn phases_behind_contactors_of_their_own_are_a_warning() {
             (errors, warnings),
             "{tags:?} {after:?}"
         );
+    }
+}
+
+/// Lines a plain wire joins, with no strip: two phases are an error, two branches of one line a warning, as at a jumper bar.
+#[test]
+fn two_lines_joined_by_a_wire_alone_are_judged_as_at_a_bar() {
+    for (one_feed, errors, warnings) in [(false, 1, 0), (true, 0, 1)] {
+        let mut d = Drawn::new("joined-wire");
+        for (x, i, p) in [(100.0, 1, "L1"), (150.0, 2, "L3")] {
+            line(&mut d, x, Some(p));
+            d.place("mcb1", &format!("Q8{i}"), [x + 10.0, 250.0]);
+            d.live(&[[x + 10.0, 245.0], [x + 10.0, 240.0], [x, 240.0]], p);
+        }
+        if one_feed {
+            d.live(&[[110.0, 260.0], [110.0, 275.0], [160.0, 275.0], [160.0, 260.0]], "L1");
+        }
+        let before = said(&mut d);
+        d.wire(&[[100.0, 220.0], [150.0, 220.0]]);
+        let after = said(&mut d);
+        let more = (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len());
+        assert_eq!((more, after.notes), ((errors, warnings), before.notes), "{after:?}");
+        let rows = if one_feed { &after.warnings } else { &after.errors };
+        assert!(rows.iter().any(|r| r.contains("L1") && r.contains("L3") && r.contains("wire")), "{rows:?}");
+        d.run("u", json!({}));
+        assert_eq!(said(&mut d), before, "the wire gone, the row goes");
     }
 }

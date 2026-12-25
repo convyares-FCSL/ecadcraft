@@ -43,7 +43,7 @@ pub mod underlay_page;
 pub(crate) mod widgets;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
-pub use device::{CONNECTIONS_LINK, DRAWN_ROW};
+pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
 use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGES, CONTACTS};

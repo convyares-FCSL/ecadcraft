@@ -1116,6 +1116,14 @@ pub const ACTIONS: &[Action] = &[
     search_only("cable.add", "cableadd", Params::App(App::Template), "Add to cable", Icon::Cable, &["group wires"]),
     search_only("wire.takeoffcable", "cabletakeoff", Params::Id(IdOf::Conductors), "Take off cable", Icon::Disconnect, &["remove from cable"]),
     search_only("text.showhidetool", "showtext", Params::Start, "Show or hide text", Icon::Eye, &["hide tag"]),
+    search_only(
+        "wire.numberagain",
+        "textplace",
+        Params::StartWith(&["Another"]),
+        "Wire number at another place",
+        Icon::Number,
+        &["show number again", "second number"],
+    ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only(
@@ -1273,9 +1281,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
     ("contactdescription", "the Symbol panel's Description field sets it"),
-    // No panel shows device links yet; until the device inspector does, commands and MCP only.
-    ("linkdevices", "None yet: commands and agents link devices"),
-    ("unlinkdevices", "None yet: commands and agents link devices"),
+    ("linkdevices", "the Device panel's Linked devices, Link to"),
+    ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),

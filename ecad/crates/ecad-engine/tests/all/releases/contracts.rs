@@ -600,7 +600,7 @@ fn the_badge_counts_are_kept_and_an_unrelated_edit_changes_none() {
             let tally = |rows: &[ecad_electrical::checks::Check]| {
                 let n = |s| rows.iter().filter(|c| c.severity() == s).count();
                 use ecad_electrical::checks::Severity::*;
-                (n(Error), n(Warning), n(Info))
+                (n(Error), n(Warning), n(Note))
             };
             let rows: Vec<_> = p.kept_checks().unwrap().rows().cloned().collect();
             (p.kept_checks().unwrap().counts(), tally(&rows))
@@ -830,7 +830,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
     let (mut h, _) = project_in(&dir, "D-1001");
     let pre = h.run("prerelease", json!({"limit": 2000})).unwrap();
     let total: u64 = pre["groups"].as_array().unwrap().iter().map(|g| g["count"].as_u64().unwrap()).sum();
-    let sum = pre["errors"].as_u64().unwrap() + pre["warnings"].as_u64().unwrap() + pre["info"].as_u64().unwrap();
+    let sum = pre["errors"].as_u64().unwrap() + pre["warnings"].as_u64().unwrap() + pre["notes"].as_u64().unwrap();
     assert_eq!(total, sum, "{pre}");
     let rows_shown: usize = pre["groups"].as_array().unwrap().iter().map(|g| g["rows"].as_array().unwrap().len()).sum();
     assert_eq!(rows_shown as u64, total, "limit 2000 shows every row: {pre}");
@@ -856,7 +856,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
     let m = manifest(&out);
     assert_eq!(m["checks"]["errors"], pre["errors"]);
     assert_eq!(m["checks"]["warnings"], pre["warnings"]);
-    assert_eq!(m["checks"]["info"], pre["info"]);
+    assert_eq!(m["checks"]["notes"], pre["notes"]);
     let checks_file = m["files"].as_array().unwrap().iter().find(|f| f["kind"] == "checks").unwrap().clone();
     assert_eq!(checks_file["rows"].as_u64(), Some(total), "{checks_file}");
     // A saved v2 file: the manifest carries the issue's chain value.

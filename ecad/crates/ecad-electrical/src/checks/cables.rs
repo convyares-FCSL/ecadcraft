@@ -3,17 +3,20 @@
 use super::places::*;
 use super::*;
 
-/// The checks of cable `k`'s reference ends: a cable with exactly one
-/// reference end has an orphan (`/?`). Reads that cable's representations only.
+/// The checks of cable `k`'s reference ends: one row for each with no other end (`/?`).
+/// Reads that cable's cores and representations only.
 pub fn reference_checks(doc: &Document, k: CableId) -> Vec<Check> {
-    let references = crate::references::cables::references_of(doc, k);
-    let [(rid, r)] = references.as_slice() else { return Vec::new() };
-    let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
-        ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
-        _ => None,
-    });
-    let said = Sentence::subject(Fill::own(format!("{} /?", crate::cables::cable_title(doc, k))));
-    vec![Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(*rid), said, fix: None }]
+    let orphans = ecad_model::connectivity::derive::orphan_references_of(doc, k);
+    let place = |rid: ecad_model::RepresentationId| {
+        let r = doc.representations().get(&rid)?;
+        let at = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {
+            ecad_model::ItemKind::Primitive(ecad_model::Primitive::Point { at }) if at.is_finite() => Some(*at),
+            _ => None,
+        });
+        let said = Sentence::subject(Fill::own(format!("{} /?", crate::cables::cable_title(doc, k))));
+        Some(Check { kind: Kind::OrphanReference, page: Some(r.page), at, object: Object::Reference(rid), said, fix: None })
+    };
+    orphans.into_iter().filter_map(place).collect()
 }
 
 /// The checks of cable `k`: a provisional tag; a tag another cable or a device holds.
@@ -25,7 +28,7 @@ pub fn cable_checks(doc: &Document, k: ecad_model::CableId) -> Vec<Check> {
 pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -> Vec<Check> {
     let doc = places.doc();
     let mut out = Vec::new();
-    // A cable not drawn yet has one Info row and no core rows; its
+    // A cable not drawn yet has one Note row and no core rows; its
     // planned ends and glands are not checked until it is drawn.
     let drawn = crate::cables::is_drawn(doc, k);
     if !drawn && doc.cables().contains_key(&k) {

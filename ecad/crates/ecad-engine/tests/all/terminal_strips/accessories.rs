@@ -954,7 +954,7 @@ fn positions_that_go_and_their_fixes() {
     step(&mut a.h, "jumperbar", json!({"jumper_bar": {"strip": s, "n": 1}, "delete": true}));
     assert_eq!(prop(&mut a.h, a.x1, "jumper_bar.1"), None);
     assert!(checks_of(&mut a.h, "jumper-bar-orphan").is_empty());
-    // An accessory with no part number is counted (Info) with Show.
+    // An accessory with no part number is counted (Note) with Show.
     a.h.run("accessory", json!({"strip": s, "at": "start", "items": ["strip_label"]})).unwrap();
     let rows = accessory_rows(&mut a.h);
     assert_eq!(rows.len(), 1, "a strip label has no part number: {rows:?}");

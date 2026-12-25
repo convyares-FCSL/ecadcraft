@@ -5,9 +5,9 @@
 //! # Semantics
 //! - **One pool, one core left for egui.** The pool has one thread fewer than the machine's cores
 //!   (at least one). If it cannot be built, a job runs on the calling thread instead.
-//! - **Copies only.** A job never sees the live project: its caller copies what it needs through
-//!   `ProjectHandle` under `try_lock`, releases the lock, then spawns. The copy's state is the job's
-//!   [`At`].
+//! - **Never the live project.** A job's caller copies what it needs, or takes the document as it is
+//!   ([`ecad_model::Ledger::shared`]), through `ProjectHandle` under `try_lock`, releases the lock,
+//!   then spawns. The state that was read is the job's [`At`].
 //! - **Stale results are dropped.** [`Jobs::take`] keeps only the results whose [`At`] is the
 //!   state the panel shows now; a result computed at an earlier head (a commit landed while it
 //!   ran) or for another project is counted in [`Jobs::dropped`] and never applied.

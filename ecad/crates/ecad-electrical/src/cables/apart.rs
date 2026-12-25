@@ -8,6 +8,7 @@
 //!   nowhere.
 //! - A core whose line also leads to both places the other cores run between (a drain lands on it, or it goes on beyond
 //!   an arrow) has not left them.
+//! - After an edit, a drain that lands on the line of a core that moved is not said as well: it is one move.
 //! - Checks sees only the drawing as it stands: one core is the odd one when at least two others all run between the
 //!   same places and it does not. A cable that splits any other way names no core.
 //! - After an edit the core that moved is known, so one other core is enough to compare with, and a cable that branches
@@ -165,8 +166,12 @@ pub fn moved(doc: &Document, ops: &[Op]) -> Vec<Apart> {
             }
         }
         let all_agree = stayed.windows(2).all(|p| p[0] == p[1]);
+        // A drain on a moved core's line went with it: the core says so.
+        let drain = |i: usize| now.cores.get(i).is_some_and(Core::is_drain);
+        let ends = |w: WireId| doc.wires().get(&w).map(|x| x.ends).into_iter().flatten();
+        let moved_to: BTreeSet<ConnectionPointId> = left.iter().filter(|x| !drain(x.0)).flat_map(|x| ends(x.1)).collect();
         for (i, w, run, old) in left {
-            if stayed.contains(&run) {
+            if stayed.contains(&run) || drain(i) && ends(w).any(|t| moved_to.contains(&t)) {
                 continue;
             }
             let with = old.filter(|o| stayed.contains(o)).or_else(|| stayed.first().filter(|_| all_agree).cloned());

@@ -282,7 +282,7 @@ pub(crate) fn status_pill(ui: &mut egui::Ui, ok: bool, words: &str, after: &str,
 pub(crate) fn severity_mark(p: &egui::Painter, centre: egui::Pos2, severity: ecad_electrical::checks::Severity) {
     use ecad_electrical::checks::Severity;
     let s = ecad_widgets::SHELL;
-    if severity == Severity::Info {
+    if severity == Severity::Note {
         let c = ecad_widgets::color(s.text_2);
         p.circle_stroke(centre, 6.5, Stroke::new(MARK_PX, c));
         p.line_segment([centre + INFO_STEM[0], centre + INFO_STEM[1]], Stroke::new(MARK_PX, c));

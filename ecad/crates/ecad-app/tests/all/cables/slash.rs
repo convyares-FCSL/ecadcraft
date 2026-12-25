@@ -437,10 +437,10 @@ fn cable_slash_by_label_with_shots(out: Option<std::path::PathBuf>) {
     h.run_steps(2);
     assert_eq!(head(&mut h), head1);
     if let Some(img) = &none_img {
-        // Red text 10 px right of and 10 px above the cursor, and no green there.
+        // Red text beside the cursor, and no green there.
         let count = |want: fn(egui::Color32) -> bool| {
-            (8..160)
-                .flat_map(|dx| (-30..0).map(move |dy| (dx, dy)))
+            (-160..160)
+                .flat_map(|dx| (-120..120).map(move |dy| (dx, dy)))
                 .filter(|(dx, dy)| want(pixel(img, none_cursor + egui::vec2(*dx as f32, *dy as f32))))
                 .count()
         };

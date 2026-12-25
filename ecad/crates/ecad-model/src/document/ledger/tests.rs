@@ -71,6 +71,20 @@ fn ledger() -> Ledger {
     l
 }
 
+#[test]
+fn a_shared_document_is_not_copied_until_an_edit_and_stays_as_it_was() {
+    let mut l = ledger();
+    let (held, was) = (l.shared(), json(l.document()));
+    assert!(std::ptr::eq(&raw const *held, l.document()), "handed over, not copied");
+    l.commit(Author::User, "edit", three_ops()).unwrap();
+    assert_eq!(json(&held), was, "what was handed over does not follow the edit");
+    assert_ne!(json(l.document()), was);
+    drop(held);
+    let before: *const Document = l.document();
+    l.undo(Author::User).unwrap();
+    assert!(std::ptr::eq(before, l.document()), "nobody holds it: an edit copies nothing");
+}
+
 /// A valid three-op transaction touching indexes.
 fn three_ops() -> Vec<Op> {
     vec![
@@ -295,7 +309,7 @@ fn with_applied_runs_the_full_check_in_verify_mode() {
     // A terminal written straight into the map: the full check passes, the index check does
     // not, and the scoped check of `three_ops` never looks at it. Only verify mode notices.
     let mut l = ledger();
-    l.doc.connection_points.insert(
+    Arc::make_mut(&mut l.doc).connection_points.insert(
         ConnectionPointId(50),
         ConnectionPoint {
             owner: DeviceId(3).into(),
@@ -351,7 +365,7 @@ fn nets_found_wrong_are_built_again_and_said() {
     Op::DeleteWire { id: WireId(6), wire }.apply(&mut other).unwrap();
     Op::CreateWire { id: WireId(6), wire: moved }.apply(&mut other).unwrap();
     for (wrong, times) in [(other.conn, 1), (Default::default(), 2)] {
-        l.doc.conn = wrong;
+        Arc::make_mut(&mut l.doc).conn = wrong;
         assert!(l.document().check_index().is_err());
         l.renew_nets("a merge");
         l.document().check_index().unwrap();

@@ -194,6 +194,16 @@ pub const STARTERS: &[Starter] = &[
     st(K::Valve, "Solenoid valve", &["valve", "solenoid", "actuator"], HEAD, sa(8)).of(SymbolFamily::Actuators).either_way(),
     st(K::Valve2, "Dual solenoid valve", &["valve", "solenoid", "dual", "actuator"], HEAD, sa(9)).of(SymbolFamily::Actuators).either_way(),
     st(K::Tc, "Thermocouple", &["thermocouple", "temperature", "sensor"], HEAD, sa(10)).of(SymbolFamily::Sensors),
+    st(K::Pressureno, "Pressure switch, NO", &["pressure", "pressostat", "sensor"], Kind::Contact { make: true }, sa(12)).of(SymbolFamily::Sensors),
+    st(K::Pressurenc, "Pressure switch, NC", &["pressure", "pressostat", "sensor"], Kind::Contact { make: false }, sa(13)).of(SymbolFamily::Sensors),
+    st(K::Flowno, "Flow switch, NO", &["flow", "sensor"], Kind::Contact { make: true }, sa(14)).of(SymbolFamily::Sensors),
+    st(K::Flownc, "Flow switch, NC", &["flow", "sensor"], Kind::Contact { make: false }, sa(15)).of(SymbolFamily::Sensors),
+    st(K::Photo3, "Photoelectric sensor, 3-wire PNP", &["photoelectric", "light", "optical", "sensor"], HEAD, sa(16)).of(SymbolFamily::Sensors),
+    st(K::Pressuretx, "Pressure transmitter, 2-wire", &["pressure", "transducer", "4-20 mA", "sensor"], HEAD, sa(17)).of(SymbolFamily::Sensors),
+    st(K::Flowtx, "Flow transmitter, 2-wire", &["flow", "meter", "4-20 mA", "sensor"], HEAD, sa(18)).of(SymbolFamily::Sensors),
+    st(K::Leveltx, "Level transmitter, 2-wire", &["level", "4-20 mA", "sensor"], HEAD, sa(19)).of(SymbolFamily::Sensors),
+    st(K::Gastx, "Gas detector, 3-wire", &["gas", "leak", "hydrogen", "sensor"], HEAD, sa(20)).of(SymbolFamily::Sensors),
+    st(K::Rtd3, "Resistance thermometer, 3-wire", &["rtd", "pt100", "temperature", "sensor"], HEAD, sa(21)).of(SymbolFamily::Sensors),
     st(K::Heater, "Heater", &["heater", "heating element", "heat"], HEAD, sa(11)).of(SymbolFamily::Actuators),
     // ---- Connector bodies; halves only, mating is M1 1.11.
     // The mating halves are connector halves, version 2.

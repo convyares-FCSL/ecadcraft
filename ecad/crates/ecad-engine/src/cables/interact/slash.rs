@@ -131,7 +131,7 @@ impl CableSlash {
                 .collect();
             Ok(slash::created_lines(doc, cable.into(), &members, ignored, touched))
         })
-        .unwrap_or_else(|_| vec![format!("Cable {} created.", hex_of(&r, "cable"))]);
+        .unwrap_or_else(|_| vec!["Cable created.".to_string()]);
         for l in lines {
             s.echo(l);
         }

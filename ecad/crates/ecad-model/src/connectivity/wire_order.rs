@@ -139,6 +139,17 @@ impl Order {
         self.wires.splice(at..at, joined);
     }
 
+    /// Point `x` becomes `p`, in every place it has: the end of a line moved from one to the other. `p` on the net
+    /// already, or `x` not on it, changes nothing.
+    fn swap(&mut self, x: ConnectionPointId, p: ConnectionPointId) {
+        if self.has(p) {
+            return;
+        }
+        for t in self.points.iter_mut().chain(self.wires.iter_mut().flatten()).filter(|t| **t == x) {
+            *t = p;
+        }
+    }
+
     /// Insert point `p` into wire `a`–`b`: it becomes `a`–`p` and `p`–`b`, in its place (the
     /// reverse of [`Order::cut`]: a terminal placed on a wire's line splits that wire). Returns
     /// whether there was such a wire; a point already on the net changes nothing.
@@ -176,7 +187,10 @@ pub fn accepts(doc: &Document, t: ConnectionPointId) -> usize {
 ///   with the most of its points there (ties: the one drawn first), else a new one; an old net keeps
 ///   its id in one net only, the one holding most of its points.
 /// - The kept net's order stays, points that left are cut out ([`Order::cut`]), other old nets
-///   joining it follow in their order, and new points join by the drawing-order rule.
+///   joining it follow in their order, and new points join by the drawing-order rule. The end of a line moved to a new
+///   point takes the old point's place in the order.
+/// - A line whose end moved keeps its wire: the wire it carried, with its values and its core in a cable, is the one
+///   that runs along it now. While the end is free, the core stays on the line.
 /// - The same commands give the same wires: where the drawing leaves a choice (a new net with no
 ///   drawn route starting at a point, the points still to join, a point's routes, two old nets
 ///   alike), it goes by where things are drawn (page in book order, then top to bottom, then left
@@ -627,6 +641,63 @@ type PointOrder = (Place, Option<crate::geometry::point::PointKey>, Option<Strin
 /// Nowhere drawn: after every drawn place.
 const UNDRAWN: Place = (usize::MAX, 0, 0);
 
+/// What became of the line a wire ran along, where `ops` moved an end of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fate {
+    /// It joins this pair of points now ([`pair`]).
+    Joins([ConnectionPointId; 2]),
+    /// It has a free end.
+    Loose(RouteId),
+}
+
+/// The ends of lines that `ops` moved.
+#[derive(Default)]
+struct Moved {
+    /// Each point a line's end left for another, with that one; `None` when several ends left it for different points.
+    points: BTreeMap<ConnectionPointId, Option<ConnectionPointId>>,
+    /// The lines that ran straight between two points ([`pair`]) and have a free end now.
+    loose: BTreeMap<[ConnectionPointId; 2], RouteId>,
+}
+
+impl Moved {
+    /// `added` are the lines the ops made: one that ends where a line's end was is the rest of a line cut in two, whose
+    /// end did not move.
+    fn of(doc: &Document, lifted: &[(RouteId, [RouteEnd; 2])], added: &BTreeSet<RouteId>) -> Moved {
+        let cut = |x: ConnectionPointId| doc.routes_at(x).any(|r| added.contains(&r));
+        let mut out = Moved::default();
+        for (r, before) in lifted {
+            let Some(now) = doc.routes.get(r).map(|x| x.ends) else { continue };
+            for (was, is) in before.iter().zip(now) {
+                if let (Some(x), Some(p)) = (was.point(), is.point())
+                    && x != p
+                    && !cut(x)
+                {
+                    out.points.entry(x).and_modify(|q| *q = q.filter(|q| *q == p)).or_insert(Some(p));
+                }
+            }
+            if let [Some(a), Some(b)] = before.map(|e| e.point())
+                && now.contains(&RouteEnd::Free)
+            {
+                out.loose.insert(pair([a, b]), *r);
+            }
+        }
+        out
+    }
+
+    /// Where the end at `x` went, if it moved.
+    fn to(&self, x: ConnectionPointId) -> Option<ConnectionPointId> {
+        self.points.get(&x).copied().flatten()
+    }
+
+    fn fate(&self, ends: [ConnectionPointId; 2]) -> Option<Fate> {
+        if let Some(r) = self.loose.get(&pair(ends)) {
+            return Some(Fate::Loose(*r));
+        }
+        let now = ends.map(|t| self.to(t).unwrap_or(t));
+        (now != ends).then(|| Fate::Joins(pair(now)))
+    }
+}
+
 struct Rewrite<'a> {
     doc: &'a Document,
     /// Each page's place in book order.
@@ -637,6 +708,8 @@ struct Rewrite<'a> {
     drawn: BTreeMap<RouteId, usize>,
     /// The routes `ops` change, with their ends before.
     lifted: Vec<(RouteId, [RouteEnd; 2])>,
+    /// The routes `ops` add.
+    added: BTreeSet<RouteId>,
 }
 
 impl<'a> Rewrite<'a> {
@@ -659,8 +732,9 @@ impl<'a> Rewrite<'a> {
                 _ => None,
             })
             .collect();
+        let added = ops.iter().filter_map(|op| if let Op::AddRoute { id, .. } = op { Some(*id) } else { None }).collect();
         let pages = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
-        Rewrite { doc, pages, ids: IdAllocator::seeded(seed ^ ops.len() as u64), drawn, lifted }
+        Rewrite { doc, pages, ids: IdAllocator::seeded(seed ^ ops.len() as u64), drawn, lifted, added }
     }
 
     /// Where `at` on `page` is ([`Place`]).
@@ -869,6 +943,9 @@ impl<'a> Rewrite<'a> {
         let mut modifies: Vec<Op> = Vec::new();
         let mut creates: Vec<Op> = Vec::new();
         let mut kept: BTreeSet<WireId> = BTreeSet::new();
+        let moved = Moved::of(doc, &self.lifted, &self.added);
+        // A deleted wire → the wire made along the same line, one end of which moved.
+        let mut along: BTreeMap<WireId, WireId> = BTreeMap::new();
         // A deleted wire → the wire made in its place: its cable membership moves there.
         let mut replacements: BTreeMap<WireId, WireId> = BTreeMap::new();
         // A deleted wire → every wire made sharing an end with it (the pieces of a split wire).
@@ -915,6 +992,9 @@ impl<'a> Rewrite<'a> {
                 let mut o = Order::from_wires(old.get(&n).map(|ws| ws.iter().map(|(_, w)| w.ends).collect()).unwrap_or_default());
                 for p in o.points().to_vec() {
                     if !c.points.contains(&p) {
+                        if let Some(q) = moved.to(p).filter(|q| c.points.contains(q)) {
+                            o.swap(p, q);
+                        }
                         o.cut(p);
                     }
                 }
@@ -995,9 +1075,18 @@ impl<'a> Rewrite<'a> {
                     }
                     continue;
                 }
-                // The wire it replaces: a dropped one sharing an end, else any dropped one.
-                let replaced = dropped.iter().find(|(_, w)| w.ends.iter().any(|e| ends.contains(e))).or(dropped.first()).copied();
-                let template = replaced.map(|(_, w)| w).or(pool.first().map(|(_, w)| *w));
+                // The wire it replaces: the one along the same line, else a dropped one sharing an end, else any dropped
+                // one; never one whose own line went elsewhere.
+                let fates = || dropped.iter().map(|(id, w)| (id, w, moved.fate(w.ends)));
+                let same = fates().find(|(_, _, f)| *f == Some(Fate::Joins(pair(*ends)))).map(|(id, w, _)| (*id, *w));
+                let gone = |f: Option<Fate>| match f {
+                    Some(Fate::Joins(p)) => wanted.contains(&p),
+                    Some(Fate::Loose(_)) => true,
+                    None => false,
+                };
+                let free = || fates().filter(|(_, _, f)| !gone(*f)).map(|(id, w, _)| (*id, *w));
+                let replaced = same.or_else(|| free().find(|(_, w)| w.ends.iter().any(|e| ends.contains(e)))).or_else(|| free().next());
+                let template = replaced.or(dropped.first().copied()).or(pool.first().copied()).map(|(_, w)| w);
                 let conductor: ConductorId = self.ids.fresh();
                 let mut wire = Wire::new(net, conductor, ends[0], ends[1]);
                 wire.net_order = net_order;
@@ -1014,6 +1103,9 @@ impl<'a> Rewrite<'a> {
                 }
                 let id = self.fresh_wire();
                 creates.push(Op::CreateWire { id, wire });
+                if let Some((old_id, _)) = same {
+                    along.insert(old_id, id);
+                }
                 if let Some((old_id, _)) = replaced {
                     replacements.entry(old_id).or_insert(id);
                 }
@@ -1050,14 +1142,20 @@ impl<'a> Rewrite<'a> {
                     let Some(c) = doc.cables.get(&cable) else { continue };
                     let Some(index) = c.place_of(|m| m.wire() == Some(*id)) else { continue };
                     let Some(member) = c.cores.get(index).cloned() else { continue };
-                    // A split wire's core goes to the piece the cable's slash crosses, else to the
+                    // A core stays with its own line: on the wire made along it, or on the line while an end is free. A
+                    // split wire's core goes to the piece the cable's slash crosses, else to the
                     // wire made in its place.
                     let crossed = pieces.get(id).and_then(|ps| {
                         ps.iter()
                             .find(|(new, ends)| !moved_in.contains(&(cable, *new)) && self.slash_crosses(cable, member.id, *ends))
                             .map(|(new, _)| *new)
                     });
-                    let position = match crossed.as_ref().or(replacements.get(id)) {
+                    let on_line = match moved.fate(w.ends) {
+                        Some(Fate::Loose(r)) => Some(line_position(doc, r)),
+                        _ => None,
+                    };
+                    let position = match along.get(id).or(crossed.as_ref()).or(replacements.get(id)) {
+                        _ if on_line.is_some() => on_line,
                         Some(new) if moved_in.insert((cable, *new)) => Some(CorePosition::Wire(*new)),
                         Some(_) => None,
                         // No wire in its place: the core stays on the line that carried it, now loose.

@@ -16,8 +16,11 @@
 //!   wheel); a row reports [`Event::Choose`]. A greyed row stays in place, its tooltip says why, and it reports nothing.
 //! - A **quick** slot with a list runs on a click; hovering it opens the list, which stays while the pointer is on
 //!   the slot or the list.
-//! - A row may have rows of its own ([`Row::more`]): resting on it opens them beside the list, level with the row; one of
-//!   them reports [`Event::ChooseMore`], and a click on the row itself still reports [`Event::Choose`].
+//! - A row may have rows of its own ([`Row::more`]), marked with a chevron: resting on it opens them beside the list,
+//!   level with the row; one of them reports [`Event::ChooseMore`], and a click on the row itself still reports
+//!   [`Event::Choose`].
+//! - **Keyboard** in an open list: Tab and the arrows walk its rows, Enter chooses. On a row with rows of its own, Right
+//!   goes to the first of them and Left comes back.
 //!
 //! Each slot carries its label as its accessible name, at the slot's icon, so tests find it.
 
@@ -95,6 +98,8 @@ pub struct Wheel {
     pub more: Option<(usize, Rect)>,
     /// The greyed slot whose reason is shown.
     pub reason: Option<usize>,
+    /// The keyboard goes back from a row's own rows to that row.
+    back: bool,
     /// A frame has been shown (input of the opening frame is not read again).
     shown: bool,
 }
@@ -102,7 +107,7 @@ pub struct Wheel {
 impl Wheel {
     /// A wheel opened at `center`; `held` when a right press opened it.
     pub fn new(center: Pos2, held: bool) -> Self {
-        Wheel { center, held, list: None, more: None, reason: None, shown: false }
+        Wheel { center, held, list: None, more: None, reason: None, back: false, shown: false }
     }
 }
 
@@ -144,6 +149,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
             i.pointer.button_released(egui::PointerButton::Secondary),
         )
     });
+    // A pointer at rest opens and closes no row's rows, so the keyboard can walk them.
+    let stirred = first || ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO || i.smooth_scroll_delta != egui::Vec2::ZERO);
     let esc = crate::keys::escape_pressed(ctx);
     let o = wheel::OUTER_RADIUS;
     let bounds = Rect::from_center_size(w.center, vec2(2.0 * o, 2.0 * o)).expand(space::XL * 2.0);
@@ -164,7 +171,9 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         } else if w.list.is_some_and(quick) {
             w.list = None;
         }
-        w.more = None;
+        if stirred {
+            w.more = None;
+        }
     }
     let names = name_rects(ctx, w.center, chip, slots);
     let list_rect = w.list.and_then(|i| {
@@ -269,6 +278,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
                 }
             }
         }
+        let mut into_more = false;
+        let back_to = std::mem::take(&mut w.back).then_some(w.more).flatten().map(|(j, _)| j);
         // A slot's short list.
         if let (Some(i), Some(lr)) = (w.list, list_rect)
             && let Some(Some(sp)) = slots.get(i)
@@ -285,9 +296,20 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
                         None => b,
                     };
                     let r = ui.add(b);
-                    let over = r.has_focus() || pos.is_some_and(|p| !in_more(p) && r.interact_rect.contains(p));
-                    if over && item.greyed.is_none() {
-                        w.more = Some((j, Rect::from_x_y_ranges(lr.x_range(), r.rect.y_range())));
+                    let whole = Rect::from_x_y_ranges(lr.x_range(), r.rect.y_range());
+                    let over = stirred && pos.is_some_and(|p| !in_more(p) && whole.intersect(ui.clip_rect()).contains(p));
+                    if (over || r.gained_focus()) && item.greyed.is_none() {
+                        w.more = Some((j, whole));
+                    }
+                    if opens(item) {
+                        let open = w.more.is_some_and(|(m, _)| m == j);
+                        let side = Rect::from_center_size(pos2(lr.right() - space::M, whole.center().y), egui::Vec2::splat(space::M));
+                        crate::icons::paint(ui.painter(), side, Icon::ChevronRight, crate::color(if open { s.text } else { s.text_3 }));
+                        ui.ctx().accesskit_node_builder(r.id, |n| n.set_expanded(open));
+                        into_more |= open && step(ui, &r, egui::Key::ArrowRight);
+                    }
+                    if back_to == Some(j) {
+                        r.request_focus();
                     }
                     if r.clicked() {
                         ev = Event::Choose(i, j);
@@ -305,7 +327,15 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
             child.spacing_mut().item_spacing.y = ROW_H - crate::tokens::size::CONTROL_SMALL;
             egui::ScrollArea::vertical().id_salt(("ecad.wheel.more", i, j)).auto_shrink([false, false]).show(&mut child, |ui| {
                 for (n, label) in item.more.iter().enumerate() {
-                    if ui.add(crate::prim::Button::new(label).kind(crate::prim::Kind::Quiet).small()).clicked() {
+                    let r = ui.add(crate::prim::Button::new(label).kind(crate::prim::Kind::Quiet).small());
+                    if n == 0 && into_more {
+                        r.request_focus();
+                    }
+                    if step(ui, &r, egui::Key::ArrowLeft) {
+                        w.back = true;
+                        ui.ctx().request_repaint();
+                    }
+                    if r.clicked() {
                         ev = Event::ChooseMore(i, j, n);
                     }
                 }
@@ -400,6 +430,21 @@ const LIST_W: f32 = 180.0;
 /// The narrowest width of a row's own rows.
 const MORE_W: f32 = 120.0;
 
+/// Whether a list's row opens rows of its own.
+fn opens(row: &Row) -> bool {
+    row.greyed.is_none() && !row.more.is_empty()
+}
+
+/// `key` was pressed alone on row `r`, which has the focus; Left and Right move it nowhere else from here.
+fn step(ui: &egui::Ui, r: &egui::Response, key: egui::Key) -> bool {
+    if !r.has_focus() {
+        return false;
+    }
+    let sideways = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, sideways));
+    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
+}
+
 /// Where slot `i`'s list goes: beside the slot, away from the centre, wide enough for its longest row and inside the
 /// window. A quick slot's list leaves the slot's `name` readable and grows away from the slots next to it, so the way
 /// to a row crosses none of them.
@@ -409,7 +454,8 @@ fn list_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, name: Rect) -
     let screen = ctx.content_rect().shrink(space::S);
     let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
     let text = |r: &Row| ctx.fonts_mut(|f| f.layout_no_wrap(r.label.clone(), font.clone(), Color32::WHITE).size().x);
-    let w = rows.iter().map(text).fold(0.0, f32::max) + 2.0 * (space::L + space::XS);
+    let mark = if rows.iter().any(opens) { space::L } else { 0.0 };
+    let w = rows.iter().map(text).fold(0.0, f32::max) + 2.0 * (space::L + space::XS) + mark;
     let w = w.max(LIST_W).min(screen.width());
     let mut h = (rows.len().min(MAX_LIST) as f32) * ROW_H + space::S;
     let x = if c.x >= center.x { center.x + wheel::OUTER_RADIUS + space::S } else { center.x - wheel::OUTER_RADIUS - space::S - w };

@@ -240,7 +240,7 @@ impl Check {
     }
 
     /// The severity in the release check: a cable not drawn yet and devices not in their panel yet
-    /// are Warnings there, Info elsewhere.
+    /// are Warnings there, Note elsewhere.
     pub fn release_severity(&self) -> Severity {
         match self.kind {
             Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
@@ -341,6 +341,7 @@ impl Check {
             | Kind::PowerPeakOver
             | Kind::PowerLoadMissing
             | Kind::PowerTwoSources
+            | Kind::PowerLoadUnreached
             | Kind::PowerNoCapacity
             | Kind::PowerNoLoadData
             | Kind::PowerMotorNoCurrent
@@ -444,7 +445,7 @@ impl Check {
 pub struct CheckRow {
     /// The kind of check.
     pub kind: String,
-    /// Error, Warning or Info.
+    /// Error, Warning or Note.
     pub severity: String,
     /// The page number as shown.
     pub page: Option<String>,
@@ -753,7 +754,14 @@ impl Scope {
         }
     }
 
+    /// Add the rows of the PLC model when `reached`: some effect changes it ([`crate::plc::kept::touched`]).
+    pub(crate) fn note_plc(&mut self, reached: bool) {
+        self.bought.plc |= reached;
+    }
+
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
+    ///
+    /// Whether the PLC model is among it is told apart, once for all the effects ([`Scope::note_plc`]).
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
         let conn = doc.connectivity();

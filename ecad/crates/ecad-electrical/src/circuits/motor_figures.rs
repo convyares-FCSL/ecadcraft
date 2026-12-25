@@ -56,7 +56,7 @@ fn fed_at(doc: &Document, c: DeviceId, m: &Motor) -> Option<Volts> {
     let points = doc.connection_points_of(c).filter(|(_, p)| !p.protective_earth);
     let nets: Vec<NetKey> = points.filter_map(|(t, _)| conn.net_of(&Node::ConnectionPoint(t))).collect();
     let traced = match m.phases {
-        Phases::Three => super::supply::three_phase_of(doc, &nets).and_then(|s| line_to_line(&s)),
+        Phases::Three => super::supply::one_supply_of(doc, &nets).filter(|s| matches!(s, Supply::Ac3 { .. })).and_then(|s| line_to_line(&s)),
         Phases::Single => super::supply::of_load(doc, nets.iter().copied()).filter(|g| g.system == "ac1").and_then(|g| g.volts.ok()).map(Volts),
     };
     if traced.is_some() || !super::supply::from_nowhere(doc, c, &nets) {

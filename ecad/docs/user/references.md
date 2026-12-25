@@ -66,8 +66,8 @@ offers them as one power pole, `L/T P`: the output then takes points `L` and `T`
   ([Set the contacts while placing](devices.md#set-the-contacts-while-placing)). Device Properties has **Contacts** too, for a device that exists, as the inspector's **Contacts offered**.
 - **Contacts from the part.** Each part under **Parts (BOM)** has **Contacts** too: what one of it has, written the same way. The
   device then has those of its main part and of every accessory together, so adding an auxiliary contact block adds its contacts; a
-  Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows that list faint, marked **the
-  part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
+  Qty of 2 adds them twice, and an accessory of part type Spare adds none. **Contacts offered** shows them added up (`3P+2NO+1NC`
+  for a part of `3P+1NO` with a block of `1NO+1NC`) and faint, marked **the part's**, until you type one there: a list typed on the device wins, and clearing it brings the parts' back. By command:
   `partset {"device": "-K01", "contacts": "3P+1NO"}` and `partline {"device": "-K01", "add": {"part_number": "AB-11", "contacts": "1NO+1NC"}}`.
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
   the table; the places under the contacts stay. The project default is **Settings ▸ References and contacts ▸
@@ -165,10 +165,15 @@ reference: slash those wires with the cable's tag ([Cables](cables.md#make-a-cab
    page, and a slash across them.
 3. Attach each short wire to its connection point with **Connect**. There is no automatic routing.
 
+A cable that runs on over a third page, or leaves one page for two others, takes one reference for each place it leaves:
+place another with **Add reference** where it goes on, and **Continue cable** on the next page. Each reference shows only
+the page its own wires go on to, so a wire is followed page by page. Where two references on a page both wait, a loose wire
+goes with the nearer one.
+
 Each end now shows the other end's place. To jump between them, select a reference and choose **Go to
 reference** on the cable's wheel. **Preview reference** on a reference's wheel shows the other page
 read-only. Hovering a reference lists both ends and, for each wire, the connection point it reaches.
-Erasing one end turns the other into an orphan (`?`) and Checks lists **Cable reference with no other
+Erasing one end turns the one it joined into an orphan (`?`) and Checks lists **Cable reference with no other
 end**; undo brings it back.
 
 Command window:
@@ -180,7 +185,8 @@ cablegoto {"reference": "<id>"}
 cablereferences {}
 ```
 
-`cablecontinue` takes `"members": [...]` to continue only some wires. `cablereferences` lists every
+`cablecontinue` takes `"members": [...]` to continue only some wires. `"from": "<reference id>"` names the
+reference it goes on from, when the cable has several waiting. `cablereferences` lists every
 reference with its text, its partner and whether it is an orphan; it only reads.
 
 More about cables themselves: [Cables](cables.md).
@@ -220,8 +226,7 @@ refgoto {"source": "<representation id>"}
 
 ## Limits
 
-- A cable has at most two references (one continuation). A third is refused; a chain over more pages
-  is not possible yet.
+- A cable has at most 64 references.
 - A cable cannot be continued on a page it is already drawn on.
 - A wire attached at both ends is not continued; the reply names it. To show the cable on such wires
   of another page, slash them with its tag.

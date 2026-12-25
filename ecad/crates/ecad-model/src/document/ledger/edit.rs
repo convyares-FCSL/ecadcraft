@@ -17,7 +17,7 @@ impl Ledger {
     /// # Errors
     /// Precondition or invariant failures, exactly as [`Ledger::commit`] would report them.
     pub fn preview(&self, ops: &[Op]) -> Result<Document> {
-        let mut next = self.doc.clone();
+        let mut next = self.document().clone();
         apply_scratch(&mut next, ops, self.verify)?;
         Ok(next)
     }
@@ -50,7 +50,7 @@ impl Ledger {
             return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
         }
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
-        let (result, failure) = applied_then_reverted(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, read);
+        let (result, failure) = applied_then_reverted(Arc::make_mut(&mut self.doc), ops, self.verify, Some(committed), &mut self.health, read);
         match failure {
             // The revert failed and replaying the log could not restore the document either.
             Some(f) if self.health.broken => Err(ModelError::CorruptLog(format!("{f}; reopen the project"))),
@@ -91,8 +91,16 @@ impl Ledger {
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
         let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
-        let (more, ()) =
-            apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, (Rules::Edit, passes), admit, Finish::Keep)?;
+        let (more, ()) = apply_tx_extended(
+            Arc::make_mut(&mut self.doc),
+            &ops,
+            self.verify,
+            Some(committed),
+            &mut self.health,
+            (Rules::Edit, passes),
+            admit,
+            Finish::Keep,
+        )?;
         let mut ops = ops;
         ops.extend(more);
         let id: TxId = self.ids.fresh();
@@ -127,8 +135,16 @@ impl Ledger {
             let r = read(doc, &all);
             Ok((all, r))
         };
-        let (_, (all, r)) =
-            apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, (Rules::Edit, passes), then, Finish::Revert)?;
+        let (_, (all, r)) = apply_tx_extended(
+            Arc::make_mut(&mut self.doc),
+            ops,
+            self.verify,
+            Some(committed),
+            &mut self.health,
+            (Rules::Edit, passes),
+            then,
+            Finish::Revert,
+        )?;
         Ok((all, r))
     }
 
@@ -188,7 +204,7 @@ impl Ledger {
             return;
         }
         self.health.nets_compared = self.health.nets_compared.saturating_add(1);
-        if self.doc.renew_nets() {
+        if Arc::make_mut(&mut self.doc).renew_nets() {
             self.health.nets_renewed = self.health.nets_renewed.saturating_add(1);
             self.health.diagnostics.push(format!("the kept nets were wrong after {what} (step {}); they were built again", self.head()));
         }
@@ -208,8 +224,16 @@ impl Ledger {
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
         let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
-        let (more, ()) =
-            apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, (Rules::AsGiven, passes), admit, Finish::Keep)?;
+        let (more, ()) = apply_tx_extended(
+            Arc::make_mut(&mut self.doc),
+            &ops,
+            self.verify,
+            Some(committed),
+            &mut self.health,
+            (Rules::AsGiven, passes),
+            admit,
+            Finish::Keep,
+        )?;
         let mut ops = ops;
         ops.extend(more);
         let id: TxId = self.ids.fresh();
@@ -357,7 +381,7 @@ impl Ledger {
                 .ok_or_else(|| ModelError::CorruptLog(format!("transaction {seq} is before the base and there is no history")))?;
             return h.state_at(seq);
         }
-        let mut doc = self.doc.clone();
+        let mut doc = self.document().clone();
         for tx in self.log.iter().rev().take_while(|t| t.seq > seq) {
             apply_scratch(&mut doc, &inverse_ops(&tx.ops), self.verify)?;
         }
@@ -380,6 +404,6 @@ impl Ledger {
         for tx in &self.log {
             apply_scratch(&mut doc, &tx.ops, self.verify)?;
         }
-        Ok(doc == self.doc)
+        Ok(doc == *self.doc)
     }
 }

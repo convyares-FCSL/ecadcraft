@@ -174,7 +174,9 @@ struct After {
 }
 
 impl After {
-    fn note(&mut self, doc: &Document, effects: &Effects<'_>) {
+    /// `plc`: whether the PLC model is among what they reach in `doc` ([`crate::plc::kept::touched`]).
+    fn note(&mut self, doc: &Document, effects: &Effects<'_>, plc: bool) {
+        self.checks.note_plc(plc);
         for effect in effects {
             self.rating.note(doc, effect);
             self.power.note(doc, effect);
@@ -216,12 +218,32 @@ impl ChecksBuild {
 pub struct Work {
     /// Objects and values whose check rows were read again.
     pub checks: u64,
+    /// Wires whose own fields were read again for the required-field counts.
+    pub wires: u64,
     /// Wires and cables whose rating was worked out again.
     pub rated: u64,
+    /// Nets the devices protecting those were looked for from.
+    pub traced: u64,
     /// Power sources whose circuits were walked again.
     pub walked: u64,
     /// PLC slots read again.
     pub slots: u64,
+}
+
+impl std::ops::Sub for Work {
+    type Output = Work;
+
+    /// What was gone through since `before`.
+    fn sub(self, before: Work) -> Work {
+        Work {
+            checks: self.checks - before.checks,
+            wires: self.wires - before.wires,
+            rated: self.rated - before.rated,
+            traced: self.traced - before.traced,
+            walked: self.walked - before.walked,
+            slots: self.slots - before.slots,
+        }
+    }
 }
 
 /// The views worked out for another document state ([`Views::detached`]): not kept, not
@@ -448,6 +470,7 @@ impl Views {
         let Some(results) = self.rating.get_mut() else { return };
         results.update(doc, &rating, tree);
         self.work.rated += results.kept().evaluated as u64;
+        self.work.traced += results.kept().retraced as u64;
         if self.checks.get().is_none() {
             return;
         }
@@ -458,9 +481,10 @@ impl Views {
             plc
         });
         if let Some(view) = self.checks.get_mut() {
-            let before = view.model().read_again();
+            let before = (view.model().read_again(), view.model().wires_read());
             view.update(doc, checks, &self.inputs, results, tree, plc);
-            self.work.checks += view.model().read_again() - before;
+            self.work.checks += view.model().read_again() - before.0;
+            self.work.wires += view.model().wires_read() - before.1;
             view.set_lost_images(doc, &self.inputs.lost_images);
         }
     }
@@ -470,6 +494,12 @@ impl Views {
     pub fn rating(&mut self, doc: &Document) -> &crate::circuits::kept::Kept {
         self.follow_rating(doc);
         self.rating.get_or_build(RatingView::default).kept()
+    }
+
+    /// The volt drop added up from the supply to the far end of `s`, from the kept rating results and load tree.
+    pub fn from_supply(&mut self, doc: &Document, s: crate::circuits::RatedSubject) -> Option<crate::circuits::from_supply::Dropped> {
+        self.follow_rating(doc);
+        self.rating.get()?.kept().from_supply(doc, self.power.get()?.tree(), s)
     }
 
     fn follow_rating(&mut self, doc: &Document) {
@@ -577,10 +607,10 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut pending.connectors);
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pending.pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut pending.frame);
+        pending.plc = crate::plc::kept::touched(before, &effects);
         if self.follows() {
-            pending.after.get_or_insert_default().note(before, &effects);
+            pending.after.get_or_insert_default().note(before, &effects, pending.plc);
         }
-        pending.plc = effects.iter().any(|e| crate::plc::kept::touches(before, e));
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
@@ -602,8 +632,9 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut connectors);
         note_view::<_, Inputs<'_>>(&self.pages, &cx, &mut pages);
         note_view::<_, Inputs<'_>>(&self.frame, &cx, &mut frame);
+        let plc = plc || crate::plc::kept::touched(after, &effects);
         if let Some(mut noted) = noted {
-            noted.note(after, &effects);
+            noted.note(after, &effects, plc);
             if let Some(building) = &mut self.building {
                 building.extend(noted.clone());
             }
@@ -612,7 +643,7 @@ impl Views {
         }
         self.reports.stale();
         self.pages_stale = true;
-        if plc || effects.iter().any(|e| crate::plc::kept::touches(after, e)) {
+        if plc {
             self.plc.stale();
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut tree);

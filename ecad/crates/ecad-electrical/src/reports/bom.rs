@@ -1081,9 +1081,9 @@ pub(crate) fn rating_column_words(text: &str) -> Option<Vec<&'static str>> {
 /// header, in group order.
 pub fn rating_column_choices() -> Vec<(&'static str, &'static str)> {
     use ecad_model::Word;
-    use ecad_model::objects::devices::DeviceGroup;
+    use ecad_model::objects::devices::{DeviceGroup, FieldSource};
     let mut out: Vec<(&'static str, &'static str)> = Vec::new();
-    for f in DeviceGroup::ALL.iter().flat_map(|g| g.rating_fields()) {
+    for f in DeviceGroup::ALL.iter().flat_map(|g| g.rating_fields()).filter(|f| f.source != FieldSource::Kind) {
         if !out.iter().any(|(w, _)| *w == f.word) {
             out.push((f.word, rating_column_label(f.word)));
         }

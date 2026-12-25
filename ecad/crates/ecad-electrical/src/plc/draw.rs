@@ -482,11 +482,14 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
                     page: Some(page),
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
-                    said: crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
-                        .with("wire", Fill::own(crate::cables::slash::wire_name(doc, w).trim_start_matches("wire ").to_string()))
-                        .with("tag", Fill::own(tag.to_string()))
-                        .with("channel", i + first)
-                        .with("other", other),
+                    said: match doc.wires().get(&w).and_then(|x| x.number_text()) {
+                        Some(n) => crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
+                            .with("wire", Fill::own(n.to_string())),
+                        None => crate::checks::Sentence::new("A wire with no number runs through {tag} channel {channel} to {other}"),
+                    }
+                    .with("tag", Fill::own(tag.to_string()))
+                    .with("channel", i + first)
+                    .with("other", other),
                     fix: None,
                 });
             }

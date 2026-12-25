@@ -141,7 +141,8 @@ order is proposed and kept is in [nets.md](nets.md).
 - Parent to child: a device to its symbols; a terminal strip to its terminal blocks; a PLC station
   to its modules (the module names its station); a module to its channels.
 - Typed links between siblings sit at project level: `Document.device_links`, each with a kind
-  (mechanical interlock, auxiliary block) and two devices. A linked device cannot be deleted until
+  (belong together, mechanical interlock, auxiliary block) and two devices. A link tells the person that the two belong
+  together: both devices show it, a click goes to the other, and no rule reads it. A linked device cannot be deleted until
   its links are removed, so every delete removes them first.
 - The project holds the location and function lists; devices, pages, boxes and cable ends refer to
   an entry by ID, so renaming a code is one edit. No box ID is stored on a device: a box proposes

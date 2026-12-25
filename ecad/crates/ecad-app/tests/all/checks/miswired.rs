@@ -280,3 +280,72 @@ fn a_terminal_going_on_to_a_breaker_shows_the_strip_is_fed() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].contains("-X96: 2 (24V)"), "{rows:?}");
 }
+
+/// A valve with two coils: one coil shorted is an error, its two returns joined are not, and with every point on one net it is
+/// said once.
+#[test]
+fn a_load_with_two_coils_is_judged_coil_by_coil() {
+    let mut d = Drawn::new("two-coils");
+    d.place("valve2", "Y91", [150.0, 200.0]);
+    d.wire(&[[145.0, 195.0], [145.0, 185.0], [155.0, 185.0], [155.0, 195.0]]);
+    assert!(d.rows(Kind::LoadShorted).is_empty(), "a shared return");
+    d.wire(&[[145.0, 205.0], [135.0, 205.0], [135.0, 195.0], [145.0, 195.0]]);
+    let rows = d.rows(Kind::LoadShorted);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-Y91") && rows[0].contains("A1") && rows[0].contains("A2"), "{rows:?}");
+    d.wire(&[[145.0, 205.0], [145.0, 215.0], [155.0, 215.0], [155.0, 205.0]]);
+    let rows = d.rows(Kind::LoadShorted);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("never work"), "{rows:?}");
+}
+
+/// Three-pole contactor -K99 with two poles wired through and a line into the third, which also feeds a lamp: a phase is lost.
+/// An auxiliary contact commoned with others the same way is a spare.
+#[test]
+fn a_main_pole_left_open_is_a_warning_even_on_a_line_that_feeds_a_load() {
+    let mut d = Drawn::new("phase-lost");
+    d.place("power3", "K99", [150.0, 200.0]);
+    for (x, p) in [(145.0, "L1"), (150.0, "L2")] {
+        d.place("lamp", &format!("H{x}"), [x, 170.0]);
+        d.place("terminal_block", "X99", [x, 230.0]);
+        d.live(&[[x, 230.0], [x, 205.0]], p);
+        d.live(&[[x, 195.0], [x, 175.0]], p);
+    }
+    d.place("lamp", "H99", [190.0, 200.0]);
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty());
+    d.live(&[[155.0, 205.0], [155.0, 215.0], [190.0, 215.0], [190.0, 205.0]], "L3");
+    let rows = d.rows(Kind::SupplyDeadEnd);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-K99:5") && rows[0].contains("-K99:6"), "{rows:?}");
+    d.place("lamp", "H98", [155.0, 170.0]);
+    d.live(&[[155.0, 195.0], [155.0, 175.0]], "L3");
+    assert!(d.rows(Kind::SupplyDeadEnd).is_empty());
+}
+
+/// Terminals that go only to a sensor's supply need feeding as those that go to a lamp do; its signal can't be judged.
+#[test]
+fn terminals_that_feed_only_a_sensor_are_found_when_nothing_feeds_them() {
+    for (x, rows) in [(130.0, 1), (135.0, 0)] {
+        let mut d = Drawn::new("not-linked-sensor");
+        d.place("psu", "G96", [100.0, 260.0]);
+        d.place("terminal_block", "X96", [105.0, 230.0]);
+        d.place("terminal_block", "X96", [x, 170.0]);
+        d.live(&[[105.0, 255.0], [105.0, 230.0]], "0V");
+        // Its 3 (-) is at 130, its 4 (the signal) at 135.
+        d.place("prox3", "B96", [135.0, 200.0]);
+        d.live(&[[x, 195.0], [x, 170.0]], "0V");
+        assert_eq!(d.rows(Kind::StripNotJoined).len(), rows, "{x}: {:?}", d.rows(Kind::StripNotJoined));
+    }
+}
+
+/// A supply with a third output: its + and - joined are still an error.
+#[test]
+fn plus_and_minus_of_a_supply_with_more_outputs_are_an_error() {
+    let mut d = Drawn::new("supply-three");
+    d.place("psu", "G95", [150.0, 230.0]);
+    d.run("pointrole", json!({"device": "-G95", "point": "N", "role": "output"}));
+    d.wire(&[[150.0, 225.0], [150.0, 215.0], [155.0, 215.0], [155.0, 225.0]]);
+    let rows = d.rows(Kind::SupplyShorted);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("-G95") && rows[0].contains('+') && rows[0].contains('-'), "{rows:?}");
+}

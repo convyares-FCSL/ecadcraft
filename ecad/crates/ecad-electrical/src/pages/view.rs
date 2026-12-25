@@ -407,8 +407,13 @@ impl<'i> DerivedView<Inputs<'i>> for PagesView {
             Phase::Before => {
                 scope.seen += 1;
                 if !scope.is_all() {
+                    // The effect's own pages are gathered apart, so that the views of their enclosures are looked up for
+                    // these alone and not for every page gathered so far.
+                    let so_far = std::mem::replace(&mut scope.pages, PageSet::Only(BTreeSet::new()));
                     before(cx.doc, self.registry, cx.effects, effect, scope);
                     every_view(cx.doc, &mut scope.pages);
+                    let own = std::mem::replace(&mut scope.pages, so_far);
+                    scope.pages.union(own);
                 } else if let Effect::Item { before, after, .. } = effect {
                     scope.named.extend(before.iter().chain(after.iter()).map(|i| i.page));
                 } else if let Effect::Rep { before, after, .. } = effect {

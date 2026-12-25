@@ -728,8 +728,8 @@ pub fn assign_cores(doc: &Document, k: CableId, n: usize) -> Result<Vec<Option<S
         let start = doc.cables().get(&k).map_or(0, |c| c.cores.len());
         return Ok((0..n).map(|i| Some((start + i + 1).to_string())).collect());
     }
-    if n > count.spare.len() {
-        let free = &count.spare;
+    if n > count.free.len() {
+        let free = &count.free;
         return Err(said(format!(
             "{} has {} free core{}{}; the slash crosses {n} wires. Slash fewer wires, or add cores first.",
             crate::cables::cable_title(doc, k),
@@ -738,8 +738,8 @@ pub fn assign_cores(doc: &Document, k: CableId, n: usize) -> Result<Vec<Option<S
             if free.is_empty() { String::new() } else { format!(" ({})", free.join(", ")) }
         )));
     }
-    let mut spare: VecDeque<String> = count.spare.into_iter().collect();
-    Ok((0..n).map(|_| spare.pop_front()).collect())
+    let mut free: VecDeque<String> = count.free.into_iter().collect();
+    Ok((0..n).map(|_| free.pop_front()).collect())
 }
 
 /// The refusal of a slash whose wires are in a cable already (`words`), cut at [`MAX_WORDS`].

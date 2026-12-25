@@ -286,7 +286,7 @@ fn address_overflow() {
     p.h.check();
 }
 
-/// `no-address`: style `none` with used channels: one Info count row.
+/// `no-address`: style `none` with used channels: one Note count row.
 #[test]
 fn no_address_count_row() {
     let (mut p, _) = all_drawn(0x7045_7e403);
@@ -294,7 +294,7 @@ fn no_address_count_row() {
     let rows = checks_of(&mut p.h, "no-address");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].to_string().contains("8 used channels have no address"), "{}", rows[0]);
-    assert_eq!(rows[0]["severity"], "info");
+    assert_eq!(rows[0]["severity"], "note");
     // Spare channels raise nothing.
     assert!(checks_of(&mut p.h, "address-twice").is_empty() && checks_of(&mut p.h, "address-overlap").is_empty());
 }

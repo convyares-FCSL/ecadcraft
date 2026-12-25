@@ -682,7 +682,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
             page: None,
             at: None,
             object: Object::Cable(k),
-            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no screen.")
+            said: Sentence::new("{name}'s core {cores} is its drain, but the cable has no shield.")
                 .with("name", Fill::own(name.clone()))
                 .with("cores", drains.join(", ")),
             fix: Some(Fix::ShowCableField(k, CableField::Shield)),
@@ -775,33 +775,9 @@ pub(crate) fn type_notation(doc: &Document, id: &StyleRef) -> Option<String> {
     Some(format!("{cores}{size}"))
 }
 
-/// The cable a person typed: a tag (case-insensitive, exact), else a full ID or a leading hex
-/// prefix of at least 8 digits naming one cable.
-///
-/// # Errors
-/// No cable by that name, or a prefix naming more than one.
-pub fn cable_typed(doc: &Document, typed: &str) -> Result<CableId, crate::CmdError> {
-    let t = typed.trim();
-    let tagged: Vec<CableId> = doc.cables().iter().filter(|(_, c)| c.tag().is_some_and(|x| x.eq_ignore_ascii_case(t))).map(|(k, _)| *k).collect();
-    let found = if tagged.is_empty() && t.len() >= 8 && t.chars().all(|c| c.is_ascii_hexdigit()) {
-        let lower = t.to_ascii_lowercase();
-        doc.cables().keys().copied().filter(|k| k.hex().starts_with(&lower)).collect()
-    } else {
-        tagged
-    };
-    match found.as_slice() {
-        [] => Err(crate::CmdError::refused(format!("No cable named \"{t}\"."))),
-        [k] => Ok(*k),
-        many => Err(crate::CmdError::refused(format!("\"{t}\" names {} cables; type more of it.", many.len()))),
-    }
-}
-
-/// A cable after the word "Cable" in messages: its tag, else `8a3f19c0…`.
+/// A cable after the word "Cable" in messages: its tag, else `(no tag)`.
 pub fn cable_title(doc: &Document, cable: CableId) -> String {
-    match doc.cables().get(&cable).and_then(|c| c.tag_shown()) {
-        Some(t) => t,
-        None => format!("{}…", cable.hex().get(..8).unwrap_or_default()),
-    }
+    doc.cables().get(&cable).and_then(|c| c.tag_shown()).unwrap_or_else(|| "(no tag)".into())
 }
 
 /// The colour of core `core`, the `i`th of cable `k`: its own, else the one its label or its cable type says.

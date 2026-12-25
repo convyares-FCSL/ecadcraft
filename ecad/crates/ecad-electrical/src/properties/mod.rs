@@ -709,6 +709,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
             unit => format!("{} ({unit})", f.label),
         };
         let mut r = Row::rw(&key, &label, value);
+        if group == DeviceGroup::Sensor {
+            r.choices = shown_choices(f, &d.device_type);
+        }
         if r.value.is_empty()
             && let Some(v) = filled.as_ref().and_then(|t| (f.get)(t))
         {
@@ -723,6 +726,15 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         rows.push(r);
     }
+}
+
+/// What the list of rating field `f` offers, each as it is shown once picked.
+fn shown_choices(f: &ecad_model::objects::devices::RatingField, t: &ecad_model::DeviceType) -> Vec<String> {
+    let shown = |c: &&'static str| {
+        let mut t = t.clone();
+        (f.set)(&mut t, Some(c)).ok().and_then(|()| (f.get)(&t))
+    };
+    f.ty.choices().iter().filter_map(shown).collect()
 }
 
 /// The proposal for an unset aspect `a`: the selected symbol's context.
@@ -1235,11 +1247,11 @@ pub fn reference_section(doc: &Document, r: ecad_model::RepresentationId) -> Sec
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([k]));
     let this = references.iter().find(|x| x.reference == r);
-    let others: Vec<String> = references.iter().filter(|x| x.reference != r).map(|x| x.locator()).collect();
+    let others = this.filter(|x| !x.orphan).map(|x| x.text.clone());
     let rows = vec![
         Row::ro("cable", "Cable", crate::cables::cable_title(doc, k)),
         Row::ro("this", "This end", this.map_or_else(|| "?".into(), |x| x.locator())),
-        Row::ro("others", "Other ends", if others.is_empty() { "none".into() } else { others.join(", ") }),
+        Row::ro("others", "Other ends", others.unwrap_or_else(|| "none".into())),
     ];
     Section { title: "ECAD · CABLE REFERENCE".into(), kind: SectionKind::Reference, target: None, rows, note: None, buttons: vec![Button::GoTo(r)] }
 }
