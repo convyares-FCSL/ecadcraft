@@ -14,9 +14,9 @@
 //!   none touches another label or another wire (`labels_on_page_with`). Each place tried looks
 //!   only at the lines and labels filed near it (`label_grid`), so laying out a page grows with
 //!   its labels, not with their square.
-//! - A page's wires read the project's wire categories once for the whole page
+//! - A page's wires read the project's wire types once for the whole page
 //!   ([`crate::styles::wire::WireDraws`], passed to every per-wire loop), so the size of the
-//!   category table costs nothing per wire.
+//!   wire type table costs nothing per wire.
 //!
 //! # Update map of the labels
 //! | Change | Labels |

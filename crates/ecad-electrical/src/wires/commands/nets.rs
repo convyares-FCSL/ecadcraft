@@ -1,4 +1,4 @@
-//! The net, wire number, potential, category, wire settings, renumber and check commands: params in, a typed
+//! The net, wire number, potential, wire type, wire settings, renumber and check commands: params in, a typed
 //! reply out. Generic ([`crate::commands::run`]); the rules are in [`super::wires`].
 //!
 //! Excludes: `wire` and `joinwires`, which draw (the engine's session commands).
@@ -83,9 +83,9 @@ pub struct NetParams {
     pub number: Option<String>,
 }
 
-/// A wire category as a net shows it.
+/// A wire type as a net shows it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-pub struct CategoryName {
+pub struct WireTypeName {
     /// Its ID.
     pub id: String,
     /// Its name.
@@ -119,11 +119,11 @@ pub struct NetReply {
     pub fixed: bool,
     /// Its potential.
     pub potential: Option<String>,
-    /// The category every wire of the net has (none: there is none, or they differ).
-    pub category: Option<CategoryName>,
-    /// The categories, when the net's wires resolve to different ones or some have none.
+    /// The wire type every wire of the net has (none: there is none, or they differ).
+    pub wire_type: Option<WireTypeName>,
+    /// The wire types, when the net's wires resolve to different ones or some have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub categories: Option<Vec<CategoryName>>,
+    pub wire_types: Option<Vec<WireTypeName>>,
     /// Its wires.
     pub wires: Vec<WireId>,
     /// Its device connection points (not continuations).
@@ -264,49 +264,49 @@ impl Request for Potential {
     type Reply = PotentialReply;
 }
 
-// ---------------------------------------------------------------- category
+// ---------------------------------------------------------------- wire type
 
-/// Sets the wire category of one wire, of a wire's whole net (`net`) or of several wires, or clears the wires'
+/// Sets the wire type of one wire, of a wire's whole net (`net`) or of several wires, or clears the wires'
 /// own with null. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub struct CategoryParams {
+pub struct WiretypeParams {
     /// One wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire: Option<WireId>,
-    /// A wire whose whole net takes the category.
+    /// A wire whose whole net takes the wire type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<WireId>,
     /// These wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<Bounded<WireId, 0, { MAX_HANDLES }>>,
-    /// The wire category (its ID or name), `custom` for values of each wire's own (`customtype` types them), or null to
+    /// The wire type (its ID or name), `custom` for values of each wire's own (`customtype` types them), or null to
     /// clear the wires' own.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
     pub value: Option<Option<String>>,
 }
 
-/// What `category` did.
+/// What `wiretype` did.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-pub struct CategoryReply {
+pub struct WiretypeReply {
     /// Whether any wire changed.
     pub changed: bool,
     /// How many wires it acted on.
     pub wires: usize,
-    /// The category set, its ID (none: cleared).
-    pub category: Option<String>,
+    /// The wire type set, its ID (none: cleared).
+    pub wire_type: Option<String>,
     /// What to tell the person, when a net keeps its own potential.
     pub message: Option<String>,
 }
-impl Reply for CategoryReply {}
+impl Reply for WiretypeReply {}
 
-/// `category`: set or clear wires' category.
-pub enum Category {}
-impl Request for Category {
-    const ID: &'static str = "category";
-    type Params = CategoryParams;
-    type Reply = CategoryReply;
+/// `wiretype`: set or clear wires' type.
+pub enum Wiretype {}
+impl Request for Wiretype {
+    const ID: &'static str = "wiretype";
+    type Params = WiretypeParams;
+    type Reply = WiretypeReply;
 }
 
 // ---------------------------------------------------------------- wiresettings
@@ -360,10 +360,10 @@ pub struct PotentialRowParam {
     /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Refused: colours belong to wire categories now.
+    /// Refused: colours belong to wire types now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<Value>,
-    /// Refused: cross-sections belong to wire categories now.
+    /// Refused: cross-sections belong to wire types now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cross_section: Option<Value>,
 }
@@ -382,7 +382,7 @@ pub struct WiresettingsParams {
     /// The prefix of wires of no potential.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unclassified_prefix: Option<String>,
-    /// The whole potentials table (colours and cross-sections are wire categories').
+    /// The whole potentials table (colours and cross-sections are wire types').
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potentials: Option<Vec<PotentialRowParam>>,
     /// How colours are written: code2 (BN, BU, GN/YE), code3 (BRN, BLU, GRN/YEL) or name (Brown,
@@ -733,10 +733,10 @@ impl Generic for Potential {
     }
 }
 
-impl Generic for Category {
-    const TITLE: &'static str = "Wire Category";
+impl Generic for Wiretype {
+    const TITLE: &'static str = "Wire Type";
 
-    fn run(p: CategoryParams, cx: &mut Cx<'_>) -> Result<Outcome<CategoryReply>, CmdError> {
+    fn run(p: WiretypeParams, cx: &mut Cx<'_>) -> Result<Outcome<WiretypeReply>, CmdError> {
         let value = p.value.flatten();
         let which = match (p.wire, p.net, p.wires.map(|b| b.0)) {
             (Some(c), None, None) => Wires::One(c),
@@ -744,9 +744,9 @@ impl Generic for Category {
             (None, None, Some(v)) => Wires::Many(v),
             _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
-        let done = rules::category(cx.doc, cx.ids, which, value.as_deref())?;
+        let done = rules::wire_type(cx.doc, cx.ids, which, value.as_deref())?;
         let reply =
-            CategoryReply { changed: !done.ops.is_empty(), wires: done.wires, category: done.category.map(|i| i.text()), message: done.message };
+            WiretypeReply { changed: !done.ops.is_empty(), wires: done.wires, wire_type: done.wire_type.map(|i| i.text()), message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))
     }
 }

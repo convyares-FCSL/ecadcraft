@@ -351,7 +351,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     assert_eq!(text_style(&doc, TextKind::Tag).height, 2.0);
 }
 
-// ------------------------------------------------------------------------- wire categories
+// ------------------------------------------------------------------------- wire types
 
 fn wire(h: &mut H, y: f64, potential: Option<&str>) -> ecad_model::WireId {
     h.points_at(&[(10.0, y), (60.0, y)]);
@@ -367,7 +367,7 @@ fn label_of(h: &mut H, page: PageId, c: ecad_model::WireId) -> Option<String> {
 }
 
 #[test]
-fn a_24v_wire_takes_the_24_v_dc_category() {
+fn a_24v_wire_takes_the_24_v_dc_wire_type() {
     let (mut h, page, _) = fixture();
     let v = h.run("styles", json!({"catalogue": "wire"})).unwrap();
     let ids: Vec<&str> = v["styles"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
@@ -392,7 +392,7 @@ fn a_24v_wire_takes_the_24_v_dc_category() {
 }
 
 #[test]
-fn a_category_change_reaches_its_wires_but_not_an_own_colour() {
+fn a_wire_type_change_reaches_its_wires_but_not_an_own_colour() {
     let (mut h, page, _) = fixture();
     let a = wire(&mut h, 150.0, Some("24V"));
     let b = wire(&mut h, 170.0, Some("24V"));
@@ -404,45 +404,45 @@ fn a_category_change_reaches_its_wires_but_not_an_own_colour() {
     assert!(label_of(&mut h, page, a).unwrap().ends_with(" RD"));
     let draw = styles::wire::wire_draw(&doc, b);
     assert_eq!(draw.colour.map(|c| c.1), Some(Source::Object), "overridden");
-    // Reset: it follows the category again.
+    // Reset: it follows the wire type again.
     h.run("setprop", json!({"wire": b.hex(), "key": "colours", "value": null})).unwrap();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&h.doc(), b).map(|c| c.to_string()).as_deref(), Some("RD"));
 }
 
 #[test]
-fn choosing_a_category_sets_a_missing_potential_and_keeps_another() {
+fn choosing_a_wire_type_sets_a_missing_potential_and_keeps_another() {
     let (mut h, _, _) = fixture();
     let a = wire(&mut h, 150.0, Some("24V"));
     let before = h.head();
-    let v = h.run("category", json!({"wire": a.hex(), "value": "signal"})).unwrap();
+    let v = h.run("wiretype", json!({"wire": a.hex(), "value": "signal"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
-    assert_eq!(styles::wire::wire_draw(&doc, a).category, Some(StyleRef::Builtin("signal".into())));
+    assert_eq!(styles::wire::wire_draw(&doc, a).wire_type, Some(StyleRef::Builtin("signal".into())));
     let net = doc.connectivity().net_of_conductor(a).and_then(|n| doc.connectivity().net(n)).unwrap();
     assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name.as_deref(), Some("24V"), "the net keeps 24V");
     assert!(v["message"].is_null(), "signal names no potential: {v}");
-    // A wire with no potential: the category's potential comes with it, in one transaction.
+    // A wire with no potential: the wire type's potential comes with it, in one transaction.
     let b = wire(&mut h, 170.0, None);
     let before = h.head();
-    h.run("category", json!({"wire": b.hex(), "value": "24 V DC"})).unwrap();
+    h.run("wiretype", json!({"wire": b.hex(), "value": "24 V DC"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
     let net = doc.connectivity().net_of_conductor(b).and_then(|n| doc.connectivity().net(n)).unwrap();
     assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name.as_deref(), Some("24V"));
     // A net with another potential keeps it, and says so.
-    let v = h.run("category", json!({"wire": a.hex(), "value": "Power L1"})).unwrap();
-    assert_eq!(v["message"], json!("Category set; the net keeps potential 24V."));
-    // `wire {category}` gives the new wire its category in the same transaction.
+    let v = h.run("wiretype", json!({"wire": a.hex(), "value": "Power L1"})).unwrap();
+    assert_eq!(v["message"], json!("Wire type set; the net keeps potential 24V."));
+    // `wire {wire_type}` gives the new wire its wire type in the same transaction.
     h.points_at(&[(10.0, 190.0), (60.0, 190.0)]);
     let before = h.head();
-    let r = h.run("wire", json!({"points": [[10, 190], [60, 190]], "category": "analogue"})).unwrap();
+    let r = h.run("wire", json!({"points": [[10, 190], [60, 190]], "wire_type": "analogue"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let c: ecad_model::WireId = id(&r, "wire");
-    assert_eq!(styles::wire::wire_draw(&h.doc(), c).category, Some(StyleRef::Builtin("analogue".into())));
+    assert_eq!(styles::wire::wire_draw(&h.doc(), c).wire_type, Some(StyleRef::Builtin("analogue".into())));
 }
 
 #[test]
-fn one_category_per_potential_and_potential_colours_are_refused() {
+fn one_wire_type_per_potential_and_potential_colours_are_refused() {
     let (mut h, _, _) = fixture();
     let e = h.run("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}})).unwrap_err();
     assert!(e.contains("24 V DC is already the default for 24V; clear it there first."), "{e}");
@@ -450,11 +450,11 @@ fn one_category_per_potential_and_potential_colours_are_refused() {
     let pots = w["potentials"].as_array_mut().unwrap();
     pots[0]["colour"] = json!("RD");
     let e = h.run("wiresettings", json!({"potentials": pots.clone()})).unwrap_err();
-    assert!(e.contains("set on wire categories now"), "{e}");
+    assert!(e.contains("set on wire types now"), "{e}");
 }
 
 #[test]
-fn a_category_with_a_part_number_puts_wire_on_the_bom() {
+fn a_wire_type_with_a_part_number_puts_wire_on_the_bom() {
     let (mut h, _, _) = fixture();
     for y in [150.0, 160.0, 170.0] {
         wire(&mut h, y, Some("24V"));

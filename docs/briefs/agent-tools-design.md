@@ -26,7 +26,7 @@ All four are generic read commands (`Access` read), so they run with writes off.
 | Read | Command | State |
 | --- | --- | --- |
 | Project | `project` (new) | name, project properties, pages in book order (id, number, title, type, folder), folders, and counts of devices, wires, cables and nets; the head transaction |
-| Nets | `nets`, `net` | exist; read from `Connectivity` (wires, connection points with labels, continuations, numbers, potential, category, pages), paged |
+| Nets | `nets`, `net` | exist; read from `Connectivity` (wires, connection points with labels, continuations, numbers, potential, wire type, pages), paged |
 | Devices | `devices` | exists; its row gains the device's connection points (id, label) and its representations' pages, so an agent can find what to wire without `ecadinspect` |
 | References | `references` | exists (cross references between a device's representations, paged) |
 
@@ -40,7 +40,7 @@ reply.
 An intent says what the agent wants in electrical words; the command works out the ops (ECAD tools emit ops
 directly, the release rule). The existing generic edits are already intents and get `dry_run` with no change:
 `setprop`, `deviceprops`, `devicedelete`, `connect`, `disconnect`, `cablenew`, `cableedit`, `cableremove`,
-`cablecores`, `setlocation`, `setfunction`, `link`, `unlink`, `wirenumber`, `potential`, `category`, `jumper`,
+`cablecores`, `setlocation`, `setfunction`, `link`, `unlink`, `wirenumber`, `potential`, `wiretype`, `jumper`,
 `renamepage`, `movepage` and the rest of the `GENERIC` list.
 
 One new intent fills the gap an agent hits first: wiring two devices needs `wire` today, a session command that

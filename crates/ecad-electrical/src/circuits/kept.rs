@@ -139,7 +139,7 @@ impl Touch {
                     self.table = true;
                 } else if *catalogue == wire::CATALOGUE.catalogue || *catalogue == ecad_model::StyleCatalogue::Cable {
                     self.styles.insert((*catalogue, (*id).clone()));
-                    // A category naming a potential reaches every wire of it.
+                    // A wire type naming a potential reaches every wire of it.
                     if *catalogue == wire::CATALOGUE.catalogue {
                         self.all_results = true;
                     }
@@ -570,7 +570,7 @@ impl Kept {
         }
         if touch.all_results || touch.table {
             results.extend(self.results.keys().copied());
-            // Subjects that become rated by the change (a category gaining a rated current, a
+            // Subjects that become rated by the change (a wire type gaining a rated current, a
             // table chosen): one pass over the wires and cables, on these rare ops only.
             results.extend(subjects(doc, &ctx));
         }

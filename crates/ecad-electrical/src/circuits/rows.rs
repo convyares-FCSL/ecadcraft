@@ -258,10 +258,10 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     out
 }
 
-/// Whether a subject's category or cable type has a rated current (the **Use Datasheet** fix).
+/// Whether a subject's wire type or cable type has a rated current (the **Use Datasheet** fix).
 pub(super) fn has_datasheet(doc: &Document, s: RatedSubject) -> bool {
     match s {
-        RatedSubject::Wire(c) => sheet(doc, &crate::styles::wire::CATALOGUE, wire::WireDraws::new(doc).category(doc, c).0.as_ref()).rated.is_some(),
+        RatedSubject::Wire(c) => sheet(doc, &crate::styles::wire::CATALOGUE, wire::WireDraws::new(doc).wire_type(doc, c).0.as_ref()).rated.is_some(),
         RatedSubject::Cable(k) => sheet(doc, &crate::styles::cable::CATALOGUE, cable::of(doc, k).as_ref()).rated.is_some(),
     }
 }

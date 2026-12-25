@@ -208,7 +208,7 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
             return Err(CmdError::refused(why));
         }
     }
-    // One category per potential.
+    // One wire type per potential.
     if let Some(pid) = r.body.wire().and_then(|w| w.potential)
         && let Some(other) = wire::WireDraws::new(doc).for_potential(pid).filter(|o| *o != id)
     {
@@ -374,7 +374,7 @@ mod tests {
             }
             for e in (c.choices)() {
                 assert!(matches!(e.kind, Kind::Style(w) if w.catalogue == c.catalogue), "{}", e.key);
-                // The category choice's built-in is `none`, no category.
+                // The wire type choice's built-in is `none`, no wire type.
                 let b = StyleRef::parse(&builtin_word(e));
                 // No cable type and no rating table, either.
                 let none = matches!(

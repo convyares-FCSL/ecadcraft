@@ -168,8 +168,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "deletestyle",
     "promote",
     "styles",
-    // Wire categories.
-    "category",
+    // Wire types.
+    "wiretype",
     // Symbols.
     "symbolnew",
     "symboledit",

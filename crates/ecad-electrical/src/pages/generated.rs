@@ -1085,7 +1085,7 @@ fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
         end(&r.to),
         size.unwrap_or_default(),
         colour.as_deref().map(|c| lang.said(&colour_words(&ecad_model::connectivity::wiring::colour_text(words, c)))).unwrap_or_default(),
-        r.category.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
+        r.wire_type.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
         length.unwrap_or_default(),
         // A strip's wire bridge says so where a core names its cable.
         if cores.is_empty() { r.cable.clone() } else { joined(cores.iter().map(|c| c.1.clone()).collect()) },

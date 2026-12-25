@@ -432,7 +432,7 @@ nets**.
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Category, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
+  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
@@ -442,5 +442,5 @@ nets**.
   end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
-- **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when
+- **Properties** of the picked wire: Identity, Made as (its wire type gives its colour and size), Rating when
   it has one, and Ends.

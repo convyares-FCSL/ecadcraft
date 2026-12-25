@@ -210,8 +210,8 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
 | Colour code not defined (drawn in ink); define it in Standards | `unknown-colour` | Note | |
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
-| Wire type not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
-| Two wire types are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
+| Wire type not found; drawn without one | `wire-type-unknown` | Note | A wire's own wire type names none. |
+| Two wire types are the default for one potential | `wire-type-potential-twice` | Warning | The first by ID is used. |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
 
 #### Two potentials joined

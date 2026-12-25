@@ -206,7 +206,7 @@ pub fn verify_page_pending(
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, &l, Handle(0)))).or_default() += 1;
     }
-    // Wire labels, derived the same way, with the wire categories read once.
+    // Wire labels, derived the same way, with the wire types read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
     for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
         for part in 0..l.parts() {
@@ -269,7 +269,7 @@ pub fn verify_page_pending(
             e.common.color = own.common.color;
         }
         // A location box outline drawn in its location style reads back as its item;
-        // A wire route drawn in its category's line type and weight likewise.
+        // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && doc
                 .representation_of_item(id)

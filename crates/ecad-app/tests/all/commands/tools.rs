@@ -124,7 +124,7 @@ fn the_interactive_buttons_start_their_prompts() {
         // No component on the page: no number is promised.
         ("Add Connection Point", "addconnectionpoint", "Specify point for a connection point on a component or [Name]:"),
         ("Place Symbol", "place", "Enter symbol or [List/Rotate/Mirror] <coil>:"),
-        ("Wire", "wire", "Specify first point of wire or [Potential/Category/Join] <auto>:"),
+        ("Wire", "wire", "Specify first point of wire or [Potential/Wire type/Join] <auto>:"),
         ("Connect", "connect", "Select wire near the end to connect:"),
         ("Disconnect", "disconnect", "Select wire near the end to disconnect:"),
         ("Cable Slash", "cableslash", "Specify first point of cable slash or [Cable]:"),

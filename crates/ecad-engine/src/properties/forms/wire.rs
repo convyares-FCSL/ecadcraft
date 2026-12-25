@@ -41,10 +41,10 @@ struct Wire {
     asking_potential: bool,
     /// Ends that meet other wires join them (the Join keyword turns it off).
     join: bool,
-    /// Asking for the category of new wires, and the one chosen
+    /// Asking for the wire type of new wires, and the one chosen
     /// for this run of the tool (`None`: auto, from the potential).
-    asking_category: bool,
-    category: Option<String>,
+    asking_wire_type: bool,
+    wire_type: Option<String>,
 }
 
 /// Said when a click goes on from a point just reached to another point of the same symbol.
@@ -92,8 +92,8 @@ impl Wire {
         if !self.join {
             params["join"] = json!(false);
         }
-        if let Some(c) = &self.category {
-            params["category"] = json!(c);
+        if let Some(c) = &self.wire_type {
+            params["wire_type"] = json!(c);
         }
         // A refusal draws nothing; the tool keeps its points, so the user can
         // type J and finish.
@@ -173,19 +173,19 @@ impl Wire {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        if self.asking_category {
+        if self.asking_wire_type {
             let choice = match &i {
                 Input::Enter | Input::Cancel => {
-                    self.asking_category = false;
+                    self.asking_wire_type = false;
                     return Ok(Step::Continue);
                 }
                 Input::Keyword(k) | Input::Text(k) => k.trim().to_string(),
                 _ => return Ok(Step::Continue),
             };
-            self.asking_category = false;
+            self.asking_wire_type = false;
             if choice.eq_ignore_ascii_case("auto") || choice.is_empty() {
-                self.category = None;
-                s.echo("New wires: category auto (from their potential).");
+                self.wire_type = None;
+                s.echo("New wires: wire type auto (from their potential).");
                 return Ok(Step::Continue);
             }
             let id = read(s, |p, _| {
@@ -194,8 +194,8 @@ impl Wire {
             .map_err(other)?;
             let name = read(s, |p, _| Ok(ecad_model::registry::styles::name(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &id)))
                 .unwrap_or_default();
-            self.category = Some(id.text());
-            s.echo(format!("New wires: category {name}."));
+            self.wire_type = Some(id.text());
+            s.echo(format!("New wires: wire type {name}."));
             return Ok(Step::Continue);
         }
         if self.asking_potential {
@@ -236,8 +236,8 @@ impl Wire {
                 self.asking_potential = true;
                 Ok(Step::Continue)
             }
-            Input::Keyword(k) if k == "Category" && self.points.is_empty() => {
-                self.asking_category = true;
+            Input::Keyword(k) if k == "Wire type" && self.points.is_empty() => {
+                self.asking_wire_type = true;
                 Ok(Step::Continue)
             }
             Input::Keyword(k) if k == "Join" => {
@@ -358,13 +358,13 @@ impl Interactive for Wire {
         "WIRE"
     }
     fn prompt(&self, s: &Session) -> Prompt {
-        if self.asking_category {
+        if self.asking_wire_type {
             let names = read(s, |p, _| {
                 let doc = p.ledger.document();
                 Ok(ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
             })
             .unwrap_or_default();
-            let mut p = Prompt::new(format!("Category for new wires [auto/{}]", names.join("/")), Accept::TEXT);
+            let mut p = Prompt::new(format!("Wire type for new wires [auto/{}]", names.join("/")), Accept::TEXT);
             p.default = Some("auto".into());
             return p;
         }
@@ -378,7 +378,7 @@ impl Interactive for Wire {
         }
         match self.points.last() {
             None => {
-                let mut p = Prompt::new("Specify first point of wire", Accept::POINT).kw(&["Potential", "Category", "Join"]);
+                let mut p = Prompt::new("Specify first point of wire", Accept::POINT).kw(&["Potential", "Wire type", "Join"]);
                 p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));
                 p
             }

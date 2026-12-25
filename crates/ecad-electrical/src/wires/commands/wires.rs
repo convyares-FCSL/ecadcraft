@@ -1,5 +1,5 @@
 //! The wire commands' rules: nets and their
-//! numbers, potentials and categories, the wiring settings, joins and the wire itself.
+//! numbers, potentials and wire types, the wiring settings, joins and the wire itself.
 //! Each function reads the document and returns the ops to commit and what to report.
 
 use ecad_model::geometry::units::Radians;
@@ -12,7 +12,7 @@ use ecad_model::{
     RouteId, Style, StyleRef, Wire, WireId,
 };
 
-use super::nets::{CategoryName, NetPage, NetPoint, NetReply, PotentialSetting, WiresettingsReply};
+use super::nets::{NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
 use crate::error::{CmdError, msg};
 use crate::wires;
 
@@ -68,20 +68,20 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
         .filter_map(|a| crate::continuations::continuation(doc, a).map(|(n, _)| n.unwrap_or_default().to_string()))
         .collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
-    let cats: BTreeSet<StyleRef> = net.wires.iter().filter_map(|c| draws.category(doc, *c).0).collect();
-    let named = |id: &StyleRef| CategoryName { id: id.text(), name: ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id) };
-    let uncategorised = net.wires.iter().any(|c| draws.category(doc, *c).0.is_none());
-    let (category, categories) = match (cats.len(), uncategorised) {
-        (1, false) => (cats.first().map(named), None),
+    let found: BTreeSet<StyleRef> = net.wires.iter().filter_map(|c| draws.wire_type(doc, *c).0).collect();
+    let named = |id: &StyleRef| WireTypeName { id: id.text(), name: ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id) };
+    let untyped = net.wires.iter().any(|c| draws.wire_type(doc, *c).0.is_none());
+    let (wire_type, wire_types) = match (found.len(), untyped) {
+        (1, false) => (found.first().map(named), None),
         (0, _) => (None, None),
-        _ => (None, Some(cats.iter().map(named).collect())),
+        _ => (None, Some(found.iter().map(named).collect())),
     };
     NetReply {
         number: wiring::net_number(doc, net),
         fixed: wiring::net_fixed(net),
         potential: pot.name,
-        category,
-        categories,
+        wire_type,
+        wire_types,
         wires: net.wires.iter().copied().collect(),
         points,
         continuations,
@@ -482,13 +482,13 @@ pub fn number_of(doc: &Document, c: WireId) -> Option<String> {
     wiring::wire_number(doc, c)
 }
 
-/// The ops giving `conductors` category `value` (`None`: clear their own), with the potential
-/// rule: a conductor on a net with no potential also gets the category's
+/// The ops giving `conductors` wire type `value` (`None`: clear their own), with the potential
+/// rule: a conductor on a net with no potential also gets the wire type's
 /// potential; a net that has another potential keeps it. Returns the ops and what to say.
 ///
 /// # Errors
 /// No such wire.
-pub(crate) fn category_ops(doc: &Document, conductors: &[WireId], value: Option<&StyleRef>) -> Result<(Vec<Op>, Option<String>), CmdError> {
+pub(crate) fn wire_type_ops(doc: &Document, conductors: &[WireId], value: Option<&StyleRef>) -> Result<(Vec<Op>, Option<String>), CmdError> {
     let pot = value
         .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "potential", None))
         .and_then(|r| crate::styles::wire::filled(&r));
@@ -511,10 +511,10 @@ pub(crate) fn category_ops(doc: &Document, conductors: &[WireId], value: Option<
             ops.push(Op::ModifyWire { id: *c, before: cond.clone(), after });
         }
     }
-    Ok((ops, kept.map(|n| format!("Category set; the net keeps potential {n}."))))
+    Ok((ops, kept.map(|n| format!("Wire type set; the net keeps potential {n}."))))
 }
 
-/// The wires `category` acts on.
+/// The wires `wiretype` acts on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wires {
     /// One wire.
@@ -525,25 +525,25 @@ pub enum Wires {
     Many(Vec<WireId>),
 }
 
-/// What `category` did.
+/// What `wiretype` did.
 #[derive(Debug, Clone)]
-pub(crate) struct Categorised {
+pub(crate) struct TypedWires {
     pub ops: Vec<Op>,
     /// The history label.
     pub label: String,
     pub wires: usize,
-    /// The category set (`None`: cleared).
-    pub category: Option<StyleRef>,
+    /// The wire type set (`None`: cleared).
+    pub wire_type: Option<StyleRef>,
     /// What to tell the person, when a net keeps its own potential.
     pub message: Option<String>,
 }
 
-/// `category`: the wires' own category `value` (an ID or a name, or `custom` for values of each wire's own;
+/// `wiretype`: the wires' own wire type `value` (an ID or a name, or `custom` for values of each wire's own;
 /// `None` clears it).
 ///
 /// # Errors
-/// No such wire; no such category.
-pub(crate) fn category(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: Wires, value: Option<&str>) -> Result<Categorised, CmdError> {
+/// No such wire; no such wire type.
+pub(crate) fn wire_type(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: Wires, value: Option<&str>) -> Result<TypedWires, CmdError> {
     let conductors: Vec<WireId> = match wires {
         Wires::One(c) => vec![c],
         Wires::Net(c) => {
@@ -559,16 +559,16 @@ pub(crate) fn category(doc: &Document, ids: &mut ecad_model::IdAllocator, wires:
         Some(v) => Some(crate::styles::find(doc, &crate::styles::wire::CATALOGUE, v)?),
         None => None,
     };
-    let (ops, message) = category_ops(doc, &conductors, id.as_ref())?;
+    let (ops, message) = wire_type_ops(doc, &conductors, id.as_ref())?;
     let label = match &id {
-        Some(i) => format!("Category {}", ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, i)),
-        None => "Clear category".into(),
+        Some(i) => format!("Wire type {}", ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, i)),
+        None => "Clear wire type".into(),
     };
-    Ok(Categorised { ops, label, wires: conductors.len(), category: id, message })
+    Ok(TypedWires { ops, label, wires: conductors.len(), wire_type: id, message })
 }
 
-/// [`category`] with `custom`: each wire that has no values of its own yet gets an empty record for them.
-fn custom(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: &[WireId]) -> Result<Categorised, CmdError> {
+/// [`wire_type`] with `custom`: each wire that has no values of its own yet gets an empty record for them.
+fn custom(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: &[WireId]) -> Result<TypedWires, CmdError> {
     use crate::styles::custom::{On, make};
     let mut ops = Vec::new();
     let mut last = None;
@@ -581,7 +581,7 @@ fn custom(doc: &Document, ids: &mut ecad_model::IdAllocator, wires: &[WireId]) -
         });
         last = Some(id);
     }
-    Ok(Categorised { ops, label: format!("Category {}", ecad_model::registry::styles::CUSTOM), wires: wires.len(), category: last, message: None })
+    Ok(TypedWires { ops, label: format!("Wire type {}", ecad_model::registry::styles::CUSTOM), wires: wires.len(), wire_type: last, message: None })
 }
 
 /// One row of the potentials table as given: words not given are empty.
@@ -605,7 +605,7 @@ pub(crate) struct PotentialRow {
     pub fed_by: Option<ecad_model::DeviceId>,
     /// What a person says of it; empty: nothing.
     pub description: String,
-    /// A colour or cross-section was given (they belong to wire categories now).
+    /// A colour or cross-section was given (they belong to wire types now).
     pub colours: bool,
 }
 
@@ -669,9 +669,9 @@ pub(crate) fn wire_settings(
         let mut rows = Vec::new();
         let mut names = BTreeSet::new();
         for r in table {
-            // Colours and cross-sections are wire categories' now.
+            // Colours and cross-sections are wire types' now.
             if r.colours {
-                return Err(CmdError::refused(msg::CATEGORY_COLOURS));
+                return Err(CmdError::refused(msg::WIRE_TYPE_COLOURS));
             }
             let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
@@ -784,28 +784,28 @@ pub fn join_wires(doc: &Document, page: PageId, at: Pt, quiet: &[Pt], max_points
     Ok(Joined::Tee { ops: edits.ops(), route, landed: landing.len(), at: place })
 }
 
-/// `wire`: the plan for drawing `input`, with `category` (an ID or a name), when
+/// `wire`: the plan for drawing `input`, with `wire_type` (an ID or a name), when
 /// given, on the wires the drawn route carries.
 ///
 /// # Semantics
-/// With a category, the commit's wire rewrite (`ecad_model::connectivity::wire_order::rewrite`) is run here on
-/// the document as the drawn route leaves it and its ops are part of the plan, so the category can be set on
+/// With a wire type, the commit's wire rewrite (`ecad_model::connectivity::wire_order::rewrite`) is run here on
+/// the document as the drawn route leaves it and its ops are part of the plan, so the wire type can be set on
 /// the wires it makes; the commit's own rewrite then finds nothing left to do. The wires are read once with
 /// [`Ledger::with_applied_and_rewrite`], on the live document, which is left as it was: nothing is copied.
 ///
 /// # Errors
-/// The route does not work (too many points…); no such category; the model refused the ops.
+/// The route does not work (too many points…); no such wire type; the model refused the ops.
 pub fn wire(
-    ledger: &mut Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, category: Option<&str>,
+    ledger: &mut Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, wire_type: Option<&str>,
 ) -> Result<wires::joining::WirePlan, CmdError> {
     let doc = ledger.document();
     let mut plan = wires::joining::plan_wire(doc, ids, input)?;
-    if let Some(c) = category {
+    if let Some(c) = wire_type {
         let id = crate::styles::find(doc, &crate::styles::wire::CATALOGUE, c)?;
         let route = plan.route;
         let (rewritten, more) = ledger.with_applied_and_rewrite(&plan.ops, |after, rewritten| {
             let carried = wires::routes::wires_of_route(after, route);
-            category_ops(after, &carried, Some(&id)).map(|(more, _)| (rewritten.to_vec(), more))
+            wire_type_ops(after, &carried, Some(&id)).map(|(more, _)| (rewritten.to_vec(), more))
         })??;
         plan.ops.extend(rewritten);
         plan.ops.extend(more);

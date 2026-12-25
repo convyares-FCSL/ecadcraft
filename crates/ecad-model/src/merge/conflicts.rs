@@ -814,7 +814,7 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
     m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields, checks });
 }
 
-/// A style record's name in texts: `Text style "Tag large"` (`Wire category "24 V DC"`).
+/// A style record's name in texts: `Text style "Tag large"` (`Wire type "24 V DC"`).
 pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id: &StyleRef, record: Option<&StyleRecord>) -> String {
     use crate::objects::styles::StyleCatalogue as C;
     let kind = match catalogue {

@@ -180,7 +180,7 @@ fn the_wire_commands_refuse_input_uniformly() {
         ("potential", json!({}), "`value` (text, or null) is required"),
         ("potential", json!({"value": "24V"}), "Give one of `wire` or `line`."),
         ("potential", json!({"wire": "00000000000000000000000000000001"}), "`value` (text, or null) is required"),
-        ("category", json!({"wires": "1", "value": null}), "`wires` must be a list of wire number or hex ids, or null"),
+        ("wiretype", json!({"wires": "1", "value": null}), "`wires` must be a list of wire number or hex ids, or null"),
         ("wiresettings", json!({"scheme": 1}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"scheme": "pages"}), r#"`scheme` must be one of "potential", "page", "page-column", or null"#),
         ("wiresettings", json!({"potentials": 1}), "`potentials` must be a list of objects, or null"),
@@ -201,7 +201,7 @@ fn the_wire_commands_keep_their_rule_words() {
         (
             "wire",
             json!({"points": [[0, 0], [9, 0]], "join": true, "junction": false}),
-            "`junction` is not a parameter of this command; it takes `category`, `join`, `points`, `potential`",
+            "`junction` is not a parameter of this command; it takes `join`, `points`, `potential`, `wire_type`",
         ),
         ("nets", json!({"after": "zz"}), "`after` must be a cursor from `next`"),
         ("net", json!({}), "one of `wire`, `connection_point` or `number` is required"),
@@ -210,9 +210,9 @@ fn the_wire_commands_keep_their_rule_words() {
         ("net", json!({"number": "999"}), "no net has number 999"),
         ("wirenumber", json!({"wire": "00000000000000000000000000000001", "value": "a b"}), "A wire number has no spaces or control characters."),
         ("potential", json!({"wire": "00000000000000000000000000000001", "value": "24V"}), "No such wire."),
-        ("category", json!({"value": null}), "Give one of `wire`, `net` or `wires`."),
+        ("wiretype", json!({"value": null}), "Give one of `wire`, `net` or `wires`."),
         ("wiresettings", json!({"digits": 9}), "`digits` must be 1 to 6"),
-        ("wiresettings", json!({"potentials": [{"name": "24V", "colour": "RD"}]}), ecad_electrical::msg::CATEGORY_COLOURS),
+        ("wiresettings", json!({"potentials": [{"name": "24V", "colour": "RD"}]}), ecad_electrical::msg::WIRE_TYPE_COLOURS),
         ("joinwires", json!({"at": [500, 500]}), ecad_electrical::msg::NO_ENDS_TO_JOIN),
         ("checks", json!({"kinds": ["nope"]}), "unknown check kind \"nope\""),
     ];
@@ -227,7 +227,7 @@ fn the_wire_commands_keep_their_rule_words() {
 fn an_unknown_parameter_is_refused() {
     let mut h = H::new(7002);
     let e = h.run("wire", json!({"points": [[0, 0], [9, 0]], "colour": "RD"})).err().unwrap_or_default();
-    assert_eq!(e, "`colour` is not a parameter of this command; it takes `category`, `join`, `points`, `potential`");
+    assert_eq!(e, "`colour` is not a parameter of this command; it takes `join`, `points`, `potential`, `wire_type`");
     assert!(h.doc().wires().is_empty(), "nothing was drawn");
 }
 

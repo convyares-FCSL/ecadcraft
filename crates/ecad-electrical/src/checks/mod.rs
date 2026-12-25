@@ -302,7 +302,7 @@ impl Check {
             | Kind::ConnectorOver
             | Kind::StyleUnknown
             | Kind::StyleLimits
-            | Kind::CategoryPotentialTwice
+            | Kind::WireTypePotentialTwice
             | Kind::WireAllowance
             | Kind::PageTypeUnknown
             | Kind::FolderStartUnknown

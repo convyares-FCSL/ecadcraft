@@ -503,7 +503,7 @@ fn the_frame_view_follows_the_rest_of_its_map() {
     let cases: Vec<(&str, PageId, Vec<Op>, bool)> = vec![
         ("a frame style record", first, vec![style(StyleCatalogue::Frame)], true),
         ("a text style record", first, vec![style(StyleCatalogue::Text)], true),
-        ("a wire style record", first, vec![style(StyleCatalogue::Wire)], false),
+        ("a wire type record", first, vec![style(StyleCatalogue::Wire)], false),
         ("the standard switched", first, vec![Op::SetStandard { before: current.clone(), after: other }], true),
         ("the standard unchanged", first, vec![Op::SetStandard { before: current.clone(), after: current.clone() }], false),
         ("the next page renumbered", first, vec![renumber(second)], true),

@@ -143,11 +143,11 @@ pub(crate) fn text_label(row: &Row) -> String {
 }
 
 /// Whether `r` is a wire's own type, which is in its Wire section rather than among the page's defaults.
-fn is_category(r: &crate::inspector::Row) -> bool {
-    r.key == ecad_model::connectivity::wiring::WIRE_CATEGORY
+fn is_wire_type(r: &crate::inspector::Row) -> bool {
+    r.key == ecad_model::connectivity::wiring::WIRE_TYPE
 }
 
-/// Any section: its rows, note and buttons in one folding section, a wire's type (its category) after its rows; its
+/// Any section: its rows, note and buttons in one folding section, a wire's type after its rows; its
 /// texts' shown settings in a second one, folded.
 fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<InspectorAction>) {
     // This page: its number and title at the right, as the Browser writes them.
@@ -166,7 +166,7 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
             fields::prop(ui, sh, &s.target, s.kind.word(), row, &row.label, if row.inherited { tr!("inspector.device.from_project") } else { "" });
         }
         if s.kind == SectionKind::Wire {
-            insp.show_rows(ui, writable, out, is_category);
+            insp.show_rows(ui, writable, out, is_wire_type);
         }
         if let Some(n) = &s.note {
             ui.label(w::rich(ui, n, ui_type::SMALL, w::text_3()));
@@ -632,11 +632,11 @@ pub(crate) fn page_defaults(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<In
     if cx.insp.device.is_some() || cx.insp.rows.is_empty() {
         return;
     }
-    let rows = cx.insp.rows.iter().filter(|r| !is_category(r)).count();
+    let rows = cx.insp.rows.iter().filter(|r| !is_wire_type(r)).count();
     let mut folded = std::mem::take(&mut cx.insp.folded);
     let insp = &mut *cx.insp;
     w::section(ui, &mut folded, cx.full, "defaults", tr!("inspector.levels.defaults_on_this_page"), &rows.to_string(), true, |ui| {
-        insp.show_rows(ui, cx.writable, out, |r| !is_category(r));
+        insp.show_rows(ui, cx.writable, out, |r| !is_wire_type(r));
     });
     cx.insp.folded = folded;
 }
