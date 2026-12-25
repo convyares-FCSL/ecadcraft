@@ -312,7 +312,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-31 ✓ | A cable's supplier and pack typed in the app; its **Designation** field goes, as it is another name for its tag | Built | Owner |
 | WIR-32 | Rated voltage, sheath and approval on a cable type, checked against the supply | Not kept | Review |
 | WIR-33 | Rating inputs kept apart for wires and cables, and "protected by" able to name any fused terminal; after TER-21 | One shared set; a position is a number only | Review |
-| WIR-34 | A merge says when two people changed a wire's length or protection | It shows a conflict without the reason | Review |
+| WIR-34 W | A merge says when two people changed a wire's length or protection | Built. Both values are shown, in the conflict and in the list of changes | Review |
 | WIR-35 | A potential's kind is asked for when it is made, and its supply has one name; with WIR-11 | A blank kind is treated as a line, unsaid | Review |
 | WIR-36 W | Take one wire off its cable, from the wire's wheel and by command | Built | Use |
 | WIR-37 W | Moving the end of a core's line keeps its wire along that line when a drain lands on it | Built | Use |

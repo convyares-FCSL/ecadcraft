@@ -118,15 +118,17 @@ impl Shown for WireNumber {
 }
 
 impl Shown for CircuitInputs {
+    /// The inputs it sets, in words.
     fn shown(&self, _: &[&Document]) -> String {
-        format!("{self:?}")
+        self.values().into_iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ")
     }
 }
 
 impl Shown for ProtectedBy {
-    /// The protecting device's tag.
+    /// The protecting device's tag, and which of its fuses or poles (`-F01:3`).
     fn shown(&self, docs: &[&Document]) -> String {
-        name_of(docs, Obj::Device(self.device))
+        let tag = name_of(docs, Obj::Device(self.device));
+        self.position.map_or_else(|| tag.clone(), |n| format!("{tag}:{n}"))
     }
 }
 
@@ -247,6 +249,11 @@ pub(crate) fn page_location(v: &Option<LocationId>, _: &[&Document]) -> String {
 /// A page's function: its short id, or `(project's)`.
 pub(crate) fn page_function(v: &Option<FunctionId>, _: &[&Document]) -> String {
     v.map_or_else(|| "(project's)".to_string(), FunctionId::short)
+}
+
+/// A wire's length with its unit (`"12.5 m"`), else `(none)`.
+pub(crate) fn metres(v: &Option<crate::objects::loose_part::Qty>, _: &[&Document]) -> String {
+    v.map_or_else(|| "(none)".into(), |q| format!("\"{q} m\""))
 }
 
 /// A wire's or route's potential by its name in the first state that has the row (`"24V"`), else `(none)`.

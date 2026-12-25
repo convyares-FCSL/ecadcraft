@@ -8,7 +8,7 @@ use crate::naming::id::{ConnectionPointId, DeviceId, PageId};
 use crate::naming::tag::{self};
 use crate::{Document, End, Properties, Subject};
 
-use super::{conflicts::*, one_place, rules::*, state::*};
+use super::{conflicts::*, fields::Shown as _, one_place, rules::*, state::*};
 
 /// The source's changes since the ancestor, for the preview.
 pub(super) fn changes(inp: &Inputs<'_>, objects: &[Obj]) -> (Vec<Change>, Vec<PageId>) {
@@ -91,6 +91,9 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
             Obj::Cable(c) => d.cables.get(&c).map(|x| {
                 let mut p = x.properties.clone();
                 p.extend(x.cable_type.as_ref().map(|t| (crate::document::doc::cable::CABLE_TYPE_KEY.to_string(), t.text())));
+                p.extend(x.length.map(|q| ("length".to_string(), format!("{q} m"))));
+                p.extend(x.load.map(|a| ("load".to_string(), a.to_string())));
+                p.extend(x.protected_by.map(|d| ("protected_by".to_string(), d.device.hex())));
                 p
             }),
             Obj::Page(p) => d.pages.get(&p).map(|x| x.display.clone()),
@@ -108,7 +111,20 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
                 return format!("· {word} {} → {}", show(x.end(e)), show(y.end(e)));
             }
         }
-        let (vx, vy) = (x.values(), y.values());
+        // A value naming another object shows its name, never its ID.
+        let values = |w: &crate::Wire| {
+            let mut out = w.values();
+            for (k, v) in &mut out {
+                match *k {
+                    "potential" => *v = super::shown::potential(&w.potential, &docs).trim_matches('"').to_string(),
+                    "protected by" => v.clone_from(&w.protected_by.map_or_else(String::new, |p| p.shown(&docs))),
+                    "busbar" => v.clone_from(&w.busbar.map_or_else(String::new, |d| name_of(&docs, Obj::Device(d)))),
+                    _ => {}
+                }
+            }
+            out
+        };
+        let (vx, vy) = (values(x), values(y));
         let name = |v: &[(&'static str, String)], k: &str| v.iter().find(|(n, _)| *n == k).map(|(_, t)| t.clone());
         let mut keys: Vec<&'static str> = vx.iter().chain(&vy).map(|(n, _)| *n).collect();
         keys.dedup();
