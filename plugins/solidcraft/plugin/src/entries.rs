@@ -22,7 +22,7 @@
 //!   sheet, all of the space inside SolidCraft's sheet border, so ECAD crops the border off.
 //! - The `message` says how many devices it drew, names every other device of the panel with why it is not on the sheet, and
 //!   says what else the person should know: a drawing made again, a view past its place, a device in both views.
-//! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
+//! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`])
 //!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
 //!   ([`MAX_REPLY_BYTES`]) before writing a file.
 //! - A file the approved folder refuses is reported with the approval it needs and how to do without it.
@@ -46,7 +46,8 @@ use crate::{Error, Host};
 
 /// The folder grant the plugin reads exchange files from and writes drawings to.
 pub const GRANT: &str = "panel";
-/// Commands one run may make: the manifest's `host_calls`.
+/// Most commands one run makes, so a panel of any size ends in good time. SolidCraft's own limit is far above it, as both
+/// entries are long jobs.
 pub const MAX_COMMANDS: usize = 4000;
 /// The plugin's name and version, as the drawing map's `made_by` gives it.
 pub const MADE_BY: &str = concat!("SolidCraft with ECAD panel plugin ", env!("CARGO_PKG_VERSION"));
@@ -118,7 +119,9 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
         (Some(Value::String(text)), None) => exchange::read(text.as_bytes()),
         (Some(v @ Value::Object(_)), None) => exchange::read(v.to_string().as_bytes()),
         (Some(_), None) => Err(Error::invalid("exchange", "the panel exchange file's JSON, as text or as an object")),
-        (None, Some(path)) => exchange::read(&granted(host.read_file(GRANT, path), "pass the exchange file's text as `exchange`")?),
+        (None, Some(path)) => {
+            exchange::read(&granted(host.read_file(GRANT, path), "give the exchange file's content to the entry `import-text` as `exchange`")?)
+        }
         (None, None) => Err(Error::invalid("file", "name the panel exchange file (`*.panel.json`) in the approved folder")),
     }
 }

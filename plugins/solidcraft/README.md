@@ -9,7 +9,7 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 [Panel exchange file](../../docs/reference/panel-exchange.md).
 
 - Its own Cargo workspace, outside ECAD's. It uses no ECAD crate: the two JSON formats are the whole contract.
-- A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `command-plugin`),
+- A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin`),
   checked against SolidCraft 0.54.1. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
   plugin guide says to; its copyright and licence notice is `wit/NOTICE`. Nothing else of SolidCraft is copied.
@@ -23,7 +23,8 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 
 | Entry | Effect | What it does |
 | --- | --- | --- |
-| `import` | edit | Reads a panel exchange file, given as its text (`exchange`) or as a file name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
+| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
+| `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as `<name>.dxf` with its map `<name>.map.json` into the approved folder and returns the map. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made; `name` defaults to the location (`+CP1`). For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
@@ -145,17 +146,17 @@ screen asks for:
 - **The `file` commands**, for full detail only: SolidCraft writes that DXF itself with `drawing.export`, into the approved
   folder. Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
   asks for is approved.
-- **Commands per run: 4000.** A run makes about three SolidCraft commands per device. SolidCraft's own ceiling
-  is 256, so raise **Max plugin host calls** to 4000 in **Preferences › Plugins** first (headless:
-  `"max_host_calls": 4000` in the file given to `solidcraft-cli --plugin-limits`).
+
+No SolidCraft setting has to be changed. SolidCraft allows a plugin 256 commands a run (**Max plugin host calls** in **Preferences ›
+Plugins**) and refuses one that asks for more. A run makes about three commands per device, so each entry is a *long job*, which
+SolidCraft gives over a million commands and ten minutes whatever that setting is, and the plugin asks for no more than 256. A job shows its
+progress and a Cancel at the bottom right of the view, has no **Preview** box, and is one undo step.
 
 The plugin has no network access and touches no file outside the approved folder. A file refused because the
 folder was not approved is reported with the approval it needs.
 
-**Limits of one run.** At 4000 commands, `import` handles a panel of up to about 1,300 devices and refuses a
-larger one before building anything (a unit test keeps the manifest's `host_calls` and the plugin's count equal).
-`drawing` makes about three commands per device, so SolidCraft's own ceiling of 256 is reached at about 65 devices. Two limits of
-SolidCraft end it before the 4000 do: the outline comes back as text of at most 1 MiB, which over 600 plain devices fit in, and a
+**Limits of one run.** The plugin itself makes at most 4000 commands a run: `import` handles a panel of up to about 1,300 devices and
+refuses a larger one before building anything. Two limits of SolidCraft end `drawing` before that: the outline comes back as text of at most 1 MiB, which over 600 plain devices fit in, and a
 view in full detail takes at most 1000 parts.
 
 A plugin's reply is at most 1 MiB. Full detail written to a file does not pass through a reply, so it can be of any size (ECAD
@@ -165,11 +166,16 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 
 ## Run
 
-From the Plugins menu (or the Model tab's Plugins group), in a new design: **ECAD Panel › import**, give the
-exchange file's name (`+CP1.panel.json`), lay the panel out, then **ECAD Panel › drawing**.
+In a new design: **Import a panel from ECAD**, give the exchange file's name (`+CP1.panel.json`), lay the panel out, then **Send the
+drawing to ECAD**. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
+**ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
+commands, SolidCraft's browser and a small panel that says what each does; the manifest declares it, and `guest.rs` returns the same
+declaration, as SolidCraft compares the two.
+
+Parts may be hidden or sorted into browser folders: `drawing` draws them all the same.
 
 An agent with SolidCraft's MCP server calls `plugin.inspect` on the package folder, then `plugin.run` with the
-hash, `entry: "import"` and `params: {"exchange": <the JSON ECAD's panelexport returned>}`, and later
+hash, `entry: "import-text"` and `params: {"exchange": <the JSON ECAD's panelexport returned>}`, and later
 `entry: "drawing"` with `params: {"files": false, "include_dxf": true}`; it passes the reply's `dxf` and `map` to
 ECAD's `underlay`.
 

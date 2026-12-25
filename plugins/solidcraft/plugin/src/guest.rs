@@ -4,14 +4,20 @@
 use serde_json::Value;
 
 use crate::bindings::craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
+use crate::bindings::craft::plugin::ui::{
+    Declarations, DesignKind, DockZone, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, UiEvent, Widget, WorkspaceSpec,
+};
 use crate::bindings::craft::plugin::{commands, control, files};
-use crate::bindings::exports::craft::plugin::entry;
+use crate::bindings::exports::craft::plugin::{entry, ui_provider};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
 pub(crate) struct Plugin;
 
 struct Guest;
+
+/// The manifest, which declares the panel and the workspace; SolidCraft wants the same from [`ui_provider::Guest::describe`].
+const MANIFEST: &str = include_str!("../../package/plugin.json");
 
 fn from_host(e: PluginError) -> Error {
     match e {
@@ -65,4 +71,74 @@ impl entry::Guest for Plugin {
     fn execute(entry: String, params: String) -> Result<String, PluginError> {
         crate::execute(&mut Guest, &entry, &params).map_err(to_host)
     }
+}
+
+/// The panel holds only text and the ribbon runs the entries, so there is no event to act on.
+impl ui_provider::Guest for Plugin {
+    fn describe() -> Declarations {
+        let manifest: Value = serde_json::from_str(MANIFEST).unwrap_or_default();
+        declared(&manifest["runtime"]["ui"])
+    }
+
+    fn on_event(_event: UiEvent) -> Result<(), PluginError> {
+        Ok(())
+    }
+
+    fn on_enter(_workspace: String) -> Result<(), PluginError> {
+        Ok(())
+    }
+
+    fn on_exit(_workspace: String) -> Result<(), PluginError> {
+        Ok(())
+    }
+}
+
+fn list<T>(v: &Value, of: impl Fn(&Value) -> T) -> Vec<T> {
+    v.as_array().into_iter().flatten().map(of).collect()
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+fn zone(v: &Value) -> DockZone {
+    match v.as_str() {
+        Some("left") => DockZone::Left,
+        Some("bottom") => DockZone::Bottom,
+        _ => DockZone::Right,
+    }
+}
+
+/// The manifest's `runtime.ui` as SolidCraft's records. It reads what this manifest uses: groups and text.
+fn declared(ui: &Value) -> Declarations {
+    let index = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
+    let widget = |v: &Value| match &v["widget"]["group"] {
+        Value::Array(_) => Widget::Group(list(&v["widget"]["group"], index)),
+        _ => Widget::Text(text(&v["widget"]["text"])),
+    };
+    let panel = |p: &Value| PanelSpec {
+        id: text(&p["id"]),
+        title: text(&p["title"]),
+        zones: list(&p["zones"], zone),
+        layout: Layout { root: index(&p["layout"]["root"]), nodes: list(&p["layout"]["nodes"], |n| Node { widget: widget(n) }) },
+    };
+    let group = |g: &Value| RibbonGroup { name: text(&g["name"]), entries: list(&g["entries"], text) };
+    let kind = |k: &Value| match k.as_str() {
+        Some("assembly") => DesignKind::Assembly,
+        Some("sketch") => DesignKind::Sketch,
+        Some("drawing") => DesignKind::Drawing,
+        _ => DesignKind::Part,
+    };
+    let workspace = |w: &Value| WorkspaceSpec {
+        id: text(&w["id"]),
+        name: text(&w["name"]),
+        icon: text(&w["icon"]),
+        applies_to: list(&w["applies_to"], kind),
+        ribbon: list(&w["ribbon"], |t| RibbonTab { name: text(&t["name"]), groups: list(&t["groups"], group) }),
+        panels: list(&w["panels"], |p| (zone(&p[0]), list(&p[1], text))),
+        builtin_panels: list(&w["builtin_panels"], text),
+        on_enter: w["on_enter"].as_str().map(str::to_string),
+        on_exit: w["on_exit"].as_str().map(str::to_string),
+    };
+    Declarations { ui_version: index(&ui["ui_version"]), panels: list(&ui["panels"], panel), workspaces: list(&ui["workspaces"], workspace) }
 }

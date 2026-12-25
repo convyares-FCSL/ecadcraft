@@ -3,7 +3,8 @@
   "name": "ECAD Panel",
   "version": "0.1.0",
   "description": "Builds an ECAD enclosure in 3D from its panel exchange file and draws it back for ECAD as a DXF and its drawing map.",
-  "capabilities": ["commands@0.2", "storage@0.1"],
+  "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1"],
+  "min_host_version": "0.72.0",
   "runtime": {
     "module": "ecad-panel.wasm",
     "data_format": 1,
@@ -39,31 +40,42 @@
     "entries": [
       {
         "name": "import",
-        "title": "Import a panel from ECAD",
         "description": "Builds the enclosure and one box per device from the panel exchange file ECAD exported. Use a new design.",
         "effect": "edit",
+        "job": true,
+        "slots": [{"kind": "ribbon", "name": "Model", "label": "Import panel"}],
         "input_schema": {
           "type": "object",
-          "x-solidcraft-field-order": "declared",
-          "x-solidcraft-sections": "collapsible",
+          "title": "Import a panel from ECAD",
           "properties": {
-            "file": {"type": "string", "title": "Panel exchange file", "description": "Its name in the approved folder, for example +CP1.panel.json", "default": ""},
-            "exchange": {
-              "title": "The file's content",
-              "description": "For agents only: the JSON itself, instead of a file name",
-              "x-solidcraft-section": "For agents",
-              "x-solidcraft-section-open": false
-            }
+            "file": {"type": "string", "title": "Panel exchange file", "description": "Its name in the approved folder, for example +CP1.panel.json", "default": ""}
           }
         }
       },
       {
-        "name": "drawing",
-        "title": "Send the drawing to ECAD",
-        "description": "Draws the plate and door on a sheet and writes it for ECAD. Later runs update the same drawing and keep your views, dimensions and notes. Full detail also needs the File commands approved.",
+        "name": "import-text",
+        "description": "For agents and scripts: as import, from the panel exchange file's content instead of its name.",
         "effect": "edit",
+        "job": true,
+        "host_ui": false,
         "input_schema": {
           "type": "object",
+          "title": "Import a panel from ECAD, given as text",
+          "properties": {
+            "exchange": {"title": "The panel exchange file's content", "description": "The JSON ECAD's panelexport returned, as an object or as text"}
+          },
+          "required": ["exchange"]
+        }
+      },
+      {
+        "name": "drawing",
+        "description": "Draws the plate and door on a sheet and writes it for ECAD. Later runs update the same drawing and keep your views, dimensions and notes. Full detail also needs the File commands approved.",
+        "effect": "edit",
+        "job": true,
+        "slots": [{"kind": "ribbon", "name": "Model", "label": "Send drawing"}],
+        "input_schema": {
+          "type": "object",
+          "title": "Send the drawing to ECAD",
           "x-solidcraft-field-order": "declared",
           "x-solidcraft-sections": "collapsible",
           "properties": {
@@ -97,7 +109,39 @@
         }
       }
     ],
-    "limits": {"fuel": 20000000000, "memory_mib": 128, "host_calls": 4000, "deadline_ms": 30000},
+    "limits": {"fuel": 20000000000, "memory_mib": 128, "host_calls": 256, "deadline_ms": 30000},
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "guide",
+          "title": "ECAD Panel",
+          "zones": ["right", "left"],
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"group": [1, 2, 3]}},
+              {"widget": {"text": "Import panel: builds the enclosure and one box per device from the file ECAD exported. Use a new design."}},
+              {"widget": {"text": "Send drawing: draws the plate and the door as they are now and writes the DXF and its map for ECAD."}},
+              {"widget": {"text": "Send again after any change. Your views, dimensions and notes on the drawing stay."}}
+            ]
+          }
+        }
+      ],
+      "workspaces": [
+        {
+          "id": "ecad",
+          "name": "ECAD",
+          "icon": "ws_design",
+          "applies_to": ["part", "assembly", "drawing"],
+          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["import", "drawing"]}]}],
+          "panels": [["right", ["guide"]]],
+          "builtin_panels": ["browser"],
+          "on_enter": null,
+          "on_exit": null
+        }
+      ]
+    },
     "permissions": {
       "command_groups": ["file"],
       "files": [{"name": "panel", "read": true, "write": true}]

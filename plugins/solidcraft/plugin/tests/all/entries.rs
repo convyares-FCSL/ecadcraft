@@ -944,7 +944,10 @@ fn a_sheet_with_no_size_and_a_missing_folder_are_refused_in_words() {
 #[test]
 fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_count_on() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    assert_eq!(manifest["runtime"]["limits"]["host_calls"].as_u64(), Some(MAX_COMMANDS as u64), "one budget in the manifest and the code");
+    // SolidCraft refuses a plugin that asks for more than the person's own ceiling, 256 unless they changed it, and gives a
+    // long job over a million whatever that ceiling is.
+    assert!(manifest["runtime"]["limits"]["host_calls"].as_u64().unwrap() <= 256);
+    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&example_text());
@@ -963,6 +966,38 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 }
 
 /// A panel with a device on the plate and one on the door.
+/// SolidCraft keeps Run off for a form with a field it cannot draw, and heads the dialog with the schema's own title.
+#[test]
+fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false).collect();
+    assert!(forms.iter().any(|e| e["name"] == "import") && forms.iter().any(|e| e["name"] == "drawing"));
+    for e in forms {
+        let schema = &e["input_schema"];
+        assert!(schema["title"].as_str().is_some_and(|t| t.contains("ECAD")), "{}", e["name"]);
+        assert!(schema["required"].is_null(), "{} runs as it opens or after its file name", e["name"]);
+        for (name, field) in schema["properties"].as_object().unwrap() {
+            let drawn = match field["type"].as_str() {
+                Some("string" | "number" | "integer" | "boolean") => true,
+                Some("array") => field["x-solidcraft-selection"].is_object(),
+                _ => false,
+            };
+            assert!(drawn, "{}: SolidCraft's form cannot draw `{name}`", e["name"]);
+        }
+    }
+}
+
+/// An agent gives the exchange file's content to an entry of its own, as JSON or as text.
+#[test]
+fn an_agent_imports_the_content_without_a_file() {
+    for exchange in [example_value(), json!(example_text())] {
+        let mut h = Stand { files_refused: true, ..Stand::default() };
+        execute(&mut h, "import-text", &json!({"exchange": exchange}).to_string()).unwrap();
+        assert!(h.stored.unwrap()["panel"].is_object());
+    }
+}
+
 fn two_devices() -> Stand {
     let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
     h.import(&with_devices(vec![plate_device(1, [150.0, 300.0], SMALL, 0, false), door_device(2, [300.0, 500.0], SMALL)]));

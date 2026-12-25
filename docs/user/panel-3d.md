@@ -42,10 +42,12 @@ list.`, `Cannot write C:/…: <reason>.`
 
 ECAD ships a SolidCraft plugin, **ECAD Panel**, that builds the panel from the file and draws it back. Building
 and installing it is in its [README](../../plugins/solidcraft/README.md). At install, approve the folder you export
-to (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands; and first raise SolidCraft's **Max plugin host calls** to 4000
-(**Preferences › Plugins**): a run makes about three SolidCraft commands per device.
+to (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands. No SolidCraft setting has to be changed.
 
-1. In a new SolidCraft design, run **ECAD Panel › import** from the Plugins menu and give the file's name in that
+Its two commands, **Import a panel from ECAD** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
+the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render.
+
+1. In a new SolidCraft design, run **Import a panel from ECAD** and give the file's name in that
    folder (`+CP1.panel.json`). It builds the enclosure, the mounting plate, the door, the rails and trunking, and
    one box per device at its footprint, named by tag (`-K01`), with the device's part number and its ECAD id
    (the property `ecad.device`):
@@ -61,7 +63,7 @@ to (the plugin reads and writes only there) and, for drawings in full detail, it
    (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
    model only. A maker's plate or door goes in the component `Mounting plate` or `Door` the same way; the walls can be
    replaced freely.
-3. Run **ECAD Panel › drawing**. The first time it makes the drawing `Panel +CP1` with the plate's front view and the door
+3. Run **Send the drawing to ECAD**. The first time it makes the drawing `Panel +CP1` with the plate's front view and the door
    seen from outside, at the largest standard scale that fits the sheet, and writes `+CP1.dxf` and `+CP1.map.json` into the
    folder. Open the drawing in SolidCraft to see what ECAD gets: the DXF is that sheet. The form asks for:
 
@@ -92,7 +94,7 @@ to (the plugin reads and writes only there) and, for drawings in full detail, it
 
 ### The drawing is yours
 
-Run **drawing** again after any change in 3D. It uses the drawing that is there, by its identity and not its name, so rename
+Run **Send the drawing to ECAD** again after any change in 3D. It uses the drawing that is there, by its identity and not its name, so rename
 it freely. It changes only what it put there itself: what its two views show, its tags and its view titles. Views you moved,
 rescaled or added, their settings, your dimensions, notes, title block and sheet stay as you left them, and the DXF and the map are written from
 the views as they now stand.
@@ -105,6 +107,8 @@ the views as they now stand.
   anew.
 - Hidden lines are off in every view the plugin makes. To see them, open the drawing, select the view and set its style to show hidden
   lines; later runs keep that. In full detail, with them off, you see of a push button only what comes through the door.
+- Parts hidden in the 3D model, or put in browser folders, are drawn all the same: hide the door to work on the plate, and the door and
+  its devices are still sent.
 - A part you hide in a view is left out of the drawing, but ECAD still shows its tag.
 - A title you moved stays where you put it. The tags are written again each time, in the middle of each device: do not edit them.
 
@@ -131,14 +135,13 @@ first, or draw in full detail. The same goes for a design where you switched the
 4. Activate your own row again (`Default`). The boxes disappear from the model; the drawing keeps the dimension.
    If you leave `ECAD outline` active and your own row has other values (a part switched off, another size), the next drawing
    shows the panel as `ECAD outline` has it, and the message says so: activate your own row and draw again.
-5. Run **ECAD Panel › drawing**. The dimension goes to ECAD with the drawing, and follows the devices when they move.
+5. Run **Send the drawing to ECAD**. The dimension goes to ECAD with the drawing, and follows the devices when they move.
 
 In full detail a dimension needs none of this: add it to the view as in any SolidCraft drawing.
 
 ### Limits and refusals
 
-**Limits.** One run of the plugin may make 4000 SolidCraft commands, so import handles a panel of up to about
-1,300 devices and refuses a larger one before building anything. An outline can hold over 600 devices and a drawing in full
+**Limits.** Import handles a panel of up to about 1,300 devices and refuses a larger one before building anything. An outline can hold over 600 devices and a drawing in full
 detail up to about 1,000; past that SolidCraft refuses. A drawing in full detail goes by file, so its file can be of any size; ECAD reads
 a DXF of up to 16 MB, and the message warns of a larger one. Only an agent that asks for the DXF as text is held to
 SolidCraft's 1 MiB for a plugin's reply, and the refusal names the ways out.
@@ -158,7 +161,7 @@ in ECAD:
 is refused and nothing is written: put its model back in `Mounting plate` or `Door`, or delete that view from the drawing.
 
 Then place `+CP1.dxf` in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
-`exchange` to the plugin's import, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
+`exchange` to the plugin's `import-text`, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
 reply's `dxf` and `map` to `underlay`.
 
 ## Place the drawing from 3D

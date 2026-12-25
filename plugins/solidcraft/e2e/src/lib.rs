@@ -262,8 +262,6 @@ pub struct Drawn {
 /// # Errors
 /// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
 pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str, name: Option<&str>) -> Result<Drawn, String> {
-    let limits = folder.join("plugin-limits.json");
-    std::fs::write(&limits, r#"{"max_host_calls": 4000, "max_deadline_ms": 30000}"#).map_err(|e| format!("{}: {e}", limits.display()))?;
     let plugins = folder.join("plugins");
     // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
     std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
@@ -273,12 +271,11 @@ pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange
     }
     let zip = local_zip.as_path();
     let d = folder.to_str().ok_or("the folder's path is not text")?;
-    let limits_arg = limits.to_str().ok_or("the folder's path is not text")?;
     let plugins_arg = plugins.to_str().ok_or("the folder's path is not text")?;
     let mut sc = Mcp::start(
         "solidcraft-cli",
         solidcraft,
-        &["--plugin-limits", limits_arg, "--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d],
+        &["--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d],
         &folder.join("solidcraft.log"),
     )?;
     let mut cmd = |id: &str, params: Value| sc.tool("call_command", json!({"id": id, "params": params}));

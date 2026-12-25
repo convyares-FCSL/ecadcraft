@@ -99,9 +99,9 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         serde_json::from_str(params).map_err(|e| Error::invalid("params", e.to_string()))?
     };
     let reply = match entry {
-        "import" => entries::import(host, &params)?,
+        "import" | "import-text" => entries::import(host, &params)?,
         "drawing" => entries::drawing(host, &params)?,
-        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import and drawing"))),
+        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import, import-text and drawing"))),
     };
     Ok(reply.to_string())
 }
