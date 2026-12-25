@@ -358,6 +358,8 @@ pub struct Context {
     pub table: Option<std::sync::Arc<ratingtable::Table>>,
     /// A subject's typed load, else the current through its net from the load tree.
     loads: Loads,
+    /// Which devices protect the wires of each net asked for.
+    pub(crate) traces: trace::Traces,
 }
 
 impl Context {
@@ -404,7 +406,14 @@ impl Context {
                 }
             }
         }
-        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: Loads::default() }
+        Context {
+            draws: wire::WireDraws::new(doc),
+            temps,
+            boxes: crate::locations::BoxCache::default(),
+            table: None,
+            loads: Loads::default(),
+            traces: trace::Traces::default(),
+        }
     }
 }
 
@@ -516,6 +525,12 @@ fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
         return true;
     }
     let (cat, _) = ctx.draws.category(doc, c);
+    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+}
+
+/// Whether the type the wires of `net` take when they have none of their own gives them a rated current.
+pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::connectivity::NetData) -> bool {
+    let (cat, _) = ctx.draws.category_on(doc, Some(net));
     sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
 }
 
@@ -1056,6 +1071,6 @@ pub fn subjects(doc: &Document, ctx: &Context) -> Vec<RatedSubject> {
 /// One subject's rating, traced now (the `ratings` command, the panels).
 pub fn rating_of(doc: &Document, s: RatedSubject) -> Rating {
     let mut ctx = Context::new(doc);
-    let found = trace::trace_subject(doc, s);
+    let found = ctx.traces.of(doc, s);
     evaluate(doc, &mut ctx, s, &found)
 }

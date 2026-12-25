@@ -524,13 +524,18 @@ impl WireDraws {
 
     /// The category of conductor `c` and where it came from.
     pub fn category(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, CategoryFrom) {
-        let e = &crate::defaults::styles::WIRE_CATEGORY;
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.clone());
         if let Some(id) = own.filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
             return (Some(id), CategoryFrom::Own);
         }
         let conn = doc.connectivity();
-        if let Some(net) = conn.net_of_conductor(c).and_then(|id| conn.net(id)) {
+        self.category_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
+    }
+
+    /// The category a wire of `net` with none of its own has, and where it came from.
+    pub(crate) fn category_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, CategoryFrom) {
+        let e = &crate::defaults::styles::WIRE_CATEGORY;
+        if let Some(net) = net {
             let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
             if let (Some(p), Some(pid)) = (pot.name, pot.id)
                 && let Some(id) = self.for_potential(pid)

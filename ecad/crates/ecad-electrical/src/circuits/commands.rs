@@ -954,7 +954,10 @@ impl Generic for Rating {
                 ratings: subjects
                     .iter()
                     .take(PAGE)
-                    .map(|s| rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &circuits::trace::trace_subject(doc, *s))))
+                    .map(|s| {
+                        let found = ctx.traces.of(doc, *s);
+                        rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &found))
+                    })
                     .collect(),
             }
         }))
@@ -1107,7 +1110,7 @@ impl Generic for Ratings {
             .skip(from)
             .take(PAGE)
             .map(|s| {
-                let found = circuits::trace::trace_subject(doc, *s);
+                let found = ctx.traces.of(doc, *s);
                 rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &found))
             })
             .collect();

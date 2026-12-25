@@ -59,7 +59,8 @@ use types::*;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Ledger {
-    doc: Document,
+    /// Shared with whoever reads this state of it off the thread ([`Ledger::shared`]); an edit made meanwhile copies it.
+    doc: Arc<Document>,
     /// The transactions after [`Ledger::base`], oldest first: `log[i].seq == base + i + 1`.
     log: Vec<Transaction>,
     /// The sequence number the in-memory log starts after: 0 for a ledger replayed from the
