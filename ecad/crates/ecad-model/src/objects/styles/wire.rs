@@ -1,7 +1,7 @@
 //! Wire types: the `wire` catalogue's typed record.
 //!
 //! A wire type is a library entry a wire refers to: the potential it is the default for, its size,
-//! colours and insulation, its BOM part, its allowance, its datasheet rating and its drawn line.
+//! colours and insulation, its BOM part, its ferrule, its allowance, its datasheet rating and its drawn line.
 //! Every field is optional: an absent field inherits from the next layer (the standard, the
 //! built-in type, the catalogue's defaults).
 //!
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::colour::ConductorColour;
 use crate::geometry::units::{Amps, Celsius, Metres, Mm};
 use crate::naming::text::Text;
+use crate::objects::parts::PartLine;
 use crate::objects::wire::{Colours, WireSize};
 
 crate::word_enum! {
@@ -184,6 +185,18 @@ impl ConductorRating {
     }
 }
 
+/// A field of a wire type's ferrule: its key on the type, and the key of the part field it is.
+macro_rules! ferrule {
+    ($key:literal) => {
+        (concat!("ferrule_", $key), $key)
+    };
+}
+
+/// The fields of a wire type's ferrule, in order: each one's key on the type (`ferrule_part_number`), and the key of its
+/// [`PartLine`] field.
+pub const FERRULE: [(&str, &str); 6] =
+    [ferrule!("maker"), ferrule!("part_number"), ferrule!("supplier"), ferrule!("article_number"), ferrule!("description"), ferrule!("pack")];
+
 /// A wire type: what a standard, a project or the built-in data says about one
 /// wire type. `None` inherits.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -224,6 +237,9 @@ pub struct WireType {
     /// Whether the BOM lists its wires; blank: as the BOM's setup says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<bool>,
+    /// The ferrule its wires are ended with, one at each end that lands on a point: a consumable. Left out: none is bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ferrule: Option<PartLine>,
     #[serde(default, skip_serializing_if = "ConductorRating::is_empty")]
     pub rating: ConductorRating,
 }
@@ -253,6 +269,9 @@ impl WireType {
         put("allowance", self.allowance.map(|v| v.0.to_string()));
         put("pack", (!self.packs.is_empty()).then(|| self.packs.to_string()));
         put("on_bom", self.on_bom.map(|v| crate::naming::words::flag_word(v).to_string()));
+        for (key, part) in FERRULE {
+            put(key, self.ferrule.as_ref().and_then(|f| f.text(part)));
+        }
         put("rated_current", r.rated_current.map(|v| v.0.to_string()));
         put("rated_at", r.rated_at.map(|v| v.0.to_string()));
         put("max_temperature", r.max_temperature.map(|v| v.0.to_string()));

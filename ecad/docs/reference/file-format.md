@@ -431,7 +431,7 @@ breaks a rule here is a read error, naming the field.
 ### Parts and what the BOM buys
 
 - A **part line** is one thing to buy: a device's `main` part and its `accessories`, a connector half's, a loose item's, a cable's, a cable
-  type's, a gland type's, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
+  type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `made_by` and `bought_from` (each `{"company", "part_number"}`), `description`, `quantity`, `unit`, `packs` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
   when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
@@ -442,7 +442,7 @@ breaks a rule here is a read error, naming the field.
 - A connector's `socket` and `plug` are each a part line, counted in pieces, as are a strip's parts and its device's `main`: `m`
   or a `stock_length` there is refused. The `quantity` of a strip's part is what each terminal, accessory, card or bar takes.
 - A cable and a cable type have `supplied` (`reel` or `premade`). A wire type has `packs` and `on_bom` (`true` or
-  `false`).
+  `false`), and `ferrule`, a part line (its `made_by`, `bought_from`, `description` and `packs`), left out when it names none.
 
 ### Devices
 

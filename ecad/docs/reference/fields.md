@@ -203,6 +203,16 @@ The BOM row's words come from the size or profile unless the part has its own de
 | Rated voltage (`300/500 V`), sheath, approval | typed | no |
 | Rating (material, temperature, conductor class, current, rated at) | typed | no |
 
+## Wire type
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Name | identity | identity |
+| Potential, size, colours, insulation | typed | no |
+| Part (manufacturer, manufacturer part number, description, pack size, include in BOM), allowance | typed | no |
+| Ferrule (manufacturer, manufacturer part number, supplier, supplier part number, description, pack size) | typed | no; blank, no ferrule is bought |
+| Rating (material, temperature, conductor class, current, rated at) | typed | no |
+
 ## Gland type
 
 | Field | Kind | Required |

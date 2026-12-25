@@ -1,8 +1,8 @@
 //! Wiring ▸ Wires: every wire, grouped by potential (or page, cable, none), as the one table over
 //! the wire report (`ReportModels::wire_table`). Number, potential, from, to, colour (with its bar),
 //! size, category, page and status (a tick when fine) are read from the drawing, and Rating from
-//! the kept rating results. Length is typed here (`setprop`), as in Properties; ferrules are not kept yet and show a
-//! dash. A provisional wire number is marked. The rest is changed on the wire's page.
+//! the kept rating results. Length is typed here (`setprop`), as in Properties. Ferrules is the ferrule the wire's
+//! type names, read here and typed on the type; a dash without one. A provisional wire number is marked. The rest is changed on the wire's page.
 //!
 //! **Update map:** see [`crate::reports::report`]: the copy is taken again only when the report models'
 //! revision changed, and only while the tab is shown.
@@ -82,7 +82,7 @@ pub const TO: ColumnId = ColumnId(2);
 pub const COLOUR: ColumnId = ColumnId(3);
 pub const SIZE: ColumnId = ColumnId(4);
 pub(crate) const CATEGORY: ColumnId = ColumnId(5);
-pub(crate) const FERRULES: ColumnId = ColumnId(6);
+pub const FERRULES: ColumnId = ColumnId(6);
 pub const LENGTH: ColumnId = ColumnId(7);
 pub const PAGE: ColumnId = ColumnId(8);
 pub const STATUS: ColumnId = ColumnId(9);
@@ -107,8 +107,8 @@ enum Shows {
     Report(WireColumn),
     /// The wire report's column, marked when the number is provisional.
     Marked(WireColumn),
-    /// Not built yet: a dash.
-    Placeholder(&'static str),
+    /// The ferrule its wire type names, else a dash.
+    Ferrules,
     /// The row's status.
     Status,
     /// The wire report's colour, with its swatch.
@@ -126,7 +126,7 @@ impl Shows {
     fn title(self) -> &'static str {
         match self {
             Shows::Report(c) | Shows::Marked(c) => c.header(),
-            Shows::Placeholder(t) => t,
+            Shows::Ferrules => en!("wires.detail.ferrules"),
             Shows::Status => en!("cables.list.status"),
             Shows::Colour => WireColumn::Colour.header(),
             Shows::Size => WireColumn::CrossSection.header(),
@@ -139,8 +139,7 @@ impl Shows {
     fn from(self) -> From {
         match self {
             Shows::Report(c) => From::Header(c.header()),
-            Shows::Placeholder(_) => From::Placeholder,
-            Shows::Marked(_) | Shows::Status | Shows::Colour | Shows::Size | Shows::Rating | Shows::Length => From::Derived,
+            Shows::Marked(_) | Shows::Ferrules | Shows::Status | Shows::Colour | Shows::Size | Shows::Rating | Shows::Length => From::Derived,
         }
     }
 }
@@ -155,7 +154,7 @@ const SHOWN: [(ColumnId, Shows, Width, bool); 12] = [
     (SIZE, Shows::Size, Width::Initial(110.0), true),
     (CATEGORY, Shows::Report(WireColumn::Category), Width::Initial(110.0), true),
     (RATING, Shows::Rating, Width::Initial(90.0), true),
-    (FERRULES, Shows::Placeholder("Ferrules"), Width::Initial(140.0), false),
+    (FERRULES, Shows::Ferrules, Width::Initial(140.0), true),
     (LENGTH, Shows::Length, Width::Initial(90.0), true),
     (PAGE, Shows::Report(WireColumn::Page), Width::Initial(76.0), true),
     (STATUS, Shows::Status, Width::Remainder, true),
@@ -189,6 +188,8 @@ pub struct WiresSource {
     pub pages: Vec<String>,
     /// Each row's run length in metres; the outer `None`: a busbar's run, which has no length to cut.
     pub lengths: Vec<Option<Option<f64>>>,
+    /// The ferrule each row's wire type names.
+    pub ferrules: Vec<Option<String>>,
     /// The project can be changed here: a length is a field, else read text.
     pub writable: bool,
     pub rating: RatingCopy,
@@ -202,6 +203,7 @@ impl Default for WiresSource {
             ids: Vec::new(),
             pages: Vec::new(),
             lengths: Vec::new(),
+            ferrules: Vec::new(),
             writable: false,
             rating: RatingCopy::default(),
         }
@@ -258,6 +260,10 @@ impl ReportColumns for WiresSource {
                     },
                 ),
                 None => Cell::Empty,
+            },
+            FERRULES => match self.ferrules.get(k).cloned().flatten() {
+                Some(part) => Cell::Text(part),
+                None => Cell::read(crate::reports::report::DASH),
             },
             LENGTH => match self.lengths.get(k).copied().flatten() {
                 Some(m) if self.writable => {
@@ -352,6 +358,7 @@ impl WiresView {
         }
         self.source.pages = o.wires().iter().map(|w| w.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()).collect();
         self.source.lengths = o.wires().iter().map(|w| w.busbar.is_none().then(|| w.length.map(|q| q.0 as f64 / 1000.0))).collect();
+        self.source.ferrules = o.wires().iter().map(|w| w.ferrule.clone()).collect();
         self.own = o.wires().iter().map(|w| (w.colour_own, w.cross_section_own)).collect();
         self.copies += 1;
         self.table.update(&self.source, Changed::All);

@@ -360,7 +360,8 @@ nets**.
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Category, Rating (what the wire may carry, when it has been rated), Ferrules (not kept yet), Length (in metres, typed here; blank when
+  Category, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
+  names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
 - **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page

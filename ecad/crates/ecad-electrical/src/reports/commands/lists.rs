@@ -115,6 +115,11 @@ pub enum BomEntry {
         /// Its end: `from` (the cabinet end) or `to` (the field end).
         end: String,
     },
+    /// The ferrules on the wires of a wire type.
+    Ferrules {
+        /// The wire type.
+        wire_type: String,
+    },
     /// A drawn rail or trunking run, in metres of its cut length.
     Run {
         /// The rail or trunking run.
@@ -166,6 +171,9 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                         reports::Owner::Enclosure(enclosure) => BomEntry::Enclosure { enclosure },
                         reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
                         reports::Owner::Gland(cable, side) => BomEntry::Gland { cable, end: side.word().to_string() },
+                        reports::Owner::Ferrules(w) => BomEntry::Ferrules {
+                            wire_type: o.wire(w).and_then(|r| r.category.as_ref()).map_or_else(String::new, |(id, _)| id.text()),
+                        },
                     }
                 })
                 .collect();

@@ -1,7 +1,7 @@
 //! Wire types: the `wire` catalogue.
 //!
 //! A wire type gives a wire its colours and size (in the label, the reports and the BOM), its
-//! insulation, its drawn line (colour, type, weight), its label rule and its BOM part. A type names
+//! insulation, its drawn line (colour, type, weight), its label rule, its BOM part and its ferrule. A type names
 //! the potential it is the default for (stored in one direction only).
 //!
 //! Its records are typed ([`WireType`]); the built-in types and the defaults are our own data,
@@ -21,7 +21,8 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use ecad_model::geometry::units::{Amps, Celsius, Metres, Mm};
-use ecad_model::objects::styles::wire::{ConductorRating, Insulation, LineColour, WireType};
+use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::styles::wire::{ConductorRating, FERRULE, Insulation, LineColour, WireType};
 use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, WireId, Word};
@@ -55,8 +56,26 @@ fn is_colours(s: &str) -> bool {
 const TEXT24: Kind = Kind::Parsed { max_chars: 24, parse: any_text };
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
+/// Field `i` of the ferrule ([`FERRULE`]).
+const fn ferrule_field(i: usize, label: &'static str, kind: Kind) -> Field {
+    Field { key: FERRULE[i].0, label, kind, slot: Slot::new(&crate::defaults::data::DATA), over: None }
+}
+
+/// The part field that field `key` of a wire type is of its ferrule.
+fn of_ferrule(key: &str) -> Option<&'static str> {
+    FERRULE.iter().find(|(k, _)| *k == key).map(|(_, part)| *part)
+}
+
+/// The ferrule wire type `id` names; blank when it names none.
+pub(crate) fn ferrule(doc: &Document, id: &StyleRef) -> PartLine {
+    super::part_line(|part| {
+        let (key, _) = FERRULE.iter().find(|(_, p)| *p == part)?;
+        filled(&ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None)?)
+    })
+}
+
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 20] = [
+pub static FIELDS: [Field; 26] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -126,6 +145,13 @@ pub static FIELDS: [Field; 20] = [
     },
     super::pack_field(),
     super::on_bom_field(),
+    // The ferrule at each end of its wires.
+    ferrule_field(0, "Ferrule: Manufacturer", TEXT64),
+    ferrule_field(1, "Ferrule: Manufacturer Part No", TEXT64),
+    ferrule_field(2, "Ferrule: Supplier", TEXT64),
+    ferrule_field(3, "Ferrule: Supplier Part No", TEXT64),
+    ferrule_field(4, "Ferrule: Description", TEXT64),
+    ferrule_field(5, "Ferrule: Pack size", super::PACK),
     // The datasheet rating, shared by the type's wires.
     crate::circuits::fields::RATED_CURRENT,
     crate::circuits::fields::RATED_AT,
@@ -317,7 +343,10 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "max_temperature" => r.max_temperature.map(|v| Value::Number(v.0)),
         "material" => r.material.map(|v| Value::Choice(v.word())),
         "conductor_class" => r.conductor_class.map(|v| Value::Choice(v.word())),
-        _ => None,
+        _ => match (w.ferrule.as_ref()?, of_ferrule(key)?) {
+            (f, "pack") => (!f.packs.is_empty()).then_some(Value::Packs(&f.packs)),
+            (f, part) => text(super::part_text(f, part)),
+        },
     }
 }
 
@@ -357,6 +386,14 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
             return Ok(());
         }
         _ => {}
+    }
+    if let Some(part) = of_ferrule(key) {
+        if part != "pack" {
+            return super::set_part_text(&mut w.ferrule, part, value);
+        }
+        let line = PartLine { packs: super::packs_of(value)?, ..w.ferrule.take().unwrap_or_default() };
+        w.ferrule = (!line.is_blank()).then_some(line);
+        return Ok(());
     }
     let Some(t) = value else {
         let r: &mut ConductorRating = &mut w.rating;
@@ -645,6 +682,12 @@ mod tests {
             ("allowance", "0.2"),
             ("pack", "25, 100"),
             ("on_bom", "yes"),
+            ("ferrule_maker", "Crimp Works"),
+            ("ferrule_part_number", "FE-2.5"),
+            ("ferrule_supplier", "Shop"),
+            ("ferrule_article_number", "S-25"),
+            ("ferrule_description", "Ferrule, blue"),
+            ("ferrule_pack", "100, 500"),
             ("rated_current", "24"),
             ("rated_at", "30"),
             ("max_temperature", "70"),

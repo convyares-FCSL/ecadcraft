@@ -312,7 +312,9 @@ impl ReportModels {
     /// The row of `set`, listed in `group`, with how many of its entries each location has.
     fn entry_piece<K>(&self, group: K, set: &BTreeSet<EntrySort>) -> Piece<K> {
         let mut at: BTreeMap<LocKey, usize> = BTreeMap::new();
-        for e in set.iter().filter_map(|(_, _, c, n)| self.entries.get(&(*c, *n))) {
+        // The ferrules on the wires are at no location, and none is missing.
+        let placed = set.iter().filter(|e| !matches!(e.2, Owner::Ferrules(_)));
+        for e in placed.filter_map(|(_, _, c, n)| self.entries.get(&(*c, *n))) {
             *at.entry(e.loc_key()).or_default() += 1;
         }
         Piece { group, at, row: self.entry_row(set, None) }
@@ -547,7 +549,7 @@ impl ReportModels {
                         let key = match e.2 {
                             Owner::Device(c) => key_of(c),
                             Owner::Loose(id) if by == PageGroup::Function => self.item_functions.get(&id).cloned(),
-                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
                         };
                         parts.entry(key).or_default().insert(e.clone());
                     }

@@ -1,7 +1,6 @@
 //! A column set over one of the kept report models' tables (`ecad_electrical::reports::Table`):
 //! The Wires and Cables tabs and the Reports tab's list. Each column
-//! names the report header it reads, or is a placeholder for data that is not built yet (the cable
-//! manager's ferrules, lengths and glands), shown as a dash.
+//! names the report header it reads, or is worked out by its view.
 //!
 //! **Update map.** The rows are a copy of the report table, taken again only when the report
 //! models' revision changed (`ReportModels::revision`, kept from each change's ops), exactly as the
@@ -17,13 +16,11 @@ use ecad_widgets::table::{Cell, ColumnId};
 pub enum From {
     /// The report's column with this header.
     Header(&'static str),
-    /// Not built yet: a dash (the cable manager's data).
-    Placeholder,
     /// Worked out by the view (status, page group).
     Derived,
 }
 
-/// A dash, for a value not built yet.
+/// A dash, for a value there is none of.
 pub const DASH: &str = "\u{2014}";
 
 /// The fields the project shows by another name (Settings ▸ Checks), with that name.
@@ -126,7 +123,6 @@ pub(crate) trait ReportColumns {
 pub(crate) fn cell<S: ReportColumns + ?Sized>(s: &S, k: usize, col: ColumnId) -> Cell {
     match s.from(col) {
         From::Header(h) => s.rows().cell(k, h),
-        From::Placeholder => Cell::read(DASH),
         From::Derived => s.derived(k, col),
     }
 }

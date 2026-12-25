@@ -355,12 +355,12 @@ pub(crate) fn cable_cores(doc: &Document, k: CableId, cab: &ecad_model::Cable) -
     (heads, count)
 }
 
-/// The entry of something a panel layout draws, or of a gland; `None` for one left out of the BOM.
-fn panel_entry(
+/// The entry of something a panel layout draws, of a gland or of a wire type's ferrules; `None` for one left out of the BOM.
+pub(super) fn panel_entry(
     owner: Owner, location: Option<String>, words: Sentence, part: &ecad_model::objects::parts::PartLine, qty: Qty, metres: bool,
 ) -> Option<Entry> {
-    // What a layout draws and somebody cuts; an enclosure and a gland are neither.
-    let place = if matches!(owner, Owner::PanelItem(_)) { OnBom::Consumables } else { OnBom::Listed };
+    // What somebody cuts or uses up; an enclosure and a gland are neither.
+    let place = if matches!(owner, Owner::PanelItem(_) | Owner::Ferrules(_)) { OnBom::Consumables } else { OnBom::Listed };
     let section = section_of(part.on_bom.unwrap_or(place))?;
     let own = clean(part.description.as_ref().map(|t| t.as_str()));
     Some(Entry {

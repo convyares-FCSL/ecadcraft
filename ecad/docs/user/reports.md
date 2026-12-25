@@ -218,8 +218,12 @@ stand together (`Consumables, +CP1` on the page).
 
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
-- **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (ferrules, labels, cable
-  ties), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
+- **Ferrules** are there when a wire type names one (Settings ▸ Standards ▸ Wire types, the fields that start with **Ferrule**):
+  one for each end of every wire of the type, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
+  whole project's, at no location. They are listed whether or not the wire itself is on the BOM. A cable's core and a
+  busbar's run are not counted, nor is a line with a free end, which is no wire yet.
+- **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (labels, cable
+  ties, ferrules you count yourself), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
   connectors) or a gland type (Settings ▸ Standards). It is off until then.
 - A part that is ticked in one place and not in another has a row in each group.
 - On screen a **Consumable** column shows as soon as a row has one, and a **Cut lengths** column as soon as a part is cut from stock. The CSV always has both (`yes` or empty), so a buyer can

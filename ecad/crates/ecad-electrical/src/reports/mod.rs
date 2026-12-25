@@ -138,6 +138,8 @@ pub enum Owner {
     PanelItem(PanelItemId),
     /// The gland at one end of a cable, by its gland type's part, one piece.
     Gland(CableId, crate::cables::Side),
+    /// The ferrules on the wires of one wire type, by the first of those wires.
+    Ferrules(WireId),
 }
 
 impl Owner {
@@ -145,7 +147,7 @@ impl Owner {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
         }
     }
 
@@ -153,7 +155,7 @@ impl Owner {
     pub fn loose(self) -> Option<LoosePartId> {
         match self {
             Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
         }
     }
 }
@@ -289,13 +291,13 @@ impl Entry {
         !matches!(self.owner, Owner::Device(_))
     }
     /// Its grouping key. Drawn runs and enclosures with no part number group by their manufacturer and description
-    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size; any other entry
+    /// (`DIN rail TS35 × 7.5`), so their lengths still add up, and so do glands of one maker and size, and ferrules; any other entry
     /// with none is alone.
     pub(crate) fn part_key(&self) -> PartKey {
         let counts = Counts::of(self.metres, self.stock);
         PartKey::of(&self.maker, &self.part_number, &self.description, counts, self.section).unwrap_or_else(|| {
             let own = match self.owner {
-                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) => None,
+                Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
                 Owner::Device(_) | Owner::Loose(_) => Some((self.owner, self.line)),
             };
             PartKey(lower(&self.maker), String::new(), lower(&self.description), own, counts, self.section)
@@ -420,6 +422,8 @@ pub struct WireRow {
     pub part: Option<supply::WirePart>,
     /// Its run length as typed.
     pub length: Option<Qty>,
+    /// The ferrule its wire type names, by its part number, else what else is known of it; none for a cable's core.
+    pub ferrule: Option<String>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
@@ -718,7 +722,7 @@ impl BomRow {
             }
             (None, Some(supply::Supply::Cable(k))) => RowPart::Of { owner: RowOwner::Cable(*k), description: None },
             (None, _) => match self.entries.first() {
-                Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..), _)) => {
+                Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_), _)) => {
                     RowPart::Drawn { maker, description: text(&self.description)?, counts }
                 }
                 Some((Owner::Loose(i), _)) => RowPart::Of { owner: RowOwner::Item(*i), description: None },
@@ -728,6 +732,12 @@ impl BomRow {
             },
         };
         Some(BomRowId { section: self.section, group, part })
+    }
+
+    /// Whether it is the whole project's and at no location: the wires and cables, and the ferrules on the wires.
+    pub(crate) fn nowhere(&self) -> bool {
+        let ferrules = !self.entries.is_empty() && self.entries.iter().all(|(o, _)| matches!(o, Owner::Ferrules(_)));
+        self.section == Section::WiresAndCables || ferrules
     }
 
     /// What it is called in a sentence: its part number, else its description.
