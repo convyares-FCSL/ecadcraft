@@ -190,6 +190,25 @@ fn the_lines_of_a_consumable_main_part_are_listed_once() {
     assert_eq!(bought(&rows, "AUX-1"), [("1".to_string(), None)], "{rows:?}");
 }
 
+/// The sheets of the BOM page are counted without its rows: both halves of a connector among the Consumables, one bought
+/// as a contactor there is, are listed under that heading and counted there.
+#[test]
+fn a_connector_among_the_consumables_is_counted_where_it_is_listed() {
+    let mut h = H::new(0xC0A);
+    let coil = contactor(&mut h, 30.0, "+CP1");
+    let x = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 200]})).unwrap()["device"].clone();
+    h.run("setlocation", json!({"device": x, "value": "+CP1"})).unwrap();
+    for half in ["-X01.P", "-X01.S"] {
+        h.run("partset", json!({"device": half, "made_by": {"company": "Generic", "part_number": "CT-9"}})).unwrap();
+    }
+    for d in [json!(coil), x] {
+        h.run("partset", json!({"device": d, "on_bom": "consumables"})).unwrap();
+    }
+    let rows = bom(&mut h, Group::Location);
+    assert_eq!(bought(&rows, "CT-9"), [("3".to_string(), None)], "{rows:#?}");
+    assert!(rows.iter().filter(|r| r.part_number.as_deref() == Some("CT-9")).all(BomRow::consumable));
+}
+
 #[test]
 fn a_stock_length_is_for_what_is_counted_in_metres() {
     let mut h = H::new(0x38_05);

@@ -21,8 +21,8 @@ impl ReportModels {
             for (k, n) in &self.loc_lines {
                 *r.entry(self.gathered_key(k)).or_default() += n;
             }
-            for (loc, n) in &self.strips.bom_rows {
-                *r.entry(loc_key(self.listed_at(loc.as_deref()))).or_default() += n;
+            for (k, _) in self.strip_keys() {
+                *r.entry(k).or_default() += 1;
             }
             let halves: BTreeSet<_> = self.half_keys().collect();
             for (k, _) in halves {

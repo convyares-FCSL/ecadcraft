@@ -404,6 +404,12 @@ impl Checks {
             return;
         }
         self.set_choice(doc);
+        // A location or a function reads otherwise: one pass over the rows finds those that name it.
+        let mut naming: Vec<Key> = Vec::new();
+        if !scope.renamed.is_empty() {
+            naming.extend(self.by_key.iter().filter(|(_, rows)| rows.iter().any(|c| c.said.holds(&scope.renamed))).map(|(k, _)| *k));
+            naming.iter().for_each(|k| scope.reread(*k));
+        }
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
         for r in &scope.routes {
@@ -501,6 +507,7 @@ impl Checks {
         let mut traced: BTreeSet<Key> = scope.devices.iter().copied().chain(own_points).flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c)]).collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
+        traced.extend(naming.iter().filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::StripLinks(_))));
         for key in traced {
             match key {
                 Key::Net(id) => {
@@ -559,11 +566,12 @@ impl Checks {
             self.set(Key::Stored(h), stored::rows(&mut places, h, registry));
         }
         // The rated subjects the ops reached, and the count rows.
+        let rated = naming.iter().filter_map(|k| if let Key::Rating(s) = k { Some(s) } else { None });
+        for s in kept.last.iter().chain(rated) {
+            let rows = kept.results.get(s).map(|r| crate::circuits::rows::rows(doc, r)).unwrap_or_default();
+            self.set(Key::Rating(*s), rows);
+        }
         if !kept.last.is_empty() || rating.reached() {
-            for s in &kept.last {
-                let rows = kept.results.get(s).map(|r| crate::circuits::rows::rows(doc, r)).unwrap_or_default();
-                self.set(Key::Rating(*s), rows);
-            }
             self.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, kept));
         }
         for s in PROJECT_SOURCES {

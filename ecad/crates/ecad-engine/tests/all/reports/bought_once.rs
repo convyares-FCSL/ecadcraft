@@ -169,8 +169,10 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
     let at = locations::resolve(doc, c).value;
     let main = d.main.as_deref().filter(|m| m.is_bought());
-    // One ticked off the BOM buys nothing itself, nor its halves, and is asked for nothing.
-    let off = d.main.as_deref().is_some_and(|m| m.on_bom == Some(OnBom::LeftOut));
+    // Where the BOM lists it is ticked once, for a connector and both its halves. One ticked off buys nothing itself, nor
+    // its halves, and is asked for nothing.
+    let on_bom = d.main.as_deref().and_then(|m| m.on_bom);
+    let off = on_bom == Some(OnBom::LeftOut);
     let mut halves: Vec<Side> = Vec::new();
     match &d.device_type {
         DeviceType::TerminalStrip(_) => strip(doc, plans, c, &tag, &at, out),
@@ -181,6 +183,7 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                 let half = x.half(side == Side::Plug);
                 let part = PartLine {
                     made_by: Some(ecad_model::objects::parts::PartRef { company: half.manufacturer.clone(), part_number: half.part_number.clone() }),
+                    on_bom,
                     ..PartLine::default()
                 };
                 let tag = connectors::half_tag(doc, c, side);
@@ -196,7 +199,8 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
                     bare = true;
                 }
             }
-            if main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
+            // Left out, neither is bought.
+            if !off && main.is_some() && (0..2).any(|i| x.half(i == 1).manufacturer.is_some() || x.half(i == 1).part_number.is_some()) {
                 out.whole_and_halves.push(c);
             }
             // A line that names no half goes with one that is drawn.
