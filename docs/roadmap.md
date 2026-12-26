@@ -734,6 +734,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
 | SYM-17 | Cordsets: a cable with its connectors as one part | Not built | Owner |
 | SYM-19 | A house border and five example projects: motor, power with drives, 24 V with UPS, PLC, safety | One sample | Owner |
+| PLC-43 | One sheet for each PLC slot: a card of 16 channels or fewer fits one A3 sheet whole, with its supplies and commons, at one standard channel spacing where that can be. Every card of the library is drawn and looked at sheet by sheet, against Siemens and Beckhoff cards first. More than 16 channels go on to a further sheet in sixteens. Spacings are multiples of 2.5 mm, as the grid and the snap are | By the widths: 16 channels of one or two points take 320 mm of the 400 mm inside the frame. A channel of four points (analogue in, resistance thermometer, IO-Link) is 40 mm wide, so 10 fit and 16 do not. No card is checked against a manufacturer's | Owner |
 | PLC-38 | A symbol you draw can say it is a PLC slot; its type is chosen on the slot | Only a symbol made with **Edit symbol** on a built-in; any other is a general device | Found by the PLC lane |
 | SYM-1 | The everyday symbols still missing: emergency stop, safety relay, drive, plain earth, earth rail, earth point with several screws, coaxial connector. Each is found by its everyday name, its text places use the part's names, and its default rating is typed | Not built | Review |
 
