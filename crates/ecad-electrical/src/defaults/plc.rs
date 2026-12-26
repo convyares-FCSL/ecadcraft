@@ -16,6 +16,7 @@
 //! - `plc.slot.tag`: whether a slot in a node is named by its own tag (`own`) or by its node's tag and
 //!   `plc.slot.name` run together (`slot`: `-N01S02`); a slot not in a node keeps its own tag.
 //! - `plc.slot.first.show`: off leaves the number of each node's first slot out of its tag on a page (`-N01` for `-N01S00`).
+//! - `plc.test.spares`: off leaves the spare and not used channels out of the I/O test sheet.
 //! - `plc.node.prefix`: the tag prefix of a new node.
 //! - `plc.<key>.prefix`: the tag prefix of the PLC starters (the symbol pattern, project level
 //!   in the project's `tag_prefixes`, keyed by the starter's identity).
@@ -316,6 +317,17 @@ pub static SLOT_FIRST_SHOW: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+pub static TEST_SPARES: Entry = Entry {
+    key: "plc.test.spares",
+    label: "Spare channels on the I/O test sheet",
+    group: GROUP,
+
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 prefixes! {
     PLCIM = Plcim "plcim", "PLC bus coupler";
     PLCPM = Plcpm "plcpm", "PLC power feed slot";
@@ -542,6 +554,7 @@ pub static ENTRIES: &[&Entry] = &[
     &SLOT_TAG,
     &SLOT_NAME,
     &SLOT_FIRST_SHOW,
+    &TEST_SPARES,
     &NODE_PREFIX,
     &PLCIM,
     &PLCPM,

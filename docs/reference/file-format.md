@@ -536,6 +536,12 @@ Each field is left out while empty.
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
+- A slot's own `terminals` (left out when it has none of its own): `{"terminals": [{"name", "role", "channels", "point"}],
+  "supply_groups": [{"name", "terminals", "channels"}]}`. A `role` is `signal` (one channel), `supply_out`, `common`,
+  `shield` or `supply_in` (no channels: its supply group has them); channels count from 0; `point` is a channel point's role,
+  left out when none is said. Terminal and group names are up to 16 characters and each given once.
+- The catalogue `plcpart` keeps the same for a part: a record's name is the Manufacturer Part No, its body
+  `{"manufacturer", "terminals"}`. A slot with no `terminals` of its own has those of its part.
 - A channel's `plc_variable` (left out when none) is its name in the PLC program.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or

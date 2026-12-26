@@ -273,8 +273,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; only cable cores: no wire types; no PLC slots: no I/O list and no PLC nodes.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 4, "no strips, no loose wire, no PLC slots: {m}");
+    // No strips: no terminal plan; only cable cores: no wire types; no PLC slots: no PLC nodes, I/O list or I/O test sheet.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 5, "no strips, no loose wire, no PLC slots: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -671,7 +671,7 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let pre = f.h.run("prerelease", json!({})).unwrap();
     // Left out: the PLC lists (no PLC slots) and the wire types (every wire is a cable's core).
     let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
-    assert_eq!(left_out, ["wire-types", "plc-nodes", "io-list"], "{pre}");
+    assert_eq!(left_out, ["wire-types", "plc-nodes", "io-list", "io-test"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
     assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");

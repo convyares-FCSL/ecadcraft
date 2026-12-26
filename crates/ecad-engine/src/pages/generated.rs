@@ -129,13 +129,13 @@ fn content(
         return reports.map_or_else(Vec::new, |o| crate::terminal_strips::draw::content(doc, page, input, i, x0, o));
     }
     // The I/O list as ruled tables per slot, the node overview as tiles.
-    if matches!(kind, GenKind::IoList | GenKind::PlcNodes) {
+    if matches!(kind, GenKind::IoList | GenKind::IoTest | GenKind::PlcNodes) {
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
-        if kind == GenKind::IoList {
-            crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i);
-        } else {
-            crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
+        match kind {
+            GenKind::IoList => crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
+            GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
+            _ => crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i),
         }
         return d.out;
     }

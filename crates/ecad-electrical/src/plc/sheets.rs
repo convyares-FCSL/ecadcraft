@@ -48,7 +48,7 @@ pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<V
 }
 
 /// [`pack`] for groups of rows of their own heights, where the head of group `g` costs `head(g, first on its sheet)`.
-fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
+pub(crate) fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
     let mut sheets: Vec<Vec<Seg>> = vec![Vec::new()];
     let mut used = 0.0;
     let eps = 1e-9;

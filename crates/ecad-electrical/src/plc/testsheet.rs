@@ -1,0 +1,205 @@
+//! The I/O test sheet: one row per channel to test it by, with a box to tick and a place for initials and date, printed as
+//! the generated page `iotest` and written as a list of the release.
+//!
+//! # Semantics
+//! - Slots are in the I/O list's order under their nodes ([`crate::plc::iolist::slots_in_order`]); the channels of a slot are in
+//!   address order, its inputs before its outputs, and one with no address is last.
+//! - What a row says is the I/O list's own ([`Row`]). Nothing a person writes on the sheet is stored.
+//! - `plc.test.spares` off leaves out the channels that are spare or marked not used, and a slot with no other.
+//! - A slot with a channel of a value has a column for each of [`POINTS`]; a digital channel of it has nothing to write there.
+//! - The rows are made once for each build of the PLC model ([`Plc::test_groups`]), when a page or a list asks for them.
+//!
+//! Drawing the sheets is ecad-engine's (`plc::draw::sheets`).
+
+use ecad_model::objects::plc::Direction;
+use ecad_model::{DeviceId, Document};
+
+use crate::language::{Language, Prints};
+use crate::plc::iolist::{self, IoColumn, Row};
+use crate::plc::kept::Plc;
+use crate::plc::sheets::{Seg, heads_node, pack_rows};
+use crate::plc::{ChannelState, SlotData, signals};
+use crate::reports::{Cell, Table};
+
+/// Said when every channel is spare and the spares are left out.
+pub const NO_CHANNELS: &str = "No channels to test.";
+/// The points of its range an analogue channel is tested at.
+pub const POINTS: [&str; 3] = ["0 %", "50 %", "100 %"];
+/// The heading of the signatures at the end, their columns, and who signs.
+pub const SIGNATURES: &str = "Signatures";
+pub const SIGN_COLUMNS: [(&str, f64); 4] = [("", 60.0), ("Name", 120.0), ("Signature", 150.0), ("Date", 60.0)];
+pub const SIGNED_BY: [&str; 3] = ["Tested by", "Checked by", "Accepted by"];
+/// Height of a line to sign on, and the least height of a channel's row: room to write by hand. In rows of one line.
+pub const SIGN_ROW: f64 = 2.0;
+const LEAST_ROW: f64 = 1.4;
+
+/// A column of the test sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestColumn {
+    /// One the I/O list has too.
+    Io(IoColumn),
+    /// The end device it drives or is driven by.
+    Device,
+    /// What was read at this place of [`POINTS`].
+    Point(usize),
+    /// The box to tick.
+    Tested,
+    Initials,
+    Date,
+}
+
+/// Every column, in the page's order, with its width on A3 in millimetres.
+const COLUMNS: [(TestColumn, f64); 14] = [
+    (TestColumn::Io(IoColumn::Address), 28.0),
+    (TestColumn::Io(IoColumn::Variable), 52.0),
+    (TestColumn::Io(IoColumn::Description), 56.0),
+    (TestColumn::Device, 44.0),
+    (TestColumn::Io(IoColumn::Terminal), 32.0),
+    (TestColumn::Io(IoColumn::Wire), 20.0),
+    (TestColumn::Io(IoColumn::Signal), 26.0),
+    (TestColumn::Io(IoColumn::SafeState), 24.0),
+    (TestColumn::Point(0), 17.0),
+    (TestColumn::Point(1), 17.0),
+    (TestColumn::Point(2), 17.0),
+    (TestColumn::Tested, 15.0),
+    (TestColumn::Initials, 18.0),
+    (TestColumn::Date, 24.0),
+];
+
+impl TestColumn {
+    /// Its English heading.
+    fn heading(self) -> &'static str {
+        match self {
+            TestColumn::Io(c) => c.heading(),
+            TestColumn::Device => "Device",
+            TestColumn::Point(i) => POINTS.get(i).copied().unwrap_or_default(),
+            TestColumn::Tested => "Tested",
+            TestColumn::Initials => "Initials",
+            TestColumn::Date => "Date",
+        }
+    }
+
+    /// Its heading as `doc` shows it.
+    pub fn shown(self, doc: &Document) -> String {
+        match self {
+            TestColumn::Io(c) => c.shown(doc),
+            other => Language::of(doc).say(other.heading()).to_string(),
+        }
+    }
+
+    /// What it says of channel `r`; nothing in one to write in.
+    fn text(self, r: &Row, lang: Language) -> String {
+        match self {
+            // A channel that goes both ways has both.
+            TestColumn::Io(IoColumn::Address) => [&r.address, &r.address_out].into_iter().flatten().cloned().collect::<Vec<_>>().join(" / "),
+            TestColumn::Io(IoColumn::Terminal) => iolist::pins_words(&r.pins),
+            TestColumn::Io(c) => c.text(r, lang),
+            TestColumn::Device => signals::drives_words(&r.targets),
+            // A digital channel is on or off.
+            TestColumn::Point(_) if !r.has_range() => "\u{2013}".to_string(),
+            TestColumn::Point(_) | TestColumn::Tested | TestColumn::Initials | TestColumn::Date => String::new(),
+        }
+    }
+}
+
+/// One slot's part of the sheet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub slot: DeviceId,
+    pub rows: Vec<Row>,
+    /// Its columns with their widths on A3.
+    pub columns: Vec<(TestColumn, f64)>,
+    /// Each row's printed lines, a list for each column.
+    pub lines: Vec<Vec<Vec<String>>>,
+}
+
+impl Group {
+    /// How high row `i` is, in rows of one line.
+    pub fn height(&self, i: usize) -> f64 {
+        let lines = self.lines.get(i).and_then(|l| l.iter().map(Vec::len).max()).unwrap_or(1);
+        iolist::row_height(lines).max(LEAST_ROW)
+    }
+}
+
+/// Where channel `r` stands among its slot's: inputs, then outputs, by the numbers of the address.
+fn order(r: &Row) -> (bool, bool, Vec<u64>, u32) {
+    let out = r.signal.as_ref().is_some_and(|s| s.direction() == Direction::Output);
+    let address = r.address.as_deref().or(r.address_out.as_deref());
+    let numbers = address.unwrap_or_default().split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect();
+    (out, address.is_none(), numbers, r.index)
+}
+
+/// The columns of a slot whose channels are `rows`: the points of a range only where one has a value; its descriptions take
+/// the width of those left out.
+fn columns_of(rows: &[Row]) -> Vec<(TestColumn, f64)> {
+    let valued = rows.iter().any(Row::has_range);
+    let said = |c: TestColumn| valued || !matches!(c, TestColumn::Point(_));
+    let spare: f64 = COLUMNS.iter().filter(|(c, _)| !said(*c)).map(|(_, w)| w).sum();
+    let wide = |c: TestColumn, w: f64| if c == TestColumn::Io(IoColumn::Description) { w + spare } else { w };
+    COLUMNS.iter().filter(|(c, _)| said(*c)).map(|(c, w)| (*c, wide(*c, *w))).collect()
+}
+
+/// The slots of the test sheet with their rows, in order.
+pub(crate) fn groups(doc: &Document, plc: &Plc) -> Vec<Group> {
+    let lang = Language::of(doc);
+    let spares = ecad_model::registry::resolve(doc, &crate::defaults::plc::TEST_SPARES, ecad_model::registry::Scope::project()).flag();
+    let mut out = Vec::new();
+    for slot in iolist::slots_in_order(plc) {
+        let mut rows = iolist::rows_of(doc, plc, slot);
+        rows.retain(|r| spares || !matches!(r.state, ChannelState::Spare | ChannelState::NotUsed));
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort_by_cached_key(order);
+        let columns = columns_of(&rows);
+        let cell = |r: &Row, (c, w): &(TestColumn, f64)| crate::pages::generated::whole_lines(&c.text(r, lang), *w);
+        let lines = rows.iter().map(|r| columns.iter().map(|c| cell(r, c)).collect()).collect();
+        out.push(Group { slot: slot.id, rows, columns, lines });
+    }
+    out
+}
+
+/// The slots of `groups`, for the headings.
+pub fn slots<'a>(plc: &'a Plc, groups: &[Group]) -> Vec<&'a SlotData> {
+    groups.iter().filter_map(|g| plc.slots.get(&g.slot)).collect()
+}
+
+/// The sheets at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`]). The group after the last slot's is the
+/// signatures, one row that is never split.
+pub fn pack(plc: &Plc, groups: &[Group], per: usize) -> Vec<Vec<Seg>> {
+    if groups.is_empty() {
+        return vec![Vec::new()];
+    }
+    let slots = slots(plc, groups);
+    let mut rows: Vec<Vec<f64>> = groups.iter().map(|g| (0..g.rows.len()).map(|i| g.height(i)).collect()).collect();
+    rows.push(vec![1.0 + SIGN_ROW * SIGNED_BY.len() as f64]);
+    let head = |g: usize, first: bool| match g {
+        g if g >= slots.len() => 1.0,
+        g if heads_node(&slots, g, first) => 3.0,
+        _ => 2.0,
+    };
+    pack_rows(&rows, head, 1.0, per.max(4) as f64)
+}
+
+/// The release's list, `None` when the sheet has no channel: the columns to write in are there and empty.
+pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
+    let groups = plc.test_groups(doc);
+    if groups.is_empty() {
+        return None;
+    }
+    let lang = Language::of(doc);
+    let mut headers = vec!["Node", "Slot", "Slot tag"];
+    let mut names: Vec<Option<String>> = vec![None; headers.len()];
+    headers.extend(COLUMNS.iter().map(|(c, _)| c.heading()));
+    names.extend(COLUMNS.iter().map(|(c, _)| match c {
+        TestColumn::Io(c) => c.named(doc),
+        _ => None,
+    }));
+    let mut rows = Vec::new();
+    for r in groups.iter().flat_map(|g| &g.rows) {
+        let mut cells = vec![r.node.clone().unwrap_or_default(), r.slot_number.map(|s| s.to_string()).unwrap_or_default(), r.slot_tag.clone()];
+        cells.extend(COLUMNS.iter().map(|(c, _)| c.text(r, lang)));
+        rows.push(cells.into_iter().map(Cell::ok).collect());
+    }
+    Some(Table { names, headers, rows, units: Vec::new() }.with_counts(&["Slot"]))
+}

@@ -106,6 +106,11 @@ pub struct IoRow {
     pub address_typed: bool,
     /// Its pins.
     pub pins: Vec<PinRow>,
+    /// Where they come from: `counted` from the channel number, `slot` (set on it) or `part`.
+    pub terminals_from: crate::plc::terminals::Source,
+    /// The slot's other terminals that serve the channel: a common, a supply, a shield.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<BesideRow>,
     /// Its description.
     pub text: Option<String>,
     /// What the channel is, in its own right: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`.
@@ -157,6 +162,15 @@ pub struct PinRow {
     pub role: ChannelRole,
     /// The pin.
     pub pin: String,
+}
+
+/// A terminal of the slot that serves a channel beside its points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BesideRow {
+    /// What it is for.
+    pub role: ecad_model::objects::slot_terminals::TerminalRole,
+    /// Its printed text.
+    pub terminal: String,
 }
 
 /// What a channel is wired to.
@@ -229,6 +243,8 @@ pub fn io_row(r: &Row) -> IoRow {
         address_out: r.address_out.clone(),
         address_typed: r.typed,
         pins: r.pins.iter().map(|(role, pin)| PinRow { role: *role, pin: pin.clone() }).collect(),
+        terminals_from: r.terminals_from,
+        beside: r.beside.iter().map(|(role, terminal)| BesideRow { role: *role, terminal: terminal.clone() }).collect(),
         text: r.text.clone(),
         channel_type: r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()),
         signal: r.signal.as_ref().map(|s| s.label().to_string()),

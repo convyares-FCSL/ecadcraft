@@ -28,6 +28,7 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8) -> Result<Swapped, 
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         return Err(CmdError::refused(format!("{tag} is a terminal strip: its terminals are its main part.")));
     }
+    super::commands::parts::node_takes_no_part(doc, c)?;
     let at = usize::from(line).checked_sub(1);
     let mut after = d.clone();
     let slot = at.and_then(|i| after.accessories.get_mut(i)).ok_or_else(|| CmdError::refused(format!("{tag} has no part line {line}.")))?;

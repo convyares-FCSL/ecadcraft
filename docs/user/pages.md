@@ -59,7 +59,7 @@ zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {cat
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
 A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
-sheet page; a BOM, terminal plan, cable schedule, PLC nodes or I/O list page is a Report page), else
+sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list or I/O test sheet page is a Report page), else
 Schematic.
 
 **Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
@@ -148,7 +148,7 @@ The kinds:
 | Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-columns) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
-| PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
+| PLC nodes, I/O list, I/O test sheet | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on

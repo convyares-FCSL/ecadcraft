@@ -541,6 +541,20 @@ pub(crate) fn fixture() -> Fixture {
                     ecad_model::objects::styles::StyleBody::empty(ecad_model::objects::styles::StyleCatalogue::PartType),
                 )),
             },
+            // What the project keeps of a PLC part: its terminals.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::PlcPart,
+                id: ecad_model::objects::styles::StyleRef::Own(0x9a48),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "EX-SDI2",
+                    ecad_model::objects::styles::StyleBody::PlcPart(ecad_model::objects::slot_terminals::PlcPart {
+                        manufacturer: Some("Example Works".parse().unwrap()),
+                        terminals: Some(slot_terminals()),
+                    }),
+                )),
+            },
             // Values typed for one object: a record that says it is on no list.
             Op::SetStyle {
                 layer: ecad_model::objects::styles::StyleLayer::Project,
@@ -932,6 +946,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
+                terminals: Some(slot_terminals()),
             }),
         ),
         (
@@ -1619,6 +1634,27 @@ fn ratings(doc: &Document) -> Vec<Op> {
 }
 
 /// An accessory of part number `n`, which is a `part_type`.
+/// Terminals of every role, one drawn at a point of its own, in two supply groups.
+fn slot_terminals() -> ecad_model::objects::slot_terminals::SlotTerminals {
+    use ecad_model::objects::slot_terminals::{SlotTerminal, SlotTerminals, SupplyGroup, TerminalRole as R};
+    let t = |name: &str, role, channels: &[u16], point| SlotTerminal { name: name.parse().unwrap(), role, channels: channels.to_vec(), point };
+    let terminals = vec![
+        t("1", R::Signal, &[0], None),
+        t("2", R::SupplyOut, &[0], Some(ecad_model::ChannelRole::SupplyPlus)),
+        t("3", R::Signal, &[1], None),
+        t("9", R::Common, &[0, 1], None),
+        t("10", R::Shield, &[0], None),
+        t("A1", R::SupplyIn, &[], None),
+        t("B1", R::SupplyIn, &[], None),
+    ];
+    let group = |name: &str, terminal: &str, channel| SupplyGroup {
+        name: name.parse().unwrap(),
+        terminals: vec![terminal.parse().unwrap()],
+        channels: vec![channel],
+    };
+    SlotTerminals::new(terminals, vec![group("A", "A1", 0), group("B", "B1", 1)]).unwrap()
+}
+
 fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_model::objects::parts::Accessory {
     ecad_model::objects::parts::Accessory { part_type: Some(part_type), ..ecad_model::objects::parts::Accessory::of(strip_part(n)) }
 }

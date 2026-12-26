@@ -81,10 +81,21 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
 
 /// The I/O list page, and the book's PDF of it when screenshots are asked for.
 pub(super) fn page_of(h: &mut H, pdf: &str) -> PageId {
-    let page = run(h, "newpage", json!({"generated": "iolist"})).unwrap()["page"].as_str().unwrap().to_string();
+    generated(h, "iolist", pdf)
+}
+
+/// The generated page of `kind`, and the book's PDF of it when screenshots are asked for.
+pub(super) fn generated(h: &mut H, kind: &str, pdf: &str) -> PageId {
+    let page = run(h, "newpage", json!({"generated": kind})).unwrap()["page"].as_str().unwrap().to_string();
     if let Some(dir) = crate::pages::project_panel::shots() {
         let page = PageId::parse(&page).unwrap();
-        let number = ecad_electrical::references::cables::page_number(&doc(h), page);
+        let first = ecad_electrical::references::cables::page_number(&doc(h), page);
+        let d = doc(h);
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let sheets = p.read(&mut t.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports()))).unwrap();
+        let last = ecad_electrical::pages::generated::sheet_number(&first, sheets - 1);
+        let number = if sheets > 1 { format!("{first}-{last}") } else { first };
         let path = dir.join(pdf);
         run(h, "printbook", json!({"scope": {"pages": number}, "path": path.to_string_lossy()})).unwrap();
     }

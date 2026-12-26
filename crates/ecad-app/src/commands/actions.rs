@@ -1340,6 +1340,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
+    ("plcterminals", "a slot's Properties set its terminals"),
     ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),

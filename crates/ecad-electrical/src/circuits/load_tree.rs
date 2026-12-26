@@ -473,8 +473,9 @@ enum Reach {
 }
 
 /// What reaching point `t` of device `c` means, which gives out at some points what it is fed at its supply point: a PNP
-/// sensor at its output, a PLC slot at its digital output channels. None for another device, and at another point of it. Of
-/// a slot with more than one supply point it is not known which feeds which channel.
+/// sensor at its output, a PLC slot at its digital output channels. None for another device, and at another point of it.
+/// Where a slot's terminals name its supply points, their supply groups say which feeds which channel; without them, of a
+/// slot with more than one it is not known.
 fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach> {
     use ecad_model::Polarity::Plus;
     use ecad_model::geometry::point::ChannelRole;
@@ -495,8 +496,21 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
     };
     let supply: BTreeSet<(ConnectionPointId, Option<&str>)> =
         points().filter(|(p, x)| x.polarity == Some(Plus) && !is_channel(doc, *p)).map(|(p, x)| (p, x.label.as_deref())).collect();
-    if supply.iter().map(|(_, l)| l).collect::<BTreeSet<_>>().len() != 1 {
-        return None;
+    let grouped = crate::plc::terminals::of(doc, c).is_some_and(|(t, _)| {
+        let named = |n: &str| supply.iter().any(|(_, l)| *l == Some(n));
+        t.supply_groups().iter().flat_map(|g| &g.terminals).any(|n| named(n.as_str()))
+    });
+    if grouped || supply.iter().map(|(_, l)| l).collect::<BTreeSet<_>>().len() != 1 {
+        let feeds = |out: ConnectionPointId, label: Option<&str>| {
+            let group = crate::plc::channels::point_of(doc, out).and_then(|(i, _)| crate::plc::terminals::fed_by(doc, c, i));
+            group.is_some_and(|g| g.iter().any(|n| Some(n.as_str()) == label))
+        };
+        if outs.contains(&t) {
+            return supply.iter().any(|(_, l)| feeds(t, *l)).then_some(Reach::Out);
+        }
+        let (_, label) = supply.iter().find(|(p, _)| *p == t)?;
+        let fed: Vec<ConnectionPointId> = outs.into_iter().filter(|o| feeds(*o, *label)).collect();
+        return (!fed.is_empty()).then_some(Reach::Through(c, fed));
     }
     if outs.contains(&t) {
         return Some(Reach::Out);

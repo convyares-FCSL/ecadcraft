@@ -26,6 +26,8 @@ pub mod points;
 pub mod sheets;
 pub mod signals;
 pub mod tagtable;
+pub mod terminals;
+pub mod testsheet;
 pub mod types;
 
 use crate::CmdError;
@@ -326,6 +328,9 @@ pub struct SlotData {
     pub style: Option<address::Style>,
     /// The safe states its outputs take when they have none of their own.
     pub safe_defaults: signals::SafeDefaults,
+    /// Its terminals, set on it or its part's, and which of the two; counted when nobody says them.
+    pub terminals: Option<ecad_model::objects::slot_terminals::SlotTerminals>,
+    pub terminals_from: terminals::Source,
 }
 
 impl SlotData {

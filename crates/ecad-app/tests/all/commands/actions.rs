@@ -211,6 +211,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "plcexport",
     "plcimport",
     "importlist",
+    "plcterminals",
     "plctype",
     // Title blocks.
     "titleblocks",
