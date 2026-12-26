@@ -28,7 +28,20 @@
     "commands.actions.mirror_top_to_bottom": "Mirror top to bottom",
     "commands.actions.grab": "Grab",
     "commands.actions.mirror_in_a_line": "Mirror in a line",
-    "shell.ribbon.right_click_for_more": "Right-click for other ways"
+    "shell.ribbon.right_click_for_more": "Right-click for other ways",
+    "commands.actions.find_and_replace": "Find and replace",
+    "pages.find_text.match_case": "Match case",
+    "pages.find_text.whole_words": "Whole words",
+    "pages.find_text.looks_in": "Looks in the notes and texts drawn on the pages. A tag or a wire number is changed on its device or wire.",
+    "pages.find_text.nothing_found": "Nothing found",
+    "pages.find_text.found_n_in_texts": "Found: {n}, texts: {texts}",
+    "pages.find_text.replace_n": "Replace {n}",
+    "pages.find_text.remove_n": "Remove {n}",
+    "inspector.texts.no_wrapping": "no wrapping",
+    "cmd.modifytext": "Change Text",
+    "cmd.findtext": "Find Text",
+    "cmd.replacetext": "Replace Text",
+    "shell.intent.type_the_words": "Type the text. Enter starts a new line; Ctrl+Enter or a click beside it finishes"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -59,7 +72,20 @@
     "commands.actions.mirror_top_to_bottom": "Symétrie haut-bas",
     "commands.actions.grab": "Saisir",
     "commands.actions.mirror_in_a_line": "Symétrie autour d'une ligne",
-    "shell.ribbon.right_click_for_more": "Clic droit pour d'autres façons"
+    "shell.ribbon.right_click_for_more": "Clic droit pour d'autres façons",
+    "commands.actions.find_and_replace": "Rechercher et remplacer",
+    "pages.find_text.match_case": "Respecter la casse",
+    "pages.find_text.whole_words": "Mots entiers",
+    "pages.find_text.looks_in": "Cherche dans les notes et les textes dessinés sur les pages. Un repère ou un numéro de fil se change sur son appareil ou son fil.",
+    "pages.find_text.nothing_found": "Rien trouvé",
+    "pages.find_text.found_n_in_texts": "Trouvés : {n}, textes : {texts}",
+    "pages.find_text.replace_n": "Remplacer {n}",
+    "pages.find_text.remove_n": "Supprimer {n}",
+    "inspector.texts.no_wrapping": "sans retour à la ligne",
+    "cmd.modifytext": "Modifier le texte",
+    "cmd.findtext": "Chercher un texte",
+    "cmd.replacetext": "Remplacer un texte",
+    "shell.intent.type_the_words": "Tapez le texte. Entrée commence une ligne ; Ctrl+Entrée ou un clic à côté termine"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -90,6 +116,19 @@
     "commands.actions.mirror_top_to_bottom": "Oben und unten spiegeln",
     "commands.actions.grab": "Greifen",
     "commands.actions.mirror_in_a_line": "An einer Linie spiegeln",
-    "shell.ribbon.right_click_for_more": "Rechtsklick für weitere Arten"
+    "shell.ribbon.right_click_for_more": "Rechtsklick für weitere Arten",
+    "commands.actions.find_and_replace": "Suchen und ersetzen",
+    "pages.find_text.match_case": "Groß-/Kleinschreibung",
+    "pages.find_text.whole_words": "Ganze Wörter",
+    "pages.find_text.looks_in": "Sucht in den Notizen und Texten auf den Seiten. Ein Kennzeichen oder eine Drahtnummer wird am Gerät oder Draht geändert.",
+    "pages.find_text.nothing_found": "Nichts gefunden",
+    "pages.find_text.found_n_in_texts": "Gefunden: {n}, Texte: {texts}",
+    "pages.find_text.replace_n": "{n} ersetzen",
+    "pages.find_text.remove_n": "{n} entfernen",
+    "inspector.texts.no_wrapping": "kein Umbruch",
+    "cmd.modifytext": "Text ändern",
+    "cmd.findtext": "Text suchen",
+    "cmd.replacetext": "Text ersetzen",
+    "shell.intent.type_the_words": "Text eingeben. Eingabe beginnt eine neue Zeile; Strg+Eingabe oder ein Klick daneben beendet"
   }
 }

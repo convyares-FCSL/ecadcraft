@@ -87,8 +87,8 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
             },
             Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius: radius * k },
             Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius: radius * k, start, end },
-            Primitive::Text { at, height, rotation, value, halign, valign } => {
-                Primitive::Text { at: m(at), height: height * k, rotation, value, halign, valign }
+            Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+                Primitive::Text { at: m(at), height: height * k, rotation, value, halign, valign, width: width.map(|w| w * k) }
             }
             Primitive::Point { at } => Primitive::Point { at: m(at) },
         })

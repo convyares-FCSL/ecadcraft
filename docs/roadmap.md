@@ -441,7 +441,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-2 W | Mirror top to bottom in one click | Built; about the middle of what is selected, wires stay joined | Design |
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
-| DRW-5 | Notes and text with several lines, and find and replace in them | Greyed | Owner |
+| DRW-5 W | Notes and text with several lines, and find and replace in them | Built; the lines wrap at a width if one is set, and are aligned left, centre or right | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |

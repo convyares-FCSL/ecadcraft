@@ -26,7 +26,15 @@ fn circle(c: (f64, f64), radius: f64) -> Primitive {
 }
 
 pub(super) fn text(at: (f64, f64), height: f64, value: &str) -> Primitive {
-    Primitive::Text { at: p(at.0, at.1), height, rotation: Radians(0.0), value: value.into(), halign: Default::default(), valign: Default::default() }
+    Primitive::Text {
+        at: p(at.0, at.1),
+        height,
+        rotation: Radians(0.0),
+        value: value.into(),
+        halign: Default::default(),
+        valign: Default::default(),
+        width: None,
+    }
 }
 
 fn shifted(prims: Vec<Primitive>, dx: f64) -> Vec<Primitive> {

@@ -66,6 +66,9 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         t.search.open = !t.search.open;
         t.search.focus = t.search.open;
     }
+    if t.project.is_some() && keymap::take(ctx, "text.find") {
+        t.open_find_text();
+    }
     // In a list of locations or functions its own keys come first: Alt+Left and Alt+Right move the picked entry there.
     t.structure_keys(ctx);
     if keymap::take(ctx, "back") {

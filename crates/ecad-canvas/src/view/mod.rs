@@ -41,6 +41,7 @@ pub mod theme;
 mod typing;
 mod value_boxes;
 mod value_entry;
+pub mod words_box;
 mod xf;
 
 pub use control::{ControlRequest, PendingReply};
@@ -280,6 +281,7 @@ impl CadApp {
         }
         framework::host_canvas(ctx, typing::tab_has_work(self));
         canvas::show(self, ui);
+        words_box::show(self, ctx);
         canvas::focus_opened(self, ctx);
         framework::host_canvas(ctx, typing::tab_has_work(self));
     }

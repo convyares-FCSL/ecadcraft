@@ -90,6 +90,14 @@ type, and any other word is refused with the list. `partline` with the devices a
 `customtype {"device", "line", "save_as"}` gives the line that name and puts it on the list. `setstyle` with `rename` renames a saved type wherever it is used; `deletestyle`
 leaves the accessories its name, or gives them the type `replace_with` names.
 
+## Notes and texts
+
+`text` draws one text of one line or several (`\n` in `text` starts a new line). `modifytext` changes what it says, its
+place, height, `width` (in mm, where its lines wrap; 0: they do not) or `align` (`left`, `center`, `right`; the text stays
+in its place); with empty `says` the text is taken away. `findtext` lists the texts with some words, by page, with the field
+of the sheet, and with `replace` what each would say; it changes nothing. `replacetext` with the same words changes them in
+one step, all or the `texts` named. Tags, wire numbers and the other texts ECAD writes are not looked in.
+
 ## Images
 
 `images` lists the pictures a project keeps, each with its pixels and bytes, the pages it is on (`pages`, each with its

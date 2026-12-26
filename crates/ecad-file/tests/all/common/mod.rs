@@ -206,6 +206,7 @@ pub(crate) fn fixture() -> Fixture {
                     value: "K1 \"quoted\" \\ tab\t ünï 😀".into(),
                     halign: Default::default(),
                     valign: Default::default(),
+                    width: None,
                 }),
             },
         }],

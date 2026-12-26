@@ -11,7 +11,7 @@ use crate::own::doc::{
 };
 use crate::own::doc::{HAlign, Picture, Text, VAlign};
 use crate::own::geom::{Bounds2, Mat3, Polyline, Vec2, Vec3};
-use crate::own::text::{Fonts, PlacedGlyph, place};
+use crate::own::text::{Fonts, PlacedGlyph, drawn, place};
 
 /// How much shapes on a locked layer are faded on the screen, in percent.
 const LOCKED_FADE: u8 = 50;
@@ -271,8 +271,9 @@ impl<'a> Builder<'a> {
             }
             EntityKind::Point(p) => self.mark(look, Kind::Point, 0.0, &[p.p.xy()]),
             EntityKind::LwPolyline(p) => self.polyline(look, p, tolerance),
-            EntityKind::Text(t) => {
-                let placed = place(self.fonts, self.d, t);
+            EntityKind::Text(_) | EntityKind::Paragraph(_) => {
+                let Some(t) = drawn(self.fonts, self.d, kind) else { return };
+                let placed = place(self.fonts, self.d, &t);
                 for s in &placed.shaped.strokes {
                     self.line(look, s);
                 }

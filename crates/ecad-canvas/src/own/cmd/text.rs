@@ -1,12 +1,12 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! TEXT, NOTE, which is one text of several lines, and TEXTEDIT, which changes what a text says.
+//! TEXT, which draws a text of one line or several, and TEXTEDIT, which changes what a text says.
 
 use serde_json::{Value, json};
 
 use super::params::{bad, f64_opt, made, point_req, say, str_param, targets};
 use super::select::is_locked;
 use crate::own::doc::{EntityKind, HAlign, Handle, Text, VAlign};
-use crate::own::geom::{PI, Vec2};
+use crate::own::geom::Vec2;
 use crate::own::session::{Accept, CommandSpec, Input, Interactive, Prompt, Result, Session, Step, from_degrees, parse_angle, parse_distance};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -15,11 +15,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             .menu(&["Draw", "Text"])
             .alias(&["dt", "dtext"])
             .params("{at, text (\\n starts a new line), height?, rotation? (degrees), justify?: L|C|R|M|TL|TC|TR|ML|MC|MR|BL|BC|BR}")
-            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, lines: 0, note: None }))),
-        CommandSpec::new("note", "Note", run)
-            .menu(&["Draw", "Note"])
-            .params("{at, text (\\n starts a new line), height?, rotation? (degrees), justify?: as for text}")
-            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, lines: 0, note: Some(None) }))),
+            .interactive(|_| Ok(Box::new(TextM { justify: LEFT, asks_justify: false, step: At::Start, made: None }))),
         CommandSpec::new("textedit", "Edit Text...", run_edit)
             .menu(&["Modify", "Edit Text..."])
             .alias(&["ed", "ddedit"])
@@ -112,15 +108,19 @@ struct TextM {
     justify: Justify,
     asks_justify: bool,
     step: At,
-    /// How many were typed: each goes under the last.
-    lines: usize,
-    /// NOTE: the lines are one text, this one once the first is typed.
-    note: Option<Option<Handle>>,
+    /// The text, once its first line is typed.
+    made: Option<Handle>,
 }
 
 impl Interactive for TextM {
     fn name(&self) -> &'static str {
-        if self.note.is_some() { "NOTE" } else { "TEXT" }
+        "TEXT"
+    }
+    fn writing(&self, s: &Session) -> Option<EntityKind> {
+        match (self.step, self.made) {
+            (At::Words { at, height, rotation }, None) if !self.asks_justify => text(s, at, "", height, rotation, self.justify).ok(),
+            _ => None,
+        }
     }
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
         let style = s.doc()?.current_text_style();
@@ -139,7 +139,7 @@ impl Interactive for TextM {
                 Prompt::new("Specify height", Accept::POINT_OR_NUMBER).default(format!("{height:.4}")).base(at)
             }
             At::Rotation(at, _) => Prompt::new("Specify rotation angle of text", Accept::POINT_OR_NUMBER).default("0").base(at),
-            At::Words { .. } if self.lines > 0 && self.note.is_some() => Prompt::new("Enter the next line", Accept::TEXT),
+            At::Words { .. } if self.made.is_some() => Prompt::new("Enter the next line", Accept::TEXT),
             At::Words { .. } => Prompt::new("Enter text", Accept::TEXT),
         }
     }
@@ -169,18 +169,14 @@ impl Interactive for TextM {
             (At::Rotation(at, height), Input::Text(t)) => {
                 At::Words { at, height, rotation: parse_angle(&t).ok_or_else(|| say("Requires an angle."))? }
             }
-            (At::Words { .. }, Input::Text(t)) if let Some(Some(note)) = self.note => {
-                let words = format!("{}\n{t}", says(s, note)?);
-                reword(s, note, &words)?;
-                self.lines += 1;
+            (At::Words { .. }, Input::Text(t)) if let Some(made) = self.made => {
+                let words = format!("{}\n{t}", says(s, made)?);
+                reword(s, made, &words)?;
                 self.step
             }
             (At::Words { at, height, rotation }, Input::Text(t)) => {
-                let down = Vec2::from_angle(rotation - PI / 2.0) * (height * 5.0 / 3.0 * self.lines as f64);
-                let line = text(s, at + down, &t, height, rotation, self.justify)?;
-                let made = s.add_entity(line)?;
-                self.note = self.note.map(|_| Some(made));
-                self.lines += 1;
+                let words = text(s, at, &t, height, rotation, self.justify)?;
+                self.made = Some(s.add_entity(words)?);
                 self.step
             }
             (At::Words { .. }, Input::Enter) => return Ok(Step::Done),
@@ -193,9 +189,9 @@ impl Interactive for TextM {
 const NOT_A_TEXT: &str = "Select a text.";
 
 fn says(s: &Session, h: Handle) -> Result<String> {
-    match s.doc()?.entity(h).map(|e| &e.kind) {
-        Some(EntityKind::Text(t)) => Ok(t.value.clone()),
-        _ => Err(say(NOT_A_TEXT)),
+    match s.doc()?.entity(h).and_then(|e| e.kind.text()) {
+        Some(t) => Ok(t.value.clone()),
+        None => Err(say(NOT_A_TEXT)),
     }
 }
 
@@ -208,7 +204,7 @@ fn reword(s: &mut Session, h: Handle, words: &str) -> Result<String> {
     check_free(s, h)?;
     let before = says(s, h)?;
     s.doc_mut()?.modify_entity(h, |e| {
-        if let EntityKind::Text(t) = &mut e.kind {
+        if let Some(t) = e.kind.text_mut() {
             t.value = words.into();
         }
     })?;
@@ -247,8 +243,9 @@ impl Interactive for TextEditM {
     fn name(&self) -> &'static str {
         "TEXTEDIT"
     }
-    fn editing(&self) -> Option<Handle> {
-        self.text.as_ref().map(|(h, _)| *h)
+    fn writing(&self, s: &Session) -> Option<EntityKind> {
+        let (h, _) = self.text.as_ref().filter(|_| !self.asks_mode)?;
+        s.doc().ok()?.entity(*h).map(|e| e.kind.clone())
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match &self.text {
@@ -275,6 +272,11 @@ impl Interactive for TextEditM {
                 let h = s.pick_object(p, s.reach())?.ok_or_else(|| say("*Invalid selection*"))?;
                 check_free(s, h)?;
                 self.text = Some((h, says(s, h)?));
+            }
+            (Some((h, _)), Input::Text(words)) if words.trim().is_empty() => {
+                let h = *h;
+                super::erase::erase(s, &[h])?;
+                return self.next();
             }
             (Some((h, _)), Input::Text(words) | Input::Keyword(words)) => {
                 let h = *h;

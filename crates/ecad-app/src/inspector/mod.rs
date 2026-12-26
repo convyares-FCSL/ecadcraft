@@ -39,6 +39,7 @@ pub(crate) mod placing_view;
 pub mod points;
 pub mod slash_picker;
 pub(crate) mod symbol;
+pub mod texts;
 pub mod underlay_page;
 pub(crate) mod widgets;
 pub mod wire_order;
@@ -159,6 +160,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         device_summary = p.summary();
     } else if let Some(i) = images::picked(t) {
         device_summary = format!("{} {}", tr!("library.images.image"), i.name);
+    } else if let Some(v) = texts::picked(t) {
+        device_summary = format!("{} {}", tr!("commands.actions.text"), v.says.lines().next().unwrap_or_default());
     }
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
@@ -217,6 +220,13 @@ fn device_other(t: &mut App, ui: &mut egui::Ui, rect: Rect) -> bool {
         let writable = t.project_open() && t.writable();
         let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
         in_scroll(ui, body, "ecad.image.card", |ui| images::show(t, ui, &v, writable));
+        return true;
+    }
+    // One text drawn on a page.
+    if let Some(v) = texts::picked(t) {
+        let writable = t.project_open() && t.writable();
+        let body = Rect::from_min_max(pos2(rect.left() + space::L, rect.top()), pos2(rect.right() - space::L, rect.bottom()));
+        in_scroll(ui, body, "ecad.text.card", |ui| texts::show(t, ui, &v, writable));
         return true;
     }
     false

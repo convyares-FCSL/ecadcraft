@@ -399,3 +399,25 @@ fn a_page_number_that_matches_nothing_is_named() {
     assert!(h.run("exportdxf", json!({"scope": {"pages": "999"}})).is_err(), "no page matches");
     assert!(h.run("exportdxf", json!({"version": "2005"})).is_err(), "not a version");
 }
+
+/// A note of several lines with a width is one MTEXT, broken where the page breaks it.
+#[test]
+fn a_note_with_a_width_is_one_mtext_broken_as_on_the_page() {
+    let (mut h, page) = small(0x0D_0007);
+    let says = "All conductors not marked are blue.\nControl voltage 24 V DC.";
+    h.run("text", json!({"at": [30, 220], "text": says, "height": 2.5})).unwrap();
+    let doc = h.doc();
+    let is_it = |i: &ecad_model::Item| matches!(&i.kind, ItemKind::Primitive(ecad_model::Primitive::Text { value, .. }) if value == says);
+    let t = doc.items_on(page).find(|(_, i)| is_it(i)).unwrap().0;
+    h.run("modifytext", json!({"text": t.hex(), "width": 30, "align": "right"})).unwrap();
+    let handle = h.handle_of(page, t);
+    let d = h.s.doc().unwrap();
+    let EntityKind::Paragraph(p) = &d.entity(handle).unwrap().kind else { panic!("a text with a width") };
+    let on_page = ecad_canvas::text::broken(ecad_canvas::text::Fonts::shared(), d, p).value;
+    assert!(on_page.lines().count() > 2);
+    let v = h.run("exportdxf", json!({})).unwrap();
+    let raw = String::from_utf8(b64(v["files"][0]["data"].as_str().unwrap())).unwrap();
+    let mtext: Vec<&str> = raw.split("\nMTEXT").skip(1).filter(|m| m.contains("conductors")).collect();
+    assert_eq!(mtext.len(), 1, "one text");
+    assert!(mtext[0].contains(&on_page.replace('\n', "\\P")), "{}", &mtext[0][..mtext[0].len().min(600)]);
+}

@@ -118,6 +118,7 @@ pub fn tags(u: &Underlay, area: Option<[Pt; 2]>, k: f64) -> Vec<ecad_model::Prim
             value: tag,
             halign: ecad_model::TextHAlign::Center,
             valign: ecad_model::TextVAlign::Middle,
+            width: None,
         });
     }
     out

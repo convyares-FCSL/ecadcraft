@@ -85,6 +85,7 @@ impl Entry {
             "edit.move" => tr!("commands.actions.move"),
             "edit.grab" => tr!("commands.actions.grab"),
             "edit.properties" => tr!("commands.actions.edit"),
+            "text.find" => tr!("commands.actions.find_and_replace"),
             "page.new" => tr!("commands.actions.new_page"),
             "check.checks" => tr!("cables.list.checks"),
             "titleblock.select" => tr!("commands.actions.select"),

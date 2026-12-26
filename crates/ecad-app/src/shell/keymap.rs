@@ -231,6 +231,7 @@ pub const TABLE: &[Entry] = &[
     r("edit.move", Group::Edit, &["M"]),
     r("edit.grab", Group::Edit, &["G"]),
     r("edit.properties", Group::Edit, &["E"]),
+    e("text.find", Group::Edit, &["Ctrl+F"]),
     r("page.new", Group::Window, &["S"]),
     r("check.checks", Group::Window, &["F8"]),
     e("action.rotate", Group::Edit, &["R"]),

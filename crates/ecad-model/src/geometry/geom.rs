@@ -167,9 +167,15 @@ pub fn place(p: &Primitive, from: Pt, s: f64, to: Pt, k: f64) -> Primitive {
         }
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: t(*center), radius: radius * s * k, start: *start, end: *end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: t(*center), radius: radius * s * k },
-        Primitive::Text { at, height, rotation, value, halign, valign } => {
-            Primitive::Text { at: t(*at), height: height * s * k, rotation: *rotation, value: value.clone(), halign: *halign, valign: *valign }
-        }
+        Primitive::Text { at, height, rotation, value, halign, valign, width } => Primitive::Text {
+            at: t(*at),
+            height: height * s * k,
+            rotation: *rotation,
+            value: value.clone(),
+            halign: *halign,
+            valign: *valign,
+            width: width.map(|w| w * s * k),
+        },
         Primitive::Point { at } => Primitive::Point { at: t(*at) },
     }
 }

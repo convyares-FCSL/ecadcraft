@@ -144,6 +144,7 @@ pub const fn of_app(app: App) -> Reach {
         App::PreviewPage => Window("a preview in the window; an agent renders a page with ui.render"),
         App::NewFolder => Command("newfolder"),
         App::FindSymbol => Command("symbols"),
+        App::FindText => Command("replacetext"),
         App::Renumber => Command("renumber"),
         App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
         App::Finalise => Command("finalise"),

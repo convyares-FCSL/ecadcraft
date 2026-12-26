@@ -320,6 +320,8 @@ pub enum App {
     /// The Renumber dialog (devices; wires; finalising).
     Renumber,
     RenumberWires,
+    /// Find and replace in the notes and texts on the pages.
+    FindText,
     /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
     NumberWires(WireRun),
     Finalise,
@@ -562,11 +564,6 @@ fn coming(_: &Context) -> Enabled {
     Enabled::Greyed { why: crate::text::label(COMING).into(), next: None }
 }
 
-/// Greyed: a page stores no multi-line text.
-fn note(_: &Context) -> Enabled {
-    Enabled::Greyed { why: tr!("commands.actions.a_page_keeps_no_multi_line").into(), next: Some("text.text") }
-}
-
 /// A cable reference end can be previewed.
 fn is_cable_reference(c: &Context) -> Enabled {
     match c.target {
@@ -767,8 +764,18 @@ pub const ACTIONS: &[Action] = &[
     tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
     coming_tool("box.outline", "Device or PLC outline", Icon::Rectangle, ToolGroup::Location, 3),
-    tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text"]),
-    Action { enabled: note, ..coming_tool("text.note", "Note", Icon::Properties, ToolGroup::Text, 1) },
+    tool("text.text", "text", "Text", Icon::Text, ToolGroup::Text, 0, &["free text", "note", "several lines"]),
+    Action {
+        group: Some((ToolGroup::Text, 1)),
+        ..search_only(
+            "text.find",
+            "replacetext",
+            Params::App(App::FindText),
+            "Find and replace",
+            Icon::Search,
+            &["search text", "notes", "replace words"],
+        )
+    },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),
@@ -1344,7 +1351,7 @@ const fn search_only(
     id: &'static str, command: &'static str, params: Params, label: &'static str, icon: Icon, search: &'static [&'static str],
 ) -> Action {
     let enabled = match params {
-        Params::App(App::FindSymbol) => ok,
+        Params::App(App::FindSymbol | App::FindText) => ok,
         _ => write,
     };
     Action { id, command, params, label, icon, group: None, wheel: &[], key: None, search, searchable: true, enabled }
@@ -1421,6 +1428,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("replaceimage", "Library ▸ Images: Replace"),
     ("removeimage", "Library ▸ Images: Remove"),
     ("cleanupimages", "Library ▸ Images: Clean up"),
+    ("modifytext", "The Device card on a picked text; by hand a double click, its grips and Move"),
+    ("findtext", "a read; Find and replace lists the texts"),
     ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
     ("deleteplacedimage", "Delete on a picked image"),
     ("deviceimages", "The Device card: Images"),

@@ -140,6 +140,7 @@ impl Entity {
         let p3 = |p: &Vec3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
         let all = |numbers: &[f64]| numbers.iter().all(|n| n.is_finite());
         let vertex = |v: &PolyVertex| v.p.is_finite() && all(&[v.bulge, v.start_width, v.end_width]);
+        let text = |t: &Text| p3(&t.insert) && t.align_pt.as_ref().is_none_or(p3) && all(&[t.height, t.rotation, t.width_factor, t.oblique]);
         self.common.ltscale.is_finite()
             && match &self.kind {
                 EntityKind::Line(l) => p3(&l.a) && p3(&l.b),
@@ -147,7 +148,8 @@ impl Entity {
                 EntityKind::Circle(c) => p3(&c.center) && c.radius.is_finite(),
                 EntityKind::Arc(a) => p3(&a.center) && all(&[a.radius, a.start, a.end]),
                 EntityKind::LwPolyline(p) => p.const_width.is_finite() && p.vertices.iter().all(vertex),
-                EntityKind::Text(t) => p3(&t.insert) && t.align_pt.as_ref().is_none_or(p3) && all(&[t.height, t.rotation, t.width_factor, t.oblique]),
+                EntityKind::Text(t) => text(t),
+                EntityKind::Paragraph(p) => text(&p.text) && p.width.is_finite(),
                 EntityKind::Insert(i) => p3(&i.insert) && p3(&i.scale) && i.rotation.is_finite(),
                 EntityKind::Solid(s) => s.corners.iter().all(p3),
                 EntityKind::Wipeout(w) => w.boundary.iter().all(|p| p.is_finite()),
@@ -360,6 +362,45 @@ impl Text {
     }
 }
 
+/// A text whose lines are broken at a width.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Paragraph {
+    pub text: Text,
+    /// The most a line is wide.
+    pub width: f64,
+}
+
+impl Paragraph {
+    /// Its text with every line broken between words where the next word would go past the width. `measure` gives how wide
+    /// some words are. A word wider than the width has a line to itself.
+    pub fn broken(&self, measure: impl Fn(&str) -> f64) -> Text {
+        let mut value = String::with_capacity(self.text.value.len());
+        let space = measure("a a") - measure("aa");
+        for (i, line) in self.text.value.split('\n').enumerate() {
+            if i > 0 {
+                value.push('\n');
+            }
+            // The indent of a line counts as part of its first word.
+            let indent = line.len() - line.trim_start().len();
+            let (first, rest) = line.split_at(indent + line.get(indent..).unwrap_or_default().find(' ').unwrap_or(line.len() - indent));
+            value.push_str(first);
+            let mut used = measure(first);
+            for word in rest.split(' ').filter(|w| !w.is_empty()) {
+                let wide = measure(word);
+                if used + space + wide > self.width {
+                    value.push('\n');
+                    used = wide;
+                } else {
+                    value.push(' ');
+                    used += space + wide;
+                }
+                value.push_str(word);
+            }
+        }
+        Text { value, ..self.text.clone() }
+    }
+}
+
 fn one() -> f64 {
     1.0
 }
@@ -406,10 +447,30 @@ pub enum EntityKind {
     Arc(Arc),
     LwPolyline(LwPolyline),
     Text(Text),
+    Paragraph(Paragraph),
     Insert(Insert),
     Solid(Solid),
     Wipeout(Wipeout),
     Picture(Picture),
+}
+
+impl EntityKind {
+    /// The text of a text or a paragraph.
+    pub fn text(&self) -> Option<&Text> {
+        match self {
+            EntityKind::Text(t) => Some(t),
+            EntityKind::Paragraph(p) => Some(&p.text),
+            _ => None,
+        }
+    }
+
+    pub fn text_mut(&mut self) -> Option<&mut Text> {
+        match self {
+            EntityKind::Text(t) => Some(t),
+            EntityKind::Paragraph(p) => Some(&mut p.text),
+            _ => None,
+        }
+    }
 }
 
 /// A piece of a shape that can be measured, picked and snapped to.
@@ -450,7 +511,7 @@ impl EntityKind {
             EntityKind::Circle(_) => "Circle",
             EntityKind::Arc(_) => "Arc",
             EntityKind::LwPolyline(_) => "Polyline",
-            EntityKind::Text(_) => "Text",
+            EntityKind::Text(_) | EntityKind::Paragraph(_) => "Text",
             EntityKind::Insert(_) => "Block Reference",
             EntityKind::Solid(_) => "2D Solid",
             EntityKind::Wipeout(_) => "Wipeout",
@@ -467,6 +528,7 @@ impl EntityKind {
             EntityKind::Arc(_) => "ARC",
             EntityKind::LwPolyline(_) => "LWPOLYLINE",
             EntityKind::Text(_) => "TEXT",
+            EntityKind::Paragraph(_) => "MTEXT",
             EntityKind::Insert(_) => "INSERT",
             EntityKind::Solid(_) => "SOLID",
             EntityKind::Wipeout(_) => "WIPEOUT",
@@ -482,7 +544,7 @@ impl EntityKind {
             EntityKind::Circle(c) => vec![Prim::Circle(geom::Circle::new(c.center.xy(), c.radius))],
             EntityKind::Arc(a) => vec![Prim::Seg(Segment::Arc { arc: geom::Arc::new(a.center.xy(), a.radius, a.start, a.end), ccw: true })],
             EntityKind::LwPolyline(p) => p.outline().segments().into_iter().map(Prim::Seg).collect(),
-            EntityKind::Text(t) => vec![Prim::Point(t.insert.xy())],
+            EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) => vec![Prim::Point(t.insert.xy())],
             EntityKind::Insert(i) => vec![Prim::Point(i.insert.xy())],
             EntityKind::Solid(s) => {
                 let [a, b, c, d] = s.corners;
@@ -497,6 +559,9 @@ impl EntityKind {
     pub fn transform(&mut self, m: &Mat3) {
         let place = |p: &mut Vec3| (p.x, p.y) = (m.apply(p.xy()).x, m.apply(p.xy()).y);
         let (s, turn, mirror) = (m.scale_factor(), m.rotation(), m.is_mirroring());
+        if let EntityKind::Paragraph(p) = self {
+            p.width *= s;
+        }
         match self {
             EntityKind::Line(l) => {
                 place(&mut l.a);
@@ -526,7 +591,7 @@ impl EntityKind {
                 }
                 p.const_width *= s;
             }
-            EntityKind::Text(t) => {
+            EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) => {
                 place(&mut t.insert);
                 if let Some(a) = &mut t.align_pt {
                     place(a);
@@ -576,7 +641,7 @@ impl EntityKind {
                 let pieces = p.outline().segments();
                 p.vertices.iter().enumerate().flat_map(|(i, v)| [Some(v.p), pieces.get(i).map(Segment::mid)]).flatten().collect()
             }
-            EntityKind::Text(t) => vec![t.justify_point()],
+            EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) => vec![t.justify_point()],
             EntityKind::Insert(i) => vec![i.insert.xy()],
             EntityKind::Solid(s) => s.corners.map(Vec3::xy).to_vec(),
             EntityKind::Wipeout(w) => w.vertices().to_vec(),

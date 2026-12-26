@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::params::{bad, hex, point_param, point_req, say, targets};
 use super::select::{SelectPhase, Selected, is_locked};
 use super::then::{MOST_SHOWN, SelectThen, Then, copy_groups, has_owner};
-use crate::own::doc::{Drawing, Entity, EntityKind, Handle, NamedList, entity_bounds};
+use crate::own::doc::{Drawing, Entity, EntityKind, Handle, NamedList, Paragraph, entity_bounds};
 use crate::own::geom::{Bounds2, Mat3, Vec2};
 use crate::own::session::{Accept, ClipboardCopy, CommandSpec, Drag, Input, Interactive, Prompt, Result, Session, Source, Step, has_doc};
 
@@ -79,7 +79,7 @@ fn extract(d: &Drawing, of: &[Handle]) -> Drawing {
         layers.insert(upper(&e.common.layer));
         linetypes.insert(upper(&e.common.linetype));
         match &e.kind {
-            EntityKind::Text(t) => {
+            EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) => {
                 styles.insert(upper(&t.style));
                 None
             }

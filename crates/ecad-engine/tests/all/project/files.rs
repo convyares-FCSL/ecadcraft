@@ -336,6 +336,7 @@ fn a_justified_text_saves_and_reopens_aligned() {
         value: "a".into(),
         halign: Default::default(),
         valign: Default::default(),
+        width: None,
     })
     .unwrap();
     assert!(!plain.contains("halign") && !plain.contains("valign"), "{plain}");

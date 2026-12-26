@@ -9,7 +9,9 @@
 //!
 //! - A line break starts a new line, [`LINE_STEP`](super::doc::LINE_STEP) heights below the last and aligned as the text is.
 //!
-//! Excluded: text of several formats, and breaking a long line to a width.
+//! - A paragraph's lines are broken between words at its width ([`broken`]).
+//!
+//! Excluded: text of several formats.
 
 mod fonts;
 mod line;
@@ -25,7 +27,9 @@ pub use fonts::{Face, Font, Fonts, Glyph, OwnFace, STAND_INS};
 pub use line::{PlacedGlyph, Shaped};
 pub use shx::ShxFont;
 
-use super::doc::{Drawing, HAlign, Text, VAlign};
+use std::borrow::Cow;
+
+use super::doc::{Drawing, EntityKind, HAlign, Paragraph, Text, VAlign};
 use super::geom::{Bounds2, Vec2};
 use line::{Set, set_line};
 
@@ -37,6 +41,21 @@ pub const BUILTIN_FONT: &str = "ECAD Stroke";
 pub fn width(fonts: &Fonts, font: Option<&Font>, text: &str, height: f64, width_factor: f64) -> f64 {
     let set = Set::new(height, width_factor, 0.0);
     text.split('\n').map(|line| set_line(fonts, font, line, set).width).fold(0.0, f64::max)
+}
+
+/// The text of `p` with its lines broken where they are drawn broken.
+pub fn broken(fonts: &Fonts, d: &Drawing, p: &Paragraph) -> Text {
+    let font = d.text_style(&p.text.style).and_then(|s| fonts.find(&s.font));
+    p.broken(|words| width(fonts, font.as_ref(), words, p.text.height, p.text.width_factor))
+}
+
+/// The text of `kind` as it is drawn, line by line; `None` for what is no text.
+pub fn drawn<'a>(fonts: &Fonts, d: &Drawing, kind: &'a EntityKind) -> Option<Cow<'a, Text>> {
+    match kind {
+        EntityKind::Text(t) => Some(Cow::Borrowed(t)),
+        EntityKind::Paragraph(p) => Some(Cow::Owned(broken(fonts, d, p))),
+        _ => None,
+    }
 }
 
 /// A text of a drawing as it is drawn.

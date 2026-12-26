@@ -403,9 +403,9 @@ impl Session {
         self.running.as_ref()?.look(|m| m.live_value(self, cursor))?
     }
 
-    /// The text the command asks new words for.
-    pub fn editing(&self) -> Option<Handle> {
-        self.running.as_ref()?.look(|m| m.editing())?
+    /// The text the command asks words for, as it is now.
+    pub fn writing(&self) -> Option<EntityKind> {
+        self.running.as_ref()?.look(|m| m.writing(self))?
     }
 
     /// The parts of shapes a click at the cursor would change, when it changes more than the one under it.

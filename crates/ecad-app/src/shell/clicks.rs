@@ -153,7 +153,7 @@ impl App {
             let d = self.cad.session.doc().ok()?;
             d.model
                 .iter()
-                .filter(|e| matches!(e.kind, ecad_canvas::doc::EntityKind::Text(_)) && on(&e.common.layer))
+                .filter(|e| e.kind.text().is_some() && on(&e.common.layer))
                 .filter_map(|e| {
                     let grips = self.cad.session.grips_of(e.handle).ok()?;
                     grips.iter().position(|g| xf.to_screen(*g).distance(at) <= DRAG_POINTS).map(|i| (e.handle, i))

@@ -20,7 +20,7 @@ starts its last-used tool. A greyed item is a tool that does not exist yet; its 
 | --- | --- | --- |
 | Select | V | Select |
 | Draw | D | Line, Polyline, Rectangle, Circle, Arc |
-| Text | T | Text, Note, Revision cloud |
+| Text | T | Text, Revision cloud |
 | Device | – | Symbol, Connector |
 | Terminal | – | Terminal, Terminals across wires, Draw a jumper bar, Renumber…; the Terminal manager at the foot (terminal blocks and strips) |
 | PLC | – | PLC nodes and slots, Detail page…, Slot…, Channel… |
@@ -56,6 +56,21 @@ they move to where there is room.
 - Enter, Space or a right-click finishes the step; Esc cancels what is not done yet. While a tool
   runs, a right-click is Enter and opens no wheel.
 - Ctrl+Z inside a tool takes back its last point (for example the last bend of a wire).
+
+## Notes and texts
+
+**Text** (T) asks for a place, a height and a rotation, then for the words, typed where the text stands: Enter starts a
+new line, Ctrl+Enter or a click beside the words finishes, and Esc leaves them out. A double click on a text opens its
+words again the same way. A text left with no words is taken away.
+
+With one text selected, the Device card has its words, **Height**, **Width** and **Align**. With a width the lines wrap
+between words so that none is wider; without one they are as long as they were typed. Aligned left, centre or right, the
+text stays in the room it had. A print, a PDF and a DXF (one MTEXT for each text) break the lines where the page does.
+
+**Find and replace** (Ctrl+F, in the list under **Annotate**) looks in the notes and texts drawn on every page. Each row has the page and the
+field, the line with the words, and the line as it would read; a click goes there. **Replace** changes the ticked rows in
+one step, so one undo takes it all back. Tags, wire numbers and the other texts ECAD writes are not looked in: change those
+on the device or the wire.
 
 ## Revision clouds
 
@@ -158,6 +173,7 @@ next, as drawing the lines there would.
 | --- | --- |
 | Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
 | Ctrl+Space, Ctrl+K | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
+| Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |

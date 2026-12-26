@@ -5,8 +5,7 @@ use egui::{Pos2, Rect, Sense};
 
 use super::press::{Press, Step, steps};
 use super::theme::Tokens;
-use super::{CadApp, animation, cursor, framework, grips, paint, typing, value_entry};
-use crate::own::doc::EntityKind;
+use super::{CadApp, animation, cursor, framework, grips, paint, typing, value_entry, words_box};
 use crate::own::geom::Vec2;
 use crate::own::pick::pick;
 use crate::own::session::{Input, Prompt, View};
@@ -65,7 +64,9 @@ pub(super) fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     cursor::track(app, &xf, ui.ctx(), raw);
     clicks(app, &xf, &pointer, used);
     if pointer.inside && pointer.right_clicked {
-        if app.session.prompting() {
+        if words_box::finish(app) {
+            // A click away from the words, whichever button.
+        } else if app.session.prompting() {
             typing::submit(app);
         } else {
             app.secondary_click = pointer.at;
@@ -157,7 +158,7 @@ fn edit_text(app: &mut CadApp, xf: &Xf, at: Option<Pos2>) -> bool {
     let Some(p) = at.map(|at| xf.to_world(at)) else { return false };
     let reach = reach(app, xf);
     let Ok(st) = app.session.state() else { return false };
-    let on_text = pick(&st.doc, p, reach).and_then(|h| st.doc.entity(h)).is_some_and(|e| matches!(e.kind, EntityKind::Text(_)));
+    let on_text = pick(&st.doc, p, reach).and_then(|h| st.doc.entity(h)).is_some_and(|e| e.kind.text().is_some());
     if !on_text {
         return false;
     }
@@ -242,6 +243,9 @@ fn press_at(app: &mut CadApp, xf: &Xf, ctx: &egui::Context, at: Pos2, mods: egui
 
 /// A click with the cursor in place: it answers the prompt, or with no command running picks at `raw`.
 fn act(app: &mut CadApp, raw: Vec2, mods: egui::Modifiers) {
+    if words_box::finish(app) {
+        return;
+    }
     if !app.session.prompting() {
         return idle_click(app, raw, mods.shift);
     }

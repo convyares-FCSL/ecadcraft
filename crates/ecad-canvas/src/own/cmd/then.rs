@@ -129,7 +129,7 @@ impl<T: Then> Interactive for SelectThen<T> {
             let d = s.doc().ok()?;
             let mut texts = Vec::new();
             handles.retain(|h| match d.entity(*h).map(|e| &e.kind) {
-                Some(EntityKind::Text(_)) if texts.len() < MOST_TEXTS => {
+                Some(EntityKind::Text(_) | EntityKind::Paragraph(_)) if texts.len() < MOST_TEXTS => {
                     texts.push(*h);
                     false
                 }

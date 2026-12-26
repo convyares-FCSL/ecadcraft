@@ -35,7 +35,7 @@ const PROPERTIES: [(&str, fn(&Entity, &mut Entity)); 8] = [
     ("lineweight", |from, to| to.common.lineweight = from.common.lineweight),
     ("transparency", |from, to| to.common.transparency = from.common.transparency),
     ("text", |from, to| {
-        if let (EntityKind::Text(from), EntityKind::Text(to)) = (&from.kind, &mut to.kind) {
+        if let (Some(from), Some(to)) = (from.kind.text(), to.kind.text_mut()) {
             to.style.clone_from(&from.style);
             (to.height, to.width_factor, to.oblique) = (from.height, from.width_factor, from.oblique);
         }

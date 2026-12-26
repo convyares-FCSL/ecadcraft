@@ -100,8 +100,7 @@ mod tests {
         "offset",
         "pedit",
         "polygon",
-        // `text` makes a text of several lines too; a page keeps no fill yet.
-        "note",
+        // A page keeps no fill yet.
         "fill",
     ];
 

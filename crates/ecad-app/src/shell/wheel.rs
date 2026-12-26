@@ -720,6 +720,7 @@ impl crate::shell::app::App {
                 self.search.open = true;
                 self.search.focus = true;
             }
+            App::FindText => self.open_find_text(),
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
             App::NumberWires(run) => {

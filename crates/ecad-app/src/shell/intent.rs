@@ -284,7 +284,11 @@ impl App {
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
         // The prompt in the language shown when a message carries it; its keywords are answered in English.
         let message = prompt.message.trim().trim_end_matches(':');
-        let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::text::label(message).to_string()];
+        let asked = match self.cad.canvas.words {
+            Some(_) => tr!("shell.intent.type_the_words"),
+            None => crate::text::label(message),
+        };
+        let mut parts = vec![format!("{}:", tool.to_uppercase()), asked.to_string()];
         let typed = self.cad.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));

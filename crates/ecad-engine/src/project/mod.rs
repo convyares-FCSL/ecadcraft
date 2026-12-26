@@ -199,6 +199,7 @@ pub(crate) fn part_entity(draw: &crate::styles::draw::DrawStyles, part: &ecad_el
             value: value.clone(),
             halign: Default::default(),
             valign: Default::default(),
+            width: None,
         }),
     };
     let lineweight = match part.weight {
