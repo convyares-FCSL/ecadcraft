@@ -531,6 +531,74 @@ fn issue(h: &mut H, desc: &str, date: &str) {
     h.run("issuerevision", json!({"date": date})).unwrap();
 }
 
+/// The text `words` of `d`: where it stands in the drawing order, and its colour.
+fn text_in(d: &Drawing, words: &str) -> Option<(usize, Color)> {
+    let is = |e: &EntityKind| matches!(e, EntityKind::Text(t) if t.value == words);
+    d.model.iter().position(|e| is(&e.kind)).and_then(|i| Some((i, d.model.iter().nth(i)?.common.color)))
+}
+
+/// A page that is not released carries the watermark, on screen as in print: the first thing drawn, so it is under
+/// every line, and light in a black print too. An issue takes it away and a change brings it back; the project turns it
+/// off or changes its words.
+#[test]
+fn a_page_not_released_carries_the_watermark_under_the_drawing() {
+    let mut h = H::new(0x33_20);
+    let page = light_page(&mut h, "P");
+    let on_screen = |h: &mut H, words: &str| frame_texts(h, page).iter().any(|t| t == words);
+    assert!(on_screen(&mut h, "DRAFT"), "nothing is issued yet");
+    let (d, sheets) = scratch(&mut h, &[page]);
+    let (first, colour) = text_in(&d, "DRAFT").unwrap();
+    assert_eq!(first, 0, "everything else is drawn over it");
+    let Color::True(c) = colour else { panic!("its own colour in a black print: {colour:?}") };
+    assert!(c.0 > 200 && c.1 > 200 && c.2 > 200, "light on paper: {c:?}");
+    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true).unwrap());
+    assert_eq!(text_in(&published, "DRAFT"), Some((0, colour)), "Publish shows it as it prints");
+    // In the PDF it is text, and light though the print is black.
+    let mut alone = d.clone();
+    alone.model = EntityStore::new();
+    alone.model.push((**d.model.iter().next().unwrap()).clone());
+    let pdf = pdf_of(&alone, &sheets, pdf::Look { mono: true, lineweights: true, compress: false });
+    let has = |what: &[u8]| pdf.windows(what.len()).any(|w| w == what);
+    assert!(has(b" Tf") && !has(b"\n0 0 0 rg") && !has(b"\n0 g"), "{}", String::from_utf8_lossy(&pdf));
+
+    issue(&mut h, "First issue", "2026-11-10");
+    assert!(!on_screen(&mut h, "DRAFT"), "released");
+    h.run("wire", json!({"points": pts(&[(100.0, 120.0), (200.0, 120.0)])})).unwrap();
+    assert!(on_screen(&mut h, "DRAFT"), "changed since");
+    h.cmdline("u");
+    assert!(!on_screen(&mut h, "DRAFT"), "as released again");
+    h.cmdline("redo");
+    h.run("setdefault", json!({"key": "print.draft_text", "level": "project", "value": "FOR COMMENT"})).unwrap();
+    assert!(on_screen(&mut h, "FOR COMMENT") && !on_screen(&mut h, "DRAFT"));
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
+    assert!(!on_screen(&mut h, "FOR COMMENT"));
+}
+
+/// The foot says the day of the print only when the project asks for it; the day is a value of the print, so the same
+/// day gives the same bytes.
+#[test]
+fn a_print_date_is_off_until_asked_for_and_is_a_value_of_the_print() {
+    let mut h = H::new(0x33_21);
+    let page = light_page(&mut h, "P");
+    let book = |h: &mut H, day: &str| {
+        let v = h.run("printbook", json!({"scope": {"pages": "2"}, "date": day})).unwrap();
+        v["files"][0]["data"].as_str().unwrap().to_string()
+    };
+    assert_eq!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-03"), "no date is printed");
+    assert!(!frame_texts(&mut h, page).iter().any(|t| t.starts_with("Printed ")));
+    h.run("setdefault", json!({"key": "print.date", "level": "project", "value": "yes"})).unwrap();
+    assert_eq!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-02"), "the same day, the same bytes");
+    assert_ne!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-03"));
+    let shown = |h: &mut H| frame_texts(h, page).into_iter().find(|t| t.starts_with("Printed ")).unwrap();
+    let today = ecad_engine::pages::commands::sheets::today().unwrap();
+    assert_eq!(shown(&mut h), format!("Printed {today}"));
+    h.run("setdefault", json!({"key": "print.date_format", "level": "project", "value": "dmy"})).unwrap();
+    let (y, rest) = today.split_once('-').unwrap();
+    let (m, d) = rest.split_once('-').unwrap();
+    assert_eq!(shown(&mut h), format!("Printed {d}/{m}/{y}"));
+    assert!(h.run("printbook", json!({"date": "soon"})).is_err());
+}
+
 fn rev_box(h: &mut H, page: PageId) -> Vec<String> {
     frame_texts(h, page).into_iter().filter(|t| t.starts_with('A') || t.starts_with('B') || t == "-").collect()
 }

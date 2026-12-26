@@ -18,6 +18,9 @@
 "print.contact_table_rows" = "all"
 "print.colour" = "mono"
 "print.sheets_per_file" = 0.0
+"print.draft" = "yes"
+"print.draft_text" = "DRAFT"
+"print.date" = "no"
 "tags.sub.separator" = "space"
 "tags.location" = "full"
 "tags.function" = "full"

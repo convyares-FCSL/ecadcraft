@@ -107,13 +107,14 @@ fn a_standard_value_reaches_new_devices_and_undoes_back_to_iec() {
 #[test]
 fn a_text_style_change_restyles_every_tag_in_one_transaction() {
     let (mut h, page, _) = fixture();
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
     let before = h.head();
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"colour": "RD", "height": 3}})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
     let tags = tag_texts(&mut h, page, "-K");
     assert!(!tags.is_empty());
     assert!(tags.iter().all(|(ht, c)| (*ht - 3.0).abs() < 1e-9 && matches!(c, Color::True(_))), "{tags:?}");
-    // Mono print prints ink; a colour print keeps the tag's colour.
+    // Mono print prints ink (the watermark, off here, is light); a colour print keeps the tag's colour.
     let doc = h.doc();
     let fan = Default::default();
     let (mono, _) = ecad_engine::export::printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();
@@ -477,6 +478,8 @@ fn mono_prints_wires_in_ink_and_colour_prints_their_line_colours() {
     let (mut h, page, _) = fixture();
     wire(&mut h, 150.0, Some("24V"));
     wire(&mut h, 170.0, Some("L1"));
+    // The watermark has a colour of its own.
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
     let doc = h.doc();
     let fan = Default::default();
     let (mono, _) = ecad_engine::export::printbook::build_pending(&doc, &[page], &fan, 0.01, None, false).unwrap();

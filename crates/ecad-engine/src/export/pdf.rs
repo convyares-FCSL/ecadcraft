@@ -173,9 +173,13 @@ fn file(sheets: &[Sheet], look: Look, text: bool, draw: &mut DrawPage<'_>) -> Re
             for s in run {
                 let Some((own, on)) = page.sheets.iter().zip(&page.on).find(|(own, _)| own.index == s.index) else { continue };
                 let view = View::of(own)?;
-                let list = marks(&page.d, on.iter().filter_map(|i| shapes.get(*i as usize).copied()), &view, look, &s.number)?;
+                let shown = || on.iter().filter_map(|i| shapes.get(*i as usize).copied());
+                // The watermark first, in its own light colour: nothing it crosses is hidden.
+                let under = shown().filter(|e| Some(e.handle) == own.watermark);
+                let under = marks(&page.d, under, &view, Look { mono: false, ..look }, &s.number)?;
+                let list = marks(&page.d, shown().filter(|e| Some(e.handle) != own.watermark), &view, look, &s.number)?;
                 let links = own.links.iter().filter_map(|l| link(l, &view, sheets, &numbers)).collect();
-                sheet(&mut w, &page.d, &view, &list, &mut shared, &s.number, links)?;
+                sheet(&mut w, &page.d, &view, &[under, list], &mut shared, &s.number, links)?;
             }
         }
         let mut outline = Outline::new();
@@ -392,12 +396,12 @@ struct Ink {
 }
 
 fn sheet(
-    w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &mut Shared, number: &str, links: Vec<Annotation>,
+    w: &mut Writer, d: &Drawing, view: &View, lists: &[DisplayList], shared: &mut Shared, number: &str, links: Vec<Annotation>,
 ) -> Result<(), Failure> {
     let doc = w.document_mut();
     // A PDF's layers are added before the page that uses them.
     let mut layers: BTreeMap<u32, OcgId> = BTreeMap::new();
-    for l in list.marks.iter().filter_map(|m| m.layer) {
+    for l in lists.iter().flat_map(|l| &l.marks).filter_map(|m| m.layer) {
         if let Some(layer) = d.layers.get(l as usize)
             && !layers.contains_key(&l)
         {
@@ -413,7 +417,7 @@ fn sheet(
     // Up is up, as in the drawing.
     surface.push_transform(&Transform::from_row(1.0, 0.0, 0.0, -1.0, 0.0, height));
     let mut pen = Pen { s: &mut surface, lines: None, layer: None };
-    let drawn = draw(&mut pen, view, list, &layers, shared);
+    let drawn = lists.iter().try_for_each(|list| draw(&mut pen, view, list, &layers, shared));
     surface.pop();
     surface.finish();
     for l in links {

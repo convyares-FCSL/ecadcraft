@@ -155,6 +155,50 @@ pub fn border(pen: &mut Pen, input: &FrameInput) {
     }
 }
 
+/// The watermark's height, as part of the frame's shorter side, and how much of the frame's diagonal it runs along.
+const WATERMARK_HEIGHT: f64 = 0.22;
+const WATERMARK_RUN: f64 = 0.6;
+
+/// The words across a page that is not released, along the frame's diagonal. Drawn first: everything lies on top of it.
+pub(crate) fn watermark(pen: &mut Pen, input: &FrameInput) {
+    let Some(words) = &input.watermark else { return };
+    let (s, m) = (input.sheet, input.draw.margins);
+    let (w, h) = (f64::from(s.width) - m.left - m.right, f64::from(s.height) - m.bottom - m.top);
+    let mm = (w.min(h) * WATERMARK_HEIGHT).min(w.hypot(h) * WATERMARK_RUN / ecad_electrical::pages::frames::wide(words, 1.0));
+    let from = pen.out.len();
+    pen.text(
+        (m.left + w / 2.0, m.bottom + h / 2.0),
+        TextDraw { mm, weight: None, ..input.text.value },
+        words,
+        (HAlign::Middle, VAlign::Middle),
+        None,
+        None,
+    );
+    for p in pen.out.iter_mut().skip(from) {
+        p.watermark = true;
+        if let EntityKind::Text(t) = &mut p.kind {
+            t.rotation = h.atan2(w);
+        }
+    }
+}
+
+/// The height of the print date, mm, where the margin holds it.
+const PRINTED_MM: f64 = 2.0;
+
+/// The day the page is printed, in the bottom margin at its right, between the last column's name and the corner.
+pub(crate) fn printed(pen: &mut Pen, input: &FrameInput) {
+    let Some(words) = &input.printed else { return };
+    let (s, m) = (input.sheet, input.draw.margins);
+    let grid = Grid::with_layout(s, LengthUnit::Millimetre, m, ecad_model::document::sheet::Corner::TopLeft);
+    let named = input.draw.zones && input.draw.grid_labels && s.columns > 0;
+    let across = f64::from(s.width) - m.left - m.right;
+    let room = if named { grid.column_width() / 2.0 - input.text.grid.mm } else { across / 2.0 };
+    // Small enough to be read whole: a date cut short says nothing.
+    let mm = PRINTED_MM.min(m.bottom * 0.8).min(room / ecad_electrical::pages::frames::wide(words, 1.0));
+    let at = (f64::from(s.width) - m.right, m.bottom / 2.0);
+    pen.text(at, TextDraw { mm, ..input.text.caption }, words, (HAlign::Right, VAlign::Middle), None, None);
+}
+
 /// Where a block's bottom-left corner sits on the paper (mm): the frame's bottom-left for a
 /// built-in stretched across the frame, else against the frame's bottom-right corner.
 pub(crate) fn block_origin(input: &FrameInput, layout: &TitleBlockLayout) -> (f64, f64) {

@@ -62,12 +62,14 @@ pub struct Part {
     pub layer: &'static str,
     /// Where it goes when it is clicked in a PDF.
     pub goes: Option<Goes>,
+    /// The words across a page that is not released: always light, in a black print too.
+    pub watermark: bool,
 }
 
 impl Part {
     /// A part that goes nowhere.
     pub(crate) fn new(kind: EntityKind, weight: Option<u16>, aci: Option<u8>, layer: &'static str) -> Part {
-        Part { kind, weight, aci, layer, goes: None }
+        Part { kind, weight, aci, layer, goes: None, watermark: false }
     }
 }
 
@@ -99,10 +101,28 @@ pub fn line_colour(doc: &Document, page: PageId, sheet: &ecad_model::palette::Sh
     crate::cables::draw::colour_rgb(&ecad_drawing_style::catalogues::frame::frame_draw(doc, page).colour, sheet)
 }
 
+/// How much of the ink a watermark has; the rest is the sheet's own colour.
+const WATERMARK_INK: f64 = 0.13;
+
+/// The colour of a watermark on `sheet`: a little darker than paper, a little lighter than a dark sheet.
+fn watermark_colour(sheet: &ecad_model::palette::Sheet) -> Color {
+    let (s, i) = (crate::cables::draw::rgb(sheet.sheet), crate::cables::draw::rgb(sheet.ink));
+    let mix = |s: u8, i: u8| (f64::from(s) + (f64::from(i) - f64::from(s)) * WATERMARK_INK).round() as u8;
+    Color::True(ecad_canvas::doc::color::Rgb(mix(s.0, i.0), mix(s.1, i.1), mix(s.2, i.2)))
+}
+
+/// The handles in `map` of the watermarks among `parts`, a page's frame: one for each of its sheets, in their order.
+pub(crate) fn watermarks(parts: &[Part], map: &crate::project::HandleMap) -> Vec<Handle> {
+    (0u32..).zip(parts).filter(|(_, p)| p.watermark).filter_map(|(i, _)| map.frame_part(i)).collect()
+}
+
 /// [`entity`] in the frame style's line colour `rgb`: the frame's own lines take it;
-/// texts and parts with a colour of their own keep theirs.
-pub(crate) fn styled_entity(part: &Part, handle: Handle, rgb: Option<ecad_canvas::doc::color::Rgb>) -> Entity {
+/// texts and parts with a colour of their own keep theirs. A watermark takes its colour from `sheet`.
+pub(crate) fn styled_entity(part: &Part, handle: Handle, rgb: Option<ecad_canvas::doc::color::Rgb>, sheet: &ecad_model::palette::Sheet) -> Entity {
     let mut e = entity(part, handle);
+    if part.watermark {
+        e.common.color = watermark_colour(sheet);
+    }
     if let Some(rgb) = rgb
         && part.layer == LAYER
         && part.aci.is_none()
@@ -141,7 +161,9 @@ pub fn parts(input: &frames::FrameInput) -> Vec<Part> {
 pub fn drawn(input: &frames::FrameInput) -> (Vec<Part>, crate::title_blocks::layout::Drawn) {
     use crate::title_blocks::layout;
     let mut pen = layout::Pen::new(unit_scale(input.unit));
+    layout::watermark(&mut pen, input);
     layout::border(&mut pen, input);
+    layout::printed(&mut pen, input);
     let l = &input.block.layout;
     let origin = match input.draw.block {
         ecad_model::objects::styles::frame::BlockAt::BottomFull => (input.draw.margins.left, input.draw.margins.bottom),
@@ -196,8 +218,8 @@ impl FrameInput {
         FrameInput(frames::FrameInput::with(doc, page, book, &LOOK, LOOK.frame_text(doc)))
     }
 
-    /// [`frames::FrameInput::with_pending`].
-    pub fn with_pending(self, doc: &Document, pending: bool) -> FrameInput {
-        FrameInput(self.0.with_pending(doc, pending))
+    /// [`frames::FrameInput::as_of`].
+    pub fn as_of(self, doc: &Document, when: frames::AsOf) -> FrameInput {
+        FrameInput(self.0.as_of(doc, when))
     }
 }

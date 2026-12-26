@@ -37,6 +37,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ProjectError;
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_store::disk;
 
@@ -101,8 +102,9 @@ pub struct Options {
     /// Wire and style colours kept; else everything in ink (colour 7).
     pub colour: bool,
     pub version: DxfVersion,
-    /// The drawing changed since the newest issue: the title blocks show the pending marker.
-    pub pending: bool,
+    /// Whether the drawing changed since the newest issue, so the title blocks show the pending marker; and the day the
+    /// pages say they were exported.
+    pub when: AsOf,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
 }
@@ -187,9 +189,6 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) 
     for e in d.model.iter().filter(|e| written(e)) {
         let mut e = (**e).clone();
         rename(&mut e.kind);
-        if !colour {
-            e.common.color = Color::Index(7);
-        }
         store.push(e);
     }
     d.model = store;
@@ -365,7 +364,7 @@ pub fn export(
         if !progress(n, plan.len()) {
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
-        let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
+        let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.when, *sheet);
         let (mut d, _) = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour)?;
         tidy(&mut d, doc, *page, o.colour);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {

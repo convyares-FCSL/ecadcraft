@@ -88,6 +88,27 @@ pub fn sheets_per_file(doc: &ecad_model::Document) -> Option<usize> {
     (n >= 1.0).then_some(n as usize)
 }
 
+/// Whether a page that is not released carries [`DRAFT_TEXT`] across it, light and under the drawing.
+pub static DRAFT: Entry = entry("print.draft", "Watermark on pages not released", Kind::Flag);
+
+/// What the watermark says.
+pub static DRAFT_TEXT: Entry = entry("print.draft_text", "Watermark text", Kind::Text { max_chars: 40 });
+
+/// Whether every page says in its foot which day it was printed.
+pub static PRINT_DATE: Entry = entry("print.date", "Print date in the footer", Kind::Flag);
+
+/// The watermark of `doc`'s pages that are not released; none: it is off.
+pub(crate) fn draft_text(doc: &ecad_model::Document) -> Option<String> {
+    use crate::language::{Language, Prints as _};
+    let on = ecad_model::registry::resolve(doc, &DRAFT, ecad_model::registry::Scope::project()).flag();
+    on.then(|| Language::of(doc).own(doc, &DRAFT_TEXT))
+}
+
+/// Whether `doc`'s pages say which day they were printed ([`PRINT_DATE`]).
+pub(crate) fn print_date(doc: &ecad_model::Document) -> bool {
+    ecad_model::registry::resolve(doc, &PRINT_DATE, ecad_model::registry::Scope::project()).flag()
+}
+
 /// Tags are written with a leading `-`.
 pub static TAG_DASH: Entry = Entry {
     key: ecad_model::naming::tag::DASH_KEY,
@@ -391,4 +412,7 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTACT_TABLE_ROWS,
     &COLOUR,
     &SHEETS_PER_FILE,
+    &DRAFT,
+    &DRAFT_TEXT,
+    &PRINT_DATE,
 ];

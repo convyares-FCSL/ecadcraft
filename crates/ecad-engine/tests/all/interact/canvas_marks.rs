@@ -114,6 +114,8 @@ fn colour_page(seed: u64, code: &str) -> (H, WireId) {
 #[test]
 fn a_gnye_wire_draws_both_colours_and_prints_mono_or_colour() {
     let (mut h, w) = colour_page(0x40_0002, "GNYE");
+    // The watermark has a colour of its own.
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
     let page = h.first_page();
     let doc = h.doc();
     let routes = h.p(|p| {

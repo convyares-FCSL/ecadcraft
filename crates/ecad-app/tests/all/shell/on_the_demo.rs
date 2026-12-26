@@ -412,6 +412,48 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
     }
 }
 
+/// The demo has nothing issued, so its pages carry the watermark; Publish's switches turn it off and the print date on,
+/// as the project's settings.
+#[test]
+fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
+    use crate::canvas::mouse::{Deltas, harness_with, shot};
+    let tmp = tempfile::Builder::new().prefix("ecad-on-demo-marks-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness_with(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(6);
+    let frame = |h: &mut H| -> Vec<String> {
+        let d = h.state().cad.session.doc().unwrap();
+        let on_frame = d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER);
+        on_frame.filter_map(|e| if let ecad_canvas::doc::EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None }).collect()
+    };
+    let has = |h: &mut H, words: &str| frame(h).iter().any(|t| t.starts_with(words));
+    assert!(has(&mut h, "DRAFT") && !has(&mut h, "Printed "));
+    let shots = crate::pages::project_panel::shots();
+    if let Some(out) = &shots {
+        let _ = shot(&h, &deltas, &out.join("watermark-page.png"));
+        let pdf = out.join("watermark.pdf");
+        h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy()})).unwrap();
+    }
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
+    h.run_steps(8);
+    if let Some(out) = &shots {
+        let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
+    }
+    for id in ["publish.print.draft", "publish.print.date"] {
+        crate::common::get_by_key(&h, id).click();
+        h.run_steps(4);
+    }
+    assert!(!has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
+    if let Some(out) = &shots {
+        let pdf = out.join("print-date.pdf");
+        h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy(), "date": "2026-01-02"})).unwrap();
+    }
+}
+
 /// Publish on the demo: the PDF file and the DXF folder start in `export` beside the project; DXF files are named by the
 /// project, the zero-padded sheet number and the title, with only safe characters, and sort in book order; the PDF file
 /// name stays as typed after an export.

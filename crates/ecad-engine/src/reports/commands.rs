@@ -6,6 +6,7 @@
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_model::FolderId;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -100,7 +101,7 @@ pub(crate) fn print_project(
 ) -> Result<PrintbookReply, CmdError> {
     // The book shows the pending marker as the screen does.
     p.refresh_pending();
-    let o = Options { pending: p.frame.pending, ..o };
+    let o = Options { when: AsOf { date: o.when.date.or(p.frame.as_of.date), ..p.frame.as_of }, ..o };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
     let images = p.images_for(doc, &resolved.pages);
@@ -169,6 +170,9 @@ pub struct PrintbookParams {
     /// Sheet text semi-bold as on screen (the default), or in its family's regular face.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_weight: Option<crate::styles::draw::TextWeight>,
+    /// The day the pages say they were printed, `YYYY-MM-DD` (default today), when the project prints it (`print.date`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
 }
 
 /// `printbook`: the project's pages as a PDF.
@@ -185,12 +189,14 @@ impl Command for Printbook {
         let lineweights = params.lineweights.unwrap_or(true);
         let text_weight = params.text_weight.unwrap_or_default();
         let path = params.path;
+        let day = params.date.map(|d| ecad_model::document::project::parse_date(&d).map_err(|e| CmdError::input(e.to_string()))).transpose()?;
+        let when = AsOf { date: day, ..AsOf::default() };
         // No `colour` given prints as the project's `print.colour` says (mono by
         // default).
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
             let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            print_project(p, &scope, Options { mono, lineweights, pending: false, text_weight }, path.as_deref(), &mut |_, _| true)
+            print_project(p, &scope, Options { mono, lineweights, when, text_weight }, path.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

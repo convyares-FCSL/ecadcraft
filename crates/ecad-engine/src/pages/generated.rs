@@ -13,6 +13,7 @@ use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::*;
@@ -375,9 +376,9 @@ fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInp
     input
 }
 
-/// [`parts_of_pending`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
-pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, pending: bool) -> Vec<Part> {
-    let input = input_in(doc, page, book, total).with_pending(doc, pending);
+/// [`parts_as_of`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
+pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
+    let input = input_in(doc, page, book, total).as_of(doc, when);
     page_parts(doc, page, &input, reports, total)
 }
 
@@ -386,21 +387,21 @@ pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: us
 /// it does not keep).
 /// Without them those pages are drawn empty, one sheet each.
 pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Vec<Part> {
-    parts_of_pending(doc, page, reports, false)
+    parts_as_of(doc, page, reports, AsOf::default())
 }
 
-/// [`parts_of`] with the project's pending flag: the Rev box and the cover say
-/// when the drawing has changed since the newest issue.
-pub fn parts_of_pending(doc: &Document, page: PageId, reports: Option<&ReportModels>, pending: bool) -> Vec<Part> {
+/// [`parts_of`] as of `when`: the Rev box, the cover and the watermark say when the drawing has changed since the newest
+/// issue, and the foot which day it is.
+pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.with_pending(doc, pending);
+    let input = input.as_of(doc, when);
     page_parts(doc, page, &input, reports, total)
 }
 
-/// [`parts_of_pending`] for sheet `sheet` only, at the origin ([`sheet_parts`]): the page as the
+/// [`parts_as_of`] for sheet `sheet` only, at the origin ([`sheet_parts`]): the page as the
 /// page window shows it.
-pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, pending: bool, sheet: usize) -> Vec<Part> {
+pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf, sheet: usize) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.with_pending(doc, pending);
+    let input = input.as_of(doc, when);
     sheet_parts(doc, page, &input, reports, total, sheet)
 }

@@ -20,7 +20,7 @@ use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
+use ecad_canvas::doc::{Drawing, EntityStore, Handle, PictureFiles, color::Color};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
@@ -28,6 +28,7 @@ use ecad_model::{CableId, Document, FolderId, PageId, Pt};
 use super::links::{Link, References};
 use super::pdf::Drawn;
 use crate::project::{HandleMap, base_drawing, project_page_framed};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
 
@@ -182,6 +183,8 @@ pub struct Sheet {
     pub folders: Vec<(FolderId, String)>,
     /// What is clickable on it.
     pub links: Vec<Link>,
+    /// The words across it while it is not released: under everything else, and light in a black print too.
+    pub watermark: Option<Handle>,
 }
 
 /// The scratch drawing of `pages` and its sheets, in book order.
@@ -216,17 +219,17 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, pending, colour)
+    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, AsOf { pending, date: None }, colour)
 }
 
 /// [`build_in`] with the files of the images on the pages ([`crate::Project::images_for`]); without them an image prints
 /// as a lost one.
 #[allow(clippy::too_many_arguments)]
 fn build_with(
-    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, when: AsOf,
     colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    let mut press = Press::new(doc, images, fan, tol, reports, pending, colour);
+    let mut press = Press::new(doc, images, fan, tol, reports, when, colour);
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
@@ -256,10 +259,14 @@ fn build_with(
             scratch.blocks.entry(name.clone()).or_insert_with(|| b.clone());
         }
         let m = Mat3::translate(Vec2::new(x, 0.0));
+        let mut own = own;
         for e in d.model.iter() {
             let mut e = (**e).clone();
             e.kind.transform(&m);
-            e.handle = scratch.new_handle();
+            let was = std::mem::replace(&mut e.handle, scratch.new_handle());
+            if let Some(s) = own.iter_mut().find(|s| s.watermark == Some(was)) {
+                s.watermark = Some(e.handle);
+            }
             store.push(e);
         }
         let mut right = x;
@@ -285,7 +292,7 @@ struct Press<'a> {
     fan: &'a BTreeSet<CableId>,
     tol: f64,
     reports: Option<&'a ReportModels>,
-    pending: bool,
+    when: AsOf,
     colour: bool,
     book: Book,
     /// How many sheets the book has: the title blocks' Total.
@@ -295,11 +302,11 @@ struct Press<'a> {
 
 impl<'a> Press<'a> {
     fn new(
-        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, pending: bool,
+        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, when: AsOf,
         colour: bool,
     ) -> Press<'a> {
         let total = ecad_electrical::pages::generated::book_sheets_of(doc, reports);
-        Press { doc, images, fan, tol, reports, pending, colour, book: Book::of(doc), total, references: References::new(doc) }
+        Press { doc, images, fan, tol, reports, when, colour, book: Book::of(doc), total, references: References::new(doc) }
     }
 
     /// The sheets of `page`, where they lie on its own drawing, without what is clickable on them.
@@ -313,7 +320,20 @@ impl<'a> Press<'a> {
         let sheet = |(index, (lo, hi)): (usize, (Pt, Pt))| {
             let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
             let number = ecad_electrical::pages::generated::sheet_number(&number, index);
-            Sheet { page, index, lo, hi, paper, landscape, exact, number, title: title.clone(), folders: folders.clone(), links: Vec::new() }
+            Sheet {
+                page,
+                index,
+                lo,
+                hi,
+                paper,
+                landscape,
+                exact,
+                number,
+                title: title.clone(),
+                folders: folders.clone(),
+                links: Vec::new(),
+                watermark: None,
+            }
         };
         windows.into_iter().enumerate().map(sheet).collect()
     }
@@ -321,9 +341,12 @@ impl<'a> Press<'a> {
     /// `page` as it prints, and its sheets.
     fn page(&mut self, page: PageId) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
         let doc = self.doc;
-        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.pending);
+        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.when);
         let (d, map) = printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, self.colour)?;
         let mut sheets = self.sheets(page);
+        for (s, h) in sheets.iter_mut().zip(crate::pages::frame::watermarks(&parts, &map)) {
+            s.watermark = Some(h);
+        }
         for l in self.references.on_page(&d, &map, &parts) {
             // The sheets stand side by side: the last that starts left of it is its own.
             let i = sheets.partition_point(|s| s.lo.x <= (l.lo.x + l.hi.x) / 2.0).saturating_sub(1);
@@ -350,6 +373,7 @@ pub(crate) fn printed_page(
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
     let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
+    let watermarks = crate::pages::frame::watermarks(parts, &map);
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
@@ -364,7 +388,8 @@ pub(crate) fn printed_page(
         // the projection) prints like a wire colour: in a colour print only.
         // A PE position's green and yellow are conductor colours too.
         let wire_colour = second || e.common.layer == PE_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
-        if !(colour && wire_colour) {
+        // A watermark stays light: in ink it would hide the lines.
+        if !(colour && wire_colour) && !watermarks.contains(&e.handle) {
             e.common.color = Color::Index(7);
         }
         store.push(e);
@@ -403,16 +428,16 @@ pub struct Options {
     /// Black on white (`monochrome.ctb`), else as on screen.
     pub mono: bool,
     pub lineweights: bool,
-    /// The drawing changed since the newest issue, so the title
-    /// blocks and cover show the pending marker and the notes say so.
-    pub pending: bool,
+    /// Whether the drawing changed since the newest issue, so the title blocks and cover show the pending marker and the
+    /// notes say so; and the day the pages say they were printed.
+    pub when: AsOf,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
+        Options { mono: true, lineweights: true, when: AsOf::default(), text_weight: crate::styles::draw::TextWeight::Semibold }
     }
 }
 
@@ -471,12 +496,12 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let mut press = Press::new(doc, images, fan, tol, reports, o.pending, !o.mono);
+    let mut press = Press::new(doc, images, fan, tol, reports, o.when, !o.mono);
     let mut sheets: Vec<Sheet> = pages.iter().flat_map(|p| press.sheets(*p)).collect();
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };
     // Nobody prints a pending book by mistake.
-    done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.pending));
+    done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.when.pending));
     let generated: BTreeSet<PageId> = pages.iter().copied().filter(|p| ecad_electrical::pages::generated::kind_of(doc, *p).is_some()).collect();
     done.generated = sheets.iter().filter(|s| generated.contains(&s.page)).count();
     done.flagged = ecad_electrical::pages::generated::flagged(doc, &generated, reports);
@@ -538,7 +563,7 @@ pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
     p.refresh_pending();
     let doc = p.ledger.document();
     let mut out = resolve_with(doc, scope, p.derived().page_reports(doc)).map(|r| r.notes).unwrap_or_default();
-    out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.pending));
+    out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.as_of.pending));
     out
 }
 

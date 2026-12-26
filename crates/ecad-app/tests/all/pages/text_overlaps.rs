@@ -22,6 +22,8 @@ fn no_text_covers_another_or_the_title_block() {
     let mut t = App::new(None).unwrap();
     t.close_project();
     t.open_project(&path).unwrap();
+    // The watermark lies under the whole page on purpose.
+    t.cad.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
     let p = t.project().unwrap().clone();
     let pages: Vec<ecad_model::PageId> = p
         .read(&mut t.cad.session, |p, _| {

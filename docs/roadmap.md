@@ -517,7 +517,7 @@ What a small team does with a finished drawing.
 | REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
 | REP-6 | Output sets (workshop, customer, site), each keeping its pages and settings | Greyed | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
-| REP-9 | DRAFT watermark, page overlays and a print date | Greyed | Design |
+| REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: project settings, on screen and in print | Built | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
 | REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |

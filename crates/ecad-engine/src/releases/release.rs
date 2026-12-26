@@ -43,6 +43,7 @@ use crate::releases::commands::{
     CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
 };
 use ecad_electrical::language::Prints;
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::releases::release::{Existing, Provisional};
 
 use crate::access::Pages;
@@ -1073,7 +1074,12 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectErro
 fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
     let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
-    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
+    Options {
+        mono,
+        lineweights: params.lineweights.unwrap_or(true),
+        when: AsOf { pending: false, date: crate::pages::commands::sheets::today_date() },
+        text_weight: crate::styles::draw::TextWeight::Semibold,
+    }
 }
 
 /// The words of a finished release.

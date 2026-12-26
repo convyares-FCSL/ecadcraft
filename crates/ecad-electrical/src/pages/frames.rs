@@ -10,6 +10,7 @@ use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
 
 use ecad_model::objects::title_block::{Binding, BlockItem, PrintField};
 
+use crate::defaults::print;
 use crate::language::{Language, Prints};
 use crate::releases::revisions::Column;
 use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
@@ -65,6 +66,14 @@ pub const STATUS: &str = "status";
 /// Words offered for the project's status; any text is allowed.
 pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
 
+/// When pages are drawn: whether the drawing has changed since the newest issued revision, and the day.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AsOf {
+    pub pending: bool,
+    /// The day a print says it was made; none: it says no day.
+    pub date: Option<chrono::NaiveDate>,
+}
+
 /// Everything one page's frame shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrameInput {
@@ -88,9 +97,12 @@ pub struct FrameInput {
     pub revisions: Vec<Vec<String>>,
     /// The project's revision columns.
     pub rev_columns: Vec<crate::releases::revisions::Column>,
-    /// Whether the drawing changed since the newest issue: set by the project,
-    /// which keeps the flag; `of` leaves it off.
+    /// Whether the drawing changed since the newest issue ([`FrameInput::as_of`]).
     pub pending: bool,
+    /// The words across a page that is not released, light and under the drawing ([`FrameInput::as_of`]).
+    pub watermark: Option<String>,
+    /// The day it is printed, in the words of its foot ([`FrameInput::as_of`]).
+    pub printed: Option<String>,
     /// The frame's text styles, from the look.
     pub text: FrameText,
     /// The page's frame style (line weights, colour, grid labels).
@@ -166,6 +178,8 @@ impl FrameInput {
             revisions: issued.iter().take(rows).map(|r| rev_columns.iter().map(|c| r.printed(doc, &c.field)).collect()).collect(),
             rev_columns,
             pending: false,
+            watermark: None,
+            printed: None,
             text,
             draw,
             block,
@@ -192,11 +206,18 @@ fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
 }
 
 impl FrameInput {
-    /// This input with the project's pending flag: the Rev box marked as the
-    /// project's `revisions.pending` says.
-    pub fn with_pending(mut self, doc: &Document, pending: bool) -> FrameInput {
-        self.pending = pending;
-        self.rev = crate::releases::revisions::rev_box(doc, pending);
+    /// This input as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while the
+    /// drawing is not what its newest issued revision holds, and the day when the project prints it.
+    pub fn as_of(mut self, doc: &Document, when: AsOf) -> FrameInput {
+        self.pending = when.pending;
+        self.rev = crate::releases::revisions::rev_box(doc, when.pending);
+        let released = !when.pending && doc.project().revisions.iter().any(|r| r.issued);
+        self.watermark = if released { None } else { print::draft_text(doc) };
+        let day = when.date.filter(|_| print::print_date(doc));
+        self.printed = day.map(|d| {
+            let shown = print::date_text(doc, &d.format("%Y-%m-%d").to_string());
+            Language::of(doc).said(&crate::checks::Sentence::new("Printed {date}").with("date", shown))
+        });
         self
     }
 
@@ -230,6 +251,12 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The frame style choice, and any frame or text style record (the frame's
         // look and its texts' styles).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == ecad_model::document::sheet::FRAME_STYLE_KEY => true,
+        // The watermark, the print date and how dates read.
+        Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
+            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT].iter().any(|e| e.key == key.raw) =>
+        {
+            true
+        }
         // A page type's sheet, frame, title block or zones.
         Effect::Style { catalogue, .. } => {
             *catalogue == ecad_model::StyleCatalogue::Frame
@@ -303,12 +330,16 @@ pub const CHAR_WIDTH: f64 = 0.8;
 /// The narrowest width factor a title-block text is squeezed to before it is cut.
 const MIN_WIDTH_FACTOR: f64 = 0.6;
 
+/// How wide `value` is at `height`, mm, before it is narrowed.
+pub fn wide(value: &str, height: f64) -> f64 {
+    value.chars().count().max(1) as f64 * height * CHAR_WIDTH
+}
+
 /// `value` fitted in `room` mm at `height`: narrowed down to
 /// `MIN_WIDTH_FACTOR`, then cut with `…`.
 pub fn fit(value: &str, height: f64, room: Option<f64>) -> (String, f64) {
     let Some(room) = room.filter(|r| *r > 0.0) else { return (value.to_string(), 1.0) };
-    let n = value.chars().count() as f64;
-    let wide = n * height * CHAR_WIDTH;
+    let wide = wide(value, height);
     if wide <= room {
         return (value.to_string(), 1.0);
     }

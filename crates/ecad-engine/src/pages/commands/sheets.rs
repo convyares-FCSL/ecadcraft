@@ -394,6 +394,11 @@ impl Command for Undoissue {
     }
 }
 
+/// [`today`] as a date.
+pub(crate) fn today_date() -> Option<chrono::NaiveDate> {
+    today().and_then(|d| d.parse().ok())
+}
+
 /// Today's date `YYYY-MM-DD` (UTC; the desktop app fills the local date in the dialog), or `None`
 /// where there is no clock.
 pub fn today() -> Option<String> {

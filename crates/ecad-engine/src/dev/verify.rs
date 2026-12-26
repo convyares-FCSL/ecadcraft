@@ -24,6 +24,7 @@ use ecad_model::{CableId, Document, End, Form, ItemId, ItemKind, PageId, Pt, Sub
 
 use crate::convert::{ECAD_PREFIX, block_name, item_from, kind_for_primitive, marker_position};
 use crate::project::{HandleMap, Mapped, part_entity};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 
 /// What [`verify_page`] compared and what disagreed.
@@ -111,15 +112,15 @@ pub(crate) fn verify_page_shown(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool,
     reports: Option<&ReportModels>,
 ) -> Verification {
-    verify_page_pending(doc, page, drawing, map, fan, tol, hidden_text, false, 0, reports, &ecad_model::palette::sheet::PAPER)
+    verify_page_pending(doc, page, drawing, map, fan, tol, hidden_text, AsOf::default(), 0, reports, &ecad_model::palette::sheet::PAPER)
 }
 
 /// [`verify_page_shown`] for a project whose title block marks a pending revision (the frame is
 /// expected with the project's pending flag) and whose generated page shows sheet `sheet`.
 #[allow(clippy::too_many_arguments)]
 pub fn verify_page_pending(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
-    sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, when: AsOf, sheet: usize,
+    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
     let mut v = Verification::default();
     // A text's signs as the page draws them, on both sides.
@@ -223,8 +224,8 @@ pub fn verify_page_pending(
     // The sheet frame, derived like the cable parts.
     // Generated pages and Total in sheets come from the same function.
     let frame_rgb = crate::pages::frame::line_colour(doc, page, colours);
-    for part in crate::pages::generated::shown_parts(doc, page, reports, pending, sheet) {
-        *fan_expected.entry(computed_key(&crate::pages::frame::styled_entity(&part, Handle(0), frame_rgb))).or_default() += 1;
+    for part in crate::pages::generated::shown_parts(doc, page, reports, when, sheet) {
+        *fan_expected.entry(computed_key(&crate::pages::frame::styled_entity(&part, Handle(0), frame_rgb, colours))).or_default() += 1;
     }
     let mut problems: Vec<String> = Vec::new();
     let entities: HashMap<Handle, &Entity> = drawing.model.iter().map(|e| (e.handle, e.as_ref())).collect();
