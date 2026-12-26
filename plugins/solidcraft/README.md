@@ -1,7 +1,7 @@
 # ECAD plugin for SolidCraft
 
 A SolidCraft plugin that brings the devices of an ECAD enclosure into the design of its cabinet as data, keeps which 3D part is which device, and
-sends the panel back to ECAD as it stands there. It draws nothing but a box a person asks for. It is the SolidCraft side of
+exports the panel back to ECAD as it stands there. It draws nothing but a box a person asks for. It is the SolidCraft side of
 the panel link: ECAD writes a **panel exchange file** (`+CP1.panel.json`, **Export for 3D** or `panelexport`);
 the plugin imports it into a finished cabinet, where the person assigns each part; it then writes how the cabinet stands as a
 **panel drawing file** (`+CP1.panel-drawing.json`) beside the exchange file, from which ECAD lays the panel out (**Update from 3D** or
@@ -27,23 +27,24 @@ for every project. The steps a person follows are in the user guide
 | Entry | Effect | What it does |
 | --- | --- | --- |
 | `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
-| `import-picked` | edit | The ribbon's **Import**, which asks nothing: `import` of the design's own panel, or of the one waiting, or of the one clicked. |
+| `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the list read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
-| `refresh` | edit | Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
-| `panels` | edit | The ribbon's **Panels**, a form with two ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, and **Messages**, with all that the last run said. One left out stays as chosen last. Returns both ticks. Nothing in the design changes. |
+| `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
+| `panels` | edit | The ribbon's **Panels**, a form with three ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, **Messages**, with all that the last run said, and [the tags in 3D](#tags-in-3d). One left out stays as it is. Returns all three. Only the tags change the design: one undo step when they do. |
 | `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
-| `assign` | edit | Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
-| `unassign` | edit | Takes the device of the row clicked off its part. One undo step. |
-| `assign-by-name` | edit | Assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
+| `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
+| `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
+| `assign-unassign` | edit | The person's button **Assign/Unassign**: does whichever of the two [fits what is selected](#the-one-button-for-both). One undo step. |
+| `auto-assign` | edit | **Auto assign**: assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
 | `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
-| `detail` | edit | The ribbon's **Detail**: swaps how `send` draws what the row clicked is, a device, the plate or the door, in detail or as an outline. One undo step. A part sent as an outline because its lines were too many stays so, and the message says how to have them. |
+| `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the plate or the door, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
-| `send` | edit | **Send to ECADCraft**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
-| `send-with` | edit | As `send`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `send` has to ask; without a window that run ends instead, naming the parts and this entry. |
+| `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
+| `export-with` | edit | As `export`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `export` has to ask; without a window that run ends instead, naming the parts and this entry. |
 
 ### The panel drawing file
 
-`send` writes [`<panel>.panel-drawing.json`](../../docs/reference/panel-drawing.md) beside the exchange file.
+`export` writes [`<panel>.panel-drawing.json`](../../docs/reference/panel-drawing.md) beside the exchange file.
 
 - **How a view is made.** Between a checkpoint of the design and its restore, SolidCraft draws the part alone at 1:1 in a temporary drawing and
   writes it as an SVG; `inspect.silhouette` gives what the part covers, and the outline is that edge laid on the lines drawn. So the design, the
@@ -52,10 +53,10 @@ for every project. The steps a person follows are in the user guide
 - **The file the views go through** is `part-view.svg` in the project's subfolder. A plugin cannot delete a file, so it is one name for all and
   is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
 - **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
-  With the exchange folder given in `send-with`, which SolidCraft asks for at each run, it is read in pieces.
+  With the exchange folder given in `export-with`, which SolidCraft asks for at each run, it is read in pieces.
 - **Kept views.** Each view is kept in the plugin's data in the design, with the faces and edges it was drawn from: kind, area, middle and
   radius of each face, length, middle and ends of each edge, from the part's own corner. While each has its own within 0.01 mm, the
-  same bytes are sent. A body of about 2,300 faces or 3,000 edges cannot be read in one reply: with its volume, area and centre the same it is
+  same bytes are exported. A body of about 2,300 faces or 3,000 edges cannot be read in one reply: with its volume, area and centre the same it is
   not sure, and the person is asked. All of it is in the design's own file; none of it counts as a change when nothing was drawn.
 - **Small gaps.** SolidCraft leaves gaps of up to 2 mm where an edge lies exactly beside or behind another. One of up to 0.1 mm is closed. For a
   longer one the part is drawn twice more, from a thousandth to either side, and the gap is closed when a line runs along it there.
@@ -64,7 +65,7 @@ for every project. The steps a person follows are in the user guide
   One that is tilted or taken off is refused, asking to shut it.
 - **Runs.** What lies in a component called `Rails and trunking` (`Door rails and trunking` for the door), whatever number SolidCraft puts behind the name:
   each component in it, or each loose body, is one. One 35 or 15 mm wide and at most 16 mm deep is a rail and any other is trunking. Its id is worked out from the
-  enclosure's id and its place in the design (the component's and placement's ids, or a loose body's name), so it is the same at each send and a copy's is another.
+  enclosure's id and its place in the design (the component's and placement's ids, or a loose body's name), so it is the same at each export and a copy's is another.
 - **Cut-outs.** A hole of the cut-out's shape at its place in the export is the cut-out. Without one there, the only other hole of that shape on the face
   is; with several, none. Every other hole is in the face's own view.
 - **Turn.** It is counted from how the part stood when it was assigned, which is taken for the turn ECAD has. When its box then is nearer the device's
@@ -91,15 +92,15 @@ A device's tag, location and part number are in the record alone: they follow EC
 
 **The row clicked**, in the user's settings and not in the design, so a click is no undo step. SolidCraft gives a ribbon button nothing of what is picked
 in a panel, so the click keeps the row and the button reads it. An entry with a button in the ribbon has no parameters at all: with one, SolidCraft opens a form
-instead of running it. **Assign** takes it once: the next part needs a click of its own, or it would be given the
-device before it.
+instead of running it. Assigning takes the click once: the next part needs a click of its own, or it would be given the
+device before it. Kept with it are the components that the click selected, or that were assigned, last.
 
 A design whose record is of another version was drawn by an earlier plugin, and every entry refuses it in words.
 
 ### Importing again
 
 The data is replaced, and nothing in 3D is moved, made, deleted or renamed. The message names devices that are new, gone or have another tag. The export of
-another panel is refused. A part whose device is gone has a row of its own in the list, in the group **Not in the export**.
+another panel is refused. A part whose device is gone has a row of its own in the list, in the group **Not in export**.
 
 ### Assigning
 
@@ -107,15 +108,32 @@ another panel is refused. A part whose device is gone has a row of its own in th
   design for that design's component here, as SolidCraft lets nothing inside it change. A body in no component cannot carry
   a property and is refused, and so are what holds the rails and trunking, what lies in it, and a component placed more than once.
 - Neither `assign` nor `unassign` changes a shape, a name or a part number.
-- `assign-by-name` compares the whole name, without the `:1` of a placement; for the plate, the door and the enclosure capitals do not matter. It takes a name only when
+- `auto-assign` compares the whole name, without the `:1` of a placement; for the plate, the door and the enclosure capitals do not matter. It takes a name only when
   one component, placed once and assigned to nothing, has it.
-- A device is `assigned` when one component, placed once, is it. One on more is counted as not assigned and named, as `send` leaves it out.
+- A device is `assigned` when one component, placed once, is it. One on more is counted as not assigned and named, as `export` leaves it out.
+
+### The one button for both
+
+`assign-unassign` goes by the row clicked and what is selected in 3D now:
+
+| Selected in 3D | The row has a part | The row has none |
+| --- | --- | --- |
+| Its own part, as a click on the row leaves it, or nothing | Unassigns it | Says to select its part |
+| Another part | Assigns that in place of the one it had | Assigns it |
+
+A row on several parts keeps the one of them that is selected. Three things guard against a press that means something else:
+
+- **Another part selected after a press**, with no click on a row between, is refused in words: it is the part for the next row, whose click was forgotten. With the same part still selected, or
+  nothing, each further press takes that part off or puts it back.
+- **A part just unassigned** is still selected and is nothing of the panel, as a part chosen for the next row is. A click on another row that has a part goes to
+  that row's own part, so the next press does not put the one on the other. Selected again by hand, it can be assigned there.
+- **A part of another device**, still selected from its own click or from being assigned, is not taken from that device for a row with no part.
 
 ### Make box
 
 The box has the device's size, turned as in ECAD. On the plate it stands at the device's place, on its rail when it has one; on the door its front is 10 mm before the
-door and the rest goes through, as what lies wholly behind the door is not sent. With no place in ECAD, or no plate or door to measure from, it stands to the right of
-everything. Only a box at its place in ECAD is sent as agreed with ECAD. A device with no size gets none.
+door and the rest goes through, as what lies wholly behind the door is not exported. With no place in ECAD, or no plate or door to measure from, it stands to the right of
+everything. Only a box at its place in ECAD is exported as agreed with ECAD. A device with no size gets none.
 
 ### Going to a part
 
@@ -126,7 +144,8 @@ hides nothing more adds none.
 ### In 3D
 
 The mounting plate's lower left corner, seen from the front, is the zero of every place, wherever the plate stands. The cabinet's front must look along
-negative world Y with Z up, as SolidCraft's front view shows it. Of a part on the door `send` draws only what comes through.
+negative world Y with Z up, as SolidCraft's front view shows it. A cabinet turned a quarter is refused, as its plate does not lie across the front. One turned half round is not: the
+devices on its plate are named as not placed, and what is on the door comes out mirrored. Of a part on the door `export` draws only what comes through.
 
 ### Which bodies are a device
 
@@ -136,7 +155,7 @@ negative world Y with Z up, as SolidCraft's front view shows it. Of a part on th
 
 ### Which face a device is on
 
-`send` measures from what is assigned as the mounting plate and the door, as they are now. Each face is the box round its large
+`export` measures from what is assigned as the mounting plate and the door, as they are now. Each face is the box round its large
 bodies (at least half the size of the largest), so screws, hinges and a lock do not move it.
 
 1. The middle of the device's box, seen from the front, must lie within the face.
@@ -154,7 +173,7 @@ Limits of the rule:
 
 - It uses boxes, so in a shallow enclosure a device that comes within 20 mm of both faces, or a switch on the plate with its
   handle through the door, reaches both. There is no way to tell the plugin the face by hand: place the device in ECAD.
-- With no mounting plate assigned, or one with no body, `send` is refused. Without the enclosure, nothing on its walls is found.
+- With no mounting plate assigned, or one with no body, `export` is refused. Without the enclosure, nothing on its walls is found.
 - Only the middle has to be in front of the face, so a device hanging past the plate's edge is on it.
 
 ## Build
@@ -168,8 +187,8 @@ cargo run -p ecad-solidcraft-pack -- <target-dir>/wasm32-unknown-unknown/release
 ```
 
 `ecad-solidcraft-pack` wraps the module as a WebAssembly component (the `wit-component` crate, so no separate
-tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`) and
-`<out-dir>/ecad-panel.zip`. Check it:
+tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm` and `icons/`, with the icons
+the manifest names) and `<out-dir>/ecad-panel.zip`. It stops when an icon is missing. Check it:
 
 ```sh
 solidcraft-cli plugin check <out-dir>/ecad-panel
@@ -183,7 +202,7 @@ restart SolidCraft.** Installed over it, SolidCraft keeps the folder approved be
 - **The folder `panel`**, read and write: where the plugin reads `index.json` and `*.panel.json` and writes the panel drawing file. Approve the
   folder ECAD shows in **Panels ▸ 3D** (`ECADCraft/3D link` in the home folder), once for all projects. If that folder is deleted, every
   entry fails with "permission denied" until ECAD makes it again in the same place.
-- **The `file` commands**, for `send`, where SolidCraft writes the views itself with `drawing.export` into the approved
+- **The `file` commands**, for `export`, where SolidCraft writes the views itself with `drawing.export` into the approved
   folder, and to name that folder when a file is not in it (`file.locks`, whose reply gives the folder's path). SolidCraft's window keeps **Run** off until all that the plugin
   asks for is approved.
 
@@ -200,60 +219,90 @@ waiting, or a file that is not there, `import` is refused with the name asked fo
 shows, and how to approve another. `refresh` says the same; `open` cannot, as SolidCraft gives the path to no `read` entry. Without the `file` commands SolidCraft refuses to give the path and ends the run in its own words, that
 `file.locks` is not granted; the name asked for is in the line it adds below.
 
-**Limits of one run.** The plugin itself makes at most 4000 commands a run, so a design of more than about 3,900 components is refused. What a run of `send` may take is under [the panel drawing file](#the-panel-drawing-file). A
-plugin's reply is at most 1 MiB; `send` returns the names of the files it wrote and not what is in them.
+**Limits of one run.** The plugin itself makes at most 4000 commands a run, so a design of more than about 3,900 components is refused. What a run of `export` may take is under [the panel drawing file](#the-panel-drawing-file). A
+plugin's reply is at most 1 MiB; `export` returns the names of the files it wrote and not what is in them.
 
 ## Run
 
-In the design of the finished cabinet, in SolidCraft's tab **Assemble**, where Move and Joint are: press **Panels**, tick **Devices** and press Run; press **Import**, assign the
-parts, press **Send to ECADCraft**, and press **Update from 3D** in ECAD.
-The buttons are one group, named for the plugin, **ECAD**: Panels, Import, Refresh, Send to ECADCraft, Assign, Unassign, Assign by name, Make box and Detail, each by a `slots` entry of
+In the design of the finished cabinet, in SolidCraft's tab **Assemble**, where Move and Joint are: press **Panels**, tick **Devices** and press Run; press **Import/Refresh**, assign the
+parts, press **Export**, and press **Update from 3D** in ECAD.
+The buttons are one group, named for the plugin, **ECAD**: Import/Refresh, Export, Assign/Unassign, Detail/Outline, Auto assign, Make box and Panels, in the order of the manifest's entries, each by a `slots` entry of
 the manifest. SolidCraft lets a plugin add a group to one of its tabs and no tab of its own. The Plugins menu has them too, with **Import a panel from ECAD** and
-**Send to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
+**Export to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
-- **The list** is a table of one column, as SolidCraft's trees are not drawn yet. Its heading shows no words, by the same character as the status line. Its rows are the groups, Cabinet and one for each letter
-  code, closed until they are clicked, each with its devices in the order of their tags. What a row says is made in one place, `Row::text` in `list.rs`. In a
+- **The list** is a table, as SolidCraft's trees are not drawn yet, with the columns **Device** and **Part**. Its first row, **All devices**, is the count, whatever was done last. Then come the groups,
+  Cabinet and one for each letter code, closed until they are clicked, each with its devices in the order of their tags. What a row says is made in one place, `Row::cells` in `list.rs`. In a
   design with no panel the list has the panels waiting.
+- **The columns** are equally wide, and SolidCraft cuts off what is too long: the declaration has no width, and no divider can be dragged. In the narrowest panel, 240 points, a tag of seven
+  characters fits. So the mounting plate is **Plate** in the first column, with its name in the second.
 - **The circles** are empty for not assigned, full for assigned and half full for what needs a look: more than one part, a part placed twice, or one with no body. A
   group's is half full when some of it is assigned. SolidCraft's fonts have all three, and the arrows.
-- **The squares** beside the circles say how the next `send` draws the part: full for in detail, empty for an outline, and none for what is not drawn, as the enclosure or a device with no part.
-  A part whose lines were too many at the last `send` has the empty one, whatever was chosen. That is forgotten when the device gets another part.
+- **The hexagons** beside the circles say how the next `export` draws the part: ⬢ in detail, ⬡ as an outline, and none for what is not drawn, as the enclosure or a device with no part.
+  A cell takes no icon and no colour, so they are characters. SolidCraft's fonts lack them, and it draws them from a font of the computer: on Windows Segoe UI Symbol, in which both are equally wide.
+  A computer with no such font shows an empty box.
+  A part whose lines were too many at the last `export` has the empty one, whatever was chosen. That is forgotten when the device gets another part.
 - **What is open** is kept in the plugin's own settings with the row clicked last, for the design that is open, so a click on a group is no undo step.
 - **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. **Messages**
   keeps the last of them.
 - **Closed until asked for.** SolidCraft docks a panel as soon as the plugin loads, unless it is closed at first (`initially_visible`), so both are, and `panels` shows them. SolidCraft does
   not tell a plugin that a panel was closed with its ×. So the form has ticks, and no button swaps what is shown: Run does what the ticks say, whatever is open. SolidCraft asks the plugin for the
   ticks before it opens the form (`dialog_hook`), and gets those chosen last, kept in the user's settings.
-- **The status line** under the list is the count, or after a click on a device what to press or what is wrong with it. SolidCraft's fixed text and a
-  panel's title cannot change, so it is a read-only field of a form, for which SolidCraft leaves room under a long list. SolidCraft refuses a field
-  without a label, so its label is a character with no width. It does not wrap: a hint is at most 17 characters.
+- **Last message**, under the list, is what was done last in a few words, or after a click on a device what to press or what is wrong with it. It is a table of one row, as only a table's cells have
+  text that changes and the whole width: a form's field keeps room for a label, and a progress bar says its per cent alone. It does not wrap: a message is at most 26 characters. It stands at the
+  foot of the panel: SolidCraft gives a table the height that what follows it leaves, though no more than its rows need, so a list of fewer than 60 rows is filled up with empty ones. That is more than the highest panel
+  SolidCraft opens has room for. A click on an empty row does nothing, but SolidCraft marks that row in place of the device clicked before, which the buttons still mean. `refresh` does not return them.
 - **A run that failed** shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
-- **After an undo** SolidCraft runs nothing of a plugin, so the list is as it was until **Refresh**. In another design it is as it was until **Refresh** or **Panels**.
+- **After an undo** SolidCraft runs nothing of a plugin, so the list is as it was until **Import/Refresh**. In another design it is as it was until **Import/Refresh** or **Panels**.
 - **The panel's size.** It asks for 1200 points of height (`default_height`), the most SolidCraft gives, and as wide as SolidCraft makes it, as a plugin cannot ask for a width. A size it was dragged to
   SolidCraft keeps.
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
-  selected, as the row is being picked for **Assign**. A double-click always goes.
-- **Buttons.** SolidCraft runs an entry that asks nothing on the click, so each button but **Panels** is such an entry. An agent that has something to say has an entry of its own: `import` and `draw-as`.
+  selected, as the row is being picked for **Assign/Unassign**. A part [just unassigned](#the-one-button-for-both) does not count as selected for a device with its own. A double-click always goes.
+- **Buttons.** SolidCraft runs an entry that asks nothing on the click, so each button but **Panels** is such an entry. Two of them join what an agent has apart, each entry for one thing: `import` and `refresh`, `assign` and `unassign`. Where
+  an agent has something to say it has `import` and `draw-as`.
+- **Icons.** In `package/icons/`, named by `x-solidcraft-icon` in an entry: one of its own for each button, and those of Import/Refresh and Export again for the two entries in the Plugins menu. They are drawn for
+  this project on SolidCraft's grid of 64: small solids in the muted greys of its palette, with a dark edge and one part in blue. Its colours follow the light and dark themes. A new entry
+  that a person sees needs one: without it SolidCraft shows its plug, and a test fails. The group has a name and no icon, as SolidCraft has no place for one.
+- **Words.** The tip of a ribbon button is the plugin's name and the button's label, as SolidCraft 0.72.1 shows it. The install screen shows each entry's `title` and `description`, and an agent reads the
+  description. So a title is the label and what the button does, and a description says what to pick first, with the words for agents last.
 - **No menu on a row.** SolidCraft gives a plugin's table a click and a double-click, and no right click.
 
-Parts may be hidden or sorted into browser folders: `send` takes them all the same.
+### Tags in 3D
+
+Each assigned device has its tag at its part in the 3D view: a note of SolidCraft's own (`tags.rs`). They are on unless the person unticks **Tags in 3D** in **Panels**. The cabinet's own parts have none.
+
+- **Where.** At the middle of the front of the part's box. SolidCraft draws a note as a box of text with a line to its point. The box faces the screen and is never covered, not even by a part before it. Its text size cannot be set, so
+  zoomed out the boxes of narrow devices side by side cover each other in part.
+- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again or changes what is assigned (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `make-box` and the buttons over them) puts text and place right,
+  also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step.
+- **Hidden with its part, and behind the shut door.** While the door is shown, the tags of all devices that are not on it are hidden, as they would show on the door. Which devices are on it is decided as for
+  [going to a part](#going-to-a-part). A door that is open, not flat across the front, hides none. Going to a part puts this right in its own step. What a person hides or shows by hand, the next of the runs above follows.
+- **On or off** is kept in the design: the id of each device's note, or that they are off. An undo takes the notes and that record back together. Off deletes the notes, and only the tick brings them back. A design in which
+  nobody chose, also one assigned by an earlier version, gets them at the first of those runs, once a device has a part. The form's tick says how it is in the design that is open.
+- **Restore defaults** in the form does not turn them on in a design that has them off, nor show a panel that was hidden last: SolidCraft resets the ticks and then asks the plugin, which cannot tell this from the
+  form being opened and answers with how it is now.
+- **The person's own notes** are never touched: a tag is known by the id kept, not by its text, and SolidCraft gives no id twice.
+- **A design takes 1000 notes.** What finds no room is said in the message, and the rest of the run stands.
+- They are in neither the part views nor the panel drawing, which are drawn from bodies. An end-to-end test holds the file the same to the byte.
+
+Parts may be hidden or sorted into browser folders: `export` takes them all the same.
 
 An agent with SolidCraft's MCP server calls `plugin.inspect` on the package folder, then `plugin.run` with the
 hash, `entry: "import-text"` and `params: {"exchange": <the JSON ECAD's panelexport returned>}`, and later
-`entry: "send"`; `refresh` gives the list. To assign it does as a person does: `goto` with the `device`, `select.set` with the component, then `assign` with no
+`entry: "export"`; `refresh` gives the list. To assign it does as a person does: `goto` with the `device`, `select.set` with the component, then `assign` with no
 parameters; `unassign`, `make-box` and `draw-as` follow a `goto` too. A panel from `import-text` keeps no place in the exchange
-folder, so `send` refuses it: import it from the file to send it back.
+folder, so `export` refuses it: import it from the file to export it back.
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, the panels waiting, the list, assigning by hand and by name, boxes, going to a part, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, the panels waiting, the list, assigning by hand and by name, boxes, going to a part, the tags in 3D, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - **There and back**, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package and drives ECAD's `ecad-mcp` (as an agent) and
-  `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer sends it, with moves,
+  `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer exports it, with moves,
   new devices and new tags on either side, and both programs closed and opened between.
-- **Send to ECADCraft**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is sent and read
-  by ECAD's own reader, sent again with the same bytes, and sent with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, sends it, moves it and sends it again. Another sends 150 devices of 40 sizes with 48 holes each
+- **Tags in 3D**, end to end, in the same set: the drawing file is the same with and without them, each button makes one undo step when a tag changes and none otherwise, and a note of the person's own stays.
+- **Export**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is exported and read
+  by ECAD's own reader, exported again with the same bytes, and exported with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, exports it, moves it and exports it again. Another exports 150 devices of 40 sizes with 48 holes each
   and holds the run to half of what SolidCraft allows.
 - All of these skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
   `cargo build -p ecad-mcp`, debug or release) is missing, and the last two without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or

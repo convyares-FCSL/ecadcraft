@@ -1,6 +1,6 @@
 [package]
 name = "ecad-solidcraft-plugin"
-description = "The SolidCraft plugin of ECAD's panel link: builds a panel in 3D from a panel exchange file and sends it back as it stands there."
+description = "The SolidCraft plugin of ECAD's panel link: brings the devices of a panel exchange file into the design of its cabinet as data, links each to its part, and sends the panel back as it stands there."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -28,6 +28,7 @@ by topic; a brief gets a number when it is approved.
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
 | [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, a linked DXF underlay with a device map back | 0.2.5 | Approved |
+| [Plugins: notes](plugins-notes.md) | What building the SolidCraft plugin taught us, for the design of our own plugins | 0.5.0 | Notes |
 | [Agent tool set](agent-tools-design.md) | Typed reads, `connectpoints`, `dry_run` on `execute` | 0.2.5 | Approved |
 | [Agent panel and status](agent-panel-design.md) | The agent popup, the Agent panel, Settings ▸ Agent access; the banner goes | 0.2.5 | Approved |
 | [Recovery journal design](recovery-journal-design.md) | A side journal of unsaved transactions, offered for replay on open | 0.2.5 | Approved |

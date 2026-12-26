@@ -712,7 +712,7 @@ unknown rail profile.
 
 **Fine.** Every part that is a device is assigned. **Not fine.** `The last update of +CP1 from 3D left out: Earth bar (no device assigned)`.
 
-**To put it right.** Assign it in SolidCraft's panel **Devices**, or stand it on the plate or the door; send the panel and update again. For
+**To put it right.** Assign it in SolidCraft's panel **Devices**, or stand it on the plate or the door; export the panel and update again. For
 what is meant to be left out, ignore the row.
 
 **Settings.** None of its own. An ignored row comes back when something else is left out.
@@ -729,7 +729,7 @@ wider in 3D by its end brackets has its picture until its positions or their pit
 
 **Fine.** `-K01` with 45 × 90 mm and a picture of 45 × 90 mm. **Not fine.** `-K01` made 54 mm wide in ECAD.
 
-**To put it right.** Give the part that size in 3D, send the panel and update again; or put the size in ECAD right.
+**To put it right.** Give the part that size in 3D, export the panel and update again; or put the size in ECAD right.
 
 **Settings.** None of its own.
 
@@ -745,7 +745,7 @@ a damaged one when it is read.
 
 **Fine.** A file copied whole. **Not fine.** `Pictures from 3D missing or damaged in the file, on +CP1: the plate, -K01`.
 
-**To put it right.** Update from 3D: the same drawing puts them back, though nothing else changed. When that drawing is gone, send the panel
+**To put it right.** Update from 3D: the same drawing puts them back, though nothing else changed. When that drawing is gone, export the panel
 from 3D again.
 
 **Settings.** None of its own.

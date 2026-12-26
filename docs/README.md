@@ -23,7 +23,8 @@ docs below and the brief moves to the archive.
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
   [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
   [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
-  [panel layout's remaining parts](briefs/panel-layout-remaining.md). The
+  [panel layout's remaining parts](briefs/panel-layout-remaining.md),
+  [notes for plugins](briefs/plugins-notes.md). The
   [index](briefs/README.md) gives each one's release and status.
 
 ## User guides
@@ -101,6 +102,6 @@ docs below and the brief moves to the archive.
   [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
-  [a panel from 3D](design/panel-from-3d.md), [PLC](design/plc.md),
+  [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md), [PLC](design/plc.md),
   [references](design/references.md), [saving](design/saving.md), [styles](design/styles.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md).

@@ -1,20 +1,20 @@
-//! The entry `send`: write how the panel stands in 3D now as the panel drawing file (`panel_drawing`), for ECADCraft.
+//! The entry `export`: write how the panel stands in 3D now as the panel drawing file (`panel_drawing`), for ECADCraft.
 //!
 //! # Semantics
 //! - Everything is measured as it is now: the plate and the door, each rail and trunking run, each device of the export, and the holes that
 //!   are ECAD's cut-outs. What is left out is in the file by its name with why.
 //! - A device has one place: on the plate or the door (`standing`), the one ECAD has it on when it reaches both, or else on the wall
 //!   of the enclosure it is at. A run is on the plate or the door.
-//! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is sent again until its
-//!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `send-with` opens, which names the parts
+//! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is exported again until its
+//!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `export-with` opens, which names the parts
 //!   and asks.
 //! - On the door only what stands in front of the door's face is drawn. A body behind it is left out and one that passes through is cut
 //!   there.
 //! - `ecad.drawn` on a part's component says how it is drawn, as the person chose: a device in detail unless it says `outline`, the plate and
 //!   the door as an outline unless it says `detailed`.
 //! - The rails and trunking are what lies in a component named for them (`role`). Each gets an id worked out from the enclosure's id and its
-//!   own place in the design's list, so it is the same at every send and a copy has another.
-//! - Without a mounting plate assigned nothing can be measured, and nothing is sent.
+//!   own place in the design's list, so it is the same at every export and a copy has another.
+//! - Without a mounting plate assigned nothing can be measured, and nothing is exported.
 //! - The design is only read, and drawn from between a checkpoint and its restore (`studio`). New views are kept in it as one undo step;
 //!   with none, it is not changed.
 //!
@@ -44,8 +44,8 @@ use crate::studio::{Studio, Subject, Swing};
 use crate::waiting::Place;
 use crate::{Error, Host};
 
-/// The entry that asks before it sends, and its parameters.
-const ASKING: &str = "send-with";
+/// The entry that asks before it exports, and its parameters.
+const ASKING: &str = "export-with";
 const NOT_SURE: &str = "not_sure";
 const FOLDER: &str = "folder";
 /// The file each view passes through, in the project's subfolder.
@@ -128,12 +128,12 @@ pub(crate) fn sizes<const N: usize>(v: &Value) -> Option<[f64; N]> {
     all.try_into().ok()
 }
 
-/// `send` and `send-with`: write the panel drawing file.
+/// `export` and `export-with`: write the panel drawing file.
 ///
 /// # Errors
 /// `unsupported` for a design with no imported panel, one imported as text or by an older plugin, one without its mounting plate, or with a door
 /// that cannot be shut; `limit` past the file's own limits; whatever a command or the approved folder refuses.
-pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+pub(crate) fn export(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let not_sure = match params[NOT_SURE].as_str() {
         None | Some("") => NotSure::Ask,
         Some("draw") => NotSure::Draw,
@@ -145,7 +145,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let panel = record::panel(&document)?;
     let place = Place::kept(&panel["place"]).ok_or_else(|| {
         Error::Unsupported(
-            "this panel was imported as text, so its drawing has no place to go: import it from the exchange folder, which changes nothing you assigned, and send again"
+            "this panel was imported as text, so its drawing has no place to go: import it from the exchange folder, which changes nothing you assigned, and export again"
                 .into(),
         )
     })?;
@@ -157,7 +157,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         let studio = desk.studio(host)?;
         shut(host, studio, &mut design, &open)?;
     }
-    let mut run = Sending { panel: &panel, design, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
+    let mut run = Exporting { panel: &panel, design, kept: Kept::open(&document, folder.is_some()), notes: Vec::new(), left_out: Vec::new() };
     let found = run.find()?;
     let drawn = run.views(host, &found, not_sure, &mut desk);
     let asked = match drawn {
@@ -199,6 +199,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         "views": file["views"].as_object().map_or(0, serde_json::Map::len),
         "views_drawn_now": views.drawn_now,
         "left_out": file["left_out"],
+        "status": "Panel exported",
         "message": words,
     }))
 }
@@ -219,8 +220,9 @@ fn ask(host: &mut dyn Host, parts: &[(String, String)], params: &Value) -> Value
     json!({
         "files": [],
         "not_sure": names,
+        "status": "Answer the form",
         "message": format!(
-            "Nothing was sent yet: it cannot be told whether {names} changed shape since the last drawing ({}). Choose in the form: draw again, or keep the last drawing.",
+            "Nothing was exported yet: it cannot be told whether {names} changed shape since the last drawing ({}). Choose in the form: draw again, or keep the last drawing.",
             left_off(parts)
         ),
     })
@@ -251,7 +253,7 @@ fn shut(host: &mut dyn Host, studio: &Studio, design: &mut Design, open: &Open) 
     let bodies: Vec<String> = design.built.iter().filter(|c| goes(c)).flat_map(|c| &c.bodies).map(|b| b.counted.name.clone()).collect();
     let world = studio.swing(host, &swings, &bodies).map_err(|e| match e {
         Error::Command { reason, .. } => Error::Unsupported(format!(
-            "the door stands open and SolidCraft does not let it be shut for the drawing ({reason}): shut it, then send again"
+            "the door stands open and SolidCraft does not let it be shut for the drawing ({reason}): shut it, then export again"
         )),
         other => other,
     })?;
@@ -291,7 +293,7 @@ enum Views {
     Ask(Vec<(String, String)>),
 }
 
-struct Sending<'a> {
+struct Exporting<'a> {
     panel: &'a Value,
     design: Design,
     kept: Kept,
@@ -396,7 +398,7 @@ fn on_sheet(c: &Built, sheet: &Block) -> Vec<usize> {
     c.bodies.iter().enumerate().filter(|(_, b)| within(&b.block)).map(|(i, _)| i).collect()
 }
 
-impl Sending<'_> {
+impl Exporting<'_> {
     fn leave(&mut self, name: &str, why: &'static str, device: Option<String>) {
         self.left_out.push(LeftOut { name: text(name).unwrap_or_else(|| "part".into()), why, device });
     }
@@ -410,14 +412,14 @@ impl Sending<'_> {
             Error::Unsupported(if self.design.built.iter().any(|c| c.role == Role::Plate && !c.bodies.is_empty()) {
                 "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part".into()
             } else {
-                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in the list and press Assign".into()
+                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in the list and press Assign/Unassign".into()
             })
         })?;
         if let Sheet::Unknown(why) = &door {
             return Err(Error::Unsupported(format!("{why}, so nothing can be measured from it: assign the right part as Door")));
         }
         if !has_door && self.panel["has_door"] == true {
-            self.notes.push("no door is assigned, so the panel is sent as having none".into());
+            self.notes.push("no door is assigned, so the panel is exported as having none".into());
         }
         let walls = role_blocks(&self.design.built, Role::Enclosure);
         let area = |b: &Block| {
@@ -439,7 +441,7 @@ impl Sending<'_> {
         self.find_runs(&mut found, &plate, &door);
         self.find_devices(&mut found);
         if found.runs.is_empty() {
-            self.notes.push(format!("no rails or trunking were found: to send them, put their parts in one component named `{PLATE_RUNS}`"));
+            self.notes.push(format!("no rails or trunking were found: to export them, put their parts in one component named `{PLATE_RUNS}`"));
         }
         for name in std::mem::take(&mut self.design.loose) {
             self.leave(&name, "no_device", None);
@@ -719,7 +721,7 @@ impl Sending<'_> {
         if let Some(on) = self.panel["cut_outs"].as_array().filter(|_| found.door.is_none()) {
             let lost = on.iter().filter(|c| c["face"] == "door").count();
             if lost > 0 {
-                self.notes.push(format!("{} of the door {} not sent", count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" }));
+                self.notes.push(format!("{} of the door {} not exported", count(lost, "cut-out", "cut-outs"), if lost == 1 { "is" } else { "are" }));
             }
         }
         let origin = |side: Side| -> Option<Flat> {
@@ -845,7 +847,7 @@ impl Sending<'_> {
         }
         if lost > 0 {
             self.notes.push(format!(
-                "{} of the {word} cannot be found in 3D, so {} not sent",
+                "{} of the {word} cannot be found in 3D, so {} not exported",
                 count(lost, "cut-out", "cut-outs"),
                 if lost == 1 { "it is" } else { "they are" }
             ));
@@ -858,13 +860,13 @@ impl Sending<'_> {
         let location = self.panel["location"].as_str().unwrap_or("panel");
         let cut_outs = file["cut_outs"].as_array().map_or(0, Vec::len);
         let mut words = format!(
-            "Sent panel {location} as it is in 3D: {}, {} and {}",
+            "Exported panel {location} as it is in 3D: {}, {} and {}",
             count(found.devices.len(), "device", "devices"),
             count(found.runs.len(), "rail or trunking run", "rails and trunking runs"),
             count(cut_outs, "cut-out", "cut-outs")
         );
         words.push_str(&match drawn.drawn_now {
-            0 => "; every view is the one sent before, as no shape changed".to_string(),
+            0 => "; every view is the one exported before, as no shape changed".to_string(),
             n => format!("; {} drawn now", count(n, "view", "views")),
         });
         let why = |w: &str| match w {
@@ -882,7 +884,7 @@ impl Sending<'_> {
         let heavy: Vec<&str> = found.parts.iter().zip(&drawn.of).filter(|(_, (_, w))| *w == "too_heavy").map(|(p, _)| p.name.as_str()).collect();
         if !heavy.is_empty() {
             words.push_str(&format!(
-                "; sent as an outline, as its lines are too many to read: {} (to have them, choose Send to ECADCraft with options in the Plugins menu and give the exchange folder)",
+                "; exported as an outline, as its lines are too many to read: {} (to have them, choose Export to ECADCraft with options in the Plugins menu and give the exchange folder)",
                 heavy.join(", ")
             ));
         }

@@ -1,18 +1,23 @@
 //! ECAD's panel plugin for SolidCraft: brings the data of an ECAD panel into a design of the finished cabinet, takes from the person
-//! which part is which device, and sends the panel back as it stands in 3D, from which ECAD lays its panel out.
+//! which part is which device, and exports the panel back as it stands in 3D, from which ECAD lays its panel out.
 //!
 //! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`). Its entries:
 //! - `import` reads a `*.panel.json` from the approved folder and keeps its data in the design (`entries`, `record`). It draws nothing.
-//!   `import-picked` is the ribbon's button, and `import-text` is for agents.
-//! - `assign`, `unassign` and `assign-by-name` say which part the mounting plate, the door, the enclosure and each device is;
-//!   `detailed` and `outline` choose how `send` draws one (`links`). `goto` shows it (`go`), `refresh` lists them all again.
+//!   `import-text` is the same from the file's content. `refresh` lists the devices and their parts again. `import-refresh` is both, for the
+//!   ribbon's button.
+//! - `assign`, `unassign` and `auto-assign` say which part the mounting plate, the door, the enclosure and each device is;
+//!   `detail-outline` and `draw-as` choose how `export` draws one (`links`). `goto` shows it (`go`). `assign-unassign` is the
+//!   ribbon's button, which does the one that fits what is selected.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
-//! - `send` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
-//!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
+//! - `export` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`export`,
+//!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
+//! `panels` also puts the tag of each device at its part in the 3D view, or takes them away; the entries that change what is assigned, or read the
+//! list again, keep them right (`tags`).
+//!
 //! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
-//! well as returned. That panel is closed until `panels` shows it, and the status line under the list (`list`) has what must be seen at once.
+//! well as returned. That panel is closed until `panels` shows it, and the line under the list has it in a few words.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -29,6 +34,7 @@ mod design;
 mod door;
 pub mod entries;
 pub mod exchange;
+mod export;
 pub mod facing;
 mod go;
 mod kept;
@@ -42,12 +48,12 @@ pub mod picture;
 mod record;
 mod role;
 pub mod scan;
-mod send;
 pub mod shape;
 pub mod silhouette;
 pub mod standing;
 mod stood;
 mod studio;
+mod tags;
 pub mod waiting;
 
 // The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
@@ -121,7 +127,7 @@ pub trait Host {
     fn progress(&mut self, fraction: f32, message: &str);
     /// Show the person what a run did, in its finish message and in the panel Messages, open or not.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's list, with `status` under it.
+    /// Fill the plugin's list, with `status`, what was done last, under it.
     fn show(&mut self, status: &str, rows: &[list::Row]);
     /// Show the panel `panel`, also when the person closed it, or hide it.
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error>;
@@ -190,6 +196,10 @@ pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
     Ok(patches.to_string())
 }
 
+/// The entries after which the tags in 3D are put right, when they are on: those that read the list again or change what is assigned.
+const RIGHTS_TAGS: [&str; 9] =
+    ["import", "import-text", "import-refresh", "refresh", "assign", "unassign", "assign-unassign", "auto-assign", "make-box"];
+
 /// Run entry `entry` with its JSON parameters.
 ///
 /// # Errors
@@ -202,31 +212,38 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     };
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
-        "import-picked" => entries::import_picked(host)?,
+        "import-refresh" => entries::import_or_refresh(host)?,
         "panels" => panels::show(host, &params)?,
-        "refresh" => links::show(host, None)?,
+        "refresh" => links::show(host, Some("List read again".into()))?,
         "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host)?,
         "unassign" => links::unassign(host)?,
-        "assign-by-name" => links::assign_by_name(host)?,
+        "assign-unassign" => links::assign_or_unassign(host)?,
+        "auto-assign" => links::auto_assign(host)?,
         "make-box" => boxes::make_box(host)?,
-        "send" | "send-with" => send::send(host, &params)?,
-        "detail" => links::swap_detail(host)?,
+        "export" | "export-with" => export::export(host, &params)?,
+        "detail-outline" => links::swap_detail(host)?,
         "draw-as" => links::draw_as(host, &params)?,
         _ => {
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; the entries are panels, import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, draw-as, send and send-with"
+                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, make-box, goto, draw-as, export and export-with"
                 ),
             ));
         }
     };
+    let tags = if RIGHTS_TAGS.contains(&entry) { tags::put_right(host)? } else { tags::Done::default() };
+    // Else the person would not know what there is to undo.
+    let is_news = tags.is_changed && matches!(entry, "import-refresh" | "refresh");
+    let about_tags =
+        [is_news.then(|| "The tags in 3D were put right.".to_string()), tags.trouble].into_iter().flatten().collect::<Vec<_>>().join(" ");
     if let Some(message) = reply["message"].as_str() {
         let list = links::show(host, reply["status"].as_str().map(str::to_string))?;
-        say(host, format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end())?;
+        let words = [message, list["wrong"].as_str().unwrap_or_default(), &about_tags];
+        say(host, &words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))?;
     } else if let Some(said) = reply["said"].as_str() {
-        say(host, said)?;
+        say(host, format!("{said} {about_tags}").trim_end())?;
     }
     Ok(reply.to_string())
 }

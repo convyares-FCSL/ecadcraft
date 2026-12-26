@@ -10,7 +10,7 @@
 //!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
 //!   on it.
 //! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it is on
-//!   both, and `send` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
+//!   both, and `export` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
 //!   plate and at least twice as far from the door: on the plate (a rail on brackets). Anything else is on no face.
 //! - What is not decided is no face, never a guess.
 //!
@@ -66,6 +66,11 @@ fn in_front(b: &Block, sheet: &Block) -> bool {
         let middle = (b.min[k] + b.max[k]) / 2.0;
         middle >= sheet.min[k] && middle <= sheet.max[k]
     })
+}
+
+/// Whether the device whose box is `b` stands on the door, and so in view while the door is shut.
+pub(crate) fn is_on_door(b: &Block, plate: &Sheet, door: &Sheet) -> bool {
+    faces_of(b, plate, door).contains(&Face::Door)
 }
 
 /// The faces the device whose box is `b` stands on: one, the plate and the door when it reaches both, or none.

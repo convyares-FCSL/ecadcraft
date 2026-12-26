@@ -6,12 +6,14 @@
 //! - Both panels are closed until the person asks for them with the entry `panels` ([`Shown`]). SolidCraft does not tell a plugin that one was
 //!   closed with its ×, so what is kept is what was chosen last, for the ticks of the next form, and not what is open.
 //!
+//! - The form has a third tick for the tags in the 3D view, which are in the design and not in a panel: it stands as the design has them.
+//!
 //! Excludes: what fills the panel (`links`, `waiting`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Error, Host, links, pick};
+use crate::{Error, Host, links, pick, record, tags};
 
 /// The list of what a part can be.
 pub const PANEL: &str = "devices";
@@ -62,34 +64,11 @@ pub struct Node {
 pub enum Widget {
     Group(&'static [u32]),
     Text(&'static str),
-    Form(Form),
     Table(Table),
 }
 
-/// Lines that show a value and cannot be typed in. SolidCraft's fixed text cannot change, so what does is one of these.
-#[derive(Debug, Serialize)]
-pub struct Form {
-    pub bind: &'static str,
-    pub fields: &'static [Field],
-}
-
-/// A read-only line of text.
-#[derive(Debug, Serialize)]
-pub struct Field {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub kind: FieldKind,
-    pub choices: &'static [&'static str],
-    pub on_change: Option<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum FieldKind {
-    Text,
-}
-
-/// A table of which rows can be picked.
+/// A table. Its cells are the only text that can change and has the whole width: a form's field keeps room for a label, and a bar has no
+/// text but its per cent.
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub bind: &'static str,
@@ -123,9 +102,6 @@ const fn column(key: &'static str, label: &'static str) -> Column {
     Column { key, label, unit: None }
 }
 
-/// The label of a field or a column that needs none: SolidCraft refuses an empty one and one of spaces. Its font has this character, with no width.
-const NO_LABEL: &str = "\u{200b}";
-
 /// What the plugin declares. Its panels are closed at first, as SolidCraft docks any other as soon as the plugin loads.
 pub const UI: Ui = Ui {
     ui_version: 1,
@@ -143,14 +119,19 @@ pub const UI: Ui = Ui {
                     node(Widget::Table(Table {
                         bind: "/rows",
                         row_id: "id",
-                        columns: &[column("text", NO_LABEL)],
+                        columns: &[column("device", "Device"), column("part", "Part")],
                         select: Pick::Single,
                         on_select: Some("goto"),
                         on_edit: Some("goto"),
                     })),
-                    node(Widget::Form(Form {
+                    // SolidCraft keeps its room free, so that a long list scrolls above it.
+                    node(Widget::Table(Table {
                         bind: "/status",
-                        fields: &[Field { key: "text", label: NO_LABEL, kind: FieldKind::Text, choices: &[], on_change: None }],
+                        row_id: "id",
+                        columns: &[column("text", "Last message")],
+                        select: Pick::None,
+                        on_select: None,
+                        on_edit: None,
                     })),
                 ],
             },
@@ -173,7 +154,7 @@ pub const UI: Ui = Ui {
                         on_select: None,
                         on_edit: None,
                     })),
-                    node(Widget::Text("After an undo, or a part added or deleted, press Refresh.")),
+                    node(Widget::Text("After an undo, or a part added or deleted, press Import/Refresh.")),
                 ],
             },
         },
@@ -195,16 +176,18 @@ impl Default for Shown {
     }
 }
 
-/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last.
+/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last, and
+/// whether the design has the tags.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
 pub(crate) fn ticks(host: &mut dyn Host) -> Result<Value, Error> {
     let last = host.panels_shown()?;
-    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}}))
+    let has_tags = tags::is_on(&record::document(host)?);
+    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}, "tags": {"default": has_tags}}))
 }
 
-/// `panels`: show or hide each panel, filled as things are now.
+/// `panels`: show or hide each panel, filled as things are now, and the tags in the 3D view.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses, or as [`links::show`].
@@ -212,6 +195,8 @@ pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let last = host.panels_shown()?;
     let tick = |key: &str, last: bool| params[key].as_bool().unwrap_or(last);
     let now = Shown { devices: tick("devices", last.devices), messages: tick("messages", last.messages) };
+    // Left out, they stay as they are.
+    let tagged = params["tags"].as_bool().map(|on| tags::turn(host, on)).transpose()?.unwrap_or_default();
     if now.devices {
         links::show(host, None)?;
     }
@@ -222,5 +207,6 @@ pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     host.show_panel(PANEL, now.devices)?;
     host.show_panel(MESSAGES, now.messages)?;
     host.keep_panels_shown(now)?;
-    Ok(json!(now))
+    let has_tags = tags::is_on(&record::document(host)?);
+    Ok(json!({"devices": now.devices, "messages": now.messages, "tags": has_tags, "said": tagged.trouble}))
 }

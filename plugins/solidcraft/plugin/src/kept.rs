@@ -1,4 +1,4 @@
-//! The views kept in the design, each with the shape it was drawn from, so that an unchanged part sends the same bytes again.
+//! The views kept in the design, each with the shape it was drawn from, so that an unchanged part is exported with the same bytes again.
 //!
 //! # Semantics
 //! - A view is kept as its canonical text in one file of the plugin's data in the design, and its shape in another. The plugin's
