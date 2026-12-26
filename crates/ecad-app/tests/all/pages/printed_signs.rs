@@ -37,7 +37,7 @@ fn every_sign_on_the_demos_printed_pages_is_in_its_font() {
         for kind in GenKind::ALL.iter().copied() {
             for style in ["table", "graphic"] {
                 if style == "table" || kind == GenKind::TerminalBlocks {
-                    let mut page = json!({"generated": kind.word()});
+                    let mut page = if kind == GenKind::Report { json!({"report": "Wire list"}) } else { json!({"generated": kind.word()}) };
                     if kind == GenKind::TerminalBlocks {
                         page["style"] = json!(style);
                     }

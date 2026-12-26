@@ -146,6 +146,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::Style { .. }
         | Effect::LoosePart { .. } => true,
         Effect::Layer { .. }

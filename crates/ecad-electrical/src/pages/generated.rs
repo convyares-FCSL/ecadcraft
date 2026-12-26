@@ -22,7 +22,7 @@
 //! as they were last worked out ([`crate::views::Views::last_reports`]).
 
 use crate::checks::{About, Fill, Sentence};
-use crate::language::{Language, Prints, colour as colour_words};
+use crate::language::{Language, Prints};
 use ecad_model::objects::bom::Section;
 use ecad_model::objects::devices::GapItem;
 use ecad_model::objects::fields::FieldId;
@@ -35,7 +35,7 @@ use ecad_model::{Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
 use crate::reports::Group;
-use crate::reports::kept::ReportModels;
+use crate::reports::kept::{ReportModels, WireColumn};
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
@@ -204,7 +204,7 @@ fn ruled_rows(per: usize) -> usize {
 fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
     match kind {
         GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
-        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::CableTypes | GenKind::Fuses | GenKind::Wires | GenKind::WireTypes => {
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::CableTypes | GenKind::Fuses | GenKind::Report | GenKind::WireTypes => {
             true
         }
         GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
@@ -219,7 +219,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
     if let Some(kind) = kind.filter(|k| is_table(doc, page, *k))
         && narrow(doc, page) < 1.0
     {
-        return Laid::of(doc, page, kind, reports).sheets.len().max(1);
+        return Laid::shared(doc, page, kind, reports).sheets.len().max(1);
     }
     let rows = match kind {
         None | Some(GenKind::Cover) => return 1,
@@ -253,7 +253,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         // Nodes packed on sheets, from the kept slot counts.
         Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
         Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
-        Some(GenKind::Wires) => reports.map_or(1, |o| wires_listed(o).map(|r| wire_lines(doc, r).len()).sum()),
+        Some(GenKind::Report) => return Laid::shared(doc, page, GenKind::Report, reports).sheets.len().max(1),
         Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
@@ -876,7 +876,8 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
             (cols, rows)
         }
         GenKind::Cables => cable_list(doc, reports),
-        GenKind::Wires => wire_list(doc, reports),
+        // Laid out by its page, which names it ([`report_rows`]).
+        GenKind::Report => (Vec::new(), Vec::new()),
         GenKind::WireTypes => wire_type_list(doc, reports),
     }
 }
@@ -1103,77 +1104,62 @@ fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
     (cols, rows)
 }
 
-/// The wire list's columns: a wire's number, its two ends, what to cut it from, and its cable and core when it is one.
-const WIRE_LIST: [Col; 9] = [
-    Col::of(FieldId::WireNumber, 26.0),
-    Col::new("From", 82.0),
-    Col::new("To", 82.0),
-    Col::of(FieldId::WireSize, 16.0),
-    Col { heading: "Colour", field: Some(FieldId::WireColours), width: 24.0 },
-    Col::of(FieldId::WireType, 66.0),
-    Col::new("Length (m)", 24.0),
-    Col::new("Cable", 46.0),
-    Col::new("Core", 24.0),
-];
-
-/// The wires the wire list prints, in no order: every one but a busbar's runs, which are no wire to connect.
-fn wires_listed(o: &ReportModels) -> impl Iterator<Item = &crate::reports::WireRow> {
-    o.wires_unordered().filter(|r| r.busbar.is_none())
-}
-
-/// Wire row `r` as the wire list's laid lines. What is not known is empty; an end that lands nowhere says so.
-fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
-    let lang = Language::of(doc);
-    let end = |e: &crate::reports::EndCell| {
-        let name = e.name.clone().unwrap_or_else(|| lang.say("loose end").into());
-        e.location.as_ref().map_or_else(|| name.clone(), |l| format!("{l} {name}"))
-    };
-    let words = doc.settings().wiring.colour_style();
-    let cores = crate::reports::cores_of_wire(doc, r.conductor);
-    let joined = |v: Vec<String>| v.join(", ");
-    // Its own length, else its cable's.
-    let own = doc.wires().get(&r.conductor).and_then(|w| w.length).map(|q| q.to_string());
-    let length = own.or_else(|| {
-        let of = |k| crate::cables::read(doc, k, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of);
-        cores.iter().find_map(|(k, _, _)| of(*k)).map(crate::cables::marks::metres)
-    });
-    // A core with no size or colour of its own has its cable's.
-    let core = cores.first().and_then(|(k, _, _)| {
-        let cable = doc.cables().get(k)?;
-        let (i, core) = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(r.conductor))?;
-        Some((*k, cable, i, core))
-    });
-    let (size, colour) = crate::reports::size_and_colour(doc, r, core);
-    let cells = vec![
-        r.wire_number.clone().unwrap_or_default(),
-        end(&r.from),
-        end(&r.to),
-        size.unwrap_or_default(),
-        colour.as_deref().map(|c| lang.said(&colour_words(&ecad_model::connectivity::wiring::colour_text(words, c)))).unwrap_or_default(),
-        r.wire_type.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
-        length.unwrap_or_default(),
-        // A strip's wire bridge says so where a core names its cable.
-        if cores.is_empty() { r.cable.clone() } else { joined(cores.iter().map(|c| c.1.clone()).collect()) },
-        joined(cores.iter().map(|c| c.2.clone()).collect()),
-    ];
-    wrapped_rows(cells, &WIRE_LIST.map(|c| c.width), &[true; WIRE_LIST.len()])
-}
-
-/// The wire list: one row per wire, in the order a panel is wired. The wires that start at one device stand together,
-/// terminal by terminal, and the devices of one location together; those with no location are last.
-fn wire_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
-    use crate::locations::natural_key;
-    let mut wires: Vec<&crate::reports::WireRow> = reports.map(|o| wires_listed(o).collect()).unwrap_or_default();
-    let key = |v: &Option<String>| (v.is_none(), v.as_deref().map(natural_key));
-    wires.sort_by_cached_key(|r| {
-        let (from, to) = (&r.from, &r.to);
-        (key(&from.location), key(&from.name), key(&to.location), key(&to.name), key(&r.wire_number), r.conductor)
-    });
-    let mut rows: Vec<TRow> = wires.into_iter().flat_map(|r| wire_lines(doc, r)).collect();
-    if rows.is_empty() {
-        rows.push(TRow { cells: vec![String::new(), Language::of(doc).say("No wires yet.").into()], ..TRow::default() });
+/// The A3 width of a wire list column, in millimetres. Those of the ready-made wire list fill the page.
+fn wire_width(c: WireColumn) -> f64 {
+    match c {
+        WireColumn::WireNumber => 26.0,
+        WireColumn::Potential => 24.0,
+        WireColumn::From | WireColumn::To => 40.0,
+        WireColumn::FromLocation | WireColumn::ToLocation => 28.0,
+        WireColumn::FromDevice | WireColumn::ToDevice => 34.0,
+        WireColumn::CrossSection => 14.0,
+        WireColumn::Colour => 20.0,
+        WireColumn::WireType => 36.0,
+        WireColumn::Length => 26.0,
+        WireColumn::Cable => 24.0,
+        WireColumn::Core => 14.0,
+        WireColumn::Ferrule => 44.0,
+        WireColumn::Page => 22.0,
     }
-    (WIRE_LIST.to_vec(), rows)
+}
+
+/// How much wider than its own width a report's column is drawn at most, where its columns do not fill the page.
+const WIDEST: f64 = 2.0;
+
+/// The columns and rows of report page `page`: a row for each wire, on more lines where a text is long, under the report's
+/// headings.
+fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, f64)>, Vec<TRow>) {
+    let lang = Language::of(doc);
+    let said = |text: &str| TRow { cells: vec![lang.say(text).to_string()], marks: Marks { spans: Some(0), ..Marks::default() }, ..TRow::default() };
+    let Some(l) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.listed(doc, id)) else {
+        return (vec![(String::new(), A3_AREA)], vec![said("The report this page shows is no longer in the project.")]);
+    };
+    let own: Vec<f64> = l.columns.iter().map(|c| wire_width(*c)).collect();
+    let scale = (A3_AREA / own.iter().sum::<f64>().max(1.0)).min(WIDEST);
+    let widths: Vec<f64> = own.iter().map(|w| w * scale).collect();
+    let name = |i: usize| if l.table.named(i) { l.table.heading(i).to_string() } else { lang.say(l.table.heading(i)).to_string() };
+    let cols = widths.iter().enumerate().map(|(i, w)| (name(i), *w)).collect();
+    let wraps = vec![true; widths.len()];
+    let mut headings = l.headings.iter().peekable();
+    let mut rows = Vec::with_capacity(l.table.rows.len() + l.headings.len());
+    for (i, r) in l.table.rows.iter().enumerate() {
+        if let Some((_, h)) = headings.next_if(|(at, _)| *at == i) {
+            rows.push(TRow { cells: vec![lang.cell(h)], heading: true, ..TRow::default() });
+        }
+        rows.extend(wrapped_rows(r.iter().map(|c| lang.cell(c)).collect(), &widths, &wraps));
+    }
+    if rows.is_empty() {
+        rows.push(said("No wires to list."));
+    }
+    (cols, rows)
+}
+
+/// What report page `page` covers, in one line for under its title: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`.
+/// `None` for a page of another kind.
+pub fn covers(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Option<String> {
+    let lang = Language::of(doc);
+    let l = reports?.listed(doc, doc.pages().get(&page)?.kind.report()?)?;
+    Some(l.covers.iter().map(|s| lang.said(s)).collect::<Vec<_>>().join(". "))
 }
 
 /// The wire-type list: one row per wire type, size and colour ([`crate::reports::wire_types`]).
@@ -1472,6 +1458,7 @@ fn folded(cols: &[(String, f64)], rows: Vec<TRow>, scale: f64) -> Vec<TRow> {
 
 /// A table page laid out: its columns (A3 widths), rows, and sheets as [`paginate_with`] makes
 /// them.
+#[derive(Debug, Clone)]
 pub struct Laid {
     pub cols: Vec<(String, f64)>,
     pub rows: Vec<TRow>,
@@ -1479,12 +1466,27 @@ pub struct Laid {
 }
 
 impl Laid {
+    /// [`Laid::of`], for a report page kept until the reports are worked out again: a long list is counted for the book's
+    /// total and drawn sheet by sheet.
+    pub fn shared(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportModels>) -> std::sync::Arc<Laid> {
+        let make = || Laid::of(doc, page, kind, reports);
+        match reports.filter(|_| kind == GenKind::Report) {
+            Some(o) => o.laid_page(page, make),
+            None => std::sync::Arc::new(make()),
+        }
+    }
+
     pub fn of(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportModels>) -> Laid {
         let (mut cols, mut rows) = table(doc, kind, reports);
         if kind == GenKind::TerminalBlocks
             && let Some(o) = reports
         {
             rows = terminal_block_rows(doc, page, o);
+        }
+        if kind == GenKind::Report
+            && let Some(o) = reports
+        {
+            (cols, rows) = report_rows(doc, page, o);
         }
         let scale = narrow(doc, page);
         if scale < 1.0 {
@@ -1503,6 +1505,8 @@ impl Laid {
             GenKind::TerminalBlocks => Breaks::EveryHeading(&new_sheets),
             GenKind::BomLocation if ruled => Breaks::BetweenGroups { lead: 3 },
             GenKind::BomLocation => Breaks::TOGETHER,
+            GenKind::Report if report_new_sheets(doc, page, reports) => Breaks::EveryHeading(&[]),
+            GenKind::Report => Breaks::TOGETHER,
             _ => Breaks::Anywhere,
         };
         let sheets = paginate_with(&heads, breaks, if ruled { ruled_rows(per) } else { per });
@@ -1511,6 +1515,12 @@ impl Laid {
         }
         Laid { cols, rows, sheets }
     }
+}
+
+/// Whether each heading of the report `page` shows starts a sheet.
+fn report_new_sheets(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> bool {
+    let id = doc.pages().get(&page).and_then(|p| p.kind.report());
+    id.zip(reports).and_then(|(id, o)| o.listed(doc, id)).is_some_and(|l| l.new_sheets)
 }
 
 /// The sheet of `page` that point `at` of its side-by-side layout lies on (0-based, clamped to

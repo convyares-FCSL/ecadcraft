@@ -420,6 +420,32 @@ fn the_app_reopens_each_cable_in_its_view() {
     assert_eq!(std::fs::read_dir(&decoy.0).unwrap().count(), 0, "nothing in APPDATA/HOME");
 }
 
+/// A project with two cables, saved as `path`, the first set to its fan view: the cable in fan view and the traditional one.
+/// Apart from its test, so that only one app is on the stack at a time.
+fn two_cables_saved(path: &str) -> (String, String) {
+    let mut t = App::new(None).unwrap();
+    t.hover.delay = 0.0;
+    let mut h = build(t, None);
+    fixture_zoomed_to_drawing(&mut h);
+    for line in [
+        r#"wire {"points":[[0,30],[60,30]]}"#,
+        r#"wire {"points":[[0,35],[60,35]]}"#,
+        r#"wire {"points":[[0,40],[60,40]]}"#,
+        r#"cableslash {"from":[30,25],"to":[30,45],"tag":"C2"}"#,
+    ] {
+        ok(&mut h, line);
+    }
+    h.state_mut().save_as(path).unwrap();
+    let vs = views_of(&mut h);
+    let mut ids: Vec<String> = vs.as_object().unwrap().keys().cloned().collect();
+    ids.sort();
+    // Which is C1: the cable whose fan has the worked example's trunk.
+    let r = h.state_mut().cad.run("cableview", json!({"cable": ids[0], "view": "fan"})).unwrap();
+    assert_eq!(r["remembered"], true, "{r}");
+    assert_eq!(h.state_mut().status().unwrap().unsaved, 0, "a switch is not an unsaved change");
+    (ids[0].clone(), ids[1].clone())
+}
+
 #[test]
 #[ignore = "run by the_app_reopens_each_cable_in_its_view in a child process"]
 fn child_app_reopen() {
@@ -437,29 +463,8 @@ fn child_app_reopen() {
         settings: views::Settings::for_user(|k| std::env::var_os(k)),
         ..ecad_app::shell::host::Host::default()
     });
-    let mut t = App::new(None).unwrap();
-    t.hover.delay = 0.0;
-    let mut h = build(t, None);
-    fixture_zoomed_to_drawing(&mut h);
-    for line in [
-        r#"wire {"points":[[0,30],[60,30]]}"#,
-        r#"wire {"points":[[0,35],[60,35]]}"#,
-        r#"wire {"points":[[0,40],[60,40]]}"#,
-        r#"cableslash {"from":[30,25],"to":[30,45],"tag":"C2"}"#,
-    ] {
-        ok(&mut h, line);
-    }
     let path = work.join("app.ecad").display().to_string();
-    h.state_mut().save_as(&path).unwrap();
-    let vs = views_of(&mut h);
-    let mut ids: Vec<String> = vs.as_object().unwrap().keys().cloned().collect();
-    ids.sort();
-    // Which is C1: the cable whose fan has the worked example's trunk.
-    let r = h.state_mut().cad.run("cableview", json!({"cable": ids[0], "view": "fan"})).unwrap();
-    assert_eq!(r["remembered"], true, "{r}");
-    let (fan_id, trad_id) = (ids[0].clone(), ids[1].clone());
-    assert_eq!(h.state_mut().status().unwrap().unsaved, 0, "a switch is not an unsaved change");
-    drop(h);
+    let (fan_id, trad_id) = two_cables_saved(&path);
     // Reopen through the app (the host's settings folder).
     let t = App::with_file(None, &path).unwrap();
     let mut h = build(t, None);

@@ -120,6 +120,9 @@ impl Scope {
                     | Op::RemoveDeviceLink { .. }
                     | Op::SetIgnore { .. }
                     | Op::SetBomOrder { .. }
+                    | Op::CreateReport { .. }
+                    | Op::DeleteReport { .. }
+                    | Op::ModifyReport { .. }
                     | Op::CreateOutputSet { .. }
                     | Op::DeleteOutputSet { .. }
                     | Op::ModifyOutputSet { .. }

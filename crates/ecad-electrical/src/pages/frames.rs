@@ -303,6 +303,8 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
             shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())
         }
         Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => false,
+        // The location of a report's page is its report's.
+        Effect::Report => true,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,

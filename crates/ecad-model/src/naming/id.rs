@@ -143,6 +143,8 @@ typed_id!(/// An image placed on a page.
     PlacedImageId, "pimg");
 typed_id!(/// An output set.
     OutputSetId, "oset");
+typed_id!(/// A report.
+    ReportId, "rpt");
 typed_id!(/// A net, stored on each of its wires: given when the net first appears and kept through
     /// edits.
     NetId, "net");

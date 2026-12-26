@@ -506,6 +506,9 @@ impl Connectivity {
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }
             | Op::SetBomOrder { .. }
+            | Op::CreateReport { .. }
+            | Op::DeleteReport { .. }
+            | Op::ModifyReport { .. }
             | Op::CreateOutputSet { .. }
             | Op::DeleteOutputSet { .. }
             | Op::ModifyOutputSet { .. }

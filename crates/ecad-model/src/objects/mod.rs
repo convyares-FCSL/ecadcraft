@@ -15,6 +15,7 @@ pub mod panel_labels;
 pub mod parts;
 pub mod plc;
 pub mod power;
+pub mod report;
 pub(crate) mod role;
 pub mod route;
 pub mod signal_range;

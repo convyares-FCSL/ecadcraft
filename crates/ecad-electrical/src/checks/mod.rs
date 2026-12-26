@@ -1129,7 +1129,8 @@ impl Scope {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
-            | Effect::OutputSet => {}
+            | Effect::OutputSet
+            | Effect::Report => {}
         }
     }
 

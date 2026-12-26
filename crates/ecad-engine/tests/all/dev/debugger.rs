@@ -580,6 +580,39 @@ fn field_rules_read_raw_and_readable_at_both_levels() {
     assert_eq!(settings["standard_fields"]["part.supplier"]["required"], json!(true), "{settings}");
 }
 
+/// The reports in the debugger: each op's Readable view shows the whole record, the saved record holds it (Raw), and the
+/// Settings object shows the reports stored.
+#[test]
+fn a_report_reads_raw_and_readable() {
+    let d = TempDir::new("reports");
+    let (mut h, _c1, _c2, _w) = small_project(49);
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": d.path("reports.ecad")})).unwrap();
+    let made = h.run("report", json!({"name": "Thin wires", "filter": [{"field": "cross_section", "test": {"is": "0.75"}}]})).unwrap();
+    h.run("report", json!({"report": "Thin wires", "group": {"field": "from_device", "new_sheet": true}})).unwrap();
+    h.run("report", json!({"name": "Spare"})).unwrap();
+    h.run("reportremove", json!({"report": "spare"})).unwrap();
+    h.write().unwrap();
+    let mut panel = Panel::default();
+    assert!(panel.refresh(&mut h).unwrap());
+    let snap = panel.snap();
+    for (op, holds) in [("CreateReport", "Spare"), ("ModifyReport", "new_sheet"), ("DeleteReport", "Spare")] {
+        let seq = panel.log.iter().rev().find(|t| t.ops.iter().any(|o| o.name() == op)).expect(op).seq;
+        let v = panel.tx(seq).ops.iter().map(op_view).find(|v| v.name == op).unwrap();
+        let side = if op == "DeleteReport" { v.before } else { v.after };
+        assert!(side.expect("a side").to_string().contains(holds), "{op}");
+        let rec = read_row(&snap.store_arc().expect("a version 2 file"), seq, Some(panel.tx(seq))).unwrap();
+        assert_eq!(rec.check, Ok(()));
+        assert!(objects::printable(&rec.shown).contains(holds), "the record holds it");
+    }
+    let settings = objects::object_json(&snap.doc, ObjectId::Settings).unwrap();
+    let id = made["report"].as_str().unwrap();
+    let id = ecad_model::ReportId::parse(id).unwrap().hex();
+    let stored = &settings["reports"][&id];
+    assert_eq!(stored["name"], json!("Thin wires"), "{settings}");
+    assert_eq!(stored["lists"]["wires"]["filter"][0], json!({"field": "cross_section", "test": {"is": "0.75"}}), "{settings}");
+}
+
 /// A change-over in a contact offer: the op's Readable view names its kind, and the saved record holds it (Raw).
 #[test]
 fn a_change_over_offer_reads_raw_and_readable() {

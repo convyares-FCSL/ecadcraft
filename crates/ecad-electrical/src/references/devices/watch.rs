@@ -137,6 +137,7 @@ impl Scope {
             | Effect::CheckChoice
             | Effect::BomOrder
             | Effect::OutputSet
+            | Effect::Report
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
@@ -191,6 +192,7 @@ impl Scope {
             | Effect::CheckChoice
             | Effect::BomOrder
             | Effect::OutputSet
+            | Effect::Report
             | Effect::Designation { .. }
             | Effect::Project { .. }
             | Effect::Aid { .. }

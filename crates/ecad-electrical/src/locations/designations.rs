@@ -439,12 +439,13 @@ pub fn default_key(project: &Project, a: Aspect) -> Option<String> {
     }
 }
 
-/// Page `page`'s value of aspect `a` as a key: its own, else the project's.
+/// Page `page`'s value of aspect `a` as a key: its own, else what its kind says, else the project's.
 pub fn inherited_key(doc: &Document, page: ecad_model::PageId, a: Aspect) -> Option<String> {
-    doc.pages()
-        .get(&page)
-        .and_then(|p| page_key(p, a).or_else(|| crate::locations::panel_page_key(doc, p, a)))
-        .or_else(|| default_key(doc.project(), a))
+    let page = doc.pages().get(&page);
+    if let Some(own) = page.and_then(|p| page_key(p, a)) {
+        return Some(own);
+    }
+    page.and_then(|p| crate::locations::kind_key(doc, p, a)).unwrap_or_else(|| default_key(doc.project(), a))
 }
 
 /// Page `page`'s own value of aspect `a`, as a key.

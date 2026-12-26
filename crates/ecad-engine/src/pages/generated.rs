@@ -23,6 +23,8 @@ use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
 /// The space between two bridges' lines in the terminal plan's bridge column.
 const BRIDGE_LANE_MM: f64 = 2.0;
+/// The room `Sheet 12 of 340` takes over a table, in millimetres.
+const SHEET_MARK_MM: f64 = 45.0;
 
 /// Draws in paper millimetres, sheet origin at `x0`.
 pub struct Draw {
@@ -108,7 +110,7 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
 #[allow(clippy::too_many_arguments)]
 fn content(
     doc: &Document, page: PageId, kind: GenKind, input: &FrameInput, i: usize, x0: f64, reports: Option<&ReportModels>, _total: usize,
-    laid: &mut Option<Laid>,
+    laid: &mut Option<std::sync::Arc<Laid>>,
 ) -> Vec<Part> {
     let (l, b, r, t) = area(input);
     let mut d = Draw { k: unit_scale(input.unit), x0, out: Vec::new() };
@@ -145,7 +147,7 @@ fn content(
     }
     let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
-    let Laid { cols, rows, sheets } = laid.get_or_insert_with(|| Laid::of(doc, page, kind, reports));
+    let Laid { cols, rows, sheets } = &**laid.get_or_insert_with(|| Laid::shared(doc, page, kind, reports));
     let scale = (r - l) / A3_AREA;
     let widths: Vec<f64> = cols.iter().map(|(_, w)| w * scale).collect();
     let mut y = t;
@@ -153,6 +155,10 @@ fn content(
     if sheets.len() > 1 {
         let mark = lang.said(&Sentence::new("Sheet {n} of {all}").with("n", i + 1).with("all", sheets.len()));
         d.text((r, t + 2.5), header, &mark, HAlign::Right, None, Some(r - l));
+    }
+    // What a report covers, at the left of it.
+    if let Some(covers) = ecad_electrical::pages::generated::covers(doc, page, reports) {
+        d.text((l + 1.0, t + 2.5), cell_draw, &covers, HAlign::Left, None, Some(r - l - SHEET_MARK_MM));
     }
     // The BOM's Qty column is right aligned, and each location heading is
     // ruled off with the frame's weight.

@@ -64,7 +64,11 @@ fn every_kind_of_page_lies_on_its_sheet_at_every_size() {
     crate::plc::iolist_on_the_demo::nodes(&mut h);
     let mut pages = Vec::new();
     for kind in GenKind::ALL {
-        let v = run(&mut h, "newpage", json!({"generated": kind.word(), "title": kind.title()}));
+        let page = match kind {
+            ecad_model::GenKind::Report => json!({"report": "Wire list", "title": kind.title()}),
+            _ => json!({"generated": kind.word(), "title": kind.title()}),
+        };
+        let v = run(&mut h, "newpage", page);
         pages.push((kind.word(), v["page"].as_str().and_then(PageId::parse).unwrap()));
     }
     let v = run(&mut h, "newpage", json!({"generated": "terminal_blocks", "style": "graphic", "title": "Strips"}));

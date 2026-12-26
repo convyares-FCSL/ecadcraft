@@ -88,44 +88,13 @@ ecad_model::word_enum! {
     }
 }
 
-ecad_model::word_enum! {
-    /// The level the BOM by location is rolled up to: every location its own rows, or the locations under one of that
-    /// level listed as that one.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum RollUp {
-        #[default]
-        All,
-        #[strum(serialize = "1")]
-        One,
-        #[strum(serialize = "2")]
-        Two,
-        #[strum(serialize = "3")]
-        Three,
-        #[strum(serialize = "4")]
-        Four,
-        #[strum(serialize = "5")]
-        Five,
-        #[strum(serialize = "6")]
-        Six,
-        #[strum(serialize = "7")]
-        Seven,
-        #[strum(serialize = "8")]
-        Eight,
-    }
-}
+pub use ecad_model::objects::report::RollUp;
 
-impl RollUp {
-    /// The level it stops at, from 1; `None`: every one.
-    pub fn level(self) -> Option<usize> {
-        <RollUp as ecad_model::Word>::ALL.iter().position(|r| *r == self).filter(|n| *n > 0)
-    }
-
-    /// The full designation a row at `location` is listed under.
-    pub fn place(self, location: &str) -> &str {
-        let Some(level) = self.level() else { return location };
-        let levels = crate::locations::designations::levels(location);
-        levels.get(level - 1).copied().unwrap_or(location)
-    }
+/// The full designation a row at `location` is listed under when locations are rolled up to `level`.
+pub fn place(level: RollUp, location: &str) -> &str {
+    let Some(level) = level.level() else { return location };
+    let levels = crate::locations::designations::levels(location);
+    levels.get(level - 1).copied().unwrap_or(location)
 }
 
 /// `bom.roll_up`: the level of locations the BOM is rolled up to.

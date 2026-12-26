@@ -14,7 +14,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::naming::id::{DeviceId, EnclosureId};
+use crate::naming::id::{DeviceId, EnclosureId, ReportId};
 use crate::naming::text::Text;
 use crate::objects::panel::{PanelView, Scale};
 
@@ -57,8 +57,8 @@ crate::word_enum! {
         CableTypes,
         /// Every fuse, a bank's outputs one by one, with what each supplies.
         Fuses,
-        /// Every wire from end to end, in the order a panel is wired.
-        Wires,
+        /// A report ([`PageKind::Report`], which names it).
+        Report,
         /// The wire types used: manufacturer, part number, size, colour, number of wires and length per type.
         #[strum(serialize = "wire-types")]
         WireTypes,
@@ -78,7 +78,7 @@ impl GenKind {
             | GenKind::Network
             | GenKind::CableTypes
             | GenKind::Fuses
-            | GenKind::Wires
+            | GenKind::Report
             | GenKind::WireTypes => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
@@ -98,7 +98,7 @@ impl GenKind {
             | GenKind::Network
             | GenKind::CableTypes
             | GenKind::Fuses
-            | GenKind::Wires
+            | GenKind::Report
             | GenKind::WireTypes => false,
         }
     }
@@ -119,7 +119,7 @@ impl GenKind {
             GenKind::Network => "Network",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",
-            GenKind::Wires => "Wire list",
+            GenKind::Report => "Report",
             GenKind::WireTypes => "Wire types",
         }
     }
@@ -139,6 +139,9 @@ pub enum PageKind {
     /// The terminal plan of one terminal strip: a generated
     /// [`GenKind::TerminalBlocks`] page that shows only `strip`.
     TerminalStrip { strip: DeviceId },
+    /// One report ([`crate::objects::report`]): a generated [`GenKind::Report`] page. Its columns and rows are the report's,
+    /// so two pages of one report show the same.
+    Report { report: ReportId },
     /// The panel layout of one enclosure: its `view` (plate and door, whole, unless it says otherwise) at `scale`.
     /// Positions on it are face millimetres, so a new scale or view moves nothing stored. An enclosure may have
     /// several pages: its overview and detail views.
@@ -162,6 +165,7 @@ impl PageKind {
         match self {
             PageKind::Generated(what) => Some(what),
             PageKind::TerminalStrip { .. } => Some(GenKind::TerminalBlocks),
+            PageKind::Report { .. } => Some(GenKind::Report),
             PageKind::Schematic | PageKind::PanelLayout { .. } => None,
         }
     }
@@ -170,7 +174,15 @@ impl PageKind {
     pub fn strip(self) -> Option<DeviceId> {
         match self {
             PageKind::TerminalStrip { strip } => Some(strip),
-            PageKind::Generated(_) | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+            PageKind::Generated(_) | PageKind::Report { .. } | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+        }
+    }
+
+    /// The report it shows, if it shows one.
+    pub fn report(self) -> Option<ReportId> {
+        match self {
+            PageKind::Report { report } => Some(report),
+            PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
         }
     }
 
@@ -178,7 +190,7 @@ impl PageKind {
     pub fn enclosure(self) -> Option<EnclosureId> {
         match self {
             PageKind::PanelLayout { enclosure, .. } => Some(enclosure),
-            PageKind::Schematic | PageKind::Generated(_) | PageKind::TerminalStrip { .. } => None,
+            PageKind::Schematic | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
         }
     }
 

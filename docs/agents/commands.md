@@ -117,12 +117,14 @@ it is not a step and cannot be undone.
 `bom`, `wirelist`, `wiretypes` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
 follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
 column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
-report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
-`crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
+report's column type (`CableColumn` and `BomColumn` in
+`crates/ecad-electrical/src/reports/kept/columns.rs`, `WireColumn` in `crates/ecad-model/src/objects/report.rs`), the same list that makes the table and the CSV
 headers, so the keys and the cells always line up.
 
-- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
-  `cross_section`, `colour`, `potential`, `wire_type`, `cable`, `page`.
+- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_device`, `from_location`, `to`, `to_device`, `to_location`,
+  `cross_section`, `colour`, `potential`, `wire_type`, `length`, `cable`, `core`, `ferrule`, `page`. With `report` (an id or
+  name) it answers that report's columns and rows in its order, as its page and a release have them; the `report` command
+  changes them ([reports.md](../user/reports.md#change-what-a-report-lists)).
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).

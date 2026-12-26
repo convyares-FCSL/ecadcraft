@@ -50,7 +50,7 @@ fn a_wire_and_a_core_have_a_label_at_each_end() {
     }
     run(&mut h, "wire", json!({"points": [[100, 245], [100, 85]]}));
     let wires = rows(&run(&mut h, "wirelist", json!({"limit": 5000})));
-    let cut = |w: &&Value| !text(w, "cable").contains(" core ") && !text(w, "cable").starts_with("Busbar");
+    let cut = |w: &&Value| text(w, "core").is_empty() && !text(w, "cable").starts_with("Busbar");
     let mut due: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
     let mut without = 0;
     for w in wires.iter().filter(cut) {
@@ -76,7 +76,7 @@ fn a_wire_and_a_core_have_a_label_at_each_end() {
     let cores = labels(&mut h, "cable_cores");
     let used: BTreeSet<&str> = cores.iter().map(|r| text(r, "wire")).collect();
     assert_eq!(cores.len(), 2 * used.len());
-    let in_a_cable = wires.iter().filter(|w| text(w, "cable").contains(" core ")).count();
+    let in_a_cable = wires.iter().filter(|w| !text(w, "core").is_empty()).count();
     assert_eq!(used.len() + unnamed(&mut h, "cable_cores"), in_a_cable);
     assert!(!cores.is_empty() && cores.iter().all(|r| !text(r, "cable").is_empty()));
 

@@ -120,6 +120,7 @@ pub(crate) struct Base {
     /// An image nothing uses.
     spare_image: ecad_model::ImageId,
     output_set: ecad_model::OutputSetId,
+    report: ecad_model::ReportId,
     layer_id: LayerId,
 }
 
@@ -301,6 +302,7 @@ pub(crate) fn base() -> Base {
     let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
     let spare_image: ecad_model::ImageId = ids.fresh();
     let output_set: ecad_model::OutputSetId = ids.fresh();
+    let report: ecad_model::ReportId = ids.fresh();
     ledger
         .commit(
             Author::User,
@@ -336,6 +338,7 @@ pub(crate) fn base() -> Base {
                 Op::CreateImage { id: image_id, image: image(10) },
                 Op::CreateImage { id: spare_image, image: image(10) },
                 Op::CreateOutputSet { id: output_set, set: set_named("Customer") },
+                Op::CreateReport { id: report, report: report_named("Wires of +CP1") },
                 Op::CreatePlacedImage { id: placed_id, placed: placed(image_id, page, layer, 20.0) },
             ],
         )
@@ -391,8 +394,14 @@ pub(crate) fn base() -> Base {
         placed: placed_id,
         spare_image,
         output_set,
+        report,
         layer_id: layer,
     }
+}
+
+fn report_named(name: &str) -> ecad_model::objects::report::Report {
+    use ecad_model::objects::report::*;
+    Report { name: ReportName::new(name).unwrap(), ..ready_made(WIRE_LIST).unwrap() }
 }
 
 fn set_named(name: &str) -> ecad_model::objects::output_set::OutputSet {
@@ -529,6 +538,9 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
+        Op::CreateReport { id: b.ids.fresh(), report: report_named("Loose wires") },
+        Op::ModifyReport { id: b.report, before: report_named("Wires of +CP1"), after: report_named("Wires") },
+        Op::DeleteReport { id: b.report, report: report_named("Wires of +CP1") },
         Op::CreateOutputSet { id: b.ids.fresh(), set: set_named("Site") },
         Op::ModifyOutputSet { id: b.output_set, before: set_named("Customer").settings, after: set_named("Workshop").settings },
         Op::SetOutputPage { id: b.output_set, page: b.page, before: None, after: Some(LeftOut::Page) },
@@ -722,6 +734,9 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
         // An output set twice; settings and a page not as stored; one that is not there.
+        Op::CreateReport { id: b.report, report: report_named("Wires of +CP1") },
+        Op::ModifyReport { id: b.report, before: report_named("Loose wires"), after: report_named("Wires") },
+        Op::DeleteReport { id: b.ids.fresh(), report: report_named("Wires of +CP1") },
         Op::CreateOutputSet { id: b.output_set, set: set_named("Customer") },
         Op::ModifyOutputSet { id: b.output_set, before: set_named("Site").settings, after: set_named("Workshop").settings },
         Op::SetOutputPage { id: b.output_set, page: b.page, before: Some(LeftOut::Page), after: None },

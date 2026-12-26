@@ -14,6 +14,8 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let number = rows.text(k, WireColumn::WireNumber.header());
     let (from, to, page) = (rows.text(k, WireColumn::From.header()), rows.text(k, WireColumn::To.header()), rows.text(k, WireColumn::Page.header()));
     let checks = rows.rows.get(k).map(|r| r.iter().filter_map(|c| c.flag.clone()).map(|f| (f, Tone::Warning)).collect()).unwrap_or_default();
+    let (cable, core) = (rows.text(k, WireColumn::Cable.header()), rows.text(k, WireColumn::Core.header()));
+    let cable = if core.is_empty() { cable } else { format!("{cable} core {core}") };
     // The hints: a number is given by the numbering ("auto") unless it is provisional; a
     // colour or size is the wire type's ("from wire type") unless the wire sets its own ("set
     // here"), as the wire report records it.
@@ -68,7 +70,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
                         source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
                     )
                     .unit(MM2),
-                    read(tr!("cables.list.cable"), nonempty(&rows.text(k, WireColumn::Cable.header()))),
+                    read(tr!("cables.list.cable"), nonempty(&cable)),
                 ],
                 ..Section::default()
             },

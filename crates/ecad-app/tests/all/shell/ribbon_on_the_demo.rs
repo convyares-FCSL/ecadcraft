@@ -19,9 +19,12 @@ fn at(h: &H) -> (Workspace, Tab) {
 
 /// The demo's page of `kind`, else one added at the end.
 fn report(h: &mut H, kind: GenKind) -> PageId {
-    let of = |h: &mut H| doc(h).pages().iter().find(|(_, p)| matches!(&p.kind, PageKind::Generated(k) if *k == kind)).map(|(id, _)| *id);
+    let of = |h: &mut H| doc(h).pages().iter().find(|(_, p)| p.kind.generated_kind() == Some(kind)).map(|(id, _)| *id);
     let page = of(h).unwrap_or_else(|| {
-        ok(h, &format!(r#"newpage {{"generated":"{}"}}"#, ecad_model::Word::word(kind)));
+        match kind {
+            GenKind::Report => ok(h, r#"newpage {"report":"Wire list"}"#),
+            _ => ok(h, &format!(r#"newpage {{"generated":"{}"}}"#, ecad_model::Word::word(kind))),
+        };
         of(h).expect("a report page")
     });
     show(h, page);
@@ -56,7 +59,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         (GenKind::TerminalBlocks, (Workspace::Terminals, Tab::Strips)),
         (GenKind::Cables, (Workspace::Wiring, Tab::Cables)),
         (GenKind::CableTypes, (Workspace::Wiring, Tab::Cables)),
-        (GenKind::Wires, (Workspace::Wiring, Tab::Wires)),
+        (GenKind::Report, (Workspace::Wiring, Tab::Wires)),
         (GenKind::WireTypes, (Workspace::Wiring, Tab::Wires)),
         (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
         (GenKind::Network, (Workspace::Plc, Tab::Network)),

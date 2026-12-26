@@ -485,6 +485,46 @@ fn an_output_set() {
 }
 
 #[test]
+fn a_report() {
+    use crate::objects::report::{Report, WIRE_LIST, ready_made};
+    let key = || -> crate::ReportId { serde_json::from_value(id(ID)).unwrap() };
+    Record {
+        unset: json!({"name": "New report", "lists": {"wires": {"columns": []}}}),
+        set: json!({
+            "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2",
+            "lists": {"wires": {
+                "columns": [{"field": "wire_number"}, {"field": "from", "heading": "Start"}],
+                "filter": [{"field": "cross_section", "test": {"is": "0.75"}}],
+                "sort": [{"field": "from", "descending": true}],
+                "group": {"field": "from_device", "new_sheet": true}
+            }}
+        }),
+        same: &[],
+        asks: &[],
+        object: Obj::Project,
+        put: |d, report: Report| {
+            d.reports.insert(serde_json::from_value(id(ID)).unwrap(), report);
+        },
+        get: |d| d.reports.values().next().unwrap(),
+    }
+    .check();
+    // One made on each side: both are kept. A ready-made one changed on each side merges from what is shipped, and one put
+    // back as shipped needs no record.
+    let with = |rows: Vec<(crate::ReportId, Report)>| Document { reports: rows.into_iter().collect(), ..Document::default() };
+    let shipped = ready_made(WIRE_LIST).unwrap();
+    let named = Report { name: "Wires".parse().unwrap(), ..shipped.clone() };
+    let rolled = Report { roll_up: crate::objects::report::RollUp::Two, ..shipped.clone() };
+    let both = Report { name: named.name.clone(), ..rolled.clone() };
+    let (a, t, s) = (with(vec![]), with(vec![(WIRE_LIST, named.clone())]), with(vec![(WIRE_LIST, rolled), (key(), named.clone())]));
+    for [t, s] in [[&t, &s], [&s, &t]] {
+        let (m, asked) = merged(Obj::Project, [&a, t, s]);
+        assert_eq!((m.reports, asked.len()), (with(vec![(WIRE_LIST, both.clone()), (key(), named.clone())]).reports, 0));
+    }
+    let (m, asked) = merged(Obj::Project, [&t, &t, &a]);
+    assert_eq!((m.reports.len(), asked.len()), (0, 0), "the record taken out on one side");
+}
+
+#[test]
 fn the_project_its_settings_and_its_standard() {
     // The target's own marks, which no merge brings across.
     let marks = json!({"K": {"mark": 1, "was": 2, "generation": 3}});
