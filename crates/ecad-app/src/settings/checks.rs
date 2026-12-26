@@ -5,7 +5,7 @@
 //! it, the type's identity fields under it, and the company defaults strip at the top. The checks and their groups are
 //! read from [`CheckKind::ALL`]: a new one is here by itself.
 //!
-//! Every control runs a command ([`Checkrule`], [`Fieldrule`], [`Applyfielddefaults`]): one transaction, one `u`. Read
+//! Every control runs a command ([`Checkrule`], [`Fieldrule`], [`Applyfielddefaults`], [`Requirenofields`]): one transaction, one `u`. Read
 //! only (a revision open, writes off, an agent writing) disables every control.
 //!
 //! # Update map
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use ecad_electrical::checks::commands::{Checkrule, CheckruleParams};
 use ecad_electrical::required_fields::blanks::never_blank;
 use ecad_electrical::required_fields::commands::{
-    Applyfielddefaults, ApplyfielddefaultsParams, FieldRow, Fieldrule, FieldruleParams, row as field_row,
+    Applyfielddefaults, ApplyfielddefaultsParams, FieldRow, Fieldrule, FieldruleParams, Requirenofields, RequirenofieldsParams, row as field_row,
 };
 use ecad_model::Word;
 use ecad_model::objects::checks::{CheckGroup, CheckKind, CheckSwitches, check_on};
@@ -33,6 +33,10 @@ use crate::shell::bar;
 pub const TABLE: &str = "ecad.settings.checks.table";
 pub const APPLY: &str = "ecad.settings.checks.apply";
 pub const APPLY_CONFIRM: &str = "ecad.settings.checks.apply.confirm";
+/// Require none: every field's switch off.
+pub const NONE: &str = "ecad.settings.checks.none";
+/// Help on the required fields' check.
+pub const HELP: &str = "ecad.settings.checks.help";
 pub const FILTER: &str = "ecad.settings.checks.filter";
 pub const FIND: &str = "ecad.settings.checks.find";
 /// The checks' table of the group picked.
@@ -46,7 +50,7 @@ const LIST: &str = "ecad.settings.checks.list";
 /// The switches' column.
 const SWITCH_W: f32 = 56.0;
 /// An object type row's height.
-const ROW_H: f32 = 28.0;
+const ROW_H: f32 = 26.0;
 /// The Shown as entry's width.
 const NAME_W: f32 = 220.0;
 /// The narrowest a Shown as box gets, and its share of the table's width below [`NAME_W`]: the row's other
@@ -204,6 +208,7 @@ fn identity(object: Object) -> &'static str {
         Object::Plc => tr!("settings.checks.identity_plc"),
         Object::Page => tr!("settings.checks.identity_page"),
         Object::Designation => tr!("settings.checks.identity_designation"),
+        Object::Project => tr!("settings.checks.identity_project"),
     }
 }
 
@@ -239,6 +244,9 @@ enum Do {
     Name(FieldId, String),
     Reset(FieldId),
     Apply,
+    /// No field required.
+    RequireNone,
+    Help,
 }
 
 /// Settings ▸ Checks.
@@ -264,21 +272,20 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         ui.add_space(space::L);
     }
     let full = Rect::from_min_max(pos2(ui.max_rect().left(), ui.cursor().top()), ui.max_rect().max);
-    let list = Rect::from_min_max(full.min, pos2(full.left() + LIST_W, full.bottom()));
-    let table_r = Rect::from_min_max(pos2(list.right() + space::XL, full.top()), full.max);
+    let list = Rect::from_min_max(full.min, pos2(full.left() + LIST_W, full.bottom() - ROW_H));
+    let table_r = Rect::from_min_max(pos2(list.right() + space::XL, full.top()), pos2(full.right(), list.bottom()));
+    // The note keeps its line under the list, whatever page of it shows, and may be longer than the list is wide.
+    let note = Rect::from_min_max(pos2(full.left(), full.bottom() - ROW_H), full.max);
+    crate::settings::in_rect(ui, note, "settings.checks.note", |ui| {
+        ui.label(egui::RichText::new(tr!("settings.checks.count_note")).small().color(ecad_widgets::color(s.text_3)));
+    });
     crate::settings::in_rect(ui, list, "settings.checks.list", |ui| {
-        // The note keeps its line under the list, whatever page of it shows.
-        let note = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - ROW_H), ui.max_rect().max);
-        crate::settings::in_rect(ui, note, "settings.checks.note", |ui| {
-            ui.label(egui::RichText::new(tr!("settings.checks.count_note")).small().color(ecad_widgets::color(s.text_3)));
-        });
-        let rows = Rect::from_min_max(ui.max_rect().min, note.right_top());
         let mut lines = vec![Line::Heading(tr!("settings.checks.which_checks"))];
         lines.extend(CheckGroup::ALL.into_iter().map(|g| Line::Pick(Picked::Checks(g))));
         lines.push(Line::Heading(tr!("settings.checks.required_fields")));
         lines.extend(<Object as Word>::ALL.iter().map(|o| Line::Pick(Picked::Fields(*o))));
         let picked = t.settings.checks.picked;
-        crate::settings::in_rect(ui, rows, "settings.checks.rows", |ui| {
+        crate::settings::in_rect(ui, ui.max_rect(), "settings.checks.rows", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ecad_widgets::paging::list(ui, egui::Id::unique(LIST), lines.len(), ROW_H, None, |ui, i| match lines.get(i) {
                 Some(Line::Heading(words)) => list_heading(ui, words),
@@ -317,6 +324,20 @@ fn company_strip(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool
         ecad_widgets::prim::author_id(&b, APPLY);
         if b.clicked() {
             t.settings.checks.confirming = true;
+        }
+        let any = snap.rows.iter().any(|r| r.row.required);
+        let none = ui
+            .add_enabled(writable && any, ecad_widgets::prim::Button::new(tr!("settings.checks.require_none")).small())
+            .on_hover_text(tr!("settings.checks.require_none_hover"));
+        ecad_widgets::prim::author_id(&none, NONE);
+        if none.clicked() {
+            todo.push(Do::RequireNone);
+        }
+        let help = ui.add(ecad_widgets::prim::Button::new("?").small()).on_hover_text(tr!("checks.list.help_on_this_check"));
+        help.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("checks.list.help_on_this_check")));
+        ecad_widgets::prim::author_id(&help, HELP);
+        if help.clicked() {
+            todo.push(Do::Help);
         }
     });
     if t.settings.checks.confirming {
@@ -368,7 +389,7 @@ fn list_row(ui: &mut egui::Ui, current: Picked, is: Picked, snap: &Snapshot, tod
     }
     let colour = ecad_widgets::color(if on { s.text } else { s.text_2 });
     bar::text_at(ui, r.left() + space::M, r.center().y, label, ui_type::BODY, colour);
-    bar::text_at(ui, r.right() - 44.0, r.center().y, &format!("{n}/{m}"), ui_type::SMALL, ecad_widgets::color(s.text_3));
+    bar::text_at(ui, r.right() - 44.0, r.center().y, &format!("{n}/{m}"), ui_type::BODY, ecad_widgets::color(s.text_3));
     if resp.clicked() {
         todo.push(Do::Pick(is));
     }
@@ -542,8 +563,9 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, object: Object, writab
         .filter(|r| find.is_empty() || name_of(r).to_lowercase().contains(&find) || r.row.shown_as.to_lowercase().contains(&find))
         .collect();
     let name_w = (ui.available_width() * NAME_SHARE).clamp(NAME_MIN_W, NAME_W);
-    let grid = egui::Grid::new(TABLE).num_columns(5).spacing([space::XL, space::S]).striped(false).show(ui, |ui| {
-        for h in [tr!("title_blocks.inspector.field"), tr!("settings.checks.required"), tr!("settings.checks.shown_as"), tr!("cables.list.from"), ""]
+    let grid = egui::Grid::new(TABLE).num_columns(6).min_col_width(0.0).spacing([space::XL, space::S]).striped(false).show(ui, |ui| {
+        for h in
+            [tr!("title_blocks.inspector.field"), tr!("settings.checks.required"), tr!("settings.checks.shown_as"), tr!("cables.list.from"), "", ""]
         {
             ui.label(egui::RichText::new(h).small().color(ecad_widgets::color(s.text_2)));
         }
@@ -552,19 +574,8 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, object: Object, writab
             let word = r.field.word();
             let label = name_of(r);
             let label = label.as_str();
-            // The note sits under the field's words, so a long one in any language does not widen the row.
-            ui.vertical(|ui| {
-                ui.label(egui::RichText::new(label).color(ecad_widgets::color(s.text)));
-                // Rating has its own row per device (No rating); a field that always holds a value lists nothing.
-                let note = if r.field == FieldId::DeviceRating {
-                    Some(tr!("settings.checks.rating_note"))
-                } else {
-                    r.never_blank.then(|| tr!("settings.checks.always_set"))
-                };
-                if let Some(note) = note {
-                    ui.label(egui::RichText::new(note).small().color(ecad_widgets::color(s.text_3)));
-                }
-            });
+            // The name, its switch, its box and where it comes from stand on one line; a note ends it.
+            ui.add(egui::Label::new(egui::RichText::new(label).color(ecad_widgets::color(s.text))).extend());
             let name = format!("{} {}", tr!("settings.checks.required"), label);
             let sw = crate::settings::pages::switch(ui, r.row.required, writable, &name);
             ecad_widgets::prim::author_id(&sw, &format!("ecad.settings.checks.required.{word}"));
@@ -600,6 +611,13 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, object: Object, writab
             } else {
                 ui.label("");
             }
+            // Rating has its own row per device (No rating); a field that always holds a value lists nothing.
+            let note = if r.field == FieldId::DeviceRating {
+                Some(tr!("settings.checks.rating_note"))
+            } else {
+                r.never_blank.then(|| tr!("settings.checks.always_set"))
+            };
+            ui.label(egui::RichText::new(note.unwrap_or_default()).small().color(ecad_widgets::color(s.text_3)));
             ui.end_row();
         }
     });
@@ -657,5 +675,9 @@ fn act(t: &mut App, d: Do) {
             t.settings.checks.confirming = false;
             run::<Applyfielddefaults>(t, ApplyfielddefaultsParams::default());
         }
+        Do::RequireNone => {
+            run::<Requirenofields>(t, RequirenofieldsParams::default());
+        }
+        Do::Help => t.open_help_on(CheckKind::RequiredBlank),
     }
 }

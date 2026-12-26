@@ -26,7 +26,12 @@
     "shell.cards.edge_right": "Width of the panels at the right",
     "shell.home.updated_to": "ECADCraft was updated to {release}",
     "shell.home.close_updated": "Close: do not show this again",
-    "title_blocks.picture.said": "{block}, {page} of {total}"
+    "title_blocks.picture.said": "{block}, {page} of {total}",
+    "settings.checks.require_none": "Require none",
+    "settings.checks.require_none_hover": "Turn every field's Required off. Undo brings them back.",
+    "settings.checks.identity_project": "name (the file's)",
+    "cmd.requirenofields": "Require No Fields",
+    "checks.which.the_project_has_no_field": "The project has no {field}"
   },
   "fr": {
     "shell.ribbon.side_panels": "Panneaux",
@@ -55,7 +60,12 @@
     "shell.cards.edge_right": "Largeur des panneaux de droite",
     "shell.home.updated_to": "ECADCraft a été mis à jour vers la version {release}",
     "shell.home.close_updated": "Fermer : ne plus afficher",
-    "title_blocks.picture.said": "{block}, {page} sur {total}"
+    "title_blocks.picture.said": "{block}, {page} sur {total}",
+    "settings.checks.require_none": "Aucun requis",
+    "settings.checks.require_none_hover": "Désactive Requis pour tous les champs. Annuler les rétablit.",
+    "settings.checks.identity_project": "nom (celui du fichier)",
+    "cmd.requirenofields": "N'exiger aucun champ",
+    "checks.which.the_project_has_no_field": "Le projet n'a pas de {field}"
   },
   "de": {
     "shell.ribbon.side_panels": "Bereiche",
@@ -84,6 +94,11 @@
     "shell.cards.edge_right": "Breite der Bedienfelder rechts",
     "shell.home.updated_to": "ECADCraft wurde auf {release} aktualisiert",
     "shell.home.close_updated": "Schließen: nicht mehr anzeigen",
-    "title_blocks.picture.said": "{block}, {page} von {total}"
+    "title_blocks.picture.said": "{block}, {page} von {total}",
+    "settings.checks.require_none": "Nichts verlangen",
+    "settings.checks.require_none_hover": "Schaltet Pflichtfeld bei allen Feldern aus. Rückgängig stellt sie wieder her.",
+    "settings.checks.identity_project": "Name (der Datei)",
+    "cmd.requirenofields": "Keine Pflichtfelder",
+    "checks.which.the_project_has_no_field": "Dem Projekt fehlt: {field}"
   }
 }

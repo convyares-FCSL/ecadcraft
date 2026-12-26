@@ -91,6 +91,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::required_fields::commands::Fieldrules>(),
     Entry::of::<ecad_electrical::required_fields::commands::Fieldrule>(),
     Entry::of::<ecad_electrical::required_fields::commands::Applyfielddefaults>(),
+    Entry::of::<ecad_electrical::required_fields::commands::Requirenofields>(),
     Entry::of::<ecad_drawing_style::text::commands::Textstyle>(),
     Entry::of::<text::Pagetexts>(),
     Entry::of::<ecad_electrical::styles::commands::text_places::Textplace>().interactive(crate::styles::interact::textplace),

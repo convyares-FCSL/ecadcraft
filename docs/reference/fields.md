@@ -270,7 +270,7 @@ What each one is: [PLC](../design/plc.md).
 ## Project
 
 What the title block and the cover print of the project. Each has one box, in **Settings ▸ Project info**, and one place
-in the built-in title block.
+in the built-in title block. A blank one that is required is a Checks row, `The project has no Site`.
 
 | Field | Kind | Required |
 | --- | --- | --- |

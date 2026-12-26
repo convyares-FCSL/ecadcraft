@@ -34,6 +34,7 @@ crate::word_enum! {
         Plc,
         Page,
         Designation,
+        Project,
     }
 }
 
@@ -53,6 +54,7 @@ impl Object {
             Object::Plc => "PLC node, slot, channel",
             Object::Page => "Page",
             Object::Designation => "Location, function",
+            Object::Project => "Project",
         }
     }
 }
@@ -222,6 +224,14 @@ field_ids! {
     PageUser5, Page, "page.user_5", "User field 5", false;
 
     DesignationDescription, Designation, "designation.description", "Description", true;
+
+    ProjectTitle, Project, "project.title", "Project title", false;
+    ProjectNumber, Project, "project.project_number", "Project number", false;
+    ProjectDrawingNumber, Project, "project.drawing_number", "Drawing number", false;
+    ProjectCustomer, Project, "project.customer", "Customer", false;
+    ProjectSite, Project, "project.site", "Site", false;
+    ProjectCompany, Project, "project.company", "Company", false;
+    ProjectStatus, Project, "project.status", "Status", false;
 }
 
 impl FieldId {
@@ -233,6 +243,11 @@ impl FieldId {
             FieldId::StripAccessoryNumber | FieldId::AccessoryDescription => Some("Accessory"),
             _ => None,
         }
+    }
+
+    /// The project detail it is, for a field of the project.
+    pub fn info(self) -> Option<crate::InfoField> {
+        (self.object() == Object::Project).then(|| self.word().strip_prefix("project.").and_then(<crate::InfoField as crate::Word>::parse)).flatten()
     }
 
     /// Which user field of its object it is, if it is one. Its rule holds a name and never `required`: a user field

@@ -146,10 +146,11 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripnew",
     "stripposition",
     "setdefault",
-    // Required fields (Settings ▸ Checks has no screen yet).
+    // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",
     "applyfielddefaults",
+    "requirenofields",
     // Checks turned off (Settings ▸ Checks) and rows ignored (the Checks screen).
     "checkrules",
     "checkrule",
