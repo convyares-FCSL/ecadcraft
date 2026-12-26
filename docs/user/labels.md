@@ -36,9 +36,10 @@ label gets no file.
 - **Strips and devices** show their function and location before the tag as the project's tags do
   ([Locations](locations.md)).
 
-## For the printer or for a spreadsheet
+## The files
 
-**Safe to open in a spreadsheet** writes a `'` before a cell that starts with `-`, `+`, `=` or `@`, so that a spreadsheet
-never runs it as a formula. The label printer prints that `'` too: clear the tick for the files you print from.
+Tags, wire numbers and targets are written just as they print (`-K01:A1`). Only a cell that starts with `-`, `+`, `=` or `@` and
+holds anything besides letters, digits, spaces and `- + = . : / _ ,` gets a `'` before it, so that a spreadsheet can't run it as a
+formula.
 
 The files are UTF-8 with commas. Nothing in the project changes. An agent reads the same rows with `labels`; it writes no file.

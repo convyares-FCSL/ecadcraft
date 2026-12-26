@@ -80,6 +80,11 @@ fn a_wire_and_a_core_have_a_label_at_each_end() {
     assert_eq!(used.len() + unnamed(&mut h, "cable_cores"), in_a_cable);
     assert!(!cores.is_empty() && cores.iter().all(|r| !text(r, "cable").is_empty()));
 
+    // The project numbers no cores: the wire list leaves their number empty, and the label names the cable and the core.
+    for r in &cores {
+        assert_eq!(text(r, "label"), format!("{}:{}", text(r, "cable"), text(r, "core")));
+    }
+
     // Each device's ends are together, and each location's.
     for key in ["location", "device"] {
         let mut runs: Vec<&str> = got.iter().map(|r| text(r, key)).collect();
@@ -175,15 +180,11 @@ fn the_dialog_writes_a_file_for_each_kind_ticked() {
     let lines: Vec<&str> = wires.lines().skip(1).collect();
     assert_eq!(lines.len(), n, "a line for each label");
     assert!(lines.iter().all(|l| l.ends_with(",2")), "two of each");
-    assert!(devices.lines().skip(1).all(|l| !l.starts_with(['-', '+', '='])), "nothing a spreadsheet runs");
-
-    // For the printer the tag is written as it is.
-    get_by_key(&h, dialog::SPREADSHEET).click();
-    h.run_steps(3);
-    get_by_key(&h, dialog::EXPORT).click();
-    h.run_steps(4);
-    let first = labels(&mut h, "devices").first().map(|r| text(r, "label").to_string()).unwrap();
-    assert!(read(" device labels.csv").lines().nth(1).unwrap().starts_with(&first));
+    let tags: Vec<String> = labels(&mut h, "devices").iter().map(|r| text(r, "label").to_string()).collect();
+    assert!(tags.iter().any(|t| t.starts_with(['-', '+', '='])));
+    for (line, tag) in devices.lines().skip(1).zip(&tags) {
+        assert!(line.starts_with(&format!("{tag},")), "the tag as it prints: {line}");
+    }
 
     get_by_key(&h, dialog::CLOSE).click();
     h.run_steps(3);

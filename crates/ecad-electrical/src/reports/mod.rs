@@ -1299,12 +1299,18 @@ pub fn left_out(doc: &Document, of: Owner) -> bool {
 /// `excel_safe`, a cell starting with `=`, `+`, `-`, `@`, tab or CR (or the full-width `＝ ＋ － ＠`,
 /// which Excel also reads as formulas) gets a leading `'`.
 pub fn csv(t: &Table, excel_safe: bool) -> String {
+    csv_guarding(t, |s| excel_safe && reads_as_formula(s))
+}
+
+/// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.
+fn reads_as_formula(s: &str) -> bool {
+    s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}'])
+}
+
+/// [`csv`], a cell that `guard` picks with a leading `'`.
+fn csv_guarding(t: &Table, guard: impl Fn(&str) -> bool) -> String {
     let cell = |s: &str| {
-        let s = if excel_safe && s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}']) {
-            format!("'{s}")
-        } else {
-            s.to_string()
-        };
+        let s = if guard(s) { format!("'{s}") } else { s.to_string() };
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
     };
     let mut out = String::from("\u{feff}");

@@ -130,6 +130,14 @@ impl ReportColumn for LabelColumn {
     }
 }
 
+/// `t`, a table of labels, as its file: the CSV of every export ([`super::csv`]), but a cell that would read as a formula and is
+/// only letters, digits, spaces and `- + = . : / _ ,` is written as it is, so a tag (`-K01:A1`) prints clean. A formula of
+/// those alone can call nothing; any other gets the leading `'`.
+pub fn csv(t: &Table) -> String {
+    let plain = |s: &str| s.chars().all(|c| c.is_alphanumeric() || " -+=.:/_,".contains(c));
+    super::csv_guarding(t, |s| super::reads_as_formula(s) && !plain(s))
+}
+
 /// What a label goes on.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]

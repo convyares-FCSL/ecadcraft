@@ -15,8 +15,6 @@
     "reports.labels.its_number": "Its number",
     "reports.labels.its_number_and_target": "Its number and where this end goes",
     "reports.labels.of_each": "Of each label",
-    "reports.labels.for_a_spreadsheet": "Safe to open in a spreadsheet",
-    "reports.labels.spreadsheet_note": "A label that starts with -, + or = is written with a ' before it, and the label printer prints that too. Clear the tick for the printer.",
     "reports.labels.wrote_one": "Wrote {path}.",
     "reports.labels.wrote_n": "Wrote {n} files to {folder}.",
     "reports.labels.column.other_end": "Other end",

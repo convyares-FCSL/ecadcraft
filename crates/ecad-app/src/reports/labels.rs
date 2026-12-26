@@ -26,7 +26,6 @@ pub const TICK: &str = "ecad.labels.tick";
 pub const LOCATION: &str = "ecad.labels.location";
 pub const WIRE_LABEL: &str = "ecad.labels.wire_label";
 pub const QUANTITY: &str = "ecad.labels.quantity";
-pub const SPREADSHEET: &str = "ecad.labels.spreadsheet";
 pub const FOLDER: &str = "ecad.labels.folder";
 pub const EXPORT: &str = "ecad.labels.export";
 pub const CLOSE: &str = "ecad.labels.close";
@@ -46,8 +45,6 @@ pub struct LabelsDialog {
     pub wire_label: WireLabel,
     /// How many of each label, as typed.
     pub quantity: String,
-    /// Keep a spreadsheet from running a cell as a formula.
-    pub spreadsheet: bool,
     pub folder: String,
     /// What each file's name starts with.
     stem: String,
@@ -110,7 +107,6 @@ impl LabelsDialog {
             location: None,
             wire_label: WireLabel::default(),
             quantity: "1".into(),
-            spreadsheet: true,
             folder,
             stem,
             counts: Vec::new(),
@@ -187,11 +183,6 @@ impl LabelsDialog {
             });
         }
         ui.add_space(space::S);
-        let r = Checkbox::new(&mut self.spreadsheet, tr!("reports.labels.for_a_spreadsheet")).show(ui);
-        prim::author_id(&r, SPREADSHEET);
-        if self.spreadsheet {
-            prim::note(ui, tr!("reports.labels.spreadsheet_note"), Tone::Neutral);
-        }
         prim::property_row(ui, tr!("devices.renumber_dialog.folder"), |ui| path_field(ui, &mut self.folder, FOLDER, FOLDER_SPEC, None));
         match &self.note {
             Some(Note::Wrote(done)) => {
@@ -276,7 +267,7 @@ impl App {
                 let lang = Language::of(doc);
                 let file = |kind: &LabelKind| {
                     let rows = o.labels(doc, *kind, &scope).rows;
-                    let text = ecad_electrical::reports::csv(&lang.table(o.label_table(*kind, &rows, quantity)), d.spreadsheet);
+                    let text = ecad_electrical::reports::labels::csv(&lang.table(o.label_table(*kind, &rows, quantity)));
                     (!rows.is_empty()).then(|| (kind.file(), text))
                 };
                 Ok::<_, ecad_electrical::CmdError>(d.ticked.iter().filter_map(file).collect::<Vec<_>>())
