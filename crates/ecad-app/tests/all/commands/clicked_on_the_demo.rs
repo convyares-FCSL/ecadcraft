@@ -413,6 +413,12 @@ fn a_button_used_now_and_then_never_folds_a_daily_one() {
         if shown(&h, "Make busbar") {
             assert!(shown(&h, "Text"), "{w}: Annotate is open beside it");
         }
+        // What goes for want of room goes from the group's end: Make busbar, then Potential, and Multi-wire stays by Wire.
+        assert!(!shown(&h, "Make busbar") || shown(&h, "Potential"), "{w}: Make busbar goes before Potential");
+        assert!(!shown(&h, "Wire") || shown(&h, "Multi-wire"), "{w}: Multi-wire is beside Wire");
+        if w == 1900 {
+            assert!(shown(&h, "Multi-wire"), "seen on a full screen");
+        }
         seen.extend(["Link symbols", "Make busbar", "Copy number"].into_iter().filter(|b| shown(&h, b)));
     }
     assert_eq!(seen.len(), 3, "all three are on a wide ribbon: {seen:?}");

@@ -401,6 +401,8 @@ pub struct ShellState {
     pub table_export: Option<crate::commands::ribbon::TableExport>,
     /// The kind of file Export made last: first in its list.
     pub last_export: crate::commands::ribbon::TableExport,
+    /// What Multi-wire drew last: its choices the next time.
+    pub wire_set: ecad_engine::wires::multi::Choice,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -499,6 +501,7 @@ impl Default for ShellState {
             table_drag: None,
             table_export: None,
             last_export: Default::default(),
+            wire_set: Default::default(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,
