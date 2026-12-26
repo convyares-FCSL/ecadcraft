@@ -18,8 +18,8 @@ Words used here are in the [glossary](../reference/glossary.md).
   its number, title and folder.
 - Keys in the Book: Up and Down move, Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
   page; dragging a row moves it too.
-- A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**, **New folder** and
-  **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
+- A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**,
+  **Duplicate** and **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
 
 Undo and redo bring the page they change to the front.
 
@@ -35,13 +35,18 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
   12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
   number when it moves, so references do not change.
-- **Folders**: **New folder** in the Book footer or a page's wheel. Drag pages onto a folder. Folders
-  nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
+- **Folders**: **New folder** in the Book footer or the menu of the empty space under the pages. Drag
+  pages onto a folder. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**. The Book header's number button renumbers every folder from its start number
   and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**. Delete takes the pages with
+- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
+  right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
+  [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
+  texts and images come along. Cables, continuation arrows and location boxes are not copied, and the message says so. A
+  copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
+- **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 
 Each of these is one step of undo.
@@ -208,6 +213,7 @@ newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}
 deletepage {"pages": ["<page id>", ...]}
+duplicatepage {"page": "<page id>"}
 titleblocks {}
 ```
 

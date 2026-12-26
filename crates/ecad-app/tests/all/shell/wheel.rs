@@ -463,6 +463,25 @@ fn a_page_row_opens_its_wheel() {
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
 
+/// Duplicate copies the page of the row from its wheel, and the open page from the ribbon.
+#[test]
+fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
+    let F { mut h, .. } = fixture();
+    let pages = |h: &mut H| crate::canvas::mouse::doc(h).pages().len();
+    let n = pages(&mut h);
+    h.get_by_label_contains("Page 1:").click_secondary();
+    h.run_steps(3);
+    wheel_slot(&h, "Duplicate").click();
+    h.run_steps(4);
+    assert_eq!(pages(&mut h), n + 1, "{:?}", h.state().cad.session.log.last());
+    let tab = h.get_all_by_label("Pages").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the ribbon's tab");
+    tab.click();
+    h.run_steps(3);
+    h.get_by_label("Duplicate").click();
+    h.run_steps(4);
+    assert_eq!(pages(&mut h), n + 2, "{:?}", h.state().cad.session.log.last());
+}
+
 /// The wheel, the intent line, a ribbon group's tools and Ctrl+K at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).

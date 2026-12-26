@@ -310,6 +310,7 @@ pub enum App {
     NewPage,
     /// Rename the page (the Pages tab's rename).
     RenamePage,
+    DuplicatePage,
     /// Preview the page without leaving the one shown.
     PreviewPage,
     /// A new folder beside the page's row.
@@ -1034,8 +1035,9 @@ pub const ACTIONS: &[Action] = &[
     slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),
+    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::BottomLeft)], write),
     slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[(K::PageRow, S::TopLeft)], ok),
-    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[(K::PageRow, S::BottomLeft)], write),
+    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[], write),
     // ---- The symbol builder.
     Action {
         id: "symbol.edit",

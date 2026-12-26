@@ -412,6 +412,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-6 ✓ | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Built | Owner |
 | PLC-7 ✓ | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Built | Owner |
 | PLC-39 ✓ | The button of each PLC check says what it does, and a PLC variable given twice or with characters a PLC does not take goes to its cell | Built | Found by the PLC lane |
+| PLC-40 | The name of the command **Add PLC Slot** has its message in the three languages; the check that every command name has one fails without it | Missing | Found by the drawing lane |
 | PLC-8 ✓ | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
 | PLC-9 ✓ | A colour for each PLC type, in the PLC settings | Built | Owner |
 | PLC-10 ✓ | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
@@ -439,7 +440,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-1 | Grab: move a symbol and its wires stay joined and follow | Greyed | Design |
 | DRW-2 | Mirror top to bottom in one click | Greyed | Design |
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
-| DRW-4 | Duplicate a page | Greyed | Design |
+| DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
 | DRW-5 | Notes and text with several lines, and find and replace in them | Greyed | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |

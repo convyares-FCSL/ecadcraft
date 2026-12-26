@@ -701,6 +701,9 @@ impl crate::shell::app::App {
                     None => crate::pages::project_panel::Action::New,
                 });
             }
+            App::DuplicatePage => {
+                self.panel_action(crate::pages::project_panel::Action::DuplicatePage(page.ok_or(AppError::refused("no page"))?));
+            }
             App::RenamePage => self.panel_action(crate::pages::project_panel::Action::RenameInBox(page.ok_or(AppError::refused("no page"))?)),
             App::PreviewPage => self.panel_action(crate::pages::project_panel::Action::Preview(page.ok_or(AppError::refused("no page"))?)),
             App::NewFolder => {

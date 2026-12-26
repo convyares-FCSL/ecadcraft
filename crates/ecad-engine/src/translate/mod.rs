@@ -41,6 +41,8 @@ use {
 pub(crate) struct Ctx<'a> {
     pub ledger: &'a mut Ledger,
     pub page: PageId,
+    /// The ops the transaction starts with, such as the one that makes `page`.
+    pub before: Vec<Op>,
     pub map: &'a HandleMap,
     pub last: &'a Drawing,
     pub now: &'a Drawing,
@@ -370,7 +372,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
     let (_, before) = entities(cx.last);
     let (now_order, after) = entities(cx.now);
-    let mut t = Translation::default();
+    let mut t = Translation { ops: std::mem::take(&mut cx.before), ..Translation::default() };
     let mut reps: BTreeMap<RepresentationId, Representation> = BTreeMap::new();
     let rep = |reps: &mut BTreeMap<RepresentationId, Representation>, id: RepresentationId, doc: &Document| -> Result<(), ProjectError> {
         if let std::collections::btree_map::Entry::Vacant(e) = reps.entry(id) {

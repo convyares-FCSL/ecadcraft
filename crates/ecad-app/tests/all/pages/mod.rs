@@ -1,5 +1,6 @@
 pub(crate) mod add_page;
 pub(crate) mod delete_drawn;
+pub(crate) mod duplicate;
 pub(crate) mod panel_layout_menu;
 pub(crate) mod printed_signs;
 pub(crate) mod project_panel;

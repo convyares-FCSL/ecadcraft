@@ -54,6 +54,7 @@ pub enum ShellRun {
     /// Rename the page shown in its Book row.
     RenamePage,
     /// Delete the page shown.
+    DuplicatePage,
     DeletePage,
     /// Move the page shown one place up or down in the book.
     MovePage(bool),
@@ -445,7 +446,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
-pub const WHY_DUPLICATE_PAGE: &str = "Duplicating a page comes later.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
@@ -652,7 +652,7 @@ const PAGES: &[Group] = &[
         3,
         &[
             b("Rename", Icon::Edit, None, Run::Shell(ShellRun::RenamePage)),
-            off("Duplicate", Icon::Duplicate, WHY_DUPLICATE_PAGE),
+            b("Duplicate", Icon::Duplicate, None, Run::Shell(ShellRun::DuplicatePage)),
             b("Delete", Icon::Delete, None, Run::Shell(ShellRun::DeletePage)),
         ],
         &[],

@@ -829,8 +829,10 @@ impl App {
             ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber | ShellRun::RenumberWires => {
                 need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
-            ShellRun::RenamePage | ShellRun::DeletePage | ShellRun::MovePage(_) => need(open && self.panel.active.is_some())
-                .and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }),
+            ShellRun::RenamePage | ShellRun::DuplicatePage | ShellRun::DeletePage | ShellRun::MovePage(_) => {
+                need(open && self.panel.active.is_some())
+                    .and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
+            }
         }
     }
 
@@ -894,6 +896,11 @@ impl App {
                 ShellRun::RenamePage => {
                     if let Some(p) = self.panel.active {
                         self.panel_action(P::RenameInBox(p));
+                    }
+                }
+                ShellRun::DuplicatePage => {
+                    if let Some(p) = self.panel.active {
+                        self.panel_action(P::DuplicatePage(p));
                     }
                 }
                 ShellRun::DeletePage => {
