@@ -1966,7 +1966,6 @@ dependencies = [
  "craft-dxf",
  "craft-image-codecs",
  "craft-pdf",
- "dirs",
  "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",
@@ -2067,6 +2066,7 @@ name = "ecad-store"
 version = "0.2.7"
 dependencies = [
  "chrono",
+ "dirs",
  "ecad-store",
  "redb",
  "same-file",

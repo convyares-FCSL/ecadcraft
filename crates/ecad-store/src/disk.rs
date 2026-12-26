@@ -598,6 +598,12 @@ fn parts(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The person's Documents folder, as the system names it; `None` where it names none.
+#[must_use]
+pub fn documents_folder() -> Option<PathBuf> {
+    dirs::document_dir()
+}
+
 /// Whether something is at `path`.
 pub fn exists(path: &Path) -> bool {
     path.exists()

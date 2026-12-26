@@ -19,7 +19,7 @@ pub const PROJECTS_TYPED: &str = "~/Documents/ECADCraft";
 /// names, or in `Documents` of the home folder where it names none; `None` when the home folder is not known either.
 #[must_use]
 pub fn projects_folder() -> Option<std::path::PathBuf> {
-    dirs::document_dir().or_else(|| Some(home()?.join("Documents"))).map(|d| d.join(PROJECTS_FOLDER))
+    ecad_store::disk::documents_folder().or_else(|| Some(home()?.join("Documents"))).map(|d| d.join(PROJECTS_FOLDER))
 }
 
 /// Whether there is a folder at `path`.
