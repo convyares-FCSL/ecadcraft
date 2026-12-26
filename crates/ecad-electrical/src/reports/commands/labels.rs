@@ -13,7 +13,7 @@ use crate::reports::Row;
 use crate::reports::labels::{LabelKind, LabelOf, Scope, WireLabel};
 
 /// The most of one label that are printed.
-pub const MAX_QUANTITY: u32 = 99;
+pub const MAX_QTY: u32 = 99;
 
 /// The labels to print, one row for each: how many there are of every kind and, with `kind`, a page of that kind's rows.
 /// Changes nothing in the project.
@@ -32,7 +32,7 @@ pub struct LabelsParams {
     pub wire_label: Option<WireLabel>,
     /// How many of each label to print, 1 to 99 (default 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quantity: Option<u32>,
+    pub qty: Option<u32>,
     /// At most this many rows (default 500, at most 5000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
@@ -81,9 +81,9 @@ impl Generic for LabelsCmd {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: LabelsParams, cx: &mut Cx<'_>) -> Result<Outcome<LabelsReply>, CmdError> {
-        let quantity = p.quantity.unwrap_or(1);
-        if !(1..=MAX_QUANTITY).contains(&quantity) {
-            return Err(CmdError::refused(format!("`quantity` is 1 to {MAX_QUANTITY}: how many of each label to print.")));
+        let qty = p.qty.unwrap_or(1);
+        if !(1..=MAX_QTY).contains(&qty) {
+            return Err(CmdError::refused(format!("`qty` is 1 to {MAX_QTY}: how many of each label to print.")));
         }
         let scope = Scope::of(cx.doc, p.location.as_deref(), p.wire_label.unwrap_or_default())?;
         let pg = Paging::of(p.limit, p.after, None, None);
@@ -98,7 +98,7 @@ impl Generic for LabelsCmd {
                 let page = labels.rows.get(pg.after..).unwrap_or_default();
                 let page = page.get(..pg.limit).unwrap_or(page);
                 let ids = page.iter().map(|r| r.of.clone()).collect();
-                out.rows = crate::reports::rows(&o.label_table(*kind, page, quantity), kind.columns(), ids)?;
+                out.rows = crate::reports::rows(&o.label_table(*kind, page, qty), kind.columns(), ids)?;
             }
         }
         Ok(Outcome::answer(out))

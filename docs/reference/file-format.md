@@ -405,7 +405,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes) and `description`, what a person
+  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else

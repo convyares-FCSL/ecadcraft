@@ -18,7 +18,11 @@
     "checks.word.the_incoming_supply": "the incoming supply",
     "settings.potentials.protected_at": "Protected at",
     "settings.potentials.incoming_protected_at": "Incoming supply protected at",
-    "settings.potentials.protected_at_tip": "The rating of the breaker or fuse ahead of the incoming supply. Wires and cables up to the first one drawn are sized for it."
+    "settings.potentials.protected_at_tip": "The rating of the breaker or fuse ahead of the incoming supply. Wires and cables up to the first one drawn are sized for it.",
+    "checks.kind.wire_under_minimum": "Wire smaller than the minimum size of its potential",
+    "checks.which.who_is_size_potential_takes": "{who} is {size} mm²; {potential} takes {least} mm² or more",
+    "checks.which.size_minimum_size_of_potential": "{size} (minimum size of {potential})",
+    "settings.potentials.minimum_size": "Minimum size"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -39,7 +43,11 @@
     "checks.word.the_incoming_supply": "l'arrivée",
     "settings.potentials.protected_at": "Protégé à",
     "settings.potentials.incoming_protected_at": "Arrivée protégée à",
-    "settings.potentials.protected_at_tip": "Le calibre du disjoncteur ou fusible en amont de l'arrivée. Les fils et câbles jusqu'au premier dessiné sont dimensionnés pour lui."
+    "settings.potentials.protected_at_tip": "Le calibre du disjoncteur ou fusible en amont de l'arrivée. Les fils et câbles jusqu'au premier dessiné sont dimensionnés pour lui.",
+    "checks.kind.wire_under_minimum": "Fil plus petit que la section minimale de son potentiel",
+    "checks.which.who_is_size_potential_takes": "{who} fait {size} mm² ; {potential} demande {least} mm² ou plus",
+    "checks.which.size_minimum_size_of_potential": "{size} (section minimale de {potential})",
+    "settings.potentials.minimum_size": "Section minimale"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -60,6 +68,10 @@
     "checks.word.the_incoming_supply": "die Einspeisung",
     "settings.potentials.protected_at": "Abgesichert mit",
     "settings.potentials.incoming_protected_at": "Einspeisung abgesichert mit",
-    "settings.potentials.protected_at_tip": "Der Nennstrom der Sicherung vor der Einspeisung. Drähte und Kabel bis zur ersten gezeichneten werden danach bemessen."
+    "settings.potentials.protected_at_tip": "Der Nennstrom der Sicherung vor der Einspeisung. Drähte und Kabel bis zur ersten gezeichneten werden danach bemessen.",
+    "checks.kind.wire_under_minimum": "Draht kleiner als der Mindestquerschnitt seines Potenzials",
+    "checks.which.who_is_size_potential_takes": "{who} hat {size} mm²; {potential} verlangt mindestens {least} mm²",
+    "checks.which.size_minimum_size_of_potential": "{size} (Mindestquerschnitt von {potential})",
+    "settings.potentials.minimum_size": "Mindestquerschnitt"
   }
 }

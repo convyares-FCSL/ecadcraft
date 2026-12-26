@@ -7,6 +7,7 @@ pub(crate) mod label_form;
 mod label_shows;
 mod left_out;
 mod looped_feed;
+mod minimum_size;
 pub(crate) mod on_the_demo;
 pub(crate) mod power_lines;
 mod protected_incoming;

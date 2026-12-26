@@ -1,4 +1,5 @@
 pub(crate) mod bom;
+mod bought_by_size;
 pub(crate) mod bought_once;
 pub(crate) mod consumables;
 pub(crate) mod contracts;

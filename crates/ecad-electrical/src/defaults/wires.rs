@@ -318,6 +318,18 @@ pub static INCOMING_PROTECTED_AT: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.minimum_sizes`: the smallest size of the panel wires of each potential named (`24V = 0.75, L1 = 1.5`), or `none`
+/// ([`crate::wires::minimum`]); a minimum in the potentials table comes before it.
+pub static MINIMUM_SIZES: Entry = Entry {
+    key: "wiring.minimum_sizes",
+    label: "Minimum wire sizes",
+    group: "Wires",
+    kind: Kind::Parsed { max_chars: 512, parse: |s| crate::wires::minimum::read_list(s).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -398,6 +410,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_TEE_DIRECTION,
     &INCOMING_SUPPLY,
     &INCOMING_PROTECTED_AT,
+    &MINIMUM_SIZES,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,

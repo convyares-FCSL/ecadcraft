@@ -136,7 +136,9 @@ impl ReportModels {
             let n = ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, &id);
             (id, n)
         });
-        let part = draw.wire_type.as_ref().and_then(|id| crate::reports::supply::WirePart::of(doc, id));
+        let cut = crate::reports::wire_types::is_cut(doc, w);
+        let part = if cut { crate::reports::supply::WirePart::of_wire(doc, &cx.draws, &draw) } else { None };
+        let bought_as = if cut { cx.draws.bought_as(doc, &draw) } else { None };
         let cores = crate::reports::cores_of_wire(doc, w);
         let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
         // A wire between two terminals of one strip is a bridge.
@@ -150,7 +152,6 @@ impl ReportModels {
             Some(b) => format!("Busbar {}", crate::devices::tags::tag_shown_of(doc, b).unwrap_or_else(|| "?".into())),
             None => cable,
         };
-        let part = part.filter(|_| crate::reports::wire_types::is_cut(doc, w));
         let page = mid.and_then(|(p, a)| cx.place(doc, p, a));
         let potential = pot.and_then(|p| p.name);
         self.wires.insert(
@@ -169,6 +170,7 @@ impl ReportModels {
                 colour_own,
                 cross_section_own,
                 part,
+                bought_as,
                 length: cond.length.map(|l| Qty(l.0)),
                 ferrule: None,
                 cable,
@@ -179,8 +181,8 @@ impl ReportModels {
         );
     }
 
-    /// The ferrules on the wires, once every wire is added: of each wire type that names one, one for each end of its wires
-    /// that lands on a point of a device. A cable's core and a busbar's run have none.
+    /// The ferrules on the wires, once every wire is added: of each wire type that names one, one for each end of the wires
+    /// bought by it that lands on a point of a device. A cable's core and a busbar's run have none.
     pub(super) fn add_ferrules(&mut self, doc: &Document) {
         struct Ferrules {
             part: ecad_model::objects::parts::PartLine,
@@ -190,7 +192,7 @@ impl ReportModels {
         }
         let mut types: BTreeMap<ecad_model::StyleRef, Option<Ferrules>> = BTreeMap::new();
         for (w, row) in &mut self.wires {
-            let Some((id, _)) = row.wire_type.as_ref().filter(|_| crate::reports::wire_types::is_cut(doc, *w)) else { continue };
+            let Some(id) = &row.bought_as else { continue };
             let of_type = types.entry(id.clone()).or_insert_with(|| {
                 let part = Some(crate::styles::wire::ferrule(doc, id)).filter(ecad_model::objects::parts::PartLine::is_bought)?;
                 let words = part.description.as_ref().map(|t| t.as_str());

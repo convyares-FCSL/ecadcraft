@@ -378,6 +378,8 @@ check_kinds! {
     WireTypePotentialTwice = "wire-type-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
     /// A wire type with a part number has no allowance: its BOM row
     /// has no length.
+    /// A size typed on a panel wire is below the minimum size of the potential that feeds it: one row per wire.
+    WireUnderMinimum = "wire-under-minimum", Wires, Warning, "Wire smaller than the minimum size of its potential";
     WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";

@@ -152,6 +152,10 @@ pub struct PotentialDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "protected at")]
     pub protected_at: Option<crate::geometry::units::Amps>,
+    /// The smallest size of its panel wires, when typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "minimum size")]
+    pub minimum_size: Option<crate::geometry::units::Mm2>,
     /// What a person says of it (`55-0-55, centre tapped`): shown in the table, read for nothing else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<PotentialText>,
@@ -348,6 +352,7 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
         kind: Some(kind),
         fed_by: None,
         protected_at: None,
+        minimum_size: None,
         description: None,
     }
 }

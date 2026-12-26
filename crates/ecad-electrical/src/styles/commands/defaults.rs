@@ -86,6 +86,9 @@ pub(crate) fn stored_text(entry: &Entry, typed: &str) -> Result<String, CmdError
     if entry.key == defaults::wires::INCOMING_PROTECTED_AT.key {
         return crate::wires::incoming::stored_amps(typed);
     }
+    if entry.key == defaults::wires::MINIMUM_SIZES.key {
+        return crate::wires::minimum::stored_list(typed);
+    }
     let parsed = entry.parse_input(typed).ok_or_else(|| bad_value(entry))?;
     if is_prefix(entry) {
         return crate::devices::valid_prefix(typed).ok_or_else(|| bad_value(entry));

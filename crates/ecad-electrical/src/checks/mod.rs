@@ -27,7 +27,7 @@
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
-//! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table) | every net (rare and explicit) |
+//! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table), or the default `wiring.minimum_sizes` | every net (rare and explicit) |
 //! | `SetProjectSettings` changing anything else (label looks, tags, sheet, reference style) | nothing (sheet and reference style: rows are copied again) |
 //! | representation ops of a cable (reference ends), `CreateCable` / `DeleteCable` / cable ops | that cable's reference ends (orphan) |
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
@@ -303,6 +303,7 @@ impl Check {
             | Kind::StyleUnknown
             | Kind::StyleLimits
             | Kind::WireTypePotentialTwice
+            | Kind::WireUnderMinimum
             | Kind::WireAllowance
             | Kind::PageTypeUnknown
             | Kind::FolderStartUnknown
@@ -894,7 +895,12 @@ impl Scope {
                 if let Some(cable) = doc.cables().get(k) {
                     self.wires.extend(cable.cores.iter().filter_map(|m| m.wire()));
                 }
-                self.wires.extend(before.iter().chain(after.iter()).flat_map(|c| c.cores.iter()).filter_map(|m| m.wire()));
+                let cores: Vec<_> = before.iter().chain(after.iter()).flat_map(|c| c.cores.iter()).filter_map(|m| m.wire()).collect();
+                // A wire that becomes a core, or is one no more, has a minimum size or none: only a typed size has a row.
+                for w in cores.iter().filter(|w| crate::wires::minimum::typed(doc, **w).is_some()) {
+                    self.node(doc, Node::Wire(*w));
+                }
+                self.wires.extend(cores);
             }
             Effect::Item { id, .. } => self.item(doc, *id),
             Effect::Rep { before, after, .. } => {
@@ -1011,6 +1017,10 @@ impl Scope {
                 self.relocate = true;
                 self.cables.extend(doc.cables().keys().copied());
             }
+            // The minimum sizes of the potentials' wires.
+            Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == crate::defaults::wires::MINIMUM_SIZES.key => {
+                self.all = true;
+            }
             // How a sub-part and a slot in a node are named.
             Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if crate::devices::tags::names_by_device(key.raw) => {
                 self.relocate = true;
@@ -1087,6 +1097,16 @@ impl Scope {
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
+            // The size among a wire's own values.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, id, before, after, .. }
+                if before.iter().chain(after.iter()).any(|r| r.kind == ecad_model::objects::styles::RecordKind::Custom) =>
+            {
+                for (_, of) in crate::styles::explicit_users(doc, &crate::styles::wire::CATALOGUE, id) {
+                    if let ObjectRef::Wire(w) = of {
+                        self.node(doc, Node::Wire(w));
+                    }
+                }
+            }
             // Style records and the standard reach only the style rows (above).
             Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
         }

@@ -79,8 +79,8 @@ impl ReportModels {
             .collect()
     }
 
-    /// A row per part, size and colour of the wire listed, among wires whose type has a part number: its metres
-    /// ([`WireMetres`]), with how many wires and how many are estimated in the description. No Qty when nothing is known.
+    /// A row per part, size and colour of the wire listed, among wires whose type has a part number; the part is blank when
+    /// no type of the wire's size has one. Its metres ([`WireMetres`]), with how many wires and how many are estimated in the description. No Qty when nothing is known.
     fn wire_bom(&self) -> Vec<BomRow> {
         let setup = self.view.setup;
         let mut groups: BTreeMap<_, (WireMetres, Option<String>, PackSizes, [Option<String>; 2])> = BTreeMap::new();
@@ -120,9 +120,9 @@ impl ReportModels {
                     metres: true,
                     description: Some(words.english()),
                     worked: Some(words),
-                    described: true,
+                    described: pn.is_some(),
                     manufacturer,
-                    manufacturer_part_no: Some(pn),
+                    manufacturer_part_no: pn,
                     datasheet: datasheet.map(Agreed::All),
                     link: link.map(Agreed::All),
                     pack_size,

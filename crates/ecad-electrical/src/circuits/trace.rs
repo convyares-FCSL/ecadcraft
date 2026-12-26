@@ -323,17 +323,37 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
 }
 
 /// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
-/// wires of a net all have the same one. Beside them, the nets each net's supply is read through.
-#[derive(Debug, Default)]
-pub(crate) struct Traces(BTreeMap<NetKey, Found>, BTreeMap<NetKey, BTreeSet<NetKey>>);
+/// wires of a net all have the same one.
+#[derive(Debug)]
+pub(crate) struct Traces {
+    nets: BTreeMap<NetKey, Found>,
+    /// The nets each net's supply is read through.
+    passed: BTreeMap<NetKey, BTreeSet<NetKey>>,
+    /// The nets the potentials that feed each net are read through: none is asked for while no potential has a minimum size.
+    feeding: BTreeMap<NetKey, BTreeSet<NetKey>>,
+    minimums: bool,
+}
 
 impl Traces {
+    pub(crate) fn new(doc: &Document) -> Traces {
+        let minimums = crate::wires::minimum::Minimums::new(doc).any();
+        Traces { nets: BTreeMap::new(), passed: BTreeMap::new(), feeding: BTreeMap::new(), minimums }
+    }
+
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
     /// core finds.
     pub(crate) fn of(&mut self, doc: &Document, s: RatedSubject) -> Found {
         let conn = doc.connectivity();
         match s {
-            RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
+            RatedSubject::Wire(c) => {
+                let Some(n) = conn.net_of_conductor(c) else { return Found::default() };
+                let mut found = self.net(doc, n).clone();
+                // Its size may be the minimum of the potential that feeds it, beyond its protective device.
+                if self.minimums {
+                    found.path.extend(self.feeding.entry(n).or_insert_with(|| super::supply::feeding(doc, n).1).iter());
+                }
+                found
+            }
             RatedSubject::Cable(k) => {
                 let mut all = Found::default();
                 let mut supplies: Vec<Upstream> = Vec::new();
@@ -355,7 +375,7 @@ impl Traces {
                 all.supply = supplies.into_iter().max_by(|a, b| protected_at(doc, *a).total_cmp(&protected_at(doc, *b)));
                 // Its supply is read beyond its protective device.
                 for n in super::supply::nets_of(doc, s) {
-                    all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
+                    all.path.extend(self.passed.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
                 }
                 all
             }
@@ -363,7 +383,7 @@ impl Traces {
     }
 
     fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
-        self.0.entry(n).or_insert_with(|| trace_nets(doc, [n]))
+        self.nets.entry(n).or_insert_with(|| trace_nets(doc, [n]))
     }
 
     /// Whether `device` is upstream of net `n`: found by its trace, or for one named by hand any but a return and an earth.
@@ -380,7 +400,7 @@ impl Traces {
 
     /// How many nets were traced from.
     pub(crate) fn walked(&self) -> usize {
-        self.0.len()
+        self.nets.len()
     }
 }
 

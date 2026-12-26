@@ -236,7 +236,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
 | DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
-| DEV-77 | The labels file's heading Quantity against the field name Qty: `no_message_has_a_second_word_for_a_parts_field` fails on `reports.labels.column.quantity` | Fails | Found building REP-8 |
+| DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 
 **Terminals**
 
@@ -352,8 +352,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-74 W | A line that goes out in one cable and comes back in another counts one way of each in the drop from the supply | Built, where the devices at the ends say it: the same device or the same location | Found building WIR-69 |
 | WIR-75 | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | The strokes at a T and the two ends in the Wires list say it; it changes only by drawing the lines again | Owner |
 | WIR-76 | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Always a dot, with a slanted stroke that a setting turns off | Owner |
-| WIR-77 | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | A potential sets a default size only | Owner |
+| WIR-77 W | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | Built | Owner |
 | WIR-78 | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Each line of a net is checked against each screen on it (12 ms for 200 terminals, a fifth of them screens); the texts are worked out twice where a page shows wire labels | Found building WIR-72 |
+| WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
+| WIR-80 | A wire whose colour is typed, and is not its wire type's, is not bought by the type's part, which is of another colour | Its size is right, so it keeps the type's part number | Found building WIR-79 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**

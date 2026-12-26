@@ -26,3 +26,4 @@
 "wire.cable_text.leg_min" = 60.0
 "wiring.incoming_supply" = "none"
 "wiring.incoming_protected_at" = "none"
+"wiring.minimum_sizes" = "none"

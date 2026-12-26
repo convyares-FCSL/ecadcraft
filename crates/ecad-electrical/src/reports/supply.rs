@@ -1,7 +1,8 @@
 //! What the wires and cables of the drawing buy.
 //!
 //! # Semantics
-//! - A **wire** is bought by its wire type's part number, in metres: the length typed on it, else the type's allowance,
+//! - A **wire** is bought by the part number of the wire type of its size ([`WireDraws::bought_as`]), in metres. When its own type
+//!   names a part and no type is of the wire's size, it is listed by its size and colour with no part. Its metres: the length typed on it, else the type's allowance,
 //!   which is an estimate and is said to be one. A wire with neither is counted, never guessed.
 //! - A **cable** is bought as it is supplied: a premade one by the piece, one cut from a reel by the metre of its typed
 //!   length. A cable with no length is counted beside the metres, never guessed.
@@ -18,6 +19,7 @@ use super::bom::Setup;
 use super::{Qty, clean};
 use crate::checks::Sentence;
 use crate::defaults::bom::{CablesOnBom, WiresOnBom};
+use crate::styles::wire::{WireDraw, WireDraws};
 
 /// What a BOM row of the Wires and cables is of.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,10 +30,11 @@ pub enum Supply {
     Cable(CableId),
 }
 
-/// What a wire type buys, when it has a part number.
+/// What a wire buys, when its wire type has a part number.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WirePart {
-    pub manufacturer_part_no: String,
+    /// None when the type's part is of another size than the wire.
+    pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
     pub description: Option<String>,
     pub datasheet: Option<String>,
@@ -50,12 +53,12 @@ impl WirePart {
         let field = |k: &str| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, k, None);
         let text = |k: &str| field(k).and_then(|r| crate::styles::wire::filled(&r));
         Some(WirePart {
-            manufacturer_part_no: text("manufacturer_part_no")?,
+            manufacturer_part_no: Some(text("manufacturer_part_no")?),
             manufacturer: text("manufacturer"),
             description: text("description"),
             datasheet: text("datasheet"),
             link: text("link"),
-            allowance: field("allowance").map_or(0.0, |r| r.number()),
+            allowance: allowance(doc, id),
             pack_size: match field("pack_size").map(|r| r.value) {
                 Some(Value::Packs(p)) => p.clone(),
                 _ => PackSizes::default(),
@@ -67,10 +70,36 @@ impl WirePart {
         })
     }
 
+    /// What a wire drawn as `draw` buys; `None` when neither its type nor the one of its size has a part number.
+    pub(crate) fn of_wire(doc: &Document, draws: &WireDraws, draw: &WireDraw) -> Option<WirePart> {
+        let own = draw.wire_type.as_ref()?;
+        let bought = draws.bought_as(doc, draw);
+        if let Some(part) = bought.as_ref().and_then(|id| WirePart::of(doc, id)) {
+            // How much wire one takes is a matter of the wire's own type, whatever its size.
+            return Some(WirePart { allowance: allowance(doc, own), ..part });
+        }
+        let WirePart { allowance, on_bom, .. } = WirePart::of(doc, own)?;
+        Some(WirePart {
+            manufacturer_part_no: None,
+            manufacturer: None,
+            description: None,
+            datasheet: None,
+            link: None,
+            allowance,
+            pack_size: PackSizes::default(),
+            on_bom,
+        })
+    }
+
     /// Whether the BOM set up as `setup` lists its wires.
     pub fn listed(&self, setup: Setup) -> bool {
         self.on_bom.unwrap_or(setup.wires == WiresOnBom::In)
     }
+}
+
+/// Metres each wire of wire type `id` is taken to need when it has no length; 0 when none is set.
+fn allowance(doc: &Document, id: &ecad_model::StyleRef) -> f64 {
+    ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, "allowance", None).map_or(0.0, |r| r.number())
 }
 
 /// How the BOM counts a cable: its own part line over its cable type's.
