@@ -348,7 +348,7 @@ fn rating_fields(t: &ecad_model::DeviceType, figures: Option<crate::circuits::mo
 /// # Errors
 /// Refused when no starter has that key.
 pub fn starter(key: &str) -> Result<&'static Starter, CmdError> {
-    symbols::catalogue::by_key(key).ok_or_else(|| CmdError::refused(format!("No symbol \"{}\". Type List to see them.", key.trim())))
+    symbols::catalogue::by_key(key).ok_or_else(|| CmdError::not_found("symbol", format!("No symbol \"{}\". Type List to see them.", key.trim())))
 }
 
 /// A device property value as stored: trimmed; `location` with a leading `+`,

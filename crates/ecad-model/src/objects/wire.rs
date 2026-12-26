@@ -91,9 +91,9 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "WireInputs::is_empty")]
     #[merge(label = "rating inputs")]
     pub rating: WireInputs,
-    /// The current it carries, as typed (Ib).
+    /// The current drawn through it, as typed (the design current, Ib).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<Amps>,
+    pub current_drawn: Option<Amps>,
     /// The device named as its protection (`rating {protected_by}`), over the trace's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<ProtectedBy>,
@@ -126,7 +126,7 @@ impl Wire {
             number: None,
             potential: None,
             rating: WireInputs::default(),
-            load: None,
+            current_drawn: None,
             protected_by: None,
             busbar: None,
             length: None,
@@ -193,7 +193,7 @@ impl Wire {
         out.extend(self.size.map(|s| ("size", s.to_string())));
         out.extend(self.colours.as_ref().map(|c| ("colours", c.to_string())));
         out.extend(self.rating.values());
-        out.extend(self.load.map(|a| ("load", a.to_string())));
+        out.extend(self.current_drawn.map(|a| ("current_drawn", a.to_string())));
         out.extend(self.protected_by.as_ref().map(|p| ("protected by", p.device.to_string())));
         out.extend(self.length.map(|q| ("length", format!("{q} m"))));
         out.extend(self.busbar.map(|d| ("busbar", d.to_string())));

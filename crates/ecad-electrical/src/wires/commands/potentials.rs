@@ -209,7 +209,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
     let at = rows
         .iter()
         .position(|p| p.name.as_str().eq_ignore_ascii_case(from.trim()))
-        .ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
+        .ok_or_else(|| CmdError::not_found("potential", format!("No potential {}.", from.trim())))?;
     let to = wiring::valid_value("potential", Some(to.trim()))
         .map_err(|e| CmdError::refused(e.to_string()))?
         .ok_or(CmdError::input("Give the new name in `to`."))?;
@@ -252,7 +252,7 @@ pub(crate) fn rename(doc: &Document, from: &str, to: &str, merge: bool) -> Resul
         ops.extend(more);
         return Ok(Renamed { ops, wires: 0, wire_type: None, merged: false, arrows, joined, numbers });
     };
-    let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::refused(format!("No potential {}.", from.trim())))?;
+    let from_id = rows.get(at).map(|p| p.id).ok_or_else(|| CmdError::not_found("potential", format!("No potential {}.", from.trim())))?;
     if joined {
         merge_sense(doc, &old, from_id, &to, into)?;
     }

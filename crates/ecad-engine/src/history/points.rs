@@ -62,7 +62,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
             .map_err(CmdError::from)?
             .into_iter()
             .find(|n| !n.is_revision() && n.name.eq_ignore_ascii_case(name.trim()))
-            .ok_or_else(|| CmdError::refused(format!("There is no checkpoint \"{}\" on this branch's line.", name.trim())))?;
+            .ok_or_else(|| CmdError::not_found("checkpoint", format!("There is no checkpoint \"{}\" on this branch's line.", name.trim())))?;
         return Ok(Point { branch: n.branch, seq: n.seq, title: n.title(), kind: NodeKind::Version });
     }
     if let Some(rev) = &q.revision {

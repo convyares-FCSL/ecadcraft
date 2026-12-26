@@ -156,9 +156,9 @@ fn a_channel_count_grows_and_shrinks_the_groups() {
 #[test]
 fn a_slot_can_draw_no_backplane_current() {
     use ecad_model::geometry::units::MilliAmps;
-    let mut m = PlcSlot { backplane_current: Some(MilliAmps(0.0)), ..PlcSlot::default() };
+    let mut m = PlcSlot { backplane_current_drawn: Some(MilliAmps(0.0)), ..PlcSlot::default() };
     assert_eq!(m.problem(), None);
-    m.backplane_current = Some(MilliAmps(-1.0));
+    m.backplane_current_drawn = Some(MilliAmps(-1.0));
     assert!(m.problem().is_some());
 }
 

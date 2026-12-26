@@ -13,11 +13,11 @@ use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
 fn image_of(doc: &Document, id: ImageId) -> Result<&Image, CmdError> {
-    doc.images().get(&id).ok_or_else(|| CmdError::refused("That image is not in the project; `images` lists them."))
+    doc.images().get(&id).ok_or_else(|| CmdError::not_found("image", "That image is not in the project; `images` lists them."))
 }
 
 fn placed_of(doc: &Document, id: PlacedImageId) -> Result<&PlacedImage, CmdError> {
-    doc.placed_images().get(&id).ok_or_else(|| CmdError::refused("That placed image is not in the project; `images` lists them."))
+    doc.placed_images().get(&id).ok_or_else(|| CmdError::not_found("placed image", "That placed image is not in the project; `images` lists them."))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ fn size_of(px: [u32; 2], width: Option<f64>, height: Option<f64>) -> Option<[f64
 fn layer_named(doc: &Document, name: &str) -> Result<LayerId, CmdError> {
     let name = name.trim();
     let found = doc.layers().iter().find(|(_, l)| l.name.eq_ignore_ascii_case(name)).map(|(k, _)| *k);
-    found.ok_or_else(|| CmdError::refused(format!("No layer is called {name}.")))
+    found.ok_or_else(|| CmdError::not_found("layer", format!("No layer is called {name}.")))
 }
 
 /// Refuse a place or size that is no length on a sheet, before it is an op.

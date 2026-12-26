@@ -118,7 +118,7 @@ pub(crate) fn chosen_net(doc: &Document, choice: &NetChoice) -> Result<NetKey, C
         let n = n.trim();
         let mut nets: Vec<NetKey> = conn.nets_numbered(n).map(|(id, _)| id).collect();
         nets.sort_by_key(|id| conn.net(*id).map(sort_key));
-        return nets.first().copied().ok_or_else(|| CmdError::refused(format!("no net has number {n}")));
+        return nets.first().copied().ok_or_else(|| CmdError::not_found("wire", format!("no net has number {n}")));
     }
     Err(CmdError::input("one of `wire`, `connection_point` or `number` is required"))
 }
@@ -166,7 +166,7 @@ pub(crate) fn nets(doc: &Document, q: &NetsQuery) -> Result<NetsPage, CmdError> 
         if let Some(n) = &q.choice.number { conn.nets_numbered(n.trim()).map(|(id, _)| id).collect() } else { vec![chosen_net(doc, &q.choice)?] }
     } else if let Some(pg) = q.page {
         if !doc.pages().contains_key(&pg) {
-            return Err(CmdError::refused(format!("page {pg} does not exist")));
+            return Err(CmdError::not_found("page", format!("page {pg} does not exist")));
         }
         let mut set = BTreeSet::new();
         for r in doc.routes_on(pg) {
@@ -380,15 +380,18 @@ pub(crate) fn wirenumber(
                 Some(mine) => format!("\"swap\" (that net takes {mine})"),
                 None => format!("\"swap\" (that net takes {next})"),
             };
-            Err(CmdError::refused(format!(
-                "{v} is used by another net ({}). Choose: {swap}, \"another\" ({next}, the next free), or {merge}; give it as `conflict`.",
-                where_words(doc, &other)
-            )))
+            let by = where_words(doc, &other);
+            let said =
+                format!("{v} is used by another net ({by}). Choose: {swap}, \"another\" ({next}, the next free), or {merge}; give it as `conflict`.");
+            Err(CmdError::in_use(by, said))
         }
         Some(Conflict::Another) => Ok(Numbered::Another { ops: wiring::write_ops(doc, &net, &next, true), number: next, conductors }),
         Some(Conflict::Swap) => {
             if others.len() > 1 {
-                return Err(CmdError::refused(format!("{v} is used by {} other nets; choose another number.", others.len())));
+                return Err(CmdError::in_use(
+                    format!("{} other nets", others.len()),
+                    format!("{v} is used by {} other nets; choose another number.", others.len()),
+                ));
             }
             let theirs = wiring::net_number(doc, &net).unwrap_or_else(|| next.clone());
             let mut ops = wiring::write_ops(doc, &net, &v, true);

@@ -102,10 +102,10 @@ fn over(doc: &Document, d: DeviceId, x: &Dropped, limit: f64) -> Check {
         (false, false) => Sentence::new("{load} is {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %"),
         (true, false) => Sentence::new("{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %"),
         (false, true) => Sentence::new(
-            "{load} would be {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
+            "{load} would be {percent} % down from the supply, a current not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
         ),
         (true, true) => Sentence::new(
-            "{load} would be at least {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
+            "{load} would be at least {percent} % down from the supply, a current not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
         ),
     };
     let (part, most) = x.most.map_or((Fill::own(String::new()), 0.0), |(s, percent)| (s.fill(doc), percent));

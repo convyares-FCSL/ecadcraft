@@ -163,26 +163,26 @@ fine.** The same wire in a panel at 70 °C: `+CAB1 at 70 °C is not below 24V-01
 **Settings.** **Panel temperature (°C)** and **Field ambient (°C)** in **Defaults ▸ Rating**, the **Panel temperature (°C)** of a
 location box and the **Ambient** of a cable.
 
-## Load above the protective device's rating
+## Current drawn above the protective device's rating
 
-**What it means.** The wire's or cable's load is more than the breaker or fuse ahead of it may carry. It trips or blows in normal
+**What it means.** More current is drawn through the wire or cable than the breaker or fuse ahead of it may carry. It trips or blows in normal
 running.
 
-**The rule.** The load is more than the device's In, or more than the In of several that
-[feed it at once](#fed-by-two-protective-devices) added up. The load is the one typed on the wire or cable, else the current from
+**The rule.** The current drawn is more than the device's In, or more than the In of several that
+[feed it at once](#fed-by-two-protective-devices) added up. It is the one typed on the wire or cable, else the current from
 [Power](../circuits.md#current-from-power). When only some of the loads have a known current and those are over already, the row says
 at least.
 
-**What it leaves out.** A wire from a transformer, which limits no current, and a return or earth. A load equal to In passes. How
-long a load lasts, and how a breaker trips, is not looked at.
+**What it leaves out.** A wire from a transformer, which limits no current, and a return or earth. A current equal to In passes. How
+long it lasts, and how a breaker trips, is not looked at.
 
-**Fine.** 3.5 A past the 4 A breaker -Q03. **Not fine.** 5 A past it: `24V-07 load 5 A is above -Q03's 4 A`.
+**Fine.** 3.5 A past the 4 A breaker -Q03. **Not fine.** 5 A past it: `24V-07: current drawn 5 A, above -Q03's 4 A`.
 
 **To put it right.** Share the loads over more breakers, use a larger breaker with a wire to suit, or correct a load's current.
 
 **Settings.** None of its own.
 
-## Load not checked against the protective device's rating (a current is not known)
+## Current drawn not checked against the protective device's rating (a current is not known)
 
 **What it means.** A load past the breaker or fuse has no current, so nobody knows whether the breaker is large enough.
 
@@ -190,12 +190,12 @@ long a load lasts, and how a breaker trips, is not looked at.
 or none is known.
 
 **What it leaves out.** A device that Power already has the same note for, a transformer, and returns and earths. When the known
-loads alone are over In, **Load above the protective device's rating** comes in its place.
+loads alone are over In, **Current drawn above the protective device's rating** comes in its place.
 
-**Fine.** Two lamps of 1 A past -Q03, 4 A. **Not fine.** One of them has no current: `-Q03: the load of 1 wire or cable is not checked
-against its rating, load current not known`.
+**Fine.** Two lamps of 1 A past -Q03, 4 A. **Not fine.** One of them has no current: `-Q03: the current drawn through 1 wire or
+cable is not checked against its rating, as not all of it is known`.
 
-**To put it right.** Type the current or power of every load, or the **Load** of the wire or cable. **Show in Power** lists the
+**To put it right.** Type the current or power of every load, or the **Current drawn** of the wire or cable. **Show in Power** lists the
 loads and which have no current.
 
 **Settings.** None of its own.
@@ -484,11 +484,11 @@ and which line.
 
 **Settings.** The cable types, in **Settings ▸ Standards**.
 
-## Cables with no load and no device (no volt drop)
+## Cables with no known current and no device (no volt drop)
 
 **What it means.** Nothing says how much current the cable carries, so its volt drop is not known.
 
-**The rule.** One row with the number of rated cables that have a length, no load, typed or from Power, and no protective device
+**The rule.** One row with the number of rated cables that have a length, no current drawn, typed or from Power, and no protective device
 found.
 
 **What it leaves out.** Cables with no length are counted under **Wires and cables with no volt drop**. Wires are counted there
@@ -496,7 +496,7 @@ too.
 
 **Fine.** -W01, 20 m, to a lamp of 0.5 A. **Not fine.** -W02, 20 m, to a device with no current and with no breaker drawn.
 
-**To put it right.** Type the current of what the cable feeds, or the cable's **Load**, or draw the breaker.
+**To put it right.** Type the current of what the cable feeds, or the cable's **Current drawn**, or draw the breaker.
 
 **Settings.** None of its own.
 

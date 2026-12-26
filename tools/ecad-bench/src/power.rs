@@ -6,7 +6,7 @@
 //! - **budget**: the sums over a built tree (running, peak, diversity, capacity).
 //! - **heat**: every enclosure's heat budget.
 //! - **rows**: the Power and Heat Checks rows from scratch (tree, sums and heat together).
-//! - **load_current**: `setprop dissipation` on a device (a datasheet value), Checks kept: the commit with
+//! - **load_current**: `setprop heat loss` on a device (a datasheet value), Checks kept: the commit with
 //!   the rows worked out again from the kept load tree (no source walked again).
 //! - **net**: `pointrole` on a point of the first source, set and cleared, Checks kept: the commit with
 //!   that source and the sources that walked the point's net walked again, and the rows worked out again.
@@ -105,7 +105,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
         for i in 0..runs.max(1) {
             let value = if i % 2 == 0 { "12" } else { "8" };
             let t = Instant::now();
-            s.execute("setprop", &json!({"device": c.hex(), "key": "dissipation", "value": value})).map_err(|e| format!("setprop: {e}"))?;
+            s.execute("setprop", &json!({"device": c.hex(), "key": "heat_loss", "value": value})).map_err(|e| format!("setprop: {e}"))?;
             edits.push(ms(t));
         }
     }

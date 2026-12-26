@@ -7,58 +7,67 @@
 //! - A command added to the canvas fails the test below until it is reviewed: offered here, refused in
 //!   [`crate::agent::policy::NEVER_COMMANDS`], or listed as not offered.
 
+use ecad_electrical::commands::input::schema;
+use serde_json::Value;
+
+use crate::agent::canvas_replies as replies;
 use crate::agent::policy::Offered;
 
-/// The commands offered to agents, with what each does to the project.
-pub(crate) const CANVAS_COMMANDS: &[(&str, Offered)] = &[
+/// The commands offered to agents, with what each does to the project and the schema of its reply.
+pub(crate) const CANVAS_COMMANDS: &[(&str, Offered, fn() -> Value)] = &[
     // Reading the active page; `query_entities` and `find_text` run `entities` and `texts`.
-    ("entities", Offered::Read),
-    ("texts", Offered::Read),
-    ("shapes", Offered::Read),
-    ("usage", Offered::Read),
-    ("loops", Offered::Read),
-    ("drawing.inspect", Offered::Read),
-    ("getvar", Offered::Read),
+    ("entities", Offered::Read, schema::<replies::ShapeRows>),
+    ("texts", Offered::Read, schema::<replies::TextRows>),
+    ("shapes", Offered::Read, schema::<replies::Outlines>),
+    ("usage", Offered::Read, schema::<replies::Usage>),
+    ("loops", Offered::Read, schema::<replies::Loops>),
+    ("drawing.inspect", Offered::Read, schema::<replies::Drawing>),
+    ("getvar", Offered::Read, schema::<replies::Setting>),
     // Measuring, in the plate's own millimetres on a panel layout.
-    ("dist", Offered::Read),
-    ("area", Offered::Read),
+    ("dist", Offered::Read, schema::<replies::Distance>),
+    ("area", Offered::Read, schema::<replies::Area>),
     // Showing another open page of the project; records nothing.
-    ("document.switch", Offered::Read),
+    ("document.switch", Offered::Read, schema::<replies::Shown>),
     // Plain drawing, for a device drawn and then converted (`convertcomponent`).
-    ("line", Offered::Write),
-    ("pline", Offered::Write),
-    ("circle", Offered::Write),
-    ("arc", Offered::Write),
-    ("rectang", Offered::Write),
-    ("text", Offered::Write),
-    ("textedit", Offered::Write),
+    ("line", Offered::Write, schema::<replies::Shapes>),
+    ("pline", Offered::Write, schema::<replies::OneShape>),
+    ("circle", Offered::Write, schema::<replies::OneShape>),
+    ("arc", Offered::Write, schema::<replies::OneShape>),
+    ("rectang", Offered::Write, schema::<replies::OneShape>),
+    ("text", Offered::Write, schema::<replies::OneShape>),
+    ("textedit", Offered::Write, schema::<replies::OneShape>),
     // Revision clouds, ordinary content of a revised drawing; the page keeps one as a bulged polyline.
-    ("revcloud", Offered::Write),
+    ("revcloud", Offered::Write, schema::<replies::OneShape>),
     // Editing what is on the page; ECAD moves what is attached or refuses what would break a meaning.
-    ("move", Offered::Write),
-    ("grab", Offered::Write),
-    ("copy", Offered::Write),
-    ("rotate", Offered::Write),
-    ("mirror", Offered::Write),
-    ("scale", Offered::Write),
-    ("stretch", Offered::Write),
-    ("erase", Offered::Write),
-    ("oops", Offered::Write),
-    ("explode", Offered::Write),
-    ("join", Offered::Write),
-    ("trim", Offered::Write),
-    ("extend", Offered::Write),
-    ("array", Offered::Write),
+    ("move", Offered::Write, schema::<replies::Moved>),
+    ("grab", Offered::Write, schema::<replies::Moved>),
+    ("copy", Offered::Write, schema::<replies::Shapes>),
+    ("rotate", Offered::Write, schema::<replies::Shapes>),
+    ("mirror", Offered::Write, schema::<replies::Shapes>),
+    ("scale", Offered::Write, schema::<replies::Shapes>),
+    ("stretch", Offered::Write, schema::<replies::Stretched>),
+    ("erase", Offered::Write, schema::<replies::Erased>),
+    ("oops", Offered::Write, schema::<replies::Restored>),
+    ("explode", Offered::Write, schema::<replies::Shapes>),
+    ("join", Offered::Write, schema::<replies::OneShape>),
+    ("trim", Offered::Write, schema::<replies::Trimmed>),
+    ("extend", Offered::Write, schema::<replies::Extended>),
+    ("array", Offered::Write, schema::<replies::Created>),
     // Undo and redo, one step per call.
-    ("u", Offered::Write),
-    ("undo", Offered::Write),
-    ("redo", Offered::Write),
-    ("mredo", Offered::Write),
+    ("u", Offered::Write, schema::<replies::Undone>),
+    ("undo", Offered::Write, schema::<replies::Undone>),
+    ("redo", Offered::Write, schema::<replies::Redone>),
+    ("mredo", Offered::Write, schema::<replies::Redone>),
 ];
 
 /// What canvas command `id` does for an agent, if it is offered.
 pub(crate) fn offered(id: &str) -> Option<Offered> {
-    CANVAS_COMMANDS.iter().find(|(c, _)| *c == id).map(|(_, o)| *o)
+    CANVAS_COMMANDS.iter().find(|(c, ..)| *c == id).map(|(_, o, _)| *o)
+}
+
+/// The JSON Schema of canvas command `id`'s reply, if it is offered.
+pub(crate) fn reply_schema_of(id: &str) -> Option<Value> {
+    CANVAS_COMMANDS.iter().find(|(c, ..)| *c == id).map(|(.., reply)| reply())
 }
 
 #[cfg(test)]
@@ -113,7 +122,7 @@ mod tests {
         crate::install();
         let ours: Vec<&str> = crate::commands::specs().iter().map(|c| c.id).collect();
         let specs = ecad_canvas::command_specs();
-        let offered: Vec<&str> = CANVAS_COMMANDS.iter().map(|(c, _)| *c).collect();
+        let offered: Vec<&str> = CANVAS_COMMANDS.iter().map(|(c, ..)| *c).collect();
         let lists = [offered.as_slice(), NEVER_COMMANDS, NOT_OFFERED];
         for spec in specs.iter().filter(|s| !ours.contains(&s.id)) {
             let on = lists.iter().filter(|l| l.contains(&spec.id)).count();

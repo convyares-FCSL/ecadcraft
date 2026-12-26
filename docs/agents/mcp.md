@@ -78,7 +78,7 @@ not begun, else that the change may or may not have been made, and to read `ecad
 | `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether the file still lacks changes and how many. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
-| `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), `agent` (`read` or `write`) and `dry_run` |
+| `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`; `null` for a drawing command, whose text says them) and of its reply (`reply`), for a change what the gate adds to the reply (`recorded`), and of a failed call's `structuredContent` (`refusal`), `agent` (`read` or `write`) and `dry_run` |
 | `save` | with `--write` | answers once the project's file has every change; a `path` is refused. Each change is on the disk, in the recovery journal, before its call is answered, and goes into the file by itself shortly after, so it is needed only before the file is handed to another program |
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
@@ -210,8 +210,30 @@ Live, the window adds its own: Read only, paused by the designer, another agent 
 (this session was quiet for a minute while another agent waited to write: read the project again), the designer is
 in the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
 
-**In a field too.** A call that fails has `isError: true`, its sentence in `content[0].text`, and the same sentence in
-`structuredContent.error`. Most tools answer JSON in `content[0].text` when they succeed (`render` and `screenshot` answer
+### The kind of a refusal
+
+A call that fails has `isError: true`, its sentence in `content[0].text`, and in `structuredContent` the same sentence
+(`error`) with its kind (`kind`), so an agent acts on the kind and need not read prose:
+
+```json
+{"error": "-K02 is used by -K02 (coil, page 3). Give conflict: …", "kind": "in_use", "by": "-K02 (coil, page 3)"}
+```
+
+| `kind` | It means | What to do |
+| --- | --- | --- |
+| `not_found` | the project, or ECAD, does not have what was named; `what` says what was looked for (`device`, `page`, `command`) | read what there is, and name one of those |
+| `not_allowed` | a rule stands against it, or it is not for agents | do what the sentence says instead |
+| `needs_value` | a parameter is missing, does not read, or has to say which way to go | send it again with the value |
+| `in_use` | something else has the name or the place already; `by` says what | choose another, or give the way forward the sentence names |
+| `read_only` | nothing can be changed here now: writes are off, or the project is open read-only | read only, or ask the person |
+| `busy` | the person, another agent or another call has the project just now; nothing was changed | send it again later |
+| `damaged_file` | the project file is damaged | tell the person |
+| `failed` | ECAD could not do it: a disk that is full, a window that went away, a fault in ECAD | read the sentence; it says whether anything can have changed |
+
+The list is closed. A rule that has only a sentence to give is `not_allowed`, so read the sentence of that kind. An
+argument that does not fit a tool is a JSON-RPC error (`-32602`), with its kind in `error.data`.
+
+**Replies.** Most tools answer JSON in `content[0].text` when they succeed (`render` and `screenshot` answer
 an image), so check `isError` before reading that text as JSON.
 
 ## Every command arrives with its agent access

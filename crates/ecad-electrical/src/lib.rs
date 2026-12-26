@@ -39,7 +39,7 @@
 //! through [`ecad_model::look::Look`], which the caller supplies.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-pub use crate::error::{CmdError, FolderExists, TagTaken, msg};
+pub use crate::error::{CmdError, ErrorKind, FolderExists, TagTaken, msg};
 
 pub mod cables;
 pub mod checks;

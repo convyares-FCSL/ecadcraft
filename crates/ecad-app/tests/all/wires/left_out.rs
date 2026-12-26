@@ -11,10 +11,10 @@ use super::ways_to_a_load::{amps, lamp, line, load, page};
 use crate::cables::worst_line::pin;
 use crate::canvas::mouse::Deltas;
 
-/// Source `tag` runs `amps` or more, and is not checked against what it gives.
+/// The loads of source `tag` draw `amps` or more, and it is not checked against its capacity.
 fn at_least(h: &mut H, tag: &str, amps: f64) {
     let q = source(h, tag);
-    assert_eq!((q["running"].as_f64(), q["at_least"].as_bool(), q["check"].as_str()), (Some(amps), Some(true), Some("no load data")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["at_least"].as_bool(), q["check"].as_str()), (Some(amps), Some(true), Some("no load data")), "{q}");
 }
 
 /// The lamps -H93 of 4 A and -H92 of 1 A are on the two ways out of a change-over that -Q92 feeds: 5 A with the lamp of 1 A
@@ -33,14 +33,14 @@ fn both_ways_out_of_a_change_over_count() {
     let b = lamp(&mut h, page, "H92", [first[0] + 20.0, 150.0], "1");
     line(&mut h, &[first, [first[0], b[1] + 5.0], [b[0], b[1] + 5.0], b], None);
     let q = source(&mut h, "-Q92");
-    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(5.0), Some("ok")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(5.0), Some("ok")), "{q}");
     assert_eq!((amps(&mut h, feed), amps(&mut h, on)), (5.0, 4.0));
 
     // Fed at 14: the common is nowhere on, and -H92 on 12 is not fed.
     erase(&mut h, feed);
     line(&mut h, &[&[out][..], &round(a, a[1] + 8.0)].concat(), None);
     let q = source(&mut h, "-Q92");
-    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
     assert_eq!(unreached(&mut h), [("-H92".to_string(), None)]);
 }
 
@@ -57,7 +57,7 @@ fn what_a_sensor_gives_out_counts_in_what_feeds_it() {
     let a = lamp(&mut h, page, "H93", [gives[0], 150.0], "4");
     line(&mut h, &[gives, a], None);
     let q = source(&mut h, "-Q92");
-    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.1), Some("ok")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(4.1), Some("ok")), "{q}");
     assert_eq!(amps(&mut h, feed), 4.1);
 }
 
@@ -74,7 +74,7 @@ fn what_a_plc_output_gives_counts_in_what_feeds_the_slot() {
     let plus = pin(&mut h, page, "A92", "L+");
     let feed = line(&mut h, &[out, [out[0], plus[1] + 10.0], [plus[0], plus[1] + 10.0], plus], None).unwrap();
     let q = source(&mut h, "-Q92");
-    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
     assert_eq!(amps(&mut h, feed), 4.0);
 }
 
@@ -93,7 +93,7 @@ fn an_output_counts_in_the_supply_of_its_own_group() {
     let mut groups = |of_l: &str, of_b: &str| {
         let rows = format!("1;signal;0\n2;signal;1\nL+;supply in;{of_l};A\nB1;supply in;{of_b};B");
         run(&mut h, "plcterminals", json!({"slot": "-A92", "rows": rows}));
-        source(&mut h, "-Q92")["running"].as_f64()
+        source(&mut h, "-Q92")["current_drawn"].as_f64()
     };
     assert_eq!(groups("0", "1"), Some(4.0), "the lamp's channel is fed by L+");
     assert_ne!(groups("1", "0"), Some(4.0), "it is fed by B1");
@@ -122,7 +122,7 @@ fn a_relay_output_is_fed_through_its_common() {
     let common = pin(&mut h, page, "A92", "C1");
     let feed = line(&mut h, &[out, [out[0], common[1] + 10.0], [common[0], common[1] + 10.0], common], None).unwrap();
     let q = source(&mut h, "-Q92");
-    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    assert_eq!((q["current_drawn"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
     assert_eq!(amps(&mut h, feed), 4.0);
     assert_eq!(unreached(&mut h), [("-H92".to_string(), None)]);
 }
@@ -180,7 +180,7 @@ fn what_a_potential_feeds_through_a_breaker_elsewhere_counts() {
     let (_tmp, mut h) = demo(Deltas::default());
     let (page, _) = page(&mut h);
     let lead = supply(&mut h, page, "G93", "H93", 100.0);
-    assert_eq!((source(&mut h, "-G93")["running"].as_f64(), amps(&mut h, lead)), (Some(1.0), 1.0));
+    assert_eq!((source(&mut h, "-G93")["current_drawn"].as_f64(), amps(&mut h, lead)), (Some(1.0), 1.0));
     run(&mut h, "place", json!({"symbol": "mcb1", "at": [150.0, 200.0], "tag": "Q95"}));
     rated(&mut h, "Q95", Some("C13"));
     let [top, foot] = ["1", "2"].map(|l| pin(&mut h, page, "Q95", l));
@@ -191,7 +191,7 @@ fn what_a_potential_feeds_through_a_breaker_elsewhere_counts() {
     // Named P24 past the breaker too, as is often done.
     line(&mut h, &[foot, b], Some("P24"));
     let g = source(&mut h, "-G93");
-    assert_eq!((g["running"].as_f64(), g["check"].as_str()), (Some(5.0), Some("ok")), "{g}");
+    assert_eq!((g["current_drawn"].as_f64(), g["check"].as_str()), (Some(5.0), Some("ok")), "{g}");
     let l = load(&mut h, lead);
     assert_eq!(l["why"].as_str(), Some("known loads only"), "the rest may come by it: {l}");
 

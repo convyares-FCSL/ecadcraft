@@ -237,7 +237,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
-| DEV-78 | The test that places every starter symbol knows that a PLC slot's terminal is placed for a slot: `a_bridge_to_an_unknown_key_is_refused` names one | Today: the test fails, as `place` rightly asks for the slot | Found building REP-6 |
+| DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
+| DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
+| DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
 
 **Terminals**
 
@@ -499,7 +501,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
-| PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
+| PAN-21 W | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
@@ -593,7 +595,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Both can edit; undo is the way back | Owner |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
+| AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 | AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
 

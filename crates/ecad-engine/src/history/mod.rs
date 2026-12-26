@@ -428,7 +428,7 @@ pub(crate) fn find_branch(p: &Project, text: &str) -> Result<(BranchId, BranchRe
     let lower = t.to_lowercase();
     let mut by_name: Vec<&(BranchId, BranchRecord)> = all.iter().filter(|(_, b)| b.name.to_lowercase() == lower).collect();
     by_name.sort_by_key(|(_, b)| b.status != BranchStatus::Open);
-    by_name.first().map(|f| (*f).clone()).ok_or_else(|| ProjectError::refused(format!("There is no branch \"{t}\".")))
+    by_name.first().map(|f| (*f).clone()).ok_or_else(|| ProjectError::not_found("branch", format!("There is no branch \"{t}\".")))
 }
 // ---------------------------------------------------------------- the commands
 

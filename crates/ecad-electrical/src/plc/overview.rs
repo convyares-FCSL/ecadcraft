@@ -474,7 +474,7 @@ impl Chip {
 
 /// What the slots of node `node` that supply its backplane give it together, in mA; `None` when none says.
 pub(crate) fn backplane_supplied(doc: &Document, node: DeviceId) -> Option<f64> {
-    doc.plc_slots(node).filter_map(|c| super::edit::slot_of(doc, c)?.backplane_budget).map(|a| a.0).reduce(|a, b| a + b)
+    doc.plc_slots(node).filter_map(|c| super::edit::slot_of(doc, c)?.backplane_capacity).map(|a| a.0).reduce(|a, b| a + b)
 }
 
 /// What the slots of a node draw from its backplane and what others of them supply to it, in mA.
@@ -492,7 +492,7 @@ impl Backplane {
         let mut b = Backplane { supplied: backplane_supplied(doc, node), ..Backplane::default() };
         let of_node = plc.slots_of(node).into_iter().filter_map(|c| super::edit::slot_of(doc, c.id));
         for m in of_node.filter(|m| !m.feeds_backplane()) {
-            match m.backplane_current {
+            match m.backplane_current_drawn {
                 Some(a) => b.draw += a.0,
                 None => b.unknown += 1,
             }
@@ -509,8 +509,8 @@ impl Backplane {
         let said = match (self.supplied, self.unknown > 0) {
             (Some(_), false) => Sentence::new("{draw} mA of {supplied} mA"),
             (Some(_), true) => Sentence::new("at least {draw} mA of {supplied} mA"),
-            (None, false) => Sentence::new("{draw} mA; supplied not set"),
-            (None, true) => Sentence::new("at least {draw} mA; supplied not set"),
+            (None, false) => Sentence::new("{draw} mA; capacity not set"),
+            (None, true) => Sentence::new("at least {draw} mA; capacity not set"),
         }
         .with("draw", ma(self.draw));
         Some(match self.supplied {

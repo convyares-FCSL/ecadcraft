@@ -9231,10 +9231,6 @@
     "en": "{input} · computed",
     "status": "draft"
   },
-  "wires.rating.load": {
-    "en": "Load",
-    "status": "draft"
-  },
   "wires.rating.manual": {
     "en": "Manual",
     "status": "draft"

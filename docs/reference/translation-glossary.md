@@ -22,6 +22,12 @@ own word. Don't reuse one id for both.
 | number | a verb: give numbers | numéroter | nummerieren | the noun |
 | rating | a device's rated value | calibre | Bemessungswert | what a cable carries |
 | rating | a cable's current-carrying capacity | courant admissible | Belastbarkeit | a device's rating |
+| capacity | what a source can give or an enclosure can lose (A, W) | capacité | Kapazität | what a cable carries; courant admissible, Belastbarkeit |
+| current drawn | what a load takes when running (A) | courant absorbé | Stromaufnahme | what a source can give |
+| load (%) | the current drawn, or the heat loss, against the capacity | charge | Auslastung | a load: a device (charge, Verbraucher) |
+| heat loss | the heat a device gives off (W) | pertes thermiques | Verlustleistung | chaleur, dissipation, Wärme |
+| inrush | the short current at switch-on (A) | courant d'appel | Einschaltstrom | pointe, Spitze |
+| boost | more than rated for a short time (A) | boost | Boost | surintensité: an overcurrent |
 | release | a noun: an issued set of documents | diffusion | Freigabe | the action |
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
 | current | electric current (amperes) | courant | Strom | up to date |

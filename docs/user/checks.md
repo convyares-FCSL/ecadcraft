@@ -248,8 +248,8 @@ right**: each topic says what it does not see.
 | [Rating differs from its supply](checks/ratings.md#rating-differs-from-its-supply) | `supply-mismatch` | Warning |
 | [Wire or cable rated below its protective device](checks/ratings.md#wire-or-cable-rated-below-its-protective-device) | `rating-under` | Error |
 | [Conductor at or above its maximum temperature](checks/ratings.md#conductor-at-or-above-its-maximum-temperature) | `rating-too-hot` | Error |
-| [Load above the protective device's rating](checks/ratings.md#load-above-the-protective-devices-rating) | `rating-load-over` | Warning |
-| [Load not checked against the protective device's rating (a current is not known)](checks/ratings.md#load-not-checked-against-the-protective-devices-rating-a-current-is-not-known) | `rating-load-missing` | Note (one row per device) |
+| [Current drawn above the protective device's rating](checks/ratings.md#current-drawn-above-the-protective-devices-rating) | `rating-load-over` | Warning |
+| [Current drawn not checked against the protective device's rating (a current is not known)](checks/ratings.md#current-drawn-not-checked-against-the-protective-devices-rating-a-current-is-not-known) | `rating-load-missing` | Note (one row per device) |
 | [Volt drop over its limit](checks/ratings.md#volt-drop-over-its-limit) | `voltdrop-over` | Warning |
 | [Volt drop from the supply to the load over its limit](checks/ratings.md#volt-drop-from-the-supply-to-the-load-over-its-limit) | `voltdrop-load` | Warning |
 | [Panel wires with no bundling factor](checks/ratings.md#panel-wires-with-no-bundling-factor) | `rating-bundling-unset` | Warning |
@@ -264,7 +264,7 @@ right**: each topic says what it does not see.
 | [Rating table rows not read](checks/ratings.md#rating-table-rows-not-read) | `rating-table-bad-row` | Note |
 | [Rating table values out of order](checks/ratings.md#rating-table-values-out-of-order) | `rating-table-odd` | Note |
 | [Cables with no cable type (values assumed)](checks/ratings.md#cables-with-no-cable-type-values-assumed) | `rating-assumed` | Note |
-| [Cables with no load and no device (no volt drop)](checks/ratings.md#cables-with-no-load-and-no-device-no-volt-drop) | `rating-no-current` | Note |
+| [Cables with no known current and no device (no volt drop)](checks/ratings.md#cables-with-no-known-current-and-no-device-no-volt-drop) | `rating-no-current` | Note |
 | [Wires and cables with no volt drop (a value is missing)](checks/ratings.md#wires-and-cables-with-no-volt-drop-a-value-is-missing) | `voltdrop-missing` | Note |
 | [Cable rated below its supply's voltage](checks/ratings.md#cable-rated-below-its-supplys-voltage) | `rating-cable-voltage` | Warning |
 | [Cable cores on different supplies](checks/ratings.md#cable-cores-on-different-supplies) | `rating-supply-mixed` | Note |
@@ -391,15 +391,15 @@ calculate is in [circuits.md](circuits.md).
 
 [Power](power.md) adds rows for each supply and each enclosure with heat conditions, worked out again
 after each change that can reach them. A project with no supply that has loads and no enclosure with heat
-conditions has none. Each says its own sentence: `-G01 runs 10.6 A; it gives 10 A`, `+CAB1 makes 320 W; it
-can lose 226.9 W at 40 °C`.
+conditions has none. Each says its own sentence: `-G01's loads draw 10.6 A; its capacity is 10 A`,
+`+CAB1's heat loss is 320 W; its capacity is 226.9 W at 40 °C`.
 
 | Check | Kind | Severity |
 | --- | --- | --- |
-| [Supply runs over its capacity](checks/power.md#supply-runs-over-its-capacity) | `power-over` | Error |
+| [Current drawn above the supply's capacity](checks/power.md#current-drawn-above-the-supplys-capacity) | `power-over` | Error |
 | [Supply above its warn level](checks/power.md#supply-above-its-warn-level) | `power-above-warn` | Warning |
-| [Supply peak over its limit](checks/power.md#supply-peak-over-its-limit) | `power-peak-over` | Warning |
-| [Supply not checked against its load (a load's current is not known)](checks/power.md#supply-not-checked-against-its-load-a-loads-current-is-not-known) | `power-load-missing` | Note |
+| [Inrush above the supply's boost](checks/power.md#inrush-above-the-supplys-boost) | `power-peak-over` | Warning |
+| [Supply not checked against its capacity (a load's current is not known)](checks/power.md#supply-not-checked-against-its-capacity-a-loads-current-is-not-known) | `power-load-missing` | Note |
 | [Load fed by two sources](checks/power.md#load-fed-by-two-sources) | `power-two-sources` | Warning |
 | [Load reached by no source](checks/power.md#load-reached-by-no-source) | `power-load-unreached` | Note |
 | [Supply with loads but no rated current](checks/power.md#supply-with-loads-but-no-rated-current) | `power-no-capacity` | Note |
@@ -412,13 +412,13 @@ can lose 226.9 W at 40 °C`.
 | [Supply trace stopped at its bound](checks/power.md#supply-trace-stopped-at-its-bound) | `power-trace-bounded` | Note |
 | [Power supply with no supply side](checks/power.md#power-supply-with-no-supply-side) | `power-no-supply-side` | Note |
 | [Potential fed by a device that is gone](checks/power.md#potential-fed-by-a-device-that-is-gone) | `power-fed-by-missing` | Warning |
-| [Enclosure makes more heat than it can lose](checks/power.md#enclosure-makes-more-heat-than-it-can-lose) | `heat-over` | Error |
-| [Enclosure heat above its warn level](checks/power.md#enclosure-heat-above-its-warn-level) | `heat-above-warn` | Warning |
-| [Enclosure not checked against its heat (a load's current is not known)](checks/power.md#enclosure-not-checked-against-its-heat-a-loads-current-is-not-known) | `heat-load-missing` | Note |
+| [Heat loss above the enclosure's capacity](checks/power.md#heat-loss-above-the-enclosures-capacity) | `heat-over` | Error |
+| [Enclosure heat loss above its warn level](checks/power.md#enclosure-heat-loss-above-its-warn-level) | `heat-above-warn` | Warning |
+| [Enclosure not checked against its capacity (a load's current is not known)](checks/power.md#enclosure-not-checked-against-its-capacity-a-loads-current-is-not-known) | `heat-load-missing` | Note |
 | [Enclosure heater too small](checks/power.md#enclosure-heater-too-small) | `heat-heater-short` | Warning |
 | [Enclosure limit not above its ambient](checks/power.md#enclosure-limit-not-above-its-ambient) | `heat-limit-below-ambient` | Error |
 | [Enclosure with no heat transfer chosen](checks/power.md#enclosure-with-no-heat-transfer-chosen) | `heat-no-transfer` | Note |
-| [Devices with no dissipation typed](checks/power.md#devices-with-no-dissipation-typed) | `heat-no-loss` | Note (one row per enclosure) |
+| [Devices with no heat loss typed](checks/power.md#devices-with-no-heat-loss-typed) | `heat-no-loss` | Note (one row per enclosure) |
 
 A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
 transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a

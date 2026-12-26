@@ -3,13 +3,13 @@
 What each check on power and heat means, in the order of the [list](../checks.md#power-and-heat). How the figures are worked out is
 in [Power](../power.md). Every value in the examples is made up.
 
-## Supply runs over its capacity
+## Current drawn above the supply's capacity
 
 **What it means.** The loads take more current than the breaker, power supply or transformer may give. A breaker trips, a power
 supply's voltage falls, a transformer overheats.
 
-**The rule.** What the source runs is more than its capacity. A breaker or fuse, and a transformer typed as `3~`, run what their
-most loaded line does; a power supply and any other transformer run all their loads together. The capacity is the rated current,
+**The rule.** The current the source's loads draw is more than its capacity. A breaker or fuse, and a transformer typed as `3~`, count their
+most loaded line; a power supply and any other transformer count all their loads together. The capacity is the rated current,
 less its derating: a breaker's In, what a channel of an electronic circuit protector is set to, a power supply's **Output current**, a transformer's **Output current** when typed, else its
 power over its secondary voltage, or for `3~` over 1.732 times that voltage. Blank phases count as one phase on a transformer
 with at most two output points.
@@ -18,7 +18,8 @@ with at most two output points.
 as nothing, and the row then says at least.
 
 **Fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A, and its lamp takes 8 A. **Not fine.** The same transformer typed
-as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it. Nor is a lamp of 5 A on a channel set to 4 A: `-F01:1 runs 5 A; it gives 4 A`.
+as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it. Nor is a lamp of 5 A on a channel set to 4 A: `-F01:1's loads draw 5 A; its
+capacity is 4 A`.
 
 **To put it right.** Choose a larger supply, move loads to another one, or correct the current typed on a load.
 
@@ -28,47 +29,48 @@ as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is o
 
 **What it means.** The supply, breaker or fuse is near its limit. It holds now, with little left for another load or a warmer day.
 
-**The rule.** What it runs is more than the warn level of its capacity, and not more than all of it.
+**The rule.** The current its loads draw is more than the warn level of its capacity, and not more than all of it.
 
 **What it leaves out.** A source over its capacity has the error in its place.
 
-**Fine.** 8 A from the 10 A supply -G01 is 80 %, not above it. **Not fine.** 8.5 A: `-G01 runs 8.5 A, 85 % of 10 A (warn at 80 %)`.
+**Fine.** 8 A from the 10 A supply -G01 is 80 %, not above it. **Not fine.** 8.5 A: `-G01's loads draw 8.5 A, 85 % of its capacity
+of 10 A (warn at 80 %)`.
 
 **To put it right.** Nothing is wrong yet. Choose a larger supply or move loads if more are to come.
 
 **Settings.** **Warn level (%)**, 80 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Power**. The
 [diversity groups](../power.md) of loads that are not all on at once.
 
-## Supply peak over its limit
+## Inrush above the supply's boost
 
 **What it means.** When a load starts, the supply is asked for more than it can give for a moment. Its voltage dips and other devices
 may reset.
 
-**The rule.** The peak is more than the source's **Boost (A)**, its peak limit. The peak is all that runs plus the largest single
-start: a load's peak current less its running current. With **Loads start** at `all`, every start is added.
+**The rule.** The inrush is more than the source's **Boost (A)**. The inrush is what all its loads draw, plus the most any one of them takes
+above that when it switches on: its **Inrush (A)** less its current drawn. With **Loads start** at `all`, every load switches on at once.
 
-**What it leaves out.** A source with no peak limit typed. A load with no peak current counts at its running current. How long the
-peak lasts is not looked at.
+**What it leaves out.** A source with no boost typed. A load with no inrush counts at the current it draws when running. How long the
+inrush lasts is not looked at.
 
-**Fine.** -G01 runs 2 A, and its valve goes from 1 A to 2 A when it starts: 2 + 1 = 3 A, within a limit of 3.5 A. **Not fine.** The
-valve starts at 3 A: 2 + 2 = 4 A, `-G01 peaks at 4 A; its limit is 3.5 A`.
+**Fine.** -G01's loads draw 2 A, and its valve goes from 1 A to 2 A at switch-on: 2 + 1 = 3 A, within a boost of 3.5 A. **Not
+fine.** The valve takes 3 A at switch-on: 2 + 2 = 4 A, `-G01's inrush is 4 A; its boost is 3.5 A`.
 
 **To put it right.** Choose a supply with more boost, move the load, or let the loads start one after the other.
 
 **Settings.** **Loads start** in **Defaults ▸ Power**.
 
-## Supply not checked against its load (a load's current is not known)
+## Supply not checked against its capacity (a load's current is not known)
 
 **What it means.** At least one load has no current, so nobody knows whether the supply is large enough.
 
 **The rule.** One note for each source whose known loads are within its capacity, or that has no load with a known current. It also
 comes for a source derated by a temperature that itself rests on such loads. A device that leads on to loads ECAD does not follow has
-the row too, as what feeds it runs more than is counted.
+the row too, as more current is drawn from what feeds it than is counted.
 
 **What it leaves out.** A source that is over, or near its limit, by the known loads alone has that row in its place.
 
-**Fine.** Every load past -G01 has a current. **Not fine.** One of them has none: `-G01 runs at least 2 A, the loads whose current is
-known; not checked against the 10 A it gives`.
+**Fine.** Every load past -G01 has a current. **Not fine.** One of them has none: `-G01's loads draw at least 2 A, by those whose
+current is known; not checked against its capacity of 10 A`.
 
 **To put it right.** Type the current or power of the loads. **Show in Power** lists them, and which have no current.
 
@@ -127,13 +129,13 @@ loads.
 
 **What it means.** These loads count as unknown, so the supplies above them are checked only in part.
 
-**The rule.** One row with the number of loads under a source that have no current, no power and no supply current. A power supply
+**The rule.** One row with the number of loads under a source that have no current and no power. A power supply
 under a breaker counts too, when it has neither an input current nor an efficiency.
 
 **What it leaves out.** Motors that have a power have a row of their own. A load that no source reaches has one too.
 
-**Fine.** A lamp with `2 W` at 24 V: 2 / 24 = 0.083 A. **Not fine.** A lamp with nothing typed: `1 load under a source has no current,
-power or supply current`.
+**Fine.** A lamp with `2 W` at 24 V: 2 / 24 = 0.083 A. **Not fine.** A lamp with nothing typed: `1 load under a source has no current
+and no power`.
 
 **To put it right.** In Power, open each source marked `no load data` and type what its loads draw.
 
@@ -209,12 +211,12 @@ all in the loop then read at least.
 **What it means.** A figure in the file cannot be right, so the sums leave it out.
 
 **The rule.** A power or heat value of a device, or a heat condition of an enclosure, is outside what ECAD lets you type: a
-dissipation from 0 to 10 000 W, a current from 0.001 to 6 300 A, a temperature of an enclosure from −60 to 120 °C. The other limits
+heat loss from 0 to 10 000 W, a current from 0.001 to 6 300 A, a temperature of an enclosure from −60 to 120 °C. The other limits
 are in [Power](../power.md#what-power-reads).
 
 **What it leaves out.** Values typed in ECAD: it refuses them there and then. So the row comes only with a file made elsewhere.
 
-**Fine.** A dissipation of 12 W. **Not fine.** One of −12 W: `-G01's dissipation is out of range and is not used`.
+**Fine.** A heat loss of 12 W. **Not fine.** One of −12 W: `-G01's heat loss is out of range and is not used`.
 
 **To put it right.** Type the right value in Properties, or clear it.
 
@@ -266,40 +268,40 @@ project`.
 
 **Settings.** **Fed by** in **Wiring ▸ Potentials**.
 
-## Enclosure makes more heat than it can lose
+## Heat loss above the enclosure's capacity
 
 **What it means.** The inside gets hotter than its limit. Devices fail early, breakers trip below their rating and wires carry less.
 
-**The rule.** The heat of every device at the enclosure's location is more than the enclosure can lose. What it can lose is (its W/K +
-the fans' W/K) × (inside limit − ambient). A fan removes 0.335 W/K for each m³/h. A device's heat goes by how loaded it is
+**The rule.** The heat loss of every device at the enclosure's location together is more than the enclosure's capacity: (its W/K +
+the fans' W/K) × (inside limit − ambient). A fan removes 0.335 W/K for each m³/h. A device's heat loss goes by how loaded it is
 ([Heat](../power.md#heat)).
 
-**What it leaves out.** An enclosure with no heat conditions of its own. Devices with no dissipation count as nothing and have a
+**What it leaves out.** An enclosure with no heat conditions of its own. Devices with no heat loss typed count as nothing and have a
 note. Sun, air conditioners and heat exchangers are not counted, and the temperature is the mean: it is warmer at the top.
 
 **Fine.** 2.16 m² at 5.5 W/m²K is 11.88 W/K, a fan of 100 m³/h adds 33.5: from 35 to 40 °C it loses 45.38 × 5 = 226.9 W, and its
-devices make 120 W. **Not fine.** They make 320 W: `+CAB1 makes 320 W; it can lose 226.9 W at 40 °C`.
+devices give off 120 W. **Not fine.** They give off 320 W: `+CAB1's heat loss is 320 W; its capacity is 226.9 W at 40 °C`.
 
 **To put it right.** Add a fan or a larger one, take a larger enclosure, or move what makes the heat.
 
 **Settings.** The enclosure's **Conditions**, else **Enclosure ambient (°C)** and **Enclosure inside limit (°C)** in **Defaults ▸
 Power**: 35 and 40 unless changed. The heat-transfer table, which starts empty.
 
-## Enclosure heat above its warn level
+## Enclosure heat loss above its warn level
 
-**What it means.** The enclosure is near what it can lose, with little left for another device or a hotter day.
+**What it means.** The enclosure is near its capacity, with little left for another device or a hotter day.
 
-**The rule.** Its heat is more than the warn level of what it can lose, and not more than all of it.
+**The rule.** Its heat loss is more than the warn level of its capacity, and not more than all of it.
 
 **What it leaves out.** An enclosure that is over has the error in its place.
 
-**Fine.** 120 W of the 226.9 W it can lose: 53 %. **Not fine.** 200 W: `+CAB1 at 88 % of what it can lose`.
+**Fine.** 120 W of a capacity of 226.9 W: 53 %. **Not fine.** 200 W: `+CAB1's heat loss is 88 % of its capacity`.
 
 **To put it right.** Nothing is wrong yet. Plan more cooling before you add to it.
 
 **Settings.** **Warn level (%)** in **Defaults ▸ Power**, the same as for supplies: 80 unless changed.
 
-## Enclosure not checked against its heat (a load's current is not known)
+## Enclosure not checked against its capacity (a load's current is not known)
 
 **What it means.** Part of the heat follows from loads whose current is not known, so the enclosure may be hotter than it reads.
 
@@ -308,8 +310,8 @@ with no current.
 
 **What it leaves out.** When the known heat alone is over the limit or the warn level, that row comes in its place.
 
-**Fine.** Every load of -G01 in +CAB1 has a current. **Not fine.** One has none: `+CAB1 makes at least 120 W, by the loads whose current
-is known; not checked against the 226.9 W it can lose at 40 °C`.
+**Fine.** Every load of -G01 in +CAB1 has a current. **Not fine.** One has none: `+CAB1's heat loss is at least 120 W, by the
+loads whose current is known; not checked against its capacity of 226.9 W at 40 °C`.
 
 **To put it right.** Type the current or power of the loads.
 
@@ -338,7 +340,7 @@ heat it makes.
 
 **The rule.** Its inside limit is the same as its ambient or lower.
 
-**What it leaves out.** No other heat check but the heater's and the missing dissipations is made while this stands.
+**What it leaves out.** No other heat check but the heater's and the missing heat losses is made while this stands.
 
 **Fine.** Ambient 35 °C, limit 40 °C. **Not fine.** 35 °C and 35 °C: `+CAB1's limit 35 °C is not above its 35 °C ambient`.
 
@@ -361,18 +363,18 @@ manufacturer gives, as ECAD ships none.
 
 **Settings.** The heat-transfer table, in **Settings ▸ Standards**.
 
-## Devices with no dissipation typed
+## Devices with no heat loss typed
 
 **What it means.** These devices count as making no heat, so the enclosure reads cooler than it is.
 
-**The rule.** One row for each enclosure with heat conditions: the number of devices at its location with no dissipation. A power supply
-with an efficiency has its loss worked out, and is not counted.
+**The rule.** One row for each enclosure with heat conditions: the number of devices at its location with no heat loss typed. A power supply
+with an efficiency has its heat loss worked out, and is not counted.
 
 **What it leaves out.** Devices that make no heat are counted too, until you type `0`.
 
 **Fine.** A supply that gives 240 W at 90 %: 240 × (1 / 0.9 − 1) = 26.7 W. **Not fine.** Three devices with nothing typed: `+CAB1: 3
-devices have no dissipation typed`.
+devices have no heat loss typed`.
 
-**To put it right.** Type the **Dissipation** from each datasheet, `0` where there is none.
+**To put it right.** Type the **Heat loss (W)** from each datasheet, `0` where there is none.
 
 **Settings.** None of its own.

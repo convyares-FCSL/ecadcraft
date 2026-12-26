@@ -208,7 +208,7 @@ impl Generic for Ignorecheck {
             Some(r) => Some(Text::new(r).map_err(|_| CmdError::input(format!("`reason` is one line of at most {MAX_REASON} characters.")))?),
         };
         if before.is_none() && !is_row(cx, &finding) {
-            return Err(CmdError::refused("No row of Checks has that `finding`. Take it from the row as `checks` gives it now."));
+            return Err(CmdError::not_found("check", "No row of Checks has that `finding`. Take it from the row as `checks` gives it now."));
         }
         let after = Ignore { reason: reason.clone() };
         let changed = before.as_ref() != Some(&after);

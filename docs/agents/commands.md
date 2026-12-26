@@ -31,8 +31,12 @@ For example:
 
 So the text changes when the struct's docs change, and it is the same everywhere it is shown. The full JSON
 Schema of a command's parameters is `commands::schema_of`, and of its reply `commands::reply_schema_of`; MCP's
-`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). A command whose input is not
-typed has an empty parameters text; a command whose reply is not typed yet has a null reply schema.
+`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). Every command offered to agents has
+the schema of its reply. A drawing command (`line`, `move`, `entities`) has a parameters text and no schema of its
+parameters.
+
+A command that is refused answers a sentence and a kind, from a closed list: `not_found`, `not_allowed`, `needs_value`,
+`in_use`, `read_only`, `busy`, `damaged_file` or `failed` ([what each means](mcp.md#the-kind-of-a-refusal)).
 
 ## Where an agent starts
 

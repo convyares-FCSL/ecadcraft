@@ -69,7 +69,7 @@ pub(crate) struct Target {
 pub(crate) fn target(
     doc: &Document, rep: RepresentationId, kind: PlacedText, connection_point: Option<ConnectionPointId>,
 ) -> Result<Target, CmdError> {
-    let r = doc.representations().get(&rep).ok_or_else(|| CmdError::refused(format!("No representation {}.", rep.hex())))?;
+    let r = doc.representations().get(&rep).ok_or_else(|| CmdError::not_found("representation", format!("No representation {}.", rep.hex())))?;
     let c = match r.subject {
         Subject::Device(c) if r.form == Form::Symbol => c,
         _ => return Err(CmdError::refused(crate::styles::commands::text::NOT_A_SYMBOL)),
@@ -88,7 +88,7 @@ pub(crate) fn target(
         PlacedText::PointLabel => {
             let t = connection_point.ok_or(CmdError::refused(NEEDS_CONNECTION_POINT))?;
             if doc.connection_points().get(&t).is_none_or(|x| x.device() != Some(c)) {
-                return Err(CmdError::refused(format!("No connection point {} on that symbol.", t.hex())));
+                return Err(CmdError::not_found("connection point", format!("No connection point {} on that symbol.", t.hex())));
             }
             let key = crate::devices::texts::point_key(doc, t).ok_or(CmdError::refused(NO_KEY))?;
             // A terminal's sides share one label, its first side's; a strip level's clamps, its last clamp's.
@@ -644,7 +644,7 @@ fn resolve_line(doc: &Document, p: &TextplaceParams) -> Result<RepresentationId,
         (Some(rep), None, None) => Ok(rep),
         (None, Some(r), None) => {
             if !doc.routes().contains_key(&r) {
-                return Err(CmdError::refused("No such line."));
+                return Err(CmdError::not_found("line", "No such line."));
             }
             lines_of(r).first().copied().ok_or(CmdError::refused(NOT_A_LINE))
         }

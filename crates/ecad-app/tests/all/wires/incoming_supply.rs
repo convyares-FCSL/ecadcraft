@@ -285,7 +285,7 @@ fn a_us_supply_gives_us_volt_drops() {
     for w in [motor, psu] {
         run(&mut h, "setprop", json!({"wire": w.hex(), "key": "length", "value": "5"}));
     }
-    run(&mut h, "rating", json!({"wire": psu.hex(), "load": "2"}));
+    run(&mut h, "rating", json!({"wire": psu.hex(), "current_drawn": "2"}));
     let drop = |h: &mut H, w: ecad_model::WireId| run(h, "ratings", json!({"wire": w.hex()}))["ratings"][0].clone();
     assert_eq!(drop(&mut h, motor)["voltdrop"], Value::Null, "nothing is assumed");
     pick(&mut h, US);

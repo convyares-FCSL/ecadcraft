@@ -1,5 +1,5 @@
 //! `power`: Power ▸ Current as a command. Every source in tree order, or one source with its loads, each
-//! load's current and where it came from, its diversity groups, peak and capacity. Reads only.
+//! load's current and where it came from, its diversity groups, inrush and capacity. Reads only.
 
 use std::collections::BTreeSet;
 
@@ -26,9 +26,9 @@ pub struct PowerParams {
     /// Apply diversity groups (default true). False counts every group all on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diversity: Option<bool>,
-    /// Answer the peak (default true).
+    /// Answer the inrush (default true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peak: Option<bool>,
+    pub inrush: Option<bool>,
     /// Skip this many rows (from the last answer's `next`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<usize>,
@@ -47,24 +47,24 @@ pub struct SourceRow {
     pub potential: Option<String>,
     /// What it may deliver, amperes (derated where typed).
     pub capacity: Option<f64>,
-    /// `capacity` is at most this and `used` at least: the inside temperature it is derated by rests on the loads whose
+    /// `capacity` is at most this and `load` at least: the inside temperature it is derated by rests on the loads whose
     /// current is known only.
     pub capacity_at_most: bool,
     /// Its rated current, amperes, when derated.
     pub rated: Option<f64>,
-    /// What it runs, amperes: of a protective device or a three-phase transformer, its most loaded line; of any other source, all its loads together.
-    pub running: f64,
-    /// The line `running` is of, when another line carries less.
+    /// The current drawn from it, amperes: of a protective device or a three-phase transformer, its most loaded line; of any other source, all its loads together.
+    pub current_drawn: f64,
+    /// The line `current_drawn` is of, when another line carries less.
     pub line: Option<String>,
-    /// A load past it has no known current: `running`, `peak` and `used` are at least this.
+    /// A load past it has no known current: `current_drawn`, `inrush` and `load` are at least this.
     pub at_least: bool,
-    /// Running plus the largest start, amperes (absent with `peak: false`).
-    pub peak: Option<f64>,
-    /// Its peak limit, amperes, when typed.
-    pub peak_limit: Option<f64>,
-    /// Running over capacity, percent.
-    pub used: Option<f64>,
-    /// `ok`, `above <n> %`, `over`, `peak over`, `no capacity`, `no load data`.
+    /// Its inrush, amperes: the current drawn while the largest load switches on (absent with `inrush: false`).
+    pub inrush: Option<f64>,
+    /// Its boost, amperes, when typed: what it gives for a short time.
+    pub boost: Option<f64>,
+    /// Its load: the current drawn over the capacity, percent.
+    pub load: Option<f64>,
+    /// `ok`, `above <n> %`, `over`, `inrush over`, `no capacity`, `no load data`.
     pub check: String,
 }
 
@@ -72,16 +72,16 @@ pub struct SourceRow {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct LoadRow {
     pub device: String,
-    /// Its running current, amperes.
-    pub amps: f64,
-    /// Its peak, amperes.
-    pub peak: f64,
+    /// The current it draws, amperes.
+    pub current_drawn: f64,
+    /// Its inrush, amperes.
+    pub inrush: f64,
     /// Where the current came from (`typed`, `from 2 W at 24 V`, `no data`).
     pub from: String,
     pub group: Option<String>,
     /// Reached through this potential, not by a wire from the source.
     pub through: Option<String>,
-    /// A source it feeds (a branch), drawing `amps`.
+    /// A source it feeds (a branch), drawing `current_drawn`.
     pub branch: bool,
     /// The volt drop added up from the incoming supply to it; from the last power supply or transformer on the way.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,15 +163,15 @@ pub fn ordered(doc: &Document, t: &LoadTree) -> Vec<(SourceKey, usize)> {
 }
 
 /// The Check column's word for a source.
-pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
-    match (b.capacity, b.used()) {
-        (None, _) if b.running > 0.0 || !b.loads.is_empty() => "no capacity".into(),
-        (Some(c), _) if c <= 0.0 && b.running > 0.0 => "over".into(),
+pub fn check_word(b: &SourceBudget, warn: f64, inrush: bool) -> String {
+    match (b.capacity, b.load()) {
+        (None, _) if b.current_drawn > 0.0 || !b.loads.is_empty() => "no capacity".into(),
+        (Some(c), _) if c <= 0.0 && b.current_drawn > 0.0 => "over".into(),
         (Some(_), Some(u)) if u > 1.0 => "over".into(),
         (Some(_), Some(u)) if u > warn => {
             format!("above {} %", ecad_model::geometry::units::decimal_text(warn * 100.0, 1))
         }
-        _ if peak && b.peak_limit.is_some_and(|l| b.peak > l) => "peak over".into(),
+        _ if inrush && b.boost.is_some_and(|l| b.inrush > l) => "inrush over".into(),
         _ if b.partial || b.at_most => "no load data".into(),
         _ => "ok".into(),
     }
@@ -186,11 +186,11 @@ pub fn current(doc: &Document, opts: Options) -> (LoadTree, Budget) {
 
 /// Every source of `t` with its row, in tree order ([`ordered`]): what the `power` command answers
 /// and Project ▸ Power shows. `warn` is the warn level as a share.
-pub fn source_rows(doc: &Document, t: &LoadTree, b: &Budget, warn: f64, peak: bool) -> Vec<(SourceKey, SourceRow)> {
-    ordered(doc, t).into_iter().filter_map(|(k, d)| b.sources.get(&k).map(|s| (k.clone(), row(doc, &k, d, s, warn, peak)))).collect()
+pub fn source_rows(doc: &Document, t: &LoadTree, b: &Budget, warn: f64, inrush: bool) -> Vec<(SourceKey, SourceRow)> {
+    ordered(doc, t).into_iter().filter_map(|(k, d)| b.sources.get(&k).map(|s| (k.clone(), row(doc, &k, d, s, warn, inrush)))).collect()
 }
 
-fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64, peak: bool) -> SourceRow {
+fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64, inrush: bool) -> SourceRow {
     SourceRow {
         source: super::trace::device_words(doc, k.device, k.output.as_deref()),
         depth,
@@ -199,13 +199,13 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
         capacity: b.capacity,
         capacity_at_most: b.at_most,
         rated: b.derate.and(b.rated),
-        running: b.running,
+        current_drawn: b.current_drawn,
         line: b.line.clone(),
         at_least: b.partial,
-        peak: peak.then_some(b.peak),
-        peak_limit: b.peak_limit,
-        used: b.used().map(|u| u * 100.0),
-        check: check_word(b, warn, peak),
+        inrush: inrush.then_some(b.inrush),
+        boost: b.boost,
+        load: b.load().map(|u| u * 100.0),
+        check: check_word(b, warn, inrush),
     }
 }
 
@@ -248,13 +248,13 @@ impl Generic for Power {
     fn run(p: PowerParams, cx: &mut Cx<'_>) -> Result<Outcome<PowerReply>, CmdError> {
         let doc = cx.doc;
         let opts = Options { diversity: p.diversity.unwrap_or(true), all_start: crate::defaults::power::all_start(doc) };
-        let peak = p.peak.unwrap_or(true);
+        let inrush = p.inrush.unwrap_or(true);
         let warn = crate::defaults::power::warn_level(doc);
         let (t, b) = current(doc, opts);
         let order = ordered(doc, &t);
         let total = order.len();
         let rows_of = |list: &[(SourceKey, usize)]| -> Vec<SourceRow> {
-            list.iter().filter_map(|(k, d)| b.sources.get(k).map(|s| row(doc, k, *d, s, warn, peak))).collect()
+            list.iter().filter_map(|(k, d)| b.sources.get(k).map(|s| row(doc, k, *d, s, warn, inrush))).collect()
         };
         let Some(text) = p.source else {
             let after = p.after.unwrap_or(0);
@@ -283,8 +283,8 @@ impl Generic for Power {
             .iter()
             .map(|l| LoadRow {
                 device: crate::devices::tags::tag_words(doc, l.device),
-                amps: l.amps,
-                peak: l.peak,
+                current_drawn: l.amps,
+                inrush: l.inrush,
                 from: l.from.words(),
                 group: l.group.clone(),
                 through: l.through.clone(),
@@ -294,8 +294,8 @@ impl Generic for Power {
             .collect();
         loads.extend(s.branches.iter().map(|d| LoadRow {
             device: super::trace::device_words(doc, d.key.device, d.key.output.as_deref()),
-            amps: d.amps,
-            peak: d.peak,
+            current_drawn: d.amps,
+            inrush: d.inrush,
             from: d.from.words(),
             group: None,
             through: None,
@@ -305,10 +305,10 @@ impl Generic for Power {
         let groups = s
             .groups
             .iter()
-            .map(|g| GroupRow { name: g.name.clone(), on_at_once: g.on.map(|o| o.shown()), members: g.members, saves: g.all_on - g.running })
+            .map(|g| GroupRow { name: g.name.clone(), on_at_once: g.on.map(|o| o.shown()), members: g.members, saves: g.all_on - g.current_drawn })
             .collect();
         Ok(Outcome::answer(PowerReply {
-            sources: vec![row(doc, &key, depth, s, warn, peak)],
+            sources: vec![row(doc, &key, depth, s, warn, inrush)],
             loads,
             groups,
             unreached: Vec::new(),

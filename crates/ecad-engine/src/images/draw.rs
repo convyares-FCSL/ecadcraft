@@ -126,7 +126,7 @@ pub(crate) fn edited(doc: &Document, placed: &PlacedImage, e: &Entity) -> Result
         _ => QuarterTurn::R270,
     };
     let layer = doc.layers().iter().find(|(_, l)| l.name.eq_ignore_ascii_case(&e.common.layer)).map(|(id, _)| *id);
-    let layer = layer.ok_or_else(|| CmdError::refused(format!("No layer is called {}.", e.common.layer)))?;
+    let layer = layer.ok_or_else(|| CmdError::not_found("layer", format!("No layer is called {}.", e.common.layer)))?;
     let after = PlacedImage { at: Pt::new(p.center.x, p.center.y), size: [p.size.x, p.size.y], turn, layer, ..placed.clone() };
     match after.problem() {
         Some(why) => Err(CmdError::refused(format!("The image cannot be placed: {why}."))),

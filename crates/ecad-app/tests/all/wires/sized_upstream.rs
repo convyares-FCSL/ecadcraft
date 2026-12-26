@@ -267,7 +267,7 @@ fn a_wire_to_a_fuse_bank_is_sized_for_its_outputs_together() {
 fn transformer(h: &mut H) -> (Option<f64>, f64) {
     let v = run(h, "power", json!({"source": "-T95"}));
     let r = v["sources"].as_array().unwrap().iter().find(|r| r["source"] == json!("-T95")).unwrap_or_else(|| panic!("{v}")).clone();
-    (r["capacity"].as_f64(), r["running"].as_f64().unwrap())
+    (r["capacity"].as_f64(), r["current_drawn"].as_f64().unwrap())
 }
 
 /// Power holds a transformer to the secondary current its wires are sized for: worked out, for three phases, or as typed. A

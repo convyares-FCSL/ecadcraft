@@ -112,7 +112,7 @@ fn members_of(doc: &Document, name: &str) -> Vec<DeviceId> {
 }
 
 fn existing(doc: &Document, name: &str) -> Result<DiversityGroup, CmdError> {
-    doc.settings().power.group(name).cloned().ok_or_else(|| CmdError::refused(format!("No diversity group {}.", name.trim())))
+    doc.settings().power.group(name).cloned().ok_or_else(|| CmdError::not_found("diversity group", format!("No diversity group {}.", name.trim())))
 }
 
 /// The ops and reply of one call.

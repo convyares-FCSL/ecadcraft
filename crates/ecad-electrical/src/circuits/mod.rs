@@ -39,7 +39,7 @@
 //! project keeps [`kept::Kept`] in a view of its own ([`view::RatingView`]), which the Checks list reads.
 //!
 //! Power's load tree ([`load_tree`]) and its sums ([`budget`]) live here too: each source, what it
-//! feeds, and its running, peak and capacity. The project keeps the tree in a view of its own
+//! feeds, and its current drawn, inrush and capacity. The project keeps the tree in a view of its own
 //! ([`power_view::PowerView`], with its update map), which the Checks list's Power and Heat rows read.
 //!
 //! This module reads the document; it changes nothing.
@@ -251,7 +251,7 @@ impl Circuit for ecad_model::objects::wire::Wire {
         Inputs::Wire(self.rating)
     }
     fn load(&self) -> Option<f64> {
-        self.load.map(|a| a.0)
+        self.current_drawn.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
@@ -266,7 +266,7 @@ impl Circuit for ecad_model::Cable {
         Inputs::Cable(self.rating)
     }
     fn load(&self) -> Option<f64> {
-        self.load.map(|a| a.0)
+        self.current_drawn.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
@@ -282,7 +282,7 @@ use ecad_model::objects::wire::Basis;
 pub(crate) const BASIS: &str = "rating.basis";
 pub(crate) const MANUAL: &str = "rating.manual";
 pub(crate) const BUNDLING: &str = "rating.bundling";
-pub(crate) const LOAD: &str = "load";
+pub(crate) const CURRENT_DRAWN: &str = "current_drawn";
 pub(crate) const PROTECTED_BY: &str = "protected_by";
 pub(crate) const METHOD: &str = "rating.method";
 pub const AMBIENT: &str = "rating.ambient";

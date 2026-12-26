@@ -133,7 +133,7 @@ impl Command for Showonpage {
                 })),
                 What::Symbols => Some(Shown::Symbols(match (params.device, subject()) {
                     (Some(d), _) if doc.devices().contains_key(&d) => d,
-                    (Some(_), _) => return Err(CmdError::refused("No such device.")),
+                    (Some(_), _) => return Err(CmdError::not_found("device", "No such device.")),
                     (None, Some(Subject::Device(d))) => d,
                     _ => return Err(CmdError::refused(NO_DEVICE)),
                 })),

@@ -135,7 +135,7 @@ fn a_cable_with_single_phase_loads_goes_by_its_worst_line() {
     close(volts, 5.15086);
     assert_eq!((shown.as_str(), line.as_deref(), supply.as_str()), ("2.2 %", Some("L2"), "400/230 V 3~"));
     let r = rating(&mut h, k);
-    assert_eq!(r["load"]["amps"].as_f64(), Some(10.0), "the load is the most loaded line's, not all three together: {r}");
+    assert_eq!(r["current_drawn"]["amps"].as_f64(), Some(10.0), "the load is the most loaded line's, not all three together: {r}");
     assert!(h.query_by_label("Worst line: L2 10 A, neutral 7.94 A").is_some(), "the panel names the line");
 
     // One lamp alone is a single-phase circuit: out and back, 2 × 10 A × 0.28716 Ω = 5.7432 V; of 230 V, 2.497 %.
@@ -159,7 +159,7 @@ fn a_cable_with_single_phase_loads_goes_by_its_worst_line() {
     assert!(matches!(over.as_slice(), [r] if r.contains("-W90 drops 5.6 % at 10 A in L2; limit 5 %")), "{over:?}");
 
     // 16 A typed on the cable, on whichever line: as much counted in the neutral, 32 A × 0.7179 Ω = 22.9728 V; 9.99 %.
-    run(&mut h, "rating", json!({"cable": k.hex(), "load": 16}));
+    run(&mut h, "rating", json!({"cable": k.hex(), "current_drawn": 16}));
     let (volts, shown, line, _) = drop_of(&mut h, k);
     close(volts, 22.9728);
     assert_eq!((shown.as_str(), line), ("10.0 %", None));

@@ -48,7 +48,7 @@ fn rating_and_ratingtable_are_one_agent_transaction_and_refused_with_writes_off(
     let (sess, _) = EcadMcp::open(&path, Options::default()).unwrap();
     let mut c = Client::new(sess);
     let log = c.log();
-    for (cmd, params) in [("rating", json!({"wire": "x", "load": "3"})), ("ratingtable", json!({"name": "T", "csv": SYNTHETIC}))] {
+    for (cmd, params) in [("rating", json!({"wire": "x", "current_drawn": "3"})), ("ratingtable", json!({"name": "T", "csv": SYNTHETIC}))] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
     }

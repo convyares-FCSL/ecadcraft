@@ -14,7 +14,7 @@ licensed to use. Every number in the examples below is made up.
 
 For each rated wire or cable: **Ib ≤ In ≤ Iz**.
 
-- **Ib**, the design current: the subject's own **Load** (typed, in A), else the current from Power (see
+- **Ib**, the design current: the subject's own **Current drawn** (typed, in A), else the current from Power (see
   "Current from Power").
 - **In**, the rated current of the protective device that feeds it, or the output current of a power supply with no
   protective device between (see below).
@@ -25,8 +25,8 @@ Checks rows:
 | Check | When |
 | --- | --- |
 | Wire or cable rated below its protective device (error) | Iz < In: `… carries 18.8 A; -Q01 is 20 A` |
-| Load above the protective device's rating | Ib > In; `load is at least …` when not every load's current is known |
-| Load not checked against the protective device's rating (note) | not every load's current is known, and those that are known are within In. One row for each device |
+| Current drawn above the protective device's rating | Ib > In; `current drawn at least …` when not every load's current is known |
+| Current drawn not checked against the protective device's rating (note) | not every load's current is known, and those that are known are within In. One row for each device |
 | Conductor at or above its maximum temperature (error) | the panel or ambient temperature reaches the insulation's limit |
 | Volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)`; `drops at least …` or `would drop …` when not every load's current is known |
 | Volt drop from the supply to the load over its limit | `-H91 is 12 % down from the supply; limit 5 %; -W91 drops the most, 4.0 %`; `at least …` when a length or a load on the way is missing |
@@ -35,7 +35,7 @@ Where ECAD can work out a larger size that passes, the error offers it as the fi
 data is missing: no protective device upstream, two devices feeding one subject, a device rating with
 no readable current, no rating data, no rating table chosen, no table value for the subject, panel wires
 with no bundling factor (× 1.00 used), cables with no cable type (Cu, 70 °C, class 5 assumed), cables
-with no load and no device (no volt drop), wires and cables with no volt drop (one row for each value missing, with
+with no known current and no device (no volt drop), wires and cables with no volt drop (one row for each value missing, with
 the number of wires or of cables), table rows not read or out of order.
 
 A wire or cable with no rating data makes no rows, so a project that does not rate wires is not nagged. A
@@ -43,11 +43,11 @@ length typed on a wire is enough for its volt drop.
 
 ## Current from Power
 
-A wire or cable with no load typed carries the running current of the loads Power traced past it
+A wire or cable with no current drawn typed carries the current drawn by the loads Power traced past it
 (see "Current" in `power.md`): every load reached on its net or past it (through a contact, a terminal
 block, a connector, its own pole of a breaker), with the source's diversity groups applied to just those loads, plus the input
 current of any source fed from there. A cable carries its
-most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A wire past which
+most loaded core. The **Current drawn** row shows it as `from Power`; one you type wins (`typed`). A wire past which
 no load gives a current (none typed, no power, no supply) reads `not known`, `no known load`:
 that is not 0 A.
 
@@ -55,11 +55,11 @@ On a net of several wires each wire carries what is past it, seen from the sourc
 from terminal to terminal to loads of 4 A, 2 A and 1 A carries 7 A in its first wire, 3 A in the second and 1 A in the
 last. Which way a wire is fed cannot always be known: it is in a ring, its net is fed by two sources, or
 its source is found by the potential only. It then counts all the current of its net, never less than its own, and the
-**Load** row says whose: `all of L1-03`. In a ring that is the wires that run along it, whether the wires make the ring
+**Current drawn** row says whose: `all of L1-03`. In a ring that is the wires that run along it, whether the wires make the ring
 or the lines are drawn in one. A ring can go on by an arrow and come back by another of its name, on this page or
 another. A rail with an arrow of its own name at both ends is no ring by itself. A lamp's own lead from a terminal of the
 ring still reads just the lamp. A net fed by two sources takes the larger. If you know what the wire carries, type its
-**Load**.
+**Current drawn**.
 
 When there is more than one way to a load, such as two contacts in parallel, which of them carries it depends on which
 are closed. Each way then reads all of the load, and so does each wire on it: with -K91 beside -K92 and -K93 in front
@@ -67,10 +67,10 @@ of a 4 A lamp, all their wires read 4 A. The device that feeds them counts the l
 
 A start button and its sealing contact fed from two terminals of one feed are, when both are closed, a second way beside the
 wire between those terminals. Part of what that wire carries on to other loads then comes by the contacts. How much depends
-on the resistances of the wires and the contacts, which ECAD does not know. So **Load** reads what the contacts' own loads
+on the resistances of the wires and the contacts, which ECAD does not know. So **Current drawn** reads what the contacts' own loads
 draw, and a row under it, **In parallel**, says the most it can be: `up to 5 A` for a 4 A lamp past the contacts and a 1 A lamp
 on the second terminal. Size the wires of that way for it. It reads `4 A or more` when a load in it has no current. The volt
-drop is worked out from **Load**: both ways join the same two places, so the contacts' way drops no more than the wire beside
+drop is worked out from **Current drawn**: both ways join the same two places, so the contacts' way drops no more than the wire beside
 it. `ratings` gives it as `beside`.
 
 A load fed through two or three poles of one device in series, the usual way to break DC or to load all the poles of a
@@ -78,9 +78,9 @@ motor breaker with one phase, counts once in each wire on the way: from the sour
 pole, and on to the load. A load tapped off between two poles counts up to there. It is the same for a breaker, a
 contactor, an isolator and an overload relay. The way back through another pole reads no load, as any return does.
 
-**Above the first breaker** the wires and cables carry what the breakers, fuses and power supplies below them run, line by
+**Above the first breaker** the wires and cables carry what the breakers, fuses and power supplies below them draw, line by
 line. The supply is taken to come in where the drawing ends: at a terminal, a plug or a device with one wire on it that is no
-load. A feed looped to breakers that run 4, 2 and 1 A carries 7 A to the first, 3 A to the second and 1 A to the last. Where the
+load. A feed looped to breakers whose loads draw 4, 2 and 1 A carries 7 A to the first, 3 A to the second and 1 A to the last. Where the
 drawing ends at several such places, or at none, which one the supply comes in at is not known, and each wire between them counts
 all the current of its net. It reads `at least` when part of what is fed is not told: a potential of the same name is drawn in
 two places with no arrow between them, or the feed goes on through a device whose inside ECAD does not know (a meter wired in
@@ -90,12 +90,12 @@ A lead to one pole of a breaker carries what that pole feeds. With poles 1 and 3
 past the first and one of 1 A past the second, the lead to 1 reads 4 A, the lead to 3 reads 1 A and the wire before the
 terminal 5 A.
 
-When some of those loads have a known current and others not, the **Load** row reads `at least 2 A`, `known loads only`.
-Against the protective device's rating that finds a load that is over already (`load is at least 5 A, the loads whose
+When some of those loads have a known current and others not, the **Current drawn** row reads `at least 2 A`, `known loads only`.
+Against the protective device's rating that finds one that is over already (`current drawn at least 5 A, by the loads whose
 current is known; above -Q03's 4 A`). Within the rating it proves nothing, so the check is not made and Checks says so
-in one note for the device, not one for each wire: Power's (`-Q03 runs at least 2 A, the loads whose current is known;
-not checked against the 4 A it gives`), or the rating's own for a device Power gives no such row. Give the loads their
-currents, or type the wire's or cable's **Load**. What a volt drop does then is in "Volt drop" below.
+in one note for the device, not one for each wire: Power's (`-Q03's loads draw at least 2 A, by those whose current is known;
+not checked against its capacity of 4 A`), or the rating's own for a device Power gives no such row. Give the loads their
+currents, or type the wire's or cable's **Current drawn**. What a volt drop does then is in "Volt drop" below.
 
 ## Where Iz comes from: the basis
 
@@ -175,7 +175,7 @@ and the cables for each missing value:
 | Shown | What to do |
 | --- | --- |
 | no length | type its **Length** |
-| load current not known | give every load past it its current, or type its **Load** |
+| current drawn not known | give every load past it its current, or type its **Current drawn** |
 | no wire size, no core size | give the wire, its type or the cable type a cross-section |
 | no rating table, no resistance in the rating table | choose a table with a resistance for the size |
 | above 16 mm²: not worked out | the reactance counts too above that size |
@@ -190,7 +190,7 @@ and the cables for each missing value:
   the other loads only add to it.
 - Otherwise a cable is worked out at the rating of its protective device, which is more than its loads draw, so the
   figure reads high. It says so under it: **Worked out at** `4 A`, `-Q03 rating`. Give the loads their currents for the real figure.
-- Otherwise, and always for a wire, there is no figure and `load current not known`.
+- Otherwise, and always for a wire, there is no figure and `current drawn not known`.
 
 **Over the limit.** The row in Checks names the next size that would be within it, with its figure: `(4 mm² would drop
 3.1 %)`. Only sizes up to 16 mm² are worked out, so when none of those is within it the row says so, and offers none:
@@ -291,7 +291,7 @@ way, and `-W90 not counted` has not. Panel wires drop little, but they are never
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
-tick or a warning, **Supply**, **Volt drop** and **Load**; for cables **Method**, **Voltage** and **System**, for wires **Length**. Each value you type there is one
+tick or a warning, **Supply**, **Volt drop** and **Current drawn**; for cables **Method**, **Voltage** and **System**, for wires **Length**. Each value you type there is one
 step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables
@@ -331,7 +331,7 @@ you click it. The [motor's other figures](devices.md#a-motors-figures) are worke
 
 ```
 rating {"wire": "<conductor id or wire number>", "basis": "datasheet", "bundling": "0.8"}
-rating {"cable": "-W01", "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "load": 0.5}
+rating {"cable": "-W01", "basis": "table", "method": "E", "ambient": 35, "grouped": 3, "current_drawn": 0.5}
 rating {"cable": "-W01", "vd_limit": 7}
 rating {"location": "+CAB1", "temperature": 40}
 ratingtable {"name": "My table", "source": "<where the values come from>", "csv": "capacity,E,pvc,3,1.5,20"}
