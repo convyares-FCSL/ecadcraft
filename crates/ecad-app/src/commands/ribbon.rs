@@ -44,6 +44,10 @@ pub enum ShellRun {
     Checks,
     /// Fit the page.
     Fit,
+    /// Fit what is selected.
+    ZoomSelection,
+    /// Open the selection filter's menu in the bottom bar.
+    Filters,
     /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
     Show(ecad_engine::pointer::shown::What),
     /// Open or close the companion half beside the page (Reports in Draw).
@@ -459,8 +463,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
-pub const WHY_FILTERS: &str = "Selection filters come later.";
-pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
 pub const WHY_PRESETS: &str = "Layout presets come later.";
 pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
@@ -743,11 +745,19 @@ const VIEW: &[Group] = &[
             b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
             b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
             b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
-            off("Filters", Icon::Filter, WHY_FILTERS),
+            b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters)),
         ],
         &[],
     ),
-    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit))], &[]),
+    g(
+        "Navigate",
+        2,
+        &[
+            b("Zoom to selection", Icon::Search, Some("zoom_selection"), Run::Shell(ShellRun::ZoomSelection)),
+            b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit)),
+        ],
+        &[],
+    ),
     EDITORS,
     g(
         "Layout",

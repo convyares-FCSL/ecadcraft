@@ -448,7 +448,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-9 | Measure a distance or an area | Not built | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 ✓ | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
-| DRW-13 | Selection filters, and zoom to what is selected | Greyed | Design |
+| DRW-13 W | Selection filters, and zoom to what is selected | Built; symbols, wires, texts, shapes and cables, in the bottom bar; Shift+F zooms to the selection | Design |
 | DRW-14 | One box for function and location, drawn by dragging, and an outline box for a device or PLC. A location and a function each have a **Tag** (`+CP1`, IEC 81346) and a **Description** (Main room), named so everywhere; a box shows its tag, its description or both, by project setting and per box | Greyed; the tag is called Code on screen, and a box always shows both | Design |
 | DRW-17 W | A symbol dropped on a wire's free end joins it | Built; placed, moved, grabbed or copied, and on a T or a corner of a wire too. On a straight piece of a wire only a terminal joins | Use |
 | DRW-18 ✓ | Double-click a reference to follow it, and see the other page when hovering | Built | Owner |

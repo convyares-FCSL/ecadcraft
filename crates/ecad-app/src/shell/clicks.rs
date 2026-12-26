@@ -207,6 +207,7 @@ impl App {
                 b.contains(at).then(|| (b.width() * b.height(), e.handle))
             })
             .collect();
+        under.retain(|(_, h)| !self.cad.session.left_out.contains(h));
         under.sort_by(|a, b| a.0.total_cmp(&b.0));
         let under: Vec<Handle> = under.into_iter().map(|(_, h)| h).collect();
         let p = self.project.clone()?;

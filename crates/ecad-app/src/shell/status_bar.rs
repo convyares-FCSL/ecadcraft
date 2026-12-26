@@ -692,9 +692,15 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
     }
 
-    // ---- The page well, centred, between the status and the toggles.
-    let ww = size::PAGE_WELL.min((tp.left() - space::M) - (status_right + space::M)).max(0.0);
-    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (tp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
+    // ---- What clicks and windows take, left of the toggles.
+    let fw = crate::shell::filter::width(ui, t.shell.filter, BTN) + 2.0 * space::XS;
+    let fp = pill_at(tp.left() - space::M - fw, fw);
+    bar::pill(ui, fp);
+    crate::shell::filter::show(t, ui, Rect::from_center_size(fp.center(), vec2(fw - 2.0 * space::XS, BTN)));
+
+    // ---- The page well, centred, between the status and the filter.
+    let ww = size::PAGE_WELL.min((fp.left() - space::M) - (status_right + space::M)).max(0.0);
+    let cx = rect.center().x.clamp(status_right + space::M + ww / 2.0, (fp.left() - space::M - ww / 2.0).max(status_right + space::M + ww / 2.0));
     let well = Rect::from_center_size(pos2(cx, y), vec2(ww, PILL_H));
     page_well(t, ui, well);
 

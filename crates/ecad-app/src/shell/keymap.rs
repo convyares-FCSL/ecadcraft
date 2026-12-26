@@ -202,6 +202,7 @@ pub const TABLE: &[Entry] = &[
     e("back", Group::Window, &["Alt+Left"]),
     e("forward", Group::Window, &["Alt+Right"]),
     e("fit", Group::Window, &["F"]),
+    e("zoom_selection", Group::Window, &["Shift+F"]),
     fixed("saving", Group::Window, &["Ctrl+S"]),
     fixed("zoom_ui", Group::Window, &["Ctrl+=", "Ctrl+-"]),
     fixed("escape", Group::Window, &["Esc"]),

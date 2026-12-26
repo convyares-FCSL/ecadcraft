@@ -7,6 +7,7 @@
 //! - At "Select objects" the words `W`, `C`, `BOX`, `F`, `WP`, `CP` and `G` ask for a window, a crossing window, either, a
 //!   fence, a polygon, a crossing polygon and a group; `ALL`, `L` and `P` take everything, the last shape drawn and what the
 //!   last command worked on; `SI` ends the prompt after one selection.
+//! - Shapes left out ([`Session::left_out`]) are never taken: a click goes through them to what lies beneath.
 
 use std::collections::HashSet;
 
@@ -129,8 +130,18 @@ impl Session {
         self.pixel_size() * self.settings.pickbox.max(1.0) * 1.5
     }
 
-    /// `picked`, and after them the other shapes of their groups.
-    fn with_groups(&self, picked: Vec<Handle>) -> Vec<Handle> {
+    /// The shape a selecting click at `p` takes.
+    pub(crate) fn shape_at(&self, p: Vec2, reach: f64) -> Result<Option<Handle>> {
+        let d = self.doc()?;
+        if self.left_out.is_empty() {
+            return Ok(pick::pick(d, p, reach));
+        }
+        Ok(pick::pick_all(d, p, reach).into_iter().find(|h| !self.left_out.contains(h)))
+    }
+
+    /// `picked` without what is left out, and after them the other shapes of their groups.
+    fn with_groups(&self, mut picked: Vec<Handle>) -> Vec<Handle> {
+        picked.retain(|h| !self.left_out.contains(h));
         let Ok(d) = self.doc() else { return picked };
         if !self.settings.pickgroups || !d.groups.iter().any(|g| g.selectable) {
             return picked;
@@ -139,7 +150,7 @@ impl Session {
         let direct = seen.clone();
         let mut out = picked;
         for g in d.groups.iter().filter(|g| g.selectable && g.members.iter().any(|h| direct.contains(h))) {
-            let shown = |h: &Handle| d.model.get(*h).is_some_and(|e| d.is_visible(e));
+            let shown = |h: &Handle| !self.left_out.contains(h) && d.model.get(*h).is_some_and(|e| d.is_visible(e));
             out.extend(g.members.iter().copied().filter(|h| shown(h) && seen.insert(*h)));
         }
         out
@@ -153,7 +164,7 @@ impl Session {
             let took = pick::select_window(self.doc()?, window, p.x < w.corner.x);
             return Ok(Some((self.with_groups(took), true)));
         }
-        let picked = pick::pick(self.doc()?, p, self.reach());
+        let picked = self.shape_at(p, self.reach())?;
         if picked.is_none() {
             self.pending_window = Some(PendingWindow { corner: p, during_command: self.running.is_some() });
         }
@@ -193,7 +204,7 @@ impl Session {
     /// The shapes a click at `p` could mean, topmost first.
     pub fn pick_candidates(&self, p: Vec2) -> Vec<Handle> {
         match self.doc() {
-            Ok(d) if self.click_picks() => pick::pick_all(d, p, self.reach()),
+            Ok(d) if self.click_picks() => pick::pick_all(d, p, self.reach()).into_iter().filter(|h| !self.left_out.contains(h)).collect(),
             _ => Vec::new(),
         }
     }

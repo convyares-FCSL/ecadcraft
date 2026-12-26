@@ -41,7 +41,13 @@
     "cmd.modifytext": "Change Text",
     "cmd.findtext": "Find Text",
     "cmd.replacetext": "Replace Text",
-    "shell.intent.type_the_words": "Type the text. Enter starts a new line; Ctrl+Enter or a click beside it finishes"
+    "shell.intent.type_the_words": "Type the text. Enter starts a new line; Ctrl+Enter or a click beside it finishes",
+    "shell.filter.what_it_does": "What clicks and selection windows take",
+    "shell.filter.only": "Only: {kinds}",
+    "shell.filter.without": "Without: {kinds}",
+    "shell.filter.nothing": "Takes nothing",
+    "shell.filter.only_this": "Only",
+    "shell.ribbon.select_something_first": "Select something first."
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -85,7 +91,13 @@
     "cmd.modifytext": "Modifier le texte",
     "cmd.findtext": "Chercher un texte",
     "cmd.replacetext": "Remplacer un texte",
-    "shell.intent.type_the_words": "Tapez le texte. Entrée commence une ligne ; Ctrl+Entrée ou un clic à côté termine"
+    "shell.intent.type_the_words": "Tapez le texte. Entrée commence une ligne ; Ctrl+Entrée ou un clic à côté termine",
+    "shell.filter.what_it_does": "Ce que prennent les clics et les fenêtres de sélection",
+    "shell.filter.only": "Seulement : {kinds}",
+    "shell.filter.without": "Sans : {kinds}",
+    "shell.filter.nothing": "Ne prend rien",
+    "shell.filter.only_this": "Seulement",
+    "shell.ribbon.select_something_first": "Sélectionnez d'abord quelque chose."
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -129,6 +141,12 @@
     "cmd.modifytext": "Text ändern",
     "cmd.findtext": "Text suchen",
     "cmd.replacetext": "Text ersetzen",
-    "shell.intent.type_the_words": "Text eingeben. Eingabe beginnt eine neue Zeile; Strg+Eingabe oder ein Klick daneben beendet"
+    "shell.intent.type_the_words": "Text eingeben. Eingabe beginnt eine neue Zeile; Strg+Eingabe oder ein Klick daneben beendet",
+    "shell.filter.what_it_does": "Was Klicks und Auswahlfenster nehmen",
+    "shell.filter.only": "Nur: {kinds}",
+    "shell.filter.without": "Ohne: {kinds}",
+    "shell.filter.nothing": "Nimmt nichts",
+    "shell.filter.only_this": "Nur",
+    "shell.ribbon.select_something_first": "Wählen Sie zuerst etwas aus."
   }
 }

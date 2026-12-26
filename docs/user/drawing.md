@@ -134,6 +134,12 @@ selected. A click on empty paper clears the selection. To select several at once
 a box on empty paper (left to right: what is inside it; right to left: what it touches); it replaces
 the selection, and with Shift held it adds instead.
 
+**Filters**, the funnel in the bottom bar (also View ▸ Panels ▸ **Filters**), sets what clicks, boxes and Ctrl+A take:
+symbols, wires, texts, shapes and cables, each with a tick and an **Only** beside it. While a kind is left out the funnel is
+lit and says so (`Only: Wires`, `Without: Texts`), and a click goes through that kind to what lies beneath. The filter
+stays on from page to page until **All** is pressed or ECAD is closed. A tool that asks for one certain object still
+finds it.
+
 ## Move, turn, copy, delete
 
 Keys act on the selection while the pointer is over the page and nothing prompts:
@@ -178,6 +184,7 @@ next, as drawing the lines there would.
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
+| Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ] | Fold or open the inspector |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |

@@ -10,7 +10,7 @@ use crate::common::{ById, by_id};
 use crate::pages::project_panel::{doc, head, key, ok, pointer, take};
 use crate::shell::on_the_demo::H;
 
-fn demo(deltas: Deltas, page: usize) -> (tempfile::TempDir, H, PageId) {
+pub(crate) fn demo(deltas: Deltas, page: usize) -> (tempfile::TempDir, H, PageId) {
     let (tmp, mut h) = crate::plc::counts_on_the_demo::demo(deltas);
     let page = doc(&mut h).page_order()[page];
     h.state_mut().show_page(page).unwrap();
@@ -25,11 +25,11 @@ fn typed(h: &mut H, words: &str) {
     h.run_steps(2);
 }
 
-fn at(h: &H, x: f64, y: f64) -> Pos2 {
+pub(crate) fn at(h: &H, x: f64, y: f64) -> Pos2 {
     h.state().cad.canvas.xf.unwrap().to_screen(Vec2::new(x, y))
 }
 
-fn click(h: &mut H, p: Pos2) {
+pub(crate) fn click(h: &mut H, p: Pos2) {
     for pressed in [None, Some(true), Some(false)] {
         pointer(h, p, pressed);
     }

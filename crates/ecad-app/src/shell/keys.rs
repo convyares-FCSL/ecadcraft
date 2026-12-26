@@ -117,6 +117,13 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     let over_main = ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p));
     let prompting = t.cad.session.prompting();
+    if draw
+        && !prompting
+        && let Some(c) = keymap::take_chord(ctx, "zoom_selection")
+    {
+        drop_chord(ctx, c);
+        t.zoom_to_selection();
+    }
     // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
     if draw
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))

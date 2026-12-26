@@ -302,7 +302,11 @@ fn hover(app: &mut CadApp, pointer: &Pointer, raw: Option<Vec2>) {
     };
     if pointer.at != app.canvas.hover_at {
         let reach = reach(app, &xf);
-        app.canvas.hover = app.session.doc().ok().and_then(|d| pick(d, p, reach));
+        app.canvas.hover = if app.session.click_picks() {
+            app.session.shape_at(p, reach).ok().flatten()
+        } else {
+            app.session.doc().ok().and_then(|d| pick(d, p, reach))
+        };
         app.canvas.hover_at = pointer.at;
     }
 }

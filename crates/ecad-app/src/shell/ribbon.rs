@@ -491,6 +491,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
     match b.run {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
+        Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => {
@@ -754,7 +755,15 @@ impl App {
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::ZoomSelection => need(open).and_then(|()| {
+                if self.cad.session.selection().is_empty() {
+                    Err(Greyed::from(tr!("shell.ribbon.select_something_first").to_string()))
+                } else {
+                    Ok(())
+                }
+            }),
             ShellRun::Fit
+            | ShellRun::Filters
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
@@ -897,6 +906,10 @@ impl App {
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }
+                ShellRun::ZoomSelection => {
+                    self.zoom_to_selection();
+                }
+                ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::Split => {
                     self.shell.state.companion = match self.shell.state.companion {
                         Some(_) => None,

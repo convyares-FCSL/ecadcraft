@@ -191,6 +191,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Properties => Command("deviceprops"),
         ShellRun::Checks => Command("checks"),
         ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::ZoomSelection => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::Filters => Window("what the person's clicks take; an agent names its objects"),
         ShellRun::Split => Window(VIEW),
         ShellRun::Show(_) => Command("showonpage"),
         ShellRun::NewPage => Command("newpage"),
