@@ -205,11 +205,20 @@ pub struct RatedAt {
     pub amps: Option<f64>,
 }
 
-/// What a protective device, a switching device or a supply is rated or set at: one [`RatedAt`], or for a fuse bank one
+/// What device `c`, a protective device, a switching device or a supply, is rated or set at: one [`RatedAt`], or for a fuse bank one
 /// for each different fuse rating. A contactor says its AC-3 current, else its thermal one; a power supply its output
 /// current, else its power; a transformer its power, and sorts by its output current. Empty for any other device, and
 /// when none of these is set.
-pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
+pub fn rated_at(doc: &ecad_model::Document, c: ecad_model::DeviceId) -> Vec<RatedAt> {
+    let Some(d) = doc.devices().get(&c) else { return Vec::new() };
+    let DeviceType::PowerSupply(PowerSupply::Transformer(_)) = &d.device_type else { return rated_by_type(&d.device_type) };
+    let parts: Vec<_> = d.device_type.rating_parts().into_iter().filter(|(word, _)| *word == "apparent_power").collect();
+    let amps = crate::circuits::trace::amps_of(doc, c, None);
+    if parts.is_empty() { Vec::new() } else { vec![RatedAt { parts, amps }] }
+}
+
+/// [`rated_at`] of a device whose type alone says it: every one but a transformer, whose current goes by its points too.
+fn rated_by_type(t: &DeviceType) -> Vec<RatedAt> {
     let one = |words: &[&str], amps: Option<f64>| {
         let mut parts = t.rating_parts();
         parts.retain(|(word, _)| words.contains(word));
@@ -230,8 +239,8 @@ pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
             let word = if p.output_current.is_some() { "current" } else { "power" };
             return one(&[word], p.output_current.map(|a| a.0));
         }
-        DeviceType::PowerSupply(PowerSupply::Transformer(x)) => return one(&["apparent_power"], crate::circuits::budget::transformer_output(x)),
-        DeviceType::Sensor(_)
+        DeviceType::PowerSupply(PowerSupply::Transformer(_))
+        | DeviceType::Sensor(_)
         | DeviceType::Motor(_)
         | DeviceType::Load(_)
         | DeviceType::Indicator(_)
@@ -245,7 +254,7 @@ pub fn rated_at(t: &DeviceType) -> Vec<RatedAt> {
     let mut out: Vec<RatedAt> = Vec::new();
     for rating in bank.outputs.values() {
         let fuse = Protection::Fuse(ecad_model::objects::devices::SingleFuse { rating: rating.clone(), serves: None });
-        for r in rated_at(&DeviceType::Protection(fuse)) {
+        for r in rated_by_type(&DeviceType::Protection(fuse)) {
             if !out.contains(&r) {
                 out.push(r);
             }

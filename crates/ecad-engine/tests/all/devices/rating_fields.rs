@@ -258,7 +258,7 @@ fn a_motor_circuit_breaker_and_a_power_supply_take_their_whole_plate() {
     let q = device(&mut h, "mpcb3", (100.0, 100.0));
     let set = |h: &mut H, c: DeviceId, key: &str, v: &str| h.run("setprop", json!({"device": c.hex(), "key": key, "value": v})).unwrap();
     let rating = |h: &mut H, c: DeviceId| h.doc().devices()[&c].device_type.rating().unwrap();
-    let listed = |h: &mut H| ecad_electrical::devices::ratings::rated_at(&h.doc().devices()[&q].device_type)[0].clone();
+    let listed = |h: &mut H| ecad_electrical::devices::ratings::rated_at(&h.doc(), q)[0].clone();
     set(&mut h, q, "rating.current", "4 A");
     assert_eq!((listed(&mut h).parts, listed(&mut h).amps), (vec![("current", "4 A".to_string())], Some(4.0)));
     set(&mut h, q, "rating", "2.5-4A class 10 50kA 3P 690 V AC");

@@ -155,7 +155,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-two-devices", "Fed by two protective devices", Severity::Note),
     ("rating-device-unread", "Device rating has no readable current", Severity::Note),
     ("rating-named-device", "Protected by a device that is not a protective kind", Severity::Note),
-    ("rating-no-data", "Protected wires with no rating data", Severity::Note),
+    ("rating-no-data", "Wires with no rating data", Severity::Note),
     ("rating-no-table", "No rating table value for this subject", Severity::Note),
     ("rating-table-bad-row", "Rating table rows not read", Severity::Note),
     ("rating-table-odd", "Rating table values out of order", Severity::Note),

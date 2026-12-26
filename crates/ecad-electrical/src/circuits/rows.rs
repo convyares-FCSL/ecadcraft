@@ -371,13 +371,13 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         };
         row(CheckKind::RatingNoDevice, said, Some(Fix::ShowRatedWires));
     }
-    // Rated subjects lacking a value, and protected wires with no rating data.
+    // Rated subjects lacking a value, and wires from a device or a supply with no rating data.
     let no_data = t.no_data + k.unrated();
     if no_data > 0 {
         let said = if no_data == 1 {
-            Sentence::new("1 protected wire or cable has no rating data")
+            Sentence::new("1 wire or cable has no rating data")
         } else {
-            Sentence::new("{n} protected wires and cables have no rating data").with("n", no_data)
+            Sentence::new("{n} wires and cables have no rating data").with("n", no_data)
         };
         row(CheckKind::RatingNoData, said, Some(Fix::OpenStandards(ecad_model::StyleCatalogue::Wire)));
     }
