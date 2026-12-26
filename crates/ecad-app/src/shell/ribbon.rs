@@ -739,6 +739,9 @@ impl App {
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::StepCheck(_) => need(open).and_then(|()| {
+                if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
+            }),
             ShellRun::Fit
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
@@ -881,6 +884,7 @@ impl App {
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
                 ShellRun::Checks => self.show_checks(),
+                ShellRun::StepCheck(forward) => self.step_check(forward),
                 ShellRun::Show(what) => self.show_on_page(what),
                 ShellRun::Fit => {
                     self.fit_sheet();

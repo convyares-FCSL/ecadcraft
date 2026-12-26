@@ -550,12 +550,13 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
 | UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 60 greyed ribbon entries | Review |
-| UI-3 | Step to the next or previous check from the ribbon, and pages in a long Checks table | Greyed | Design |
+| UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
 | UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
+| UI-22 | **Draw ▸ Check ▸ This page** lists the checks of the page shown | It opens the whole project's list, as **Project** beside it does | Found building UI-3 |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |

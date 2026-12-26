@@ -22,6 +22,16 @@ on the drawing, never a block on your work. Every check is worked out from the p
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.
 
+**Draw ▸ Check ▸ Next** and **Previous** go from one check to the next without the list: each shows its place as a
+click on its row does, picks the row in the Checks screen and is said on the command line (`Check 3 of 12: …`). They
+follow the order, the search and the chips of the Checks screen, pass over rows that are on no page and ignored rows,
+and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
+one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
+Panels; go back to Draw to go on.
+
+A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Appearance ▸ **Long
+lists** makes it one scrolling column.
+
 The Release dialog shows the same checks grouped for a release; see [releases.md](releases.md).
 
 ## Showing it on the page
