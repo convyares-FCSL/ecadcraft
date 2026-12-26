@@ -6,6 +6,7 @@
 //! the run covers its width across the axis. A footprint's rectangle is centred on its placement, its
 //! width and height swapped when it is turned a quarter turn sideways.
 
+use ecad_model::Pt;
 use ecad_model::objects::panel::{Axis, FacePt, ItemPoint, PanelItemKind, PanelPlacement, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
@@ -17,8 +18,15 @@ pub struct Rect {
     pub y1: f64,
 }
 
-/// How much two rectangles may touch without counting as overlapping: butted devices share an edge.
-const TOUCH: f64 = 1e-6;
+/// How far two rectangles may reach into each other and still stand side by side, in millimetres. A size typed from a datasheet and the
+/// maker's model differ by some tenths (a breaker of 18 mm is 17.7 in 3D), so devices butted in 3D reach into each other by ECAD's sizes. An
+/// update from 3D takes such differences for the same, in each device's size and in its place.
+pub const BUTTED_MM: f64 = 1.0;
+/// How far apart two lengths may be and still be the same place or size, millimetres: what rounding in a file or a 3D
+/// program moves, and less than anyone sets on a panel.
+pub const SAME_MM: f64 = 0.5;
+/// How far apart two ends of a cut path may be and still be one point.
+const JOINED: f64 = 1e-9;
 
 impl Rect {
     /// The rectangle of size `size` centred on `at`.
@@ -39,9 +47,10 @@ impl Rect {
         FacePt::new((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
     }
 
-    /// Whether the two share more than an edge.
+    /// Whether the two reach into each other by more than [`BUTTED_MM`], both across and up.
     pub fn overlaps(&self, o: &Rect) -> bool {
-        self.x0 < o.x1 - TOUCH && o.x0 < self.x1 - TOUCH && self.y0 < o.y1 - TOUCH && o.y0 < self.y1 - TOUCH
+        let (across, up) = (self.x1.min(o.x1) - self.x0.max(o.x0), self.y1.min(o.y1) - self.y0.max(o.y0));
+        across > BUTTED_MM && up > BUTTED_MM
     }
 
     /// How far it reaches past a face of size `face` (0 when wholly inside), in millimetres: the largest
@@ -125,4 +134,42 @@ pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     };
     end.or_else(|| item_rect(kind).map(|r| r.point(p)))
+}
+
+/// The pieces of the path `points` inside the rectangle, each whole.
+pub fn paths_inside(points: &[Pt], lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
+    let mut out: Vec<Vec<Pt>> = Vec::new();
+    for w in points.windows(2) {
+        let [a, b] = w else { continue };
+        let Some((a, b)) = segment_inside(*a, *b, lo, hi) else { continue };
+        match out.last_mut().filter(|path| path.last().is_some_and(|end| end.dist(a) <= JOINED)) {
+            Some(path) => path.push(b),
+            None => out.push(vec![a, b]),
+        }
+    }
+    out
+}
+
+/// The part of the line from `a` to `b` inside the rectangle (Liang–Barsky).
+fn segment_inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(Pt, Pt)> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
+        if p.abs() < 1e-12 {
+            if q < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = q / p;
+        if p < 0.0 {
+            t0 = t0.max(t);
+        } else {
+            t1 = t1.min(t);
+        }
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some((Pt::new(a.x + t0 * dx, a.y + t0 * dy), Pt::new(a.x + t1 * dx, a.y + t1 * dy)))
 }

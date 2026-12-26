@@ -385,8 +385,10 @@ calculate is in [circuits.md](circuits.md).
 | [Busbar not drawn: a device left its rail](checks/panel.md#busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
 | [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |
 | [Loose part also drawn on a panel](checks/panel.md#loose-part-also-drawn-on-a-panel) | `loose-and-drawn` | Note |
-| [Drawing from 3D out of date](checks/panel.md#drawing-from-3d-out-of-date) | `underlay-out-of-date` | Warning |
-| [Drawing from 3D names a device not in the project](checks/panel.md#drawing-from-3d-names-a-device-not-in-the-project) | `underlay-unknown-device` | Note |
+| [Panel not as in 3D](checks/panel.md#panel-not-as-in-3d) | `differs-from-3d` | Warning |
+| [Left out by the last update from 3D](checks/panel.md#left-out-by-the-last-update-from-3d) | `left-out-of-3d-update` | Warning |
+| [Picture from 3D of another size](checks/panel.md#picture-from-3d-of-another-size) | `picture-out-of-date` | Note |
+| [Picture from 3D missing or damaged](checks/panel.md#picture-from-3d-missing-or-damaged) | `view-lost` | Warning |
 
 ### Power and heat
 

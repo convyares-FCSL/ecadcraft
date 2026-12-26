@@ -184,10 +184,13 @@ impl Session {
             return Ok(());
         }
         if prompt.accept.point {
-            let n = self.read_typed_in()?.scale;
-            let typed_length = |t: &str| parse_distance(t).map(|d| d / n);
             let from = self.typed_from();
-            if let Some(typed) = parse_point(t, from.to_typed(self.last_point)) {
+            let own = prompt.unit.is_some();
+            let n = if own { from.scale } else { self.read_typed_in()?.scale };
+            let typed_length = |t: &str| parse_distance(t).map(|d| d / n);
+            // In a unit of the prompt's own a point is how far to go from its base, with `@` or without.
+            let last = if own { Vec2::ZERO } else { from.to_typed(self.last_point) };
+            if let Some(typed) = parse_point(t, last) {
                 return self.point_typed(typed, from.to_drawing(typed));
             }
             let track = self.tracker.last.as_ref().filter(|t| t.point.near(self.cursor, 1e-9) && !prompt.accept.number);

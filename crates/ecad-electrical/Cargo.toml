@@ -17,7 +17,8 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 # `ecad_model::word_enum!` derives strum's traits in the crate that declares the enum.
 strum = { workspace = true }
-serde_json = { workspace = true }
+# A part view in the drawing file from 3D is measured before it is read (`panel::drawing_file`).
+serde_json = { workspace = true, features = ["raw_value"] }
 # Command parameters carry their JSON Schema (the generic runner, design commands.md).
 schemars = { workspace = true }
 # The built-in defaults are TOML data; parsing only, spans kept.

@@ -69,6 +69,7 @@ pub struct PanelView {
     pub code: String,
     pub enclosure: Enclosure,
     pub scale: Scale,
+    pub device_detail: ecad_model::objects::panel::DeviceDetail,
     /// The rail, trunking run or cut-out selected; `None` with nothing selected.
     pub item: Option<ItemView>,
     /// The fields the project renamed (Settings ▸ Checks).
@@ -111,7 +112,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     use ecad_engine::project::Mapped;
     use ecad_model::objects::panel_labels::{LabelKey, Labelled};
     let doc = p.ledger.document();
-    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, .. } = doc.pages().get(&page)?.kind else { return None };
+    let ecad_model::PageKind::PanelLayout { enclosure: eid, scale, view } = doc.pages().get(&page)?.kind else { return None };
     let enclosure = doc.enclosures().get(&eid)?.clone();
     let mut items = BTreeSet::new();
     if !selection.is_empty() {
@@ -152,6 +153,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
         at,
         selection: selection.to_vec(),
         id: eid,
+        device_detail: view.device_detail,
         code: panel::checks::code(doc, &enclosure),
         enclosure,
         scale,

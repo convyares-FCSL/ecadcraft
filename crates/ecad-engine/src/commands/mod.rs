@@ -68,6 +68,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
     v.extend(crate::underlay::specs());
+    v.extend(crate::from_3d::specs());
     v.extend(crate::images::specs());
     for s in &mut v {
         s.params = help_of(s.id);
@@ -151,6 +152,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::CloseUpCmd>(),
     Entry::of::<ecad_electrical::panel::commands::Panellabel>(),
     Entry::of::<ecad_electrical::panel::commands::Panelautoplace>(),
+    Entry::of::<ecad_electrical::panel::from_3d::link::Paneldetach>(),
+    Entry::of::<ecad_electrical::panel::from_3d::link::Panelfollow>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<ecad_electrical::reports::commands::report::ReportCmd>(),
@@ -470,6 +473,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,
             crate::underlay::TYPED,
+            crate::from_3d::TYPED,
             crate::images::TYPED,
         ]
         .concat(),

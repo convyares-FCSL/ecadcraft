@@ -27,8 +27,9 @@ use eframe::egui;
 
 /// The app, start-up timing, the first launch's fit, the system's animation setting (read
 /// once a frame into `CadApp::system_animations`, so reduced motion stills what moves), and the
-/// system's file pickers the app asks for (shown at the end of each frame, never blocking it).
-struct Desktop(App, Option<Timing>, window::FirstFit, SystemReader, craft_dialogs::service::FilePanels);
+/// system's file pickers the app asks for (shown at the end of each frame, never blocking it), and the window's last state
+/// that can be restored.
+struct Desktop(App, Option<Timing>, window::FirstFit, SystemReader, craft_dialogs::service::FilePanels, window::LastWindow);
 
 /// Start-up timing still running (only with `ECAD_STARTUP_TIMING` on).
 struct Timing {
@@ -47,6 +48,7 @@ impl eframe::App for Desktop {
                 ctx.send_viewport_cmd(c);
             }
         }
+        self.5.look(ctx);
         self.0.cad.system_animations = self.3.read().reduced_motion.map(|reduced| !reduced);
         self.0.logic(ctx);
     }
@@ -79,6 +81,11 @@ impl eframe::App for Desktop {
         }
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        // eframe has just put the window's state here; a minimised window's is not one to open with.
+        let saving = storage.get_string(window::WINDOW_KEY);
+        if let Some(last) = self.5.keep(saving.as_deref()) {
+            storage.set_string(window::WINDOW_KEY, last);
+        }
         // The shell state and page views, only when they changed (eframe calls this
         // every `auto_save_interval` and on exit).
         let (shell, views) = self.0.shell.to_save();
@@ -144,7 +151,8 @@ fn main() -> eframe::Result {
     }
     let surface = surface::config(switch(surface::VSYNC, std::env::var(surface::VSYNC).ok().as_deref()), cfg!(all(unix, not(target_os = "macos"))));
     // The window's size and position are remembered between sessions.
-    let restoring = window::restores_window();
+    let restored = window::restored_window();
+    let restoring = restored.is_some();
     let mut options = window::options(restoring);
     let frame = window::frame();
     if let Some(decision) = &frame {
@@ -214,8 +222,9 @@ fn main() -> eframe::Result {
             let wake = cc.egui_ctx.clone();
             let animations = SystemReader::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
+            ecad_desktop::host::install_exchange_folder(&mut app);
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
-            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels)))
+            Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels, window::LastWindow::new(restored))))
         }),
     )
 }

@@ -26,6 +26,15 @@ pub(super) fn is_locked(d: &Drawing, h: Handle) -> bool {
     d.entity(h).and_then(|e| d.layer(&e.common.layer)).is_some_and(|l| l.locked)
 }
 
+/// Says that nothing was changed, when all of `shapes` are on locked layers.
+pub(super) fn say_if_all_locked(s: &mut Session, shapes: &[Handle]) -> Result<()> {
+    let d = s.doc()?;
+    if !shapes.is_empty() && shapes.iter().all(|h| is_locked(d, *h)) {
+        s.echo("Nothing was changed: the selection is on a locked layer.");
+    }
+    Ok(())
+}
+
 /// The shape a prompt for one finds at `p`.
 pub(super) fn pick_one(s: &Session, p: Vec2) -> Result<Handle> {
     s.pick_object(p, s.reach())?.ok_or_else(|| say("*Invalid selection*"))

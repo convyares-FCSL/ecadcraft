@@ -1,9 +1,16 @@
 //! The plugin's tests, natively: one test executable, one module per area.
 
+mod boxes;
+mod built;
 mod common;
-mod drawing_map;
-mod dxf_tags;
 mod entries;
 mod exchange;
-mod layout;
-mod projection;
+mod go;
+mod links;
+mod panel_drawing;
+mod scan;
+mod send;
+mod shapes;
+mod standing;
+mod views;
+mod waiting;

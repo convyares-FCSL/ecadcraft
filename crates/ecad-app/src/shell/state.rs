@@ -166,7 +166,8 @@ impl Workspace {
         self.tabs().first().copied().unwrap_or(Tab::View)
     }
 
-    /// Whether its main view is the page (Draw, and Panels' layout editor).
+    /// Whether its main view is about the page (Draw, and Panels' layout editor and 3D card): another kind of page opened
+    /// there is shown in Draw.
     pub fn shows_page(self, tab: Tab) -> bool {
         match self {
             Workspace::Draw => true,
@@ -179,7 +180,7 @@ impl Workspace {
 /// A ribbon tab. Which workspace shows it is [`Workspace::tabs`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Tab {
-    /// Draw's first tab, named after the open page's type (Schematic, Single-line, Report, From 3D).
+    /// Draw's first tab, named after the open page's type (Schematic, Single-line, Report).
     #[default]
     Page,
     Pages,

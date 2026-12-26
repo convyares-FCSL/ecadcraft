@@ -153,8 +153,8 @@ pub fn label_part_entity(draw: &crate::styles::draw::DrawStyles, l: &WireLabel, 
             let corners = [at(-hl, -ha), at(hl, -ha), at(hl, ha), at(-hl, ha)];
             let mut e = label_entity(draw, l, handle);
             // A wipeout: it hides the wire under the box (labels are drawn last), and its frame is the box.
-            e.kind =
-                EntityKind::Wipeout(ecad_canvas::doc::Wipeout { boundary: corners.iter().map(|c| ecad_canvas::geom::Vec2::new(c.x, c.y)).collect() });
+            let boundary: Vec<_> = corners.iter().map(|c| ecad_canvas::geom::Vec2::new(c.x, c.y)).collect();
+            e.kind = EntityKind::Wipeout(ecad_canvas::doc::Wipeout::new(boundary));
             Some(e)
         }
         1 => Some(text_entity(draw, l, &i.number, at(0.0, 0.0), l.height, HAlign::Center, VAlign::Middle, handle)),

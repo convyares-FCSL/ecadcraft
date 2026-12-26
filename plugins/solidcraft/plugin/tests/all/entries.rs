@@ -1,81 +1,247 @@
-//! The entries against a stand-in SolidCraft: what they ask it to do, what they refuse, and what the drawing's
-//! map says about the components the import made.
+//! The import against a stand-in SolidCraft: what it keeps, that it changes nothing in 3D, and what it refuses; and the manifest: the
+//! commands, the forms and the buttons it lists are those the plugin uses and has.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_solidcraft_plugin::entries::{MAX_COMMANDS, MAX_REPLY_BYTES};
-use ecad_solidcraft_plugin::projection::scale_of;
-use ecad_solidcraft_plugin::{Error, Host, execute};
+use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
+use ecad_solidcraft_plugin::list::Row;
+use ecad_solidcraft_plugin::panels::{Shown, UI};
+use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, fields, message_lines};
 use serde_json::{Value, json};
 
-use crate::common::{door_device, dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
+use crate::built::{assigned, build};
+use crate::common::{example_text, example_value, index_of, of_project, plate_device, with_devices};
 
-const MANIFEST: &str = include_str!("../../../package/plugin.json");
-const SHEET: [f64; 2] = [420.0, 297.0];
+/// The panel's files in the exchange folder.
+pub(crate) const FOLDER: &str = "Line 3 0a1b2c3d4e5f";
 
-#[derive(Default)]
-struct Component {
-    id: i64,
-    name: String,
-    bodies: Vec<String>,
-    properties: Value,
-    manufacturer_part_no: Value,
+#[derive(Clone)]
+pub(crate) struct Component {
+    pub(crate) id: i64,
+    /// The component it is in; 0 is the design.
+    pub(crate) parent: i64,
+    pub(crate) name: String,
+    pub(crate) bodies: Vec<String>,
+    pub(crate) properties: Value,
+    pub(crate) manufacturer_part_no: Value,
+    /// The linked design's component it is a piece of.
+    pub(crate) link: Option<i64>,
+    /// Each placement: its occurrence's id and how far it stands from where its bodies were made.
+    pub(crate) placements: Vec<(i64, [f64; 3])>,
 }
 
-/// One view the stand-in drew: the model box it shows (x and z) and where that lands on the sheet.
-#[derive(Debug, Clone)]
-struct View {
-    scale: String,
-    extents: ([f64; 2], [f64; 2]),
-    boundary: ([f64; 2], [f64; 2]),
+/// One placement of a component in the world: the occurrences down to it, by id and name, and its offset.
+#[derive(Clone)]
+struct Placed {
+    path: Vec<i64>,
+    names: Vec<String>,
+    component: usize,
+    offset: [f64; 3],
 }
 
-/// Answers the commands the plugin uses as SolidCraft would for axis-aligned boxes and front views, keeping what
-/// it would keep in the design.
-#[derive(Default)]
-struct Stand {
-    calls: Vec<(String, Value)>,
-    components: Vec<Component>,
-    bodies: BTreeMap<String, ([f64; 3], [f64; 3])>,
-    stored: Option<Value>,
-    views: Vec<View>,
-    writes: Vec<String>,
-    file: Option<String>,
+pub(crate) type Corners = ([f64; 3], [f64; 3]);
+
+/// Answers the commands the plugin uses as SolidCraft would for axis-aligned boxes, keeping what it would keep in
+/// the design.
+#[derive(Default, Clone)]
+pub(crate) struct Stand {
+    pub(crate) calls: Vec<(String, Value)>,
+    pub(crate) components: Vec<Component>,
+    pub(crate) bodies: BTreeMap<String, Corners>,
+    /// Bodies that are not plain boxes.
+    pub(crate) shaped: Vec<String>,
+    pub(crate) stored: Option<Value>,
+    /// What ECAD wrote into the approved folder: each file's path and text.
+    pub(crate) from_ecad: BTreeMap<String, String>,
     files_refused: bool,
-    dxf_bytes: usize,
-    no_sheet_size: bool,
+    /// The last id given out, and the component new bodies go into.
+    made: i64,
+    pub(crate) active: i64,
+    /// Each drawing: its id and name.
+    drawings: Vec<(String, String)>,
+    /// The approved folder's files.
+    pub(crate) disk: BTreeMap<String, Vec<u8>>,
+    pub(crate) staged: Vec<(String, Vec<u8>)>,
+    no_file_commands: bool,
+    /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
+    pub(crate) said: Vec<String>,
+    pub(crate) shown: Vec<(String, Vec<Row>)>,
+    /// The panels that are open, and which were chosen to be.
+    open: BTreeSet<String>,
+    panels: Shown,
+    /// What the panel Messages was filled with, by itself.
+    pub(crate) messages: Vec<String>,
+    noted: Vec<String>,
+    /// The forms opened, and what the last was filled in with.
+    pub(crate) opened: Vec<String>,
+    pub(crate) filled: Value,
+    /// The plugin's own files in the design.
+    pub(crate) blobs: BTreeMap<String, Vec<u8>>,
+    /// What is selected in 3D, as SolidCraft lists it.
+    pub(crate) selection: Vec<Value>,
+    /// The occurrences hidden, each by the way to it.
+    pub(crate) hidden: Vec<Value>,
+    /// What the plugin keeps in its own settings of the user.
+    pub(crate) kept: Option<Value>,
+}
+
+/// The status line does not wrap, and the count is short of itself.
+fn fits_a_narrow_panel(status: &str) {
+    assert!(status.ends_with(" assigned") || status.chars().count() <= 17, "too long for a narrow panel: {status}");
 }
 
 impl Stand {
-    fn with_file(text: String) -> Stand {
-        Stand { file: Some(text), dxf_bytes: 100, ..Stand::default() }
+    /// What stands under the list.
+    pub(crate) fn status(&self) -> &str {
+        &self.shown.last().unwrap().0
     }
 
-    fn import(&mut self, text: &str) -> Value {
-        serde_json::from_str(&execute(self, "import", &json!({"exchange": text}).to_string()).unwrap()).unwrap()
+    /// The rows of the list.
+    pub(crate) fn rows(&self) -> &[Row] {
+        &self.shown.last().unwrap().1
     }
 
-    fn drawing(&mut self, params: Value) -> Result<Value, Error> {
-        execute(self, "drawing", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap())
+    /// Nothing done yet, with these files from ECAD in the approved folder.
+    pub(crate) fn with_files(files: &[(&str, &str)]) -> Stand {
+        let from_ecad = files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
+        Stand { from_ecad, ..Stand::default() }
     }
 
-    /// Move every body of the component named `name` by `dx` along world X, as a person moving it in 3D would.
-    fn shift(&mut self, name: &str, dx: f64) {
-        let c = self.components.iter().find(|c| c.name == name).unwrap();
-        for b in &c.bodies {
-            let bb = self.bodies.get_mut(b).unwrap();
-            bb.0[0] += dx;
-            bb.1[0] += dx;
+    /// Import `text` as ECAD's export of the panel.
+    pub(crate) fn import(&mut self, text: &str) -> Value {
+        let x: Value = serde_json::from_str(text).unwrap();
+        let file = format!("{FOLDER}/{}.panel.json", x["enclosure"]["location"]["designation"].as_str().unwrap());
+        self.from_ecad.insert(file.clone(), text.into());
+        serde_json::from_str(&execute(self, "import", &json!({"file": file}).to_string()).unwrap()).unwrap()
+    }
+
+    fn fresh(&mut self) -> i64 {
+        self.made += 1;
+        self.made
+    }
+
+    fn component(&mut self, id: &Value) -> &mut Component {
+        self.components.iter_mut().find(|c| json!(c.id) == *id).unwrap()
+    }
+
+    /// Delete the component named `name` and everything in it, as a person would.
+    pub(crate) fn delete_component(&mut self, name: &str) {
+        let mut gone = vec![self.components[self.at(name)].id];
+        while let Some(id) = gone.pop() {
+            gone.extend(self.components.iter().filter(|c| c.parent == id).map(|c| c.id));
+            let at = self.components.iter().position(|c| c.id == id).unwrap();
+            for b in self.components.remove(at).bodies {
+                self.bodies.remove(&b);
+            }
         }
     }
 
-    fn component_of_occurrence(&self, occ: &Value) -> Option<&Component> {
-        self.components.iter().find(|c| json!(c.id + 1) == *occ)
+    pub(crate) fn at(&self, name: &str) -> usize {
+        self.components.iter().position(|c| c.name == name).unwrap()
+    }
+
+    /// Move every body of the component named `name`, as a person moving it in 3D would.
+    pub(crate) fn shift(&mut self, name: &str, by: [f64; 3]) {
+        for b in self.components[self.at(name)].bodies.clone() {
+            let (lo, hi) = self.bodies.get_mut(&b).unwrap();
+            for k in 0..3 {
+                lo[k] += by[k];
+                hi[k] += by[k];
+            }
+        }
+    }
+
+    /// Where the only body of component `name` is.
+    pub(crate) fn corners(&self, name: &str) -> Corners {
+        self.bodies[&self.components[self.at(name)].bodies[0]]
+    }
+
+    /// Move the box of component `name` so its middle is at `x`, `z` and its back at `y`.
+    pub(crate) fn stand_at(&mut self, name: &str, x: f64, z: f64, y: f64) {
+        let (lo, hi) = self.corners(name);
+        self.shift(name, [x - (lo[0] + hi[0]) / 2.0, y - hi[1], z - (lo[2] + hi[2]) / 2.0]);
+    }
+
+    pub(crate) fn add(&mut self, parent: i64, name: &str) -> i64 {
+        let id = 100 * self.fresh();
+        let placements = vec![(id + 1, [0.0; 3])];
+        self.components.push(Component {
+            id,
+            parent,
+            name: name.into(),
+            bodies: vec![],
+            properties: json!({}),
+            manufacturer_part_no: Value::Null,
+            link: None,
+            placements,
+        });
+        id
+    }
+
+    /// Insert a model as a person does: a component of its own inside the component named `into`, with one body.
+    pub(crate) fn insert_model(&mut self, into: &str, name: &str, body: Corners) {
+        let parent = self.components[self.at(into)].id;
+        self.add(parent, name);
+        self.components.last_mut().unwrap().bodies.push(name.into());
+        self.bodies.insert(name.into(), body);
+        self.shaped.push(name.into());
+    }
+
+    /// Draw a part of one's own, a component with one body that is not a plain box.
+    pub(crate) fn insert_at_top(&mut self, name: &str, body: Corners) {
+        self.add(0, name);
+        self.components.last_mut().unwrap().bodies.push(name.into());
+        self.bodies.insert(name.into(), body);
+        self.shaped.push(name.into());
+    }
+
+    pub(crate) fn delete_bodies(&mut self, name: &str) {
+        let at = self.at(name);
+        for b in std::mem::take(&mut self.components[at].bodies) {
+            self.bodies.remove(&b);
+        }
+    }
+
+    fn placed(&self) -> Vec<Placed> {
+        let mut out = Vec::new();
+        let mut todo = vec![(0, Placed { path: vec![], names: vec![], component: 0, offset: [0.0; 3] })];
+        while let Some((id, p)) = todo.pop() {
+            for (i, c) in self.components.iter().enumerate().filter(|(_, c)| c.parent == id) {
+                for (n, (occ, by)) in c.placements.iter().enumerate() {
+                    let mut q = p.clone();
+                    q.path.push(*occ);
+                    q.names.push(format!("{}:{}", c.name, n + 1));
+                    q.component = i;
+                    q.offset = [0, 1, 2].map(|k| p.offset[k] + by[k]);
+                    out.push(q.clone());
+                    todo.push((c.id, q));
+                }
+            }
+        }
+        out
+    }
+
+    /// Every body in the world: its name there, its name in its component, its placement and its corners. A body of
+    /// a further placement is named with the way to it, as SolidCraft names it.
+    pub(crate) fn world(&self) -> Vec<(String, String, Vec<i64>, Corners)> {
+        let moved = |p: [f64; 3], by: [f64; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
+        let mut out = Vec::new();
+        for p in self.placed() {
+            for b in &self.components[p.component].bodies {
+                let Some((lo, hi)) = self.bodies.get(b) else { continue };
+                let first = p.names.iter().all(|n| n.ends_with(":1"));
+                let name = if first { b.clone() } else { format!("{b} ({})", p.names.join("/")) };
+                out.push((name, b.clone(), p.path.clone(), (moved(*lo, p.offset), moved(*hi, p.offset))));
+            }
+        }
+        out
     }
 }
 
-fn v3(v: &Value) -> [f64; 3] {
-    [v[0].as_f64().unwrap(), v[1].as_f64().unwrap(), v[2].as_f64().unwrap()]
+/// The corners of a box as `solid.box` takes it.
+fn corners_of(args: &Value) -> Corners {
+    let lo = [0, 1, 2].map(|k| args["corner"][k].as_f64().unwrap());
+    (lo, [lo[0] + args["length"].as_f64().unwrap(), lo[1] + args["width"].as_f64().unwrap(), lo[2] + args["height"].as_f64().unwrap()])
 }
 
 impl Host for Stand {
@@ -83,23 +249,43 @@ impl Host for Stand {
         self.calls.push((command.into(), args.clone()));
         Ok(match command {
             "component.create" => {
-                let id = 2 * (self.components.len() as i64 + 1);
-                self.components.push(Component { id, name: args["name"].as_str().unwrap().into(), ..Component::default() });
+                let id = self.add(args["parent"].as_i64().unwrap(), args["name"].as_str().unwrap());
+                if args["activate"] != false {
+                    self.active = id;
+                }
                 json!({"component": id, "occurrence": id + 1})
             }
-            "solid.box" => {
-                let lo = v3(&args["corner"]);
-                let hi =
-                    [lo[0] + args["length"].as_f64().unwrap(), lo[1] + args["width"].as_f64().unwrap(), lo[2] + args["height"].as_f64().unwrap()];
-                let name = args["body_name"].as_str().unwrap().to_string();
-                self.bodies.insert(name.clone(), (lo, hi));
-                self.components.last_mut().unwrap().bodies.push(name);
+            "component.activate" => {
+                self.active = args["component"].as_i64().unwrap();
                 json!({})
             }
+            "solid.box" => {
+                let feature = self.fresh();
+                // Bodies of one name in two components are two bodies.
+                let mut name = args["body_name"].as_str().unwrap().to_string();
+                if self.bodies.contains_key(&name) {
+                    name = format!("{name} #{feature}");
+                }
+                self.bodies.insert(name.clone(), corners_of(args));
+                let active = json!(self.active);
+                self.component(&active).bodies.push(name);
+                json!({"feature": feature})
+            }
             "component.metadata.set" => {
-                let c = self.components.iter_mut().find(|c| json!(c.id) == args["component"]).unwrap();
-                c.properties = args["properties"].clone();
-                c.manufacturer_part_no = args["part_number"].clone();
+                let c = self.component(&args["component"]);
+                if c.link.is_some() {
+                    return Err(Error::Command { command: command.into(), reason: "it belongs to a linked design".into() });
+                }
+                // A property given as null is taken off, and what is not given stays.
+                for (key, value) in args["properties"].as_object().into_iter().flatten() {
+                    c.properties.as_object_mut().unwrap().retain(|k, _| k != key);
+                    if !value.is_null() {
+                        c.properties[key] = value.clone();
+                    }
+                }
+                if let Some(number) = args.get("part_number") {
+                    c.manufacturer_part_no = number.clone();
+                }
                 json!({})
             }
             "component.metadata" => {
@@ -108,307 +294,478 @@ impl Host for Stand {
             }
             "component.list" => {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
-                list.extend(
-                    self.components.iter().map(|c| json!({"id": c.id, "name": c.name, "bodies": c.bodies, "occurrences": [{"id": c.id + 1}]})),
-                );
-                json!({"components": list})
+                list.extend(self.components.iter().map(|c| {
+                    let occurrences: Vec<Value> = (c.placements.iter().enumerate())
+                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1)}))
+                        .collect();
+                    let bodies = if args["compact"] == true { json!(c.bodies.len()) } else { json!(c.bodies) };
+                    json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": bodies, "link": c.link, "occurrences": occurrences})
+                }));
+                json!({"components": list, "active": self.active})
             }
             "inspect.measure" => {
-                let bodies: Vec<Value> = self.bodies.iter().map(|(n, (lo, hi))| json!({"name": n, "bbox": {"min": lo, "max": hi}})).collect();
+                let bodies: Vec<Value> = (self.world().iter())
+                    .map(|(n, body, _, (lo, hi))| {
+                        let faces = if self.shaped.contains(body) { 9 } else { 6 };
+                        let [x, y, z] = [0, 1, 2].map(|k| hi[k] - lo[k]);
+                        let middle = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+                        let volume = if faces == 6 { x * y * z } else { 0.9 * x * y * z };
+                        json!({"name": n, "bbox": {"min": lo, "max": hi}, "faces": faces, "edges": 2 * faces, "face_types": {"plane": faces},
+                               "volume_mm3": volume, "area_mm2": 2.0 * (x * y + y * z + z * x), "center_of_mass": middle})
+                    })
+                    .collect();
                 json!({"bodies": bodies})
+            }
+            "selection.get" => json!({"count": self.selection.len(), "items": self.selection}),
+            "select.set" => {
+                let last = |i: &Value| i["path"].as_array().and_then(|p| p.last().cloned()).unwrap();
+                let of = |occ: Value| self.components.iter().find(|c| c.placements.iter().any(|(id, _)| occ == *id)).unwrap();
+                let items = args["items"].as_array().unwrap();
+                self.selection =
+                    items.iter().map(|i| json!({"kind": "occurrence", "path": i["path"], "component": {"id": of(last(i)).id}})).collect();
+                json!({"selected": self.selection.len()})
+            }
+            "browser.visibility" => {
+                let paths = args["paths"].as_array().unwrap();
+                assert!(!paths.is_empty(), "SolidCraft refuses to hide nothing");
+                self.hidden.retain(|h| !paths.contains(h));
+                if args["visible"] == false {
+                    self.hidden.extend(paths.iter().cloned());
+                }
+                json!({"changed": paths.len()})
             }
             "storage.get" => json!({"document": self.stored}),
             "storage.set" => {
                 self.stored = Some(args["document"].clone());
                 json!({})
             }
-            "drawing.list" => json!({"drawings": []}),
-            "drawing.create" if self.no_sheet_size => json!({"sheets": [{"id": 1}]}),
-            "drawing.create" => json!({"sheets": [{"id": 1, "size_mm": SHEET}]}),
-            "drawing.view.base" => {
-                let mut lo = [f64::INFINITY; 2];
-                let mut hi = [f64::NEG_INFINITY; 2];
-                for occ in args["source"]["occurrences"].as_array().unwrap() {
-                    let c = self.component_of_occurrence(&occ[0]).unwrap();
-                    for (blo, bhi) in c.bodies.iter().filter_map(|b| self.bodies.get(b).copied()) {
-                        lo = [lo[0].min(blo[0]), lo[1].min(blo[2])];
-                        hi = [hi[0].max(bhi[0]), hi[1].max(bhi[2])];
-                    }
-                }
-                let text = args["scale"].as_str().unwrap().to_string();
-                let s = scale_of(&text).unwrap();
-                let at = [args["position_mm"][0].as_f64().unwrap(), args["position_mm"][1].as_f64().unwrap()];
-                let half = [(hi[0] - lo[0]) * s / 2.0, (hi[1] - lo[1]) * s / 2.0];
-                self.views.push(View {
-                    scale: text,
-                    extents: (lo, hi),
-                    boundary: ([at[0] - half[0], at[1] - half[1]], [at[0] + half[0], at[1] + half[1]]),
-                });
-                json!({"view": self.views.len()})
+            "drawing.list" => json!({"drawings": self.drawings.iter().map(|(id, name)| json!({"id": id, "name": name})).collect::<Vec<_>>()}),
+            "drawing.create" => {
+                let id = format!("drawing {}", self.fresh());
+                self.drawings.push((id.clone(), args["name"].as_str().unwrap().into()));
+                json!({"id": id, "sheets": [{"id": format!("sheet of {id}")}]})
             }
-            "drawing.view.inspect" => {
-                let v = &self.views[args["view"].as_u64().unwrap() as usize - 1];
-                json!({
-                    "direction": {"x": [1.0, 0.0, 0.0], "y": [0.0, 0.0, 1.0]},
-                    "extents": {"min": v.extents.0, "max": v.extents.1},
-                    "boundary_mm": {"min": v.boundary.0, "max": v.boundary.1},
-                    "settings": {"scale": {"value": v.scale}}
-                })
-            }
-            "drawing.export" => json!({"dxf": sheet_dxf(self.dxf_bytes)}),
+            "file.locks" if self.no_file_commands => return Err(Error::Permission("command file.locks needs the `file` permission".into())),
+            "file.locks" => json!({"folder": args["folder"].as_str().unwrap().replace("grant:panel/", "D:/Panels/Line 3"), "locks": []}),
             _ => json!({}),
         })
     }
-    fn read_file(&mut self, _grant: &str, _path: &str) -> Result<Vec<u8>, Error> {
+    fn read_file(&mut self, _grant: &str, path: &str) -> Result<Vec<u8>, Error> {
         if self.files_refused {
             return Err(Error::Permission("no folder is approved for this plugin".into()));
         }
-        Ok(self.file.clone().unwrap_or_else(example_text).into_bytes())
+        let found = self.disk.get(path).cloned().or_else(|| self.from_ecad.get(path).map(|t| t.clone().into_bytes()));
+        let found = found.ok_or_else(|| Error::invalid("path", "no such file"))?;
+        // SolidCraft ends the run here.
+        if found.len() > MAX_REPLY_BYTES { Err(Error::Limit("the file is over 1 MiB".into())) } else { Ok(found) }
     }
-    fn write_file(&mut self, _grant: &str, path: &str, _data: &[u8]) -> Result<(), Error> {
+    fn write_file(&mut self, _grant: &str, path: &str, data: &[u8]) -> Result<(), Error> {
         if self.files_refused {
             return Err(Error::Permission("no folder is approved for this plugin".into()));
         }
-        self.writes.push(path.into());
+        self.staged.push((path.into(), data.to_vec()));
         Ok(())
     }
     fn progress(&mut self, _fraction: f32, _message: &str) {}
+    fn say(&mut self, message: &str) {
+        self.said.push(message.into());
+    }
+    fn show(&mut self, status: &str, rows: &[Row]) {
+        fits_a_narrow_panel(status);
+        self.shown.push((status.into(), rows.to_vec()));
+    }
+    fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
+        if is_shown {
+            self.open.insert(panel.into());
+        } else {
+            self.open.remove(panel);
+        }
+        Ok(())
+    }
+    fn fill_messages(&mut self, message: &str) {
+        self.messages.push(message.into());
+    }
+    fn keep_panels_shown(&mut self, shown: Shown) -> Result<(), Error> {
+        self.panels = shown;
+        Ok(())
+    }
+    fn panels_shown(&mut self) -> Result<Shown, Error> {
+        Ok(self.panels)
+    }
+    fn remember(&mut self, value: &Value) -> Result<(), Error> {
+        self.kept = Some(value.clone());
+        Ok(())
+    }
+    fn remembered(&mut self) -> Result<Option<Value>, Error> {
+        Ok(self.kept.clone())
+    }
+    fn note(&mut self, cause: &str) {
+        self.noted.push(cause.into());
+    }
+    fn open_form(&mut self, entry: &str, values: &Value) -> Result<(), Error> {
+        self.opened.push(entry.into());
+        self.filled = values.clone();
+        Ok(())
+    }
+    fn read_piece(&mut self, _field: &str, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        let whole = self.disk.get(path).cloned().ok_or_else(|| Error::invalid("path", "no such file"))?;
+        Ok(whole.into_iter().skip(offset as usize).take(len as usize).collect())
+    }
+    fn put_blob(&mut self, name: &str, data: &[u8], append: bool) -> Result<(), Error> {
+        assert!(data.len() <= MAX_REPLY_BYTES, "at most 1 MiB at once");
+        let blob = self.blobs.entry(name.into()).or_default();
+        if !append {
+            blob.clear();
+        }
+        blob.extend(data);
+        Ok(())
+    }
+    fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        let whole = self.blobs.get(name).cloned().ok_or_else(|| Error::invalid("name", "no such file"))?;
+        Ok(whole.into_iter().skip(offset as usize).take(len as usize).collect())
+    }
     fn cancelled(&mut self) -> bool {
         false
     }
 }
 
-/// The example with one more device on the plate, with no tag.
-fn example_with_an_untagged_device() -> (String, String) {
-    let mut v = example_value();
-    let mut d = plate_device(0x60, [300.0, 300.0], Some([40.0, 40.0, 40.0]), 0, false);
-    d["tag"] = Value::Null;
-    let id = d["id"].as_str().unwrap().to_string();
-    v["devices"].as_array_mut().unwrap().push(d);
-    (sealed(v), id)
+fn run(h: &mut Stand, entry: &str, params: Value) -> Result<Value, Error> {
+    execute(h, entry, &params.to_string()).map(|r| serde_json::from_str(&r).unwrap())
 }
 
-fn view<'a>(map: &'a Value, looks: &str) -> &'a Value {
-    map["views"].as_array().unwrap().iter().find(|v| v["looks_at"] == looks).unwrap()
+/// What a component is and holds: its name, its properties, its part number and its bodies.
+type Whole = (String, Value, Value, Vec<String>);
+
+/// All there is in 3D: every component, and every body.
+fn in_3d(h: &Stand) -> (Vec<Whole>, BTreeMap<String, Corners>) {
+    let of = |c: &Component| (c.name.clone(), c.properties.clone(), c.manufacturer_part_no.clone(), c.bodies.clone());
+    (h.components.iter().map(of).collect(), h.bodies.clone())
 }
 
-fn in_view<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
-    v["devices"].as_array().unwrap().iter().find(|d| d["id"] == id)
+/// The commands that write, of those asked for since `from`.
+fn writes(h: &Stand, from: usize) -> Vec<&str> {
+    let reads = ["storage.get", "component.list", "component.metadata", "file.locks"];
+    h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c)).collect()
 }
 
-/// Each view drawn lies in its half of the sheet, inside the margins' reach.
-fn assert_views_fit(h: &Stand) {
-    for (i, v) in h.views.iter().enumerate() {
-        let half = SHEET[0] / h.views.len() as f64;
-        let (lo, hi) = v.boundary;
-        assert!(lo[0] >= i as f64 * half && hi[0] <= (i + 1) as f64 * half, "view {i} stays in its place: {v:?}");
-        assert!(lo[1] >= 0.0 && hi[1] <= SHEET[1], "view {i} stays on the sheet: {v:?}");
+#[test]
+fn an_import_into_a_finished_cabinet_keeps_the_panels_data_and_touches_nothing_in_3d() {
+    let mut h = Stand::default();
+    build(&mut h, &example_text());
+    let before = in_3d(&h);
+    let reply = h.import(&example_text());
+    assert_eq!((in_3d(&h), writes(&h, 0)), (before, vec!["storage.set"]));
+    let x = example_value();
+    let panel = &h.stored.as_ref().unwrap()["panel"];
+    assert_eq!((&panel["enclosure"], &panel["project"]), (&x["enclosure"]["id"], &x["project"]["id"]));
+    assert_eq!(panel["devices"].as_array().unwrap().len(), 3);
+    let first = panel["devices"].as_array().unwrap().iter().find(|d| d["tag"] == "-K01").unwrap();
+    assert_eq!(first["id"], "cmp-00000000000000000000000000000051");
+    assert_eq!((&first["exported"]["size"], &first["exported"]["manufacturer_part_no"]), (&json!([45.0, 90.0, 75.0]), &json!("3RT2016-1BB41")));
+    assert_eq!(first["location"], x["devices"][1]["location"]);
+    assert_eq!((&panel["fingerprint"], &reply["devices"]), (&reply["fingerprint"], &json!(3)));
+}
+
+/// The data follows ECAD; the links, the names and the shapes are the person's.
+#[test]
+fn another_import_brings_the_data_up_to_date_and_names_what_is_new_or_gone() {
+    let device = |n: u32| plate_device(n, [100.0 * f64::from(n), 300.0], Some([40.0, 80.0, 60.0]), 0, false);
+    let mut h = assigned(&with_devices(vec![device(1), device(2), device(3)]));
+    let before = in_3d(&h);
+    let mut other = device(2);
+    (other["tag"], other["size"], other["placement"]["at"]) = (json!("-Q2"), json!([50.0, 80.0, 60.0]), json!([210.0, 300.0]));
+    let r = h.import(&with_devices(vec![device(1), other, device(4)]));
+    assert_eq!(in_3d(&h), before);
+    assert_eq!((&r["new"], &r["gone_from_ecad"], &r["retagged"]), (&json!(["-K4"]), &json!(["-K3"]), &json!(["-K2 is -Q2"])));
+    let words = r["message"].as_str().unwrap();
+    assert!(["New in ECADCraft: -K4.", "No longer in ECADCraft: -K3.", "Nothing in 3D was changed."].iter().all(|w| words.contains(w)), "{words}");
+    let list = run(&mut h, "refresh", json!({})).unwrap();
+    let of = |tag: &str| list["devices"].as_array().unwrap().iter().find(|d| d["tag"] == tag).unwrap().clone();
+    assert_eq!((&of("-Q2")["parts"][0]["name"], &of("-K4")["assigned"]), (&json!("-K2"), &json!(false)));
+    assert_eq!(h.stored.as_ref().unwrap()["panel"]["devices"][1]["exported"]["size"], json!([50.0, 80.0, 60.0]));
+}
+
+#[test]
+fn the_same_export_again_does_not_write_to_the_design() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    let from = h.calls.len();
+    let r = h.import(&example_text());
+    assert_eq!((&r["changed"], writes(&h, from)), (&json!(false), vec![]));
+    assert!(r["message"].as_str().unwrap().contains("up to date"), "{r}");
+}
+
+/// A design made by a plugin that drew the panel itself has another record, whatever else it holds.
+#[test]
+fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
+    let mut h = assigned(&example_text());
+    h.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("record");
+    let (stored, before) = (h.stored.clone(), in_3d(&h));
+    for (entry, params) in
+        [("import-text", json!({"exchange": example_text()})), ("import-picked", json!({})), ("assign-by-name", json!({})), ("send", json!({}))]
+    {
+        let r = run(&mut h, entry, params);
+        assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("earlier version") && s.contains("new design")), "{entry}: {r:?}");
+    }
+    assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier version"));
+    assert_eq!((&h.stored, in_3d(&h)), (&stored, before));
+}
+
+#[test]
+fn import_from_the_approved_folder_and_another_panel_is_refused_in_the_same_design() {
+    let other = of_project("prj-00000000000000000000000000000099", Some("Other"));
+    let mut h = Stand::with_files(&[("+CP1.panel.json", &example_text()), ("other.panel.json", &other)]);
+    execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string()).unwrap();
+    let again = execute(&mut h, "import", &json!({"file": "other.panel.json"}).to_string());
+    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1") && s.contains("new design")));
+}
+
+/// The person is told which file was asked for and which folder was looked in, as it may not be the one ECAD writes to.
+#[test]
+fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
+    let refused = |params: Value, h: &mut Stand| match execute(h, "import", &params.to_string()) {
+        Err(Error::Invalid { field, reason }) if field == "file" => reason,
+        other => panic!("{other:?}"),
+    };
+    let mut h = Stand::default();
+    let gone = refused(json!({"file": "+CP7.panel.json"}), &mut h);
+    assert!(gone.contains("`+CP7.panel.json`") && gone.contains("no such file"), "{gone}");
+    for empty in [json!({}), json!({"file": ""}), json!({"file": "  "})] {
+        assert!(refused(empty, &mut h).contains("No panel is waiting"));
+    }
+    for said in [&gone, &refused(json!({}), &mut h)] {
+        assert!(said.contains("D:/Panels/Line 3") && said.contains("Export for 3D") && said.contains("Remove the ECAD plugin first"), "{said}");
+    }
+    // Without the `file` commands SolidCraft ends the run in words of its own, and adds what was noted.
+    let mut h = Stand { no_file_commands: true, ..Stand::default() };
+    refused(json!({"file": "+CP7.panel.json"}), &mut h);
+    assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
+}
+
+/// What a run returns as its message is what the notice says, whole, and what Messages has when it is opened. Under the list is the count alone.
+#[test]
+fn each_run_shows_the_person_its_message() {
+    let mut h = Stand::default();
+    let imported = h.import(&example_text())["message"].clone();
+    let again = h.import(&example_text())["message"].clone();
+    assert_eq!((h.said.len(), h.shown.len()), (2, 2));
+    for ((message, (status, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
+        assert_eq!(*message, returned);
+        assert_eq!(status, "0 of 6 assigned");
+    }
+    run(&mut h, "panels", json!({"messages": true})).unwrap();
+    assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
+}
+
+/// A tag may be longer than a line, with no spaces to break it at, and none of it may be cut off.
+#[test]
+fn a_word_longer_than_a_line_goes_on_in_the_next() {
+    let tag = "=PUMPING-STATION-NORTH+CONTROL-ROOM-K1";
+    let long = [tag; 4].concat();
+    let lines = message_lines(&format!("Select the part of {long} and press Assign."));
+    assert!(lines.iter().all(|l| l.chars().count() <= LINE_CHARS) && lines.concat().contains(&long), "{lines:?}");
+    assert_eq!(message_lines(""), Vec::<String>::new());
+}
+
+/// The entries with a button in a tab of SolidCraft's, in the manifest's order, each with what is written on it.
+fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
+    let slots = |e: &Value| e["slots"].as_array().cloned().unwrap_or_default();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap().clone();
+    let of = |e: Value| {
+        slots(&e)
+            .into_iter()
+            .filter(|s| s["kind"] == "ribbon" && s["name"] == tab)
+            .map(move |s| (e.clone(), s["label"].as_str().unwrap().to_string()))
+    };
+    entries.into_iter().flat_map(of).collect()
+}
+
+/// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
+#[test]
+fn every_button_but_panels_runs_on_the_click() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| l != "Panels") {
+        let schema = &e["input_schema"];
+        assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
+        assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
     }
 }
 
 #[test]
-fn import_names_every_device_by_tag_and_carries_its_ecad_id() {
+fn import_needs_a_source_and_an_entry_must_be_one_there_is() {
     let mut h = Stand::default();
-    let reply = h.import(&example_text());
-    assert_eq!(reply["devices"], 3);
-    let ids: Vec<&str> =
-        h.calls.iter().filter(|(c, _)| c == "component.metadata.set").filter_map(|(_, a)| a["properties"]["ecad.device"].as_str()).collect();
-    assert_eq!(ids.len(), 3);
-    assert!(ids.contains(&"cmp-00000000000000000000000000000051"));
-    let names: Vec<&str> = h.calls.iter().filter(|(c, _)| c == "component.create").filter_map(|(_, a)| a["name"].as_str()).collect();
-    assert!(names.contains(&"-K01") && names.contains(&"-S01") && names.contains(&"-F01"));
-    assert_eq!(h.stored.as_ref().unwrap()["panel"]["fingerprint"], reply["fingerprint"]);
-}
-
-#[test]
-fn import_from_the_approved_folder_and_a_second_import_is_refused() {
-    let mut h = Stand::default();
-    execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string()).unwrap();
-    let again = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
-    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
-}
-
-#[test]
-fn import_refuses_a_panel_too_large_for_one_run_before_making_anything() {
-    let devices = (0..1500).map(|n| plate_device(n, [100.0, 100.0], Some([10.0, 10.0, 10.0]), 0, false)).collect();
-    let mut h = Stand::default();
-    let r = execute(&mut h, "import", &json!({"exchange": with_devices(devices)}).to_string());
-    assert!(matches!(r, Err(Error::Unsupported(s)) if s.contains("commands")));
-    assert!(h.calls.iter().all(|(c, _)| c != "component.create"));
-}
-
-#[test]
-fn drawing_needs_an_imported_panel_and_import_needs_one_source() {
-    let mut h = Stand::default();
-    assert!(matches!(execute(&mut h, "drawing", "{}"), Err(Error::Unsupported(_))));
     assert!(matches!(execute(&mut h, "import", "{}"), Err(Error::Invalid { .. })));
     assert!(matches!(execute(&mut h, "nothing", "{}"), Err(Error::Invalid { .. })));
 }
 
 #[test]
-fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
-    let (text, untagged) = example_with_an_untagged_device();
-    let mut h = Stand::with_file(text.clone());
-    let imported = h.import(&text);
-    let reply = h.drawing(json!({})).unwrap();
-    let map = &reply["map"];
-    assert_eq!(map["built_from"], imported["fingerprint"], "built from the export it imported");
-    assert_eq!(map["enclosure"], example_value()["enclosure"]["id"]);
-    let (plate, door) = (view(map, "plate"), view(map, "door"));
-    let (k01, s01, f01) = ("cmp-00000000000000000000000000000051", "cmp-00000000000000000000000000000052", "cmp-00000000000000000000000000000053");
-    assert!(in_view(plate, k01).is_some() && in_view(door, k01).is_none(), "a plate device on the plate view only");
-    assert!(in_view(door, s01).is_some() && in_view(plate, s01).is_none(), "a door device on the door view only");
-    assert!(in_view(plate, f01).is_none() && in_view(door, f01).is_none(), "a device not in panel on no view");
-    assert_eq!(in_view(plate, k01).unwrap()["tag"], "-K01");
-    let nameless = in_view(plate, &untagged).expect("the untagged device is drawn");
-    assert!(nameless.get("tag").is_none(), "a device with no tag has none in the map: {nameless}");
-    assert_eq!(reply["not_drawn"], json!([]));
-    assert_eq!(h.writes, ["+CP1.dxf", "+CP1.map.json"]);
-    assert!(reply["message"].as_str().unwrap().contains("3 devices"), "{}", reply["message"]);
-    for (v, drawn) in [plate, door].into_iter().zip(&h.views) {
-        assert_eq!(v["scale"].as_f64(), scale_of(&drawn.scale), "each view gives the scale SolidCraft drew it at: {v}");
-    }
-    assert_views_fit(&h);
-}
-
-#[test]
-fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_out() {
-    let (text, untagged) = example_with_an_untagged_device();
-    let mut h = Stand::with_file(text.clone());
-    h.import(&text);
-    let reply = h.drawing(json!({"include_dxf": true})).unwrap();
-    let map = &reply["map"];
-    let texts = dxf_texts(reply["dxf"].as_str().unwrap());
-    let mut tagged = 0;
-    for v in map["views"].as_array().unwrap() {
-        for d in v["devices"].as_array().unwrap() {
-            let outline: Vec<[f64; 2]> = d["outline"].as_array().unwrap().iter().map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]).collect();
-            let (lo, hi) = (outline[0], outline[2]);
-            let inside = |p: [f64; 2]| p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1];
-            match d["tag"].as_str() {
-                Some(tag) => {
-                    tagged += 1;
-                    let t = texts.iter().find(|t| t.1 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
-                    assert_eq!(t.0, "ECAD-TAGS", "on the layer ECAD hides");
-                    assert!(inside(t.2), "{tag} is centred in its outline");
-                    assert!((1.8..=3.5).contains(&t.3), "{tag} is {} mm high", t.3);
-                }
-                None => assert_eq!(d["id"], json!(untagged), "only the untagged device has no tag"),
-            }
-        }
-    }
-    assert_eq!(texts.iter().filter(|t| t.0 == "ECAD-TAGS").count(), tagged, "one tag per tagged device drawn");
-    // Each view's title under it, on the layer ECAD shows, large enough to read on printed A3.
-    let titles: Vec<_> = texts.iter().filter(|t| t.0 == "ECAD-TITLES").collect();
-    assert_eq!(titles.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["Mounting plate", "Door"], "{texts:?}");
-    for (t, v) in titles.iter().zip(&h.views) {
-        let (lo, hi) = v.boundary;
-        assert!(t.3 >= 2.5, "{} is {} mm high", t.1, t.3);
-        assert!(t.2[1] < lo[1] && t.2[0] > lo[0] && t.2[0] < hi[0], "{} under its view: {:?} and {v:?}", t.1, t.2);
-    }
-    assert_eq!(texts.len(), tagged + 2, "nothing else");
-    let area = &map["sheet"]["drawing_area"];
-    let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);
-    assert!(a[0] > 10.0 && a[1] > 10.0 && b[0] < SHEET[0] - 10.0 && b[1] < SHEET[1] - 10.0, "inside the 10 mm border: {area}");
-    for v in &h.views {
-        let (lo, hi) = v.boundary;
-        assert!(lo[0] >= a[0] && lo[1] >= a[1] && hi[0] <= b[0] && hi[1] <= b[1], "the area holds every view: {area} and {v:?}");
-    }
-    for t in &titles {
-        assert!(t.2[1] - t.3 / 2.0 >= a[1] && t.2[0] >= a[0] && t.2[0] <= b[0], "the area holds {}: {area}", t.1);
-    }
-}
-
-#[test]
-fn a_device_moved_past_the_plate_still_leaves_each_view_in_its_place() {
-    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
-    h.import(&example_text());
-    let first = h.drawing(json!({})).unwrap();
-    // The person drags the contactor 900 mm to the right of the plate in 3D.
-    h.shift("-K01", 900.0);
-    h.views.clear();
-    let moved = h.drawing(json!({})).unwrap();
-    assert_views_fit(&h);
-    let s = |r: &Value| scale_of(r["scale"].as_str().unwrap()).unwrap();
-    assert!(s(&moved) < s(&first), "a wider plate view is drawn smaller");
-    assert!(in_view(view(&moved["map"], "plate"), "cmp-00000000000000000000000000000051").is_some(), "the moved device is still drawn");
-}
-
-/// The map says each device as exported and as it stands in 3D: the same, on both faces and turned, until the person
-/// changes it.
-#[test]
-fn the_map_says_what_each_device_was_built_from_and_how_it_stands_in_3d() {
-    let mut turned = plate_device(0x60, [300.0, 300.0], Some([40.0, 80.0, 60.0]), 90, false);
-    turned["part"]["manufacturer_part_no"] = json!("PSU-5A");
-    let on_door = door_device(0x61, [310.0, 410.0], Some([30.0, 50.0, 20.0]));
-    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
-    h.import(&with_devices(vec![turned, on_door, plate_device(0x62, [100.0, 100.0], None, 0, false)]));
-    let devices = |h: &mut Stand| h.drawing(json!({})).unwrap()["map"]["devices"].as_array().unwrap().clone();
-    let same = devices(&mut h);
-    assert_eq!(same.len(), 3);
-    for d in &same {
-        for key in ["at", "face"] {
-            assert_eq!(d["in_3d"]["placement"][key], d["exported"]["placement"][key], "{d}");
-        }
-        assert_eq!(d["in_3d"]["size"], d["exported"]["size"], "its own size, before its turn; none for a placeholder: {d}");
-        assert_eq!(d["in_3d"]["manufacturer_part_no"], d["exported"]["manufacturer_part_no"], "{d}");
-    }
-    h.shift("-K96", 25.0);
-    h.components.iter_mut().find(|c| c.name == "-K96").unwrap().manufacturer_part_no = json!("PSU-10A");
-    let moved = devices(&mut h);
-    let d = &moved[0];
-    let x = |side: &str| d[side]["placement"]["at"][0].as_f64().unwrap();
-    assert!((x("in_3d") - x("exported") - 25.0).abs() < 0.01, "{d}");
-    assert_ne!(d["in_3d"]["manufacturer_part_no"], d["exported"]["manufacturer_part_no"], "{d}");
-}
-
-#[test]
-fn a_device_with_nothing_to_draw_is_named_in_the_message() {
-    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
-    h.import(&example_text());
-    let k01 = h.components.iter().find(|c| c.name == "-K01").unwrap().bodies.clone();
-    for b in k01 {
-        h.bodies.remove(&b);
-    }
-    let reply = h.drawing(json!({})).unwrap();
-    assert_eq!(reply["not_drawn"], json!(["-K01"]));
-    assert!(reply["message"].as_str().unwrap().contains("not on the sheet: -K01"), "{}", reply["message"]);
-}
-
-#[test]
-fn a_reply_past_one_mib_is_refused_in_words_before_any_file_is_written() {
-    let mut h = Stand { dxf_bytes: MAX_REPLY_BYTES, ..Stand::default() };
-    h.import(&example_text());
-    let r = h.drawing(json!({"include_dxf": true}));
-    assert!(matches!(&r, Err(Error::Limit(s)) if s.contains("include_dxf: false")), "{r:?}");
-    assert!(h.writes.is_empty(), "no file of a refused run");
-    h.drawing(json!({"include_dxf": false})).unwrap();
-    assert_eq!(h.writes.len(), 2, "the same sheet without the DXF in the reply is drawn");
-}
-
-#[test]
-fn a_sheet_with_no_size_and_a_missing_folder_are_refused_in_words() {
-    let mut h = Stand::default();
-    h.import(&example_text());
-    h.no_sheet_size = true;
-    assert!(matches!(h.drawing(json!({})), Err(Error::Command { reason, .. }) if reason.contains("sheet size")));
-    h.no_sheet_size = false;
-    h.files_refused = true;
-    assert!(matches!(h.drawing(json!({})), Err(Error::Permission(s)) if s.contains("`panel`") && s.contains("files: false")));
-    let mut fresh = Stand { files_refused: true, ..Stand::default() };
-    let r = execute(&mut fresh, "import", &json!({"file": "+CP1.panel.json"}).to_string());
-    assert!(matches!(r, Err(Error::Permission(s)) if s.contains("`panel`") && s.contains("exchange")));
+fn a_folder_that_is_not_approved_is_said_with_the_way_out() {
+    let mut h = Stand { files_refused: true, ..Stand::default() };
+    let r = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
+    assert!(matches!(r, Err(Error::Permission(s)) if s.contains("`panel`") && s.contains("exchange") && s.contains("Remove the ECAD plugin first")));
 }
 
 #[test]
 fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_count_on() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    assert_eq!(manifest["runtime"]["limits"]["host_calls"].as_u64(), Some(MAX_COMMANDS as u64), "one budget in the manifest and the code");
+    // SolidCraft refuses a plugin that asks for more than the person's own ceiling, 256 unless they changed it, and gives a
+    // long job over a million whatever that ceiling is.
+    assert!(manifest["runtime"]["limits"]["host_calls"].as_u64().unwrap() <= 256);
+    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    let mut h = Stand { dxf_bytes: 100, ..Stand::default() };
-    h.import(&example_text());
-    h.drawing(json!({})).unwrap();
-    for (c, _) in &h.calls {
+    let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
+    run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
+    run(&mut h, "goto", json!({"device": "door"})).unwrap();
+    for entry in ["unassign", "make-box", "detail", "refresh"] {
+        press(&mut h, entry, "-K1").unwrap();
+    }
+    let at = h.at("-K1");
+    h.selection = vec![json!({"kind": "body", "component": {"id": h.components[at].id}})];
+    press(&mut h, "assign", "-K1").unwrap();
+    run(&mut Stand::default(), "import", json!({})).unwrap_err();
+    // What `send` asks for, with a view drawn again, a part cut at the door and one that is turned.
+    let sent = crate::send::commands_of_a_full_run();
+    for c in h.calls.iter().map(|(c, _)| c).chain(&sent) {
         assert!(allowed.contains(&c.as_str()), "{c} is listed in the manifest");
     }
+    // And no more than those is asked of the person, but for what an open door and a view with no lines take.
+    let used: Vec<&str> = h.calls.iter().map(|(c, _)| c.as_str()).chain(sent.iter().map(String::as_str)).collect();
+    let unused: Vec<&&str> = allowed.iter().filter(|a| !used.contains(a)).collect();
+    assert_eq!(unused, [&"occurrence.move", &"storage.delete_blob", &"file.locks"]);
+}
+
+/// All of the plugin's buttons are in one group, in SolidCraft's own tab with Move and Joint. Unless told not to, SolidCraft puts each in its Model tab
+/// too, and docks each panel as soon as the plugin loads.
+#[test]
+fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
+    let wanted = ["Panels", "Import", "Refresh", "Send to ECADCraft", "Assign", "Unassign", "Assign by name", "Make box", "Detail"];
+    assert_eq!(labels, wanted);
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
+    // SolidCraft refuses a slot on an entry kept for agents.
+    assert!(entries.iter().all(|e| if e["slots"].is_array() { e["host_ui"].is_null() } else { true }));
+    assert!(entries.iter().all(|e| e["host_ui"] == false || e["model_group"] == false));
+    let ui = &manifest["runtime"]["ui"];
+    assert_eq!(ui["workspaces"], json!([]));
+    assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
+}
+
+/// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.
+#[test]
+fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones() {
+    let ticks = |h: &mut Stand| {
+        let of: Value = serde_json::from_str(&fields(h, "panels").unwrap()).unwrap();
+        ["devices", "messages"].map(|k| of[k]["default"].as_bool().unwrap())
+    };
+    let mut h = Stand::default();
+    h.import(&example_text());
+    assert_eq!(ticks(&mut h), [true, false]);
+    let (shown, said) = (h.shown.len(), h.said.len());
+    for _ in 0..2 {
+        run(&mut h, "panels", json!({"devices": true, "messages": false})).unwrap();
+        assert!(h.open.iter().eq(["devices"]));
+        h.open.clear();
+    }
+    assert_eq!((h.shown.len(), h.status(), h.said.len()), (shown + 2, "0 of 6 assigned", said), "the list is filled, and the last message stays");
+    run(&mut h, "panels", json!({"devices": false, "messages": true})).unwrap();
+    assert!(h.open.iter().eq(["messages"]) && h.messages.last() == h.said.last());
+    assert_eq!((ticks(&mut h), h.shown.len()), ([false, true], shown + 2));
+    // An agent that names one leaves the other.
+    run(&mut h, "panels", json!({"messages": false})).unwrap();
+    assert!(h.open.is_empty() && ticks(&mut h) == [false, false]);
+    assert_eq!(fields(&mut h, "import").unwrap(), "{}");
+}
+
+/// SolidCraft compares what the plugin declares with the manifest, and each row must name an entry there is.
+#[test]
+fn the_plugin_declares_the_manifests_panels() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    let ui = &manifest["runtime"]["ui"];
+    assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
+    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
+    let rows: Vec<&Value> = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
+    assert_eq!(rows, ["goto", "goto"]);
+    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == "goto"));
+    assert_eq!([&ui["panels"][0]["id"], &ui["panels"][1]["id"]], ["devices", "messages"]);
+}
+
+/// SolidCraft keeps Run off for a form with a field it cannot draw, and heads the dialog with the schema's own title.
+#[test]
+fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    // SolidCraft installs no plugin with a longer one.
+    assert!(entries.iter().all(|e| e["description"].as_str().unwrap().chars().count() <= 240));
+    let runs = |e: &Value| e["input_schema"]["x-solidcraft-dialog"] == false;
+    let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false && !runs(e)).collect();
+    assert!(forms.iter().any(|e| e["name"] == "panels") && forms.iter().any(|e| e["name"] == "send-with"));
+    for e in forms {
+        let schema = &e["input_schema"];
+        assert!(schema["title"].as_str().is_some_and(|t| t.contains("ECAD")), "{}", e["name"]);
+        assert!(schema["required"].is_null(), "{} runs as it opens or after its file name", e["name"]);
+        for (name, field) in schema["properties"].as_object().unwrap() {
+            let drawn = match field["type"].as_str() {
+                Some("string" | "number" | "integer" | "boolean") => true,
+                Some("array") => field["x-solidcraft-selection"].is_object(),
+                _ => false,
+            };
+            assert!(drawn, "{}: SolidCraft's form cannot draw `{name}`", e["name"]);
+        }
+    }
+}
+
+/// An agent gives the exchange file's content to an entry of its own, as JSON or as text.
+#[test]
+fn an_agent_imports_the_content_without_a_file() {
+    for exchange in [example_value(), json!(example_text())] {
+        let mut h = Stand { files_refused: true, ..Stand::default() };
+        execute(&mut h, "import-text", &json!({"exchange": exchange}).to_string()).unwrap();
+        assert!(h.stored.unwrap()["panel"].is_object());
+    }
+}
+
+/// Press the ribbon's button `entry` with the row `row` clicked last, a row's id or a device's tag. What the click itself does is tested apart.
+pub(crate) fn press(h: &mut dyn Host, entry: &str, row: &str) -> Result<Value, Error> {
+    let mut kept = h.remembered().unwrap().unwrap_or_else(|| json!({}));
+    (kept["row"], kept["is_done"]) = (json!(row), json!(false));
+    h.remember(&kept).unwrap();
+    execute(h, entry, "{}").map(|r| serde_json::from_str(&r).unwrap())
+}
+
+pub(crate) const ONE: (&str, &str) = ("Pump 111111111111/+CP1.panel.json", "prj-11111111111100000000000000000001");
+pub(crate) const TWO: (&str, &str) = ("Pump 222222222222/+CP1.panel.json", "prj-22222222222200000000000000000002");
+
+#[test]
+fn an_import_with_no_file_takes_the_newest_and_says_which_project_and_panel_it_was() {
+    let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, None));
+    for (first, title) in [((ONE.0, &*one), "Pump"), ((TWO.0, &*two), "(no title)")] {
+        let mut h = Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index_of(&[first, (ONE.0, &one)]))]);
+        let reply = run(&mut h, "import", json!({"file": ""})).unwrap();
+        assert_eq!(reply["file"], first.0);
+        let message = reply["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("Imported panel +CP1 of project {title} with 3 devices.")), "{message}");
+    }
+}
+
+/// The ribbon's button asks nothing: one panel waiting is that one, of several the one clicked, and in a design that holds one its own.
+#[test]
+fn the_import_button_takes_the_one_waiting_or_the_one_clicked_or_the_designs_own() {
+    let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, None));
+    let both = [(ONE.0, &*one), (TWO.0, &*two)];
+    let mut h = Stand::with_files(&[both[0], ("index.json", &index_of(&both[..1]))]);
+    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], ONE.0);
+
+    let mut h = Stand::with_files(&[both[0], both[1], ("index.json", &index_of(&both))]);
+    let r = run(&mut h, "import-picked", json!({}));
+    assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("2 panels are waiting: click one")), "{r:?}");
+    run(&mut h, "refresh", json!({})).unwrap();
+    let row = h.rows()[1].id();
+    let clicked = run(&mut h, "goto", json!({"event": "select", "row": row})).unwrap();
+    assert!(clicked["said"].as_str().unwrap().contains("Press Import"));
+    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);
+    // The list is of devices now, and the other panel being newer changes nothing.
+    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);
 }

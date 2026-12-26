@@ -79,8 +79,8 @@ pub(crate) fn style_boxes(
 }
 
 /// Load ECAD's own linetypes into `d` when they are missing: the fine dashed and dash-dot that wire and location box
-/// styles draw, and the busbar runs' short dashes; and [`LINETYPE`] (a jumper bar's pieces) and the library dash-dot (a
-/// panel view's centre lines) from the canvas's standard linetypes.
+/// styles and a panel layout page draw, and the busbar runs' short dashes; and [`LINETYPE`] (a jumper bar's pieces) from the
+/// canvas's standard linetypes.
 pub(crate) fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
     use ecad_canvas::doc::Linetype;
     use ecad_model::palette::line::{DASHDOT, DASHDOT_DASH_MM, DASHDOT_GAP_MM, DASHED, DASHED_OFF_MM, DASHED_ON_MM};
@@ -95,12 +95,9 @@ pub(crate) fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
             d.linetypes.push(lt);
         }
     }
-    for name in [LINETYPE, "DASHDOT"] {
-        if d.linetype(name).is_some() {
-            continue;
-        }
-        if let Some(lt) = ecad_canvas::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == name) {
-            d.linetypes.push(lt);
-        }
+    if d.linetype(LINETYPE).is_none()
+        && let Some(lt) = ecad_canvas::doc::library::standard_linetypes_for(d).into_iter().find(|l| l.name == LINETYPE)
+    {
+        d.linetypes.push(lt);
     }
 }

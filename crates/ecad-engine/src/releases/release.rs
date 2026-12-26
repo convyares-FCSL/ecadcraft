@@ -380,7 +380,7 @@ fn put_sets(b: &Build<'_>, dir: &Path, base: &str, st: &mut Staged) -> Result<()
             }
             OutputFormat::Dxf => {
                 let o = crate::export::dxf::Options { when, ..crate::export::commands::dxf_options(set) };
-                let files = crate::export::dxf::export(b.doc, &name, &r.pages, b.fan, b.tol, Some(b.reports), &o, &mut |_, _| true)?;
+                let files = crate::export::dxf::export(b.doc, &name, &r.pages, &b.images, b.fan, b.tol, Some(b.reports), &o, &mut |_, _| true)?;
                 for f in files.iter().filter(|f| r.prints(f.page, f.sheet.saturating_sub(1))) {
                     put(dir, OUTPUT_SET, f.name.clone(), &f.bytes, &mut st.files)?;
                 }
