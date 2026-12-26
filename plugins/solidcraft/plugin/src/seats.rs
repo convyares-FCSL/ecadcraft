@@ -34,13 +34,15 @@ pub(crate) struct Seated {
     looks: [f64; 3],
 }
 
-/// How a device sits on a rail.
+/// How a device sits on a rail. What was kept in another form is not read: a face lost from it would seat the device wrong without a word.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Seat {
     /// The face against the rail.
     pub(crate) seat: Seated,
-    /// Those above and below the rail.
-    pub(crate) notch: Option<[Seated; 2]>,
+    /// That on the rail's top edge and that on its bottom edge.
+    pub(crate) top: Option<Seated>,
+    pub(crate) bottom: Option<Seated>,
     pub(crate) height: f64,
     pub(crate) depth: f64,
 }

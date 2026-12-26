@@ -168,37 +168,50 @@ export and import again.
 ### Put a device on a rail
 
 **Put on rail** seats a device on a DIN rail with a joint: from then on you drag it along the rail with the mouse, and it stops at the rail's ends. Its
-form has five fields. Click a field, then pick in 3D.
+form shows the move while you fill it in. Click a field, then pick in 3D.
 
 | Field | What to give |
 | --- | --- |
 | **Seat** | The face of the device that lies against the front of the rail |
-| **Notch, if any** | The face just above the rail and the one just below it: they set the height. Left empty, the middle of the device is level with the rail |
+| **Top, if any** | The flat face of the device that rests on the rail's top edge. On an upright rail, on its right edge |
+| **Bottom, if any** | The flat face of the device that rests on the rail's bottom edge. On an upright rail, on its left edge |
 | **Rail** | Any face of the rail. Left empty, it is the rail the device stands at |
 | **Height offset** | Plus is up. On an upright rail, plus is to the right |
 | **Depth offset** | Plus is off the rail, towards the front: for a device whose clip holds it some millimetres off |
+| **Keep open** | Tick it to try values one after the other |
+
+**Top or Bottom sets the height**, and one of them is enough: often one side of the slot in a device slopes, and that one you leave empty. With both, the middle between them is level with the rail. With neither, it is the
+middle of the device.
 
 **The first device of a type:**
 
 1. The seat is hidden behind the device. Hold the left button still on the device, about where the rail is: SolidCraft lists all that lies under the pointer. Choose the back face.
 2. Press **Put on rail**. The face is in **Seat** already.
-3. For a height by the notch, click **Notch** and pick the two faces in the same way. If the device stands at another rail than it should, or at none, click **Rail** and pick the rail.
-4. Press Run: `-F1 on Rail 1: 2.6 down.`
+3. For the height, click **Top** or **Bottom** and pick its face in the same way. If the device stands at another rail than it should, or at none, click **Rail** and pick the rail.
+4. With **Preview** ticked, the device moves as you type an offset.
+5. Press **OK**: `-F1 on Rail 1: 2.6 down.`
 
-**The next one with the same part number:** click any face of it that you can see, press **Put on rail**, and Run; pick **Rail** if it does not stand at its rail yet. Seat, notch and offsets are remembered for the part number,
-in every design. A seat picked anew takes the place of all that was remembered; a notch or an offset given, of that one only. To set an offset back to 0, pick the seat again.
+**To try several values**, tick **Keep open**. After **OK** the form opens again with the same values, and its button is **Apply**. Tick its **Preview**, which is off at first, to see the device move. **Cancel** closes the form and keeps what you applied
+last. If you drag the device in between, pick its faces again.
+
+**To change a device that is on a rail:** click it, or its row, and press **Put on rail**. The form shows the offsets it has. An offset of 0 is none.
+
+**The next one with the same part number:** click any face of it that you can see, press **Put on rail**, and **OK**; pick **Rail** if it does not stand at its rail yet. Seat, Top, Bottom and offsets are remembered for the part number,
+in every design. A seat picked anew takes the place of all that was remembered. A Top or a Bottom picked takes the place of both, and an offset given of that one only. An offset left empty is as remembered.
 
 - **Any part will do**, assigned or not. One with no part number works too and is not remembered. With no face picked it is the device whose row you clicked last.
 - **It stays where it is along the rail.** One beside the rail goes to the nearest place on it. Other devices are not moved; one that it overlaps is named.
 - **The rails are held in place** the first time, or a drag could take them along. To move them, right-click them in the Browser and choose **Unground**. The rails on the door are left free, so that they swing with it.
 - **To take a device off the rail**, delete its joint in SolidCraft, `-F1 on Rail 1`. While it has one, **Move** does not move it off the rail. **Put on rail** with another **Rail** moves it there.
-- It is one step to undo. What was remembered stays remembered.
+- Each **OK** and each **Apply** is one step to undo, and the device's tag goes along. What was remembered stays remembered.
 
 | It says | What to do |
 | --- | --- |
 | `would move 16 mm in depth … A wrong face, most likely` | A device at a rail is not moved by more than 10 mm in height or depth. Pick the right face, or give an offset of about that size if it is meant so |
 | `the face picked is not flat or does not look at the rail` | Pick the back. A device that stands turned has to be turned first: it is only moved, not turned |
-| `the faces remembered for … are not on -F2 as they were` | It is another model with that part number, or stands turned. Pick **Seat** again, and **Notch** |
+| `the face picked for Top has to be a flat one …` | That side of the slot slopes, or is the other side. Pick another face, or leave **Top** empty and pick **Bottom** |
+| `would move 12 mm in height … Pick its Top` | The middle of this device is not level with its rail. Pick **Top** or **Bottom** |
+| `the faces remembered for … are not on -F2 as they were` | It is another model with that part number, or stands turned. Pick **Seat** again, and **Top** or **Bottom** |
 | `is held by the joint …` | That joint is your own and is left alone. Delete it, then press **Put on rail** again |
 
 **Go to a part:** click its row. The part is selected and seen from the front, with the half of the cabinet it is in: for a part inside, the door, the enclosure and all that is [located](#where-a-device-is-located) on them are

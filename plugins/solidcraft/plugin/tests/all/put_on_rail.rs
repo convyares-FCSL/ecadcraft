@@ -1,9 +1,9 @@
 //! `put-on-rail` against the stand-in SolidCraft: where a device goes, what is remembered for its part number, and what is refused.
 //!
-//! A device here is 40 wide, 80 high and 60 deep, and has besides the faces of its box a notch: a face 25 above its foot that looks down
-//! and one 59 above it that looks up, so the middle of the notch is 2 above that of the device.
+//! A device here is 40 wide, 80 high and 60 deep, and has besides the faces of its box a slot for the rail: a face 25 above its foot that looks up
+//! and one 59 above it that looks down, so the middle of the slot is 2 above that of the device.
 
-use ecad_solidcraft_plugin::{Error, execute};
+use ecad_solidcraft_plugin::{Error, execute, fields};
 use serde_json::{Value, json};
 
 use crate::entries::{Corners, Stand};
@@ -13,14 +13,15 @@ const FRONT: u64 = 2;
 /// The back of a device's box, which looks at the plate.
 const BACK: u64 = 3;
 const LEFT: u64 = 0;
-const NOTCH: [u64; 2] = [6, 7];
+const BOTTOM: u64 = 6;
+const TOP: u64 = 7;
 
 /// `-K1`, part number LC1D09, 2 mm clear of the upper of two rails and 1 mm high.
 fn two_rails() -> Stand {
     let mut h = cabinet(&[(PLATE, "one", across(20.0, 300.0, 440.0)), (PLATE, "two", across(20.0, 100.0, 440.0))]);
     h.stand_at("-K1", 100.0, 301.0, -9.5);
     number(&mut h, "-K1", "LC1D09");
-    notched(&mut h, "-K1");
+    slotted(&mut h, "-K1");
     h
 }
 
@@ -29,7 +30,7 @@ fn number(h: &mut Stand, name: &str, number: &str) {
     h.components[at].manufacturer_part_no = json!(number);
 }
 
-fn notched(h: &mut Stand, name: &str) {
+fn slotted(h: &mut Stand, name: &str) {
     let body = h.components[h.at(name)].bodies[0].clone();
     h.faces.push((body.clone(), [20.0, 55.0, 25.0], [0.0, 0.0, 1.0]));
     h.faces.push((body, [20.0, 55.0, 59.0], [0.0, 0.0, -1.0]));
@@ -44,7 +45,7 @@ fn second(h: &mut Stand, name: &str, x: f64, z: f64, y: f64) {
     h.bodies.insert(body, ([0.0; 3], [40.0, 60.0, 80.0]));
     h.stand_at(name, x, z, y);
     number(h, name, "LC1D09");
-    notched(h, name);
+    slotted(h, name);
 }
 
 fn face(h: &Stand, of: &str, index: u64) -> Value {
@@ -109,17 +110,132 @@ fn a_device_is_seated_by_its_back_where_it_is_along_the_rail_and_slides_between_
     assert_eq!(h.status(), "-K1 on Rail 1");
 }
 
-/// A device seated by its notch is as high as its notch says, and the offsets go up and to the front.
+/// The rail is 35 high, from 282.5 to 317.5. One of the two faces is enough, and with both the slot's middle is level with the rail.
 #[test]
-fn the_notch_sets_the_height_and_the_offsets_go_up_and_to_the_front() {
+fn the_top_or_the_bottom_rests_on_its_edge_and_the_offsets_go_up_and_to_the_front() {
     let mut h = two_rails();
-    let notch = NOTCH.map(|n| face(&h, "-K1", n));
-    let seat = json!([face(&h, "-K1", BACK)]);
-    put!(h, json!({"seat": seat, "notch": notch, "rail": rail("one")})).unwrap();
+    let (seat, top, bottom) = (json!([face(&h, "-K1", BACK)]), json!([face(&h, "-K1", TOP)]), json!([face(&h, "-K1", BOTTOM)]));
+    put!(h, json!({"seat": seat, "top": top, "rail": rail("one")})).unwrap();
+    assert_eq!(place(&h, "-K1"), [100.0, -7.5, 317.5 - 59.0 + 40.0]);
+    put!(h, json!({"seat": seat, "bottom": bottom, "rail": rail("one")})).unwrap();
+    assert_eq!(place(&h, "-K1"), [100.0, -7.5, 282.5 - 25.0 + 40.0]);
+    put!(h, json!({"seat": seat, "top": top, "bottom": bottom, "rail": rail("one")})).unwrap();
     assert_eq!(place(&h, "-K1"), [100.0, -7.5, 298.0]);
-    put!(h, json!({"seat": seat, "notch": notch, "rail": rail("one"), "height": 1.5, "depth": 3.0})).unwrap();
+    put!(h, json!({"seat": seat, "top": top, "bottom": bottom, "rail": rail("one"), "height": 1.5, "depth": 3.0})).unwrap();
     assert_eq!(place(&h, "-K1"), [100.0, -10.5, 299.5]);
     assert_eq!(h.joints.len(), 1, "the joint of the first run is replaced");
+}
+
+/// Of a real slot often one side slopes: it is refused, and the other alone does.
+#[test]
+fn a_face_that_slopes_or_looks_the_wrong_way_is_refused_and_the_other_is_named() {
+    let mut h = two_rails();
+    let body = h.components[h.at("-K1")].bodies[0].clone();
+    h.faces.push((body, [20.0, 55.0, 59.0], [0.0, 0.6, -0.8]));
+    let seat = json!([face(&h, "-K1", BACK)]);
+    for (field, index, way, other) in
+        [("top", 8, "looks down", "pick Bottom"), ("top", BOTTOM, "looks down", "pick Bottom"), ("bottom", TOP, "looks up", "pick Top")]
+    {
+        let mut params = json!({"seat": seat});
+        params[field] = json!([face(&h, "-K1", index)]);
+        let why = refused(&mut h, params);
+        assert!(why.starts_with(field) && why.contains(way) && why.contains(other), "{why}");
+    }
+    // Remembered with a top, and a bottom picked for the next one: the bottom alone counts.
+    put!(h, json!({"seat": seat, "top": [face(&h, "-K1", TOP)]})).unwrap();
+    put!(h, json!({"bottom": [face(&h, "-K1", BOTTOM)], "seat": [face(&h, "-K1", FRONT)]})).unwrap();
+    assert_eq!(place(&h, "-K1"), [100.0, -7.5, 297.5]);
+}
+
+/// The form of a device that is on a rail opens with its present offsets, so what is not touched stays, and an offset of 0 is none.
+#[test]
+fn the_form_shows_the_offsets_the_device_has() {
+    let mut h = two_rails();
+    second(&mut h, "K", 300.0, 301.0, -9.5);
+    let shown = |h: &mut Stand, values: Value| -> Value { serde_json::from_str(&fields(h, "put-on-rail", &values.to_string()).unwrap()).unwrap() };
+    let of = |height: f64, depth: f64| json!({"height": {"default": height}, "depth": {"default": depth}});
+    let (k1, k) = (json!([face(&h, "-K1", FRONT)]), json!([face(&h, "K", FRONT)]));
+    assert_eq!(shown(&mut h, json!({"seat": k1})), json!({}), "it is on no rail");
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 1.5, "depth": -2.0})).unwrap();
+    assert_eq!(shown(&mut h, json!({"seat": k1})), of(1.5, -2.0));
+    assert_eq!(shown(&mut h, json!({"seat": k})), json!({}), "another of the same type");
+    // With no device picked it is the one clicked in the list, also when the rail was selected.
+    assert_eq!(shown(&mut h, json!({})), json!({}));
+    execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
+    assert_eq!(shown(&mut h, json!({})), of(1.5, -2.0));
+    assert_eq!(shown(&mut h, json!({"seat": rail("one")})), of(1.5, -2.0));
+    put!(h, json!({"seat": k1, "height": 0.0, "depth": 0.0})).unwrap();
+    assert_eq!(place(&h, "-K1"), [100.0, -7.5, 300.0]);
+    assert_eq!(shown(&mut h, json!({"seat": k1})), of(0.0, 0.0));
+}
+
+/// A preview moves the device and its tag in SolidCraft's scratch design and leaves nothing of itself.
+#[test]
+fn a_preview_moves_the_device_and_its_tag_and_remembers_nothing() {
+    let mut h = two_rails();
+    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
+    let kept = |h: &Stand| (h.seats.clone(), h.kept.clone(), h.said.len(), h.shown.len(), h.opened.len());
+    let before = kept(&h);
+    h.is_preview = true;
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 2.0, "keep_open": true})).unwrap();
+    assert_eq!((place(&h, "-K1"), kept(&h)), ([100.0, -7.5, 302.0], before));
+    assert_eq!(tag(&h), [100.0, -67.5, 302.0]);
+}
+
+/// Where the one tag in 3D is.
+fn tag(h: &Stand) -> [f64; 3] {
+    let k1 = h.notes.values().find(|n| n["text"] == "-K1").unwrap();
+    [0, 1, 2].map(|k| k1["anchor"][k].as_f64().unwrap())
+}
+
+/// OK and Apply: each run takes the tag along, and with Keep open the form opens with the same values, its picks where the device is now.
+#[test]
+fn with_keep_open_the_form_opens_again_and_the_tag_goes_along_each_time() {
+    let mut h = two_rails();
+    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    let mut seat = face(&h, "-K1", BACK);
+    seat["point"] = json!([100.0, -9.5, 301.0]);
+    put!(h, json!({"seat": [seat], "rail": rail("one"), "depth": 1.0, "keep_open": true})).unwrap();
+    assert_eq!((h.opened.last().unwrap().as_str(), tag(&h)), ("put-on-rail", [100.0, -68.5, 300.0]));
+    let mut again = h.filled.clone();
+    assert_eq!((&again["height"], &again["depth"], &again["keep_open"], &again["rail"]), (&json!(0.0), &json!(1.0), &json!(true), &rail("one")));
+    assert_eq!(again["seat"][0]["point"], json!([100.0, -8.5, 300.0]));
+    again["height"] = json!(3.0);
+    put!(h, again).unwrap();
+    assert_eq!((h.joints.len(), h.opened.len(), tag(&h)), (1, 2, [100.0, -68.5, 303.0]));
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)]})).unwrap();
+    assert_eq!(h.opened.len(), 2, "not without the tick");
+}
+
+/// SolidCraft gives a form with a preview 256 commands. The components inside a device are not asked in a design that has many.
+#[test]
+fn it_makes_no_more_commands_than_a_form_may_however_many_parts_the_devices_have() {
+    let mut h = two_rails();
+    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    let count = |h: &mut Stand| {
+        let before = h.calls.len();
+        let seat = face(h, "-K1", BACK);
+        put(h, json!({"seat": [seat], "height": 1.0})).unwrap();
+        // Besides the commands, what it keeps and shows counts too, a dozen at most.
+        h.calls.len() - before + 12
+    };
+    // The first run grounds the rails besides.
+    count(&mut h);
+    let few = count(&mut h);
+    for n in 0..60 {
+        h.add(0, &format!("part {n}"));
+    }
+    assert_eq!(count(&mut h), few + 60);
+    let device = h.components[h.at("-K1")].id;
+    for n in 0..400 {
+        h.add(device, &format!("screw {n}"));
+    }
+    assert!(count(&mut h) <= 256);
+    for n in 60..200 {
+        h.add(0, &format!("part {n}"));
+    }
+    assert!(refused!(h, json!({"seat": [face(&h, "-K1", BACK)]})).contains("more than 200 components"));
 }
 
 /// The rails are held once, and the person is told how to free them.
@@ -139,14 +255,14 @@ fn the_plates_rails_are_grounded_the_first_time_and_it_is_said_once() {
 #[test]
 fn what_was_picked_is_remembered_for_the_part_number_and_in_other_cabinets() {
     let mut h = two_rails();
-    let notch = NOTCH.map(|n| face(&h, "-K1", n));
-    let r = put!(h, json!({"seat": [face(&h, "-K1", BACK)], "notch": notch, "depth": 3.0})).unwrap();
+    let r =
+        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", TOP)], "bottom": [face(&h, "-K1", BOTTOM)], "depth": 3.0})).unwrap();
     assert!(words(&r).contains("Remembered for LC1D09"), "{r}");
     let mut other = two_rails();
     other.seats = h.seats.clone();
     second(&mut other, "K", 700.0, 500.0, -200.0);
     for index in [FRONT, LEFT] {
-        let r = put!(other, json!({"seat": [face(&other, "K", index)], "rail": rail("two"), "height": 0.0, "depth": 0.0})).unwrap();
+        let r = put!(other, json!({"seat": [face(&other, "K", index)], "rail": rail("two")})).unwrap();
         // It stood beside the cabinet, so it goes to the nearest place on the rail.
         assert_eq!(place(&other, "K"), [440.0, -10.5, 98.0]);
         assert!(words(&r).contains("as remembered for LC1D09 (depth offset 3)"), "{r}");
@@ -163,13 +279,13 @@ fn what_was_picked_is_remembered_for_the_part_number_and_in_other_cabinets() {
 #[test]
 fn faces_that_are_not_as_remembered_are_asked_for_again() {
     let mut h = two_rails();
-    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "notch": NOTCH.map(|n| face(&h, "-K1", n))})).unwrap();
-    // Another model with the same part number: its notch is 5 higher.
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", TOP)]})).unwrap();
+    // Another model with the same part number: its slot is 5 higher.
     let body = h.components[h.at("-K1")].bodies[0].clone();
     h.faces.iter_mut().filter(|(b, ..)| *b == body).for_each(|(_, at, _)| at[2] += 5.0);
     let why = refused!(h, json!({"seat": [face(&h, "-K1", FRONT)]}));
     assert!(why.contains("the faces remembered for LC1D09 are not on -K1") && why.contains("Pick its Seat again"), "{why}");
-    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "notch": NOTCH.map(|n| face(&h, "-K1", n))})).unwrap();
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", TOP)]})).unwrap();
     put!(h, json!({"seat": [face(&h, "-K1", FRONT)]})).unwrap();
 }
 
@@ -209,14 +325,14 @@ fn with_nothing_picked_it_is_the_device_and_the_rail_clicked_in_the_list() {
 #[test]
 fn a_wrong_face_is_refused_by_how_far_the_device_would_move() {
     let mut h = two_rails();
-    // A face 12 before its back, and a notch 15 too high.
+    // A face 12 before its back, and one 5 above its foot, 16.5 under the edge.
     let body = h.components[h.at("-K1")].bodies[0].clone();
     h.faces.push((body.clone(), [20.0, 46.0, 40.0], [0.0, 1.0, 0.0]));
-    h.faces.push((body, [20.0, 55.0, 95.0], [0.0, 0.0, -1.0]));
+    h.faces.push((body, [20.0, 55.0, 5.0], [0.0, 0.0, 1.0]));
     let deep = refused!(h, json!({"seat": [face(&h, "-K1", 8)]}));
     assert!(deep.contains("-K1 would move 16 mm in depth to sit on Rail 1. A wrong face, most likely: Seat"), "{deep}");
-    let high = refused!(h, json!({"seat": [face(&h, "-K1", BACK)], "notch": [face(&h, "-K1", 6), face(&h, "-K1", 9)]}));
-    assert!(high.contains("in height") && high.contains("most likely: Notch"), "{high}");
+    let high = refused!(h, json!({"seat": [face(&h, "-K1", BACK)], "bottom": [face(&h, "-K1", 9)]}));
+    assert!(high.starts_with("bottom") && high.contains("in height") && high.contains("Bottom on the bottom edge"), "{high}");
     // Said with an offset it is meant so.
     put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 14.0})).unwrap();
     // To the other rail is no wrong face, while a wrong face is one there too.
@@ -235,9 +351,8 @@ fn picks_that_do_not_fit_are_refused_and_say_what_to_pick() {
         (json!({"seat": [k1(FRONT, &h)]}), "choose it from the list"),
         (json!({"seat": [face(&h, "Mounting plate", 2)]}), "is of the mounting plate, not of a device"),
         (json!({"seat": [k1(BACK, &h)], "rail": [k1(LEFT, &h)]}), "is no rail"),
-        (json!({"seat": [k1(BACK, &h)], "notch": [k1(6, &h)]}), "or none"),
-        (json!({"seat": [k1(BACK, &h)], "notch": [k1(6, &h), k1(LEFT, &h)]}), "or none"),
-        (json!({"seat": [k1(BACK, &h)], "notch": [k1(6, &h), face(&h, "-K2", 5)]}), "or none"),
+        (json!({"seat": [k1(BACK, &h)], "top": [k1(LEFT, &h)]}), "leave Top empty"),
+        (json!({"seat": [k1(BACK, &h)], "top": [k1(TOP, &h)], "bottom": [face(&h, "-K2", 5)]}), "leave Bottom empty"),
     ];
     for (params, why) in cases {
         let said = refused!(h, params);
@@ -292,6 +407,12 @@ fn a_device_goes_on_an_upright_rail() {
     assert_eq!(place(&h, "-K1"), [104.0, -9.5, 300.0]);
     assert!(words(&r).starts_with("-K1 on Rail 1: 3 to the right."), "{r}");
     assert_eq!(made(&h)["limits"], json!([[40.0, 510.0]]));
+    // Its top edge is its right one, at 117.5.
+    let body = h.components[h.at("-K1")].bodies[0].clone();
+    h.faces.push((body, [35.0, 55.0, 40.0], [-1.0, 0.0, 0.0]));
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", 6)]})).unwrap();
+    assert_eq!(place(&h, "-K1"), [102.5, -7.5, 300.0]);
+    assert!(refused!(h, json!({"seat": [face(&h, "-K1", BACK)], "bottom": [face(&h, "-K1", 6)]})).contains("looks to the right"));
 }
 
 /// The door swings, so its rails are left free. What stands on one looks into the cabinet.
@@ -323,7 +444,7 @@ fn the_part_numbers_used_last_are_kept_within_what_the_settings_hold() {
     let mut h = two_rails();
     for n in 0..200 {
         number(&mut h, "-K1", &format!("part {n}"));
-        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "notch": NOTCH.map(|n| face(&h, "-K1", n))})).unwrap();
+        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "top": [face(&h, "-K1", TOP)], "bottom": [face(&h, "-K1", BOTTOM)]})).unwrap();
     }
     let kept = h.seats.as_ref().unwrap();
     assert!(

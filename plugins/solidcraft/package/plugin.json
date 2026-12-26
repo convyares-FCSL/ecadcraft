@@ -9,6 +9,7 @@
     "module": "ecad-panel.wasm",
     "data_format": 1,
     "commands": [
+      "plugin.preview",
       "component.create",
       "component.activate",
       "component.list",
@@ -194,18 +195,21 @@
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Put on rail"}],
         "description": "Seats a device on a rail with a sliding joint, by the face that sits against the rail. What is picked is remembered for its part number: for the next one, any face of it and of the rail will do.",
         "effect": "edit",
-        "job": true,
+        "dialog_hook": true,
         "input_schema": {
           "type": "object",
           "title": "ECAD: put on rail",
+          "x-solidcraft-submit-label": "OK",
           "x-solidcraft-icon": "icons/put-on-rail.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "seat": {"type": "array", "title": "Seat", "description": "The face of the device that sits against the rail. For a face that is hidden, hold the left button still on the device and choose it from the list. For a part number that was put on a rail before, any face of the device. Empty: the device clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
-            "notch": {"type": "array", "title": "Notch, if any", "description": "The two faces of the device just above and below the rail, for its height. Empty: the middle of the device is level with the rail, or as it was remembered", "maxItems": 2, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "top": {"type": "array", "title": "Top, if any", "description": "The flat face of the device that looks down and rests on the rail's top edge; on an upright rail, the one that rests on its right edge. One of Top and Bottom is enough: leave one that slopes empty. Both empty: the middle of the device is level with the rail, or as it was remembered", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "bottom": {"type": "array", "title": "Bottom, if any", "description": "The flat face of the device that looks up and rests on the rail's bottom edge; on an upright rail, the one that rests on its left edge. With Top and Bottom, the middle of the two is level with the rail", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
             "rail": {"type": "array", "title": "Rail", "description": "Any face of the rail. Empty: the rail the device stands at now, or else the rail clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face", "body"]}},
-            "height": {"type": "number", "title": "Height offset, mm", "description": "Plus is up; on an upright rail, to the right. 0: none, or as it was remembered when Seat is not picked anew", "default": 0, "minimum": -100, "maximum": 100},
-            "depth": {"type": "number", "title": "Depth offset, mm", "description": "Plus is off the rail, towards the front. 0: none, or as it was remembered when Seat is not picked anew", "default": 0, "minimum": -100, "maximum": 100}
+            "height": {"type": "number", "title": "Height offset, mm", "description": "Plus is up; on an upright rail, to the right. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "depth": {"type": "number", "title": "Depth offset, mm", "description": "Plus is off the rail, towards the front. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "keep_open": {"type": "boolean", "title": "Keep open", "description": "Open this form again after OK, with the same values, to try others. Its button is Apply then, and its Preview starts off: tick it to see the device move. For an agent: leave it out", "default": false}
           }
         }
       },

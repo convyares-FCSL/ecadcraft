@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::block::Block;
 use crate::design::{self, Built, Design};
 use crate::facing::Side;
 use crate::location::Locations;
@@ -98,15 +99,32 @@ fn part_of<'a>(design: &'a Design, id: &str) -> Option<&'a Built> {
     of.next().filter(|_| of.next().is_none())
 }
 
+/// Where the tag of a part whose box is `block` stands.
+fn place(block: &Block) -> [f64; 3] {
+    let [x, _, z] = block.centre();
+    [x, block.min[1], z].map(rounded)
+}
+
+/// Put the tag of the device `id`, if it has one, at its part, whose box is `block` now. Its text and whether it is hidden stay.
+///
+/// # Errors
+/// Whatever a command refuses.
+pub(crate) fn follow(host: &mut dyn Host, id: &str, block: &Block) -> Result<(), Error> {
+    let document = record::document(host)?;
+    let Some(note) = kept(&document).get(id).copied() else { return Ok(()) };
+    let at = place(block);
+    if notes(host)?.get(&note).is_some_and(|n| n.at != at) {
+        host.run("note.update", &json!({"note": note, "anchor": at}))?;
+    }
+    Ok(())
+}
+
 /// The note each device of the record `panel` is to have.
 fn wanted(panel: &Value, design: &Design, sight: &Sight) -> BTreeMap<String, Note> {
     let note = |d: &Value| {
         let (id, tag) = (d["id"].as_str()?, d["tag"].as_str().filter(|t| !t.is_empty())?);
         let part = part_of(design, id)?;
-        let block = part.block()?;
-        let [x, _, z] = block.centre();
-        let at = [x, block.min[1], z].map(rounded);
-        Some((id.to_string(), Note { text: tag.into(), at, is_hidden: sight.hides(part) }))
+        Some((id.to_string(), Note { text: tag.into(), at: place(&part.block()?), is_hidden: sight.hides(part) }))
     };
     record::devices(panel).filter_map(note).collect()
 }

@@ -68,7 +68,7 @@ fn the_form_opens_with_the_location_the_row_has_now() {
     let mut h = cabinet();
     let asked = |h: &mut Stand| {
         let calls = h.calls.len();
-        let patch: Value = serde_json::from_str(&fields(h, "location").unwrap()).unwrap();
+        let patch: Value = serde_json::from_str(&fields(h, "location", "{}").unwrap()).unwrap();
         assert_eq!(h.calls.len(), calls, "no command");
         patch["location"].clone()
     };
@@ -193,7 +193,7 @@ fn auto_locate_asks_for_the_plate_the_door_and_the_enclosure_that_are_not_assign
     let r = auto_locate(&mut h);
     assert_eq!((h.opened.last().map(String::as_str), &r["changed"]), (Some("auto-locate-with"), &json!(false)));
     assert_eq!((h.stored.clone(), &r["missing"]), (before, &json!(["door", "enclosure"])));
-    let patch: Value = serde_json::from_str(&fields(&mut h, "auto-locate-with").unwrap()).unwrap();
+    let patch: Value = serde_json::from_str(&fields(&mut h, "auto-locate-with", "{}").unwrap()).unwrap();
     assert_eq!(patch, json!({"plate": {"visible": false}, "door": {"visible": true}, "enclosure": {"visible": true}}));
 
     let picks = json!({"door": [{"type": "face", "body": "Door", "index": 1}], "enclosure": [{"type": "body", "name": "Enclosure left"}]});

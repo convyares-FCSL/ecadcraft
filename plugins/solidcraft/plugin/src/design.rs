@@ -244,6 +244,17 @@ fn box_of(name: &str, v: &Value) -> Option<Block> {
 /// `unsupported` for a design with more components than one run may ask about, or placed too often or too deep;
 /// `cancelled`; whatever a command refuses.
 pub(crate) fn read(host: &mut dyn Host, enclosure: &str, locations: &Locations) -> Result<Design, Error> {
+    read_with(host, enclosure, locations, None)
+}
+
+/// What `component.metadata` says of each component, by its id. One that is not in it says nothing.
+pub(crate) type Said = BTreeMap<i64, Value>;
+
+/// As [`read`], with what the components say when that was asked for already: it takes a command for each of them.
+///
+/// # Errors
+/// As [`read`].
+pub(crate) fn read_with(host: &mut dyn Host, enclosure: &str, locations: &Locations, said: Option<&Said>) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
     let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
@@ -267,7 +278,10 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str, locations: &Locations) 
             let parent = o["parent"].as_i64().unwrap_or(0);
             placed_in.entry(parent).or_default().push((o, o["name"].as_str().unwrap_or_default().to_string(), *id));
         }
-        let meta = host.run("component.metadata", &json!({"component": id}))?;
+        let meta = match said {
+            Some(said) => said.get(id).cloned().unwrap_or_default(),
+            None => host.run("component.metadata", &json!({"component": id}))?,
+        };
         let props = &meta["properties"];
         let role = Role::of(props["ecad.role"].as_str());
         let is_other = |r: &Role| *r != Role::Device && props["ecad.enclosure"] != enclosure;

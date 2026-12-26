@@ -4,15 +4,17 @@
 //! - **The device** is the one the face in Seat is of, or with none the one of the row clicked last. It need not be assigned. **The rail** is the one
 //!   picked, or with none the one the device stands at, or else that of the row clicked last. A face of a rail in Seat, with no other rail
 //!   picked, is the rail: SolidCraft puts what is selected into the first field.
-//! - **How it sits** is said by its seat, a flat face that looks at the rail; its notch, the faces above and below the rail; and two
-//!   offsets. It is remembered for the part number (`seats`). A seat picked starts it over. Without one, what is remembered holds, and a
-//!   notch or an offset given takes the place of the one remembered. With a part number that is known, a face that does not look at the rail only
-//!   says which device it is.
-//! - The seat goes to the rail's front. The middle of the notch, or without one that of the device's box, goes to the rail's middle. Along the
-//!   rail it stays, or goes to the nearest place at which it is on the rail whole. It is not turned.
+//! - **How it sits** is said by its seat, a flat face that looks at the rail; its top and its bottom, the faces that rest on the rail's top
+//!   edge and on its bottom edge; and two offsets. It is remembered for the part number (`seats`). A seat picked starts it over. Without one, what
+//!   is remembered holds, a top or a bottom picked takes the place of both remembered, and an offset given that of its own. With a part number that is known, a
+//!   face that does not look at the rail only says which device it is.
+//! - The seat goes to the rail's front. The top goes to the rail's top edge or the bottom to its bottom edge; with both, their middle goes to
+//!   the rail's middle, and with neither that of the device's box. The top edge of an upright rail is its right one. Along the rail it
+//!   stays, or goes to the nearest place at which it is on the rail whole. It is not turned.
 //! - A face that would move a device by more than [`MOST_MM`] off the rail it stands at is a wrong one, and is refused. One that stands
 //!   at no rail may come from anywhere.
-//! - The joint is SolidCraft's slider with the rail as its first side, which stays. Its limits keep the device on the rail. The joint an earlier run made for the
+//! - The joint is SolidCraft's slider with the rail as its first side, which stays. Its limits keep the device on the rail, and its two offsets
+//!   are the height and the depth: [`present`] fills the form of a device that is on a rail from them. The joint an earlier run made for the
 //!   device is replaced. Any other joint on it is the person's: the run refuses and names it.
 //! - Only a rail inside or on the door takes a device: one on a wall is refused. Where the device is located is not changed, and is said when the
 //!   rail is located elsewhere.
@@ -20,6 +22,9 @@
 //!   could not swing with it.
 //! - What moved is measured afterwards. A run that moved the device elsewhere than worked out, or moved anything of the cabinet, fails, and
 //!   SolidCraft takes back all of it.
+//! - The tag of the device goes with it. The tags of others that moved with it are put right by the next click in the list.
+//! - It is no long job, for which SolidCraft shows no preview, so it may make 256 commands: it reads the design once, and measures it
+//!   once more. A preview remembers nothing and says nothing.
 //!
 //! Excludes: sliding, which is SolidCraft's own, and butting devices to each other.
 
@@ -31,9 +36,9 @@ use crate::facing::Side;
 use crate::links::{self, Links, Subject};
 use crate::rails::Rail;
 use crate::role::Role;
-use crate::seats::{self, Flat, Seat, Seated};
+use crate::seats::{self, Flat, Seat};
 use crate::sheet::Sheets;
-use crate::{Error, Host, location, pick};
+use crate::{Error, Host, location, pick, tags};
 
 /// How far a device at a rail may be moved in height and depth.
 const MOST_MM: f64 = 10.0;
@@ -42,6 +47,10 @@ const EXACT_MM: f64 = 0.01;
 /// The least move that is told, and the least overlap: what ECADCraft calls one.
 const TOLD_MM: f64 = 0.05;
 const OVERLAP_MM: f64 = 1.0;
+/// Most components asked what they are, of the 256 commands a run has: it makes some thirty more.
+const MOST_ASKED: usize = 200;
+/// The fields of the form that take a face of the device.
+const FACES: [&str; 3] = ["seat", "top", "bottom"];
 /// What is in the name of each joint made here.
 const ON: &str = " on Rail ";
 
@@ -51,7 +60,8 @@ struct Device<'a> {
     /// Its placement, from the design down.
     path: Vec<Value>,
     part_number: Option<String>,
-    /// Where it is located, for a device of the panel.
+    /// Its ECAD id and where it is located, for a device of the panel.
+    id: Option<String>,
     side: Option<Side>,
     bodies: Vec<&'a Placed>,
     block: Block,
@@ -80,6 +90,26 @@ impl Track {
     /// How far a device seated by `seat` goes in height and in depth to sit here, towards the axes of the design.
     fn off(&self, seat: &Flat, level: f64, how: &Seat) -> [f64; 2] {
         [self.block.centre()[self.across] + how.height - level, self.front + self.out * how.depth - seat.middle[1]]
+    }
+
+    /// What its edges are called, the one with the greater place first, and where a face that rests on each looks.
+    fn edges(&self) -> [(&'static str, &'static str); 2] {
+        if self.across == 2 { [("top edge", "down"), ("bottom edge", "up")] } else { [("right edge", "to the left"), ("left edge", "to the right")] }
+    }
+
+    /// A joint's axes here: along the rail, and the way the height counts, so that the depth counts along the third, off the rail.
+    fn axes(&self) -> ([f64; 3], [f64; 3]) {
+        let mut x = [0.0; 3];
+        if let Some(v) = x.get_mut(self.across) {
+            *v = 1.0;
+        }
+        // The first across the way off the rail, which lies along y.
+        ([-x[2] * self.out, 0.0, x[0] * self.out], x)
+    }
+
+    /// The point `along` it, at the place `y` in depth and `across` it.
+    fn point(&self, along: f64, y: f64, across: f64) -> [f64; 3] {
+        if self.along == 0 { [along, y, across] } else { [across, y, along] }
     }
 }
 
@@ -120,7 +150,7 @@ fn device_with<'a>(host: &mut dyn Host, l: &Links, design: &'a Design, body: &st
     let meta = host.run("component.metadata", &json!({"component": component}))?;
     let part_number = meta["part_number"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     let block = Block::around(&name, bodies.iter().map(|b| &b.block)).unwrap_or_else(|| found.block.clone());
-    Ok(Device { name, path, part_number, side: None, bodies, block })
+    Ok(Device { name, path, part_number, id: None, side: None, bodies, block })
 }
 
 /// The device that the component `at` of the panel is.
@@ -130,6 +160,7 @@ fn device_at<'a>(l: &Links, design: &'a Design, at: usize, c: &design::Built) ->
     Device {
         name: l.name_of(c.device.as_deref()).unwrap_or(&c.name).to_string(),
         path: c.path.clone(),
+        id: c.device.clone(),
         side: Some(c.location.side),
         part_number: known.or_else(|| c.manufacturer_part_no.as_deref().map(str::trim).map(str::to_string)),
         block: Block::around(&c.name, bodies.iter().map(|b| &b.block)).unwrap_or(Block { name: c.name.clone(), min: [0.0; 3], max: [0.0; 3] }),
@@ -169,9 +200,7 @@ fn rail_at<'a>(l: &'a Links, d: &Device) -> Option<&'a Rail> {
 
 /// How `d` sits on `track`, from what is picked and what is remembered: the seat and the height of its middle now, all to remember, and whether
 /// it was remembered.
-fn how_it_sits(
-    host: &mut dyn Host, params: &Value, d: &Device, track: &Track, seat: Option<&Pick>, notch: &[Pick],
-) -> Result<(Flat, f64, Seat, bool), Error> {
+fn how_it_sits(host: &mut dyn Host, params: &Value, d: &Device, track: &Track, seat: Option<&Pick>) -> Result<(Flat, f64, Seat, bool), Error> {
     let known = match &d.part_number {
         Some(p) => seats::of(host, p)?,
         None => None,
@@ -187,9 +216,8 @@ fn how_it_sits(
     // It looks at the rail, against the way out of it.
     let new = asked.filter(|(f, _)| f.looks[1] * track.out < -0.999);
     let of = d.part_number.as_deref().map_or(String::new(), |p| format!(" ({p})"));
-    let given = |key: &str| params[key].as_f64().filter(|v| *v != 0.0);
     let (seat, mut how, is_known) = match (new, known) {
-        (Some((flat, seated)), _) => (flat, Seat { seat: seated, notch: None, height: 0.0, depth: 0.0 }, false),
+        (Some((flat, seated)), _) => (flat, Seat { seat: seated, top: None, bottom: None, height: 0.0, depth: 0.0 }, false),
         (None, Some(known)) => {
             let flat = known.seat.find(host, &d.bodies, &d.block)?.filter(|f| f.looks[1] * track.out < -0.999);
             let flat = flat.ok_or_else(|| not_as_remembered(d))?;
@@ -206,29 +234,43 @@ fn how_it_sits(
             ));
         }
     };
-    let wrong_notch =
-        || Error::invalid("notch", format!("pick two flat faces of {}, the one just above the rail and the one just below it, or none", d.name));
-    // Up and down, or left and right on an upright rail.
-    let is_level = |f: &Flat| f.looks[track.across].abs() > 0.999;
-    let middle = |a: &Flat, b: &Flat| (a.middle[track.across] + b.middle[track.across]) / 2.0;
-    let level = match (notch, &how.notch) {
-        ([], None) => d.block.centre()[track.across],
-        ([], Some([a, b])) => match (a.find(host, &d.bodies, &d.block)?, b.find(host, &d.bodies, &d.block)?) {
-            (Some(a), Some(b)) => middle(&a, &b),
-            _ => return Err(not_as_remembered(d)),
-        },
-        ([a, b], _) => {
-            let (a, b): ((Flat, Seated), (Flat, Seated)) = (look(host, a)?.ok_or_else(wrong_notch)?, look(host, b)?.ok_or_else(wrong_notch)?);
-            if !is_level(&a.0) || !is_level(&b.0) {
-                return Err(wrong_notch());
-            }
-            how.notch = Some([a.1, b.1]);
-            middle(&a.0, &b.0)
+    let [top, bottom] = ["top", "bottom"].map(|field| picks(params, field));
+    if !top.is_empty() || !bottom.is_empty() {
+        (how.top, how.bottom) = (None, None);
+    }
+    // The place of the face at each edge.
+    let mut at = [None; 2];
+    let fields = [("top", "Top", "Bottom", &top, &mut how.top, -1.0), ("bottom", "Bottom", "Top", &bottom, &mut how.bottom, 1.0)];
+    for ((at, (edge, way)), (field, title, other, picked, kept, looks)) in at.iter_mut().zip(track.edges()).zip(fields) {
+        let is_right = |f: &Flat| f.looks[track.across] * looks > 0.999;
+        if let Some(p) = picked.first() {
+            let found = look(host, p)?.filter(|(f, _)| is_right(f));
+            let (flat, seated) = found.ok_or_else(|| {
+                Error::invalid(
+                    field,
+                    format!(
+                        "the face picked for {title} has to be a flat one of {} that looks {way} and rests on the {edge} of the rail. This one slopes, looks another \
+                         way or is of something else: pick another, or leave {title} empty and pick {other}",
+                        d.name
+                    ),
+                )
+            })?;
+            *kept = Some(seated);
+            *at = Some(flat.middle[track.across]);
+        } else if let Some(seated) = kept {
+            let flat = seated.find(host, &d.bodies, &d.block)?.filter(is_right).ok_or_else(|| not_as_remembered(d))?;
+            *at = Some(flat.middle[track.across]);
         }
-        _ => return Err(wrong_notch()),
+    }
+    let half = track.block.size()[track.across] / 2.0;
+    let level = match at {
+        [Some(top), Some(bottom)] => (top + bottom) / 2.0,
+        [Some(top), None] => top - half,
+        [None, Some(bottom)] => bottom + half,
+        [None, None] => d.block.centre()[track.across],
     };
-    how.height = given("height").unwrap_or(how.height);
-    how.depth = given("depth").unwrap_or(how.depth);
+    how.height = params["height"].as_f64().unwrap_or(how.height);
+    how.depth = params["depth"].as_f64().unwrap_or(how.depth);
     Ok((seat, level, how, is_known))
 }
 
@@ -237,7 +279,7 @@ fn not_as_remembered(d: &Device) -> Error {
     Error::invalid(
         "seat",
         format!(
-            "the faces remembered for {of} are not on {} as they were: it is another model, or stands turned. Pick its Seat again, and its Notch",
+            "the faces remembered for {of} are not on {} as they were: it is another model, or stands turned. Pick its Seat again, and its Top or Bottom",
             d.name
         ),
     )
@@ -281,20 +323,75 @@ fn tenth(v: f64) -> f64 {
     (v.abs() * 10.0).round() / 10.0
 }
 
-/// `put-on-rail`: seat a device on a rail.
+/// What the form shows while it holds `values`: the offsets the device has on the rail it is on now, or nothing.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn present(host: &mut dyn Host, values: &Value) -> Result<Value, Error> {
+    let sliders = host.run("joint.list", &json!({"kinds": ["slider"], "quiet": true}))?;
+    let is_ours = |j: &&Value| j["suppressed"] != true && j["name"].as_str().is_some_and(|n| n.contains(ON));
+    let ours: Vec<&Value> = sliders["joints"].as_array().into_iter().flatten().filter(is_ours).collect();
+    if ours.is_empty() {
+        return Ok(json!({}));
+    }
+    // The placements the face picked lies in.
+    let mut within: Vec<Value> = Vec::new();
+    let seat = picks(values, "seat");
+    if let Some(p) = seat.first() {
+        let listed = host.run("component.list", &json!({"compact": true, "bodies": true}))?;
+        let all = listed["components"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let mut holder = all.iter().find(|c| c["bodies"].as_array().is_some_and(|b| b.iter().any(|b| *b == p.body)));
+        while let Some(o) = holder.map(|c| &c["occurrences"][0]).filter(|o| o["id"].is_i64() && !within.contains(&o["id"])) {
+            within.push(o["id"].clone());
+            holder = all.iter().find(|c| c["id"] == o["parent"]);
+        }
+    }
+    let is_rail = ours.iter().any(|j| within.contains(&j["a"]));
+    let joint = if seat.is_empty() || is_rail {
+        let Some(row) = pick::kept(host)?.located else { return Ok(json!({})) };
+        ours.iter().find(|j| j["name"].as_str().and_then(|n| n.strip_prefix(row.name.as_str())).is_some_and(|rest| rest.starts_with(ON)))
+    } else {
+        ours.iter().find(|j| within.contains(&j["b"]))
+    };
+    let of = |k: usize| joint.and_then(|j| j["offset_xy"][k].as_f64()).map(|v| json!({"default": (v * 1e3).round() / 1e3 + 0.0}));
+    Ok(match (of(0), of(1)) {
+        (Some(height), Some(depth)) => json!({"height": height, "depth": depth}),
+        _ => json!({}),
+    })
+}
+
+/// The values the form opens again with: those of `params`, with the picks on `d` moved by `moved` with it, as SolidCraft takes no pick that is off
+/// its face.
+fn once_more(params: &Value, d: &Device, how: &Seat, moved: [f64; 3]) -> Value {
+    let mut again = params.clone();
+    for field in FACES {
+        for p in again.get_mut(field).and_then(Value::as_array_mut).into_iter().flatten() {
+            if !d.bodies.iter().any(|b| p["body"] == b.counted.name) {
+                continue;
+            }
+            for (v, by) in p.get_mut("point").and_then(Value::as_array_mut).into_iter().flatten().zip(moved) {
+                *v = json!(v.as_f64().unwrap_or(0.0) + by);
+            }
+        }
+    }
+    (again["height"], again["depth"]) = (json!(how.height), json!(how.depth));
+    again
+}
+
+/// `put-on-rail`: seat a device on a rail, or show how it would sit.
 ///
 /// # Errors
 /// `invalid-input` for a pick that does not fit, in words that say what to pick; `unsupported` for a device another joint holds, one that is grounded or longer
 /// than the rail; whatever a command refuses.
 pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let l = links::links(host)?;
-    if l.rails.is_empty() {
+    let is_preview = host.run("plugin.preview", &json!({}))?["preview"] == true;
+    let (l, design) = links::links_within(host, MOST_ASKED)?;
+    let Some(design) = design.filter(|_| !l.rails.is_empty()) else {
         return Err(Error::Unsupported(
             "no rail is assigned: select the component that holds the rails, click Rails in the list and press Assign/Unassign".into(),
         ));
-    }
-    let design = design::read(host, &l.enclosure, &l.locations)?;
-    let (seat, notch, rail) = (picks(params, "seat"), picks(params, "notch"), picks(params, "rail"));
+    };
+    let (seat, rail) = (picks(params, "seat"), picks(params, "rail"));
     let (mut seat, mut rail) = (seat.first(), rail.first());
     if rail.is_none() && seat.is_some_and(|p| rail_with(&l, &p.body).is_some()) {
         (seat, rail) = (None, seat);
@@ -327,7 +424,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     }
     let door = Sheets::of(&design.built).door;
     let track = Track::of(to, door.block());
-    let (face, level, how, is_known) = how_it_sits(host, params, &d, &track, seat, &notch)?;
+    let (face, level, how, is_known) = how_it_sits(host, params, &d, &track, seat)?;
     let (from, size) = (track.block.min[track.along], d.block.size()[track.along]);
     let length = track.block.size()[track.along];
     if size > length {
@@ -343,20 +440,18 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
         let is_far = |off: f64, given: f64| off.abs() > MOST_MM && (off - given).abs() > MOST_MM;
         let (is_high, is_deep) = (is_far(high, how.height), is_far(deep, track.out * how.depth));
         if is_high || is_deep {
-            let (by, way, field) = if is_deep { (deep, "in depth", "seat") } else { (high, "in height", "notch") };
-            let which = if is_deep {
-                "Seat is the face that lies against the front of the rail"
+            let [(first, _), (second, _)] = track.edges();
+            let (by, way, field, which) = if is_deep {
+                (deep, "in depth", "seat", "A wrong face, most likely: Seat is the face that lies against the front of the rail".to_string())
+            } else if how.top.is_none() && how.bottom.is_none() {
+                (high, "in height", "top", format!("Pick its Top, the face that rests on the {first} of the rail, or its Bottom, on the {second}"))
             } else {
-                "Notch is the face just above the rail and the one just below it"
+                let field = if how.top.is_some() { "top" } else { "bottom" };
+                (high, "in height", field, format!("A wrong face, most likely: Top rests on the {first} of the rail, and Bottom on the {second}"))
             };
             return Err(Error::invalid(
                 field,
-                format!(
-                    "{} would move {} mm {way} to sit on {}. A wrong face, most likely: {which}. Nothing was changed",
-                    d.name,
-                    tenth(by),
-                    to.name
-                ),
+                format!("{} would move {} mm {way} to sit on {}. {which}. Nothing was changed", d.name, tenth(by), to.name),
             ));
         }
     }
@@ -369,48 +464,40 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     if is_grounded_now {
         check("occurrence.ground", &host.run("occurrence.ground", &json!({"occurrence": holder, "grounded": true}))?)?;
     }
-    // Both sides have their z along the rail and their z across x towards the front.
-    let (z, x, right) = if to.run.horizontal { ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0) } else { ([0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], -1.0) };
-    let point = |along: f64, y: f64, across: f64| {
-        let mut p = [0.0, y, 0.0];
-        for (k, v) in p.iter_mut().enumerate() {
-            *v = if k == track.along {
-                along
-            } else if k == track.across {
-                across
-            } else {
-                *v
-            };
-        }
-        p
-    };
+    // The joint counts from the end of the rail that its z looks away from.
+    let (z, x) = track.axes();
+    let is_ahead = z[track.along] > 0.0;
+    let (end, slid) = if is_ahead { (from, value) } else { (from + length, length - value) };
     let name = format!("{} on {}", d.name, to.name);
     let made = host.run(
         "joint.create",
         &json!({
             "type": "slider", "name": name, "quiet": true,
-            "a": {"occurrence": holder, "point": point(from, track.front, track.block.centre()[track.across]), "z": z, "x": x},
-            "b": {"occurrence": occurrence, "point": point(now + from, face.middle[1], level), "z": z, "x": x},
-            "flip": true, "offset_x": right * how.height, "offset_y": -track.out * how.depth,
-            "values": [value], "limits": [limits],
+            "a": {"occurrence": holder, "point": track.point(end, track.front, track.block.centre()[track.across]), "z": z, "x": x},
+            "b": {"occurrence": occurrence, "point": track.point(now + from, face.middle[1], level), "z": z, "x": x},
+            "flip": true, "offset_x": how.height, "offset_y": how.depth,
+            "values": [slid], "limits": [limits],
         }),
     )?;
     check("joint.create", &made)?;
 
-    let mut moved = [0.0, back, 0.0];
-    for (k, v) in moved.iter_mut().enumerate() {
-        *v = if k == track.along {
-            value - now
-        } else if k == track.across {
-            up
-        } else {
-            *v
-        };
-    }
+    let moved = track.point(value - now, back, up);
     let world = design::measure(host, None)?;
     let along_with = check_moved(&design, &d, &world, moved)?;
+    let stood = Block::around(&d.name, d.bodies.iter().filter_map(|b| world.get(&b.counted.name)).map(|m| &m.block));
+    if let (Some(id), Some(block)) = (&d.id, &stood) {
+        tags::follow(host, id, block)?;
+    }
+    if is_preview {
+        return Ok(json!({"device": d.name, "rail": to.name, "changed": true}));
+    }
     if let Some(p) = &d.part_number {
         seats::remember(host, p, &how)?;
+    }
+    if params["keep_open"] == true {
+        // With no window there is no form and SolidCraft ends the run here, in words of its own to which it adds this.
+        host.note("`keep_open` opens the form again for a person at the window: leave it out");
+        host.open_form("put-on-rail", &once_more(params, &d, &how, moved))?;
     }
 
     let mut words = format!("{name}: {}.", told(moved, track.out));
@@ -437,6 +524,9 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
         Some(p) => words.push_str(&format!(" Remembered for {p}: for the next one, any face of it will do as Seat.")),
         None => words.push_str(" It has no part number, so its faces are not remembered."),
     }
+    pick::change(host, |k| k.status = name.clone())?;
+    host.show_status(&name);
+    crate::say(host, &words)?;
     Ok(json!({
         "device": d.name, "rail": to.name, "joint": made["joint"], "moved": moved.map(|v| (v * 1e3).round() / 1e3), "changed": true,
         "status": name, "message": words,

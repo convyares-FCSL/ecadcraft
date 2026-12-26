@@ -97,6 +97,8 @@ pub(crate) struct Stand {
     pub(crate) tilted: BTreeSet<i64>,
     /// What `joint.create` reports as a conflict.
     pub(crate) conflict: Option<Value>,
+    /// Whether the run is a preview of a form.
+    pub(crate) is_preview: bool,
 }
 
 /// No cell wraps. In SolidCraft's narrowest panel the line under the list has room for 26 characters, and a cell of the list for half as
@@ -323,7 +325,8 @@ impl Host for Stand {
                     let occurrences: Vec<Value> = (c.placements.iter().enumerate())
                         .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id), "transform": self.tilted.contains(id).then_some([[0.8, 0.0, 0.6], [0.0, 1.0, 0.0], [-0.6, 0.0, 0.8]])}))
                         .collect();
-                    let bodies = if args["compact"] == true { json!(c.bodies.len()) } else { json!(c.bodies) };
+                    let is_counted = args["compact"] == true && args["bodies"] != true;
+                    let bodies = if is_counted { json!(c.bodies.len()) } else { json!(c.bodies) };
                     json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": bodies, "link": c.link, "occurrences": occurrences})
                 }));
                 json!({"components": list, "active": self.active})
@@ -365,7 +368,10 @@ impl Host for Stand {
                 json!({"edges": [{"start": lo, "end": [hi[0], lo[1], lo[2]]}, {"start": [lo[0], hi[1], hi[2]], "end": hi}]})
             }
             "joint.list" => {
-                let of = args["occurrences"].as_array().unwrap();
+                let Some(of) = args["occurrences"].as_array() else {
+                    let listed: Vec<&Value> = self.joints.values().filter(|j| args["kinds"].as_array().unwrap().contains(&j["type"])).collect();
+                    return Ok(json!({"joints": listed}));
+                };
                 let listed: Vec<&Value> = self.joints.values().filter(|j| of.contains(&j["a"]) || of.contains(&j["b"])).collect();
                 let dof = |o: &Value| json!({"occurrence": o, "dof": if self.grounded.contains(&o.as_i64().unwrap()) { 0 } else { 6 }});
                 json!({"joints": listed, "dof": of.iter().map(dof).collect::<Vec<_>>(), "conflicts": [], "errors": []})
@@ -392,10 +398,11 @@ impl Host for Stand {
                 let name = self.components.iter().find(|c| c.placements.iter().any(|(o, _)| *o == occurrence)).unwrap().name.clone();
                 self.shift(&name, by);
                 let id = self.fresh();
-                let joint = json!({"id": id, "name": args["name"], "type": args["type"], "a": args["a"]["occurrence"], "b": occurrence, "suppressed": false, "limits": args["limits"]});
+                let joint = json!({"id": id, "name": args["name"], "type": args["type"], "a": args["a"]["occurrence"], "b": occurrence, "suppressed": false, "limits": args["limits"], "offset_xy": [up, out]});
                 self.joints.insert(id, joint);
                 json!({"conflicts": [], "errors": [], "joint": id, "name": args["name"]})
             }
+            "plugin.preview" => json!({"preview": self.is_preview}),
             "selection.get" => json!({"count": self.selection.len(), "items": self.selection}),
             "select.set" => {
                 let last = |i: &Value| i["path"].as_array().and_then(|p| p.last().cloned()).unwrap();
@@ -486,6 +493,10 @@ impl Host for Stand {
         fits_a_narrow_panel(status, rows);
         assert!(rows.len() >= 60, "{} rows leave the last message in the middle of a high panel", rows.len());
         self.shown.push((status.into(), rows.to_vec()));
+    }
+    fn show_status(&mut self, status: &str) {
+        let rows = self.shown.last().unwrap().1.clone();
+        self.show(status, &rows);
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
         if is_shown {
@@ -730,9 +741,10 @@ fn a_folder_that_is_not_approved_is_said_with_the_way_out() {
 fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_count_on() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     // SolidCraft refuses a plugin that asks for more than the person's own ceiling, 256 unless they changed it, and gives a
-    // long job over a million whatever that ceiling is.
+    // long job over a million whatever that ceiling is. It previews no long job, so the one form with a preview is none.
     assert!(manifest["runtime"]["limits"]["host_calls"].as_u64().unwrap() <= 256);
-    assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
+    let short = manifest["runtime"]["entries"].as_array().unwrap().iter().filter(|e| e["job"] != true && e["effect"] != "read");
+    assert_eq!(short.map(|e| &e["name"]).collect::<Vec<_>>(), ["put-on-rail"]);
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
     run(&mut h, "panels", json!({"tags": true})).unwrap();
@@ -829,7 +841,7 @@ fn every_button_has_a_title_that_starts_with_its_label() {
 #[test]
 fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones() {
     let ticks = |h: &mut Stand| {
-        let of: Value = serde_json::from_str(&fields(h, "panels").unwrap()).unwrap();
+        let of: Value = serde_json::from_str(&fields(h, "panels", "{}").unwrap()).unwrap();
         ["devices", "messages"].map(|k| of[k]["default"].as_bool().unwrap())
     };
     let mut h = Stand::default();
@@ -848,7 +860,7 @@ fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones
     // An agent that names one leaves the other.
     run(&mut h, "panels", json!({"messages": false})).unwrap();
     assert!(h.open.is_empty() && ticks(&mut h) == [false, false]);
-    assert_eq!(fields(&mut h, "import").unwrap(), "{}");
+    assert_eq!(fields(&mut h, "import", "{}").unwrap(), "{}");
 }
 
 /// SolidCraft compares what the plugin declares with the manifest, and each row must name an entry there is.

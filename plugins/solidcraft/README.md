@@ -41,7 +41,7 @@ for every project. The steps a person follows are in the user guide
 | `auto-locate-with` | edit | As `auto-locate`, with `plate`, `door` and `enclosure`, picks of SolidCraft's of a body or a face, which it assigns first. One left out is done without. |
 | `auto-assign` | edit | **Auto assign**: assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
 | `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
-| `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `notch` and `rail` are picks of SolidCraft's (`{"type": "face", "body", "index"}`), `height` and `depth` millimetres; all may be left out. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
+| `put-on-rail` | edit | The ribbon's **Put on rail**, a form: [seats a device on a rail](#put-on-rail) with a joint along it. `seat`, `top`, `bottom` and `rail` are lists of one pick of SolidCraft's (`{"type": "face", "body", "index", "point"}`), `height` and `depth` millimetres; all may be left out. `keep_open` opens the form again and is for a person only. Returns `device`, `rail`, `joint` and `moved`. One undo step. |
 | `detail-outline` | edit | The ribbon's **Detail/Outline**: swaps how `export` draws what the row clicked is, a device, the plate or the door, in detail or as an outline. One undo step. A part exported as an outline because its lines were too many stays so, and the message says how to have them. |
 | `draw-as` | edit | For agents, and in no menu: the same with the state given, `as`: `detailed` or `outline`. |
 | `export` | edit | **Export**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
@@ -102,7 +102,7 @@ A device's tag, its location code in ECAD and its part number are in the record 
 in a panel, so the click keeps the row and the button reads it. An entry with a button in the ribbon has no parameters at all, but for `panels`, `put-on-rail` and `location`: with one, SolidCraft opens a form
 instead of running it. Assigning takes the click once: the next part needs a click of its own, or it would be given the
 device before it. Kept with it are the components that the click selected, or that were assigned, last; and for the forms of `location` and `auto-locate-with`, where that row is
-located and what of the cabinet is not assigned. SolidCraft gives what fills a form a quarter of a second, too little to read a design.
+located and what of the cabinet is not assigned. SolidCraft gives what fills a form a quarter of a second, too little to measure a design.
 
 A design whose record is of another version was drawn by an earlier plugin, and every entry refuses it in words.
 
@@ -163,6 +163,17 @@ outermost component of the device. Limits keep the whole width of the device on 
 
 - **Seat** may be left out: with a part number that is known, any face of the device says which it is, and with none picked it is the row clicked last. SolidCraft puts what is selected when the form
   opens into the first field, so a rail's face in `seat` with no `rail` is the rail. `seat` takes faces only, or a rail selected by a click in the list would land in it.
+- **Height.** `top` is the face that rests on the rail's top edge and looks down, `bottom` the one that rests on its bottom edge and looks up; on an upright rail they are the right edge and the left. One is
+  enough, as on many devices one side of the slot slopes. With both, their middle is level with the rail's; with neither, that of the device's box. A face that slopes or looks another way is refused. Either of them
+  picked takes the place of both remembered, so that no face is counted that the person does not see.
+- **The offsets** are those of the joint: its x lies the way `height` counts and its y the way `depth` counts, so `offset_x` and `offset_y` are the two fields. The form's hook reads them back from the joint of the
+  device in `seat`, or of the row clicked, so the form shows what a device on a rail has, and an offset of 0 is none. One left empty is as remembered, or none.
+- **Preview.** The entry is no long job, as SolidCraft previews none, so it has 256 commands. It asks each component once what it is and measures the design twice, before and after the move: some thirty commands and one for each
+  component. In a design of more than 200 components those inside a device are not asked; one with more than 200 besides is refused in words. In a preview, as `plugin.preview` tells it, the device and its tag move, and nothing is
+  remembered, said or put in the list.
+- **Keep open.** SolidCraft closes a form that has run. With the tick, the run asks for the form again (`forms.open`) with the same values, its picks moved with the device, since SolidCraft takes no pick that is off its face.
+  In a form opened so SolidCraft calls the button **Apply**, starts with **Preview** off, and never fills in what the hook says.
+- **The device's tag** goes with it in the same undo step. The tags of others that moved with it follow at the next click in the list.
 - **What is remembered** is in the user's settings, by part number: the number of the body in the device, that of the face in the body, its middle from the device's box, and where it looks. All must be
   as they were, or the faces are asked for again. The part numbers used last are kept, up to 32,000 bytes; SolidCraft gives a plugin 64 KiB for all it keeps.
 - **More than 10 mm** of height or depth, from the rail the device stands at, is refused as a wrong face. A device at no rail may come from anywhere.
@@ -264,7 +275,7 @@ restart SolidCraft.** Installed over it, SolidCraft keeps the folder approved be
   asks for is approved.
 
 No SolidCraft setting has to be changed. SolidCraft allows a plugin 256 commands a run (**Max plugin host calls** in **Preferences ›
-Plugins**) and refuses one that asks for more. A run makes at least one command for each component, so each entry but `open` is a *long job*, which
+Plugins**) and refuses one that asks for more. A run makes at least one command for each component, so each entry but `open` and [`put-on-rail`](#put-on-rail) is a *long job*, which
 SolidCraft gives over a million commands and ten minutes whatever that setting is, and the plugin asks for no more than 256. A job shows its
 progress and a Cancel at the bottom right of the view, has no **Preview** box, and is one undo step.
 
@@ -330,8 +341,8 @@ Each assigned device has its tag at its part in the 3D view: a note of SolidCraf
 
 - **Where.** At the middle of the front of the part's box. SolidCraft draws a note as a box of text with a line to its point. The box faces the screen and is never covered, not even by a part before it. Its text size cannot be set, so
   zoomed out the boxes of narrow devices side by side cover each other in part.
-- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again, changes what is assigned or moves a part (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `location`, `auto-locate`, `make-box`, `put-on-rail`, `show-inside-outside`, `goto` and the buttons over them) puts text and place right,
-  also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step.
+- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again, changes what is assigned or moves a part (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `location`, `auto-locate`, `make-box`, `show-inside-outside`, `goto` and the buttons over them) puts text and place right,
+  also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step. `put-on-rail` moves the tag of its own device alone.
 - **Hidden with its part, and behind the shut door.** While the door is shown, the tags of all devices [located](#locations) inside are hidden, as they would show on the door. A door that is open, not flat across the front, hides none. A drag with the mouse runs nothing of the plugin, so a click on any row but a group's puts all the tags right too, in its own step. What a person hides or shows by hand, the next of the runs above follows.
 - **On or off** is kept in the design: the id of each device's note, or that they are off. An undo takes the notes and that record back together. Off deletes the notes, and only the tick brings them back. A design in which
   nobody chose, also one assigned by an earlier version, gets them at the first of those runs, once a device has a part. The form's tick says how it is in the design that is open.

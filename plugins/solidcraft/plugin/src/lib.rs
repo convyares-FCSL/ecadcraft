@@ -141,6 +141,8 @@ pub trait Host {
     fn say(&mut self, message: &str);
     /// Fill the plugin's list, with `status`, what was done last, under it.
     fn show(&mut self, status: &str, rows: &[list::Row]);
+    /// Put `status` under the plugin's list and leave the list as it is.
+    fn show_status(&mut self, status: &str);
     /// Show the panel `panel`, also when the person closed it, or hide it.
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error>;
     /// Fill the panel Messages with `message`.
@@ -203,15 +205,17 @@ fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
     pick::change(host, |k| k.said = message.to_string())
 }
 
-/// The values SolidCraft fills the form of `entry` in with, as a JSON object of patches by field.
+/// The values SolidCraft fills the form of `entry` in with, as a JSON object of patches by field. `values` is what the form holds now.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
-pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
+pub fn fields(host: &mut dyn Host, entry: &str, values: &str) -> Result<String, Error> {
+    let values = &serde_json::from_str(values).unwrap_or_default();
     let patches = match entry {
         "panels" => panels::ticks(host)?,
         "location" => locate::now(host)?,
         "auto-locate-with" => locate::asked(host)?,
+        "put-on-rail" => put_on_rail::present(host, values)?,
         _ => serde_json::json!({}),
     };
     Ok(patches.to_string())
@@ -219,7 +223,7 @@ pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
 
 /// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned, move a part or
 /// change what is seen. A drag with the mouse runs nothing of the plugin, so a click on a row does it too.
-const RIGHTS_TAGS: [&str; 15] = [
+const RIGHTS_TAGS: [&str; 14] = [
     "import",
     "import-text",
     "import-refresh",
@@ -232,7 +236,6 @@ const RIGHTS_TAGS: [&str; 15] = [
     "auto-locate",
     "auto-locate-with",
     "make-box",
-    "put-on-rail",
     "goto",
     "show-inside-outside",
 ];
@@ -262,7 +265,8 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "auto-locate-with" => locate::auto_locate_with(host, &params)?,
         "show-inside-outside" => seen::change_over(host)?,
         "make-box" => boxes::make_box(host)?,
-        "put-on-rail" => put_on_rail::put_on_rail(host, &params)?,
+        // No long job, so it reads and shows no more than it needs.
+        "put-on-rail" => return Ok(put_on_rail::put_on_rail(host, &params)?.to_string()),
         "export" | "export-with" => export::export(host, &params)?,
         "detail-outline" => links::swap_detail(host)?,
         "draw-as" => links::draw_as(host, &params)?,

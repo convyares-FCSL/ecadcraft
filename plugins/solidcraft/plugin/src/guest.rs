@@ -53,6 +53,10 @@ fn cells_of(rows: &[Row]) -> Vec<Datum> {
         .collect()
 }
 
+fn status_cells(status: &str) -> [Datum; 2] {
+    [cell(format!("{STATUS}/id"), "status"), cell(format!("{STATUS}/text"), status)]
+}
+
 fn put_messages(message: &str) {
     let lines = crate::message_lines(message);
     let cells = lines.iter().enumerate();
@@ -129,8 +133,13 @@ impl Host for Guest {
 
     fn show(&mut self, status: &str, rows: &[Row]) {
         let mut cells = cells_of(rows);
-        cells.extend([cell(format!("{STATUS}/id"), "status"), cell(format!("{STATUS}/text"), status)]);
+        cells.extend(status_cells(status));
         fill(PANEL, &cells);
+    }
+
+    fn show_status(&mut self, status: &str) {
+        // As in `fill`.
+        let _ = ui::set_data(PANEL, &status_cells(status));
     }
 
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
@@ -189,8 +198,8 @@ impl entry::Guest for Plugin {
 }
 
 impl dialog_provider::Guest for Plugin {
-    fn update_fields(entry: String, _values: String) -> Result<String, PluginError> {
-        crate::fields(&mut Guest, &entry).map_err(to_host)
+    fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
+        crate::fields(&mut Guest, &entry, &values).map_err(to_host)
     }
 }
 

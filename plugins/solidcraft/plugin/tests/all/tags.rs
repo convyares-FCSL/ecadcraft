@@ -50,7 +50,7 @@ fn untagged() -> Stand {
 
 /// The tick **Tags in 3D** as the form opens with it.
 fn tick(h: &mut Stand) -> bool {
-    serde_json::from_str::<Value>(&fields(h, "panels").unwrap()).unwrap()["tags"]["default"].as_bool().unwrap()
+    serde_json::from_str::<Value>(&fields(h, "panels", "{}").unwrap()).unwrap()["tags"]["default"].as_bool().unwrap()
 }
 
 /// What each note says, in order.
