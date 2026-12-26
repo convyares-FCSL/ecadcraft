@@ -258,7 +258,8 @@ fn a_panel_goes_there_and_back() {
     ok(ecad.tool("save", json!({})));
     drop((sc, ecad));
 
-    // ECAD goes on: two more devices, one of them not placed, -K01 with the tag -K02 had, a size for -K04 and one more cut-out.
+    // ECAD goes on: two more devices, one of them not placed, -K01 with the tag -K02 had, a size for -K04, a longer rail, one more
+    // trunking run and one more cut-out.
     let (mut sc, mut ecad) = (trip.solidcraft(), trip.ecad());
     let k6 = place_device(&mut ecad, [250.0, 100.0], Some("36x90x70"), "rail");
     place_device(&mut ecad, [280.0, 100.0], Some("20x20x20"), "plate");
@@ -268,12 +269,19 @@ fn a_panel_goes_there_and_back() {
         exec(&mut ecad, "setprop", json!({"device": k, "key": "tag", "value": tag}));
     }
     exec(&mut ecad, "cutout", json!({"location": "+CP1", "face": "door", "at": [200, 200], "size": "22.5"}));
+    let exported = trip.export(&mut ecad).1;
+    let rail = exported["runs"].as_array().unwrap().iter().find(|r| r["kind"] == "rail").unwrap()["id"].clone();
+    exec(&mut ecad, "rail", json!({"item": rail.as_str().unwrap().trim_start_matches("pni-"), "length": 470}));
+    exec(&mut ecad, "trunking", json!({"location": "+CP1", "from": [40, 450], "length": 450, "size": "40x60"}));
     let (file, _) = trip.export(&mut ecad);
     let (stood, undo) = (boxes(&mut sc), steps(&mut sc));
     let pulled = ok(sc.plugin("import", json!({"file": file})));
     assert_eq!(steps(&mut sc), undo + 1, "one step to undo");
-    assert_eq!(pulled["new"], json!(["a cut-out in the door", "-K06", "-K07"]), "{pulled}");
-    assert_eq!((&pulled["not_in_panel"], &pulled["resized"]), (&json!(["-K07"]), &json!(["-K04"])));
+    // A run's number in 3D is its place in the export, rails and trunking counted together.
+    let new: Vec<&str> = pulled["new"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect();
+    assert!(new[0].starts_with("Trunking ") && new[1..] == ["a cut-out in the door", "-K06", "-K07"], "{pulled}");
+    let rail = stood.keys().find(|n| n.starts_with("Rail ")).unwrap().clone();
+    assert_eq!((&pulled["not_in_panel"], &pulled["resized"]), (&json!(["-K07"]), &json!([rail, "-K04"])));
     assert_eq!(pulled["retagged"], json!(["-K01 is -K02", "-K02 is -K12"]));
     let stands = boxes(&mut sc);
     for (name, was) in &stood {
@@ -281,8 +289,9 @@ fn a_panel_goes_there_and_back() {
         let now = match name.as_str() {
             "-K01" => "-K02 (2)",
             "-K02" => "-K12",
-            // It has the size ECAD gave it, about the same middle.
+            // These have the size ECAD gave them: below.
             "-K04" => continue,
+            other if other == rail => continue,
             other => other,
         };
         for (end, k) in [("min", 0), ("min", 2), ("max", 0), ("max", 2)] {
@@ -291,7 +300,9 @@ fn a_panel_goes_there_and_back() {
         }
     }
     let [lo, hi] = corners(&mut sc, "-K04");
-    assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [300.0, 350.0]);
+    assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [300.0, 350.0], "about the same middle");
+    let [lo, hi] = corners(&mut sc, &rail);
+    assert_eq!((lo[0], hi[0]), (40.0, 510.0), "from the same beginning");
     let again = ok(sc.plugin("import", json!({"file": file})));
     assert!(again["message"].as_str().unwrap().contains("nothing in 3D had to change"), "{again}");
     assert_eq!(boxes(&mut sc), stands);
