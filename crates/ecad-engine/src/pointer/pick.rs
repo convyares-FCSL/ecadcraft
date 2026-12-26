@@ -7,15 +7,19 @@
 //! literally (the JSON form's own end resolution still applies to them).
 
 use crate::ProjectError;
-use ecad_canvas::doc::Handle;
+use ecad_canvas::doc::{Drawing, EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{EngineError, Session};
 use ecad_electrical::commands::input::MAX_COORD;
+use ecad_electrical::panel::pick::{PanelHit, object_at};
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_model::connectivity::derive::connection_point_positions;
+use ecad_model::objects::panel::PanelItemKind;
+use ecad_model::objects::panel_labels::Labelled;
 use ecad_model::{ConnectionPointId, DeviceId, Form, ItemKind, PageId, Primitive, Pt, Subject};
 
 use crate::access::{owner_of_active, try_lock};
+use crate::panel::draw::PanelObject;
 use crate::project::{Mapped, Project};
 use crate::translate::connection_point_at;
 
@@ -170,6 +174,50 @@ pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(D
 pub(crate) const NO_OUTLINE: &str = "No component outline there. Click on a component's outline.";
 pub(crate) const NOT_COMPONENT: &str = "That object is not part of a component. Convert it to a component first.";
 pub(crate) const NOT_OUTLINE: &str = "That is not a component outline.";
+
+/// Every part of the device or item of a panel layout page that a click at `at` means, on `drawing` of page `uid`: the one
+/// whose blank area is on top there, or the rail or cut-out round it, whose insides are not drawn. `taken` is what the page view
+/// picked. `None`: what was taken is right as it is. That is something drawn over the area, or a label beside its thing.
+pub fn panel_thing_at(p: &Project, uid: u64, drawing: &Drawing, at: Vec2, taken: Option<Handle>) -> Option<Vec<Handle>> {
+    /// How closely curves are followed, on the page.
+    const CURVES: f64 = 0.05;
+    let page = p.page_of(uid)?;
+    let map = &p.pages.get(&page)?.map;
+    let doc = p.ledger.document();
+    let id = doc.pages().get(&page)?.kind.enclosure()?;
+    let taken_of = taken.and_then(|h| map.get(h));
+    let labelled = match taken_of {
+        Some(Mapped::Panel(PanelObject::Label(k))) => match k.of {
+            Labelled::Footprint(r) => Some(PanelObject::Footprint(r)),
+            Labelled::Item(i) => Some(PanelObject::Item(i)),
+            _ => return None,
+        },
+        None if taken.is_none() => None,
+        Some(Mapped::Panel(PanelObject::Footprint(_) | PanelObject::Item(_))) => None,
+        _ => return None,
+    };
+    // From the top down: what was taken, or an area that covers all below it.
+    let mut covering = None;
+    for e in drawing.model.iter_rev() {
+        if Some(e.handle) == taken && labelled.is_none() {
+            return None;
+        }
+        if let (EntityKind::Wipeout(area), Some(Mapped::Panel(of))) = (&e.kind, map.get(e.handle))
+            && area.contains(at, CURVES)
+        {
+            covering = Some(of);
+            break;
+        }
+    }
+    let thing = covering.or_else(|| {
+        let enclosure = doc.enclosures().get(&id)?;
+        let (face, at) = ecad_electrical::panel::layout::layout(doc, page, enclosure)?.from_page(enclosure, pt(at))?;
+        let Some(PanelHit::Item(item)) = object_at(doc, id, face, at, 0.0) else { return None };
+        let hollow = matches!(doc.panel_items().get(&item)?.kind, PanelItemKind::Rail { .. } | PanelItemKind::CutOut { .. });
+        hollow.then_some(PanelObject::Item(item))
+    })?;
+    (labelled.is_none() || labelled == Some(thing)).then(|| map.panel_handles(thing))
+}
 
 /// Of `under` (objects of drawing `uid`, in the order to prefer them), the first one that is a
 /// symbol drawn on its page: a click inside a symbol's body picks the symbol, not only a click on

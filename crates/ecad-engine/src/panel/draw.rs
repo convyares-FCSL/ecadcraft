@@ -1321,14 +1321,14 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
     }
 }
 
-/// What the group of `of`'s parts is called: a device's and a trunking run's, which have a blank area that must go where
-/// their lines go. `None` for anything else.
+/// What the group of `of`'s parts is called: a device, rail, trunking run, cut-out, busbar or dimension is one thing, however
+/// many lines it is drawn with. `None` for a label, which has a group of its own kind, and for what is no object of the panel.
 pub(crate) fn group_name(doc: &Document, of: PanelObject) -> Option<String> {
     match of {
         PanelObject::Footprint(rep) => Some(format!("{:032x}", rep.0)),
         PanelObject::Item(i) => {
             let run = doc.panel_items().get(&i).is_some_and(|it| matches!(it.kind, PanelItemKind::Trunking { .. }));
-            run.then(|| format!("trunking{:032x}", i.0))
+            Some(format!("{}{:032x}", if run { "trunking" } else { "item" }, i.0))
         }
         _ => None,
     }

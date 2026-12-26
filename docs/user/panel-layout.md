@@ -48,8 +48,11 @@ text or a device, except one that the tagged device stands before or behind. A t
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 
-Move, grips and editing do not touch the page, its labels apart: the drawing follows the records, so a
-change to an enclosure, an item or a device's size redraws it at once.
+The drawing follows the records, so a change to an enclosure, an item or a device's size redraws it at once. A device, a
+rail, a trunking run or a cut-out is one thing, box or picture from 3D alike: a click anywhere inside its outline takes all of
+it, the one on top where several are. It has no grips and is not dragged: **M**, or
+Move in the ribbon or on its wheel, moves it, and Rotate turns it ([Draw by clicks](#draw-by-clicks)). Mirror, Delete and
+Duplicate are refused with the reason. Only a label is dragged.
 
 ## Labels
 
@@ -63,7 +66,8 @@ exports as it shows.
   labels so that none overlaps. Labels you placed or deleted yourself stay as you left them.
 - A new panel layout page shows tags. A device added later is labelled as the page is.
 
-**Move one** by dragging its text: click the label, then drag its grip. It keeps that place beside its device, wherever the
+**Move one** by dragging its text: click the label, then drag its grip. A label that lies on its device is taken by a second
+click: the first takes the device. It keeps that place beside its device, wherever the
 device goes. An inline label dragged out of its device gets a line to it. **Delete** takes one label off; **Tag** or **BOM
 ref** on its device brings it back. With a device picked, **Properties** ▸ Device ▸ **Labels on this page** shows its two
 labels, their looks and its Item on the BOM; **Place automatically** there lets go of one you dragged. Each of these is
@@ -191,8 +195,11 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   to give it some: its devices' Location row, or a location box round their symbols.) **Rotate** turns it 90°, **Next** skips to the
   next device, **Tag** places a device by its tag. A device of another enclosure, or at a location in none, asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
-- **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
-  there. A rail carries its devices.
+- **Move:** pick a footprint, run or cut-out (what is selected is taken without asking), a base point and a second point;
+  over the other face it moves there. The second point can be typed: `3`, Tab, `0`, Enter is 3 mm to the right, and `3,0` is
+  the same. Typed values count from the base point in millimetres of the panel, whatever the page's scale, and are not
+  snapped. A device moved along its rail stays on it. A rail carries its devices. A move of nothing says `-K01 is already
+  there.` and asks again.
 - **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms

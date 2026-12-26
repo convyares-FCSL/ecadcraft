@@ -675,8 +675,7 @@ pub(crate) fn project_page_kept(
     }
     // A panel layout page: drawn from its records on every draw, never stored.
     // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
-    // (`translate`). So are a device and a trunking run, with the blank area under each, in a CAD file; on the page a click
-    // picks no part of one.
+    // (`translate`). So is every device and panel item, with the blank area under it: a click takes the whole of it.
     let views = crate::panel::views::Views::of(doc, page, &d.picture_files);
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
     let mut labels: BTreeMap<ecad_model::objects::panel_labels::LabelKey, Vec<Handle>> = BTreeMap::new();
@@ -697,7 +696,7 @@ pub(crate) fn project_page_kept(
         }
     }
     for (name, members) in covering.into_iter().filter(|(_, m)| m.len() > 1) {
-        groups.push(Group { name: format!("{ECAD_PREFIX}{name}"), description: String::new(), selectable: false, members });
+        groups.push(Group { name: format!("{ECAD_PREFIX}{name}"), description: String::new(), selectable: true, members });
     }
     for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });

@@ -172,18 +172,23 @@ impl Session {
             return Ok(());
         }
         if prompt.accept.point {
+            let unit = prompt.unit.unwrap_or(1.0);
+            let from_base = prompt.base.filter(|_| prompt.unit.is_some());
+            if let Some((base, by)) = from_base.zip(parse_point(t.trim_start_matches(['*', '#', '@']), Vec2::ZERO)) {
+                return self.input(Input::Point(base + by * unit));
+            }
             if let Some(p) = parse_point(t, self.last_point) {
                 return self.input(Input::Point(p));
             }
             let track = self.tracker.last.as_ref().filter(|t| t.point.near(self.cursor, 1e-9) && !prompt.accept.number);
             if let (Some((from, way)), Some(distance)) = (track.and_then(Track::along), parse_distance(t)) {
-                return self.input(Input::Point(from + way * distance));
+                return self.input(Input::Point(from + way * (distance * unit)));
             }
             if let (Some(base), Some(distance), false) = (prompt.base, parse_distance(t), prompt.accept.number) {
                 let square = self.settings.orthomode && !prompt.corner;
                 let to = if square { snap::ortho(base, self.cursor) } else { self.cursor };
                 let way = (to - base).normalized();
-                return self.input(Input::Point(base + if way == Vec2::ZERO { Vec2::X } else { way } * distance));
+                return self.input(Input::Point(base + if way == Vec2::ZERO { Vec2::X } else { way } * (distance * unit)));
             }
         }
         self.input(Input::Text(t.to_string()))

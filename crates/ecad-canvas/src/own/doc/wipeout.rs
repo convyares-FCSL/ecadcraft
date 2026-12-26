@@ -174,6 +174,11 @@ impl Wipeout {
         std::iter::once(&self.boundary).chain(&self.holes)
     }
 
+    /// Whether `p` is in the blank area, curves followed to within `tolerance`; what lies in a hole is not.
+    pub fn contains(&self, p: Vec2, tolerance: f64) -> bool {
+        self.outlines().filter(|o| geom::point_in_polygon(&o.points(tolerance), p)).count() % 2 == 1
+    }
+
     fn outlines_mut(&mut self) -> impl Iterator<Item = &mut Outline> {
         std::iter::once(&mut self.boundary).chain(&mut self.holes)
     }

@@ -229,6 +229,8 @@ pub struct Shell {
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    /// The last press on the page, until what the page view picked there is read.
+    pub(crate) page_press: Option<clicks::PagePress>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -299,6 +301,7 @@ impl Shell {
             page_rect: None,
             restore_view: false,
             grip_drag: None,
+            page_press: None,
             zoom_edit: None,
             search_from_library: false,
             view_of: None,

@@ -1,7 +1,7 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
 //! "Select objects", then something done with them: the part every editing command shares.
 
-use super::select::{SelectPhase, Selected, is_locked};
+use super::select::{SelectPhase, Selected, is_locked, say_if_all_locked};
 use crate::own::doc::{Drawing, Entity, EntityKind, Group, Handle, Line};
 use crate::own::geom::{Mat3, Vec2};
 use crate::own::session::{Drag, Input, Interactive, Prompt, Result, Session, Source, Step};
@@ -130,9 +130,10 @@ pub(super) fn finished(s: &mut Session) -> Result<Step> {
 }
 
 /// Transforms the shapes, or copies of them, and gives the ones it changed or made. A shape on a locked layer can only be
-/// copied.
+/// copied; when that leaves nothing to change, it is said.
 pub(super) fn transform(s: &mut Session, shapes: &[Handle], m: &Mat3, copy: bool) -> Result<Vec<Handle>> {
     if !copy {
+        say_if_all_locked(s, shapes)?;
         let d = s.doc_mut()?;
         let free: Vec<Handle> = shapes.iter().copied().filter(|h| d.entity(*h).is_some() && !is_locked(d, *h)).collect();
         free.iter().try_for_each(|h| d.modify_entity(*h, |e| e.kind.transform(m)))?;

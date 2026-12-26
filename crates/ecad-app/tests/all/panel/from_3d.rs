@@ -23,7 +23,7 @@ use crate::pages::project_workspace::{H, harness};
 use design::{design, move_to, of, written};
 
 #[path = "../../../../ecad-engine/tests/all/from_3d/design.rs"]
-mod design;
+pub(super) mod design;
 
 fn run(h: &mut H, cmd: &str, params: Value) -> Value {
     let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
@@ -32,14 +32,14 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 }
 
 /// A window with `+CP1`: `-K01` and `-K02` of 45 × 90 × 75 on a rail; and this machine's exchange folder.
-struct Panel {
-    h: H,
+pub(super) struct Panel {
+    pub(super) h: H,
     dir: tempfile::TempDir,
-    k: [DeviceId; 2],
+    pub(super) k: [DeviceId; 2],
 }
 
 impl Panel {
-    fn new() -> Panel {
+    pub(super) fn new() -> Panel {
         let dir = tempfile::Builder::new().prefix("ecad from 3d ").tempdir().unwrap();
         let mut h = harness(Deltas::default());
         let k = [0.0, 60.0].map(|x| {
@@ -69,7 +69,7 @@ impl Panel {
     }
 
     /// Frames until nothing runs for the link, the folder looked into again.
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         settle(&mut self.h);
     }
 
@@ -83,25 +83,25 @@ impl Panel {
     }
 
     /// The panel as a design made from ECAD's export has it.
-    fn design(&mut self) -> Value {
+    pub(super) fn design(&mut self) -> Value {
         design(&run(&mut self.h, "panelexport", json!({"location": "+CP1"}))["exchange"])
     }
 
-    fn send(&mut self, design: &Value) {
+    pub(super) fn send(&mut self, design: &Value) {
         let file = self.file();
         std::fs::write(file, written(design)).unwrap();
         self.settle();
     }
 
     /// Press the card's Update from 3D, and let what it found be taken.
-    fn press(&mut self) {
+    pub(super) fn press(&mut self) {
         self.three_d();
         self.h.get_by_id(UPDATE).click();
         self.settle();
     }
 
     /// The first drawing, with nothing changed in it, taken; the design that sent it.
-    fn linked() -> (Panel, Value) {
+    pub(super) fn linked() -> (Panel, Value) {
         let mut p = Panel::new();
         let first = p.design();
         p.send(&first);
@@ -111,7 +111,7 @@ impl Panel {
         (p, design)
     }
 
-    fn asks(&self) -> bool {
+    pub(super) fn asks(&self) -> bool {
         self.h.query_by_id(DIALOG).is_some()
     }
 
@@ -119,7 +119,7 @@ impl Panel {
         self.h.get_by_id(STATE).accesskit_node().value().unwrap_or_default()
     }
 
-    fn says(&self, words: &str) -> bool {
+    pub(super) fn says(&self, words: &str) -> bool {
         self.h.query_all_by_label_contains(words).next().is_some()
             || self.h.query_all_by(|n| n.value().is_some_and(|v| v.contains(words))).next().is_some()
     }
@@ -128,7 +128,7 @@ impl Panel {
         self.h.state().settings.link_3d.error.clone()
     }
 
-    fn x(&mut self, n: usize) -> f64 {
+    pub(super) fn x(&mut self, n: usize) -> f64 {
         let d = self.k[n];
         ecad_electrical::panel::footprint_of(&doc(&mut self.h), d).unwrap().place.at.x.0
     }
@@ -138,7 +138,7 @@ impl Panel {
         doc(&mut self.h).devices()[&d].datasheet.size.unwrap().width.0
     }
 
-    fn answer(&mut self, n: usize, words: &str) {
+    pub(super) fn answer(&mut self, n: usize, words: &str) {
         self.h.get_by_id(&format!("{ANSWER}.{n}.{words}")).click();
         self.h.run_steps(2);
     }
@@ -148,7 +148,7 @@ impl Panel {
         self.h.get_by_label(label).accesskit_node().is_disabled()
     }
 
-    fn press_in_dialog(&mut self, id: &str) {
+    pub(super) fn press_in_dialog(&mut self, id: &str) {
         self.h.get_by_id(id).click();
         self.settle();
     }

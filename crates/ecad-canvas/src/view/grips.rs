@@ -1,12 +1,13 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! Grips: the squares on selected objects that are dragged to change them.
+//! Grips: the squares on selected objects that are dragged to change them. An object on a locked layer has none, as nothing
+//! can be dragged there.
 
 use egui::{Pos2, Rect, Stroke, vec2};
 
 use super::CadApp;
 use super::theme::Tokens;
 use super::xf::Xf;
-use crate::own::doc::{EntityKind, Handle};
+use crate::own::doc::{Entity, EntityKind, Handle};
 use crate::own::geom::Vec2;
 
 /// Half the side of a grip, in points.
@@ -19,8 +20,6 @@ struct Shown {
     of: Handle,
     index: usize,
     rect: Rect,
-    /// Its layer is locked.
-    locked: bool,
 }
 
 /// The grips of the selected objects.
@@ -31,13 +30,13 @@ fn shown(app: &CadApp, xf: &Xf) -> Vec<Shown> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for e in st.selection.iter().take(MOST).filter_map(|h| st.doc.entity(*h)).filter(|e| st.shows(e)) {
-        let locked = st.doc.layer(&e.common.layer).is_some_and(|l| l.locked);
+    let locked = |e: &Entity| st.doc.layer(&e.common.layer).is_some_and(|l| l.locked);
+    for e in st.selection.iter().take(MOST).filter_map(|h| st.doc.entity(*h)).filter(|e| st.shows(e) && !locked(e)) {
         let grips: Vec<Vec2> = e.kind.grips();
         let count = grips.len();
         out.extend(grips.into_iter().enumerate().map(|(index, g)| {
             let rect = grip_rect(&e.kind, count, index, xf.to_screen(g));
-            Shown { of: e.handle, index, rect, locked }
+            Shown { of: e.handle, index, rect }
         }));
     }
     out
@@ -75,9 +74,9 @@ pub(super) fn draw(app: &mut CadApp, p: &egui::Painter, xf: &Xf, rect: Rect, poi
     }
 }
 
-/// The grip at `at`, unless its layer is locked.
+/// The grip at `at`.
 pub(super) fn at(app: &CadApp, xf: &Xf, at: Pos2) -> Option<(Handle, usize)> {
-    shown(app, xf).into_iter().find(|g| !g.locked && g.rect.expand(3.0).contains(at)).map(|g| (g.of, g.index))
+    shown(app, xf).into_iter().find(|g| g.rect.expand(3.0).contains(at)).map(|g| (g.of, g.index))
 }
 
 /// A click on a grip with no command running: with Shift it becomes hot or cold; without, it is dragged, and the other

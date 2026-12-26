@@ -311,8 +311,10 @@ fn a_dxf_holds_each_device_as_one_group_with_its_picture() {
     let ring = grouped.iter().find(|g| g.members.iter().filter(|m| matches!(d.model.get(**m).unwrap().kind, EntityKind::Circle(_))).count() == 3);
     assert!(ring.is_some(), "the ring's circles go with it");
     assert!(d.model.iter().filter_map(|e| area(&e.kind)).any(|w| w.holes.len() == 1), "with its hole");
-    // On the page itself a click picks no group.
-    assert!(screen.groups.iter().filter(|g| g.members.iter().any(|m| area(&screen.model.get(*m).unwrap().kind).is_some())).all(|g| !g.selectable));
+    // On the page itself a click takes the whole of one too.
+    let on_page: Vec<_> = screen.groups.iter().filter(|g| g.members.iter().any(|m| area(&screen.model.get(*m).unwrap().kind).is_some())).collect();
+    assert_eq!(on_page.len(), grouped.len());
+    assert!(on_page.iter().all(|g| g.selectable));
     assert!(h.doc().devices().contains_key(&device(1)));
 }
 

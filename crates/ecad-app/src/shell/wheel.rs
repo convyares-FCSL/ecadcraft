@@ -67,6 +67,23 @@ pub struct Refusal {
     pub refused: bool,
 }
 
+/// Whether `t` is a device or an item of a panel layout page, drawn from its record.
+fn is_on_panel(t: &Target) -> bool {
+    matches!(t.kind, ObjectKind::Footprint | ObjectKind::PanelItem)
+}
+
+/// What `a` is for something a panel layout draws from its records (`drawn`): its own Move or Rotate; any other edit of the
+/// drawing is refused. Every other object, and every other action, keeps `a`.
+fn of_the_panel(a: &'static Action, drawn: bool) -> Result<&'static Action, AppError> {
+    let own = match a.id {
+        "edit.move" if drawn => "panel.move",
+        "edit.rotate" if drawn => "panel.rotate",
+        "edit.mirror" | "edit.delete" | "edit.duplicate" if drawn => return Err(AppError::refused(ecad_electrical::panel::PANEL_DERIVED)),
+        _ => return Ok(a),
+    };
+    Ok(actions::find(own).unwrap_or(a))
+}
+
 impl crate::shell::app::App {
     /// The project takes writes now (open, not read only, no revision shown).
     /// A drawing with no ECAD project always takes writes.
@@ -390,12 +407,23 @@ impl crate::shell::app::App {
         }
     }
 
+    /// Whether only labels of a panel layout page are selected, which a person may move and delete.
+    fn labels_are_selected(&self) -> bool {
+        let selected = self.cad.session.selection();
+        let label = |h: &ecad_canvas::doc::Handle| {
+            self.cad.session.doc().ok().and_then(|d| d.entity(*h)).is_some_and(|e| e.common.layer == ecad_electrical::panel::LABEL_LAYER)
+        };
+        !selected.is_empty() && selected.iter().all(label)
+    }
+
     /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
-    /// key or Ctrl+K). `choice` is a short list's value.
+    /// key or Ctrl+K). `choice` is a short list's value. What a panel layout draws from its records has a Move and a
+    /// Rotate of its own, which run instead of the drawing's.
     ///
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
     pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
+        let a = of_the_panel(a, target.is_some_and(is_on_panel) && !self.labels_are_selected())?;
         let writable = self.writable();
         if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
             return Err(AppError::refused(why));
@@ -424,7 +452,9 @@ impl crate::shell::app::App {
                 r
             }
             Params::Selected => {
-                if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
+                // A label's target is what it names: the edit is of the label itself.
+                let label = target.is_some_and(is_on_panel) && self.labels_are_selected();
+                if let Some(t) = target.filter(|t| !t.handles.is_empty() && !label) {
                     self.cad.session.set_selection(t.handles.clone());
                 }
                 self.start_command(a.command)

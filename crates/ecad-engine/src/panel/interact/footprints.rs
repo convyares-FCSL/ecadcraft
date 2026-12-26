@@ -374,14 +374,22 @@ struct MoveForm {
 }
 
 impl MoveForm {
-    /// The face and move a second point gives: the face under it (the object's own when off both), and how far.
+    /// The face and move a second point gives: the face under a click (the object's own when off both, and for a typed
+    /// distance), and how far.
     fn target(&self, s: &Session, p: Vec2, clicked: bool) -> Option<(Face, [f64; 2])> {
         let (picked, base) = (self.picked?, self.base?);
         let face = if clicked { self.page.layout.from_page(&self.page.enclosure, crate::pointer::pick::pt(p)).map(|(f, _)| f) } else { None };
         let face = face.unwrap_or(picked.face());
-        let at = if clicked { self.page.cursor_on(p, face)? } else { self.page.on(s, p, face)? };
+        let at = self.page.cursor_on(p, face)?;
         let at = if clicked && s.settings.snapmode { ecad_electrical::panel::pick::snapped(at, self.page.snap) } else { at };
-        Some((face, [at.x.0 - base.x.0, at.y.0 - base.y.0]))
+        // A distance typed comes back from the page's scale as it was typed.
+        let whole = |mm: f64| (mm * 1e6).round() / 1e6;
+        Some((face, [whole(at.x.0 - base.x.0), whole(at.y.0 - base.y.0)]))
+    }
+
+    /// The base point on the page.
+    fn base_on_page(&self) -> Option<Vec2> {
+        self.page.page_pt(self.picked?.face(), self.base?).map(crate::pointer::pick::v2)
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -405,12 +413,14 @@ impl MoveForm {
                     if face != picked.face() {
                         params["face"] = json!(face.word());
                     }
-                    let r = commit(s, "panelmove", &params);
-                    if let Err(e) = r {
-                        s.echo(e.to_string());
-                        return Ok(Step::Continue);
-                    }
-                    Ok(Step::Done)
+                    let why = match commit(s, "panelmove", &params) {
+                        Ok(r) if r["changed"] == false => r["message"].as_str().unwrap_or_default().to_string(),
+                        Ok(_) => return Ok(Step::Done),
+                        Err(e) => e.to_string(),
+                    };
+                    // Refused, or there already: it says so and asks for the second point again.
+                    s.echo(why);
+                    Ok(Step::Continue)
                 }
             },
             _ => Ok(Step::Continue),
@@ -426,7 +436,14 @@ impl Interactive for MoveForm {
         match (self.picked, self.base) {
             (None, _) => Prompt::new("Pick a footprint, rail, trunking run or cut-out to move", Accept::POINT),
             (Some(_), None) => Prompt::new("Base point", Accept::POINT),
-            (Some(_), Some(_)) => Prompt::new("Second point", Accept::POINT),
+            (Some(_), Some(_)) => {
+                let p = Prompt::new("Second point, or type how far", Accept::POINT);
+                // Typed in millimetres of the panel, whatever the page's scale.
+                match self.base_on_page() {
+                    Some(base) => p.measured(base, self.page.layout.face(1.0)),
+                    None => p,
+                }
+            }
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

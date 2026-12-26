@@ -11,6 +11,7 @@ mod footprint_select;
 mod from_3d;
 mod labels_on_the_demo;
 mod link_card;
+mod move_by_hand;
 mod no_part_numbers_on_the_demo;
 mod notes_beside_items_on_the_demo;
 mod rail_pairs_on_the_demo;

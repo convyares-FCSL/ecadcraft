@@ -96,7 +96,7 @@ pub(super) fn frame(app: &CadApp) -> Option<Frame> {
         return None;
     }
     let p = app.session.current_prompt().filter(|p| p.accept.point && !p.picks_objects())?;
-    Some(Frame { base: p.base, cartesian: p.corner })
+    Some(Frame { base: p.base, cartesian: p.corner, unit: p.unit })
 }
 
 /// `at` with the typed values that hold the cursor; `None` when none does.
