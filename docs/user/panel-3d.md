@@ -299,7 +299,8 @@ The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties 
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
-Below the questions, folded, is what is taken without asking, what you changed only here and so stays, and what is left out, with the reason.
+Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures, which come in whatever you
+answer), what you changed only here and so stays, and what is left out, with the reason.
 What was left out stays listed on the card and in Properties until the next update.
 
 If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
@@ -332,7 +333,7 @@ An agent, or you on the command line, does the same:
 
 | Command | Does |
 | --- | --- |
-| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask. Changes nothing |
+| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`). Changes nothing |
 | `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
 | `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
 | `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |

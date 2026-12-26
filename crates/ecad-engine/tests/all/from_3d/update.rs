@@ -167,3 +167,31 @@ fn a_design_of_the_export_differs_in_nothing() {
     let info = p.info().unwrap();
     assert_eq!((&info["changes"], &info["questions"], &info["left_out"]), (&json!([]), &json!([]), &json!([])), "{info}");
 }
+
+/// "0 changes" of an update that brings every picture would be taken for nothing to do.
+#[test]
+fn the_new_pictures_an_update_brings_are_said_before_it() {
+    let mut p = Panel::new("from3d-pictures", 7107);
+    let mut d = p.design();
+    p.send(&d);
+    let info = p.info().unwrap();
+    let said = |v: &Value| v["pictures"].as_array().unwrap().iter().map(|l| l["said"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(said(&info), ["the plate: new picture", "the door: new picture", "-K01: new picture", "-K02: new picture"]);
+    assert_eq!(info["message"], json!("+CP1: 0 changes, 4 new pictures, 0 questions."));
+    p.update().unwrap();
+    let info = p.info().unwrap();
+    assert_eq!((said(&info), &info["message"]), (vec![], &json!("+CP1: nothing new from 3D.")));
+
+    let k1 = p.k[0];
+    of(&mut d, k1)["lines"] = json!([{"line": [0, 0, 1000, 1000]}]);
+    p.send(&d);
+    let info = p.info().unwrap();
+    assert_eq!((said(&info), &info["message"]), (vec!["-K01: new picture".to_string()], &json!("+CP1: 0 changes, 1 new picture, 0 questions.")));
+    assert_eq!(p.update().unwrap()["message"], json!("+CP1: -K01: new picture."));
+
+    // A device that is moved too is a change, and is not counted twice.
+    of(&mut d, k1)["lines"] = json!([{"line": [0, 0, 2000, 1000]}]);
+    move_to(&mut d, k1, 330.0);
+    p.send(&d);
+    assert_eq!(p.info().unwrap()["message"], json!("+CP1: 1 change, 0 questions."));
+}

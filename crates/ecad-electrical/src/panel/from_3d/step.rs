@@ -362,6 +362,13 @@ impl Draft<'_> {
         self.item(r).filter(|it| it.is_rail() && it.face == face && it.enclosure == self.plan.enclosure).map(|_| r)
     }
 
+    /// Counts a new picture, of what nothing else is said of.
+    fn count_picture(&mut self, of: Thing, kind: Kind) {
+        if self.plan.pictures.iter().any(|l| l.of == of) && !self.settled.iter().any(|(q, yes)| q.of == of && *yes) {
+            self.tally.add(Deed::Pictured, kind);
+        }
+    }
+
     /// The devices 3D has on the panel.
     fn placed(&mut self, ids: &mut IdAllocator) {
         for (id, face) in &self.plan.found.devices {
@@ -396,16 +403,13 @@ impl Draft<'_> {
                 _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), in_3d: None },
             };
             let view = in_3d.shape.map(|m| m.picture.view);
-            let new_picture = view.is_some() && view != last.and_then(|l| l.shape).map(|m| m.picture.view);
             place.in_3d = Some(Box::new(in_3d));
             self.views.extend(view);
             if here.is_none() {
                 self.tally.add(Deed::Placed, kind);
             } else {
                 self.count(of, &kind);
-                if new_picture && !self.settled.iter().any(|(q, yes)| q.of == of && *yes) {
-                    self.tally.add(Deed::Pictured, kind);
-                }
+                self.count_picture(of, kind);
             }
             self.put(ids, *id, had.as_ref(), place);
         }
@@ -523,6 +527,10 @@ impl Draft<'_> {
             after.door = now.door.map(|d| d.size);
         }
         self.count(of, &Kind::Enclosure);
+        // Of the plate or the door it is said only when nothing else is.
+        if self.tally.said(0).is_none() {
+            self.count_picture(of, Kind::Enclosure);
+        }
         let sheet = |f: &crate::panel::drawing_file::DrawnFace| SheetIn3d { size: f.size, view: f.view };
         let said = EnclosureIn3d {
             link: LinkTo3d::Follows,

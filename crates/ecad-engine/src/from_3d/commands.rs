@@ -96,6 +96,8 @@ pub struct Panelfrom3dinfoReply {
     pub adds_page: bool,
     /// What becomes as in 3D without a question.
     pub changes: Vec<UpdateLine>,
+    /// What is drawn otherwise and is in no change; the update takes it, whatever is answered.
+    pub pictures: Vec<UpdateLine>,
     pub questions: Vec<UpdateQuestion>,
     /// The places changed in ECAD only: they stay.
     pub stays: Vec<UpdateLine>,
@@ -122,7 +124,9 @@ fn summary(p: &Project, plan: &Plan) -> (String, String) {
     let mut said = if plan.is_nothing_new() {
         format!("{at}: nothing new from 3D")
     } else {
-        format!("{at}: {}, {}", count(plan.changes.len(), "change", "changes"), count(plan.questions.len(), "question", "questions"))
+        let pictures = count(plan.pictures.len(), "new picture", "new pictures");
+        let pictures = if plan.pictures.is_empty() { String::new() } else { format!(", {pictures}") };
+        format!("{at}: {}{pictures}, {}", count(plan.changes.len(), "change", "changes"), count(plan.questions.len(), "question", "questions"))
     };
     if !plan.left_out.is_empty() {
         said.push_str(&format!(", {} left out", plan.left_out.len()));
@@ -142,6 +146,7 @@ impl Command for Panelfrom3dinfo {
                 taken_already: plan.again,
                 adds_page: plan.adds_page,
                 changes: lines(&plan.changes),
+                pictures: lines(&plan.pictures),
                 questions: questions(&plan.questions),
                 stays: lines(&plan.stays),
                 notes: lines(&plan.notes),

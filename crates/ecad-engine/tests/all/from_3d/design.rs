@@ -43,14 +43,15 @@ pub(crate) fn design(x: &Value) -> Value {
     })
 }
 
-/// The bytes a design sends, with a plain view of each part of its size.
+/// The bytes a design sends, with a plain view of each part of its size. A device's `lines` are drawn in its view.
 pub(crate) fn written(design: &Value) -> Vec<u8> {
     let mut v = design.clone();
     let mut views = BTreeMap::new();
     let mut draw = |owner: &mut Value| {
+        let lines = owner.as_object_mut().and_then(|o| o.remove("lines")).unwrap_or(json!([]));
         let Some(s) = owner["size"].as_array() else { return };
         let [w, h] = [&s[0], &s[1]].map(|n| (n.as_f64().unwrap() * 100.0).round() as i64);
-        let view = json!({"lines": [], "outline": [{"holes": [], "outer": {"path": [[0, 0], [w, 0], [w, h], [0, h]]}}], "size": [w, h]});
+        let view = json!({"lines": lines, "outline": [{"holes": [], "outer": {"path": [[0, 0], [w, 0], [w, h], [0, h]]}}], "size": [w, h]});
         let name = PartView::read(&view.to_string()).unwrap().name().hex();
         owner["view"] = json!(name);
         views.insert(name, view);

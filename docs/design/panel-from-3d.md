@@ -160,7 +160,7 @@ part missing is refused by its number, and parts whose fingerprint does not come
 
 | Command | Does |
 | --- | --- |
-| `panelfrom3dinfo` | The plan, with the drawing's fingerprint. Records nothing |
+| `panelfrom3dinfo` | The plan, with the drawing's fingerprint: changes, new `pictures` of what no change names, questions, what stays and what is left out. Records nothing |
 | `panelfrom3d` | The step. With something to ask and no answers it records nothing and returns the questions |
 | `paneldetach`, `panelfollow` | The link, below |
 

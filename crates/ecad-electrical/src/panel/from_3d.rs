@@ -12,6 +12,8 @@
 //! - **A size, a part and what a run is made of** are asked about when 3D's value differs from ECAD's and is not the one
 //!   `in_3d` holds, which was answered. A device's own value is preset, unless there is none or it is what 3D
 //!   last said, so that only 3D changed it. A run is laid out in 3D, so 3D's is preset unless it was changed in ECAD since.
+//! - **A picture is taken without a question**, whatever is answered of its device. One that is new on something that no change names is a
+//!   line of its own, so that an update which only brings pictures does not look like nothing.
 //! - A device ECAD holds is matched by its id. It is never made or deleted here, and its tag and location are ECAD's.
 //! - A drawing taken already changes nothing by itself: the places ECAD keeps are offered again.
 //! - The ids of a footprint and a page the step makes are worked out from what they are of, so the same drawing taken on two
@@ -146,6 +148,8 @@ pub struct Plan {
     pub adds_page: bool,
     /// What becomes as in 3D without a question.
     pub changes: Vec<Line>,
+    /// What is drawn otherwise and is in no change: a device on the panel, the plate or the door.
+    pub pictures: Vec<Line>,
     pub questions: Vec<Question>,
     /// The places changed in ECAD only: they stay.
     pub stays: Vec<Line>,
@@ -162,7 +166,7 @@ pub struct Plan {
 impl Plan {
     /// Whether the step would change nothing, whatever the presets are answered with.
     pub fn is_nothing_new(&self) -> bool {
-        self.again && self.changes.is_empty() && self.questions.is_empty()
+        self.again && self.changes.is_empty() && self.pictures.is_empty() && self.questions.is_empty()
     }
 }
 
@@ -364,6 +368,7 @@ pub fn plan(doc: &Document, project: ProjectId, enclosure: EnclosureId, file: &D
             again: taken == Some(drawing),
             adds_page: super::page_of(doc, enclosure).is_none(),
             changes: Vec::new(),
+            pictures: Vec::new(),
             questions: Vec::new(),
             stays: Vec::new(),
             notes: Vec::new(),
@@ -379,6 +384,7 @@ pub fn plan(doc: &Document, project: ProjectId, enclosure: EnclosureId, file: &D
     c.devices();
     c.gone_items();
     c.locations();
+    c.pictures();
     Ok(c.done())
 }
 
@@ -703,7 +709,6 @@ impl Comparison<'_> {
                 LeftOutWhy::NoDevice | LeftOutWhy::OffFace(_) => None,
             })
             .collect();
-        let page = super::page_of(self.doc, self.plan.enclosure);
         for (id, d) in &self.file.devices {
             let id = *id;
             if !self.doc.devices().contains_key(&id) {
@@ -719,9 +724,7 @@ impl Comparison<'_> {
                 }
                 continue;
             }
-            // A footprint on another enclosure's page is none here.
-            let on_page = |rep| self.doc.representations().get(&rep).map(|r| r.page) == page;
-            let ecad = super::footprint_of(self.doc, id).filter(|f| on_page(f.rep)).map(|f| f.place);
+            let ecad = self.on_page(id);
             let face = d.stands.as_ref().map(|s| (s, self.on_panel(s.place.face)));
             match face {
                 Some((s, Ok(face))) => {
@@ -736,6 +739,40 @@ impl Comparison<'_> {
                 None => self.device_gone(id, tag, ecad.as_ref()),
             }
         }
+    }
+
+    /// The new pictures of what no change names.
+    fn pictures(&mut self) {
+        let mut found = Vec::new();
+        let (now, was) = (&self.file.enclosure, self.enc.in_3d.as_deref());
+        // A hole that is new or moved is said by its cut-out.
+        let is_said = self.plan.changes.iter().any(|c| match c.of {
+            Thing::Enclosure => true,
+            Thing::Item(i) => self.plan.found.cut_outs.contains_key(&i),
+            Thing::Device(_) => false,
+        });
+        let door = now.door.as_ref().filter(|_| self.enc.door.is_some()).map(|d| (d.view, was.and_then(|w| w.door).map(|d| d.view)));
+        let sheets = [("the plate", Some((now.plate.view, was.map(|w| w.plate.view)))), ("the door", door)];
+        for (name, _) in sheets.into_iter().filter(|(_, v)| !is_said && v.is_some_and(|(now, was)| Some(now) != was)) {
+            found.push((Thing::Enclosure, Fill::Word(name)));
+        }
+        for id in self.plan.found.devices.keys() {
+            let of = Thing::Device(*id);
+            let Some(ecad) = self.on_page(*id) else { continue };
+            let now = self.file.devices.get(id).and_then(|d| d.stands.as_ref()?.shape).map(|s| s.view);
+            let was = ecad.in_3d.and_then(|d| d.shape).map(|s| s.picture.view);
+            if now.is_some() && now != was && !self.plan.changes.iter().any(|c| c.of == of) {
+                found.push((of, tag_words(self.doc, *id).into()));
+            }
+        }
+        self.plan.pictures = found.into_iter().map(|(of, what)| Line { of, said: words::pictured(what) }).collect();
+    }
+
+    /// Device `id`'s footprint on this panel's page: one on another enclosure's page is none here.
+    fn on_page(&self, id: DeviceId) -> Option<PanelPlacement> {
+        let page = super::page_of(self.doc, self.plan.enclosure);
+        let f = super::footprint_of(self.doc, id)?;
+        (self.doc.representations().get(&f.rep).map(|r| r.page) == page).then_some(f.place)
     }
 
     fn device_gone(&mut self, id: DeviceId, tag: String, ecad: Option<&PanelPlacement>) {
@@ -898,7 +935,7 @@ impl Comparison<'_> {
                 q.said = words::of_part(&q.said, p, q.of.len());
             }
         }
-        for lines in [&mut self.plan.changes, &mut self.plan.stays, &mut self.plan.notes] {
+        for lines in [&mut self.plan.changes, &mut self.plan.pictures, &mut self.plan.stays, &mut self.plan.notes] {
             lines.sort_by(|a, b| by_name(&a.of, &b.of));
         }
         self.plan.questions = out;

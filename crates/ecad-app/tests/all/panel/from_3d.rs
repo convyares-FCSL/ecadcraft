@@ -204,6 +204,7 @@ fn a_question_is_answered_in_the_dialog_and_cancel_changes_nothing() {
     p.press();
     assert!(p.asks());
     assert!(p.says("45 \u{d7} 90 \u{2192} 54 \u{d7} 90"), "both values");
+    assert!(p.says("1 new picture"), "-K01's, whatever is answered");
     p.press_in_dialog(CANCEL);
     assert!(!p.asks());
     assert_eq!((head(&mut p.h), p.width(0)), (before, 45.0), "nothing changed");
