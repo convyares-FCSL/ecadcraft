@@ -114,7 +114,7 @@ comes back when the wire goes.
   the ones it shows to choose again. **Other** takes a number from 2 to 64 and leaves the potentials to what the wires meet.
 - **Spacing**: how far apart they are in an empty place. Click 5, 10 or 20 mm, use the arrows, or type any distance. A new project starts
   at 10 mm: the setting **Spacing of several wires** (`wire.set_spacing`).
-- **Turn**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
+- **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
   cross at the turn. **F** changes over while you draw, for the corners from there on.
 
 Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A
