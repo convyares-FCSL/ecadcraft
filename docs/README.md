@@ -85,6 +85,7 @@ docs below and the brief moves to the archive.
 - [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [File format](reference/file-format.md): the `.ecad` file as built.
 - [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
+- [Panel drawing file](reference/panel-drawing.md): what a 3D program writes back; ECAD can read it, and nothing uses it yet.
 - [Speed](reference/benchmarks.md): what each step took in each version, on which machine, and how to time a build.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 
