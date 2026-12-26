@@ -189,7 +189,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             _ => Command(""),
         },
         ShellRun::Properties => Command("deviceprops"),
-        ShellRun::Checks => Command("checks"),
+        ShellRun::Checks | ShellRun::PageChecks => Command("checks"),
         ShellRun::StepCheck(_) => Window("shows the place of the next check; an agent reads them all with checks"),
         ShellRun::Fit | ShellRun::FitSelection => Window("the zoom; an agent renders a page with ui.render"),
         ShellRun::ReportPage(r) => match r {

@@ -1,5 +1,8 @@
 {
   "en": {
+    "checks.panel.only_page": "Page {page} only",
+    "keys.name.next_check": "Next check",
+    "keys.name.previous_check": "Previous check",
     "publish.n_pages_changed_since": {"one": "{n} page changed since Rev {rev} is ticked.", "other": "{n} pages changed since Rev {rev} are ticked."},
     "reports.page.open_a_report_page_first": "Open a report page first.",
     "reports.page.the_cover_has_no_list": "The cover is made from the project's own details, not from a list.",
@@ -384,6 +387,9 @@
     "settings.potentials.open_in_wiring": "Open Wiring ▸ Potentials"
   },
   "fr": {
+    "checks.panel.only_page": "Page {page} seulement",
+    "keys.name.next_check": "Vérification suivante",
+    "keys.name.previous_check": "Vérification précédente",
     "publish.n_pages_changed_since": {"one": "{n} page modifiée depuis la rév. {rev} est cochée.", "other": "{n} pages modifiées depuis la rév. {rev} sont cochées."},
     "reports.page.open_a_report_page_first": "Ouvrez d'abord une page de rapport.",
     "reports.page.the_cover_has_no_list": "La page de garde vient des données du projet, pas d'une liste.",
@@ -768,6 +774,9 @@
     "settings.potentials.open_in_wiring": "Ouvrir Câblage ▸ Potentiels"
   },
   "de": {
+    "checks.panel.only_page": "Nur Seite {page}",
+    "keys.name.next_check": "Nächste Prüfung",
+    "keys.name.previous_check": "Vorherige Prüfung",
     "publish.n_pages_changed_since": {"one": "{n} seit Rev. {rev} geänderte Seite ist angehakt.", "other": "{n} seit Rev. {rev} geänderte Seiten sind angehakt."},
     "reports.page.open_a_report_page_first": "Zuerst eine Auswertungsseite öffnen.",
     "reports.page.the_cover_has_no_list": "Das Deckblatt kommt aus den Projektdaten, nicht aus einer Liste.",

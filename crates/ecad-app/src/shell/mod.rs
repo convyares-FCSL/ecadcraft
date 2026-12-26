@@ -711,6 +711,15 @@ impl App {
 
     /// Open the Checks screen: every check in the project (the bottom bar's counter, Home's Fix checks).
     pub fn show_checks(&mut self) {
+        self.panel.checks.set_page(None);
+        self.show_project_tab(ListsView::Checks);
+    }
+
+    /// Open the Checks screen on the checks of the page shown.
+    pub(crate) fn show_page_checks(&mut self) {
+        let page = self.panel.active;
+        let named = page.and_then(|p| self.read_doc(|doc| (p, crate::checks::panel::page_name(doc, p))));
+        self.panel.checks.set_page(named);
         self.show_project_tab(ListsView::Checks);
     }
 

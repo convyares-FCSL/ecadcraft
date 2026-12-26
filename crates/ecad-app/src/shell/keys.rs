@@ -1,6 +1,6 @@
 //! The shell's keys, each read by its binding id from [`crate::shell::keymap`] (the defaults and the person's own
 //! chords; Settings lists them): the tool group keys (only some groups keep a key), `]` (collapse or expand the
-//! inspector), the workspaces, search, the Commands panel, page stepping, back and forward and fit; and, from the
+//! inspector), the workspaces, search, the Commands panel, page stepping, back and forward, the next and previous check and fit; and, from the
 //! action table ([`crate::commands::actions`]), delete, edit tag, rotate, mirror, copy, paste, duplicate, undo and
 //! redo. Esc is fixed. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
 //! The page view would step its drawings with them, and the page window shows only the page picked.
@@ -72,6 +72,12 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     if keymap::take(ctx, "commands_panel") {
         t.toggle_text_panel();
+    }
+    // From check to check wherever one shows: a page in Draw, a panel's page, or a list.
+    for (id, forward) in [("check.next", true), ("check.previous", false)] {
+        if keymap::take(ctx, id) && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
+            t.step_check(forward);
+        }
     }
     if keymap::take(ctx, "search") {
         // Search pages, tags, symbols and actions.

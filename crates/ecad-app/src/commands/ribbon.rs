@@ -42,8 +42,10 @@ pub enum ShellRun {
     Mode(&'static str),
     /// Open or close the Device card (the Edit and Properties buttons).
     Properties,
-    /// The inspector's Checks.
+    /// The Checks list, every check in the project.
     Checks,
+    /// The Checks list with the checks of the page shown.
+    PageChecks,
     /// Go to the next check of the Checks list (`true`), or to the one before.
     StepCheck(bool),
     /// Fit the page.
@@ -746,15 +748,15 @@ const CHECK: &[Group] = &[
     g(
         "Checks",
         4,
-        &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::Checks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
+        &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::PageChecks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
         &[],
     ),
     g(
         "Go",
         3,
         &[
-            b("Next", Icon::ChevronRight, None, Run::Shell(ShellRun::StepCheck(true))),
-            b("Previous", Icon::ChevronLeft, None, Run::Shell(ShellRun::StepCheck(false))),
+            b("Next", Icon::ChevronRight, Some("check.next"), Run::Shell(ShellRun::StepCheck(true))),
+            b("Previous", Icon::ChevronLeft, Some("check.previous"), Run::Shell(ShellRun::StepCheck(false))),
         ],
         &[],
     ),

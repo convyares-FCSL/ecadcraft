@@ -13,7 +13,8 @@ on the drawing, never a block on your work. Every check is worked out from the p
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
-  kinds**).
+  kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
+  table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
@@ -22,12 +23,12 @@ on the drawing, never a block on your work. Every check is worked out from the p
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.
 
-**Draw ▸ Check ▸ Next** and **Previous** go from one check to the next without the list: each shows its place as a
+**Draw ▸ Check ▸ Next** (F4) and **Previous** (F3) go from one check to the next without the list: each shows its place as a
 click on its row does, picks the row in the Checks screen and is said on the command line (`Check 3 of 12: …`). They
-follow the order, the search and the chips of the Checks screen, pass over rows that are on no page and ignored rows,
+follow the order, the search, the chips and the page of the Checks screen, pass over rows that are on no page and ignored rows,
 and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
 one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
-Panels; go back to Draw to go on.
+Panels. The keys work in every workspace, so they go on from there.
 
 A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Appearance ▸ **Long
 lists** makes it one scrolling column.

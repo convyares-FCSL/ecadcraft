@@ -501,7 +501,8 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Shell(ShellRun::Properties) => {
             t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
         }
-        Run::Shell(ShellRun::Checks) => t.checks_shown(),
+        Run::Shell(ShellRun::Checks) => t.checks_shown() && t.panel.checks.page().is_none(),
+        Run::Shell(ShellRun::PageChecks) => t.checks_shown() && t.panel.checks.page().is_some(),
         Run::Shell(ShellRun::Show(w)) => t.shown_now().is_some_and(|x| x.what() == w),
         Run::Shell(ShellRun::Split) => t.shell.state.companion.is_some(),
         Run::Shell(ShellRun::Parts(crate::commands::ribbon::PartsRun::Group)) => t.parts_by_part(),
@@ -749,6 +750,7 @@ impl App {
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
             ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::PageChecks => need(open && self.panel.active.is_some()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
             }),
@@ -920,6 +922,7 @@ impl App {
                 }
                 ShellRun::Properties => self.toggle_inspector(crate::shell::RightTab::Device),
                 ShellRun::Checks => self.show_checks(),
+                ShellRun::PageChecks => self.show_page_checks(),
                 ShellRun::StepCheck(forward) => self.step_check(forward),
                 ShellRun::Show(what) => self.show_on_page(what),
                 ShellRun::Fit => {

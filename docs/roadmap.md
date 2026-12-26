@@ -558,7 +558,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
-| UI-22 | **Draw ▸ Check ▸ This page** lists the checks of the page shown | It opens the whole project's list, as **Project** beside it does | Found building UI-3 |
+| UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
 | UI-23 | Compare's words in French and German, and the names of its two commands | `cmd.comparerevisions` and `cmd.closecompare` have no message, and "Changed", "Moved" and "Page" read in English: two tests of `settings::catalogs` fail | Found building UI-2 |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
