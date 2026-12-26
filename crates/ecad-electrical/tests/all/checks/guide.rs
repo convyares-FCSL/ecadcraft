@@ -1,11 +1,11 @@
 //! The guide lists every check as the Checks screen shows it (docs/user/checks.md, "Every check"), and says what each one
-//! of the groups with a page of their own means.
+//! means, on its group's page.
 
 use ecad_electrical::checks::{Kind, Severity};
 use ecad_model::objects::checks::CheckGroup;
 
 const GUIDE: &str = include_str!("../../../../../docs/user/checks.md");
-/// The groups with a page of their own: its place beside the guide, and its text.
+/// Each group's page: its place beside the guide, and its text.
 const PAGES: &[(CheckGroup, &str, &str)] = &[
     (CheckGroup::Faults, "checks/wiring.md", include_str!("../../../../../docs/user/checks/wiring.md")),
     (CheckGroup::Wires, "checks/nets.md", include_str!("../../../../../docs/user/checks/nets.md")),
@@ -14,6 +14,11 @@ const PAGES: &[(CheckGroup, &str, &str)] = &[
     (CheckGroup::Cables, "checks/cables.md", include_str!("../../../../../docs/user/checks/cables.md")),
     (CheckGroup::Connectors, "checks/connectors.md", include_str!("../../../../../docs/user/checks/connectors.md")),
     (CheckGroup::Power, "checks/power.md", include_str!("../../../../../docs/user/checks/power.md")),
+    (CheckGroup::Devices, "checks/devices.md", include_str!("../../../../../docs/user/checks/devices.md")),
+    (CheckGroup::Parts, "checks/parts.md", include_str!("../../../../../docs/user/checks/parts.md")),
+    (CheckGroup::Plc, "checks/plc.md", include_str!("../../../../../docs/user/checks/plc.md")),
+    (CheckGroup::Pages, "checks/pages.md", include_str!("../../../../../docs/user/checks/pages.md")),
+    (CheckGroup::Panel, "checks/panel.md", include_str!("../../../../../docs/user/checks/panel.md")),
 ];
 
 /// A heading as a link names it.
@@ -28,11 +33,9 @@ fn every_check_is_in_the_guide_by_its_words_and_severity() {
     // Required fields have a section of their own.
     for k in Kind::ALL.iter().filter(|k| **k != Kind::RequiredBlank) {
         let cells: Vec<&str> = row(k.name()).unwrap_or_else(|| panic!("no row for {}", k.name())).split('|').map(str::trim).collect();
-        // A check with a page has its words as a link to its topic there.
-        let shown = match PAGES.iter().find(|(g, ..)| *g == k.group()) {
-            Some((_, page, _)) => format!("[{}]({page}#{})", k.words(), anchor(k.words())),
-            None => k.words().to_string(),
-        };
+        // Its words are a link to its topic, on its group's page.
+        let (_, page, _) = PAGES.iter().find(|(g, ..)| *g == k.group()).unwrap_or_else(|| panic!("no page for the group of {}", k.name()));
+        let shown = format!("[{}]({page}#{})", k.words(), anchor(k.words()));
         assert_eq!(cells[1], shown, "{}", k.name());
         let severity = match k.severity() {
             Severity::Error => "Error",
