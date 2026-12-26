@@ -3,13 +3,19 @@
 //! lists them in groups at the left and shows the picked one at the right; Home's search box filters the list
 //! to the guides whose title or text holds what is typed. F1 opens the guide of the workspace shown.
 //!
+//! The checks are listed too, by their groups: each opens at its own heading. A group has a page of its own, or a
+//! table in the Checks guide. A row's **?** on the Checks screen opens the check it is of ([`App::open_help_on`]).
+//!
 //! # Semantics
 //! - The text is shown plainly: headings, paragraphs, lists, tables row by row, bold and `code`. A link shows
 //!   its words; it does not open.
 //! - The guides are in English. In another interface language a line at the top says so.
+//! - A check's topic is the heading with the check's own words ([`CheckKind::words`]). One with no topic opens at its
+//!   group.
 //!
 //! Excludes: pictures, links between guides, marking the words found inside a guide.
 
+use ecad_model::objects::checks::{CheckGroup, CheckKind};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, text::LayoutJob};
 
@@ -37,6 +43,12 @@ macro_rules! guide {
     };
 }
 
+/// The group of the pages about checks: the list shows the groups of checks under it, and the checks under theirs.
+const CHECKS: &str = "Checks";
+
+/// The groups of checks with a page of their own, and the page's file name. The others are tables of the Checks guide.
+const CHECK_PAGES: &[(CheckGroup, &str)] = &[(CheckGroup::Ratings, "checks/ratings"), (CheckGroup::Power, "checks/power")];
+
 /// Every guide, in the order listed.
 pub(crate) const GUIDES: &[Guide] = &[
     guide!("Start", "Quick start", "quick-start"),
@@ -58,6 +70,8 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Data", "Circuits", "circuits"),
     guide!("Data", "Power and heat", "power"),
     guide!("Data", "Checks", "checks"),
+    guide!("Checks", "Ratings", "checks/ratings"),
+    guide!("Checks", "Power and heat", "checks/power"),
     guide!("Panels", "Panel layout", "panel-layout"),
     guide!("Panels", "Panel layout in 3D", "panel-3d"),
     guide!("Release", "Publish", "publish"),
@@ -83,6 +97,94 @@ fn holds(i: usize, g: &Guide, find: &str) -> bool {
 /// The guide's place in [`GUIDES`] by its file name.
 fn guide_at(file: &str) -> usize {
     GUIDES.iter().position(|g| g.file == file).unwrap_or(0)
+}
+
+/// A check or a group of checks, as the list picks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Topic {
+    Group(CheckGroup),
+    Check(CheckKind),
+}
+
+impl Topic {
+    fn group(self) -> CheckGroup {
+        match self {
+            Topic::Group(g) => g,
+            Topic::Check(k) => k.group(),
+        }
+    }
+
+    /// The guide it is in and its heading there; no heading for a page that is its own.
+    fn place(self) -> (usize, Option<&'static str>) {
+        let own = CHECK_PAGES.iter().find(|(g, _)| *g == self.group()).map(|(_, file)| guide_at(file));
+        let page = own.unwrap_or_else(|| guide_at("checks"));
+        if let Topic::Check(k) = self
+            && GUIDES.get(page).is_some_and(|g| g.text.lines().any(|l| heading(l).is_some_and(|(_, words)| words == k.words())))
+        {
+            return (page, Some(k.words()));
+        }
+        (page, own.is_none().then(|| self.group().label()))
+    }
+}
+
+/// A row of Help's list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    Head(&'static str),
+    Guide(usize),
+    Topic(Topic),
+}
+
+/// The list's rows with `find` (lower case) typed and `topic` picked: every guide under its group, and under Checks each
+/// group of checks with its checks below it, for the picked group or, while something is typed, those it finds.
+fn lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut group = "";
+    for (i, g) in GUIDES.iter().enumerate() {
+        if g.group == CHECKS {
+            if group != CHECKS {
+                let checks = check_lines(find, topic);
+                if !checks.is_empty() {
+                    out.push(Line::Head(CHECKS));
+                    out.extend(checks);
+                }
+            }
+            group = CHECKS;
+        } else if find.is_empty() || holds(i, g, find) {
+            if g.group != group {
+                out.push(Line::Head(g.group));
+            }
+            group = g.group;
+            out.push(Line::Guide(i));
+        }
+    }
+    out
+}
+
+fn check_lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
+    let said = |k: &CheckKind| {
+        k.name().contains(find) || k.words().to_lowercase().contains(find) || crate::checks::kind_words(*k).to_lowercase().contains(find)
+    };
+    let mut out = Vec::new();
+    for g in CheckGroup::ALL {
+        let open = topic.is_some_and(|t| t.group() == g);
+        let shown = CheckKind::ALL.iter().filter(|k| k.group() == g && if find.is_empty() { open } else { said(k) });
+        let mut kinds: Vec<Line> = shown.map(|k| Line::Topic(Topic::Check(*k))).collect();
+        let named = find.is_empty() || g.label().to_lowercase().contains(find) || crate::text::label(g.label()).to_lowercase().contains(find);
+        let page = CHECK_PAGES.iter().find(|(of, _)| *of == g).map(|(_, file)| guide_at(file));
+        if named || !kinds.is_empty() || page.is_some_and(|i| GUIDES.get(i).is_some_and(|p| holds(i, p, find))) {
+            out.push(Line::Topic(Topic::Group(g)));
+            out.append(&mut kinds);
+        }
+    }
+    out
+}
+
+/// A line's heading: how deep it is (1 to 4) and its words.
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let words = line.trim().trim_start_matches('#');
+    let depth = line.trim().len() - words.len();
+    (1..=4).contains(&depth).then(|| words.strip_prefix(' ')).flatten().map(|w| (depth, w.trim()))
 }
 
 /// The guide for a workspace and its tab.
@@ -148,8 +250,8 @@ fn inline(job: &mut LayoutJob, text: &str, font: egui::FontId, ink: egui::Color3
     }
 }
 
-/// Draw `text`, a guide, as plain reading text.
-fn guide_text(ui: &mut egui::Ui, text: &str) {
+/// Draw `text`, a guide, as plain reading text, scrolled to the heading `to` when one is given.
+fn guide_text(ui: &mut egui::Ui, text: &str, to: Option<&str>) {
     let s = ecad_widgets::SHELL;
     let col = ecad_widgets::color;
     let (ink, strong, code) = (col(s.text_2), col(s.text), col(s.accent_text));
@@ -158,10 +260,13 @@ fn guide_text(ui: &mut egui::Ui, text: &str) {
         let mut job = LayoutJob::default();
         inline(&mut job, text, bar::font(ui, style), if head { strong } else { ink }, strong, code);
         // Wrapped at the reading width, whatever the panel's.
-        egui::Frame::new().inner_margin(egui::Margin { left: lead as i8, ..Default::default() }).show(ui, |ui| {
-            ui.set_max_width((wrap - lead).max(40.0));
-            ui.add(egui::Label::new(job).wrap());
-        });
+        egui::Frame::new()
+            .inner_margin(egui::Margin { left: lead as i8, ..Default::default() })
+            .show(ui, |ui| {
+                ui.set_max_width((wrap - lead).max(40.0));
+                ui.add(egui::Label::new(job).wrap());
+            })
+            .response
     };
     let mut block = String::new();
     let mut fenced = false;
@@ -206,23 +311,20 @@ fn guide_text(ui: &mut egui::Ui, text: &str) {
         }
         let lead = t.trim_start();
         let numbered = lead.split_once(". ").filter(|(n, _)| n.len() <= 2 && ecad_model::naming::words::is_digits(n));
-        if let Some(h) = lead.strip_prefix("# ") {
+        if let Some((depth, words)) = heading(lead) {
             flush(ui, &mut block);
             end_item(ui, &mut item);
-            para(ui, h, ui_type::OBJECT, 0.0, true);
-            ui.add_space(space::M);
-        } else if let Some(h) = lead.strip_prefix("## ") {
-            flush(ui, &mut block);
-            end_item(ui, &mut item);
-            ui.add_space(space::M);
-            para(ui, h, ui_type::TITLE, 0.0, true);
-            ui.add_space(space::S);
-        } else if let Some(h) = lead.strip_prefix("### ") {
-            flush(ui, &mut block);
-            end_item(ui, &mut item);
-            ui.add_space(space::S);
-            para(ui, h, ui_type::BODY_EMPHASIS, 0.0, true);
-            ui.add_space(space::XS);
+            let (style, above, below) = match depth {
+                1 => (ui_type::OBJECT, 0.0, space::M),
+                2 => (ui_type::TITLE, space::M, space::S),
+                _ => (ui_type::BODY_EMPHASIS, space::S, space::XS),
+            };
+            ui.add_space(above);
+            let drawn = para(ui, words, style, 0.0, true);
+            if to == Some(words) {
+                ui.scroll_to_rect_animation(drawn.rect, Some(egui::Align::TOP), egui::style::ScrollAnimation::none());
+            }
+            ui.add_space(below);
         } else if let Some(words) = lead.strip_prefix("- ").or_else(|| lead.strip_prefix("* ")) {
             flush(ui, &mut block);
             end_item(ui, &mut item);
@@ -265,10 +367,58 @@ fn guide_text(ui: &mut egui::Ui, text: &str) {
 impl App {
     /// Open Help at the guide of the workspace shown (Quick start with no project open).
     pub fn open_help(&mut self) {
-        self.shell.home.guide = if self.project_open() { guide_for(self.shell.state.workspace, self.shell.state.tab()) } else { 0 };
-        self.shell.home.view = crate::shell::home::View::Learn;
-        self.shell.home.open = true;
+        let guide = if self.project_open() { guide_for(self.shell.state.workspace, self.shell.state.tab()) } else { 0 };
+        self.show_help(guide, None);
     }
+
+    /// Open Help at what check `kind` means.
+    pub fn open_help_on(&mut self, kind: CheckKind) {
+        let topic = Topic::Check(kind);
+        // What was typed in the search may hide it from the list.
+        self.shell.home.guides.clear();
+        self.show_help(topic.place().0, Some(topic));
+    }
+
+    fn show_help(&mut self, guide: usize, topic: Option<Topic>) {
+        let home = &mut self.shell.home;
+        (home.guide, home.topic, home.go_to) = (guide, topic, true);
+        home.view = crate::shell::home::View::Learn;
+        home.open = true;
+    }
+}
+
+/// One row of the list. Returns whether it was clicked.
+fn list_row(ui: &mut egui::Ui, line: Line, on: bool) -> bool {
+    let s = ecad_widgets::SHELL;
+    let col = ecad_widgets::color;
+    let (words, id, lead) = match line {
+        Line::Head(name) => {
+            ui.label(egui::RichText::new(crate::text::label(name)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
+            return false;
+        }
+        Line::Guide(i) => {
+            let Some(g) = GUIDES.get(i) else { return false };
+            (crate::text::label(g.title).to_string(), format!("ecad.help.guide.{}", g.file), space::M)
+        }
+        Line::Topic(Topic::Group(g)) => (crate::text::label(g.label()).to_string(), format!("ecad.help.checks.{}", g.label()), space::M),
+        Line::Topic(Topic::Check(k)) => (crate::checks::kind_words(k), format!("ecad.help.check.{}", k.name()), space::XL),
+    };
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &words));
+    ecad_widgets::prim::author_id(&resp, &id);
+    if on {
+        ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
+    } else if resp.hovered() {
+        ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
+    }
+    // A check's words are often longer than the list is wide: cut, with the whole in the tip.
+    let mut job = LayoutJob::simple_singleline(words.clone(), bar::font(ui, ui_type::BODY), col(if on { s.text } else { s.text_2 }));
+    job.wrap = egui::text::TextWrapping::truncate_at_width((r.width() - lead - space::S).max(0.0));
+    let galley = ui.painter().layout_job(job);
+    let cut = galley.elided;
+    ui.painter().galley(egui::pos2(r.left() + lead, r.center().y - galley.size().y / 2.0), galley, col(s.text_2));
+    let resp = if cut { resp.on_hover_text(words) } else { resp };
+    resp.clicked()
 }
 
 /// Home's Help view in `ui`: the guides in groups at the left, the picked guide at the right.
@@ -277,26 +427,18 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
     let col = ecad_widgets::color;
     let find = t.shell.home.guides.trim().to_lowercase();
     let picked = t.shell.home.guide.min(GUIDES.len() - 1);
+    let topic = t.shell.home.topic;
+    // Only as it is opened: after that the list and the text stay where they are scrolled.
+    let go_to = std::mem::take(&mut t.shell.home.go_to);
     let mut pick = None;
     let rect = ui.available_rect_before_wrap();
     let list = egui::Rect::from_min_size(rect.min, egui::vec2(LIST_W, rect.height()));
     let text = egui::Rect::from_min_max(egui::pos2(list.right() + space::XL, rect.top()), rect.max);
     ui.painter().vline(list.right() + space::M, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line)));
     crate::shell::in_rect(ui, list, "ecad.help.list", |ui| {
-        // The guides under their group names, one row each; the group name is a row of its own.
-        let mut lines: Vec<Option<usize>> = Vec::new();
-        let mut group = "";
-        for (i, g) in GUIDES.iter().enumerate() {
-            if !find.is_empty() && !holds(i, g, &find) {
-                continue;
-            }
-            if g.group != group {
-                group = g.group;
-                lines.push(None);
-            }
-            lines.push(Some(i));
-        }
-        let jump = lines.iter().position(|l| *l == Some(picked)).filter(|_| find.is_empty());
+        let lines = lines(&find, topic);
+        let on = topic.map_or(Line::Guide(picked), Line::Topic);
+        let jump = lines.iter().position(|l| *l == on).filter(|_| go_to);
         ui.add_space(space::M);
         if lines.is_empty() {
             ui.label(
@@ -307,30 +449,14 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
         }
         ecad_widgets::paging::list(ui, egui::Id::unique("ecad.help.list.scroll"), lines.len(), ROW_H, jump, |ui, row| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            let Some(line) = lines.get(row) else { return };
-            let Some(i) = *line else {
-                // The group name: the one of the next guide under it.
-                if let Some(g) = lines.get(row + 1).and_then(|l| l.and_then(|i| GUIDES.get(i))) {
-                    ui.label(egui::RichText::new(crate::text::label(g.group)).font(bar::font(ui, ui_type::CAPTION)).color(col(s.text_3)));
-                }
-                return;
-            };
-            let Some(g) = GUIDES.get(i) else { return };
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::click());
-            let on = i == picked;
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, crate::text::label(g.title)));
-            ecad_widgets::prim::author_id(&resp, &format!("ecad.help.guide.{}", g.file));
-            if on {
-                ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.accent_soft));
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r, ecad_widgets::style::corner(4.0), col(s.hover));
-            }
-            bar::text_at(ui, r.left() + space::M, r.center().y, crate::text::label(g.title), ui_type::BODY, col(if on { s.text } else { s.text_2 }));
-            if resp.clicked() {
-                pick = Some(i);
+            if let Some(line) = lines.get(row)
+                && list_row(ui, *line, *line == on)
+            {
+                pick = Some(*line);
             }
         });
     });
+    let to = topic.filter(|_| go_to).and_then(|t| t.place().1);
     crate::shell::in_rect(ui, text, "ecad.help.text", |ui| {
         egui::ScrollArea::vertical().id_salt(("ecad.help.text.scroll", picked)).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(space::L);
@@ -342,12 +468,14 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
                 );
                 ui.add_space(space::S);
             }
-            guide_text(ui, GUIDES[picked].text);
+            guide_text(ui, GUIDES[picked].text, to);
             ui.add_space(space::XL);
         });
     });
-    if let Some(i) = pick {
-        t.shell.home.guide = i;
+    match pick {
+        Some(Line::Guide(i)) => (t.shell.home.guide, t.shell.home.topic) = (i, None),
+        Some(Line::Topic(topic)) => t.show_help(topic.place().0, Some(topic)),
+        Some(Line::Head(_)) | None => {}
     }
 }
 

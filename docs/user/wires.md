@@ -260,7 +260,7 @@ line to the neutral is then at the lower voltage and one between the two lines a
 
 **Protected at**, beside **Incoming supply**, is the rating of the breaker or fuse ahead of the panel, which is on no page:
 `32 A`. Every wire and cable from the incoming supply, up to the first breaker or fuse drawn, is then sized for it in full
-([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
+([Checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
 Clear it to go back to that. A company can set it in its standard: **Incoming supply protected at** under **Wires**.
 
 It counts for the potentials that follow the incoming supply, and for `L` and `L1`–`L3` while they have no supply. A potential with a

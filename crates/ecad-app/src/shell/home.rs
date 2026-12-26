@@ -82,6 +82,10 @@ pub struct Home {
     pub selected: Option<String>,
     /// The guide Help shows, by its place in [`crate::shell::help::GUIDES`].
     pub guide: usize,
+    /// The check, or group of checks, picked in Help's list: the guide shown is the one it is in.
+    pub topic: Option<crate::shell::help::Topic>,
+    /// Help was just opened, or a topic picked: the next frame brings it into view.
+    pub(crate) go_to: bool,
 }
 
 /// What Home's body shows.

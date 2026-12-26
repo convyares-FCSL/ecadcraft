@@ -31,6 +31,8 @@ pub const FIX: ColumnId = ColumnId(4);
 pub const IGNORE: ColumnId = ColumnId(5);
 /// Why a row is ignored, in the place of the fixes while the ignored rows show.
 pub const REASON: ColumnId = ColumnId(6);
+/// The **?** that opens Help at the row's check.
+pub const HELP: ColumnId = ColumnId(7);
 /// The chip that shows the ignored rows ([`TableSource::apart`]).
 pub const IGNORED_CHIP: usize = 3;
 
@@ -48,6 +50,7 @@ pub fn columns(ignored: bool) -> Vec<Column> {
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Initial(96.0)).groupable(),
     ];
     cols.extend(last);
+    cols.push(Column::read(HELP.0, "", Width::Initial(36.0)));
     cols
 }
 
@@ -338,12 +341,21 @@ impl TableSource for ChecksSource {
             IGNORE if !self.fixes => Cell::Empty,
             IGNORE if r.ignored.is_some() => Cell::Buttons(vec![crate::text::label(cp::PUT_BACK).to_string()]),
             IGNORE => Cell::Buttons(vec![crate::text::label(cp::IGNORE).to_string()]),
+            HELP => Cell::Help(tr!("checks.list.help_on_this_check").into()),
             FIX => match r.check.fix.filter(|_| self.fixes) {
                 Some(f) => Cell::Buttons(fix_names(f)),
                 None => Cell::Empty,
             },
             _ => Cell::Empty,
         }
+    }
+
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+
+    fn row_menu(&self, _: CheckKey) -> Vec<ecad_widgets::table::MenuItem> {
+        vec![ecad_widgets::table::MenuItem { label: tr!("checks.list.help_on_this_check").into(), greyed: None, key: None }]
     }
 
     fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {

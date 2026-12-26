@@ -420,6 +420,14 @@ fn look_check_home() {
     h.state_mut().open_help();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("look-help-cables.png"));
+    // The ? of a row on the Checks screen: Help opens on that check's topic.
+    h.state_mut().set_home(false);
+    h.state_mut().show_checks();
+    h.run_steps(8);
+    let _ = shot(&h, &deltas, &out.join("look-checks-help-button.png"));
+    h.state_mut().open_help_on(ecad_electrical::checks::Kind::VoltdropOver);
+    h.run_steps(6);
+    let _ = shot(&h, &deltas, &out.join("look-help-check.png"));
     h.state_mut().shell.home.view = ecad_app::shell::home::View::Recent;
     h.state_mut().ask_new_project();
     h.run_steps(6);

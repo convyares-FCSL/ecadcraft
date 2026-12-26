@@ -516,6 +516,10 @@ impl ChecksPanel {
         }
         let events = self.table.show(ui, &self.source);
         self.rows_drawn = self.table.rows_drawn;
+        // The row's menu has the one item.
+        if let Some((key, _)) = self.table.take_menu() {
+            out.extend(self.source.row(key).map(|r| Action::HelpOn(r.check.kind)));
+        }
         for e in events {
             match e {
                 // One row clicked (or reached with the arrows): show it.
@@ -532,6 +536,9 @@ impl ChecksPanel {
                     if let Some(r) = self.source.row(key).cloned() {
                         out.extend(self.ignore(r));
                     }
+                }
+                TableEvent::Button { key, col: crate::checks::list::HELP, .. } => {
+                    out.extend(self.source.row(key).map(|r| Action::HelpOn(r.check.kind)));
                 }
                 TableEvent::Button { key, index: k, .. } => {
                     if let Some(r) = self.source.row(key)

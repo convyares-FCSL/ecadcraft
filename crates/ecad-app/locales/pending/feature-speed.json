@@ -22,7 +22,8 @@
     "symbols.name.ecpfeed": "Electronic circuit protector, feed",
     "symbols.name.ecpchannel": "Electronic circuit protector, channel",
     "symbols.name.ecpreset": "Electronic circuit protector, reset input",
-    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} draws channel {drawn}; its Channels is {stored}"
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} draws channel {drawn}; its Channels is {stored}",
+    "checks.list.help_on_this_check": "Help on this check"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -47,7 +48,8 @@
     "symbols.name.ecpfeed": "Disjoncteur électronique, alimentation",
     "symbols.name.ecpchannel": "Disjoncteur électronique, voie",
     "symbols.name.ecpreset": "Disjoncteur électronique, entrée de réarmement",
-    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} dessine la voie {drawn} ; ses voies sont au nombre de {stored}"
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} dessine la voie {drawn} ; ses voies sont au nombre de {stored}",
+    "checks.list.help_on_this_check": "Aide sur ce contrôle"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -72,6 +74,7 @@
     "symbols.name.ecpfeed": "Elektronischer Schutzschalter, Einspeisung",
     "symbols.name.ecpchannel": "Elektronischer Schutzschalter, Kanal",
     "symbols.name.ecpreset": "Elektronischer Schutzschalter, Rücksetzeingang",
-    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} zeichnet Kanal {drawn}; Kanäle ist {stored}"
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} zeichnet Kanal {drawn}; Kanäle ist {stored}",
+    "checks.list.help_on_this_check": "Hilfe zu dieser Prüfung"
   }
 }

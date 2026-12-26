@@ -297,7 +297,7 @@ current of its own. It is one device, `-F01`, and its channels are named as its 
 
 A channel with a wire and no current set is not known: what is past it is not judged, and the wire from the supply to the
 protector is sized for all the supply can give
-([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)).
+([Checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device)).
 
 ### Network connections
 
