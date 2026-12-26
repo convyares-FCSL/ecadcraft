@@ -789,7 +789,6 @@ Agreed ideas for after 0.5.0. The owner places them; none is dropped.
 | PAN-30 ✓ | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put ([design](design/panel-labels.md)) | Built | Owner |
 | PAN-25 ✓ | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 ✓ | Heat says when it rests on the known loads only | Built | Use |
-| PAN-14 | Calculations views: supply, feeds and by panel, every load listed under its supply | Greyed; needs its meaning agreed | Design |
 
 **Checks**
 
@@ -863,7 +862,8 @@ Dropped in the review of 25 December 2026: end plates and brackets on a node as 
 slot take already); a supply's boost time (PAN-15) and cable tray fill (PAN-17); publishing only the changed pages (REP-7), a revision for
 each page (REP-15) and more units for a part (REP-22); filters in History (FIL-18); ready-made window layouts (UI-5); a timed comparison with another CAD (TOOL-10); DWG (FIL-20: DXF only); a check on nets saved with two numbers (CHK-13: a join keeps
 one and says so); several release lines (FIL-22); references into another book (REP-19); texts in several languages (SET-9); finding a symbol by a
-sketch (SYM-21); a report of continuation arrows (WIR-16); a change-over contact drawn in two places (DEV-63); the Share button (UI-17). VLANs and
+sketch (SYM-21); a report of continuation arrows (WIR-16); a change-over contact drawn in two places (DEV-63); the Share button (UI-17). Power by enclosure, and buttons for what feeds a
+source and what it feeds (PAN-14: the list's tree and Properties show those), wait for users to ask. VLANs and
 zones, rails and trunking at an angle, extend, offset and break, a separate wire style, and an agent's work on a branch of
 its own went from the rows that held them.
 
