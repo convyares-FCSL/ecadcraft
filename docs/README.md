@@ -23,7 +23,8 @@ docs below and the brief moves to the archive.
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
   [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
   [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
-  [panel layout's remaining parts](briefs/panel-layout-remaining.md). The
+  [panel layout's remaining parts](briefs/panel-layout-remaining.md),
+  [notes for plugins](briefs/plugins-notes.md). The
   [index](briefs/README.md) gives each one's release and status.
 
 ## User guides
