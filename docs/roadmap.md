@@ -243,7 +243,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-81 W | The agent test of a supply and a rated voltage always finds its Checks row | Mended: the test wired the motor's first point, which is its earth in one run of four, and an earth has no supply. The list was right; a test puts it in between any two edits and finds every row | Found building AGT-2 |
 | DEV-83 W | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | Mended: the output set and report changes each have a case, and the test looks at what Readable says of them and that Raw is the same record. The views were right | Found building DRW-22 |
 | DEV-84 | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
-| DEV-85 | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Fails now and then on a busy machine: the autosave has saved before the test clicks Save | Found in wave 5 |
+| DEV-85 W | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Mended: the test holds the write of the file back until Merge, and a second test covers a branch that is in the file already. The app was right: it says a branch was saved only when it had to save it; the guide says so now | Found in wave 5 |
 
 **Terminals**
 
