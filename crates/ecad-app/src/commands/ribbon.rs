@@ -7,6 +7,7 @@
 //! A group's caption opens the rest of the group: every button, and every tool of the tool groups it
 //! lists, so the flyouts' tools stay one click away. Groups fold into their caption button from the
 //! right when the ribbon is too narrow, in the order of their `fold` (lowest first), and nothing is cut.
+//! The groups used all day fold last; one whose buttons are all greyed folds first.
 
 use ecad_electrical::lists::columns::ListKind;
 use ecad_electrical::panel::commands::{LabelSet, LookOrNone};
@@ -482,7 +483,7 @@ const EDITORS: Group = g("Editors", 1, &[SPLIT, DETACH, NEW_WINDOW], &[]);
 
 const MODIFY: Group = g(
     "Modify",
-    0,
+    2,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
         off("Grab", Icon::Connect, WHY_GRAB),
@@ -498,7 +499,7 @@ const MODIFY: Group = g(
 const SCHEMATIC: &[Group] = &[
     g(
         "Place",
-        4,
+        5,
         &[
             b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
             b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
@@ -509,22 +510,29 @@ const SCHEMATIC: &[Group] = &[
     ),
     g(
         "Connect",
-        3,
+        4,
         &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
             b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
             b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
             b("Potential", Icon::Line, None, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
-            b("Wire order", Icon::Number, None, Run::Shell(ShellRun::Mode("wireorder"))),
-            b("Turn", Icon::Rotate, None, Run::Action("wire.turn")),
-            b("Dot / Angle", Icon::Junction, None, Run::Shell(ShellRun::Mode("teeform"))),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
     ),
     g(
+        "Wire order",
+        0,
+        &[
+            b("Wire order", Icon::Number, None, Run::Shell(ShellRun::Mode("wireorder"))),
+            b("Turn", Icon::Rotate, None, Run::Action("wire.turn")),
+            b("Dot / Angle", Icon::Junction, None, Run::Shell(ShellRun::Mode("teeform"))),
+        ],
+        &[],
+    ),
+    g(
         "Annotate",
-        2,
+        3,
         &[
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
@@ -546,7 +554,7 @@ const SCHEMATIC: &[Group] = &[
 const SINGLE_LINE: &[Group] = &[
     g(
         "Place",
-        4,
+        5,
         &[
             b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
             off("From schematic", Icon::Connect, WHY_SINGLE_LINE),
@@ -556,7 +564,7 @@ const SINGLE_LINE: &[Group] = &[
     ),
     g(
         "Connect",
-        3,
+        4,
         &[
             b("Line", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
@@ -565,7 +573,7 @@ const SINGLE_LINE: &[Group] = &[
     ),
     g(
         "Annotate",
-        2,
+        3,
         &[
             b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
             b("Location", Icon::LocationBox, Some("tool.location"), Run::Group(ToolGroup::Location)),
@@ -573,19 +581,19 @@ const SINGLE_LINE: &[Group] = &[
         &[ToolGroup::Text, ToolGroup::Location],
     ),
     MODIFY,
-    g("Representation", 1, &[off("To schematic", Icon::GoTo, WHY_SINGLE_LINE), off("Its row", Icon::Table, WHY_SINGLE_LINE)], &[]),
+    g("Representation", 0, &[off("To schematic", Icon::GoTo, WHY_SINGLE_LINE), off("Its row", Icon::Table, WHY_SINGLE_LINE)], &[]),
 ];
 
 /// Draw ▸ Report: a generated page; nothing draws.
 const REPORT: &[Group] = &[
-    g("Manager", 3, &[off("Its manager", Icon::Table, WHY_GENERATED), off("Row of this line", Icon::GoTo, WHY_GENERATED)], &[]),
+    g("Manager", 2, &[off("Its manager", Icon::Table, WHY_GENERATED), off("Row of this line", Icon::GoTo, WHY_GENERATED)], &[]),
     g(
         "Show",
-        2,
+        1,
         &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
         &[],
     ),
-    g("Sheet", 1, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks)), off("Insert in book", Icon::Plus, WHY_GENERATED)], &[]),
+    g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks)), off("Insert in book", Icon::Plus, WHY_GENERATED)], &[]),
     g("Data", 0, &[off("Export CSV", Icon::Share, WHY_GENERATED), off("Export Excel", Icon::Share, WHY_GENERATED)], &[]),
 ];
 
@@ -630,7 +638,7 @@ const LAYOUT: &[Group] = &[
     ),
     g(
         "Modify",
-        0,
+        1,
         &[
             b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
@@ -642,7 +650,7 @@ const LAYOUT: &[Group] = &[
     ),
     g(
         "This panel",
-        1,
+        0,
         &[
             b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
@@ -699,7 +707,7 @@ const CHECK: &[Group] = &[
         &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::Checks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
         &[],
     ),
-    g("Go", 3, &[off("Next", Icon::ChevronRight, WHY_CHECK_STEP), off("Previous", Icon::ChevronLeft, WHY_CHECK_STEP)], &[]),
+    g("Go", 0, &[off("Next", Icon::ChevronRight, WHY_CHECK_STEP), off("Previous", Icon::ChevronLeft, WHY_CHECK_STEP)], &[]),
     g(
         "Show",
         2,
@@ -793,7 +801,7 @@ const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::S
 const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
     "Go to",
-    1,
+    3,
     &[
         b("Its page", Icon::GoTo, None, Run::Shell(ShellRun::Row(RowRun::ItsPage))),
         b("On panel", Icon::Rectangle, None, Run::Shell(ShellRun::Row(RowRun::OnPanel))),
@@ -932,7 +940,7 @@ const CABLES: &[Group] = &[
         ],
         &[],
     ),
-    g("Detail", 3, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
+    g("Detail", 2, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
     g("Data", 1, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))), EXPORT], &[]),
     REPORT_GROUP,
@@ -959,7 +967,7 @@ const WHY_CALC_SOON: &str = "This comes with the next Calculations step of this 
 
 /// Calculations ▸ Power: the sources, what the table counts and shows, where to go, then the tables' own.
 const POWER: &[Group] = &[
-    g("Sources", 5, &[off("Supply", Icon::Power, WHY_CALC_SOON), off("Feeds", Icon::CableBundle, WHY_CALC_SOON)], &[]),
+    g("Sources", 0, &[off("Supply", Icon::Power, WHY_CALC_SOON), off("Feeds", Icon::CableBundle, WHY_CALC_SOON)], &[]),
     g(
         "Show",
         4,
@@ -1149,7 +1157,7 @@ const NETWORK: &[Group] = &[
     g("Node", 4, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode)))], &[]),
     g(
         "Network",
-        3,
+        0,
         &[off("Add network", Icon::Plus, WHY_NETWORK), off("Connect", Icon::Connect, WHY_NETWORK), off("Addresses", Icon::Number, WHY_NETWORK)],
         &[],
     ),
@@ -1164,7 +1172,7 @@ const WHY_SETS: &str = "Output sets come later: each remembers its pages and set
 const WHY_PRINTER: &str = "Printing to a printer comes later.";
 
 const OUTPUT: &[Group] = &[
-    g("Sets", 4, &[off("New set", Icon::Plus, WHY_SETS), off("Duplicate", Icon::Duplicate, WHY_SETS)], &[]),
+    g("Sets", 0, &[off("New set", Icon::Plus, WHY_SETS), off("Duplicate", Icon::Duplicate, WHY_SETS)], &[]),
     g(
         "Pages",
         3,
@@ -1173,7 +1181,7 @@ const OUTPUT: &[Group] = &[
     ),
     g(
         "Export",
-        2,
+        4,
         &[
             b("PDF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportPdf))),
             b("DXF", Icon::Share, None, Run::Shell(ShellRun::Publish(PublishRun::ExportDxf))),

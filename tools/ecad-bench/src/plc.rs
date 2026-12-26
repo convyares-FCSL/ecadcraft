@@ -3,8 +3,8 @@
 //! stays comparable with earlier baselines.
 //!
 //! # Semantics
-//! - The copy gains 10 nodes (a `plccpu` each) with 12 slots each (DI, DQ, AI, RTD and IOL bodies in
-//!   turn) in slots 1–12, spread over its first 30 pages (fewer when it has fewer); it is saved and
+//! - The copy gains 10 nodes, each with its CPU (a `plccpu`) in slot 0 and 12 I/O slots (DI, DQ, AI, RTD and IOL
+//!   bodies in turn) in slots 1–12, spread over its first 30 pages (fewer when it has fewer); it is saved and
 //!   opened again, so the measured project starts clean.
 //! - **plcbuild**: the PLC model built from scratch (the report models already built), as on first
 //!   show. Target < 30 ms.
@@ -111,8 +111,10 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                     at(0),
                     ecad_electrical::devices::placing::Target::New(None),
                 )?;
-                let node: DeviceId = plan.component;
                 ops.extend(plan.ops);
+                let tag = ecad_model::naming::tag::Given::new(format!("-N{:02}", r + 1), ecad_model::naming::tag::TagState::Automatic);
+                let node: DeviceId = ecad_electrical::plc::node::start(p.ledger.document(), &mut p.ids, &mut ops, &tag, plan.component, 0)
+                    .map_err(|e| e.to_string())?;
                 p.ledger.commit(Author::User, "bench node", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
                 for i in 0..SLOTS {
                     let page = pages[(r * 3 + i / 4) % pages.len()];
@@ -183,12 +185,12 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let (nodes, slots, first) = project
             .read(&mut s, |p, _| {
                 let plc = &p.reports().plc;
-                let first = plc.nodes_by_tag().first().and_then(|r| plc.slots_of(r.id).get(1).map(|c| c.id));
+                let first = plc.nodes_by_tag().first().and_then(|r| plc.slots_of(r.id).into_iter().find(|c| c.slot_number == Some(2)).map(|c| c.id));
                 (plc.nodes.len(), plc.slots.len(), first)
             })
             .map_err(|e| e.to_string())?;
         (out.nodes, out.slots) = (nodes, slots);
-        let slot = first.ok_or("no slot was added")?;
+        let slot = first.ok_or("no slot 2 was added")?;
         // slotmove: a slot from slot 2 to the free slot 20, committed and updated, then undone.
         let mut moves = Vec::new();
         for _ in 0..runs {

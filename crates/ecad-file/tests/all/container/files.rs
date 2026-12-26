@@ -2,7 +2,7 @@
 //! latest snapshot and tail exactly as the replayed project; saves append only; damage opens
 //! read-only; the append-only API refuses rewrites.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::common;
 
@@ -16,7 +16,16 @@ pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
     pub(crate) fn new(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("ecad-v2-{name}-{}", ecad_store::disk::unique()));
+        Self::under(&std::env::temp_dir(), name)
+    }
+    /// One kept in memory where the system has a folder for that (Linux), for a test that writes hundreds of files and
+    /// proves nothing about the drive: each save waits for the drive, and on a busy one that is nearly all its time.
+    pub(crate) fn in_memory(name: &str) -> Self {
+        let memory = Path::new("/dev/shm");
+        if memory.is_dir() { Self::under(memory, name) } else { Self::new(name) }
+    }
+    fn under(folder: &Path, name: &str) -> Self {
+        let p = folder.join(format!("ecad-v2-{name}-{}", ecad_store::disk::unique()));
         std::fs::create_dir_all(&p).unwrap();
         TempDir(p)
     }

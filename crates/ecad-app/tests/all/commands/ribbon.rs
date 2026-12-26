@@ -48,3 +48,25 @@ fn every_tab_has_captioned_groups() {
         }
     }
 }
+
+/// When the ribbon is too narrow, what is used least goes first: a group whose buttons are all greyed folds before one
+/// that has a button to press, and on a schematic page Wire order and Number fold before the tools that draw.
+#[test]
+fn the_groups_used_least_fold_first() {
+    for w in Workspace::ALL {
+        for tab in w.tabs() {
+            for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                let groups = ribbon::groups(w, *tab, page);
+                let greyed = |g: &ribbon::Group| g.buttons.iter().all(|b| matches!(b.run, Run::Off(_)));
+                let last_greyed = groups.iter().filter(|g| greyed(g)).map(|g| g.fold).max();
+                for g in groups.iter().filter(|g| !greyed(g)) {
+                    assert!(last_greyed.is_none_or(|l| g.fold > l), "{w:?} {tab:?} {page:?}: {} folds before a greyed group", g.caption);
+                }
+            }
+        }
+    }
+    let mut draw: Vec<_> = ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, PageType::Schematic).iter().collect();
+    draw.sort_by_key(|g| g.fold);
+    let order: Vec<&str> = draw.iter().map(|g| g.caption).collect();
+    assert_eq!(order, ["Wire order", "Number", "Modify", "Annotate", "Connect", "Place"]);
+}

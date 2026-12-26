@@ -61,7 +61,9 @@ fn the_plc_steps_run_to_their_end() {
     let file = direct(&generate(TINY, Variant::Lean).unwrap(), tmp.path());
     let timed = ecad_bench::measure_part("plc", &file);
     // A refusal repeats the whole tag table it was given: its end says why.
-    assert!(timed.is_ok(), "{}", timed.unwrap_err().rsplit("}: ").next().unwrap());
+    let timed = timed.unwrap_or_else(|e| panic!("{}", e.rsplit("}: ").next().unwrap()));
+    // Ten nodes, each with its CPU and twelve I/O slots.
+    assert!(timed.contains("nodes: 10,") && timed.contains("slots: 130,"), "{timed}");
 }
 
 #[test]

@@ -56,7 +56,8 @@ T past the middle of a line, can turn a wire or two next to it. A wire that stil
 length and what you typed.
 
 **Seeing the order, and choosing another.** **Draw ▸ Wire order** on the ribbon numbers each device of a net of three or more
-where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. It is a view: nothing is
+where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. When the window is too narrow for
+all the tools, the group **Wire order** is one button, and its tools are in the list it opens. It is a view: nothing is
 recorded, and the numbers print and go into a DXF only while it is on (never into a release). Typed: `showwireorder`.
 
 Click a wire and **Properties ▸ Wire order** lists the same run. To wire it another way:
