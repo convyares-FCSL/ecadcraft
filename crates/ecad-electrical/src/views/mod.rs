@@ -225,6 +225,8 @@ pub struct Work {
     pub wires: u64,
     /// Wires and cables whose rating was worked out again.
     pub rated: u64,
+    /// Loads whose volt drop from the supply was added up again.
+    pub loads: u64,
     /// Nets the devices protecting those were looked for from.
     pub traced: u64,
     /// Power sources whose circuits were walked again.
@@ -244,6 +246,7 @@ impl std::ops::Sub for Work {
             checks: self.checks - before.checks,
             wires: self.wires - before.wires,
             rated: self.rated - before.rated,
+            loads: self.loads - before.loads,
             traced: self.traced - before.traced,
             walked: self.walked - before.walked,
             slots: self.slots - before.slots,
@@ -489,10 +492,11 @@ impl Views {
             plc
         });
         if let Some(view) = self.checks.get_mut() {
-            let before = (view.model().read_again(), view.model().wires_read());
+            let before = (view.model().read_again(), view.model().wires_read(), view.model().load_drops_read());
             view.update(doc, checks, &self.inputs, results, tree, plc);
             self.work.checks += view.model().read_again() - before.0;
             self.work.wires += view.model().wires_read() - before.1;
+            self.work.loads += view.model().load_drops_read() - before.2;
             view.set_lost_images(doc, &self.inputs.lost_images);
         }
     }

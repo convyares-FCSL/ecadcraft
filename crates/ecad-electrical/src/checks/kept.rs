@@ -46,6 +46,8 @@ pub struct Checks {
     read_again: u64,
     /// How many wires had their own fields (type, size, colours) read for the required-field counts since the list was built.
     pub(super) wires_read: u64,
+    /// How many loads had their volt drop from the supply read since the list was built.
+    load_drops_read: u64,
     /// The nets each traced subject's rows were read from: one of them changed, the subject is traced again.
     traced: BTreeMap<Key, BTreeSet<NetKey>>,
     /// The subjects traced through each net.
@@ -152,6 +154,7 @@ impl Checks {
             ch.set(Key::Rating(r.subject), crate::circuits::rows::rows(doc, r));
         }
         ch.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, rating));
+        ch.set_load_drops(crate::circuits::load_drop::all(doc, power, rating));
         ch.set(Key::Power, crate::circuits::power_checks::checks_with(doc, power));
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
@@ -271,6 +274,22 @@ impl Checks {
             doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).collect()
         };
         self.set_traced(Key::Miswired(c), (rows, nets));
+    }
+
+    /// Set the rows of the loads whose volt drop from the supply was read.
+    fn set_load_drops(&mut self, read: crate::circuits::load_drop::Reached) {
+        self.load_drops_read += read.rows.len() as u64;
+        for (d, row) in read.rows {
+            let key = Key::LoadDrop(d);
+            if row.is_some() || self.by_key.contains_key(&key) {
+                self.set(key, row.into_iter().collect());
+            }
+        }
+    }
+
+    /// How many loads had their volt drop from the supply read, since the list was built.
+    pub fn load_drops_read(&self) -> u64 {
+        self.load_drops_read
     }
 
     /// The keys with rows in `range`.
@@ -429,6 +448,7 @@ impl Checks {
                 changed: self.changed + 1,
                 read_again: self.read_again + built.read_again,
                 wires_read: self.wires_read + built.wires_read,
+                load_drops_read: self.load_drops_read + built.load_drops_read,
                 marked,
                 ..built
             };
@@ -602,6 +622,16 @@ impl Checks {
         }
         if !kept.last.is_empty() || rating.reached() {
             self.set(Key::RatingSummary, crate::circuits::rows::summary_rows(doc, kept));
+        }
+        // The loads down the way from what changed.
+        let mut reached = changed.clone();
+        reached.extend(kept.last.iter().flat_map(|s| crate::circuits::supply::nets_of(doc, *s)));
+        let points = scope.devices.iter().flat_map(|c| doc.connection_points_of(*c)).map(|(t, _)| t);
+        reached.extend(points.filter_map(|t| conn.net_of_connection_point(t)));
+        if !reached.is_empty() {
+            let had = self.keys_in(Key::LoadDrop(DeviceId(0))..=Key::LoadDrop(DeviceId(u128::MAX)));
+            let had = had.filter_map(|k| if let Key::LoadDrop(d) = k { Some(d) } else { None }).collect();
+            self.set_load_drops(crate::circuits::load_drop::reached(doc, power.tree(), kept, &reached, &had));
         }
         for s in PROJECT_SOURCES {
             if s.touched(&scope) {

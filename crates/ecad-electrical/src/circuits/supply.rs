@@ -465,11 +465,13 @@ pub(crate) fn feeding(doc: &Document, n: NetKey) -> (BTreeSet<PotentialId>, BTre
 
 /// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.
 pub(crate) fn is_checked(doc: &Document, s: RatedSubject) -> bool {
+    are_checked(doc, nets_of(doc, s))
+}
+
+/// Whether no line of `nets`, or that they are traced back to, is left out of the checks.
+pub(crate) fn are_checked(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> bool {
     doc.settings().wiring.potentials.iter().all(|p| p.checked)
-        || !nets_of(doc, s)
-            .into_iter()
-            .flat_map(|n| fed_from(doc, n))
-            .any(|n| is_line(doc, n) && row_of(doc, n).flatten().is_some_and(|p| !p.checked))
+        || !nets.into_iter().flat_map(|n| fed_from(doc, n)).any(|n| is_line(doc, n) && row_of(doc, n).flatten().is_some_and(|p| !p.checked))
 }
 
 /// The line potentials with a supply typed among some nets, in the table's order, and whether a return is among them.

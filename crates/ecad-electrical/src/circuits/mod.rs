@@ -54,6 +54,7 @@ pub mod heat_command;
 mod incoming;
 pub mod kept;
 pub mod load;
+pub mod load_drop;
 pub mod load_tree;
 pub(crate) mod motor_figures;
 pub mod power_checks;

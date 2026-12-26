@@ -334,6 +334,7 @@ An IP address starting with 0, 127, or 224 and above is no device's.
 | [Load above the protective device's rating](checks/ratings.md#load-above-the-protective-devices-rating) | `rating-load-over` | Warning |
 | [Load not checked against the protective device's rating (a current is not known)](checks/ratings.md#load-not-checked-against-the-protective-devices-rating-a-current-is-not-known) | `rating-load-missing` | Note (one row per device) |
 | [Volt drop over its limit](checks/ratings.md#volt-drop-over-its-limit) | `voltdrop-over` | Warning |
+| [Volt drop from the supply to the load over its limit](checks/ratings.md#volt-drop-from-the-supply-to-the-load-over-its-limit) | `voltdrop-load` | Warning |
 | [Panel wires with no bundling factor](checks/ratings.md#panel-wires-with-no-bundling-factor) | `rating-bundling-unset` | Warning |
 | [Protected by names no device](checks/ratings.md#protected-by-names-no-device) | `rating-device-missing` | Warning |
 | [Rated wires and cables with no protective device](checks/ratings.md#rated-wires-and-cables-with-no-protective-device) | `rating-no-device` | Note |
