@@ -180,6 +180,16 @@ there is room. Every wire stays joined, also at a T, and keeps its type, its num
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
 next, as drawing the lines there would.
 
+## Fills, and what lies on top
+
+Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour
+(**Solid**), **Lines** at 45 degrees or **Dots**, with a colour and, for lines and dots, their spacing in mm on the page.
+
+A fill lies under the whole drawing, so it hides nothing: a grey area behind part of a circuit stays readable. **Bring to front**
+puts the shape in front of the symbols, wires and texts, and its fill then covers them; **Send to back** puts it behind
+everything. These two also work on lines, arcs and texts selected with others. The page, the PDF, a print and a DXF show the
+same. In black and white a solid fill prints as a grey.
+
 ## Measure
 
 **View ▸ Distance** (Q) measures from one point to another: click the two points. **View ▸ Area** (Shift+Q) measures an area:

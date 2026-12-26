@@ -5,6 +5,8 @@ use ecad_app::shell::app::App;
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::view::measured;
 use ecad_model::PageId;
+use ecad_model::geometry::units::Mm;
+use ecad_model::objects::panel::{Face, FacePt};
 use eframe::egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -91,19 +93,41 @@ fn distances_and_areas_are_read_beside_the_pointer_and_in_the_bottom_bar() {
     assert_eq!(head(&mut h), before, "nothing is recorded");
 }
 
-/// On a panel layout a length is the plate's own, not the paper's.
+/// On a panel layout at 1:10 a length is the plate's own, not the paper's: by hand and by the command.
 #[test]
 fn a_panel_layout_is_measured_at_true_size() {
-    let (_tmp, mut h) = crate::wires::volt_drop::demo(Deltas::default());
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
     let d = crate::pages::project_panel::doc(&mut h);
-    let (page, scale) = d
+    let (page, enclosure) = d
         .pages()
         .iter()
-        .find_map(|(id, p)| if let ecad_model::PageKind::PanelLayout { scale, .. } = p.kind { Some((*id, scale.n())) } else { None })
+        .find_map(|(id, p)| if let ecad_model::PageKind::PanelLayout { enclosure, .. } = p.kind { Some((*id, enclosure)) } else { None })
         .expect("the demo has a panel layout");
+    run(&mut h, "pageprops", json!({"page": page.hex(), "scale": "1:10"}));
     h.state_mut().show_page(page).unwrap();
-    h.run_steps(3);
-    assert!(scale > 1.0);
+    h.run_steps(4);
+
+    // The plate from corner to corner reads as its size in the project.
+    let d = crate::pages::project_panel::doc(&mut h);
+    let enclosure = &d.enclosures()[&enclosure];
+    let layout = ecad_electrical::panel::layout::layout(&d, page, enclosure).unwrap();
+    let plate = enclosure.plate;
+    let on_page = |x, y| layout.to_page(Face::Plate, FacePt { x, y }).expect("the plate is on the page");
+    let (w, high) = (plate.width.0, plate.height.0);
+    let (from, to) = (on_page(Mm(0.0), Mm(0.0)), on_page(plate.width, plate.height));
+    assert!(((to.x - from.x).abs() - w / 10.0).abs() < 1e-9, "drawn at 1:10");
+    let p = at(&h, from.x, from.y);
+    pointer_to(&mut h, p);
+    press(&mut h, Modifiers::NONE, Key::Q);
+    click(&mut h, p);
+    let p = at(&h, to.x, to.y);
+    pointer_to(&mut h, p);
+    let words = read(&mut h);
+    assert!(words.ends_with(&format!("mm, horizontal {w}, vertical {high}")), "{words}");
+    let _ = take(&h, &deltas, "measure-panel.png");
+    press(&mut h, Modifiers::NONE, Key::Escape);
+
     let v = run(&mut h, "dist", json!({"p1": [100, 100], "p2": [130, 140]}));
-    assert_eq!(v, json!({"distance": 50.0 * scale, "horizontal": 30.0 * scale, "vertical": 40.0 * scale, "unit": "mm"}));
+    assert_eq!(v, json!({"distance": 500.0, "horizontal": 300.0, "vertical": 400.0, "unit": "mm"}));
 }

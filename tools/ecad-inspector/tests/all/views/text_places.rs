@@ -22,7 +22,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
     let (d, c, item, r): (DefinitionId, DeviceId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let definition = Definition { name: "coil".parse().unwrap(), ..Definition::new("d".parse().unwrap()) };
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
-    let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: d, placement: Placement::default() }) };
+    let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: d, placement: Placement::default() }));
     let texts = TextPlaces {
         tag: Some(TextPlace { place: Some(Place::Anchor(Compass8::Ne)), shown: true, rotation: TextTurn::Quarter }),
         labels: [(

@@ -20,10 +20,7 @@ const EVERY: u64 = 16;
 
 fn line_op(ids: &mut IdAllocator, page: PageId, layer: LayerId, x: f64) -> Op {
     let id: ItemId = ids.fresh();
-    Op::AddItem {
-        id,
-        item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) }) },
-    }
+    Op::AddItem { id, item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) })) }
 }
 
 /// The note property set once on main, at transaction [`Fixture2::note_at`].

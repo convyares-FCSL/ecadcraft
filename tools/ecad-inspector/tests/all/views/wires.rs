@@ -321,7 +321,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
         "cablecontinue",
         vec![
             Op::CreateCable { id: k, cable: Cable { cores: vec![core], ..Cable::default() } },
-            Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) }) } },
+            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) })) },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
@@ -395,7 +395,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
     let arrow = || ecad_model::Aid::Continuation { name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()), caption: None };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,
-        item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) }) },
+        item: Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) })),
     };
     let link = |id: RepresentationId, page: PageId, item: ItemId| Op::LinkRepresentation {
         id,

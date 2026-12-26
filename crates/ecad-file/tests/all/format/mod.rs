@@ -6,6 +6,7 @@ mod canonical;
 mod check_choices;
 mod chunk_key;
 mod field_rules;
+mod fill_records;
 mod image_records;
 mod laws;
 mod links_user_fields;

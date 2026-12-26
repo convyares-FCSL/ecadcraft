@@ -187,7 +187,7 @@ pub fn plan_place(
         other => (other, None),
     };
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
+    let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition, placement }));
     let mut connection_points = Vec::new();
     match target {
         Target::New(t) => {

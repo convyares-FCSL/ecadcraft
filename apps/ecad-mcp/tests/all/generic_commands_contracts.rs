@@ -252,6 +252,11 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
+    // Fed from below: the other way round from how the breaker is made.
+    ("poles", |c, _| {
+        let breaker = s(&c.exec("place", json!({"symbol": "mcb1", "at": [30, 200]})), "device");
+        json!({"device": breaker, "fed_at": ["2"], "feeds": ["1"]})
+    }),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
     ("subpart", |c, f| {
         let plug = s(&c.exec("connector", json!({"halves": "plug", "pins": 2, "layout": "row", "at": [60, 200]})), "device");
@@ -408,6 +413,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
     }),
     ("projectlogo", |c, _| json!({"image": image(c)})),
+    ("modifyshapes", |c, _| json!({"shapes": [note(c)], "order": "front"})),
     ("modifytext", |c, _| json!({"text": note(c), "says": "Feed pump"})),
     ("replacetext", |c, _| {
         note(c);

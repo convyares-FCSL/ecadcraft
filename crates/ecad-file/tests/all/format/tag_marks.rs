@@ -26,7 +26,7 @@ fn history() -> Ledger {
     for i in 0..20 {
         let id: ItemId = f.ids.fresh();
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(f64::from(i), 0.0), b: Pt::new(0.0, 1.0) });
-        f.commit("LINE", vec![Op::AddItem { id, item: Item { page: f.page, style: style(f.layer), kind } }]);
+        f.commit("LINE", vec![Op::AddItem { id, item: Item::new(f.page, style(f.layer), kind) }]);
     }
     f.ledger
 }

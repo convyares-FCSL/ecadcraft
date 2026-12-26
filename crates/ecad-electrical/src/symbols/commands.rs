@@ -1278,14 +1278,11 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     }
     ops.push(Op::AddItem {
         id: item,
-        item: Item {
-            page: rep.page,
+        item: Item::new(
+            rep.page,
             style,
-            kind: ItemKind::Symbol(SymbolInstance {
-                definition: id,
-                placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 },
-            }),
-        },
+            ItemKind::Symbol(SymbolInstance { definition: id, placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 } }),
+        ),
     });
     ops.push(Op::LinkRepresentation {
         id: new_rep,
@@ -1340,7 +1337,7 @@ pub fn plan_place(
 ) -> Result<PlacedProject, CmdError> {
     let key = def.defaults.key.as_ref().map(|k| k.to_string()).unwrap_or_default();
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }) };
+    let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }));
     let mut ops = Vec::new();
     let doc = ledger.document();
     match (symbols::project::join_of(def), join) {

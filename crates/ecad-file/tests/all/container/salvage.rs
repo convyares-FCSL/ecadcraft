@@ -32,7 +32,7 @@ fn lines(f: &mut Fixture, n: usize) {
     for i in 0..n {
         let id: ItemId = f.ids.fresh();
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(i as f64, 7.5) });
-        let item = Item { page: f.page, style: style(f.layer), kind };
+        let item = Item::new(f.page, style(f.layer), kind);
         f.commit("LINE", vec![Op::AddItem { id, item }]);
     }
 }

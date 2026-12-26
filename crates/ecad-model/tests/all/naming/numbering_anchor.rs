@@ -28,7 +28,7 @@ fn fixture(syms: &[(u128, u128, &str, usize, f64, f64, &str)]) -> Document {
                 definition: DefinitionId(9),
                 placement: Placement { origin: Pt::new(*x, *y), rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 },
             });
-            parts.items.insert(item, Item { page: pg, style: style.clone(), kind });
+            parts.items.insert(item, Item::new(pg, style.clone(), kind));
             let rep = Representation {
                 texts: Default::default(),
                 description: None,

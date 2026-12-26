@@ -171,7 +171,7 @@ fn a_slashs_cores_merge_with_what_each_branch_changed() {
     ops.push(Op::AddLayer { id: layer, layer: ecad_model::Layer { name: "0".parse().unwrap() } });
     let style = ecad_model::Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let line = Primitive::Line { a: Pt::new(30.0, -3.0), b: Pt::new(30.0, 18.0) };
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(line) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(line)) });
     let slash = |shows: &[usize]| Representation {
         texts: Default::default(),
         description: None,

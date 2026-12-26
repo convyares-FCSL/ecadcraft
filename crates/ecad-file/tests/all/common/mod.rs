@@ -112,14 +112,14 @@ impl Fixture {
             },
             Op::AddItem {
                 id: item,
-                item: Item {
-                    page: self.page,
-                    style: style(self.layer),
-                    kind: ItemKind::Symbol(SymbolInstance {
+                item: Item::new(
+                    self.page,
+                    style(self.layer),
+                    ItemKind::Symbol(SymbolInstance {
                         definition: def,
                         placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(rotation), mirror: false, scale: 1.0 },
                     }),
-                },
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -184,11 +184,11 @@ pub(crate) fn fixture() -> Fixture {
         "LINE",
         vec![Op::AddItem {
             id: line,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
-            },
+                Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
+                ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
+            ),
         }],
     );
     let text: ItemId = f.ids.fresh();
@@ -196,10 +196,10 @@ pub(crate) fn fixture() -> Fixture {
         "TEXT",
         vec![Op::AddItem {
             id: text,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Index(3), ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Text {
+                Style { color: Color::Index(3), ..style(layer) },
+                ItemKind::Primitive(Primitive::Text {
                     at: Pt::new(-2.5, 1e21),
                     height: 2.5,
                     rotation: ecad_model::geometry::units::Radians(std::f64::consts::FRAC_PI_2),
@@ -208,7 +208,7 @@ pub(crate) fn fixture() -> Fixture {
                     valign: Default::default(),
                     width: None,
                 }),
-            },
+            ),
         }],
     );
     let embedded = from_library(coil(3.0), DefinitionId(0x77), 7);
@@ -243,11 +243,11 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::AddItem {
                 id: item,
-                item: Item {
+                item: Item::new(
                     page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
-                },
+                    style(layer),
+                    ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -320,11 +320,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::AddItem {
                 id: slash,
-                item: Item {
-                    page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) }),
-                },
+                item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) })),
             },
             Op::LinkRepresentation {
                 id: slash_rep,
@@ -615,7 +611,7 @@ pub(crate) fn fixture() -> Fixture {
         "REVCLOUD",
         vec![Op::AddItem {
             id: cloud,
-            item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges }) },
+            item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges })),
         }],
     );
     // An analogue input slot's channel 0, with the voltage input, its return and the sensor supply.
@@ -816,7 +812,7 @@ pub(crate) fn fixture() -> Fixture {
             "Cable mark",
             vec![
                 Op::EmbedDefinition { id: def, definition: twist },
-                Op::AddItem { id: item, item: Item { page: r.page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } },
+                Op::AddItem { id: item, item: Item::new(r.page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) },
                 Op::LinkRepresentation {
                     id: rep,
                     rep: Representation {

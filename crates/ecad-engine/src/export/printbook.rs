@@ -408,9 +408,9 @@ pub(crate) fn printed_page(
             e.common.color = Color::Index(7);
         }
         // A solid fill in a colour is its grey in mono, in every file made from this drawing, so what lies on it reads.
-        if !colour && let Some(Fill { pattern: FillPattern::Solid, color: Color::True(c) }) = e.kind.fill() {
+        if !colour && let Some(Fill { pattern: FillPattern::Solid, color: Color::True(c), in_place }) = e.kind.fill() {
             let grey = (c.luma() * 255.0).round().clamp(0.0, 255.0) as u8;
-            e.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(Rgb(grey, grey, grey)) }));
+            e.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(Rgb(grey, grey, grey)), in_place }));
         }
         store.push(e);
     }

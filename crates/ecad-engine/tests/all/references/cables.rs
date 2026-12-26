@@ -810,7 +810,7 @@ fn hostile_documents_derive_without_panicking() {
         let here = [0.0, 50.0, 100.0, 150.0, f64::NAN].into_iter().map(|x| (page, x));
         for (i, (page, x)) in here.chain((0..70).map(|x| (more, f64::from(x)))).enumerate() {
             let item = ItemId::from(1_000 + i as u128);
-            parts.items.insert(item, Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(x, 0.0) }) });
+            parts.items.insert(item, Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at: Pt::new(x, 0.0) })));
             parts.representations.insert(
                 RepresentationId::from(200 + i as u128),
                 Representation {
@@ -861,7 +861,7 @@ fn hostile_documents_derive_without_panicking() {
     two.edit_parts(|parts| {
         for (i, pg) in [page, lost_page].into_iter().enumerate() {
             let item = ItemId::from(300 + i as u128);
-            parts.items.insert(item, Item { page: pg, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(10.0, 0.0) }) });
+            parts.items.insert(item, Item::new(pg, style.clone(), ItemKind::Primitive(Primitive::Point { at: Pt::new(10.0, 0.0) })));
             parts.representations.insert(
                 RepresentationId::from(400 + i as u128),
                 Representation {
@@ -913,9 +913,7 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
                 // Half on each of two pages, so each reference has the other page's as its other ends.
                 let page = if i < n / 2 { page } else { PageId::from(4) };
                 let item = ItemId::from(1_000_000 + i as u128);
-                parts
-                    .items
-                    .insert(item, Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(i as f64, 0.0) }) });
+                parts.items.insert(item, Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at: Pt::new(i as f64, 0.0) })));
                 parts.representations.insert(
                     RepresentationId::from(2_000_000 + i as u128),
                     Representation {
@@ -1053,7 +1051,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
         let cores = made.into_iter().map(|(route, landed)| Core::at(ecad_model::CorePosition::Route { route, landed: Some(landed) }, None)).collect();
         ops.push(Op::CreateCable { id: cable, cable: Cable { cores, ..Cable::default() } });
         let (it, r): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
-        ops.push(Op::AddItem { id: it, item: Item { page: supply, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 0.0) }) } });
+        ops.push(Op::AddItem { id: it, item: Item::new(supply, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 0.0) })) });
         ops.push(Op::LinkRepresentation {
             id: r,
             rep: Representation {
@@ -2271,7 +2269,7 @@ fn add_refs(doc: &mut Document, refs: impl IntoIterator<Item = (u128, Pt)>, page
     doc.edit_parts(|parts| {
         for (n, at) in refs {
             let item = ItemId::from(0xdead_0000 + n);
-            parts.items.insert(item, Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Point { at }) });
+            parts.items.insert(item, Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Point { at })));
             parts.representations.insert(RepresentationId::from(0xbeef_0000 + n), ref_rep(subject, page, vec![item]));
         }
     });
@@ -2302,10 +2300,9 @@ fn hostile_documents_never_panic() {
                 let item = ItemId::from(0xdead_0002);
                 let style = d.items().values().next().unwrap().style.clone();
                 d.edit_parts(|parts| {
-                    parts.items.insert(
-                        item,
-                        Item { page, style, kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(1.0, 1.0) }) },
-                    );
+                    parts
+                        .items
+                        .insert(item, Item::new(page, style, ItemKind::Primitive(Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(1.0, 1.0) })));
                 });
                 d.edit_parts(|parts| {
                     parts.representations.insert(RepresentationId::from(0xbeef_0002), ref_rep(Subject::Cable(cable), page, vec![item]));

@@ -81,7 +81,7 @@ fn swatch(d: &mut Draw, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_mo
         d.rect((x, at.1 - h / 2.0), (x + share, at.1 + h / 2.0), ecad_electrical::cables::words::WIRE_WEIGHT, None);
         if let (Some(c), Some(part)) = (colours.get(i), d.out.last_mut()) {
             let shown = ecad_electrical::cables::words::drawn(*c, &ecad_model::palette::sheet::PAPER);
-            part.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(crate::cables::draw::rgb(shown)) }));
+            part.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(crate::cables::draw::rgb(shown)), in_place: false }));
         }
     }
 }

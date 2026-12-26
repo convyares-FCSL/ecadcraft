@@ -198,6 +198,31 @@ pub struct Item {
     pub page: PageId,
     pub style: Style,
     pub kind: ItemKind,
+    /// Left out while it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<ShapeFill>,
+    /// Its place from back to front; left out at 0.
+    #[serde(default, skip_serializing_if = "usual_order")]
+    pub order: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeFill {
+    pub pattern: FillPattern,
+    pub color: Color,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum FillPattern {
+    Solid,
+    Lines { spacing: f64 },
+    Dots { spacing: f64 },
+}
+
+fn usual_order(n: &i32) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1395,7 +1420,15 @@ impl From<&m::Item> for Item {
                 },
             }),
         };
-        Item { page: i.page, style: (&i.style).into(), kind }
+        let fill = i.fill.map(|f| ShapeFill {
+            pattern: match f.pattern {
+                m::FillPattern::Solid => FillPattern::Solid,
+                m::FillPattern::Lines { spacing } => FillPattern::Lines { spacing },
+                m::FillPattern::Dots { spacing } => FillPattern::Dots { spacing },
+            },
+            color: (&f.color).into(),
+        });
+        Item { page: i.page, style: (&i.style).into(), kind, fill, order: i.order }
     }
 }
 
@@ -1855,6 +1888,15 @@ impl From<Item> for m::Item {
             page: i.page,
             style: m::Style { layer: i.style.layer, color: i.style.color.into(), linetype: i.style.linetype, lineweight: i.style.lineweight },
             kind,
+            fill: i.fill.map(|f| m::ShapeFill {
+                pattern: match f.pattern {
+                    FillPattern::Solid => m::FillPattern::Solid,
+                    FillPattern::Lines { spacing } => m::FillPattern::Lines { spacing },
+                    FillPattern::Dots { spacing } => m::FillPattern::Dots { spacing },
+                },
+                color: f.color.into(),
+            }),
+            order: i.order,
         }
     }
 }

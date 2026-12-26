@@ -36,7 +36,7 @@ pub(super) fn draw<'a>(d: &Drawing, shapes: impl IntoIterator<Item = &'a Entity>
     let pictures = shapes.iter().filter(|e| matches!(e.kind, EntityKind::Picture(_)));
     pictures.take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
     b.pass = Pass::Rest;
-    let filled = |e: &Entity| e.kind.fill().is_some();
+    let filled = |e: &Entity| e.kind.fill().is_some_and(|f| !f.in_place);
     if shapes.iter().any(|e| filled(e)) || d.blocks.values().any(|block| block.entities.iter().any(|e| filled(e))) {
         b.pass = Pass::Fills;
         shapes.iter().take_while(|_| !options.cancelled()).for_each(|e| b.entity(&page, e.handle, e));
@@ -94,7 +94,7 @@ struct Builder<'a> {
     pass: Pass,
 }
 
-/// What is being drawn: each lies under the ones after it.
+/// What is being drawn: each lies under the ones after it. A fill in place is drawn with the rest.
 #[derive(Clone, Copy, PartialEq)]
 enum Pass {
     Pictures,
@@ -136,7 +136,7 @@ impl<'a> Builder<'a> {
         };
         let color = resolved(c.color);
         let fill = e.kind.fill();
-        if self.pass == Pass::Fills && fill.is_none() && !matches!(e.kind, EntityKind::Insert(_)) {
+        if self.pass == Pass::Fills && fill.is_none_or(|f| f.in_place) && !matches!(e.kind, EntityKind::Insert(_)) {
             return;
         }
         let lineweight = match c.lineweight {
@@ -185,9 +185,11 @@ impl<'a> Builder<'a> {
             transparency: if faded { own_transparency.max(LOCKED_FADE) } else { own_transparency },
             to_page: at.to_page,
         };
-        match fill.filter(|_| self.pass == Pass::Fills) {
-            Some(f) => self.fill(&Look { ink: self.fill_ink(f.pattern, resolved(f.color)), dashes: None, ..look }, &e.kind, f.pattern),
-            None => self.shape(&look, &e.kind),
+        if let Some(f) = fill.filter(|f| f.in_place != (self.pass == Pass::Fills)) {
+            self.fill(&Look { ink: self.fill_ink(f.pattern, resolved(f.color)), dashes: None, ..look }, &e.kind, f.pattern);
+        }
+        if self.pass != Pass::Fills {
+            self.shape(&look, &e.kind);
         }
     }
 

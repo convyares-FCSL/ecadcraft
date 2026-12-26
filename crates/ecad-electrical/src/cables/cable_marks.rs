@@ -577,7 +577,7 @@ impl Generic for Cablemark {
         let (item, rep): (ItemId, RepresentationId) = (cx.ids.fresh(), cx.ids.fresh());
         ops.push(Op::AddItem {
             id: item,
-            item: Item { page, style: cx.plain.clone(), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: f.placement }) },
+            item: Item::new(page, cx.plain.clone(), ItemKind::Symbol(SymbolInstance { definition: def, placement: f.placement })),
         });
         ops.push(Op::LinkRepresentation {
             id: rep,

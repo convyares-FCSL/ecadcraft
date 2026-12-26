@@ -519,10 +519,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.as_ref().map(ToString::to_string), connection_point: t });
         }
         let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
-        ops.push(Op::AddItem {
-            id: item,
-            item: Item { page, style: plain_style(p), kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement }) },
-        });
+        ops.push(Op::AddItem { id: item, item: Item::new(page, plain_style(p), ItemKind::Symbol(SymbolInstance { definition: def_id, placement })) });
         ops.push(Op::LinkRepresentation {
             id: r,
             rep: Representation {

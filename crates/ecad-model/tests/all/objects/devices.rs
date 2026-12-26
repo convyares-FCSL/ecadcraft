@@ -46,14 +46,14 @@ fn def(name: &str, keys: [&str; 2]) -> Definition {
 }
 
 fn symbol(fx: &Fx, definition: DefinitionId, at: Pt) -> Item {
-    Item {
-        page: fx.page,
-        style: Style { layer: fx.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
-        kind: ItemKind::Symbol(SymbolInstance {
+    Item::new(
+        fx.page,
+        Style { layer: fx.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
+        ItemKind::Symbol(SymbolInstance {
             definition,
             placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 },
         }),
-    }
+    )
 }
 
 fn fixture() -> Fx {
