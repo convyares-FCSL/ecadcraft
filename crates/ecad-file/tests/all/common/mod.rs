@@ -737,6 +737,50 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // Output sets: one made, its settings changed and a page and a report's sheets taken out, and one made and removed.
+    {
+        use ecad_model::objects::output_set::*;
+        let pages = f.ledger.document().page_order();
+        let set = |name: &str| OutputSet {
+            settings: OutputSettings {
+                name: name.parse().unwrap(),
+                format: OutputFormat::Pdf,
+                dxf_version: DxfVersion::V2018,
+                explode: false,
+                black: true,
+                line_weights: true,
+                regular_text: false,
+                watermark: false,
+                print_date: true,
+                without: Default::default(),
+                release: false,
+            },
+            left_out: Default::default(),
+        };
+        let (id, gone): (OutputSetId, OutputSetId) = (f.ids.fresh(), f.ids.fresh());
+        let (customer, site) = (set("Customer"), set("Site"));
+        let before = customer.settings.clone();
+        let after = OutputSettings {
+            format: OutputFormat::Dxf,
+            dxf_version: DxfVersion::V2013,
+            explode: true,
+            without: PrintLayer::ALL.iter().copied().collect(),
+            release: true,
+            ..before.clone()
+        };
+        let out = |page, what| Op::SetOutputPage { id, page, before: None, after: Some(what) };
+        f.commit(
+            "Output sets",
+            vec![
+                Op::CreateOutputSet { id, set: customer },
+                Op::CreateOutputSet { id: gone, set: site.clone() },
+                Op::ModifyOutputSet { id, before, after },
+                out(pages[0], LeftOut::Page),
+                out(pages[1], LeftOut::Sheets([1, 2].into())),
+                Op::DeleteOutputSet { id: gone, set: site },
+            ],
+        );
+    }
     // A symbol link: c1 drawn a second time beside its symbol, the two joined, the first leading.
     {
         let doc = f.ledger.document();

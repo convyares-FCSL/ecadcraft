@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod dxf;
 mod dxf_file;
+mod dxf_symbols;
 pub mod links;
 pub mod pdf;
 pub mod printbook;

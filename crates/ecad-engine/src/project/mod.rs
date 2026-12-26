@@ -1123,7 +1123,11 @@ impl Project {
 
     /// How the project's pages are drawn now: whether it changed since its newest issue, and today.
     pub fn as_of(&self) -> AsOf {
-        AsOf { pending: ecad_electrical::releases::revisions::is_pending(&self.ledger), date: crate::pages::commands::sheets::today_date() }
+        AsOf {
+            pending: ecad_electrical::releases::revisions::is_pending(&self.ledger),
+            date: crate::pages::commands::sheets::today_date(),
+            marks: None,
+        }
     }
 
     /// Make `page` the active page: it is projected into the project's one page window,

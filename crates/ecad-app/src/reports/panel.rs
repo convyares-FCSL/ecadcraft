@@ -934,6 +934,7 @@ impl PrintBook {
         let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
         PrintbookParams {
             scope: Some(scope),
+            set: None,
             path: Some(self.path.clone()),
             colour: Some(Said(colour)),
             lineweights: Some(self.lineweights),

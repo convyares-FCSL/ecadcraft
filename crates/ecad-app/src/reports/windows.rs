@@ -433,7 +433,7 @@ impl App {
     /// Print with the dialog's choices (Print): `printbook` through the command path.
     pub fn print_from_dialog(&mut self) -> Result<PrintbookReply, AppError> {
         let Some(d) = self.dialogs.print_book.clone() else { return Err(AppError::refused("Print Book is not open")) };
-        let mut params = d.params();
+        let mut params = self.publish_print_params(&d);
         params.path = Some(self.report_path(&d.path)?);
         let r = self.call::<Printbook>(params).map_err(|e| e.to_string());
         match &r {

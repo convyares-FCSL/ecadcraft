@@ -237,6 +237,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
+| DEV-78 | The test that places every starter symbol knows that a PLC slot's terminal is placed for a slot: `a_bridge_to_an_unknown_key_is_refused` names one | Today: the test fails, as `place` rightly asks for the slot | Found building REP-6 |
 
 **Terminals**
 
@@ -531,20 +532,20 @@ What a small team does with a finished drawing.
 | REP-2 W | Clouds that name their revision, and clouds round everything changed since the last release | Built | Owner |
 | REP-3 W | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Built | Owner |
 | REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
-| REP-6 | Output sets (workshop, customer, site), each keeping its pages and settings | Greyed | Design |
+| REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
-| REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: project settings, on screen and in print | Built | Design |
+| REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
 | REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
-| REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
+| REP-18 W | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Built | Design |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 W | An item's location and function as fields in Properties, beside its part | Built | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
 | REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
 | REP-29 W | The Rev box shows its star with the first change after an issue, also when that change is a move | Built | Found building REP-1 |
-| FIL-43 | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Lost: one branch sets a description, the other a supplier, and after the merge the device has no part. The merge gives these fields no value of its own (`#[merge(skip)]` in `device.rs` and `cable.rs`) | Found building REP-1 |
+| FIL-43 W | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Built: field by field, accessories one by one, and a question where both branches changed one value differently | Found building REP-1 |
 | FIL-44 W | A save gets its turn however busy the file is read: whoever starts reading while a save waits goes after it | Built: whoever holds a view of the file may open another meanwhile, and nobody waits longer than a quarter of a second for a save that is waiting itself | Found in a check |
 
 ## Release 0.2.14: the window, settings and first impression

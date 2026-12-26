@@ -66,12 +66,15 @@ pub const STATUS: &str = "status";
 /// Words offered for the project's status; any text is allowed.
 pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
 
-/// When pages are drawn: whether the drawing has changed since the newest issued revision, and the day.
+/// When pages are drawn, and for whom: whether the drawing has changed since the newest issued revision, the day, and
+/// what an output set has its pages carry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AsOf {
     pub pending: bool,
     /// The day a print says it was made; none: it says no day.
     pub date: Option<chrono::NaiveDate>,
+    /// Whether pages carry the watermark and the print date; none: as the project says.
+    pub marks: Option<print::Marks>,
 }
 
 /// Everything one page's frame shows.
@@ -230,14 +233,15 @@ fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
 
 impl FrameInput {
     /// This input, `page`'s, as of `when`: the Rev box marked as the project's `revisions.pending` says, the watermark while
-    /// the drawing is not what its newest issued revision holds, the day when the project prints it, and the clouds shown.
+    /// the drawing is not what its newest issued revision holds, the day when the pages say it, and the clouds shown.
     pub fn as_of(mut self, doc: &Document, page: PageId, when: AsOf) -> FrameInput {
         self.pending = when.pending;
         self.clouds = crate::releases::clouds::triangles(doc, page, when.pending, self.text.value.mm);
         self.rev = crate::releases::revisions::rev_box(doc, when.pending);
         let released = !when.pending && doc.project().revisions.iter().any(|r| r.issued);
-        self.watermark = if released { None } else { print::draft_text(doc) };
-        let day = when.date.filter(|_| print::print_date(doc));
+        let marks = when.marks.unwrap_or_else(|| print::Marks::of_project(doc));
+        self.watermark = (marks.watermark && !released).then(|| print::draft_text(doc));
+        let day = when.date.filter(|_| marks.print_date);
         self.printed = day.map(|d| {
             let shown = print::date_text(doc, &d.format("%Y-%m-%d").to_string());
             Language::of(doc).said(&crate::checks::Sentence::new("Printed {date}").with("date", shown))
@@ -298,7 +302,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => {
             shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())
         }
-        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => false,
         // An issue (the Rev box and the table), the project's info, the project's
         // default, or a code the block shows renamed
         Effect::Project { before, after } if crate::releases::revisions::issue_changed(before, after) || before.info != after.info => true,

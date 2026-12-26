@@ -22,7 +22,7 @@ use ecad_model::merge::state::{Obj, holds, name_of, objects_of};
 use ecad_model::objects::aid::Aid;
 use ecad_model::objects::panel::{PanelItem, PanelItemKind};
 use ecad_model::objects::panel_labels::Labelled;
-use ecad_model::objects::parts::{Accessory, PartField, PartLine};
+use ecad_model::objects::parts::{PartField, PartLine};
 use ecad_model::{
     CableId, Core, CorePosition, DeviceId, Document, Form, Item, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RepresentationId,
     RouteId, Subject, Wire, WireId, Word,
@@ -88,6 +88,8 @@ impl Outline {
 pub struct Mark {
     pub page: PageId,
     pub outline: Outline,
+    /// The line whose label says what changed (a wire's number, type, size or colours); none where the line itself did.
+    pub label: Option<RouteId>,
 }
 
 /// One change.
@@ -376,7 +378,7 @@ impl<'a> Compare<'a> {
             let d = self.state(kind);
             for w in wires {
                 self.listed.insert(w);
-                let marks = self.wire_marks(d, w);
+                let marks = self.wire_marks(d, w, false);
                 let (was, now) = if kind == Kind::Removed { (wire_run(d, w), String::new()) } else { (String::new(), wire_run(d, w)) };
                 self.push(row(kind, wire_name(d, w), "", was, now, marks));
             }
@@ -439,7 +441,7 @@ impl<'a> Compare<'a> {
         if !came.is_empty() || was != now {
             self.listed.extend([was, now]);
         }
-        let marks = self.wire_marks(self.to, now);
+        let marks = self.wire_marks(self.to, now, false);
         match (left.as_slice(), came.as_slice()) {
             ([], []) => {}
             ([l], [c]) => {
@@ -452,6 +454,7 @@ impl<'a> Compare<'a> {
             }
         }
         if was != now {
+            let marks = self.wire_marks(self.to, now, true);
             let of = |x: &Wire| {
                 [x.wire_type.as_ref().map(|t| t.text()), x.size.as_ref().map(ToString::to_string), x.colours.as_ref().map(ToString::to_string)]
             };
@@ -461,13 +464,15 @@ impl<'a> Compare<'a> {
         }
     }
 
-    /// The lines of wire `w`.
-    fn wire_marks(&self, d: &Document, w: WireId) -> Vec<Mark> {
+    /// The lines of wire `w`; `label`: what changed is what their labels say.
+    fn wire_marks(&self, d: &Document, w: WireId, label: bool) -> Vec<Mark> {
         let lines = if std::ptr::eq(d, self.from) { &self.was } else { &self.now };
         let all = routes_of_wire(d, w);
         let own: Vec<RouteId> = all.iter().copied().filter(|r| lines.wire(*r) == Some(w)).collect();
         let shown = if own.is_empty() { all } else { own };
-        shown.into_iter().filter_map(|r| d.routes().get(&r)).map(|r| Mark { page: r.page, outline: Outline::Line(r.points.clone()) }).collect()
+        let line =
+            |r: RouteId| d.routes().get(&r).map(|x| Mark { page: x.page, outline: Outline::Line(x.points.clone()), label: label.then_some(r) });
+        shown.into_iter().filter_map(line).collect()
     }
 
     /// The lines redrawn, one row for a wire on a page: not those of a wire listed already, nor those on a symbol that
@@ -495,7 +500,7 @@ impl<'a> Compare<'a> {
             {
                 continue;
             }
-            redrawn.entry((r.page, w)).or_default().push(Mark { page: r.page, outline: Outline::Line(r.points.clone()) });
+            redrawn.entry((r.page, w)).or_default().push(Mark { page: r.page, outline: Outline::Line(r.points.clone()), label: None });
         }
         for ((_, w), marks) in redrawn {
             let thing = match w {
@@ -515,8 +520,6 @@ impl<'a> Compare<'a> {
             let (Some(a), Some(b)) = (self.from.cables().get(&id), self.to.cables().get(&id)) else { continue };
             let thing = cable_name(self.to, id);
             let marks = self.subject_marks(Subject::Cable(id));
-            self.differ(&thing, "length", a.length.map(|l| format!("{l} m")), b.length.map(|l| format!("{l} m")), &marks);
-            self.part(&thing, a.part.as_deref(), b.part.as_deref(), &marks);
             let was: BTreeMap<_, &Core> = a.cores.iter().map(|c| (c.id, c)).collect();
             let now: BTreeMap<_, &Core> = b.cores.iter().map(|c| (c.id, c)).collect();
             for k in was.keys().chain(now.keys()).copied().collect::<BTreeSet<_>>() {
@@ -580,7 +583,7 @@ impl<'a> Compare<'a> {
             let name = self.state(kind).images().get(&x.image).map(|i| i.name.to_string()).unwrap_or_default();
             let kind = if a.zip(b).is_some_and(|(a, b)| a.at != b.at) { Kind::Moved } else { kind };
             let hi = Pt::new(x.at.x + x.size[0], x.at.y + x.size[1]);
-            let marks = vec![Mark { page: x.page, outline: Outline::Box(x.at, hi) }];
+            let marks = vec![Mark { page: x.page, outline: Outline::Box(x.at, hi), label: None }];
             self.push(row(kind, Sentence::new("Image {name}").with("name", name), "", String::new(), String::new(), marks));
         }
         for id in self.each(|o| if let Obj::Underlay(x) = o { Some(x) } else { None }) {
@@ -667,7 +670,7 @@ impl<'a> Compare<'a> {
     fn part(&mut self, thing: &Sentence, a: Option<&PartLine>, b: Option<&PartLine>, marks: &[Mark]) {
         for f in <PartField as Word>::ALL {
             let of = |p: Option<&PartLine>| p.and_then(|p| p.text(f.word()));
-            self.differ(thing, part_field(*f), of(a), of(b), marks);
+            self.differ(thing, f.name(), of(a), of(b), marks);
         }
     }
 
@@ -740,28 +743,6 @@ impl<'a> Compare<'a> {
             r.page = page;
             self.push(r);
         }
-        for d in both.iter().filter_map(|o| if let Obj::Device(d) = o { Some(*d) } else { None }) {
-            let (Some(a), Some(b)) = (self.from.devices().get(&d), self.to.devices().get(&d)) else { continue };
-            if a.main == b.main && a.accessories == b.accessories && a.rating_note == b.rating_note {
-                continue;
-            }
-            let (thing, marks) = (named(tag_words(self.to, d)), self.subject_marks(Subject::Device(d)));
-            self.part(&thing, a.main.as_deref(), b.main.as_deref(), &marks);
-            self.differ(&thing, "rating", a.rating_note.as_ref().map(ToString::to_string), b.rating_note.as_ref().map(ToString::to_string), &marks);
-            let mut was = counted(&a.accessories);
-            let mut now = counted(&b.accessories);
-            for (name, n) in was.clone() {
-                let same = n.min(now.get(&name).copied().unwrap_or(0));
-                for side in [&mut was, &mut now] {
-                    side.entry(name.clone()).and_modify(|x| *x -= same);
-                }
-            }
-            let left = |side: BTreeMap<String, usize>| side.into_iter().flat_map(|(name, n)| std::iter::repeat_n(name, n)).collect::<Vec<_>>();
-            let (was, now) = (left(was), left(now));
-            for i in 0..was.len().max(now.len()) {
-                self.differ(&thing, "accessory", was.get(i).cloned(), now.get(i).cloned(), &marks);
-            }
-        }
     }
 
     /// The marks of everything `subject` is drawn as.
@@ -777,7 +758,7 @@ impl<'a> Compare<'a> {
             }
             Obj::Cable(c) => self.subject_marks(Subject::Cable(c)),
             Obj::Aid(a) => self.subject_marks(Subject::Aid(a)),
-            Obj::Wire(w) => self.wire_marks(self.to, w),
+            Obj::Wire(w) => self.wire_marks(self.to, w, true),
             _ => Vec::new(),
         }
     }
@@ -853,38 +834,6 @@ fn core_text(d: &Document, lines: &LineWires<'_>, c: &Core) -> String {
     text.into_iter().flatten().chain((!on.is_empty()).then_some(on)).collect::<Vec<_>>().join(", ")
 }
 
-/// The accessories by what is ordered, with how many lines say so.
-fn counted(list: &[Accessory]) -> BTreeMap<String, usize> {
-    let mut out = BTreeMap::new();
-    for a in list {
-        let p = &a.line;
-        let name =
-            [p.text("manufacturer"), p.text("manufacturer_part_no"), p.text("description")].into_iter().flatten().collect::<Vec<_>>().join(" ");
-        let qty = p.text("qty").map(|q| format!("{q} \u{d7} ")).unwrap_or_default();
-        *out.entry(format!("{qty}{name}")).or_default() += 1;
-    }
-    out
-}
-
-/// A part's field as a list heads it (docs/reference/fields.md).
-fn part_field(f: PartField) -> &'static str {
-    use ecad_model::objects::parts;
-    match f {
-        PartField::Manufacturer => "Manufacturer",
-        PartField::ManufacturerPartNo => "Manufacturer Part No",
-        PartField::Supplier => "Supplier",
-        PartField::SupplierPartNo => "Supplier Part No",
-        PartField::Description => "Description",
-        PartField::Datasheet => parts::DATASHEET,
-        PartField::Link => parts::LINK,
-        PartField::Qty => "Qty",
-        PartField::Unit => "Unit",
-        PartField::PackSize => "Pack size",
-        PartField::OnBom => parts::INCLUDE,
-        PartField::StockLength => parts::STOCK_LENGTH,
-    }
-}
-
 /// `goes to` as a field's heading: `Goes to`.
 fn heading(field: &str) -> String {
     let mut c = field.chars();
@@ -925,7 +874,7 @@ fn place_of(d: &Document, r: &Representation) -> Vec<String> {
 }
 
 fn boxed(page: PageId, b: Option<(Pt, Pt)>) -> Option<Mark> {
-    b.map(|(lo, hi)| Mark { page, outline: Outline::Box(lo, hi) })
+    b.map(|(lo, hi)| Mark { page, outline: Outline::Box(lo, hi), label: None })
 }
 
 /// The box around a drawn item.

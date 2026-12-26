@@ -1150,6 +1150,29 @@ pub enum Op {
         before: Option<bool>,
         after: Option<bool>,
     },
+    /// An output set made.
+    CreateOutputSet {
+        id: m::OutputSetId,
+        set: m::objects::output_set::OutputSet,
+    },
+    /// An output set removed.
+    DeleteOutputSet {
+        id: m::OutputSetId,
+        set: m::objects::output_set::OutputSet,
+    },
+    /// An output set's name or settings changed: anything but its pages.
+    ModifyOutputSet {
+        id: m::OutputSetId,
+        before: m::objects::output_set::OutputSettings,
+        after: m::objects::output_set::OutputSettings,
+    },
+    /// What an output set leaves out of one page (`null`: nothing).
+    SetOutputPage {
+        id: m::OutputSetId,
+        page: m::PageId,
+        before: Option<m::objects::output_set::LeftOut>,
+        after: Option<m::objects::output_set::LeftOut>,
+    },
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
@@ -1717,6 +1740,12 @@ impl From<&m::Op> for Op {
             m::Op::ModifyDesignation { before, after } => Op::ModifyDesignation { before: before.clone(), after: after.clone() },
             m::Op::ModifyProject { before, after } => Op::ModifyProject { before: before.clone(), after: after.clone() },
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
+            m::Op::CreateOutputSet { id, set } => Op::CreateOutputSet { id: *id, set: set.clone() },
+            m::Op::DeleteOutputSet { id, set } => Op::DeleteOutputSet { id: *id, set: set.clone() },
+            m::Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::SetOutputPage { id, page, before, after } => {
+                Op::SetOutputPage { id: *id, page: *page, before: before.clone(), after: after.clone() }
+            }
             m::Op::SetBomOrder { row, before, after } => Op::SetBomOrder { row: row.clone(), before: before.clone(), after: after.clone() },
             m::Op::SetIgnore { finding, before, after } => Op::SetIgnore { finding: finding.clone(), before: before.clone(), after: after.clone() },
             m::Op::AddDeviceLink { id, link } => Op::AddDeviceLink { id: *id, link: *link },
@@ -2072,6 +2101,10 @@ impl TryFrom<Op> for m::Op {
             Op::ModifyDesignation { before, after } => m::Op::ModifyDesignation { before, after },
             Op::ModifyProject { before, after } => m::Op::ModifyProject { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
+            Op::CreateOutputSet { id, set } => m::Op::CreateOutputSet { id, set },
+            Op::DeleteOutputSet { id, set } => m::Op::DeleteOutputSet { id, set },
+            Op::ModifyOutputSet { id, before, after } => m::Op::ModifyOutputSet { id, before, after },
+            Op::SetOutputPage { id, page, before, after } => m::Op::SetOutputPage { id, page, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },
             Op::SetIgnore { finding, before, after } => m::Op::SetIgnore { finding, before, after },
             Op::AddDeviceLink { id, link } => m::Op::AddDeviceLink { id, link },

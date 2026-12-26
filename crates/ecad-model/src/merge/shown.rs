@@ -25,7 +25,21 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, f64, WireSize, Colours, Amps, Mm2, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
+as_written!(
+    crate::naming::web::WebAddress,
+    NetId,
+    u16,
+    f64,
+    WireSize,
+    Colours,
+    Amps,
+    Mm2,
+    Watts,
+    Mm,
+    Celsius,
+    crate::connectivity::supply::Supply,
+    crate::objects::loose_part::Qty
+);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {
@@ -48,12 +62,63 @@ by_word!(
     crate::objects::styles::cable::Supplied,
     crate::CableForm,
     Mounting,
-    crate::connectivity::wiring::PotentialKind
+    crate::connectivity::wiring::PotentialKind,
+    crate::objects::loose_part::ItemUnit,
+    crate::objects::parts::Half,
+    crate::objects::parts::OnBom
 );
 
 impl Shown for bool {
     fn shown(&self, _: &[&Document]) -> String {
         if *self { "yes" } else { "no" }.into()
+    }
+}
+
+impl Shown for crate::document::doc::cable::Purpose {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Self::InUse => "in use",
+            Self::Spare => "spare",
+            Self::Drain => "drain",
+        }
+        .into()
+    }
+}
+
+impl Shown for crate::objects::bom::PackSizes {
+    /// The sizes, or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.to_string() }
+    }
+}
+
+impl Shown for crate::objects::devices::ContactSet {
+    /// The contacts as typed (`3P+1NO`), or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.to_string() }
+    }
+}
+
+impl Shown for crate::objects::parts::PartType {
+    /// Its name: a type on the project's list by the list's.
+    fn shown(&self, docs: &[&Document]) -> String {
+        use crate::objects::parts::PartType;
+        let listed = |id: &StyleRef| {
+            let of = |d: &&Document| d.styles.get(&crate::objects::styles::StyleCatalogue::PartType)?.get(id)?.name.as_ref().map(ToString::to_string);
+            docs.iter().find_map(of).unwrap_or_else(|| id.text())
+        };
+        match self {
+            PartType::Listed(id) => listed(id),
+            PartType::Custom(name) => name.to_string(),
+            built_in => built_in.label().unwrap_or_default().to_string(),
+        }
+    }
+}
+
+impl Shown for Vec<crate::objects::parts::SubName> {
+    /// The sub-items an accessory is bought for: `1, 3`, or `(none)`.
+    fn shown(&self, _: &[&Document]) -> String {
+        if self.is_empty() { "(none)".into() } else { self.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ") }
     }
 }
 
@@ -274,7 +339,7 @@ pub(crate) fn page_function(v: &Option<FunctionId>, docs: &[&Document]) -> Strin
     v.map_or_else(|| "(project's)".to_string(), |x| super::conflicts::function_text(docs, x))
 }
 
-/// A wire's length with its unit (`"12.5 m"`), else `(none)`.
+/// A wire's or cable's length with its unit (`"12.5 m"`), else `(none)`.
 pub(crate) fn metres(v: &Option<crate::objects::loose_part::Qty>, _: &[&Document]) -> String {
     v.map_or_else(|| "(none)".into(), |q| format!("\"{q} m\""))
 }

@@ -109,7 +109,7 @@ pub struct CheckGroup {
 /// A file a release writes, by its slot number.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SlotFile {
-    /// The slot (`book`, a list, `checks`, `manifest`).
+    /// The slot (`book`, `output-set`, a list, `checks`, `manifest`).
     pub slot: String,
     /// The file's name.
     pub file: String,

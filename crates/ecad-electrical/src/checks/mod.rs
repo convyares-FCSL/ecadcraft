@@ -1124,7 +1124,12 @@ impl Scope {
                 }
             }
             // Style records and the standard reach only the style rows (above).
-            Effect::Style { .. } | Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+            Effect::Style { .. }
+            | Effect::Standard { .. }
+            | Effect::FieldRule { .. }
+            | Effect::CheckChoice
+            | Effect::BomOrder
+            | Effect::OutputSet => {}
         }
     }
 

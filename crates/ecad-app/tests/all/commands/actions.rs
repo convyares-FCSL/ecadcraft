@@ -169,6 +169,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "bomitem",
     "bomorder",
     "bomsetup",
+    "outputset",
+    "outputsetremove",
     "article",
     // PLC pages.
     "plcpage",

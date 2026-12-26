@@ -120,6 +120,11 @@ the project. Per object and per property:
 - removed on one side and changed on the other: a **removed conflict**;
 - added on one side: added.
 
+What is bought merges the same way: a part field by field, a device's accessories one by one. A supplier, a pack or a web
+address belongs to the part it was typed for, so where one side chose another part and the other changed such a value, the
+whole part is one conflict. No field is left out of a merge: a test changes every field of every record on one side and
+looks for it in the result.
+
 **Rules the result must keep** are conflicts too, each with a choice that satisfies it, so the merge step
 always passes the document's own checks:
 

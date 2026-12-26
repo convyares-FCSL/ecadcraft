@@ -207,6 +207,13 @@ pub enum TextWeight {
     Regular,
 }
 
+impl TextWeight {
+    /// Regular, else semi-bold.
+    pub fn of_regular(regular: bool) -> TextWeight {
+        if regular { TextWeight::Regular } else { TextWeight::Semibold }
+    }
+}
+
 /// Write `Standard` and `ECAD-BOLD` with `fonts` into `d`.
 pub(crate) fn install_fonts(d: &mut ecad_canvas::doc::Drawing, f: &fonts::Fonts) {
     put_style(d, STYLE_REGULAR, &f.regular);

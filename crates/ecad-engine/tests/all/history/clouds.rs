@@ -7,7 +7,7 @@ use crate::common::{H, id};
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::releases::clouds::clouds_on;
 use ecad_engine::project::Mapped;
-use ecad_model::{DeviceId, ItemId, PageId, RevisionRow};
+use ecad_model::{DeviceId, Item, ItemId, ItemKind, PageId, Primitive, Pt, RevisionRow, WireId};
 use serde_json::json;
 
 /// A saved project with three coils, 100 mm apart.
@@ -125,6 +125,44 @@ fn clouds_go_round_what_changed_near_ones_joined_in_one_step() {
     }
     h.run("u", json!({})).unwrap();
     assert_eq!(shown(&mut h, page).0, 0, "one step takes them all away");
+}
+
+/// The boxes round the clouds on `page`.
+fn boxes(h: &mut H, page: PageId) -> Vec<(Pt, Pt)> {
+    let points = |i: &Item| if let ItemKind::Primitive(Primitive::Polyline { vertices, .. }) = &i.kind { vertices.clone() } else { vec![] };
+    clouds_on(&h.doc(), page).map(|(_, i, _)| ecad_electrical::locations::bounds(&points(i))).collect()
+}
+
+fn inside((lo, hi): (Pt, Pt), p: Pt) -> bool {
+    (lo.x..=hi.x).contains(&p.x) && (lo.y..=hi.y).contains(&p.y)
+}
+
+#[test]
+fn a_wire_is_clouded_at_its_ends_and_one_renumbered_round_its_number() {
+    let (_dir, mut h, page, coils) = coils("cloud-wire", 0x000a_0006);
+    issue(&mut h, "First issue");
+    // Between coils 200 mm apart, clear of the one between them: a cloud at each end and nothing along the line.
+    let upper = |h: &mut H, d: DeviceId| {
+        let doc = h.doc();
+        let points = doc.connection_points().iter().filter(|(_, p)| p.device() == Some(d)).map(|(id, _)| *id).collect::<Vec<_>>();
+        points.into_iter().map(|p| h.connection_point_pos(page, p)).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap()
+    };
+    let (a, b) = (upper(&mut h, coils[0]), upper(&mut h, coils[2]));
+    let points = json!([[a.x, a.y], [a.x, a.y + 50.0], [b.x, b.y + 50.0], [b.x, b.y]]);
+    h.run("wire", json!({"points": points})).unwrap();
+    let w: WireId = *h.doc().wires().keys().next().expect("a wire");
+    h.run("cloudchanges", json!({})).unwrap();
+    let round = boxes(&mut h, page);
+    assert_eq!(round.len(), 2, "{round:?}");
+    assert!(round.iter().all(|(lo, hi)| hi.x - lo.x < 30.0 && hi.y - lo.y < 30.0), "{round:?}");
+    assert!([a, b].iter().all(|p| round.iter().any(|r| inside(*r, *p))), "{round:?}");
+    // Its number: one cloud, round the text.
+    issue(&mut h, "The wire");
+    h.run("wirenumber", json!({"wire": w.hex(), "value": "77"})).unwrap();
+    h.run("cloudchanges", json!({})).unwrap();
+    let label = ecad_engine::wires::draw::labels_on_page(&h.doc(), page).into_iter().find(|l| l.conductor == w).unwrap();
+    let last = boxes(&mut h, page).into_iter().filter(|r| !round.contains(r)).collect::<Vec<_>>();
+    assert!(matches!(last.as_slice(), [r] if inside(*r, label.at) && r.1.x - r.0.x < 60.0), "{last:?} round {label:?}");
 }
 
 #[test]

@@ -396,6 +396,11 @@ pub enum TerminalsRun {
 /// What a Publish ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublishRun {
+    /// Make an output set, copy the one shown, type its name, or delete it.
+    NewSet,
+    DuplicateSet,
+    RenameSet,
+    DeleteSet,
     /// Tick every page of the set.
     TickAll,
     /// Tick only the pages changed since the last issued revision.
@@ -1249,13 +1254,21 @@ const NETWORK: &[Group] = &[
     EDITORS,
 ];
 
-/// Why Publish's set buttons are greyed.
-const WHY_SETS: &str = "Output sets come later: each remembers its pages and settings.";
 /// Why Print is greyed.
 const WHY_PRINTER: &str = "Printing to a printer comes later.";
 
 const OUTPUT: &[Group] = &[
-    g("Sets", 0, &[off("New set", Icon::Plus, WHY_SETS), off("Duplicate", Icon::Duplicate, WHY_SETS)], &[]),
+    g(
+        "Sets",
+        0,
+        &[
+            b("New set", Icon::Plus, None, Run::Shell(ShellRun::Publish(PublishRun::NewSet))),
+            b("Duplicate", Icon::Duplicate, None, Run::Shell(ShellRun::Publish(PublishRun::DuplicateSet))),
+            b("Rename", Icon::Edit, None, Run::Shell(ShellRun::Publish(PublishRun::RenameSet))),
+            b("Delete", Icon::Delete, None, Run::Shell(ShellRun::Publish(PublishRun::DeleteSet))),
+        ],
+        &[],
+    ),
     g(
         "Pages",
         3,

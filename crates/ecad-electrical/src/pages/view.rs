@@ -374,7 +374,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page && field.user_no().is_some() => {
             *out = PageSet::All;
         }
-        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => {}
+        Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => {}
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -420,6 +420,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }

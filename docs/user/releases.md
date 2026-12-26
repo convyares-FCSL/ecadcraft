@@ -67,7 +67,8 @@ Typed: `comparerevisions {"from":"A","to":"B"}` (leave `to` out for the drawing 
 
 **Cloud what changed**, beside Compare and over its drawing, draws a revision cloud round everything Compare lists between
 the last issued revision (or the one Compare starts from) and the drawing as it stands, on every page. Changes near each
-other share a cloud. A thing removed has its cloud where it was.
+other share a cloud. A thing removed has its cloud where it was. A wire drawn, removed or run elsewhere has a cloud at each
+of its ends, not along its line; a wire whose number, type, size or colours changed has one round its label.
 
 They are ordinary [clouds](drawing.md#revision-clouds) of the next revision: move them, delete them, or undo the lot in one
 step. Used again after more changes, it adds clouds only for what has none. A change with no place on a page, such as a
@@ -80,7 +81,7 @@ Typed: `cloudchanges {}`, or `cloudchanges {"from":"A"}`.
 Once the drawing changes after the newest issue, the title block's revision box shows a marker.
 **Settings ▸ Revisions ▸ Pending changes** chooses it: **D*** (the last rev with a
 star, the default), **E (draft)** (the next rev, marked draft) or **Off**. Undoing back to the
-issued state removes the marker; filling in the next revision's fields does not count as a change.
+issued state removes the marker; filling in the next revision's fields or changing an output set does not count as a change.
 
 **Columns** there sets the revision table's columns, with your own fields such as an ECR number:
 `rev, date, ecr:ECR, description, drawn` (each `field[:Header][@width]`). A list that does not read
@@ -118,6 +119,7 @@ dialog, saves the project and says `Rev B released to …: n sheets, n lists, �
 The folder holds:
 
 - `<project> Rev B.pdf`: the whole book, with the title blocks' revision box reading `B`;
+- `<project> Rev B Customer.pdf`, or one DXF a sheet: each [output set](publish.md#output-sets) with **Written by a release** on;
 - `… BOM.csv`, `… wires.csv`, `… cables.csv`, and, when the project has them, `… wire types.csv`, `… terminal plan.csv`,
   `… cable schedule.csv`, `… PLC nodes.csv`, `… IO list.csv` and `… IO test sheet.csv`. The BOM is in its
   [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`, each part's `Function`, and `Consumable`, `Stock length` and `Cut lengths`. The terminal plan has a line per terminal

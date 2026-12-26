@@ -242,6 +242,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => Window(GO_TO),
         },
         ShellRun::Publish(p) => match p {
+            PublishRun::NewSet | PublishRun::DuplicateSet | PublishRun::RenameSet => Command("outputset"),
+            PublishRun::DeleteSet => Command("outputsetremove"),
             PublishRun::TickAll | PublishRun::ChangedOnly => Window("ticks the pages to print; printbook and exportdxf take the pages"),
             PublishRun::Release => Command("release"),
             PublishRun::ExportPdf => Command("printbook"),

@@ -9,6 +9,7 @@ pub(crate) mod field_names;
 mod labels;
 pub(crate) mod lists;
 pub(crate) mod orders;
+mod output_sets;
 pub(crate) mod pages;
 pub(crate) mod part_lines;
 mod part_types;

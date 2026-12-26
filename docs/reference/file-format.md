@@ -161,7 +161,7 @@ content.
 | Key | Holds |
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
-| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings and the orders typed on the BOM (each left out while empty) |
+| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM and the output sets (each left out while empty) |
 | `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
@@ -279,6 +279,7 @@ Each element of `ops` is a flat object:
 | Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
 | The BOM's orders | `SetBomOrder` |
+| Output sets | `CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet` (its settings), `SetOutputPage` (one page of it) |
 | Versions and revisions | `NameVersion`, `UnnameVersion` |
 
 The list in code is `OP_NAMES` in `ecad-file/src/record.rs`; the fields of each are the `Op` enum in

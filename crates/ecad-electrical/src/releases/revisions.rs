@@ -404,8 +404,8 @@ impl PendingStyle {
 /// Most undo-stack entries the pending walk reads; more count as pending.
 pub(crate) const MAX_PENDING_WALK: usize = 10_000;
 
-/// Whether `ops` only fill in the pending row `pending` or set the revision table's own
-/// settings: not a drawing change.
+/// Whether `ops` only fill in the pending row `pending`, set the revision table's own
+/// settings or change output sets: not a drawing change.
 fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
     let at = usize::try_from(pending).ok().and_then(|n| n.checked_sub(1));
     ops.iter().all(|op| match op {
@@ -416,6 +416,7 @@ fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
             };
             Project { revisions: Vec::new(), ..before.clone() } == Project { revisions: Vec::new(), ..after.clone() } && rows(before) == rows(after)
         }
+        Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => true,
         _ => false,
     })
 }

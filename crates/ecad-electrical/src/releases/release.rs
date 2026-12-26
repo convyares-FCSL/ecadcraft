@@ -258,6 +258,7 @@ pub fn unchanged_since<'a>(doc: &Document, head: u64, tx: impl Fn(u64) -> Option
             Op::ModifyProject { before, after } => {
                 ecad_model::Project { revisions: Vec::new(), ..before.clone() } == ecad_model::Project { revisions: Vec::new(), ..after.clone() }
             }
+            Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => true,
             _ => false,
         })
     };

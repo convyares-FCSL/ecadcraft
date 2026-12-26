@@ -4,12 +4,14 @@
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
+use ecad_model::Word as _;
+use ecad_model::objects::output_set::{DxfVersion, OutputSettings};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::in_any_page;
 use crate::commands::input::{Command, Typed};
-use crate::export::dxf::{self, DxfVersion, Options};
+use crate::export::dxf::{self, Options};
 use crate::export::printbook::{self, Scope};
 use crate::project::Project;
 use crate::reports::commands::{ScopeParam, scope_of};
@@ -32,6 +34,14 @@ pub struct ExportdxfParams {
     /// "all" (default), {folder: id} or {pages: "100, 105-110"} (a report's sheet by its own number: "401").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
+    /// Symbols as plain lines and texts, for a reader that takes no blocks; else blocks, each with its tag as attribute
+    /// `TAG` (default no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explode: Option<bool>,
+    /// An output set, by its id or name: its pages and settings, but for what is given here. Its name follows the
+    /// project's in the files' names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
     /// The folder to write the files into, made if missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -84,22 +94,24 @@ pub struct ExportdxfReply {
 
 impl Reply for ExportdxfReply {}
 
-/// Export `scope` of `p` as DXF into `folder` (or in memory).
+/// Export `scope` of `p` as DXF into `folder` (or in memory), named for output set `set` when it is one's.
 ///
 /// # Errors
 /// No page matches, a projection or writer failure, or a file that cannot be written (then
 /// nothing is written).
 pub(crate) fn export_project(
-    p: &mut Project, scope: &Scope, colour: bool, version: DxfVersion, text_weight: crate::styles::draw::TextWeight, folder: Option<&str>,
-    progress: &mut dyn FnMut(usize, usize) -> bool,
+    p: &mut Project, scope: &Scope, set: Option<&str>, o: Options, folder: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<ExportdxfReply, CmdError> {
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
-    let o = Options { colour, version, when: p.frame.as_of, text_weight, wire_order: p.display.extras.wire_order };
-    let project = super::output_stem(p);
+    let version = o.version;
+    let when = ecad_electrical::pages::frames::AsOf { marks: o.when.marks, ..p.frame.as_of };
+    let o = Options { when, wire_order: p.display.extras.wire_order, ..o };
+    let stem = super::output_stem(p);
+    let project = set.map_or_else(|| stem.clone(), |s| format!("{stem} {s}"));
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
-    let mut done = dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.derived().page_reports(doc), o, progress)
+    let mut done = dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.derived().page_reports(doc), &o, progress)
         .map_err(CmdError::from)?;
     // A range that names some sheets of a report exports just those.
     done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));
@@ -130,10 +142,24 @@ pub(crate) fn export_project(
     let pages_words = if pages == 1 { "1 page".to_string() } else { format!("{pages} pages") };
     let files_words = if files.len() == 1 { "1 file".to_string() } else { format!("{} files", files.len()) };
     let message = match folder {
-        Some(f) => format!("Exported {pages_words} as DXF {} to {f} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
-        None => format!("Exported {pages_words} as DXF {} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
+        Some(f) => format!("Exported {pages_words} as DXF {} to {f} ({files_words}, {} KB).", version.word(), total.div_ceil(1024)),
+        None => format!("Exported {pages_words} as DXF {} ({files_words}, {} KB).", version.word(), total.div_ceil(1024)),
     };
     Ok(ExportdxfReply { files, version, unknown: resolved.unknown, notes, message })
+}
+
+/// As output set `set` is exported; the day and the pending marker are the caller's.
+pub(crate) fn dxf_options(set: &OutputSettings) -> Options {
+    let printed = printbook::Options::of_set(set);
+    Options {
+        colour: !set.black,
+        version: set.dxf_version,
+        when: printed.when,
+        text_weight: printed.text_weight,
+        wire_order: false,
+        explode: set.explode,
+        without: printed.without,
+    }
 }
 
 /// `exportdxf`: the project's pages as DXF files.
@@ -146,15 +172,27 @@ impl Request for Exportdxf {
 
 impl Command for Exportdxf {
     fn run(params: ExportdxfParams, s: &mut Session) -> Result<ExportdxfReply, CmdError> {
-        let scope = scope_of(params.scope)?;
-        let version = params.version.unwrap_or_default();
+        let scope = params.scope.map(|s| scope_of(Some(s))).transpose()?;
         let folder = params.folder;
-        let text_weight = params.text_weight.unwrap_or_default();
         // No `colour` given exports as the project's `print.colour` says (mono by default).
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
-            let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            export_project(p, &scope, !mono, version, text_weight, folder.as_deref(), &mut |_, _| true)
+            let doc = p.ledger.document();
+            let set = params.set.as_deref().map(|s| ecad_electrical::releases::output_sets::find(doc, s)).transpose()?;
+            let base = set.map_or_else(
+                || Options { colour: !ecad_electrical::defaults::print::mono_of(doc, None), ..Options::default() },
+                |(_, s)| dxf_options(&s.settings),
+            );
+            let o = Options {
+                colour: colour.map_or(base.colour, |_| !ecad_electrical::defaults::print::mono_of(doc, colour)),
+                version: params.version.unwrap_or(base.version),
+                text_weight: params.text_weight.unwrap_or(base.text_weight),
+                explode: params.explode.unwrap_or(base.explode),
+                ..base
+            };
+            let scope = scope.unwrap_or_else(|| set.map_or(Scope::All, |(id, _)| Scope::Set(id)));
+            let name = set.map(|(_, s)| s.settings.name.to_string());
+            export_project(p, &scope, name.as_deref(), o, folder.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {

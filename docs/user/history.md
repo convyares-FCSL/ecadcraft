@@ -119,6 +119,10 @@ When main and the branch changed the same value, the dialog lists each conflict 
 for all** answer every open conflict at once. A wire's length shows with its unit and its protection as
 the device's tag, so two people who each changed one see both values.
 
+A part merges field by field, and accessories one by one: a supplier set on main and a quantity set on the branch are both
+kept. Where one side chose another part and the other changed the supplier, the pack or the description of the old one, the
+dialog asks for the whole part, so an order number never ends up on the wrong part.
+
 ### One code on both branches
 
 A project never has two locations, or two functions, with one code under the same parent.

@@ -35,7 +35,7 @@ pub fn touches(effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Style { .. } | Effect::Standard { .. } => true,
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => field.user_no().is_some(),
-        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder => false,
+        Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => false,
         Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard | ObjectRef::Page(_), .. } => true,
         // The info, the revision rows and the lists the block shows.

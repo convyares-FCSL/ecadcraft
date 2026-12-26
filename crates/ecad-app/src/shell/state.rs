@@ -604,6 +604,8 @@ pub struct ProjectViews {
     /// By page ID (hex).
     pub pages: BTreeMap<String, PageView>,
     pub last_page: Option<String>,
+    /// The output set Publish showed last, by its ID; none: Full booklet.
+    pub output_set: Option<String>,
     /// When it was last opened, as a counter (larger is more recent).
     pub opened: u64,
 }

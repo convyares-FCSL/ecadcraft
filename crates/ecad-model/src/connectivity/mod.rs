@@ -506,6 +506,10 @@ impl Connectivity {
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }
             | Op::SetBomOrder { .. }
+            | Op::CreateOutputSet { .. }
+            | Op::DeleteOutputSet { .. }
+            | Op::ModifyOutputSet { .. }
+            | Op::SetOutputPage { .. }
             | Op::SetIgnore { .. } => false,
             Op::SetProperty { object: ObjectRef::Device(_) | ObjectRef::Wire(_), .. }
             | Op::AddItem { .. }

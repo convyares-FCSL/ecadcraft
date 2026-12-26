@@ -223,6 +223,30 @@ fn keep_both_records_the_folder_written() {
     assert!(std::path::Path::new(v["folder"].as_str().unwrap()).ends_with(&recorded), "{recorded}: {v}");
 }
 
+/// A release writes the output sets that ask for it beside the whole book, each with its own pages, and names them in the
+/// check before and in the manifest; the others it leaves alone.
+#[test]
+fn a_release_writes_the_output_sets_that_ask_for_it() {
+    let mut f = fixture("sets");
+    f.h.run("newpage", json!({"title": "Second"})).unwrap();
+    let out = json!([{"page": f.supply.hex()}]);
+    f.h.run("outputset", json!({"name": "Customer", "release": true, "left_out": out})).unwrap();
+    f.h.run("outputset", json!({"name": "Site", "release": true, "format": "dxf"})).unwrap();
+    f.h.run("outputset", json!({"name": "Workshop"})).unwrap();
+    let before = f.h.run("prerelease", json!({})).unwrap().to_string();
+    assert!(before.contains("D-1001 Rev B Customer.pdf") && !before.contains("Workshop"), "{before}");
+    f.h.run("release", json!({"accept": "errors"})).unwrap();
+    let dir = folder(&f, "B");
+    let files = names(&dir);
+    assert!(files.contains(&"D-1001 Rev B Customer.pdf".to_string()), "{files:?}");
+    assert_eq!(files.iter().filter(|n| n.starts_with("D-1001 Rev B Site ") && n.ends_with(".dxf")).count(), 2, "{files:?}");
+    assert!(!files.iter().any(|n| n.contains("Workshop")), "{files:?}");
+    let written = manifest(&dir).to_string();
+    assert!(files.iter().filter(|n| *n != "release.json").all(|n| written.contains(n.as_str())), "{written}");
+    let sheets = |name: &str| manifest(&dir)["files"].as_array().unwrap().iter().find(|w| w["name"] == name).unwrap()["sheets"].clone();
+    assert_eq!((sheets("D-1001 Rev B.pdf"), sheets("D-1001 Rev B Customer.pdf")), (json!(2), json!(1)), "the book is whole");
+}
+
 /// Releasing writes the folder from the state as issued, issues with the revision's `released`
 /// folder, saves, and the manifest's hashes match the files.
 #[test]

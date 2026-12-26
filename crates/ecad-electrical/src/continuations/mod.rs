@@ -779,6 +779,7 @@ pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effe
         | Effect::FieldRule { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
+        | Effect::OutputSet
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::LoosePart { .. }

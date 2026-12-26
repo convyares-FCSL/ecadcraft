@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
+use ecad_electrical::pages::frames::AsOf;
+use ecad_model::objects::output_set::OutputSettings;
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
 
 use crate::project::{HandleMap, Project, base_drawing, project_page_framed, project_page_with};
@@ -100,7 +102,7 @@ pub(crate) const ORPHAN: &str = "This reference has no other end (orphan).";
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.
 pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
-    drawing_with(p, page, p.derived().page_reports(p.ledger.document())).map(|(d, _)| d)
+    drawing_with(p, page, None, p.derived().page_reports(p.ledger.document())).map(|(d, _)| d)
 }
 
 /// [`preview_drawing`] for a window that follows the project ([`Project::shown_as_of`]): report rows as they were last
@@ -109,19 +111,19 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
 /// # Errors
 /// As [`preview_drawing`].
 pub fn window_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
-    drawing_with(p, page, p.page_models()).map(|(d, _)| d)
+    drawing_with(p, page, None, p.page_models()).map(|(d, _)| d)
 }
 
-/// `page` as the project's own pages are drawn, and its watermarks.
+/// `page` as the project's own pages are drawn, and its watermarks; `marks`: what it carries, when an output set says.
 fn drawing_with(
-    p: &Project, page: PageId, reports: Option<&ecad_electrical::reports::kept::ReportModels>,
+    p: &Project, page: PageId, marks: Option<ecad_electrical::defaults::print::Marks>, reports: Option<&ecad_electrical::reports::kept::ReportModels>,
 ) -> Result<(Drawing, Vec<ecad_canvas::doc::Handle>), ProjectError> {
     let doc = p.ledger.document();
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
-    let parts = crate::pages::generated::parts_as_of(doc, page, reports, p.as_of());
+    let parts = crate::pages::generated::parts_as_of(doc, page, reports, AsOf { marks, ..p.as_of() });
     let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, finished: true, ..Default::default() };
     let views = &p.display.views;
     let (d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), views, p.tolerance, &parts, extras, reports, p.display.sheet)?;
@@ -145,14 +147,18 @@ pub(crate) fn as_output(e: &ecad_canvas::doc::Entity) -> Option<ecad_canvas::doc
 
 /// [`preview_drawing`] as the page is published ([`as_output`]): a missing value's `?` in ink and no box, never
 /// the yellow that flags it on screen (checks mark the screen, not the output). `black`: every entity in ink, as
-/// Publish's Colour = Black prints it.
+/// Publish's Colour = Black prints it. `set`: the output set whose marks and layers it is drawn with.
 ///
 /// # Errors
 /// As [`preview_drawing`].
-pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawing, ProjectError> {
-    let (mut d, watermarks) = drawing_with(p, page, p.derived().page_reports(p.ledger.document()))?;
+pub fn published_drawing(p: &Project, page: PageId, black: bool, set: Option<&OutputSettings>) -> Result<Drawing, ProjectError> {
+    let (mut d, watermarks) =
+        drawing_with(p, page, set.map(ecad_electrical::defaults::print::Marks::of_set), p.derived().page_reports(p.ledger.document()))?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
+        if set.is_some_and(|s| ecad_electrical::releases::output_sets::leaves_out(&s.without, &e.common.layer)) {
+            continue;
+        }
         if let Some(mut e) = as_output(e) {
             // Black leaves a PE position's yellow stripes out, so its green ones read as a hatch.
             if black && e.common.layer == ecad_electrical::terminal_strips::pages::PE_SECOND_LAYER {

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::output_set::LeftOut;
 use ecad_model::{
     Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Document, End, Folder, Form, IdAllocator,
     Item, ItemKind, Layer, LayerId, Ledger, LengthUnit, ModelError, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt,
@@ -118,6 +119,7 @@ pub(crate) struct Base {
     placed: ecad_model::PlacedImageId,
     /// An image nothing uses.
     spare_image: ecad_model::ImageId,
+    output_set: ecad_model::OutputSetId,
     layer_id: LayerId,
 }
 
@@ -298,6 +300,7 @@ pub(crate) fn base() -> Base {
     let underlay_v = underlay(page, 1.0);
     let (image_id, placed_id): (ecad_model::ImageId, ecad_model::PlacedImageId) = (ids.fresh(), ids.fresh());
     let spare_image: ecad_model::ImageId = ids.fresh();
+    let output_set: ecad_model::OutputSetId = ids.fresh();
     ledger
         .commit(
             Author::User,
@@ -332,6 +335,7 @@ pub(crate) fn base() -> Base {
                 Op::CreateUnderlay { id: underlay_id, underlay: Box::new(underlay_v.clone()) },
                 Op::CreateImage { id: image_id, image: image(10) },
                 Op::CreateImage { id: spare_image, image: image(10) },
+                Op::CreateOutputSet { id: output_set, set: set_named("Customer") },
                 Op::CreatePlacedImage { id: placed_id, placed: placed(image_id, page, layer, 20.0) },
             ],
         )
@@ -386,8 +390,27 @@ pub(crate) fn base() -> Base {
         image: image_id,
         placed: placed_id,
         spare_image,
+        output_set,
         layer_id: layer,
     }
+}
+
+fn set_named(name: &str) -> ecad_model::objects::output_set::OutputSet {
+    use ecad_model::objects::output_set::*;
+    let settings = OutputSettings {
+        name: name.parse().unwrap(),
+        format: OutputFormat::Pdf,
+        dxf_version: DxfVersion::V2018,
+        explode: false,
+        black: true,
+        line_weights: true,
+        regular_text: false,
+        watermark: false,
+        print_date: false,
+        without: BTreeSet::new(),
+        release: false,
+    };
+    OutputSet { settings, left_out: Default::default() }
 }
 
 fn header(b: &mut Base) -> StandardHeader {
@@ -506,6 +529,10 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: None, after: Some(ecad_model::objects::checks::Ignore::default()) },
         Op::SetBomOrder { row: order_row(b.comp), before: None, after: Some(order()) },
+        Op::CreateOutputSet { id: b.ids.fresh(), set: set_named("Site") },
+        Op::ModifyOutputSet { id: b.output_set, before: set_named("Customer").settings, after: set_named("Workshop").settings },
+        Op::SetOutputPage { id: b.output_set, page: b.page, before: None, after: Some(LeftOut::Page) },
+        Op::DeleteOutputSet { id: b.output_set, set: set_named("Customer") },
         Op::ModifyProject { before: b.project_v.clone(), after: with_default(b) },
         // A location added under the one there, one that nothing refers to taken out, and one renamed.
         Op::AddDesignation(DesignationEntry::Location(under(b))),
@@ -694,6 +721,11 @@ fn failing(b: &mut Base) -> Vec<Op> {
         },
         Op::SetIgnore { finding: finding(b.comp), before: Some(ecad_model::objects::checks::Ignore::default()), after: None },
         Op::SetBomOrder { row: order_row(b.comp), before: Some(order()), after: None },
+        // An output set twice; settings and a page not as stored; one that is not there.
+        Op::CreateOutputSet { id: b.output_set, set: set_named("Customer") },
+        Op::ModifyOutputSet { id: b.output_set, before: set_named("Site").settings, after: set_named("Workshop").settings },
+        Op::SetOutputPage { id: b.output_set, page: b.page, before: Some(LeftOut::Page), after: None },
+        Op::DeleteOutputSet { id: b.ids.fresh(), set: set_named("Customer") },
         Op::ModifyProject { before: with_default(b), after: b.project_v.clone() },
         // The trees change by their own ops only.
         Op::ModifyProject { before: b.project_v.clone(), after: ecad_model::Project::default() },
