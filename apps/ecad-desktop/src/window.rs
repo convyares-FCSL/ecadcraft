@@ -147,7 +147,7 @@ struct Xy {
 
 /// The screen a maximised or fullscreen window fills.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Screen {
+struct Screen {
     /// The window on it, in pixels of the desktop.
     pixels: egui::Rect,
     /// How many pixels a point has there, without the app's zoom.
@@ -157,8 +157,18 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// The screen the main window fills now, if it does.
+    fn of(ctx: &egui::Context) -> Option<Screen> {
+        // Read first: `input` holds the lock that this needs.
+        let zoom = ctx.zoom_factor();
+        ctx.input(|i| {
+            let info = i.viewport();
+            Screen::filled(info, info.native_pixels_per_point.unwrap_or(1.0), zoom)
+        })
+    }
+
     /// The screen the window `info` tells of fills; `None` for one that is normal or minimised.
-    pub fn filled(info: &egui::ViewportInfo, scale: f32, zoom: f32) -> Option<Screen> {
+    fn filled(info: &egui::ViewportInfo, scale: f32, zoom: f32) -> Option<Screen> {
         let fills = info.maximized == Some(true) || info.fullscreen == Some(true);
         let points = info.outer_rect.filter(|_| fills && info.minimized != Some(true))?;
         let pixels = points * (scale * zoom);
@@ -223,8 +233,12 @@ impl LastWindow {
         Self { state: restored, screen: None }
     }
 
-    /// Call once a frame with the screen the window fills, if it does ([`Screen::filled`]).
-    pub fn seen(&mut self, screen: Option<Screen>) {
+    /// Call once a frame.
+    pub fn look(&mut self, ctx: &egui::Context) {
+        self.seen(Screen::of(ctx));
+    }
+
+    fn seen(&mut self, screen: Option<Screen>) {
         self.screen = screen.or(self.screen);
     }
 
@@ -279,7 +293,9 @@ pub fn options(restoring: bool) -> eframe::NativeOptions {
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, Saved, Screen, Xy, fit_to_monitor, options, saved_window, without_unusable_window};
-    use eframe::egui::{Rect, ViewportCommand, ViewportInfo, pos2, vec2};
+    use std::time::Duration;
+
+    use eframe::egui::{Context, RawInput, Rect, ViewportCommand, ViewportId, ViewportInfo, pos2, vec2};
 
     /// Left panel, tool strip, main view's minimum and right panel at their defaults.
     const THREE_REGIONS: f32 = 264.0 + 48.0 + 760.0 + 340.0;
@@ -410,6 +426,25 @@ mod tests {
         assert_eq!(last.keep(Some(&state("None", "1.0", "(x:0.0,y:0.0)", false))), Some(kept));
         // A normal window is saved where it stands.
         assert_eq!(last.keep(Some(&state("Some((x:100.0,y:60.0))", "1.5", "(x:1000.0,y:600.0)", false))), None);
+    }
+
+    /// egui's context has one lock, so a reading that asks it for two things at once waits on itself for ever and no window shows.
+    #[test]
+    fn the_screen_is_read_from_a_running_frame() {
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = Context::default();
+            ctx.set_zoom_factor(1.25);
+            let outer_rect = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(1536.0, 864.0)));
+            let info = ViewportInfo { maximized: Some(true), native_pixels_per_point: Some(1.5), outer_rect, ..Default::default() };
+            let input = RawInput { viewports: [(ViewportId::ROOT, info)].into_iter().collect(), ..Default::default() };
+            let mut last = LastWindow::new(None);
+            ctx.run_ui(input, |ui| last.look(ui.ctx())).textures_delta.clear();
+            tell.send(last.screen)
+        });
+        let screen = told.recv_timeout(Duration::from_secs(20)).expect("the frame ends");
+        let pixels = Rect::from_min_max(pos2(0.0, 0.0), pos2(2880.0, 1620.0));
+        assert_eq!(screen, Some(Screen { pixels, scale: 1.5, zoom: 1.25 }));
     }
 
     #[test]
