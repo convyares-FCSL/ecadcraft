@@ -326,6 +326,9 @@ pub struct Route {
     /// (for a cable drawn as text, one per leg moved); left out for the automatic places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub label_at: Vec<f64>,
+    /// How its wire number is drawn, `above` or `inline`; left out where it follows its wire's type and the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_form: Option<m::connectivity::wiring::LabelForm>,
     /// Where its cable's length text sits, millimetres along it from its first point; left out for the automatic place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length_at: Option<f64>,
@@ -1559,6 +1562,7 @@ impl From<&m::Route> for Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at.clone(),
+            label_form: r.label_form,
             length_at: r.length_at,
         }
     }
@@ -1577,6 +1581,7 @@ impl From<Route> for m::Route {
             ends: r.ends.map(end),
             potential: r.potential,
             label_at: r.label_at,
+            label_form: r.label_form,
             length_at: r.length_at,
         }
     }

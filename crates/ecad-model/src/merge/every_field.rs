@@ -283,7 +283,7 @@ fn a_wire_and_a_line() {
         unset: json!({"page": id(2), "points": [{"x": 0.0, "y": 0.0}, {"x": 9.0, "y": 0.0}], "ends": ["Free", "Free"]}),
         set: json!({
             "page": id(3), "points": [{"x": 0.0, "y": 5.0}, {"x": 9.0, "y": 5.0}], "ends": [{"Point": id(4)}, "Free"], "potential": id(5),
-            "label_at": [2.0], "length_at": 3.0
+            "label_at": [2.0], "label_form": "inline", "length_at": 3.0
         }),
         same: &[],
         asks: &[],

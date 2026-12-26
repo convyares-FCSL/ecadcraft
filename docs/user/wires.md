@@ -217,7 +217,7 @@ Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or b
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+Space **Join wires**, or the wire wheel's **Join**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the list of Draw ▸ Schematic ▸ **Connect**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -461,7 +461,14 @@ in a small box across the wire, the wire hidden inside the box, and the cross-se
 just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
 The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
 wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
-which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
+which wins over the project's.
+
+One wire can differ from both: right-click it and click **Inline** on the left of the wheel, or **Above** where its number is
+inline now. The number's own wheel has it at the top right. With several wires picked, one click changes them all, in one step
+of undo; **Above / Inline** in the list of Draw ▸ Schematic ▸ **Number** does the same. **As the setting**, beside the slot,
+lets the wire follow its type and the project again. Where a wire's number is shown on another wire of its net, that number
+changes. Typed: `wirelabelform {"wires":["<id>"],"form":"inline"}` (`above`, or `setting`), and for the project
+`setdefault {"key": "wiring.label_form", "value": "inline"}`.
 
 **What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Standards ▸ Wire labels ▸
 **Potential on the wire label** (`wiring.label_potential`), **Size on the wire label** (`wiring.label_size`) and

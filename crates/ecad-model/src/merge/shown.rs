@@ -58,6 +58,7 @@ macro_rules! by_word {
     };
 }
 by_word!(
+    crate::connectivity::wiring::LabelForm,
     crate::objects::styles::cable::Shield,
     crate::objects::styles::cable::Supplied,
     crate::CableForm,

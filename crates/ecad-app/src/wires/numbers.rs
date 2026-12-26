@@ -2,12 +2,14 @@
 //! on the page shown or in the Wires table. The bottom bar says what was done. Renumber all is the Renumber dialog's
 //! ([`crate::devices::renumber_dialog`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_electrical::wires::commands::label_form::{FormWord, Wirelabelform, WirelabelformParams, lines_showing};
 use ecad_electrical::wires::commands::nets::{Fixwirenumbers, FixwirenumbersParams, Renumberwires, RenumberwiresParams};
 use ecad_electrical::wires::commands::wires::{self as rules, Numbers};
 use ecad_engine::pointer::kind::Target;
-use ecad_model::{PageId, WireId};
+use ecad_model::connectivity::wiring::LabelForm;
+use ecad_model::{PageId, RouteId, WireId};
 use ecad_text_macros::tr;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Segmented};
@@ -132,10 +134,7 @@ impl App {
     /// # Errors
     /// No wire is picked, or the command's refusal.
     pub(crate) fn fix_wires(&mut self, fixed: bool, target: Option<&Target>) -> Result<(), AppError> {
-        let wires: BTreeSet<WireId> = match target.filter(|t| t.pointed).and_then(|t| t.conductor) {
-            Some(w) => [w].into(),
-            None => self.picked_wires(),
-        };
+        let wires = self.wires_meant(target);
         if wires.is_empty() {
             return Err(AppError::refused(tr!("wires.numbers.pick_wires_first")));
         }
@@ -145,6 +144,57 @@ impl App {
             (0, false) => tr!("wires.numbers.nothing_to_free").to_string(),
             (n, true) => tr!("wires.numbers.fixed_n", n = n),
             (n, false) => tr!("wires.numbers.freed_n", n = n),
+        });
+        Ok(())
+    }
+
+    /// The wires an action is for: the one the wheel opened on, or those picked.
+    fn wires_meant(&mut self, target: Option<&Target>) -> BTreeSet<WireId> {
+        target.filter(|t| t.pointed).and_then(|t| t.conductor).map_or_else(|| self.picked_wires(), |w| [w].into())
+    }
+
+    /// The lines of the page shown that show the numbers of the wires meant, with how each is drawn.
+    fn number_lines(&mut self, target: Option<&Target>) -> BTreeMap<RouteId, LabelForm> {
+        let wires = self.wires_meant(target);
+        let (Some(p), Some(page)) = (self.project.clone(), self.panel.active) else { return BTreeMap::new() };
+        let look = &ecad_engine::styles::draw::LOOK;
+        p.read(&mut self.cad.session, |p, _| lines_showing(p.ledger.document(), page, &wires, look)).unwrap_or_default()
+    }
+
+    /// How the numbers of the wires meant are drawn: inline only where every one is; none where they show no number.
+    pub(crate) fn number_form(&mut self, target: Option<&Target>) -> Option<LabelForm> {
+        let lines = self.number_lines(target);
+        lines.values().copied().min_by_key(|f| *f == LabelForm::Inline)
+    }
+
+    /// Whether one of those numbers is drawn a way chosen for its line.
+    pub(crate) fn numbers_have_their_own_form(&mut self, target: &Target) -> bool {
+        let lines = self.number_lines(Some(target));
+        let Some(p) = self.project.clone() else { return false };
+        let own = |doc: &ecad_model::Document| lines.keys().any(|r| doc.routes().get(r).is_some_and(|r| r.label_form.is_some()));
+        p.read(&mut self.cad.session, |p, _| own(p.ledger.document())).unwrap_or(false)
+    }
+
+    /// Draw the numbers of the wire the wheel opened on, or of those picked, as `form` says; none turns them over.
+    ///
+    /// # Errors
+    /// No wire is picked, or the command's refusal.
+    pub(crate) fn form_numbers(&mut self, form: Option<FormWord>, target: Option<&Target>) -> Result<(), AppError> {
+        let wires = self.wires_meant(target);
+        if wires.is_empty() {
+            return Err(AppError::refused(tr!("wires.numbers.pick_wires_first")));
+        }
+        let form = form.unwrap_or(match self.number_form(target) {
+            Some(LabelForm::Inline) => FormWord::Above,
+            _ => FormWord::Inline,
+        });
+        let page = self.panel.active;
+        let done = self.call::<Wirelabelform>(WirelabelformParams { wires: wires.into_iter().collect(), form, page }).map_err(AppError::from)?;
+        self.ribbon.said = Some(match (done.numbers, form) {
+            (0, _) => tr!("wires.numbers.no_number_here").to_string(),
+            (_, FormWord::Above) => tr!("wires.numbers.n_above", n = done.changed),
+            (_, FormWord::Inline) => tr!("wires.numbers.n_inline", n = done.changed),
+            (_, FormWord::Setting) => tr!("wires.numbers.n_as_the_setting", n = done.changed),
         });
         Ok(())
     }

@@ -219,6 +219,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("renumberwires", json!({}));
         json!({"wires": [f.conductor], "fixed": true})
     }),
+    ("wirelabelform", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "form": "inline"})
+    }),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})

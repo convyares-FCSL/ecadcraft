@@ -126,7 +126,7 @@ a PLC device's once per run of its channels (at most `text.run.gap` apart). A te
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
 2, at its lower right; a feed-through or PE block beside its first side.
 
-- **Show or hide text** (type it in the search, or use the **Show or hide** slot of a selected
+- **Show or hide text** (type it in the search, or use the **Hide** slot of a selected
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.

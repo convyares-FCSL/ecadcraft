@@ -193,6 +193,12 @@
       "other": "{n} fixed numbers kept."
     },
     "wires.numbers.pick_wires_first": "Pick the wires first.",
+    "commands.actions.above_inline": "Above / Inline",
+    "commands.actions.as_the_setting": "As the setting",
+    "wires.numbers.no_number_here": "No number of this wire is shown on this page",
+    "wires.numbers.n_above": {"one": "{n} number above its wire.", "other": "{n} numbers above their wires."},
+    "wires.numbers.n_inline": {"one": "{n} number inline.", "other": "{n} numbers inline."},
+    "wires.numbers.n_as_the_setting": {"one": "{n} number as the setting.", "other": "{n} numbers as the setting."},
     "wires.numbers.nothing_to_fix": "Nothing to fix: the picked wires have no number, or a fixed one.",
     "wires.numbers.nothing_to_free": "Nothing to free: the picked wires have no fixed number.",
     "wires.numbers.fixed_n": {

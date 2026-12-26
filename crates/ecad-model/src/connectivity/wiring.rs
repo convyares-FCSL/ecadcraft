@@ -261,7 +261,8 @@ crate::word_enum! {
 }
 crate::word_enum! {
     /// How a conductor label is drawn: all of it in one run above the wire, or inline, its number in a box across the
-    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire type may override.
+    /// wire and its size and colour beside the box. The project's `wiring.label_form`, which a wire
+    /// type may override, and a line its type.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum LabelForm {
         /// One run above (or beside) the wire: `L1-04 2.5 BN`.

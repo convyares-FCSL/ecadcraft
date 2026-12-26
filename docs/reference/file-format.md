@@ -580,7 +580,8 @@ Each field is left out while empty.
   item's own id, so that it stays the same terminal when it is numbered again.
 - A route's `potential` (left out when none) is chosen for a line with a free end and kept until the wire it becomes takes
   it. Its `label_at` (left out for the automatic places) lists where its wire labels sit, in millimetres along it from
-  its first point: the number is shown at each of them. Its `length_at` (left out for the automatic place) is where the
+  its first point: the number is shown at each of them. Its `label_form` is `above` or
+  `inline`, left out where it follows its wire type and the project. Its `length_at` (left out for the automatic place) is where the
   length of its cable, drawn as text, sits, measured the same way.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`

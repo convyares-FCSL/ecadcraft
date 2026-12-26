@@ -614,6 +614,7 @@ const SCHEMATIC: &[Group] = &[
             next_early("Potential", Icon::Line, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
             early("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
+            early("Join", Icon::Junction, Run::Action("wire.jointool")),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
     ),
@@ -645,6 +646,7 @@ const SCHEMATIC: &[Group] = &[
         &[
             NUMBER_WIRES,
             early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            early("Above / Inline", Icon::TextSlot, Run::Action("wire.turnnumber")),
             early("Renumber devices", Icon::Number, Run::Shell(ShellRun::Renumber)),
             next_early("Not used", Icon::Close, Run::Action("point.notused")),
         ],

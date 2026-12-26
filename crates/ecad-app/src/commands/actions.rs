@@ -15,7 +15,7 @@
 //!   last-used tool and steps.
 //! - **The wheel** of a kind is the actions naming that kind in `wheel`, at their slot. Slots mean
 //!   the same on every wheel: [`Slot::Bottom`] deletes, [`Slot::Right`] goes to what the
-//!   object relates to, [`Slot::BottomRight`] shows its row; the three on the left copy, turn or
+//!   object relates to, [`Slot::BottomRight`] shows its row; the three on the left copy, turn, hide or
 //!   change it. An empty slot stays empty.
 //! - **Keys** act on the selection while the pointer is over the page and nothing prompts; no
 //!   two actions share one.
@@ -26,6 +26,7 @@
 use ecad_text_macros::tr;
 use ecad_widgets::Icon;
 
+use ecad_electrical::wires::commands::label_form::FormWord;
 use ecad_engine::cables::commands::ViewParam;
 use ecad_engine::pointer::kind::Target;
 
@@ -342,6 +343,9 @@ pub enum App {
     NumberWires(WireRun),
     /// Keep the numbers of the wires picked as they are through a renumber (`true`), or let them go (`fixwirenumbers`).
     FixWires(bool),
+    /// Draw the numbers of the wires picked so (`wirelabelform`); none: above where one is inline now, and inline where
+    /// it is above.
+    NumberForm(Option<FormWord>),
     /// Ask whose numbers to take off, and whether the fixed ones go too.
     TakeNumbersOff,
     Finalise,
@@ -552,7 +556,7 @@ fn on_arrow(c: &Context) -> Enabled {
 fn delete_text(c: &Context) -> Enabled {
     match c.target {
         Some(t) if t.kind == ObjectKind::Text && !t.free_text => {
-            Enabled::Greyed { why: tr!("commands.actions.name_is_generated_hide_it_instead", name = t.name.to_string()), next: Some("text.showhide") }
+            Enabled::Greyed { why: tr!("commands.actions.name_is_generated_hide_it_instead", name = t.name.to_string()), next: Some("text.hide") }
         }
         _ => write(c),
     }
@@ -1138,7 +1142,18 @@ pub const ACTIONS: &[Action] = &[
         write,
     ),
     slot("wire.potential", "potential", Params::Choose(Choices::Potentials), "Set potential", Icon::Wire, &[(K::Wire, S::BottomLeft)], write),
-    slot("wire.join", "joinwires", Params::At, "Join", Icon::Junction, &[(K::Wire, S::Left)], write),
+    // The wheel has one of the two: what the number is not now.
+    slot(
+        "wire.inline",
+        "wirelabelform",
+        Params::App(App::NumberForm(Some(FormWord::Inline))),
+        "Inline",
+        Icon::TextSlot,
+        &[(K::Wire, S::Left)],
+        write,
+    ),
+    slot("wire.above", "wirelabelform", Params::App(App::NumberForm(Some(FormWord::Above))), "Above", Icon::Text, &[], write),
+    slot("wire.formassetting", "wirelabelform", Params::App(App::NumberForm(Some(FormWord::Setting))), "As the setting", Icon::Text, &[], write),
     // The wire's own settings: its section in Properties.
     slot("wire.settings", "", Params::App(App::Properties), "Wire settings", Icon::Properties, &[(K::Wire, S::TopLeft)], ok),
     slot("wireend.connect", "connect", Params::StartAt, "Connect", Icon::Connect, &[(K::WireEnd, S::Top)], write),
@@ -1173,7 +1188,9 @@ pub const ACTIONS: &[Action] = &[
     slot("cable.reference", "cablereference", Params::StartAt, "Add reference", Icon::GoTo, &[(K::Cable, S::TopLeft)], write),
     // ---- Text.
     slot("text.edit", "", Params::App(App::EditText), "Edit", Icon::Edit, &[(K::Text, S::Top)], write),
-    slot("text.showhide", "showtext", Params::StartAt, "Show or hide", Icon::Eye, &[(K::Text, S::TopRight)], write),
+    slot("text.hide", "showtext", Params::StartAt, "Hide", Icon::Eye, &[(K::Text, S::BottomLeft)], write),
+    // On a hidden text, while hidden texts are shown.
+    slot("text.show", "showtext", Params::StartAt, "Show", Icon::Eye, &[], write),
     slot("text.move", "textplace", Params::StartAt, "Move text", Icon::Move, &[(K::Text, S::Left), (K::Reference, S::Left)], movable),
     slot(
         "text.position",
@@ -1181,7 +1198,7 @@ pub const ACTIONS: &[Action] = &[
         Params::Choose(Choices::Anchors),
         "Position",
         Icon::Move,
-        &[(K::Text, S::TopLeft), (K::Reference, S::TopLeft)],
+        &[(K::Text, S::TopRight), (K::Reference, S::TopLeft)],
         movable,
     ),
     // ---- Continuation arrow.
@@ -1350,6 +1367,14 @@ pub const ACTIONS: &[Action] = &[
         "Fix number",
         Icon::Number,
         &["wire tag", "wire number", "keep", "lock"],
+    ),
+    search_only(
+        "wire.turnnumber",
+        "wirelabelform",
+        Params::App(App::NumberForm(None)),
+        "Above / Inline",
+        Icon::TextSlot,
+        &["wire tag", "wire number", "label form", "in line", "swap"],
     ),
     search_only(
         "wire.free",
@@ -1736,6 +1761,8 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
 pub const ALSO: &[(&str, &[&str])] = &[
     ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere"]),
+    ("wire.inline", &["wire.formassetting"]),
+    ("wire.above", &["wire.formassetting"]),
     ("cable.reference", &["edit.scoot"]),
     ("edit.move", &["edit.scoot"]),
     ("symbol.edit", ON_SYMBOL),
@@ -1749,8 +1776,9 @@ const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymb
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
 /// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a PLC slot has Flip where
 /// another device has Rotate, a jumper bar's line has Hide
-/// jumper bar on its strip's wheel, and several wires have Make busbar where a
-/// selection has Mirror (which keeps its key and its button).
+/// jumper bar on its strip's wheel, and several wires have Make busbar and Inline where a
+/// selection has Mirror and Rotate (which keep their keys and their buttons). A wire's number has Inline where a
+/// device's text has the places round its symbol.
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1771,28 +1799,24 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     {
         *slot = find("jumper.hide");
     }
-    // Only a device's text has places round a symbol; what a person typed on the page moves as any drawing does.
-    let number = target.kind == ObjectKind::Text && target.conductor.is_some();
-    if (number || target.free_text || target.kind == ObjectKind::Reference && target.cable.is_some())
-        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
-    {
-        *slot = find("edit.scoot").filter(|_| number);
-    }
-    // A wire's number is changed as from its wire.
-    if number && let Some(slot) = out.get_mut(Slot::Top.index()) {
-        *slot = find("wire.editnumber");
-    }
-    if target.kind == ObjectKind::Text && target.free_text {
-        for (at, id) in [(Slot::Left, Some("edit.move")), (Slot::TopRight, None)] {
-            if let Some(slot) = out.get_mut(at.index()) {
-                *slot = id.and_then(find);
-            }
+    let text = target.kind == ObjectKind::Text;
+    let own: &[(Slot, Option<&str>)] = if target.wires {
+        &[(Slot::Left, Some("wire.inline")), (Slot::TopLeft, Some("wire.busbar"))]
+    } else if text && target.free_text {
+        // What a person typed on the page moves as any drawing does, and is deleted, not hidden.
+        &[(Slot::Left, Some("edit.move")), (Slot::TopRight, None), (Slot::BottomLeft, None)]
+    } else if text && target.conductor.is_some() {
+        // A wire's number is changed as from its wire.
+        &[(Slot::Top, Some("wire.editnumber")), (Slot::TopRight, Some("wire.inline")), (Slot::TopLeft, Some("edit.scoot"))]
+    } else if target.kind == ObjectKind::Reference && target.cable.is_some() {
+        &[(Slot::TopLeft, None)]
+    } else {
+        &[]
+    };
+    for (at, id) in own {
+        if let Some(slot) = out.get_mut(at.index()) {
+            *slot = id.and_then(find);
         }
-    }
-    if target.wires
-        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
-    {
-        *slot = find("wire.busbar");
     }
     out
 }
