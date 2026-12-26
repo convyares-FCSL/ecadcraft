@@ -62,8 +62,10 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   and then every copy starts with it. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
   `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Power reads the roles of these devices only; on another
   device a point set to the supply side says that it takes its supply there and gives none to a motor
-  ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A power supply or a breaker with no role on
-  any of its points feeds nothing until you set them.
+  ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A breaker or a fuse with no role on
+  any of its points takes them from its symbol; when that says nothing either, Checks reports it
+  ([Protective device with no poles marked](checks/ratings.md#protective-device-with-no-poles-marked)). A power supply with none feeds
+  nothing until you set them.
 - A contact round a fuse or a breaker leads back to the net that feeds it. What is on that net is fed there, not through the
   fuse, so neither the fuse nor the wire that feeds it counts it. A contact that leads back further up, past another contact
   before the fuse, is not told apart: the fuse counts what is there too, and can read high.

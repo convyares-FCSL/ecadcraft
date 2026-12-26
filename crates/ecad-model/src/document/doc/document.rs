@@ -10,6 +10,8 @@ use crate::error::{ModelError, Result};
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
 
 use super::{Properties, cable::*, definition::*, device::*, drawing::*, settings::*};
+use crate::objects::devices::DeviceType;
+use crate::objects::role::PartRole;
 use crate::objects::wire::{End, Wire};
 
 /// The authoritative document: everything stored, nothing derived.
@@ -821,6 +823,50 @@ impl Document {
     /// Connection points of `owner` (a device or a drawing aid), in ID order.
     pub fn connection_points_of(&self, owner: impl Into<ConnectionPointOwner>) -> impl Iterator<Item = (ConnectionPointId, &ConnectionPoint)> {
         referrers(&self.index.component_connection_points, &owner.into()).filter_map(|id| self.connection_points.get(&id).map(|t| (id, t)))
+    }
+
+    /// The side of its device connection point `t` is on: its own, and of a protective device with no side on any point, what
+    /// its symbol gives, by its point or by the marking ([`Protection::marked_side`]). The points of an auxiliary contact
+    /// and an earth have none.
+    ///
+    /// [`Protection::marked_side`]: crate::objects::devices::Protection::marked_side
+    pub fn point_role(&self, t: ConnectionPointId) -> Option<PointRole> {
+        let point = self.connection_points.get(&t)?;
+        if point.role.is_some() {
+            return point.role;
+        }
+        let device = point.device()?;
+        let DeviceType::Protection(p) = &self.devices.get(&device)?.device_type else { return None };
+        if point.protective_earth || self.connection_points_of(device).any(|(_, x)| x.role.is_some()) {
+            return None;
+        }
+        let (definition, from) = self.symbol_point(t)?;
+        let marked = |label: Option<&str>| p.marked_side(label.filter(|_| definition.part_role != PartRole::Contact)?, point.polarity);
+        // A point given another label is still the one its symbol marks.
+        from.role.or_else(|| marked(point.label.as_deref())).or_else(|| marked(from.label.as_deref().or(from.key.as_def())))
+    }
+
+    /// The symbol that draws connection point `t`, and the point of it that `t` was made from.
+    pub fn symbol_point(&self, t: ConnectionPointId) -> Option<(&Definition, &ConnectionPointDef)> {
+        let point = self.connection_points.get(&t)?;
+        let key = point.key.as_ref()?;
+        // A symbol that lists no points shows its device's by their keys.
+        let shows = |r: &Representation| r.connection_points.is_empty() || r.connection_points.contains_key(&t);
+        let drawn = self.representations_of(point.owner.subject()).filter(|(_, r)| shows(r));
+        drawn.filter_map(|(_, r)| self.rep_definition(r)).find_map(|d| {
+            let from = d.connection_points.iter().find(|x| x.key == *key)?;
+            Some((d, from))
+        })
+    }
+
+    /// Whether connection point `t` is on the load side of an overcurrent protective device: what is wired there is what the
+    /// device protects.
+    pub fn load_side(&self, t: ConnectionPointId) -> bool {
+        let Some(point) = self.connection_points.get(&t) else { return false };
+        match point.device().and_then(|c| self.devices.get(&c)).map(|d| &d.device_type) {
+            Some(DeviceType::Protection(p)) => p.is_load_side(self.point_role(t), point.label.as_deref()),
+            _ => false,
+        }
     }
 
     /// Whether any conductor end is attached to `connection_point`, through the index, without listing them.

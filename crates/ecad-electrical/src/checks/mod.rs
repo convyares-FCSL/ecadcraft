@@ -120,6 +120,8 @@ pub enum Fix {
     ShowReports,
     /// **Update from library**: `starterupdate`, every out-of-date built-in symbol.
     UpdateStarters,
+    /// The poles the row names, or the same ones the other way round (`poles`).
+    MarkPoles(DeviceId),
     /// Offer the drawn count (`setprop terminal_blocks`, PE kept): Offer 14.
     OfferDrawn(DeviceId),
     /// Renumber the strip's terminal blocks (`renumber {kind: "terminal_blocks"}`).
@@ -367,6 +369,7 @@ impl Check {
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
             | Kind::Reversed
+            | Kind::NoPoles
             | Kind::StripNotJoined
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
@@ -523,6 +526,8 @@ pub enum Key {
     DeadEnd(DeviceId),
     /// A DC device connected the wrong way round ([`reversed`]).
     Reversed(DeviceId),
+    /// A protective device whose poles are not marked ([`crate::symbols::poles`]).
+    Poles(DeviceId),
     /// A motor whose rating does not suit its supply ([`crate::devices::supply`]).
     MotorSupply(DeviceId),
     /// A strip's terminals of one potential that are not linked ([`miswired`]).
@@ -730,6 +735,7 @@ impl Scope {
             Key::Miswired(_)
             | Key::DeadEnd(_)
             | Key::Reversed(_)
+            | Key::Poles(_)
             | Key::MotorSupply(_)
             | Key::StripLinks(_)
             | Key::Rating(_)

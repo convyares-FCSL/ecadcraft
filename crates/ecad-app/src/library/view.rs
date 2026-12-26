@@ -207,6 +207,12 @@ impl App {
             let version = edited.and_then(|id| doc.definitions().get(&id).map(|d| (id, d)));
             let lineage = version.and_then(|(id, d)| symbols::project::Version::of(id, d)).map(|v| v.lineage);
             let missing = draft.missing(doc, lineage);
+            let from = draft.from.as_deref().and_then(|f| u128::from_str_radix(f, 16).ok()).map(DefinitionId::from);
+            let device_type = version
+                .map(|(_, d)| d.device_type.clone())
+                .or_else(|| doc.definitions().get(&from?).map(|d| d.device_type.clone()))
+                .or_else(|| symbols::catalogue::STARTERS.iter().find(|s| Some(s.id) == from)?.definition().ok().map(|d| d.device_type.clone()));
+            let poles = device_type.and_then(|ty| symbols::poles::asked(&ty, &draft.shape.points));
             let mut accepted = draft.clone();
             let missing_after_offers = match accepted.accept_all() {
                 Ok(()) => accepted.missing(doc, lineage),
@@ -245,7 +251,7 @@ impl App {
                 }
                 _ => tr!("library.view.project_new").to_string(),
             };
-            Info { missing, missing_after_offers, overrides, versions, source, writable }
+            Info { missing, missing_after_offers, poles, overrides, versions, source, writable }
         })
         .unwrap_or_default()
     }

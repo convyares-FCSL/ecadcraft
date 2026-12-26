@@ -18,14 +18,12 @@ use ecad_model::{DeviceType, Polarity};
 use super::miswired::{device_shorts, net_of};
 use super::places::connection_point_place;
 use super::*;
-use crate::circuits::trace::{MAX_TRACE_NETS, Step, pair, step};
+use crate::circuits::trace::{MAX_TRACE_NETS, Step, across_pole, step};
 use crate::devices::traits::Protects;
 
 /// The points on the other side of `t` in what always conducts: a terminal, a plug, a fuse or a breaker.
 fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
-    let labelled = |l: &str| doc.connection_points_of(c).filter(|(_, y)| y.label.as_deref() == Some(l)).map(|(id, _)| id).collect();
-    let label = x.label.as_deref().unwrap_or("");
+    let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Vec::new() };
     match doc.devices().get(&c).map(|d| &d.device_type) {
         Some(DeviceType::TerminalStrip(_)) => crate::terminal_strips::terminal_blocks::positions(doc, c)
             .into_iter()
@@ -39,13 +37,10 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
             if p.kind().by_output() {
                 // Every output is fed from its one + point.
                 let feeds = |y: &ecad_model::ConnectionPoint| y.polarity == Some(Polarity::Plus);
-                let way = p.load_side(x);
+                let way = doc.load_side(t);
                 doc.connection_points_of(c).filter(|(_, y)| way && feeds(y)).map(|(id, _)| id).collect()
-            } else if x.role.is_some() {
-                pair(label).map(|o| labelled(&o)).unwrap_or_default()
             } else {
-                // Its auxiliary contact.
-                Vec::new()
+                across_pole(doc, c, t)
             }
         }
         _ => Vec::new(),

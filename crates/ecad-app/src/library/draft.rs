@@ -349,6 +349,19 @@ impl Draft {
         }
     }
 
+    /// Set the sides of a protective device's poles in one step: the points it is fed at, and those that feed its load.
+    pub fn set_poles(&mut self, poles: &ecad_electrical::symbols::poles::Poles) {
+        self.step();
+        for p in &mut self.shape.points {
+            let label = p.label.as_ref().map_or_else(|| p.key.to_string(), ToString::to_string);
+            if poles.fed_at.contains(&label) {
+                p.role = Some(ecad_model::PointRole::Supply);
+            } else if poles.feeds.contains(&label) {
+                p.role = Some(ecad_model::PointRole::Output);
+            }
+        }
+    }
+
     /// The slot texts already used (greyed in the chips).
     pub fn used_slot_texts(&self) -> Vec<&str> {
         self.shape

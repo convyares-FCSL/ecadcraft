@@ -326,6 +326,7 @@ An IP address starting with 0, 127, or 224 and above is no device's.
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
+| [Protective device with no poles marked](checks/ratings.md#protective-device-with-no-poles-marked) | `no-poles` | Error |
 | [Device with no rating](checks/ratings.md#device-with-no-rating) | `no-rating` | Warning |
 | [Rating differs from its supply](checks/ratings.md#rating-differs-from-its-supply) | `supply-mismatch` | Warning |
 | [Wire or cable rated below its protective device](checks/ratings.md#wire-or-cable-rated-below-its-protective-device) | `rating-under` | Error |

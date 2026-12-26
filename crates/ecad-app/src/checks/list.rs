@@ -106,6 +106,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             // Named by `cp::plc_buttons` above.
             Fix::Plc(..) => "",
             Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
+            Fix::MarkPoles(_) => crate::text::label(cp::MARK_POLES),
             Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),

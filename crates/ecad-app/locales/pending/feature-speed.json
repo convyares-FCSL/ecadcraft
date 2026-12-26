@@ -30,7 +30,16 @@
     "checks.which.who_load_at_least_above_the_amps_together": "{who} load is at least {load} A, the loads whose current is known; above the {amps} A of {device} together",
     "checks.which.who_is_fed_at_once_all_together": "{who} is fed by {devices} at once; sized for {amps} A, all of them together",
     "checks.which.who_is_fed_at_once_known_together": "{who} is fed by {devices} at once; sized for {amps} A, the ratings that are known together",
-    "checks.which.who_is_fed_at_once": "{who} is fed by {devices} at once"
+    "checks.which.who_is_fed_at_once": "{who} is fed by {devices} at once",
+    "library.details.which_points_are_its_poles": "Which points are its poles? What it protects is what its load side feeds.",
+    "library.details.fed_at_with_to_the_load": "Fed at {points}, with {load} to the load",
+    "cmd.poles": "Mark Poles",
+    "checks.kind.no_poles": "Protective device with no poles marked",
+    "checks.panel.yes_mark_them": "Yes, mark them",
+    "checks.panel.other_way_round": "Other way round",
+    "checks.which.tag_has_no_poles_marked_fed_at": "{tag} has no poles marked: ECAD can't tell what it protects. Is it fed at {in}, with {out} to the load?",
+    "checks.which.tag_has_no_output_marked": "{tag} has no output marked: ECAD can't tell what it protects. Label each output with its number, and set its side to Output in Properties, Symbol, Connection points",
+    "checks.which.tag_has_no_poles_marked": "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -63,7 +72,16 @@
     "checks.which.who_load_at_least_above_the_amps_together": "La charge de {who} est d'au moins {load} A, les charges au courant connu ; elle dépasse les {amps} A de {device} au total",
     "checks.which.who_is_fed_at_once_all_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, tous ensemble",
     "checks.which.who_is_fed_at_once_known_together": "{who} est alimenté en même temps par {devices} ; dimensionné pour {amps} A, les calibres connus ensemble",
-    "checks.which.who_is_fed_at_once": "{who} est alimenté en même temps par {devices}"
+    "checks.which.who_is_fed_at_once": "{who} est alimenté en même temps par {devices}",
+    "library.details.which_points_are_its_poles": "Quels points sont ses pôles ? Il protège ce qu'alimente son côté charge.",
+    "library.details.fed_at_with_to_the_load": "Alimenté en {points}, avec {load} vers la charge",
+    "cmd.poles": "Marquer les pôles",
+    "checks.kind.no_poles": "Appareil de protection sans pôle indiqué",
+    "checks.panel.yes_mark_them": "Oui, les indiquer",
+    "checks.panel.other_way_round": "Dans l'autre sens",
+    "checks.which.tag_has_no_poles_marked_fed_at": "{tag} n'a pas de pôle indiqué : ECAD ne peut pas dire ce qu'il protège. Est-il alimenté en {in}, avec {out} vers la charge ?",
+    "checks.which.tag_has_no_output_marked": "{tag} n'a pas de sortie indiquée : ECAD ne peut pas dire ce qu'il protège. Donnez à chaque sortie son numéro, et réglez son côté sur Sortie dans Propriétés, Symbole, Points de connexion",
+    "checks.which.tag_has_no_poles_marked": "{tag} n'a pas de pôle indiqué : ECAD ne peut pas dire ce qu'il protège. Réglez le côté de ses points dans Propriétés, Symbole, Points de connexion"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -96,6 +114,15 @@
     "checks.which.who_load_at_least_above_the_amps_together": "Die Last von {who} beträgt mindestens {load} A, die Lasten mit bekanntem Strom; sie liegt über den {amps} A von {device} zusammen",
     "checks.which.who_is_fed_at_once_all_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, alle zusammen",
     "checks.which.who_is_fed_at_once_known_together": "{who} wird gleichzeitig von {devices} gespeist; bemessen für {amps} A, die bekannten Bemessungsströme zusammen",
-    "checks.which.who_is_fed_at_once": "{who} wird gleichzeitig von {devices} gespeist"
+    "checks.which.who_is_fed_at_once": "{who} wird gleichzeitig von {devices} gespeist",
+    "library.details.which_points_are_its_poles": "Welche Anschlüsse sind seine Pole? Er schützt, was seine Lastseite speist.",
+    "library.details.fed_at_with_to_the_load": "Gespeist an {points}, mit {load} zur Last",
+    "cmd.poles": "Pole kennzeichnen",
+    "checks.kind.no_poles": "Schutzgerät ohne gekennzeichnete Pole",
+    "checks.panel.yes_mark_them": "Ja, kennzeichnen",
+    "checks.panel.other_way_round": "Andersherum",
+    "checks.which.tag_has_no_poles_marked_fed_at": "{tag} hat keine gekennzeichneten Pole: ECAD kann nicht sagen, was es schützt. Wird es an {in} gespeist, mit {out} zur Last?",
+    "checks.which.tag_has_no_output_marked": "{tag} hat keinen gekennzeichneten Ausgang: ECAD kann nicht sagen, was es schützt. Jeden Ausgang mit seiner Nummer beschriften und seine Seite unter Eigenschaften, Symbol, Anschlusspunkte auf Ausgang setzen",
+    "checks.which.tag_has_no_poles_marked": "{tag} hat keine gekennzeichneten Pole: ECAD kann nicht sagen, was es schützt. Seite seiner Punkte unter Eigenschaften, Symbol, Anschlusspunkte setzen"
   }
 }

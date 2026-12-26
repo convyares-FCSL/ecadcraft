@@ -207,6 +207,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::devices::commands::network_connection::Networkconnection>(),
     Entry::of::<ecad_electrical::devices::commands::network_cable::Networkcable>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
+    Entry::of::<ecad_electrical::devices::commands::point_role::Poles>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
     Entry::of::<ecad_electrical::devices::commands::main_symbol::Mainsymbol>(),

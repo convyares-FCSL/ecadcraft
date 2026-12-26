@@ -309,7 +309,9 @@ pub(crate) fn ways_back(doc: &Document, nets: impl IntoIterator<Item = NetKey>) 
     let mut made = false;
     // A point where a device takes its supply, or its earth, gives none.
     let gives = |t: ConnectionPointId| {
-        doc.connection_points().get(&t).is_some_and(|x| !x.protective_earth && x.role != Some(ecad_model::PointRole::Supply)) && may_supply(doc, t)
+        doc.connection_points().get(&t).is_some_and(|x| !x.protective_earth)
+            && doc.point_role(t) != Some(ecad_model::PointRole::Supply)
+            && may_supply(doc, t)
     };
     for n in nets {
         back.named.extend(trace_back(doc, n, Ways::Every, &mut |t| made |= gives(t), &mut back.passed));

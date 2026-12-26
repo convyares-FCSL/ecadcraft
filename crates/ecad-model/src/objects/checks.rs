@@ -252,6 +252,8 @@ check_kinds! {
     TooManyContacts = "too-many-contacts", Devices, Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
     /// set (a rating note does not count).
+    /// A protective device with no point on its load side.
+    NoPoles = "no-poles", Ratings, Error, "Protective device with no poles marked";
     NoRating = "no-rating", Ratings, Warning, "Device with no rating";
     /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
     SupplyMismatch = "supply-mismatch", Ratings, Warning, "Rating differs from its supply";
