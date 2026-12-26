@@ -2,5 +2,6 @@
 //! a picture whose bytes are lost, and how one is seen and changed on its page.
 mod commands;
 mod drawn;
+mod logos;
 mod pictures;
 mod ready;

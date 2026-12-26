@@ -109,7 +109,12 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
             draw(value, text.value.bold(), Align::Centre),
         ),
         // Project: a logo box and the owner line, the project, the customer and the status.
-        BlockItem::Logo { at: Rect::new(xp + 2.0, y1 + 4.0, PROJECT_MM - 4.0, TOP_ROW_MM - 5.0), name: String::new(), prims: Vec::new() },
+        BlockItem::Logo {
+            at: Rect::new(xp + 2.0, y1 + 4.0, PROJECT_MM - 4.0, TOP_ROW_MM - 5.0),
+            name: String::new(),
+            prims: Vec::new(),
+            image: None,
+        },
         // The owner line: `company` is a free project key, not an info field.
         BlockItem::Field {
             at: Rect::new(xp + 2.0, y1 + 0.5, PROJECT_MM - 4.0, 3.0),

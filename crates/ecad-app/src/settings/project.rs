@@ -6,12 +6,11 @@
 //! Project info shows the fields that exist today (title, drawing number, customer, status, the
 //! default function and location, the project's list of functions and locations
 //! ([`crate::settings::designations`]), and the free properties). People and approval, where each title
-//! block field is filled from, the
-//! customer logo, the project's language and units are placeholders: they
-//! have no data yet.
+//! block field is filled from, the project's language and units are placeholders: they
+//! have no data yet. The logo is chosen from the project's images and set at once (`projectlogo`).
 
 use ecad_text_macros::tr;
-use ecad_widgets::control::TextEntry;
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -19,8 +18,10 @@ use crate::settings::sheets::{Out, Popout};
 use crate::settings::{card, dashed_rect, later_row, row};
 use crate::shell::app::App;
 use crate::shell::bar;
+use ecad_electrical::images::commands::{Projectlogo, ProjectlogoParams};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
+use ecad_model::ImageId;
 
 /// The title block preview, and a field's box in it (smallest width, height).
 const PREVIEW_H: f32 = 172.0;
@@ -39,6 +40,8 @@ pub(crate) const NO_PROJECT: &str = "No project is open.";
 /// Save and Cancel (the popouts' stable ids, their author ids).
 pub(crate) const OK: &str = "ecad.projectprops.ok";
 pub(crate) const CANCEL: &str = "ecad.projectprops.cancel";
+/// The logo's stable id.
+pub(crate) const LOGO: &str = "ecad.project.logo";
 /// The title block preview's stable id.
 pub(crate) const TITLE_BLOCK: &str = "settings.project.title_block";
 
@@ -72,6 +75,18 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
         crate::canvas::Sheet::Dark => tr!("settings.display.dark"),
     };
+    // The project's images by name, none first, and which is its logo.
+    let (images, was) = t
+        .read_doc(|d| {
+            let ids = ecad_electrical::images::by_name(d);
+            let named = |id: &ImageId| d.images().get(id).map(|i| i.name.to_string()).unwrap_or_default();
+            (ids.iter().map(|id| (*id, named(id))).collect::<Vec<_>>(), d.settings().logo)
+        })
+        .unwrap_or_default();
+    let mut logo_names = vec![tr!("settings.project.no_logo")];
+    logo_names.extend(images.iter().map(|(_, n)| n.as_str()));
+    let logo_was = was.and_then(|l| images.iter().position(|(id, _)| *id == l)).map_or(0, |i| i + 1);
+    let mut logo = logo_was;
     let Some(d) = &mut t.dialogs.project_props else { return };
     let ro = d.read_only;
     let mut out = None;
@@ -204,7 +219,12 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     );
                     ui.add_space(space::M);
                     later_row(ui, tr!("settings.project.filled_from"), tr!("settings.project.where_each_field_comes_from_comes"));
-                    later_row(ui, tr!("settings.project.customer_logo"), tr!("settings.project.drop_an_image_comes_later"));
+                    let label = tr!("title_blocks.canvas.logo");
+                    row(ui, label, |ui| {
+                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
+                    });
+                    let grey = |words: &str| egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3));
+                    ui.add(egui::Label::new(grey(tr!("settings.project.logo_note"))).wrap());
                 },
             );
             ui.add_space(space::L);
@@ -252,6 +272,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             });
         });
     });
+    if logo != logo_was {
+        let image = logo.checked_sub(1).and_then(|i| images.get(i)).map(|(id, _)| *id);
+        if let Err(e) = t.call::<Projectlogo>(ProjectlogoParams { image })
+            && let Some(d) = &mut t.dialogs.project_props
+        {
+            d.error = Some(e.to_string());
+        }
+    }
     if let Some(o) = out {
         t.project_props_out(o);
     }

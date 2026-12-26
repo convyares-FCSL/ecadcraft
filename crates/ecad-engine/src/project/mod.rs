@@ -814,6 +814,9 @@ pub(crate) fn project_page_kept(
         let index = u32::try_from(i).map_err(|_| "the frame has too many parts").map_err(ProjectError::refused)?;
         let h = prev.frame_part(index).unwrap_or_else(|| d.new_handle());
         let mut e = crate::pages::frame::styled_entity(part, h, frame_rgb, colours);
+        if let EntityKind::Picture(p) = &mut e.kind {
+            p.source.bytes = d.picture_files.get(&p.source.key).cloned();
+        }
         crate::styles::draw::printable(&d, &mut e);
         store.push(e);
         map.insert_frame(index, h);

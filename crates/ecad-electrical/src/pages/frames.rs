@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet::SheetSpec;
-use ecad_model::{Document, LengthUnit, ObjectRef, Op, PageId};
+use ecad_model::{Document, Image, LengthUnit, ObjectRef, Op, PageId};
 
-use ecad_model::objects::title_block::{Binding, BlockItem, PrintField};
+use ecad_model::objects::title_block::{Binding, BlockItem, PrintField, TitleBlockLayout};
 
 use crate::defaults::print;
 use crate::language::{Language, Prints};
@@ -116,6 +116,8 @@ pub struct FrameInput {
     pub project: BTreeMap<String, String>,
     /// The newest issued revision's fields the block's fields read (besides `rev`).
     pub newest: BTreeMap<String, String>,
+    /// The image each of the block's logos shows, by the item's index: its own, or the project's for one with no drawing.
+    pub logos: BTreeMap<usize, Image>,
     /// The page's user fields the block's fields read, those with a name.
     pub user: BTreeMap<ecad_model::UserFieldNo, String>,
 }
@@ -140,6 +142,7 @@ impl FrameInput {
         let block = captioned(look.title_block(doc, &id, &sheet, &draw.margins, &text), lang);
         let (project, newest) = crate::title_blocks::bind::read(doc, &block.layout);
         let user = crate::title_blocks::bind::user(doc, page, &block.layout);
+        let logos = logos(doc, &block.layout);
         // The rows the block's tables can show.
         let rows = block
             .layout
@@ -188,9 +191,26 @@ impl FrameInput {
             block,
             project,
             newest,
+            logos,
             user,
         }
     }
+}
+
+/// The image each logo of `layout` shows, by the item's index: the one it names, or the project's when it has no drawing of
+/// its own.
+fn logos(doc: &Document, layout: &TitleBlockLayout) -> BTreeMap<usize, Image> {
+    let shown = |item: &BlockItem| match item {
+        BlockItem::Logo { image: Some(id), .. } => doc.images().get(id),
+        BlockItem::Logo { image: None, prims, .. } if prims.is_empty() => project_logo(doc),
+        _ => None,
+    };
+    layout.items.iter().enumerate().filter_map(|(i, item)| Some((i, shown(item)?.clone()))).collect()
+}
+
+/// The project's logo.
+pub fn project_logo(doc: &Document) -> Option<&Image> {
+    doc.images().get(&doc.settings().logo?)
 }
 
 /// `block` with its captions in `lang`, when it is the built-in one: those of a block a person made are their words.
@@ -248,7 +268,9 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
     use ecad_model::document::effect::Effect;
     match effect {
         Effect::DeviceLink { .. } => false,
-        Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit,
+        Effect::Settings { before, after } => before.sheet != after.sheet || before.length_unit != after.length_unit || before.logo != after.logo,
+        // The picture of a logo it shows.
+        Effect::Image { before, .. } => before.is_some_and(|i| shown.logos.values().any(|l| l == i)),
         // Only what the title block shows: its fields, the defaults pages inherit, and issuing.
         // A text size or the font (the `text.` keys).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if ecad_model::look::is_reserved_key(key.raw) => true,
@@ -324,7 +346,6 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
         | Effect::Underlay { .. }
-        | Effect::Image { .. }
         | Effect::PlacedImage { .. }
         | Effect::Definition { .. } => false,
     }

@@ -334,6 +334,12 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
 ];
 
 /// Folders, pages, designations, the project and its styles.
+/// A note on a page.
+fn note(c: &mut Client) -> Value {
+    c.exec("text", json!({"text": "Drain pump", "at": [60, 100]}));
+    c.exec("findtext", json!({"find": "Drain pump"}))["texts"][0]["text"].clone()
+}
+
 const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("conflicts", |c, f| {
         c.exec("setfunction", json!({"device": f.contact, "value": "=F2"}));
@@ -400,6 +406,12 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("deleteplacedimage", |c, _| {
         let of = image(c);
         json!({"placed": c.exec("placeimage", json!({"image": of}))["placed"]})
+    }),
+    ("projectlogo", |c, _| json!({"image": image(c)})),
+    ("modifytext", |c, _| json!({"text": note(c), "says": "Feed pump"})),
+    ("replacetext", |c, _| {
+        note(c);
+        json!({"find": "drain", "replace": "feed"})
     }),
     ("deviceimages", |c, f| json!({"device": f.coil, "images": [image(c)]})),
     ("panelnote", |c, _| {

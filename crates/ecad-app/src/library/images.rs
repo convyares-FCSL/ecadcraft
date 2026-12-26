@@ -12,7 +12,7 @@ use ecad_electrical::images::commands::{Removeimage, RemoveimageParams, Renameim
 use ecad_engine::background::{At, Jobs};
 use ecad_engine::images::commands::{Addimage, AddimageParams, Cleanupimages, CleanupimagesParams, Replaceimage, ReplaceimageParams, size_words};
 use ecad_model::objects::image::{AssetHash, ImageMedia};
-use ecad_model::{DeviceId, Document, ImageId, PageId, ProjectId, Pt};
+use ecad_model::{DeviceId, Document, ImageId, PageId, ProjectId, Pt, StyleRef};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Picture, Table, TableEvent, TableSource, Width};
@@ -46,8 +46,22 @@ pub const RESULT: &str = "ecad.library.images.result";
 /// Where an image is used.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Use {
-    Page { page: PageId, number: String, at: Pt },
-    Device { device: DeviceId, tag: String },
+    Page {
+        page: PageId,
+        number: String,
+        at: Pt,
+    },
+    Device {
+        device: DeviceId,
+        tag: String,
+    },
+    /// The project's logo.
+    Logo,
+    /// A logo in this title block.
+    TitleBlock {
+        frame: StyleRef,
+        name: String,
+    },
 }
 
 impl Use {
@@ -55,6 +69,8 @@ impl Use {
         match self {
             Use::Page { number, .. } => tr!("publish.page_number", number = number.clone()).to_string(),
             Use::Device { tag, .. } => tag.clone(),
+            Use::Logo => tr!("library.images.project_logo").to_string(),
+            Use::TitleBlock { name, .. } => tr!("library.images.title_block_name", name = name.clone()).to_string(),
         }
     }
 }
@@ -249,6 +265,11 @@ impl ImagesView {
                 }
                 let devices = ecad_electrical::images::devices_with(doc, *id);
                 used.extend(devices.into_iter().map(|d| Use::Device { device: d, tag: ecad_electrical::devices::tags::tag_words(doc, d) }));
+                if doc.settings().logo == Some(*id) {
+                    used.push(Use::Logo);
+                }
+                let blocks = ecad_electrical::images::title_blocks_with(doc, *id);
+                used.extend(blocks.into_iter().map(|(frame, name)| Use::TitleBlock { frame, name }));
                 Row { id: *id, name: i.name.to_string(), hash: i.hash, media: i.media, px: i.px, bytes: i.bytes, before: i.before, used }
             })
             .collect();
@@ -449,8 +470,17 @@ impl App {
     /// Show place `n` of the image: its page, or the device's symbol.
     fn image_go(&mut self, image: ImageId, n: usize) {
         let Some(to) = self.shell.lib_images.source.rows.get(&image).and_then(|r| r.used.get(n)).cloned() else { return };
-        self.set_workspace(crate::shell::Workspace::Draw);
+        match &to {
+            Use::Logo => return self.open_settings(crate::settings::Section::Project),
+            Use::TitleBlock { frame, .. } => {
+                self.open_title_blocks(None);
+                self.tb_refresh();
+                return self.tb_open(&frame.text());
+            }
+            Use::Page { .. } | Use::Device { .. } => self.set_workspace(crate::shell::Workspace::Draw),
+        }
         let went = match to {
+            Use::Logo | Use::TitleBlock { .. } => return,
             Use::Page { page, at, .. } => self.show_page(page).map(|()| self.goto_place(page, at)),
             Use::Device { device, .. } => {
                 // Its main symbol; a device drawn on a panel only, there.

@@ -257,6 +257,7 @@ fn hostile_bodies_draw_and_are_refused_by_commands() {
         at: Rect::new(1.0, 1.0, 5.0, 5.0),
         name: String::new(),
         prims: vec![Primitive::Circle { center: Pt::new(f64::NAN, 0.0), radius: 1.0 }; 5000],
+        image: None,
     });
     let l = TitleBlockLayout { size: (f64::NAN, 1e308), items };
     assert!(l.check().is_err());

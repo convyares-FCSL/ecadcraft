@@ -87,9 +87,13 @@ pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
 pub const PICTURES: &str = "picture";
 
+/// The extensions of a picture file.
+pub const PICTURE_TYPES: &[&str] = &["png", "jpg", "jpeg"];
+
 /// The paths most fields hold.
 pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &["ecad"])));
 pub const DXF_FILE: PathSpec = PathSpec::open(DRAWINGS, Some(("DXF", &["dxf"])));
+pub const LOGO_FILE: PathSpec = PathSpec::open(PICTURES, Some(("PNG, JPEG, DXF", &["png", "jpg", "jpeg", "dxf"])));
 pub const CSV_FILE: PathSpec = PathSpec::open(TABLES, Some(("CSV", &["csv", "txt"])));
 pub const CSV_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("CSV", &["csv"])));
 pub const XLSX_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("Excel", &["xlsx"])));
@@ -263,7 +267,7 @@ impl App {
                 named(at.as_deref(), start(at.as_deref().and_then(Path::parent).map(Path::to_path_buf), r))
             }
             PickFor::Image(_) => {
-                start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", &["png", "jpg", "jpeg"]))
+                start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,

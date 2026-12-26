@@ -38,10 +38,11 @@ impl Held {
     }
 }
 
-/// The images on `pages` of `doc`, each once.
+/// The images on `pages` of `doc`, the logos in their frames with them, each once.
 fn shown(doc: &Document, pages: &[PageId]) -> BTreeSet<AssetHash> {
     let on = doc.placed_images().values().filter(|p| pages.contains(&p.page));
-    on.filter_map(|p| doc.images().get(&p.image)).map(|i| i.hash).collect()
+    let logos = ecad_electrical::images::logos_on(doc, pages);
+    on.map(|p| p.image).chain(logos).filter_map(|id| doc.images().get(&id)).map(|i| i.hash).collect()
 }
 
 impl Project {

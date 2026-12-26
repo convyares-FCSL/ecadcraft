@@ -267,7 +267,10 @@ fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
 
 /// Paint the block's items (and their editor marks) in `v`.
 #[allow(clippy::too_many_arguments)]
-fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet, marks: bool) {
+fn paint_items(
+    ui: &egui::Ui, v: View, d: &Draft, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
+    marks: bool,
+) {
     let p = ui.painter();
     let s = ecad_widgets::SHELL;
     let ink = c32(sheet.ink);
@@ -308,9 +311,14 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
             BlockItem::RevTable { at, rows, header, newest } => {
                 paint_table(p, v, at, *rows, *header, *newest, sample.filter(|_| sample_on), ink, ink2)
             }
-            BlockItem::Logo { at, prims, .. } => {
+            BlockItem::Logo { at, prims, image, .. } => {
                 let r = v.rect(at);
-                if prims.is_empty() {
+                if let Some((_, Some(picture))) = logos.of(*image, prims) {
+                    ecad_widgets::table::paint_picture(ui, r, picture);
+                    if marks {
+                        dashed_rect(p, r, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
+                    }
+                } else if prims.is_empty() || image.is_some() {
                     if marks {
                         dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
                         p.text(r.center(), Align2::CENTER_CENTER, tr!("title_blocks.canvas.logo"), ecad_widgets::style::ui_font(13.0), accent);
@@ -506,7 +514,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         bar::font(ui, ui_type::SMALL),
         c32(s.text_3),
     );
-    paint_items(ui, v, d, sample_data.as_ref(), ed.sample, sheet, true);
+    paint_items(ui, v, d, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
     if d.now.layout.items.is_empty() {
         p.text(
             v.at(w / 2.0, h / 2.0),
@@ -593,8 +601,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         egui::Area::new(egui::Id::unique("ecad.tb.logo_prompt")).order(egui::Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
             frame.show(ui, |ui| {
                 ui.set_width(pop.width() - 2.0 * space::S);
-                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
-                crate::shell::pick::path_field(ui, &mut ask.path, LOGO_PATH, crate::shell::pick::DXF_FILE, None);
+                ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_picture_or_drawing_for_the_logo")).small().color(c32(s.text_2)));
+                crate::shell::pick::path_field(ui, &mut ask.path, LOGO_PATH, crate::shell::pick::LOGO_FILE, None);
                 if let Some(e) = &ask.error {
                     ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }
