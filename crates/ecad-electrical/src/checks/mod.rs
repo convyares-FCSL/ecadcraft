@@ -34,6 +34,8 @@
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
 //! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
+//! | the wire label settings, a text style, a wire type | every page's own rows |
+//! | a wire's number | the pages its net is on |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -643,6 +645,16 @@ pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
     &crate::panel::from_3d::rows::From3dRows,
 ];
 
+/// Whether `effect` can change how every wire label of the project reads or how large it is: a setting, a text style or a
+/// wire type, not a wire's own.
+fn changes_every_label(effect: &Effect<'_>) -> bool {
+    use ecad_model::naming::keys::Area;
+    matches!(effect, Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if matches!(key.area, Area::Wiring | Area::Text))
+        || matches!(effect, Effect::Settings { before, after } if before.wiring != after.wiring)
+        || matches!(effect, Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire | ecad_model::StyleCatalogue::Text, .. })
+        || matches!(effect, Effect::Standard { .. })
+}
+
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
 pub struct Scope {
@@ -666,6 +678,10 @@ pub struct Scope {
     cables: BTreeSet<ecad_model::CableId>,
     /// Pages with a line changed, their slashes' cables already in `cables`.
     slash_pages: BTreeSet<PageId>,
+    /// What every wire label of the project looks like: the pages' own rows measure them.
+    labels: bool,
+    /// Wires with another number, which the whole of their nets shows.
+    renumbered: BTreeSet<WireId>,
     /// The style rows (`crate::styles::checks::touches`).
     pub(crate) styles: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
@@ -709,6 +725,8 @@ impl Scope {
         self.cable_references.extend(other.cable_references);
         self.cables.extend(other.cables);
         self.slash_pages.extend(other.slash_pages);
+        self.labels |= other.labels;
+        self.renumbered.extend(other.renumbered);
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
         self.panel |= other.panel;
@@ -791,6 +809,7 @@ impl Scope {
     pub fn note(&mut self, doc: &Document, effect: &Effect<'_>) {
         use ecad_model::Node;
         self.styles |= crate::styles::checks::touches(effect);
+        self.labels |= changes_every_label(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
         self.power |= crate::circuits::power_checks::touches(doc, effect);
@@ -806,6 +825,9 @@ impl Scope {
                 // A busbar's "not drawn" row follows its runs.
                 self.devices.extend([before.busbar, after.busbar].into_iter().flatten());
                 self.numbers.extend([before, after].into_iter().filter_map(|w| w.number_text().map(str::to_string)));
+                if before.number_text() != after.number_text() {
+                    self.renumbered.insert(*id);
+                }
             }
             // Made or deleted.
             Effect::Wire { id, before, after } => {

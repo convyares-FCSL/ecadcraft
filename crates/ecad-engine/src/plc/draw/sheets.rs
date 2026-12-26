@@ -322,13 +322,18 @@ pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
         if k > 0 {
             y -= TILE_ROW_GAP;
         }
-        let (words, tiles) = match node.and_then(|r| plc.nodes.get(&r)) {
+        let node = node.and_then(|r| plc.nodes.get(&r));
+        let (words, tiles) = match node {
             Some(r) => (node_sheet_heading(lang, plc, r), overview::node_tiles(doc, plc, r)),
             None => (lang.say("No node").to_string(), overview::no_node_tiles(doc, plc)),
         };
         let words = if seg.continued { lang.said(&carried_on(words)) } else { words };
         d.text((a.l, y - NODE_HEAD / 2.0), draw(TextKind::TableHeading), &words, HAlign::Left, None, Some(a.r - a.l));
         y -= NODE_HEAD;
+        for s in node.map(|r| r.supplies.as_slice()).unwrap_or_default() {
+            d.text((a.l, y - SUPPLY_LINE / 2.0), draw(TextKind::Table), &s.words(lang), HAlign::Left, None, Some(a.r - a.l));
+            y -= SUPPLY_LINE;
+        }
         for row in seg.start..seg.end {
             for (c, t) in tiles.iter().skip(row * per).take(per).enumerate() {
                 tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (a.l + c as f64 * (TILE_W + TILE_GAP), y));

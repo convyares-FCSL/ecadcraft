@@ -337,6 +337,7 @@ calculate is in [circuits.md](circuits.md).
 | [Used channels with no address](checks/plc.md#used-channels-with-no-address) | `no-address` | Note |
 | [Wire runs through a PLC slot](checks/plc.md#wire-runs-through-a-plc-slot) | `wire-through-slot` | Warning |
 | [PLC texts too large for their cells](checks/plc.md#plc-texts-too-large-for-their-cells) | `plc-text-wide` | Note |
+| [No room for a wire's number at a PLC slot](checks/plc.md#no-room-for-a-wires-number-at-a-plc-slot) | `no-label-room` | Note |
 | [PLC variable given twice in one PLC](checks/plc.md#plc-variable-given-twice-in-one-plc) | `plc-variable-twice` | Error |
 | [PLC variable an export leaves out](checks/plc.md#plc-variable-an-export-leaves-out) | `plc-variable-chars` | Warning |
 

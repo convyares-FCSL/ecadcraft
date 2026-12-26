@@ -4,8 +4,8 @@
 //! - A [`Wiring`] lists one channel's points (roles), in the order its cell draws them: the built-in ones are
 //!   `defaults/plc_slots.toml`, read as typed records.
 //! - A channel is wired as its signal says ([`Wiring::of`]): each channel of a slot its own way.
-//! - A channel cell draws exactly the points of the wiring it declares ([`cell_points`]), 10 mm apart
-//!   ([`POINT_PITCH`]). A signal with no cell of its own (a position or a measurement) has no wiring here.
+//! - A channel cell draws exactly the points of the wiring it declares ([`cell_points`]), one step of the slot's grid
+//!   apart ([`POINT_PITCH`]). A signal with no cell of its own (a position or a measurement) has no wiring here.
 //! - Not here: pins (the slot's pin layout, [`crate::plc::channels::pins_for`]) and the cells'
 //!   marks ([`crate::symbols`]).
 
@@ -18,10 +18,9 @@ use serde::Deserialize;
 
 use crate::symbols::StarterKey;
 
-/// The distance between two points of one cell, mm.
-pub const POINT_PITCH: f64 = 10.0;
-/// The narrowest cell, mm (a one-point cell).
-pub const MIN_CELL_WIDTH: f64 = 20.0;
+/// The grid of every slot, mm: from one terminal to the next, a channel's, a common or a supply. It is a whole number of
+/// snap steps, so the wires of every slot line up.
+pub const POINT_PITCH: f64 = 20.0;
 
 /// The built-in data's text.
 pub const DATA_TEXT: &str = include_str!("../../defaults/plc_slots.toml");
@@ -214,15 +213,15 @@ pub fn cell_points(key: StarterKey) -> &'static [ChannelRole] {
     cell_of(key).map_or(&[], Wiring::points)
 }
 
-/// A cell's width and its points' places along it (role, x from its centre): [`POINT_PITCH`] apart,
-/// [`POINT_PITCH`] per point and [`MIN_CELL_WIDTH`] at least.
+/// A cell's width and its points' places along it (role, x from its centre): [`POINT_PITCH`] apart, and as wide as
+/// [`POINT_PITCH`] for each point.
 pub fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ChannelRole, f64)>)> {
     let points = cell_points(key);
     if points.is_empty() {
         return None;
     }
     let n = points.len() as f64;
-    let w = (n * POINT_PITCH).max(MIN_CELL_WIDTH);
+    let w = n * POINT_PITCH;
     let x0 = -(n - 1.0) * POINT_PITCH / 2.0;
     Some((w, points.iter().enumerate().map(|(i, r)| (*r, x0 + i as f64 * POINT_PITCH)).collect()))
 }

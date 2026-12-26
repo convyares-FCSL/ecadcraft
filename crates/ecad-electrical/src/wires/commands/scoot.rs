@@ -12,7 +12,7 @@ use crate::wires::scoot::{self, Stop};
 
 /// Slides symbols (a device's, a terminal's, a continuation arrow's) and cables' marks along the wires they stand on, on the
 /// 5 mm grid: the wires on both sides grow and shrink, and no connection, wire or number changes. They go together, and stop
-/// before a corner, a junction, or the next symbol or cable's mark. Refused where the wires leave both up and sideways: use
+/// before a corner, a T, or the next symbol or cable's mark. Refused where the wires leave both up and sideways: use
 /// `grab` there. A wire's number slides with `textplace` and `at`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
