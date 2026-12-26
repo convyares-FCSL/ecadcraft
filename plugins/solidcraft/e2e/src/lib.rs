@@ -23,19 +23,30 @@ pub fn solidcraft_cli() -> Option<PathBuf> {
     installed.is_file().then_some(installed)
 }
 
-/// ECAD's MCP server: `ECAD_MCP`, else `ecad-mcp` (debug, then release) in the build folder this test was built
-/// in or in ECAD's own `target`, else `None`.
+/// ECAD's MCP server: `ECAD_MCP`, else `ecad-mcp` where ECAD is built ([`built`]).
 pub fn ecad_mcp() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("ECAD_MCP") {
+    built("ECAD_MCP", "ecad-mcp")
+}
+
+/// ECAD's reader of the panel drawing file: `ECAD_PANEL_DRAWING_READER`, else the example `check_panel_drawing` of
+/// `ecad-electrical` where ECAD is built ([`built`]).
+pub fn panel_drawing_reader() -> Option<PathBuf> {
+    built("ECAD_PANEL_DRAWING_READER", "examples/check_panel_drawing")
+}
+
+/// A program of ECAD's: the file `variable` names, else `name` (debug, then release) in the build folder this test was built in or
+/// in ECAD's own `target`, else `None`.
+fn built(variable: &str, name: &str) -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os(variable) {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
     }
-    let exe = if cfg!(windows) { "ecad-mcp.exe" } else { "ecad-mcp" };
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let mut dirs = Vec::new();
     if let Some(t) = std::env::var_os("CARGO_TARGET_DIR") {
         dirs.push(PathBuf::from(t));
     }
     dirs.push(ecad_dir().join("target"));
-    dirs.into_iter().flat_map(|d| ["debug", "release"].map(|p| d.join(p).join(exe))).find(|p| p.is_file())
+    dirs.into_iter().flat_map(|d| ["debug", "release"].map(|p| d.join(p).join(&exe))).find(|p| p.is_file())
 }
 
 /// The ECAD workspace folder.
@@ -265,11 +276,11 @@ pub struct SolidCraft {
 
 impl SolidCraft {
     /// Copy the plugin's `.zip` (from anywhere) into `<folder>/plugins` and install it there with only `folder` granted (read
-    /// and write), in a new design. The person's own SolidCraft (its plugins folder, approvals and settings) is not touched.
+    /// and write) and SolidCraft's commands of `groups` (`file`), in a new design. The person's own SolidCraft (its plugins folder, approvals and settings) is not touched.
     ///
     /// # Errors
     /// SolidCraft does not start, or refuses the plugin.
-    pub fn start(solidcraft: &Path, folder: &Path, zip: &Path) -> Result<SolidCraft, String> {
+    pub fn start(solidcraft: &Path, folder: &Path, zip: &Path, groups: &[&str]) -> Result<SolidCraft, String> {
         let plugins = folder.join("plugins");
         // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
         std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
@@ -282,7 +293,7 @@ impl SolidCraft {
         let args = ["--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d];
         let mcp = Mcp::start("solidcraft-cli", solidcraft, &args, &folder.join("solidcraft.log"))?;
         let mut sc = SolidCraft { mcp, package: plugins.join("ecad-panel"), approval: String::new() };
-        let grant = json!({"folders": [{"name": "panel", "path": d, "read": true, "write": true}]});
+        let grant = json!({"command_groups": groups, "folders": [{"name": "panel", "path": d, "read": true, "write": true}]});
         sc.command("plugin.install", json!({"path": local_zip, "replace": true, "approve": grant}))?;
         let inspected = sc.command("plugin.inspect", json!({"path": sc.package}))?;
         sc.approval = inspected["approval"].as_str().ok_or_else(|| format!("plugin.inspect gave no approval hash: {inspected}"))?.to_string();
@@ -302,8 +313,16 @@ impl SolidCraft {
     /// # Errors
     /// What the plugin or SolidCraft refuses.
     pub fn plugin(&mut self, entry: &str, params: Value) -> Result<Value, String> {
+        self.measured(entry, params).map(|(result, _)| result)
+    }
+
+    /// As [`SolidCraft::plugin`], with what the run took of SolidCraft's limits (`fuel_consumed`, `fuel_limit`, `host_calls`, …).
+    ///
+    /// # Errors
+    /// What the plugin or SolidCraft refuses.
+    pub fn measured(&mut self, entry: &str, params: Value) -> Result<(Value, Value), String> {
         let ran = self.command("plugin.run", json!({"path": self.package, "approval": self.approval, "entry": entry, "params": params}))?;
-        Ok(ran["result"].clone())
+        Ok((ran["result"].clone(), ran["usage"].clone()))
     }
 }
 
@@ -313,7 +332,7 @@ impl SolidCraft {
 /// # Errors
 /// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
 pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str) -> Result<Drawn, String> {
-    let mut sc = SolidCraft::start(solidcraft, folder, zip)?;
+    let mut sc = SolidCraft::start(solidcraft, folder, zip, &[])?;
     let imported = sc.plugin("import", json!({"file": exchange_file}))?;
     let drawing = sc.plugin("drawing", json!({}))?;
     Ok(Drawn { imported, drawing })
