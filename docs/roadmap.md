@@ -766,6 +766,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-20 | Manufacturers' parts, cables, device templates and device pictures | Generated fronts | Owner |
+| SYM-27 | **Panel symbols** in the symbol builder: a part's front as it stands on the panel, with its real size, its terminals each in their place, how it mounts and the room it needs. Kept in a library with its schematic symbol and its manufacturer's part (SYM-20), so a part can be added from its panel symbol as well as from its schematic one | A device on a layout is a box of its size, with a generated front or a picture from 3D, and no terminals; the builder makes schematic symbols only | Owner |
 
 **Project and tests**
 
@@ -784,7 +785,7 @@ One after the other. It needs more of the panel layout than there is today, so n
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-36 | **Auto route** on the panel layout: each device's terminals have their place on the layout first, then every wire takes a route through the trunking, shown and changed by hand | Not built; a device is a box there, with no terminals | Owner |
+| PAN-36 | **Auto route** on the panel layout: each device's terminals have their place on the layout first, from its panel symbol (SYM-27), then every wire takes a route through the trunking, shown and changed by hand | Not built; a device is a box there, with no terminals | Owner |
 | PAN-19 | **3D route**: wires routed in the 3D model, their routes and lengths brought back to ECAD | Not built | Owner |
 | PAN-4 | Trunking fill, and the wires inside each run, from the routes of PAN-36 or PAN-19 and never estimated | Taken out: it was guessed from the devices beside a run, since ECAD does not route wires | Owner |
 
