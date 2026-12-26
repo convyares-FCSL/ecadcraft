@@ -413,7 +413,6 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-6 ✓ | A signal for each channel, by its exact name: 4..20 mA, 0..10 V, Thermocouple K, Pt100, Pt1000 | Built | Owner |
 | PLC-7 ✓ | More PLC types: CPU, coupler, mixed, communication, position, drive, measurement, safety logic, strain gauge, and your own; RTD and thermocouple are signals of an AI slot | Built | Owner |
 | PLC-39 ✓ | The button of each PLC check says what it does, and a PLC variable given twice or with characters a PLC does not take goes to its cell | Built | Found by the PLC lane |
-| PLC-40 | The name of the command **Add PLC Slot** has its message in the three languages; the check that every command name has one fails without it | Missing | Found by the drawing lane |
 | PLC-8 ✓ | A node's slot limit and backplane current set, and checked against its slots | Built | Owner |
 | PLC-9 ✓ | A colour for each PLC type, in the PLC settings | Built | Owner |
 | PLC-10 ✓ | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
