@@ -18,7 +18,7 @@ for them.
 **No built-in data for any calculation.** Nothing here ships a value from IEC 60890, IEC 60898, IEC 60364,
 BS 7671, a maker's catalogue or any other table. A calculation's input is typed by the user: currents, losses,
 airflows and heater powers on the device's datasheet values; heat-transfer coefficients in a Standards table the
-user fills (empty by default, as rating tables and the panel layout's wire outer diameters are); diversity groups
+user fills (empty by default, as rating tables are); diversity groups
 in the project. Every calculation works from first principles on those. Every number in this document is made up
 to exercise the arithmetic.
 
@@ -710,8 +710,7 @@ temperature, and ratings do not read it.
 Background: Power needs a warn level and Heat an ambient and an inside limit when an enclosure has none.
 Proposed built-ins: warn level 80 % (rev 4), ambient 35 °C (a warm plant room), inside limit 40 °C (the
 temperature many panel devices are rated at, and the rating checks' panel default), starts one at a time. These
-are single engineering choices, not table data from a standard or a maker, as the panel layout's 50 % fill limit
-is. Heat-transfer coefficients, by contrast, ship empty (FP3). Options: (a) as proposed. (b) no built-in for ambient and limit,
+are single engineering choices, not table data from a standard or a maker. Heat-transfer coefficients, by contrast, ship empty (FP3). Options: (a) as proposed. (b) no built-in for ambient and limit,
 so Heat says "not set" until the designer chooses. Cost of (b): every project must set two values before Heat
 shows anything.
 Recommendation: (a), each shown as `project default` where used.

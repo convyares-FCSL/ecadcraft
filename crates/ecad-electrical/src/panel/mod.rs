@@ -35,7 +35,6 @@ pub mod commands;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;
-pub mod fill;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;

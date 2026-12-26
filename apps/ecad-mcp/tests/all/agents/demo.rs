@@ -204,8 +204,6 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 4/B3 -H02",
             "NoPart 4/C5 -B01 X01",
             "Unconnected 4/C2 -M01:PE",
-            // The panel's trunking: the demo's wires have no outer diameter.
-            "TrunkingFillNoData 5/B3 Trunking 1 on +CP1: no outer diameter for 0.5, 2.5, none mm²",
             // The panel's enclosure, rail and trunking have no part either: no BOM rows.
             "NoPart 5 +CP1's enclosure",
             "NoPart 5 trunking 1 on +CP1",

@@ -1,8 +1,8 @@
 //! The right panel on a panel layout page with a rail, a trunking run or a cut-out selected: that item's
 //! section. (With nothing selected the enclosure is Properties' standard form, `panels::enclosure_detail`,
 //! whichever card is open; export for 3D is Panels ▸ 3D's.) A rail's
-//! profile, length, start, axis, what it holds and its part; a run's size, type, cut length, fill against its
-//! limit, the wires counted, the suggested size when it is over and its part; a cut-out's size, centre and note.
+//! profile, length, start, axis, what it holds and its part; a run's size, type, cut length and
+//! its part; a cut-out's size, centre and note.
 //!
 //! Each committed edit is one command, one transaction: `rail {item, …}`, `trunking {item, …}` or `cutout {item, …}`. A refusal shows under the section in the
 //! command's words.
@@ -18,7 +18,6 @@ use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::Handle;
-use ecad_electrical::panel::fill::Fill;
 use ecad_model::Word;
 use ecad_model::objects::panel::{Axis, CutOutShape, Enclosure, PanelItem, PanelItemKind, RailProfile, Scale, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
@@ -36,9 +35,6 @@ pub const RAIL: &str = "panel.rail";
 pub const TRUNKING: &str = "panel.trunking";
 pub const CUTOUT: &str = "panel.cutout";
 pub const BUSBAR: &str = "panel.busbar";
-/// The stable ids (author ids) of a trunking run's fill pill, and of its **Use …** button.
-pub const FILL: &str = "ecad.panel.trunking.fill";
-pub const USE_SUGGESTED: &str = "ecad.panel.trunking.suggested";
 /// The stable id of the refusal under a section.
 pub const ERROR: &str = "ecad.panel.error";
 
@@ -51,8 +47,6 @@ pub struct ItemView {
     pub name: String,
     /// A rail: `412 of 500 mm · 9 devices`.
     pub used: Option<String>,
-    /// A trunking run's fill.
-    pub fill: Option<Fill>,
     /// The standard's trunking sizes, width x depth in mm (a trunking run's Size choices).
     pub sizes: Vec<(f64, f64)>,
 }
@@ -142,9 +136,8 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
             let used = panel::rail_use(doc, id).map(|u| {
                 tr!("inspector.panel_page.used_of_length_mm_n_devices", used = num(u.used), length = num(u.length), n = u.devices.to_string())
             });
-            let fill = panel::fill::fills(doc, eid).into_iter().find(|f| f.run == id);
             let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
-            Some(ItemView { id, item: it, name, used, fill, sizes })
+            Some(ItemView { id, item: it, name, used, sizes })
         }
         _ => return None,
     };
@@ -362,9 +355,8 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
             });
         }
-        PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit, part } => {
-            let summary = i.fill.as_ref().and_then(|f| f.percent).map(|p| format!("{p} %")).unwrap_or_default();
-            w::section(ui, folded, full, TRUNKING, &i.name, &summary, false, |ui| {
+        PanelItemKind::Trunking { from, length, axis, width, depth, style, part } => {
+            w::section(ui, folded, full, TRUNKING, &i.name, "", false, |ui| {
                 // The standard's sizes; a size of the run's own that is not among them comes first.
                 let mut sizes = i.sizes.clone();
                 let own = (width.0, depth.0);
@@ -394,42 +386,6 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut w::Folds, full: egui::R
                 }
                 run_rows(ui, ed, &format!("ecad.{TRUNKING}"), "trunking", from, *length, *axis, &axis_words, axis_index, axis_of, &with, todo);
                 w::read(ui, tr!("inspector.panel_page.cut_length"), &format!("{} mm", num(length.0)), &format!("ecad.{TRUNKING}.cut"));
-                if let Some(f) = &i.fill {
-                    let words = match f.percent {
-                        Some(p) => tr!("inspector.panel_page.p_of_limit", p = p.to_string(), limit = num(f.limit)),
-                        None => tr!("inspector.panel_page.no_data").to_string(),
-                    };
-                    w::row(ui, tr!("inspector.panel_page.fill"), |ui| {
-                        let r = w::status_pill(ui, !f.is_over(), &words, "", FILL);
-                        if f.percent.is_none() {
-                            r.on_hover_text(tr!("inspector.panel_page.type_outer_diameters_in_standards_panel"));
-                        }
-                    });
-                    let wires = tr!("inspector.panel_page.n_wires", n = f.wires.len().to_string());
-                    w::read(ui, tr!("devices.renumber_dialog.wires"), &wires, &format!("ecad.{TRUNKING}.wires"));
-                    if let Some((sw, sd)) = f.suggested {
-                        let label = tr!("inspector.panel_page.use_w_d", w = num(sw), d = num(sd));
-                        let r = w::row(ui, "", |ui| w::button(ui, &label, true, (!ed.writable).then_some("")));
-                        ecad_widgets::prim::author_id(&r, USE_SUGGESTED);
-                        if r.clicked() && ed.writable {
-                            todo.push(("trunking", with("size", json!(format!("{}x{}", num(sw), num(sd))))));
-                        }
-                    }
-                }
-                let limit = fill_limit.map(|p| num(p.0)).unwrap_or_default();
-                if let Some(t) = w::row(ui, tr!("inspector.panel_page.fill_limit"), |ui| {
-                    ed.entry(ui, tr!("inspector.panel_page.fill_limit"), &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width())
-                }) {
-                    // Empty takes the standard's (0).
-                    let v = if t.is_empty() {
-                        Some(0.0)
-                    } else {
-                        ed.number(tr!("inspector.panel_page.fill_limit"), tr!("inspector.panel_page.per_cent"), &t)
-                    };
-                    if let Some(v) = v {
-                        todo.push(("trunking", with("fill_limit", json!(v))));
-                    }
-                }
                 if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part, &described) {
                     todo.push(("trunking", with(field, t)));
                 }

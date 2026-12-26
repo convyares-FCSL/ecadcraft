@@ -147,8 +147,10 @@ pub enum Action {
     RenumberPages(Option<FolderId>),
     /// `duplicatepage {page}`.
     DuplicatePage(PageId),
-    /// `deletepage {pages}` (the pages Delete takes).
+    /// `deletepage {pages}` (the pages Delete takes); pages of one enclosure's layout ask about the enclosure instead.
     DeletePages(Vec<PageId>),
+    /// Ask whether to delete this enclosure with its layout.
+    AskDeleteEnclosure(ecad_model::EnclosureId),
     /// A Checks fix's command line (a page type or folder start fix).
     RunLine(String),
     /// Checks tab: show this row's page, centre on it, select it, ring it.
@@ -419,10 +421,10 @@ pub struct ProjectPanel {
     pub picked: BTreeSet<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
-    /// Each folder's start number, and the pages Delete takes (every page but a panel layout page),
+    /// Each folder's start number, and the enclosure of each panel layout page, which Delete takes with it;
     /// read again when the project's change count moves.
     pub starts: std::collections::BTreeMap<FolderId, String>,
-    pub deletable: BTreeSet<PageId>,
+    pub layouts: std::collections::BTreeMap<PageId, ecad_model::EnclosureId>,
     pub starts_at: Option<u64>,
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
@@ -1322,6 +1324,12 @@ impl ProjectPanel {
         }
     }
 
+    /// The enclosure whose layout every one of `pages` shows.
+    pub(crate) fn layout_of(&self, pages: &[PageId]) -> Option<ecad_model::EnclosureId> {
+        let of = *self.layouts.get(pages.first()?)?;
+        pages.iter().all(|p| self.layouts.get(p) == Some(&of)).then_some(of)
+    }
+
     /// The footer under the rows: while pages are ticked, how many with Clear, then
     /// Move to group, Duplicate and Delete; otherwise New page (and its kinds) and New group.
     fn footer(&mut self, ui: &mut egui::Ui, r: Rect, writable: bool, top: f32, out: &mut Vec<Action>) {
@@ -1412,15 +1420,16 @@ impl ProjectPanel {
                     out.push(Action::DuplicatePage(page));
                     self.picked.clear();
                 }
-                // Delete takes any page with what is drawn on it, but a panel layout page (it goes with its enclosure).
-                let deletable = picked.iter().all(|p| self.deletable.contains(p));
+                // Delete takes any page with what is drawn on it. Panel layout pages go with their enclosure, so they are asked
+                // about, one enclosure at a time.
+                let deletable = self.layout_of(&picked).is_some() || !picked.iter().any(|p| self.layouts.contains_key(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
                 let del = if !writable {
                     del.disabled(crate::text::label(READ_ONLY))
                 } else if deletable {
                     del
                 } else {
-                    del.disabled(ecad_electrical::pages::page_types::LAYOUT_PAGE)
+                    del.disabled(tr!("panels.delete.tick_one_enclosure"))
                 };
                 if ui.add(del).clicked() && writable && deletable {
                     out.push(Action::DeletePages(picked.clone()));

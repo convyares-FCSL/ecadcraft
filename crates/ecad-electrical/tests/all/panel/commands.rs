@@ -109,7 +109,6 @@ mod fixes {
         let page = ecad_model::PageId(0x30);
         let cases = [
             (PanelFix::CloseUp(rail), vec!["closeup"]),
-            (PanelFix::UseSize(rail, 60.0, 100.0), vec!["trunking"]),
             (PanelFix::UseScale(page, ecad_model::Scale::S5), vec!["pageprops"]),
             (PanelFix::FootprintLocation(d), vec!["panelmove", "removefootprint"]),
             (PanelFix::Delete(rail), vec!["deletepanelitem"]),
@@ -121,7 +120,6 @@ mod fixes {
             }
             assert!(f.command(commands.len()).is_none());
         }
-        assert_eq!(PanelFix::UseSize(rail, 60.0, 100.0).labels(), vec!["Use 60 \u{d7} 100".to_string()]);
         let _ = (Fix::Panel(PanelFix::Delete(rail)), Kind::DimensionOrphan);
     }
 }

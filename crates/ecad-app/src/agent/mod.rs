@@ -1043,6 +1043,7 @@ impl App {
             (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
             (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
             (self.shell.panels.from_3d.questions.is_some(), Dialog::UpdateFrom3d),
+            (self.shell.panels.delete.is_some(), Dialog::DeleteEnclosure),
         ];
         open.into_iter().find_map(|(is, d)| is.then_some(d))
     }

@@ -507,6 +507,9 @@ impl crate::shell::app::App {
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
     pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
+        // Delete on an enclosure's outline asks about the enclosure.
+        let outline = a.id == "edit.delete" && target.is_some_and(|t| t.kind == ObjectKind::Enclosure) && !self.labels_are_selected();
+        let a = actions::find("enclosure.delete").filter(|_| outline).unwrap_or(a);
         let a = of_the_panel(a, target.is_some_and(is_on_panel) && !self.labels_are_selected())?;
         let writable = self.writable();
         if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
@@ -895,6 +898,12 @@ impl crate::shell::app::App {
             App::Panels(run) => {
                 self.panels_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
                 self.panels_run(run);
+            }
+            App::DeleteEnclosure => {
+                self.can_delete_enclosure().map_err(|why| AppError::refused(why.to_string()))?;
+                if let Some(e) = self.enclosure_meant() {
+                    self.ask_delete_enclosure(e);
+                }
             }
             App::Background => {
                 if !self.choose_background()? {

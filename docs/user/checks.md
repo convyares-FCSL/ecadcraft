@@ -378,8 +378,6 @@ calculate is in [circuits.md](circuits.md).
 | --- | --- | --- |
 | [Rail too full](checks/panel.md#rail-too-full) | `rail-full` | Warning |
 | [Devices overlap on a rail](checks/panel.md#devices-overlap-on-a-rail) | `rail-overlap` | Warning |
-| [Trunking fill over its limit (estimated)](checks/panel.md#trunking-fill-over-its-limit-estimated) | `trunking-fill` | Warning |
-| [Trunking fill not known: type outer diameters in Standards ▸ Panel](checks/panel.md#trunking-fill-not-known-type-outer-diameters-in-standards--panel) | `trunking-fill-no-data` | Note |
 | [Off the plate or door](checks/panel.md#off-the-plate-or-door) | `off-face` | Warning |
 | [Footprints overlap](checks/panel.md#footprints-overlap) | `footprint-overlap` | Warning |
 | [Placed in another location's panel](checks/panel.md#placed-in-another-locations-panel) | `footprint-location` | Warning |

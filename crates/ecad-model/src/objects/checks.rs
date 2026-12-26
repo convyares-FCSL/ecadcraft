@@ -487,10 +487,6 @@ check_kinds! {
     RailFull = "rail-full", Panel, Warning, "Rail too full";
     /// Two footprints on one rail overlap.
     RailOverlap = "rail-overlap", Panel, Warning, "Devices overlap on a rail";
-    /// A trunking run's estimated fill is over its limit.
-    TrunkingFill = "trunking-fill", Panel, Warning, "Trunking fill over its limit (estimated)";
-    /// A wire beside a trunking run has a cross-section with no outer diameter in the standard.
-    TrunkingFillNoData = "trunking-fill-no-data", Panel, Note, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
     /// A footprint, run or cut-out not wholly on its face.
     OffFace = "off-face", Panel, Warning, "Off the plate or door";
     /// Two footprints overlap off a shared rail, or a footprint overlaps a run.

@@ -246,8 +246,8 @@ titleblocks {}
 `openpage` records nothing and works with writes off. `deletepage` takes any page with everything drawn on it, as
 erasing all of it would: a device whose only symbols
 were there goes, a device drawn on other pages too keeps them, and wires that ran on into the page end free there.
-One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead
-(`deleteenclosure {"location": "+CP1"}`).
+One step: Undo brings the page and all of it back. A panel layout page goes with its enclosure instead:
+**Delete** in the Browser [asks about the enclosure](panel-layout.md#delete-an-enclosure) (`deleteenclosure {"location": "+CP1"}`).
 
 ## Limits
 

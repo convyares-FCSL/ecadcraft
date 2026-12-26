@@ -134,7 +134,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
         let (width, depth, style) = (Mm(60.0), Mm(80.0), TrunkingStyle::Slotted);
         let from = FacePt::new(20.0, 440.0);
         let axis = Axis::Horizontal;
-        item(DUCT, PanelItemKind::Trunking { from, length: Mm(490.0), axis, width, depth, style, fill_limit: None, part: Default::default() });
+        item(DUCT, PanelItemKind::Trunking { from, length: Mm(490.0), axis, width, depth, style, part: Default::default() });
         item(FAN, PanelItemKind::CutOut { at: FacePt::new(160.0, 220.0), shape: CutOutShape::Rect { width: Mm(60.0), height: Mm(40.0) } });
         for (d, view) in devices.iter().zip(pictures) {
             let size = d.size.map(|[w, h, t]| DeviceSize::new(w, h, Some(t)));

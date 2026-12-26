@@ -66,7 +66,7 @@ fn help_opens_at_the_topic_of_a_check_of_each_group() {
         (Kind::PartTwice, None),
         (Kind::AddressOverlap, Some("help-plc-address.png")),
         (Kind::TitleValueCut, None),
-        (Kind::TrunkingFill, Some("help-trunking-fill.png")),
+        (Kind::RailFull, Some("help-rail-full.png")),
     ] {
         h.state_mut().open_help_on(kind);
         h.run_steps(6);

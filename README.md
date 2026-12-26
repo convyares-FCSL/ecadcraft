@@ -40,7 +40,7 @@ and how: [What ECAD is for](docs/design/product.md).
 - Page types, frames, title blocks and generated front pages.
 
 **Panel, power and output**
-- A [panel layout](docs/user/panel-layout.md) page: enclosure, plate and door, DIN rails, trunking with fill, cut-outs,
+- A [panel layout](docs/user/panel-layout.md) page: enclosure, plate and door, DIN rails, trunking, cut-outs,
   dimensions, and devices placed from the schematic.
 - Rule checks, wire and cable ratings, the parts list and other [reports](docs/user/reports.md), and the PDF book.
   [DXF export](docs/user/publish.md) of every page.

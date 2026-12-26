@@ -39,46 +39,6 @@ a datasheet and in 3D. One row for each pair.
 
 **Settings.** None of its own.
 
-## Trunking fill over its limit (estimated)
-
-**What it means.** The wires likely take more of the trunking than they should. It is hard to close, hard to add to, and the wires in it
-get warmer.
-
-**The rule.** ECAD does not route wires, so it estimates. A wire counts for a run when a device at either of its ends stands within the reach of
-the run (100 mm unless changed) on the same face. Its area is that of a circle of its outer diameter. The areas together, over the width
-times the depth of the run, are the fill, in whole percent. Over the limit is a row.
-
-**Exceptions.** A run with a **Fill limit** of its own goes by that.
-
-**What it leaves out.** The sheath of a cable: its cores are counted as wires of their size. The wires that only pass through on their way between two other places, so a main run can be fuller than it reads. A wire counts for every
-run it is near.
-
-**Fine.** 60 wires of 3 mm outer diameter near a run of 40 × 60: 60 × 7.07 = 424 mm² of 2400 mm², 18 %. **Not fine.** 200 of them: 1414 mm², `Trunking 1 on +CP1: 59 %
-of 50 %; use 60 × 60`, where it would be 39 %.
-
-**To put it right.** The row's button, **Use 60 × 60**, takes the smallest size in the standard's list that is within the limit: of the same depth if there is one, else
-deeper. Make room round it, or lead some of the wires another way.
-
-**Settings.** **Trunking fill limit (%)**, 50, **Reach of a trunking run**, 100 mm, **Trunking sizes** and the outer diameters of the wires, in **Settings ▸ Standards
-▸ Panel**. A run can have a limit of its own.
-
-## Trunking fill not known: type outer diameters in Standards ▸ Panel
-
-**What it means.** The fill cannot be estimated: nothing says how thick some of the wires are.
-
-**The rule.** A wire that counts for the run has a cross-section with no outer diameter in the standard's table, or has no cross-section. The row
-lists those sizes, `none` for a wire with none or with a size in AWG.
-
-**What it leaves out.** A run no wire counts for: its fill is 0. ECAD brings no diameters with it, as they differ from one wire to the
-next.
-
-**Fine.** The table has 0.75 and 1.5 mm², and all the wires near the run are of those. **Not fine.** A wire of 2.5 mm² among them: `Trunking 1 on
-+CP1: no outer diameter for 2.5 mm²`.
-
-**To put it right.** Type the outer diameter for each size from the wire's datasheet, and give a wire with no size its size.
-
-**Settings.** The outer diameters, in **Settings ▸ Standards ▸ Panel**.
-
 ## Off the plate or door
 
 **What it means.** Something reaches past the edge of the mounting plate or of the door, or is on a door the enclosure does not have.

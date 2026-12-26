@@ -1682,7 +1682,6 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                     width: Mm(60.0),
                     depth: Mm(80.0),
                     style: TrunkingStyle::Closed,
-                    fill_limit: Some(Percent(50.0)),
                     part: part(),
                 })
             },

@@ -11,7 +11,7 @@
 //! - A command that sets a note (or adds an item with one) answers with every note of the enclosure that does not fit
 //!   its page (`not_shown`), so no note goes missing without a word.
 
-use ecad_model::geometry::units::{Mm, Percent, number_text};
+use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::look::Look;
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingStyle, read_mm};
 use ecad_model::{DeviceId, Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
@@ -311,10 +311,9 @@ impl Generic for RailCmd {
 }
 
 /// Draws a trunking run on a face of an enclosure, or changes one (`{location, face?, from, length, axis?,
-/// size?, style?, fill_limit?}` or `{item, …}`). One transaction.
+/// size?, style?}` or `{item, …}`). One transaction.
 ///
-/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. `fill_limit` is
-/// in per cent, 0 to take the standard's. An empty part field clears it.
+/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. An empty part field clears it.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TrunkingParams {
@@ -342,9 +341,6 @@ pub struct TrunkingParams {
     /// The type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<TrunkingStyle>,
-    /// The fill limit in per cent; 0 takes the standard's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fill_limit: Option<f64>,
     /// The part number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manufacturer_part_no: Option<String>,
@@ -389,23 +385,18 @@ impl Generic for TrunkingCmd {
         let doc = cx.doc;
         let t = target(doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
         let first = crate::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
-        let (from0, length0, axis0, size0, style0, limit0, part0) = match t.before.as_ref().map(|b| &b.kind) {
-            Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit, part }) => {
-                (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, *fill_limit, part.clone())
+        let (from0, length0, axis0, size0, style0, part0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, part }) => {
+                (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, part.clone())
             }
             Some(_) => return Err(wrong_kind("trunking run")),
-            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartLine::default()),
+            None => (None, None, Axis::default(), first, TrunkingStyle::default(), PartLine::default()),
         };
         let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
         let (width, depth) = match &p.size {
             Some(s) => read_mm(s, 2).map(|v| (v[0], v[1])).ok_or_else(|| CmdError::refused(TRUNKING_SIZE_WORDS))?,
             None => size0,
-        };
-        let fill_limit = match p.fill_limit {
-            Some(v) if v <= 0.0 => None,
-            Some(v) => Some(Percent(v)),
-            None => limit0,
         };
         let typed = PartTyped {
             manufacturer_part_no: p.manufacturer_part_no.as_deref(),
@@ -426,7 +417,6 @@ impl Generic for TrunkingCmd {
             width: Mm(width),
             depth: Mm(depth),
             style: p.style.unwrap_or(style0),
-            fill_limit,
             part,
         };
         finish(doc, cx.look, t, kind)

@@ -26,7 +26,7 @@
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
 //!   mounts, its door cut-out and, for a terminal strip, its pitch.
 //!
-//! This module excludes how a panel layout page is drawn, what Checks says about it and the fill estimate
+//! This module excludes how a panel layout page is drawn, what Checks says about it
 //! (ecad-electrical's `panel`), and the commands that edit it.
 
 pub mod in_3d;
@@ -34,7 +34,7 @@ pub mod in_3d;
 use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::units::{Mm, Percent};
+use crate::geometry::units::Mm;
 use crate::naming::id::{DeviceId, EnclosureId, LocationId, PanelItemId, RepresentationId};
 use crate::naming::text::Text;
 use crate::objects::parts::PartLine;
@@ -668,9 +668,6 @@ pub enum PanelItemKind {
         width: Mm,
         depth: Mm,
         style: TrunkingStyle,
-        /// Its fill limit; `None` takes the standard's.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        fill_limit: Option<Percent>,
         #[serde(default, skip_serializing_if = "PartLine::is_blank")]
         part: PartLine,
     },
@@ -728,8 +725,7 @@ impl PanelItem {
         matches!(self.kind, PanelItemKind::Rail { .. })
     }
 
-    /// Why it is not well formed, if it is not: a position or size that is not a usable number, or a fill
-    /// limit outside 1 to 100 %.
+    /// Why it is not well formed, if it is not: a position or size that is not a usable number.
     pub fn problem(&self) -> Option<String> {
         match &self.kind {
             PanelItemKind::Rail { from, length, .. } => {
@@ -737,12 +733,9 @@ impl PanelItem {
                     return Some("a rail needs a start within 100 m and a length more than 0 and at most 100000 mm".into());
                 }
             }
-            PanelItemKind::Trunking { from, length, width, depth, fill_limit, .. } => {
+            PanelItemKind::Trunking { from, length, width, depth, .. } => {
                 if !from.ok() || !size_ok(*length) || !size_ok(*width) || !size_ok(*depth) {
                     return Some("a trunking run needs a start within 100 m and a length, width and depth more than 0".into());
-                }
-                if fill_limit.is_some_and(|p| !(p.0.is_finite() && p.0 >= 1.0 && p.0 <= 100.0)) {
-                    return Some("a fill limit is 1 to 100 %".into());
                 }
             }
             PanelItemKind::CutOut { at, shape, .. } => {

@@ -816,6 +816,7 @@ impl App {
         self.take_off_window(ui.ctx());
         self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
+        self.delete_enclosure_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.excel_window(ui.ctx());
@@ -929,11 +930,11 @@ impl App {
             // Update map: the tree is re-read only when its version moved (pages added, removed,
             // renamed or moved, page properties, folder ops, a page becoming (un)available).
             panel.sync(serial, p.page_list_version(), || Some(p.tree_rows()));
-            // Folder start numbers and the pages Delete takes, when anything changed.
+            // Folder start numbers and the panel layout pages, when anything changed.
             if panel.starts_at != Some(p.change_count()) {
                 let doc = p.ledger.document();
                 panel.starts = ecad_electrical::pages::page_types::starts(doc);
-                panel.deletable = doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::page_types::deletable(doc, *pg)).collect();
+                panel.layouts = doc.pages().iter().filter_map(|(pg, x)| Some((*pg, x.kind.enclosure()?))).collect();
                 panel.starts_at = Some(p.change_count());
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown

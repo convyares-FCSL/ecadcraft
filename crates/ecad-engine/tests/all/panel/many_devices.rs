@@ -48,7 +48,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
             item(2 * row, PanelItemKind::Rail { from, length, axis, profile: RailProfile::Ts35x7_5, part: Default::default() });
             let (from, width, depth) = (FacePt::new(20.0, level - 85.0), Mm(40.0), Mm(80.0));
             let style = TrunkingStyle::Slotted;
-            item(2 * row + 1, PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit: None, part: Default::default() });
+            item(2 * row + 1, PanelItemKind::Trunking { from, length, axis, width, depth, style, part: Default::default() });
             for col in 0..ACROSS {
                 let n = u128::from(row * ACROSS + col);
                 let which = (col % 4) as usize;

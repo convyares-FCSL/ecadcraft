@@ -711,6 +711,12 @@ impl App {
                     self.panel.note = Some(e);
                 }
             }
+            A::DeletePages(pages) if self.panel.layout_of(&pages).is_some() => {
+                if let Some(e) = self.panel.layout_of(&pages) {
+                    self.ask_delete_enclosure(e);
+                }
+            }
+            A::AskDeleteEnclosure(e) => self.ask_delete_enclosure(e),
             A::DeletePages(pages) => {
                 if let Some(e) =
                     self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })

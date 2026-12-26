@@ -2,7 +2,7 @@
 //! Each op is undone by its inverse, the invariants hold the records together, and every stored form is read
 //! strictly.
 
-use ecad_model::geometry::units::{Mm, Percent};
+use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
     Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
     RailProfile, Scale, Size2, Size3, TrunkingStyle,
@@ -128,7 +128,6 @@ fn every_panel_op_is_undone_by_its_inverse() {
             width: Mm(60.0),
             depth: Mm(80.0),
             style: TrunkingStyle::Slotted,
-            fill_limit: Some(Percent(50.0)),
             part: ecad_model::objects::parts::PartLine::default(),
         },
         in_3d: None,
@@ -343,7 +342,6 @@ fn panel_records_are_read_strictly() {
                 width: Mm(60.0),
                 depth: Mm(80.0),
                 style: TrunkingStyle::Tray,
-                fill_limit: None,
                 part: ecad_model::objects::parts::PartLine::default(),
             }),
         ),

@@ -36,6 +36,8 @@ pub enum Dialog {
     UndoAgentSession,
     /// The questions of an update from 3D.
     UpdateFrom3d,
+    /// Whether to delete an enclosure.
+    DeleteEnclosure,
 }
 
 impl Dialog {
@@ -55,6 +57,7 @@ impl Dialog {
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
             Dialog::UpdateFrom3d => "Update from 3D",
+            Dialog::DeleteEnclosure => "Delete enclosure",
         }
     }
 }

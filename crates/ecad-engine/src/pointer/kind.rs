@@ -207,7 +207,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         }
         Some(Mapped::Frame(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => {}
         // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
-        // is named as Checks names it. A face has no wheel.
+        // is named as Checks names it. A face is its enclosure.
         Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {
             if let Some(Subject::Device(c)) = doc.representations().get(&rep).map(|r| r.subject) {
                 let mut t = device(p, page, t, c, Some(rep));
@@ -228,6 +228,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                     .to_string()
                 });
                 t.handles = map.panel_handles(crate::panel::draw::PanelObject::Item(i));
+            }
+        }
+        Some(Mapped::Panel(face @ crate::panel::draw::PanelObject::Face(e, _))) => {
+            if let Some(enclosure) = doc.enclosures().get(&e) {
+                t.kind = ObjectKind::Enclosure;
+                t.name = ecad_electrical::panel::checks::code(doc, enclosure);
+                t.handles = map.panel_handles(face);
             }
         }
         Some(Mapped::Panel(_)) => {}

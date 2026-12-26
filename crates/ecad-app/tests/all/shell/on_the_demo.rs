@@ -376,7 +376,7 @@ fn the_panels_words_are_catalog_ids() {
     });
     let heads: Vec<String> = h.query_all_by_role(Role::Button).filter_map(|n| n.accesskit_node().description()).collect();
     assert!(heads.contains(&want), "the counts line is the catalog's: {want:?} in {heads:?}");
-    for w in ["Enclosures", "To place", "Rails", "Fullest rail", "Fullest run", "Layout page", "no enclosure", "no size", "Contents"] {
+    for w in ["Enclosures", "To place", "Rails", "Fullest rail", "Layout page", "no enclosure", "no size", "Contents"] {
         assert!(text::id_of(w).is_some(), "{w} is a catalog id");
     }
 }
