@@ -57,7 +57,7 @@ pub struct Drawing {
     pub text_styles: NamedList<TextStyle>,
     /// The blocks by name.
     pub blocks: NamedMap<Shared<Block>>,
-    /// The files of the pictures among its shapes; a picture without one is lost.
+    /// The files of the pictures among its shapes, a picture without one being lost, and any others its owner draws it from.
     pub picture_files: PictureFiles,
     /// The shapes, in draw order.
     pub model: EntityStore,

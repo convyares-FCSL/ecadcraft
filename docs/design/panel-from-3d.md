@@ -4,10 +4,9 @@ A panel laid out in a 3D program becomes the ordinary panel layout page: each de
 rail, trunking run and cut-out an ordinary panel item. There is no second page for the 3D drawing. Tags, dimensions,
 notes, BOM refs and detail pages belong to ECAD.
 
-**Built:** the records below, with saving, opening, merging and rescuing them; and comparing a drawing with the panel, with
-the one step that takes it. **Not built:** no command or window runs an update, and nothing draws what it brings. **Update from
-3D**, **Detach**, the pictures on the page, the **Device
-detail** control and the checks named here do not exist. Until they do, a drawing from 3D comes in as an underlay with its
+**Built:** the records below, with saving, opening, merging and rescuing them; comparing a drawing with the panel, with
+the one step that takes it; and drawing the page with what it brings. **Not built:** no command or window runs an update.
+**Update from 3D**, **Detach**, the **Device detail** control (the page's record has the setting) and the checks named here do not exist. Until they do, a drawing from 3D comes in as an underlay with its
 drawing map ([Panel layout in 3D](../user/panel-3d.md)). The open work is FIL-41 and PAN-31 to PAN-34 on the
 [roadmap](../roadmap.md).
 
@@ -140,6 +139,36 @@ It names every view the panel then shows, so a lost one is put back; the views a
 - **Undo** takes back the whole step, `taken` included. Updating again offers the same changes.
 - **Two branches** that take the same drawing merge without a question: the ids of a footprint and a page made by an update are worked
   out from the device and the enclosure they are for.
+
+## On the page
+
+A panel laid out by hand and one from 3D are drawn by the same code (`ecad_engine::panel::draw`), so a page may hold both. On
+screen, in a print, in an issued revision and in a DXF it is the same drawing.
+
+**What covers what.** Each device is a blank area in its outline, without the outline's holes, and its lines on it. From the back:
+
+1. the plate and the door, with their holes;
+2. rails and trunking runs;
+3. the devices, the one furthest back first. How far out a device stands is `front` when it is still on the face 3D said it of, else its
+   datasheet depth. One with neither is behind the others: nothing says that it hides anything;
+4. cut-outs, whose dashes show on the device before them, as a technician has to find the hole;
+5. busbars, dimensions, labels and notes, which nothing covers;
+6. what a person drew on the page.
+
+A device's tag stands clear of the devices before it, else beside it with a leader line.
+
+- **Fills and images are behind every blank area**, whatever their place on the page, because the canvas draws them first. So
+  no part of a panel is a filled shape, and a hatch, a fill or an image that a person puts under a device does not show through it.
+- **True size.** A picture's middle is where the device's is, in quarter turns, and it is never stretched. A rectangle of
+  ECAD's size stands in when the view is lost, or when ECAD's size differs from `fits` by more than the 0.5 mm an update takes for the
+  same. `panel::views::stand_ins` gives which and why, as a value.
+- **Device detail.** Automatic draws a picture's inner lines down to 1:5, and outlines at a smaller scale. On a detail page
+  a device without a picture shows made-up screws with their labels. One with a picture shows neither, as labels spread evenly along
+  an edge would stand at the wrong screws; only a terminal strip has its position numbers written on it.
+- **Read once.** The page's drawing holds the bytes of its views, as it does those of images. A view read from them is kept by its
+  hash for every project of the process, up to 64 MiB of those no page asked for last. Moving a device reads and parses nothing.
+- **In a DXF** each device is one group, holding its blank areas, their outlines and its lines, so that moving the group leaves nothing
+  behind. On the page itself a click picks no part of a device.
 
 ## What the debugger and the inspector show
 

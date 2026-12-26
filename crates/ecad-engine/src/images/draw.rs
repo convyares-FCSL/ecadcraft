@@ -1,9 +1,10 @@
-//! The images on a page as they are drawn, and their bytes read for it.
+//! The images on a page as they are drawn, and the bytes read for it: theirs, and those of its panel's pictures from 3D
+//! ([`crate::panel::views`]).
 //!
 //! # Semantics
 //! - A page's images are projected with their files' bytes ([`ecad_canvas::doc::Picture`]); the canvas reads the pixels.
 //! - Projecting reads no bytes itself. [`Project::images_for`] reads those of the pages about to be drawn, and the
-//!   drawing holds them ([`ecad_canvas::doc::Drawing::picture_files`]). An image is read once while any drawing of its
+//!   drawing holds them ([`ecad_canvas::doc::Drawing::picture_files`]). Each is read once while any drawing of its
 //!   project shows it, and leaves memory with the last.
 //! - An image without bytes is lost, and drawn as a frame with its name. So is one no one read before.
 
@@ -20,7 +21,7 @@ use ecad_model::{Document, PageId, Pt};
 
 use crate::project::Project;
 
-/// The images of one project that some drawing of it holds, so that each is read once. One project's own: another may
+/// The images and views of one project that some drawing of it holds, so that each is read once. One project's own: another may
 /// have the same image, sound here and lost there.
 #[derive(Default)]
 pub struct Held(Mutex<BTreeMap<AssetHash, Weak<[u8]>>>);
@@ -38,14 +39,15 @@ impl Held {
     }
 }
 
-/// The images on `pages` of `doc`, each once.
+/// The images on `pages` of `doc` and the views of its panels there, each once.
 fn shown(doc: &Document, pages: &[PageId]) -> BTreeSet<AssetHash> {
     let on = doc.placed_images().values().filter(|p| pages.contains(&p.page));
-    on.filter_map(|p| doc.images().get(&p.image)).map(|i| i.hash).collect()
+    let images = on.filter_map(|p| doc.images().get(&p.image)).map(|i| i.hash);
+    images.chain(pages.iter().flat_map(|p| crate::panel::views::shown(doc, *p))).collect()
 }
 
 impl Project {
-    /// The images on `pages` of `doc`, a state of this project, for drawing them.
+    /// The files of the images and views on `pages` of `doc`, a state of this project, for drawing them.
     pub fn images_for(&self, doc: &Document, pages: &[PageId]) -> PictureFiles {
         shown(doc, pages).into_iter().filter_map(|hash| Some((hash.0, self.image_bytes(&hash)?))).collect()
     }

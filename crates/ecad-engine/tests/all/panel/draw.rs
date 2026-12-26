@@ -7,6 +7,7 @@ use crate::common::H;
 use ecad_canvas::doc::EntityKind;
 use ecad_engine::Mapped;
 use ecad_engine::panel::draw::{LAYER, PanelObject, PanelPart, Tone, parts_on_page};
+use ecad_engine::panel::views::Views;
 use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{
@@ -113,7 +114,7 @@ fn project() -> Document {
 }
 
 fn parts(doc: &Document) -> Vec<PanelPart> {
-    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), None)
+    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER), &Views::default(), None)
 }
 
 fn texts(parts: &[PanelPart]) -> Vec<String> {

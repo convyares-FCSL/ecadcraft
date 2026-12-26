@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_canvas::doc::{Drawing, Entity, EntityKind, EntityStore, HVal, color::Color};
+use ecad_canvas::doc::{Drawing, Entity, EntityKind, EntityStore, HVal, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec3;
 use ecad_model::{CableId, Document, LengthUnit, PageId};
 use schemars::JsonSchema;
@@ -193,10 +193,11 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) 
         store.push(e);
     }
     d.model = store;
-    // A device's group keeps only the members still written.
+    // A device's group keeps only the members still written, and is picked as one: a moved device takes all its lines along.
     let model = &d.model;
     for g in &mut d.groups {
         g.members.retain(|h| model.get(*h).is_some());
+        g.selectable = true;
     }
     d.groups.retain(|g| !g.members.is_empty());
     d.layers.retain(|l| !dropped.contains(&l.name));
@@ -332,14 +333,15 @@ fn unique_stem(stem: &str, taken: &mut BTreeSet<String>) -> String {
 }
 
 /// Export `pages` of `doc`: one DXF per page (per sheet of a long generated page), in book order,
-/// in memory, each named by `project`, its padded sheet number and its title ([`file_name`]).
+/// in memory, each named by `project`, its padded sheet number and its title ([`file_name`]). A panel's pictures from 3D
+/// come from `files` ([`crate::Project::images_for`]); a DXF holds no images.
 /// `progress(done, total)` is called before each file; `false` stops with nothing made.
 ///
 /// # Errors
 /// No page, a page that cannot be projected, the writer's error, or stopped.
 pub fn export(
-    doc: &Document, project: &str, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
-    progress: &mut dyn FnMut(usize, usize) -> bool,
+    doc: &Document, project: &str, pages: &[PageId], files: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    o: Options, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {
         return Err(ProjectError::refused("No page matches."));
@@ -366,7 +368,7 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
-        let mut d = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour)?;
+        let mut d = super::printbook::printed_page(doc, *page, files, fan, tol, &parts, reports, o.colour)?;
         tidy(&mut d, doc, *page, o.colour);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);

@@ -555,7 +555,8 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.face` | `sheet.ink`, `ecad.wire-weight` (0.25 mm) | Plate and door outlines | yes |
 | `ecad.panel.rail` | `sheet.ink_2`, 0.13 mm, centre line `DASHDOT` | Rails | yes |
 | `ecad.panel.trunking` | `sheet.ink_2`, 0.13 mm, hatch 45° at 10 mm; its size (`60×80`) along it in the Description style, the hatch kept half a text height off it | Trunking | yes |
-| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm | Footprints | yes |
+| `ecad.panel.footprint` | `sheet.ink`, 0.35 mm, on a blank area that hides what is behind it | Footprints: the outline of its picture from 3D, else a rectangle | yes |
+| `ecad.panel.picture` | `sheet.ink`, 0.13 mm | The inner lines of a picture from 3D, down to 1:5 unless the page's Device detail says otherwise | yes |
 | `ecad.panel.label` | Tag style; its line and circle `sheet.ink`, 0.13 mm, the circle 2.8 text heights across or wider for its number; `?` in `sheet.missing_data`; on the layer `ECAD-PANEL-LABELS`, which is not locked | Tags and BOM refs | yes |
 | `ecad.panel.cutout` | `sheet.ink`, 0.25 mm, `DASHED`, centre cross 0.13 mm | Cut-outs, drawn or from a door device's datasheet | yes |
 | `ecad.panel.dimension` | `sheet.ink_2`, 0.13 mm, oblique ticks 1.5 mm; text in the Description style | Dimensions; the overall sizes 8 mm outside each face | yes |

@@ -45,6 +45,7 @@ fn parts(h: &mut H, page: PageId) -> Vec<PanelPart> {
         &d,
         page,
         &ecad_engine::styles::draw::DrawStyles::new(&d, &ecad_model::palette::sheet::PAPER),
+        &Default::default(),
         Some(&kept),
     )
 }
