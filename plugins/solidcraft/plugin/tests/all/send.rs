@@ -8,8 +8,8 @@ use ecad_solidcraft_plugin::waiting::Waiting;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::common::{door_device, example_value, plate_device, sealed, with_devices};
-use crate::entries::{Component, Corners, FOLDER, Stand};
+use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
+use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO};
 
 const SIZE: Option<[f64; 3]> = Some([40.0, 80.0, 60.0]);
 /// The sheet of the temporary drawing, and the middle of the view on it.
@@ -37,6 +37,8 @@ pub(crate) struct Cabinet {
     fails_at: Option<usize>,
     stops_at: Option<usize>,
     cannot_cut: bool,
+    /// Every command asked for.
+    asked: Vec<String>,
 }
 
 fn refused(command: &str) -> Error {
@@ -50,6 +52,11 @@ impl Cabinet {
         c.stand.from_ecad.insert(file.clone(), text);
         execute(&mut c, "import", &json!({"file": file}).to_string()).unwrap();
         c
+    }
+
+    /// The design as `stand` has it.
+    pub(crate) fn holding(stand: Stand) -> Cabinet {
+        Cabinet { stand, ..Cabinet::default() }
     }
 
     /// Run `send` as SolidCraft runs it: the plugin's files appear when it succeeds, and a failed run is undone.
@@ -214,6 +221,7 @@ impl Cabinet {
 
 impl Host for Cabinet {
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error> {
+        self.asked.push(command.into());
         let is_ours = args["sheet"] == SHEET || args["name"] == SHEET;
         Ok(match command {
             "edit.checkpoint" => {
@@ -455,7 +463,7 @@ fn a_model_is_drawn_once_for_all_its_like_and_a_box_not_at_all() {
 #[test]
 fn the_design_its_drawings_and_its_folder_are_as_before() {
     let mut c = cabinet();
-    c.stand.drawing(json!({})).unwrap();
+    c.stand.run("drawing.create", &json!({"name": "The person's own"})).unwrap();
     let state = |c: &Cabinet| {
         let ask = |s: &mut Stand, command: &str| s.run(command, &json!({})).unwrap();
         let mut s = c.stand.clone();
@@ -744,4 +752,155 @@ fn a_device_is_on_a_wall_of_the_enclosure_only_when_it_touches_it() {
     assert_eq!((&k1["placement"]["face"], &k1["front"], &k1["size"]), (&json!("right"), &json!(40.0), &json!([60.0, 80.0, 40.0])));
     assert_eq!((&k1["placement"]["at"][1], &k1["placement"]["rail"]), (&json!(340.0), &Value::Null));
     assert_eq!(f["left_out"], json!([]));
+}
+
+/// Every command a run of `send` asks SolidCraft for, over a cabinet that needs all it can do.
+pub(crate) fn commands_of_a_full_run() -> Vec<String> {
+    let mut c = cabinet();
+    // -K4 reaches from before the door to behind it, so it is cut there.
+    let door = c.stand.corners("Door").0[1];
+    c.stand.bodies.get_mut("-K4").unwrap().0[1] = door - 10.0;
+    c.model("-K4");
+    c.asked.clear();
+    c.send();
+    assert!(!c.cut.is_empty(), "-K4 is cut at the door");
+    std::mem::take(&mut c.asked)
+}
+
+/// `d` with no place in ECAD: not in panel yet.
+fn unplaced(mut d: Value) -> Value {
+    d["placement"] = Value::Null;
+    d
+}
+
+fn left_out(file: &Value) -> Vec<[&str; 2]> {
+    file["left_out"].as_array().unwrap().iter().map(|l| ["name", "why"].map(|k| l[k].as_str().unwrap())).collect()
+}
+
+/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure.
+#[test]
+fn a_device_laid_out_only_in_3d_is_on_the_face_it_stands_on() {
+    let mut c = Cabinet::of(with_devices((1..=3).map(|n| unplaced(plate_device(n, [0.0, 0.0], SIZE, 0, false))).collect()));
+    c.send();
+    assert_eq!(left_out(&c.file()), ["-K1", "-K2", "-K3"].map(|k| [k, "off_face"]));
+    // A little into the plate, as real models are, and half in front of the door.
+    let (front, door) = (c.stand.corners("Mounting plate").0[1], c.stand.corners("Door").1[1]);
+    c.stand.stand_at("-K1", 100.0, 300.0, front + 1.5);
+    c.stand.stand_at("-K2", 300.0, 400.0, door + 30.0);
+    c.send();
+    let f = c.file();
+    let face = |tag: &str| device(&f, tag)["placement"]["face"].clone();
+    assert_eq!((face("-K1"), face("-K2"), left_out(&f)), (json!("plate"), json!("door"), vec![["-K3", "off_face"]]));
+}
+
+#[test]
+fn a_device_moved_from_the_plate_to_the_door_is_sent_on_the_door() {
+    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, true)]));
+    let door = c.stand.corners("Door").1[1];
+    c.stand.stand_at("-K1", 200.0, 300.0, door + 30.0);
+    c.send();
+    let k1 = device(&c.file(), "-K1").clone();
+    assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"], &k1["agreed"]["face"]), (&json!("door"), &Value::Null, &json!("plate")));
+}
+
+/// A maker's model put into a device, at first beside the import's box and then alone.
+#[test]
+fn a_model_put_into_a_device_is_the_device_and_the_box_beside_it_does_not_count() {
+    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, false)]));
+    // 45 mm higher than the box, and 100 mm to its right.
+    let (lo, hi) = c.stand.corners("-K1");
+    c.stand.insert_model("-K1", "Maker's model", ([lo[0] + 100.0, lo[1], lo[2]], [hi[0] + 100.0, hi[1], hi[2] + 45.0]));
+    c.send();
+    let both = device(&c.file(), "-K1").clone();
+    assert_eq!((&both["size"], &both["placement"]["at"]), (&json!([40.0, 125.0, 60.0]), &json!([300.0, 322.5])));
+    c.stand.delete_bodies("-K1");
+    c.send();
+    assert_eq!(*device(&c.file(), "-K1"), both, "with the box and without");
+}
+
+/// A terminal strip made of one block's model placed three times is as wide as all of them, and a device kept inside
+/// another is itself.
+#[test]
+fn every_placement_in_a_device_counts_and_a_device_inside_another_is_its_own() {
+    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [100.0, 300.0], SIZE, 0, false), door_device(2, [300.0, 500.0], SIZE)]));
+    let first = c.stand.corners("-K1");
+    c.stand.delete_bodies("-K1");
+    c.stand.insert_model("-K1", "Block", first);
+    let block = c.stand.at("Block");
+    c.stand.components[block].placements.extend([(9901, [40.0, 0.0, 0.0]), (9902, [80.0, 0.0, 0.0])]);
+    let door = c.stand.corners("Door").1[1];
+    c.stand.stand_at("-K2", 300.0, 500.0, door + 30.0);
+    let (strip, inner) = (c.stand.at("-K1"), c.stand.at("-K2"));
+    c.stand.components[inner].parent = c.stand.components[strip].id;
+    c.send();
+    let f = c.file();
+    assert_eq!(device(&f, "-K1")["size"], json!([120.0, 80.0, 60.0]));
+    assert_eq!((&device(&f, "-K2")["size"], &device(&f, "-K2")["placement"]["face"]), (&json!([40.0, 80.0, 60.0]), &json!("door")));
+}
+
+/// The walls and the plate replaced by a maker's enclosure, whose plate stands further from the back; a stud on it does not
+/// bring it forward.
+#[test]
+fn a_makers_enclosure_in_place_of_ours_still_has_its_plate() {
+    let mut c = Cabinet::of(with_devices(vec![unplaced(plate_device(1, [0.0, 0.0], SIZE, 0, false))]));
+    let (lo, hi) = c.stand.corners("Mounting plate");
+    c.stand.delete_bodies("Mounting plate");
+    c.stand.delete_bodies("Enclosure");
+    let front = lo[1] - 40.0;
+    c.stand.insert_model("Mounting plate", "Maker's plate", ([lo[0], front, lo[2]], [hi[0], hi[1] - 40.0, hi[2]]));
+    c.stand.insert_model("Mounting plate", "Stud", ([10.0, front - 80.0, 10.0], [18.0, front, 18.0]));
+    c.stand.stand_at("-K1", 100.0, 300.0, front);
+    c.send();
+    let k1 = device(&c.file(), "-K1").clone();
+    assert_eq!((&k1["placement"]["face"], &k1["front"]), (&json!("plate"), &json!(60.0)));
+}
+
+/// A device ECAD has whose part was deleted, or has nothing in it, stands nowhere; the drawing says so and keeps it.
+#[test]
+fn a_device_with_no_part_or_an_empty_one_stands_nowhere() {
+    let mut c = Cabinet::of(with_devices((1..=3).map(|n| plate_device(n, [100.0 * f64::from(n), 300.0], SIZE, 0, false)).collect()));
+    c.stand.delete_component("-K1");
+    c.stand.delete_bodies("-K2");
+    let sent = c.send();
+    let f = c.file();
+    for tag in ["-K1", "-K2"] {
+        assert_eq!(device(&f, tag)["placement"], Value::Null, "{tag}");
+        assert!(sent["message"].as_str().unwrap().contains(tag), "{tag}: {sent}");
+    }
+    assert_eq!(device(&f, "-K3")["placement"]["face"], "plate");
+}
+
+/// Two projects of one title with the same panel waiting: each design sends its drawing back to the project it was imported
+/// from, however the other one is listed and though its own subfolder was deleted since.
+#[test]
+fn a_drawing_goes_back_to_its_own_project_when_two_are_waiting() {
+    let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, Some("Pump")));
+    let index = index_of(&[(TWO.0, &two), (ONE.0, &one)]);
+    for picked in [ONE.0, TWO.0] {
+        let mut c = Cabinet::holding(Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index)]));
+        let event = json!({"panel": "guide", "event": "press", "path": "import-selected", "row": picked, "value": null});
+        execute(&mut c, "import-selected", &event.to_string()).unwrap();
+        c.stand.from_ecad.remove(picked);
+        let folder = picked.split_once('/').unwrap().0;
+        assert_eq!(c.send()["files"], json!([format!("{folder}/+CP1.panel-drawing.json")]));
+    }
+}
+
+#[test]
+fn a_device_is_sent_with_its_cabinet_and_its_own_location() {
+    let mut on_door = door_device(1, [300.0, 500.0], SIZE);
+    on_door["location"] = door_location();
+    let mut c = Cabinet::of(with_devices(vec![on_door]));
+    c.send();
+    let k1 = device(&c.file(), "-K1").clone();
+    assert_eq!((&k1["enclosure"], &k1["location"]), (&example_value()["enclosure"]["id"], &door_location()));
+}
+
+/// A design imported before the exchange files gave locations is refused with what to do.
+#[test]
+fn a_panel_imported_from_an_older_export_is_refused_with_what_to_do() {
+    let mut c = cabinet();
+    c.stand.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("version");
+    let r = c.send_with(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("export the panel again")), "{r:?}");
 }

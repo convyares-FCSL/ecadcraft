@@ -1,7 +1,5 @@
-//! The SolidCraft half of the panel link, run headless, and helpers for the round-trip test: where the programs
-//! are, a small MCP client over a child's stdin and stdout, and [`draw_in_solidcraft`], which installs the plugin
-//! with one folder granted, imports an exchange file from that folder and writes its drawing there. The tests are
-//! `tests/all/round_trip.rs`; the program `ecad-solidcraft-draw` runs the same step for a person's try.
+//! Helpers for the end-to-end tests of the panel link: where the programs are, a small MCP client over a child's stdin and
+//! stdout, and [`SolidCraft`] run headless with the plugin installed and one folder granted.
 //!
 //! Excludes: anything of ECAD's or SolidCraft's own; both are driven only through their MCP servers.
 
@@ -178,95 +176,6 @@ impl Drop for Mcp {
     }
 }
 
-/// The texts a DXF writes on `layer`, from its `TEXT` entities: each one's value, the point it is placed by (its
-/// alignment point when it has one, else its insertion point) and its height.
-pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2], f64)> {
-    let lines: Vec<&str> = dxf.lines().collect();
-    let groups: Vec<(&str, &str)> = lines.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].trim(), c[1].trim())).collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < groups.len() {
-        if groups[i] != ("0", "TEXT") {
-            i += 1;
-            continue;
-        }
-        let (mut lay, mut value, mut insert, mut align, mut height) = ("", "", [0.0, 0.0], None::<[f64; 2]>, 0.0);
-        let mut j = i + 1;
-        while j < groups.len() && groups[j].0 != "0" {
-            let v = groups[j].1;
-            match groups[j].0 {
-                "8" => lay = v,
-                "1" => value = v,
-                "10" => insert[0] = v.parse().unwrap_or(0.0),
-                "20" => insert[1] = v.parse().unwrap_or(0.0),
-                "11" => align.get_or_insert([0.0, 0.0])[0] = v.parse().unwrap_or(0.0),
-                "21" => align.get_or_insert([0.0, 0.0])[1] = v.parse().unwrap_or(0.0),
-                "40" => height = v.parse().unwrap_or(0.0),
-                _ => {}
-            }
-            j += 1;
-        }
-        if lay == layer {
-            out.push((value.to_string(), align.unwrap_or(insert), height));
-        }
-        i = j;
-    }
-    out
-}
-
-/// The straight segments a DXF draws on `layer`, from its `LINE` and `LWPOLYLINE` entities.
-pub fn dxf_segments(dxf: &str, layer: &str) -> Vec<[[f64; 2]; 2]> {
-    let lines: Vec<&str> = dxf.lines().map(str::trim).collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 1 < lines.len() {
-        if lines[i] == "0" && (lines[i + 1] == "LINE" || lines[i + 1] == "LWPOLYLINE") {
-            let kind = lines[i + 1];
-            let mut j = i + 2;
-            let (mut lay, mut closed) = ("", false);
-            let (mut pts, mut x, mut end) = (Vec::new(), 0.0, [0.0, 0.0]);
-            while j + 1 < lines.len() && lines[j] != "0" {
-                let v = lines[j + 1];
-                match lines[j] {
-                    "8" => lay = v,
-                    "70" => closed = v.parse::<i32>().is_ok_and(|f| f & 1 == 1),
-                    "10" => x = v.parse().unwrap_or(0.0),
-                    "20" => pts.push([x, v.parse().unwrap_or(0.0)]),
-                    "11" => end[0] = v.parse().unwrap_or(0.0),
-                    "21" => end[1] = v.parse().unwrap_or(0.0),
-                    _ => {}
-                }
-                j += 2;
-            }
-            if lay == layer {
-                if kind == "LINE" {
-                    if let Some(a) = pts.first() {
-                        out.push([*a, end]);
-                    }
-                } else {
-                    for w in pts.windows(2) {
-                        out.push([w[0], w[1]]);
-                    }
-                    if closed && pts.len() > 2 {
-                        out.push([pts[pts.len() - 1], pts[0]]);
-                    }
-                }
-            }
-            i = j;
-        } else {
-            i += 2;
-        }
-    }
-    out
-}
-
-/// What [`draw_in_solidcraft`] did: the import's and the drawing's results, as the plugin returned them.
-#[derive(Debug, Clone)]
-pub struct Drawn {
-    pub imported: Value,
-    pub drawing: Value,
-}
-
 /// SolidCraft running headless with the plugin installed.
 pub struct SolidCraft {
     mcp: Mcp,
@@ -340,18 +249,6 @@ impl SolidCraft {
         let ran = self.command("plugin.run", json!({"path": self.package, "approval": self.approval, "entry": entry, "params": params}))?;
         Ok((ran["result"].clone(), ran["usage"].clone()))
     }
-}
-
-/// Run the SolidCraft step headless ([`SolidCraft::start`]): import `exchange_file` (a path from `folder`, with `/`) into a new
-/// design and make its drawing, which writes the DXF and its map beside that file.
-///
-/// # Errors
-/// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
-pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str) -> Result<Drawn, String> {
-    let mut sc = SolidCraft::start(solidcraft, folder, zip, &[])?;
-    let imported = sc.plugin("import", json!({"file": exchange_file}))?;
-    let drawing = sc.plugin("drawing", json!({}))?;
-    Ok(Drawn { imported, drawing })
 }
 
 /// Build the plugin's package with `cargo` into `out` (the build folder is `CARGO_TARGET_DIR`, else the

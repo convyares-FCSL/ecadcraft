@@ -28,7 +28,6 @@ use crate::entries::{self, MAX_COMMANDS, count, face_word, sides};
 use crate::exchange::{self, Device, Exchange, Face};
 use crate::facing::NOT_TURNED;
 use crate::layout::{self, Block, Hole, Piece, ROW_GAP_MM, Role};
-use crate::outline;
 use crate::send;
 use crate::standing::Sheet;
 use crate::waiting::Place;
@@ -135,7 +134,7 @@ pub(crate) fn update(host: &mut dyn Host, x: &Exchange, place: Option<&Place>, m
         return Err(send::old_import("this panel was imported by an older ECADCraft or ECAD Panel"));
     }
     host.progress(0.0, "Reading the design");
-    let mut design = design::read(host, outline::component_of(&document["outline"]))?;
+    let mut design = design::read(host)?;
     let (plate, door) = send::sheets(&design.built);
     // The boxes that a model stands in for are set aside by the names they were made with.
     entries::stand(&old, &mut design.built, &plate, &door);
@@ -514,7 +513,7 @@ impl Update<'_> {
                 let side = send::side_of(p.face);
                 let stands = c.block().is_some_and(|b| {
                     let near = (side.flat_box(&b).centre().iter().zip(side.flat_box(to).centre())).all(|(a, b)| (a - b).abs() <= SAME_MM);
-                    let on = crate::standing::faces_of(&b, &self.plate, &self.door).is_ok_and(|f| f.contains(&p.face));
+                    let on = crate::standing::faces_of(&b, &self.plate, &self.door).contains(&p.face);
                     near && on && send::pose_of(c, side, &b, was).turn == p.turn
                 });
                 if stands {
@@ -538,7 +537,7 @@ impl Update<'_> {
     /// ECAD's new size on the import's box: about its middle, or, for one that still waits at `beside`, at the end of the row.
     fn size(&mut self, host: &mut dyn Host, d: &Device, was: &Value, c: &Built, meta: &mut Value, beside: Option<&Block>) -> Result<(), Error> {
         let Some([w, h, depth]) = d.size else { return Ok(()) };
-        if is_same(&was["exported"]["size"], &entries::exported(d).to_json()["size"]) {
+        if is_same(&was["exported"]["size"], &entries::exported(d)["size"]) {
             return Ok(());
         }
         let wants = if c.says.turn % 180 == 90 { [h, depth, w] } else { [w, depth, h] };

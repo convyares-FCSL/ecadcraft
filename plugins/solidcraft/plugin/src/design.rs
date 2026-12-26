@@ -8,12 +8,10 @@
 //! - A component placed more than once is one entry per placement, each with its own bodies. SolidCraft gives the
 //!   bodies of a further placement the name `body (first:1/second:2)`, the placements from the design down.
 //! - The import's box for a device is a stand-in for its model: when the device holds any other body, the box
-//!   ([`Built::set_box_aside`]) is left out, so the outline and the picture are the model's. It is known by the name
+//!   ([`Built::set_box_aside`]) is left out, so the size and the view are the model's. It is known by the name
 //!   the import gave it and by still being a plain box, whatever its size; a box a model was joined to is the model.
 //!
 //! - Every other body is **loose** ([`Design::loose`]): it belongs to nothing ECAD knows.
-//! - The outline's component and the two in it (`outline`) carry a role of their own, so nothing in them is ever read as
-//!   the panel's, wherever the component is and whether it is suppressed or not.
 //!
 //! Excludes: which face a device is on (`standing`).
 
@@ -21,7 +19,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::drawing_map::Home;
 use crate::entries::MAX_COMMANDS;
 use crate::exchange::Location;
 use crate::facing::{self, NOT_TURNED, Rotation};
@@ -34,6 +31,14 @@ const MAX_PLACEMENTS: usize = 100_000;
 const MAX_DEPTH: usize = 64;
 /// Bodies measured by one command: its reply for all of a large design would pass SolidCraft's limit.
 const MEASURED_AT_ONCE: usize = 500;
+
+/// Where a device belongs in ECAD: the enclosure it is in and its own location.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Home {
+    /// The enclosure's `enc-…` id.
+    pub(crate) enclosure: String,
+    pub(crate) location: Location,
+}
 
 /// One body as it stands in the world.
 #[derive(Debug, Clone)]
@@ -154,8 +159,6 @@ pub(crate) struct Design {
     /// Every component there is, placed or not, with how many bodies are made in it, and the one that is active.
     pub(crate) components: BTreeMap<i64, usize>,
     pub(crate) active: i64,
-    /// Whether the outline's component is placed now, not suppressed.
-    pub(crate) outline_live: bool,
     /// The names of the parts that belong to nothing ECAD knows and have a body: each the outermost component, or the body when it
     /// is in none.
     pub(crate) loose: Vec<String>,
@@ -292,12 +295,12 @@ fn box_of(name: &str, v: &Value) -> Option<Block> {
     Some(Block { name: name.to_string(), min: p(&v["min"])?, max: p(&v["max"])? })
 }
 
-/// The design's panel. `ours` is the outline's component, when one was made.
+/// The design's panel.
 ///
 /// # Errors
 /// `unsupported` for a design with more components than one run may ask about, or placed too often or too deep;
 /// `cancelled`; whatever a command refuses.
-pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Error> {
+pub(crate) fn read(host: &mut dyn Host) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
     let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
@@ -419,14 +422,6 @@ pub(crate) fn read(host: &mut dyn Host, ours: Option<i64>) -> Result<Design, Err
             steps.push(Step { component: *inner, path, names, owner, rotation });
         }
     }
-    let outline_live = comps.iter().any(|(id, c)| Some(*id) == ours && c["occurrences"].as_array().is_some_and(|o| !o.is_empty()));
     let components = comps.iter().map(|(id, c)| (*id, c["bodies"].as_array().map_or(0, Vec::len))).collect();
-    Ok(Design {
-        built,
-        commands,
-        components,
-        active: list["active"].as_i64().unwrap_or(0),
-        outline_live,
-        loose: loose.into_iter().map(|(_, name)| name).collect(),
-    })
+    Ok(Design { built, commands, components, active: list["active"].as_i64().unwrap_or(0), loose: loose.into_iter().map(|(_, name)| name).collect() })
 }

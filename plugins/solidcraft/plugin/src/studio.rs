@@ -216,7 +216,7 @@ impl Studio {
     /// What the file holds, or `None` when it is too large to read.
     fn text(&self, host: &mut dyn Host, bytes: u64) -> Result<Option<String>, Error> {
         if bytes <= PIECE_BYTES {
-            let read = granted(host.read_file(GRANT, &self.file), "draw with the older Send drawing")?;
+            let read = granted(host.read_file(GRANT, &self.file), None)?;
             return Ok(String::from_utf8(read).ok());
         }
         let Some(folder) = self.folder.filter(|_| bytes <= MOST_BYTES) else { return Ok(None) };

@@ -98,7 +98,6 @@ dependencies = [
 name = "ecad-solidcraft-e2e"
 version = "0.1.0"
 dependencies = [
- "ecad-solidcraft-plugin",
  "serde_json",
 ]
 

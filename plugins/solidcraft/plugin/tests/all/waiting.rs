@@ -68,8 +68,8 @@ fn a_long_list_is_left_for_the_button_when_the_workspace_opens() {
 #[test]
 fn a_panels_files_share_its_folder_and_name() {
     let place = Place::of(FILE);
-    assert_eq!(place.file(".dxf"), "Pump 111111111111/+CP1.dxf");
+    assert_eq!(place.file(".panel-drawing.json"), "Pump 111111111111/+CP1.panel-drawing.json");
     assert_eq!(Place::kept(&place.to_json()), Some(place));
-    assert_eq!(Place::of("+CP1.panel.json").file(".map.json"), "+CP1.map.json", "a file in the folder itself");
+    assert_eq!(Place::of("+CP1.panel.json").file(".panel-drawing.json"), "+CP1.panel-drawing.json", "a file in the folder itself");
     assert_eq!(Place::kept(&Value::Null), None);
 }

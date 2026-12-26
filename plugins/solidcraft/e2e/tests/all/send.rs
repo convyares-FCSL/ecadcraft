@@ -5,6 +5,7 @@
 //! - the design has one step more to undo after the first send and none after the next, which gives the same bytes;
 //! - a device with no size, a stand-in box in SolidCraft, reaches ECAD as a place without one;
 //! - a device that was moved has the same view at another place;
+//! - a part drawn by hand on its side and linked to a device is that device, turned, and follows where it is moved;
 //! - a large panel of models with many faces stays within what SolidCraft allows a run.
 //!
 //! They skip, saying why, when a program is not there, and write only in the one folder.
@@ -15,7 +16,7 @@ use std::process::Command;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir, panel_drawing_reader};
 use serde_json::{Value, json};
 
-use crate::round_trip::{exec, place_device, programs, skip};
+use crate::common::{exec, place_device, programs, skip};
 
 pub(crate) fn ok<T>(r: Result<T, String>) -> T {
     r.unwrap_or_else(|e| panic!("{e}"))
@@ -164,6 +165,56 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
         assert_eq!(now, was);
     }
     assert_eq!(now, file, "nothing else is different");
+}
+
+/// 90 wide and 45 high, with its own zero 1 m from where it stands.
+#[test]
+#[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
+fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
+    let Some((solidcraft, ecad_bin)) = programs() else { return };
+    let sub = "By hand 0a1b2c3d4e5f";
+    let dir = folder("by-hand", sub);
+    let zip = build_package(&dir.join("package")).unwrap_or_else(|e| panic!("{e}"));
+
+    let mut ecad = ecad_in(&dir, &ecad_bin);
+    let devices = [100.0, 140.0].map(|x| place_device(&mut ecad, [x, 100.0], Some("45x90x75"), "plate"));
+    let page = exec(&mut ecad, "newpage", json!({"location": "+CP1"}));
+    for (k, x) in devices.iter().zip([100, 200]) {
+        exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
+    }
+    let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
+    let panel = format!("{sub}/+CP1.panel.json");
+    std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();
+    let id = format!("cmp-{}", devices[0]);
+
+    let mut sc = ok(SolidCraft::start(&solidcraft, &dir, &zip, &["file"]));
+    ok(sc.plugin("import", json!({"file": panel})));
+    // Its middle is 300 mm from the plate's left edge and 200 from its foot.
+    let [[left, front, foot], _] = corners(&mut sc, "Mounting plate");
+    let own = ok(sc.command("component.create", json!({"name": "My relay", "parent": 0, "activate": true})));
+    let corner = json!([left + 255.0 + 1000.0, front - 75.0, foot + 177.5]);
+    ok(sc.command("solid.box", json!({"corner": corner, "length": 90, "width": 75, "height": 45, "operation": "new_body", "body_name": "relay"})));
+    ok(sc.command("component.activate", json!({"component": 0})));
+    let shift = |sc: &mut SolidCraft, by: f64| ok(sc.command("occurrence.move", json!({"occurrence": own["occurrence"], "translate": [by, 0, 0]})));
+    shift(&mut sc, -1000.0);
+    ok(sc.command("select.set", json!({"items": [{"type": "occurrence", "path": [own["occurrence"]]}]})));
+    ok(sc.plugin("assign", json!({"device": id})));
+    let listed = ok(sc.plugin("devices", json!({})));
+    let row = listed["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id)).unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!((&row["linked"], &row["parts"][0]["name"]), (&json!(true), &json!("My relay")), "{listed}");
+
+    for (by, x) in [(0.0, 300.0), (60.0, 360.0)] {
+        if by != 0.0 {
+            shift(&mut sc, by);
+        }
+        let sent = ok(sc.plugin("send", json!({})));
+        assert_eq!(sent["left_out"], json!([]), "{sent}");
+        let file: Value = serde_json::from_slice(&std::fs::read(dir.join(sub).join("+CP1.panel-drawing.json")).unwrap()).unwrap();
+        let k = device(&file, &devices[0]);
+        let at = &k["placement"]["at"];
+        assert!((at[0].as_f64().unwrap() - x).abs() < 0.01 && (at[1].as_f64().unwrap() - 200.0).abs() < 0.01, "{k}");
+        assert_eq!((&k["size"], &k["placement"]["turn"]), (&json!([45.0, 90.0, 75.0]), &json!(90)), "its own size, though it lies on its side");
+    }
 }
 
 /// 150 devices of 40 sizes, each with 48 holes, so of about a hundred faces.
