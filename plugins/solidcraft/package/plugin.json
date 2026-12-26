@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and sends the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -38,6 +38,7 @@
     "entries": [
       {
         "name": "import",
+        "model_group": false,
         "description": "Brings a panel ECAD exported into this design as data: every device with its tag, part number, size and place. Draws nothing and changes no part. In a design that holds the panel already it brings the data up to date.",
         "effect": "edit",
         "job": true,
@@ -66,12 +67,24 @@
       },
       {
         "name": "open",
-        "description": "SolidCraft runs it when the workspace ECAD opens: in a design with no panel it lists the panels waiting.",
+        "description": "SolidCraft runs it when the workspace ECAD opens: it opens the panel Devices, and in a design with no panel it lists the panels waiting.",
         "effect": "read",
         "host_ui": false,
         "input_schema": {
           "type": "object",
           "title": "Open",
+          "properties": {"workspace": {"type": "string", "title": "Workspace", "description": "Given by SolidCraft"}},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "leave",
+        "description": "SolidCraft runs it when the workspace ECAD is left: it closes the panels Devices and Messages.",
+        "effect": "read",
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Leave",
           "properties": {"workspace": {"type": "string", "title": "Workspace", "description": "Given by SolidCraft"}},
           "x-solidcraft-dialog": false
         }
@@ -104,14 +117,15 @@
       },
       {
         "name": "send",
+        "model_group": false,
         "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD's panelfrom3d takes it.",
         "effect": "edit",
         "job": true,
-        "slots": [{"kind": "ribbon", "name": "Model", "label": "Send to ECADCraft"}],
         "input_schema": {"type": "object", "title": "Send to ECADCraft", "properties": {}, "x-solidcraft-dialog": false}
       },
       {
         "name": "send-with",
+        "model_group": false,
         "description": "As send, with what to do about parts that may have changed shape, and the exchange folder for parts with very many lines.",
         "effect": "edit",
         "job": true,
@@ -250,7 +264,7 @@
           "title": "Devices",
           "zones": ["right", "left"],
           "default_height": 1200,
-          "initially_visible": true,
+          "initially_visible": false,
           "layout": {
             "root": 0,
             "nodes": [
@@ -258,14 +272,14 @@
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
-                "columns": [{"key": "text", "label": "Device", "unit": null}],
+                "columns": [{"key": "text", "label": "\u200b", "unit": null}],
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"
               }}},
               {"widget": {"form": {
                 "bind": "/status",
-                "fields": [{"key": "text", "label": "Status", "kind": "text", "choices": [], "on_change": null}]
+                "fields": [{"key": "text", "label": "\u200b", "kind": "text", "choices": [], "on_change": null}]
               }}}
             ]
           }
@@ -307,7 +321,7 @@
           "panels": [["right", ["devices"]], ["bottom", ["messages"]]],
           "builtin_panels": ["browser"],
           "on_enter": "open",
-          "on_exit": null
+          "on_exit": "leave"
         }
       ]
     },

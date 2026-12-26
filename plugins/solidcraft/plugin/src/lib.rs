@@ -125,6 +125,10 @@ pub trait Host {
     fn show(&mut self, status: &str, rows: &[list::Row]);
     /// Put `status` under the list and leave the list as it is.
     fn show_status(&mut self, status: &str);
+    /// Open the panel with the list, also when the person closed it.
+    fn open_list(&mut self) -> Result<(), Error>;
+    /// Close both panels.
+    fn close_panels(&mut self) -> Result<(), Error>;
     /// Open the panel Messages with `message` in it.
     fn open_messages(&mut self, message: &str) -> Result<(), Error>;
     /// Keep `value` in the plugin's own settings of this user, for the design that is open.
@@ -198,6 +202,10 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "import" | "import-text" => entries::import(host, &params)?,
         "import-picked" => entries::import_picked(host)?,
         "open" => links::open(host)?,
+        "leave" => {
+            host.close_panels()?;
+            serde_json::json!({})
+        }
         "refresh" => links::show(host)?,
         "messages" => messages(host)?,
         "goto" => go::goto(host, &params)?,

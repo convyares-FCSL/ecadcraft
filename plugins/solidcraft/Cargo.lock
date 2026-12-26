@@ -96,14 +96,14 @@ dependencies = [
 
 [[package]]
 name = "ecad-solidcraft-e2e"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "ecad-solidcraft-pack"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "flate2",
  "serde_json",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-solidcraft-plugin"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde",
  "serde_json",

@@ -66,6 +66,9 @@ pub(crate) struct Stand {
     /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
     pub(crate) shown: Vec<(String, Vec<Row>)>,
+    /// Whether the panel with the list is open, and the panel Messages.
+    pub(crate) list_is_open: bool,
+    pub(crate) messages_are_open: bool,
     /// What the panel Messages was opened with.
     pub(crate) messages: Vec<String>,
     noted: Vec<String>,
@@ -80,6 +83,11 @@ pub(crate) struct Stand {
     pub(crate) hidden: Vec<Value>,
     /// What the plugin keeps in its own settings of the user.
     pub(crate) kept: Option<Value>,
+}
+
+/// The status line does not wrap, and the count is short of itself.
+fn fits_a_narrow_panel(status: &str) {
+    assert!(status.ends_with(" assigned") || status.chars().count() <= 17, "too long for a narrow panel: {status}");
 }
 
 impl Stand {
@@ -363,12 +371,23 @@ impl Host for Stand {
         self.said.push(message.into());
     }
     fn show(&mut self, status: &str, rows: &[Row]) {
+        fits_a_narrow_panel(status);
         self.shown.push((status.into(), rows.to_vec()));
     }
     fn show_status(&mut self, status: &str) {
+        fits_a_narrow_panel(status);
         self.shown.last_mut().unwrap().0 = status.into();
     }
+    fn open_list(&mut self) -> Result<(), Error> {
+        self.list_is_open = true;
+        Ok(())
+    }
+    fn close_panels(&mut self) -> Result<(), Error> {
+        (self.list_is_open, self.messages_are_open) = (false, false);
+        Ok(())
+    }
     fn open_messages(&mut self, message: &str) -> Result<(), Error> {
+        self.messages_are_open = true;
         self.messages.push(message.into());
         Ok(())
     }
@@ -610,6 +629,33 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert_eq!(unused, [&"occurrence.move", &"storage.delete_blob", &"file.locks"]);
 }
 
+/// SolidCraft docks a panel in Design too unless it is closed at first, and puts an entry in its Model tab unless told not to.
+#[test]
+fn the_plugin_shows_itself_in_its_own_workspace_only() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let ui = &manifest["runtime"]["ui"];
+    assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
+    for e in manifest["runtime"]["entries"].as_array().unwrap() {
+        assert!(e["slots"].is_null() && (e["host_ui"] == false || e["model_group"] == false), "{} is in the Model tab", e["name"]);
+    }
+    let hook = |key: &str| ui["workspaces"][0][key].as_str().unwrap().to_string();
+    let (enter, exit) = (hook("on_enter"), hook("on_exit"));
+    let workspace = json!({"workspace": "ecad"});
+    let mut h = Stand::default();
+    h.import(&example_text());
+    // Also after the person closed it, of which SolidCraft tells the plugin nothing.
+    for _ in 0..2 {
+        run(&mut h, &enter, workspace.clone()).unwrap();
+        assert!(h.list_is_open && !h.messages_are_open, "Messages is opened by its button");
+        h.list_is_open = false;
+    }
+    run(&mut h, &enter, workspace.clone()).unwrap();
+    run(&mut h, "messages", json!({})).unwrap();
+    assert!(h.messages_are_open);
+    run(&mut h, &exit, workspace).unwrap();
+    assert!(!h.list_is_open && !h.messages_are_open);
+}
+
 /// SolidCraft compares what the plugin declares with the manifest, and each button and row must name an entry there is.
 #[test]
 fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entries() {
@@ -623,7 +669,7 @@ fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entrie
         nodes(0).iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
     assert_eq!(rows, ["goto", "goto"]);
     let open = |panel: usize| (&ui["panels"][panel]["id"], &ui["panels"][panel]["initially_visible"]);
-    assert_eq!([open(0), open(1)], [(&json!("devices"), &json!(true)), (&json!("messages"), &json!(false))]);
+    assert_eq!([open(0), open(1)], [(&json!("devices"), &json!(false)), (&json!("messages"), &json!(false))]);
     let workspace = &ui["workspaces"][0];
     // SolidCraft writes a button with its entry's title.
     let groups: Vec<(String, Vec<String>)> = (workspace["ribbon"][0]["groups"].as_array().unwrap().iter())

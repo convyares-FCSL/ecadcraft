@@ -346,6 +346,12 @@ impl Host for Cabinet {
     fn show(&mut self, status: &str, rows: &[Row]) {
         self.stand.show(status, rows);
     }
+    fn open_list(&mut self) -> Result<(), Error> {
+        self.stand.open_list()
+    }
+    fn close_panels(&mut self) -> Result<(), Error> {
+        self.stand.close_panels()
+    }
     fn show_status(&mut self, status: &str) {
         self.stand.show_status(status);
     }

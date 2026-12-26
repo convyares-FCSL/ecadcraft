@@ -170,7 +170,7 @@ fn the_reply_says_the_same_as_the_list() {
     h.delete_bodies("-K2");
     click_group(&mut h, "-K");
     assert!(table(&h).contains(&"◐ -K2".to_string()) && words(&h) == "5 of 6 assigned", "{:?}", table(&h));
-    assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "-K2 has no body");
+    assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "No body yet");
 }
 
 /// SolidCraft's budget for the run on opening the workspace is too small to read a cabinet: the list stays as it was.
@@ -181,7 +181,7 @@ fn a_design_with_no_panel_says_so_and_opening_the_workspace_leaves_the_list_of_o
     let mut h = three();
     let (calls, shown) = (h.calls.len(), h.shown.len());
     run(&mut h, "open", json!({"workspace": "ecad"})).unwrap();
-    assert_eq!((h.shown.len(), words(&h).as_str(), table(&h).len()), (shown, "Press Refresh to update", 2));
+    assert_eq!((h.shown.len(), words(&h).as_str(), table(&h).len()), (shown, "Press Refresh", 2));
     assert!(h.calls[calls..].iter().all(|(c, _)| c == "storage.get"));
 }
 
@@ -291,7 +291,7 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign."), "{said_of}");
-    assert_eq!((words(&h).as_str(), table(&h)[2].as_str()), ("-K1 is on 2 parts", "◐ -K1  LC1D09"));
+    assert_eq!((words(&h).as_str(), table(&h)[2].as_str()), ("On 2 parts", "◐ -K1  LC1D09"));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
@@ -308,7 +308,7 @@ fn a_part_placed_twice_is_not_assigned_and_cannot_be() {
     h.components[at].placements.push((9001, [80.0, 0.0, 0.0]));
     run(&mut h, "refresh", json!({})).unwrap();
     assert_eq!((words(&h).as_str(), table(&h)[1].as_str()), ("5 of 6 assigned", "▸ ◐ -K  2 of 3"));
-    assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times") && words(&h) == "-K1 is placed 2 times");
+    assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times") && words(&h) == "Placed 2 times");
     assert!(
         {
             pick(&mut h, &["-K1"]);

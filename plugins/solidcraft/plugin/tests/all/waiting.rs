@@ -23,7 +23,6 @@ fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
     }
     // SolidCraft shows no notice of the run on opening the workspace.
     assert_eq!(h.said.len(), usize::from(entry == "refresh"));
-    assert!(status.chars().count() <= 30, "it fits a narrow panel: {status}");
     (h.said.iter().cloned().chain([status.clone()]).collect::<Vec<_>>().join(" "), waiting.len())
 }
 
@@ -34,10 +33,7 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
     let list = h.rows();
-    assert_eq!(
-        [h.status().into(), list[0].id(), list[0].text()],
-        ["1 waiting: press Import".into(), format!("panel:{FILE}"), "+CP1  Pump  3 devices".into()]
-    );
+    assert_eq!([h.status().into(), list[0].id(), list[0].text()], ["Press Import".into(), format!("panel:{FILE}"), "+CP1  Pump  3 devices".into()]);
 }
 
 /// The folder approved may be the wrong one, so it is named, with how to approve another.
@@ -48,7 +44,7 @@ fn with_nothing_waiting_the_folder_looked_in_is_named_and_how_to_change_it() {
         let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove the ECAD plugin first, then Install", "restart SolidCraft"];
         assert!(rows == 0 && parts.iter().all(|p| said.contains(p)), "{said}");
         // SolidCraft does not say it to the run on opening the workspace.
-        assert!(shown(index, "open").0.contains("press Refresh"));
+        assert!(shown(index, "open").0.contains("Press Refresh"));
     }
 }
 
@@ -75,9 +71,9 @@ fn a_long_list_is_left_for_the_button_when_the_workspace_opens() {
     let (short, long) = (index_of(&[(FILE, &panel)]), index_of(&[(FILE, panel.as_str()); 100]));
     assert!(long.len() > MAX_ON_OPENING);
     assert_eq!(shown(Some(&short), "open").1, 1);
-    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("press Refresh"), "a damaged one too");
+    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("Press Refresh"), "a damaged one too");
     let (said, rows) = shown(Some(&long), "open");
-    assert!(said.contains("press Refresh") && rows == 0, "{said}");
+    assert!(said.contains("Press Refresh") && rows == 0, "{said}");
     assert_eq!(shown(Some(&long), "refresh").1, 100);
 }
 

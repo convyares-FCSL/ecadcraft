@@ -42,7 +42,7 @@ fn a_click_shows_a_part_behind_the_door_from_the_front_and_says_what_it_hid() {
     assert_eq!(hidden(&h), ["-K2", "Door", "Enclosure"]);
     assert!(words.starts_with("-K1: Main contactor, LC1D09. Its part is `-K1`. Sent in detail."), "{words}");
     assert!(words.contains("the door, what is on the door and the enclosure") && words.contains("Click Door"), "{words}");
-    assert_eq!((h.said.last(), h.status()), (Some(&words), "Door is hidden: click it"));
+    assert_eq!((h.said.last(), h.status()), (Some(&words), "Door hidden"));
     let (last, view) = h.calls.iter().rfind(|(c, _)| c.starts_with("view.")).unwrap();
     let (camera, (lo, hi)) = (&view["camera"], h.corners("-K1"));
     assert_eq!((last.as_str(), &camera["yaw"], &camera["pitch"]), ("view.apply", &json!(0.0), &json!(0.0)));
@@ -79,5 +79,5 @@ fn a_device_with_no_part_says_so_and_selects_nothing() {
     assert!(words.starts_with("-K1: Main contactor, LC1D09. -K1 has no part yet."), "{words}");
     assert!(h.selection.is_empty() && h.hidden.is_empty());
     assert!(h.said.last().unwrap().contains("-K1 has no part yet"));
-    assert_eq!(h.status(), "-K1: select its part in 3D");
+    assert_eq!(h.status(), "Select its part");
 }

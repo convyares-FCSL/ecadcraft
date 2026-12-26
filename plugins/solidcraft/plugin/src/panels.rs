@@ -150,7 +150,10 @@ const fn column(key: &'static str, label: &'static str) -> Column {
     Column { key, label, unit: None }
 }
 
-/// What the plugin declares.
+/// The label of a field or a column that needs none: SolidCraft refuses an empty one and one of spaces. Its font has this character, with no width.
+const NO_LABEL: &str = "\u{200b}";
+
+/// What the plugin declares. Its panels are closed until the workspace opens them, as SolidCraft docks any other in Design too.
 pub const UI: Ui = Ui {
     ui_version: 1,
     panels: &[
@@ -159,7 +162,7 @@ pub const UI: Ui = Ui {
             title: "Devices",
             zones: &[Zone::Right, Zone::Left],
             default_height: 1200,
-            initially_visible: true,
+            initially_visible: false,
             layout: Layout {
                 root: 0,
                 nodes: &[
@@ -167,14 +170,14 @@ pub const UI: Ui = Ui {
                     node(Widget::Table(Table {
                         bind: "/rows",
                         row_id: "id",
-                        columns: &[column("text", "Device")],
+                        columns: &[column("text", NO_LABEL)],
                         select: Pick::Single,
                         on_select: Some("goto"),
                         on_edit: Some("goto"),
                     })),
                     node(Widget::Form(Form {
                         bind: "/status",
-                        fields: &[Field { key: "text", label: "Status", kind: FieldKind::Text, choices: &[], on_change: None }],
+                        fields: &[Field { key: "text", label: NO_LABEL, kind: FieldKind::Text, choices: &[], on_change: None }],
                     })),
                 ],
             },
@@ -218,6 +221,6 @@ pub const UI: Ui = Ui {
         panels: &[(Zone::Right, &[PANEL]), (Zone::Bottom, &[MESSAGES])],
         builtin_panels: &["browser"],
         on_enter: Some("open"),
-        on_exit: None,
+        on_exit: Some("leave"),
     }],
 };

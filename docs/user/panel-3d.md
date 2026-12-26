@@ -56,7 +56,7 @@ list.`, `Cannot write C:/…: <reason>.`
 
 ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
 device, and sends the panel back as it stands. It draws nothing by itself. Its commands are in the workspace **ECAD**, in the switcher beside
-Design and Render: the ribbon has the buttons, and the panel **Devices** on the right has the list.
+Design and Render: the ribbon has the buttons, and the panel **Devices** on the right has the list. Both show only there: the panel opens with the workspace, also when you had closed it, and closes when you leave it.
 
 | Ribbon | Buttons |
 | --- | --- |
@@ -100,7 +100,7 @@ A part whose device is gone from ECAD is in the group **Not in the export**: una
 
 ### Say which part is what
 
-Under the list, beside **Status**, is the count, `3 of 15 assigned`, or what to do next. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
+Under the list is a line with the count, `3 of 15 assigned`, or what to do next. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
 code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each group says how many are assigned, `1 of 3`.
 
 | Circle | On a device | On a group |
@@ -137,7 +137,7 @@ in ECAD, or no mounting plate assigned, the box stands beside the cabinet. For a
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and **Status** says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+hidden, and the line under the list says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
 
 **Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
@@ -145,8 +145,8 @@ plugin enough time to follow those by itself.
 
 | It says | What to do |
 | --- | --- |
-| `-K1 is on 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
-| `-K1 is placed 2 times` | One component is in the design twice: delete one, or make it independent |
+| `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
+| `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
 | `Not in the export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
 | `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
 | `-K1 was assigned just now` | You pressed Assign for the next part without clicking its row |

@@ -137,7 +137,7 @@ impl NoList {
 /// That no panel is waiting, and where that was looked up. SolidCraft does not say it to the run on opening the workspace, which may only read.
 fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
     if opening {
-        return NoList::new("No panel is waiting: press Refresh to see which folder was looked in", "None waiting: press Refresh");
+        return NoList::new("No panel is waiting: press Refresh to see which folder was looked in", "Press Refresh");
     }
     // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
     host.note("no panel is waiting in the approved folder");
@@ -145,7 +145,7 @@ fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
     let why = format!(
         "No panel is waiting in {folder}. That must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
     );
-    NoList::new(why, "No panel is waiting")
+    NoList::new(why, "None waiting")
 }
 
 /// What the list holds: `Ok(Err(_))` when there is no list to be had. `opening` is the run on opening the
@@ -159,12 +159,12 @@ fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, NoL
         read => granted(read, Some("give the exchange file's content to the entry `import-text` as `exchange`"))?,
     };
     if opening && bytes.len() > MAX_ON_OPENING {
-        return Ok(Err(NoList::new("Many panels are waiting: press Refresh to list them", "Many waiting: press Refresh")));
+        return Ok(Err(NoList::new("Many panels are waiting: press Refresh to list them", "Press Refresh")));
     }
     Ok(match serde_json::from_slice::<Index>(&bytes) {
         Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => Err(none_waiting(host, opening)),
         Ok(x) if x.format == FORMAT && x.version == VERSION => Ok(x.panels),
-        _ if opening => Err(NoList::new("The list of panels waiting cannot be read: press Refresh to see why", "List not read: press Refresh")),
+        _ if opening => Err(NoList::new("The list of panels waiting cannot be read: press Refresh to see why", "Press Refresh")),
         _ => Err(unread(&bytes)),
     })
 }
@@ -174,10 +174,10 @@ fn unread(bytes: &[u8]) -> NoList {
     let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
     if v["format"] == FORMAT && v["version"].is_u64() && v["version"] != VERSION {
         let why = "The list of panels waiting was written for another version of this plugin: install the one that belongs to your ECADCraft";
-        NoList::new(why, "Another version is needed")
+        NoList::new(why, "Wrong version")
     } else {
         let why = "The list of panels waiting is damaged: press Export for 3D in ECADCraft, which writes it again";
-        NoList::new(why, "Press Export for 3D in ECAD")
+        NoList::new(why, "Export again")
     }
 }
 
@@ -202,8 +202,8 @@ pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
     let (panels, said, status) = match listed(host, opening)? {
         Ok(panels) => {
             let (said, status) = match panels.len() {
-                1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "1 waiting: press Import".to_string()),
-                n => (format!("{n} panels are waiting. Click one, then press Import."), format!("{n} waiting: click one, Import")),
+                1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "Press Import".to_string()),
+                n => (format!("{n} panels are waiting. Click one, then press Import."), "Click a panel".to_string()),
             };
             (panels, said, status)
         }

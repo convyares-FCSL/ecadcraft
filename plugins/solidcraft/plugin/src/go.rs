@@ -62,12 +62,12 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     {
         let or = if parts.is_empty() { String::new() } else { format!(", or double-click {name} to go to the part it has") };
         let words = say(format!("`{}` is selected: press Assign to make it {name}{or}.", p.name));
-        links::fill(host, &l, Some(format!("Press Assign: it is {name}")))?;
+        links::fill(host, &l, Some("Press Assign".into()))?;
         return Ok(json!({"selected": [], "said": words}));
     }
     if parts.is_empty() {
         let words = say(format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign."));
-        links::fill(host, &l, Some(format!("{name}: select its part in 3D")))?;
+        links::fill(host, &l, Some("Select its part".into()))?;
         return Ok(json!({"selected": [], "said": words}));
     }
     let paths: Vec<Vec<i64>> = parts.iter().flat_map(|p| l.placements(p)).collect();
@@ -144,5 +144,5 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
         all => all.concat(),
     };
     let words = format!("Hidden, so that {} can be seen: {list}. Click {back} in the list to show them again.", subject.name());
-    Ok((words, Some(format!("{back} is hidden: click it"))))
+    Ok((words, Some(format!("{back} hidden"))))
 }

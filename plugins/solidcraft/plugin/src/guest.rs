@@ -138,6 +138,14 @@ impl Host for Guest {
         let _ = ui::set_data(PANEL, &[cell(STATUS.into(), status)]);
     }
 
+    fn open_list(&mut self) -> Result<(), Error> {
+        ui::show_panel(PANEL, true).map_err(from_host)
+    }
+
+    fn close_panels(&mut self) -> Result<(), Error> {
+        [PANEL, MESSAGES].into_iter().try_for_each(|p| ui::show_panel(p, false)).map_err(from_host)
+    }
+
     fn open_messages(&mut self, message: &str) -> Result<(), Error> {
         fill_messages(message);
         ui::show_panel(MESSAGES, true).map_err(from_host)

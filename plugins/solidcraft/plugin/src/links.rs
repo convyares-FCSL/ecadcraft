@@ -438,7 +438,7 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
         }
         Held::Older => {
             let said = format!("{}.", capital(record::OLDER));
-            host.show("Made by an earlier version", &[]);
+            host.show("Older version", &[]);
             Ok(json!({"said": said}))
         }
         Held::Nothing => waiting::show(host, false),
@@ -446,7 +446,7 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
 }
 
 /// The status line when the workspace opens on a design with a panel, whose parts may have changed since the list was filled.
-const OPENED: &str = "Press Refresh to update";
+const OPENED: &str = "Press Refresh";
 
 /// `s` as a sentence begins.
 fn capital(s: &str) -> String {
@@ -454,12 +454,13 @@ fn capital(s: &str) -> String {
     c.next().map(|first| first.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-/// `open`, which SolidCraft runs when the workspace opens: the panels waiting, in a design with none. In one with a panel the list
+/// `open`, which SolidCraft runs when the workspace opens: the panel with the list, and in it the panels waiting, in a design with none. In one with a panel the list
 /// stays as it was, over a line that says to press Refresh, as the budget of this run is too small to read a cabinet.
 ///
 /// # Errors
 /// Whatever the approved folder refuses.
 pub(crate) fn open(host: &mut dyn Host) -> Result<Value, Error> {
+    host.open_list()?;
     // Reading the record would take much of that budget, and only the text of a record has this word.
     let has_panel = host.run_text("storage.get", &json!({}))?.contains("\"drawing_taken\"");
     if !has_panel {
@@ -528,13 +529,13 @@ impl<'a> Subject<'a> {
         match l.standing(&parts) {
             Standing::Several => Some(Trouble {
                 words: format!("It is on {} parts, {}: select the right one and press Assign.", parts.len(), quoted(&parts)),
-                brief: format!("{} is on {} parts", w.name(), parts.len()),
+                brief: format!("On {} parts", parts.len()),
             }),
             Standing::Placed(n) => Some(Trouble {
                 words: format!("`{}` is in the design {n} times: delete the others, or make this one independent (Paste New).", one.name),
-                brief: format!("{} is placed {n} times", w.name()),
+                brief: format!("Placed {n} times"),
             }),
-            Standing::NoBody => Some(Trouble { words: String::new(), brief: format!("{} has no body", w.name()) }),
+            Standing::NoBody => Some(Trouble { words: String::new(), brief: "No body yet".into() }),
             Standing::Nothing | Standing::Good => None,
         }
     }
