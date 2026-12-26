@@ -100,7 +100,7 @@ impl Command for Plcpage {
             p.apply_edit(pg, "plcpage", "Make slot page", ops)?;
             p.pages.entry(id).or_default();
             let first = first_number(p.ledger.document(), pc.slot);
-            let message = rules::page_message(&number, &title, &pc.tag, first, &pc.missing);
+            let message = rules::page_message(&number, &title, first, &pc);
             pg.echo(message.clone());
             Ok(PlcpageReply {
                 page: id,

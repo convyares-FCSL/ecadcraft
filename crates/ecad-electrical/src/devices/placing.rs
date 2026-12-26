@@ -62,6 +62,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
         }
         // A channel joins a slot as its next free channel; its labels are pins.
         Kind::Channel(_) => crate::plc::channels::join_labels(doc, c, s, extra),
+        Kind::SlotTerminal => crate::plc::terminals::next(doc, c).map(|n| vec![n]),
         Kind::Tagless => Err(CmdError::refused(format!("A {} is not part of a device; place it on its own.", s.name.to_lowercase()))),
         Kind::CableMark => Err(CmdError::refused(format!(
             "A {} is drawn on a cable's cores, never on a device: use Cable mark (`cablemark`).",
@@ -181,6 +182,7 @@ pub fn plan_place(
     let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
     let mut connection_points = Vec::new();
     match target {
+        Target::New(_) if s.kind == Kind::SlotTerminal => Err(CmdError::refused("That draws a terminal of a PLC slot: name the slot it is on.")),
         Target::New(t) => {
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
@@ -255,6 +257,11 @@ pub fn plan_place(
             let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
             ops.extend(first.iter().cloned());
+            // A slot's terminal says what it is for, as the slot has it.
+            let terminal = match labels.first() {
+                Some(name) if s.kind == Kind::SlotTerminal => Some(crate::plc::terminals::undrawn(doc, c, name)?.role),
+                _ => None,
+            };
             for (td, label) in pairs {
                 if let Some(tid) = have.get(label.as_str()) {
                     shared.push(label.to_string());
@@ -268,9 +275,13 @@ pub fn plan_place(
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: Some(crate::devices::point_label(label)?),
-                        key: Some(if edged { td.key.clone() } else { PointKey::Def(label.to_string()) }),
+                        key: Some(match terminal {
+                            Some(role) => PointKey::Slot(role),
+                            None if edged => td.key.clone(),
+                            None => PointKey::Def(label.to_string()),
+                        }),
                         accepts: td.accepts,
-                        polarity: td.polarity,
+                        polarity: terminal.map_or(td.polarity, ecad_model::objects::slot_terminals::TerminalRole::polarity),
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
                         role: crate::symbols::starts_on(device_type, td, label),

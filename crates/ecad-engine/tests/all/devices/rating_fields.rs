@@ -112,8 +112,9 @@ fn every_rating_field_is_a_row_set_through_its_type() {
 fn every_library_symbol_offers_only_the_rating_fields_it_takes() {
     let mut types = Vec::new();
     let mut wrong = Vec::new();
-    // A continuation carries a wire and has no device.
-    for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(|s| !s.key.is_continuation()) {
+    // A continuation carries a wire and has no device; a slot's terminal is drawn on a slot there is.
+    let alone = |s: &&ecad_electrical::symbols::Starter| !s.key.is_continuation() && s.kind != ecad_electrical::symbols::Kind::SlotTerminal;
+    for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(alone) {
         let symbol = ecad_model::Word::word(s.key);
         let mut h = H::new(0x00d4_0405);
         let c = device(&mut h, symbol, (100.0, 100.0));

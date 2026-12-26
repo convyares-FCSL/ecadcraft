@@ -258,7 +258,7 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
     }
     match rep_starter(doc, r).map(|s| s.kind) {
         Some(Kind::TerminalBlock) => RunRule::Strip,
-        Some(Kind::Channel(_)) => RunRule::Plc,
+        Some(Kind::Channel(_) | Kind::SlotTerminal) => RunRule::Plc,
         _ => RunRule::None,
     }
 }

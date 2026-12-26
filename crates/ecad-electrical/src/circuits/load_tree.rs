@@ -473,13 +473,14 @@ enum Reach {
 }
 
 /// What reaching point `t` of device `c` means, which gives out at some points what it is fed at its supply point: a PNP
-/// sensor at its output, a PLC slot at its digital output channels. None for another device, and at another point of it.
+/// sensor at its output, a PLC slot at its digital output channels and its supplies out. None for another device, and at another point of it.
 /// Where a slot's terminals name its supply points, their supply groups say which feeds which channel; without them, of a
 /// slot with more than one it is not known.
 fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach> {
     use ecad_model::Polarity::Plus;
     use ecad_model::geometry::point::ChannelRole;
     use ecad_model::objects::plc::{DigitalSignal, Signal};
+    use ecad_model::objects::slot_terminals::TerminalRole;
     let points = || doc.connection_points_of(c).filter(|(_, x)| !x.protective_earth);
     let outs: Vec<ConnectionPointId> = match &doc.devices().get(&c)?.device_type {
         DeviceType::Sensor(s) if s.output == ecad_model::objects::devices::Output::Pnp => {
@@ -487,6 +488,9 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
         }
         DeviceType::PlcSlot(m) => {
             let gives = |x: &ecad_model::ConnectionPoint| {
+                if x.key.as_ref().and_then(|k| k.slot()) == Some(TerminalRole::SupplyOut) {
+                    return true;
+                }
                 let Some((i, ChannelRole::Out)) = x.key.as_ref().and_then(|k| k.channel()) else { return false };
                 matches!(m.signal_of(i.into()), Some(Signal::DigitalOut(s)) if *s != DigitalSignal::Relay)
             };
@@ -502,8 +506,7 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
     });
     if grouped || supply.iter().map(|(_, l)| l).collect::<BTreeSet<_>>().len() != 1 {
         let feeds = |out: ConnectionPointId, label: Option<&str>| {
-            let group = crate::plc::channels::point_of(doc, out).and_then(|(i, _)| crate::plc::terminals::fed_by(doc, c, i));
-            group.is_some_and(|g| g.iter().any(|n| Some(n.as_str()) == label))
+            crate::plc::terminals::feeding(doc, c, out).is_some_and(|g| g.iter().any(|n| Some(n.as_str()) == label))
         };
         if outs.contains(&t) {
             return supply.iter().any(|(_, l)| feeds(t, *l)).then_some(Reach::Out);
@@ -561,6 +564,10 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
     if let Some(gives) = gives_out(doc, c, t) {
         return gives;
     }
+    // A common, a shield and a supply out take no supply in.
+    if is_channel(doc, t) && doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.slot().is_some()) {
+        return Reach::Stop;
+    }
     if is_load(doc, c) { Reach::Load(c) } else { Reach::Stop }
 }
 
@@ -610,10 +617,13 @@ pub(super) fn may_lead_to(doc: &Document, t: ConnectionPointId) -> Vec<Connectio
     }
 }
 
-/// Whether net `n` carries a `return` or `earth` potential.
+/// Whether net `n` carries a `return` or `earth` potential, or with none is the return of a PLC slot's channels.
 pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
     let Some(net) = doc.connectivity().net(n) else { return true };
     let name = wiring::net_potential(doc, net).name;
+    if name.is_none() {
+        return super::supply::is_return(doc, n);
+    }
     let kind = name.as_deref().and_then(|p| doc.settings().wiring.potential(p)).and_then(|p| p.kind);
     matches!(kind, Some(PotentialKind::Return | PotentialKind::Earth))
 }
@@ -988,9 +998,11 @@ fn unreached(doc: &Document, t: &LoadTree, unfed: &BTreeMap<NetKey, String>, pas
     out
 }
 
-/// Whether connection point `t` is a PLC's channel.
+/// Whether connection point `t` is a PLC's channel, or a terminal of its slot that takes no supply in.
 fn is_channel(doc: &Document, t: ConnectionPointId) -> bool {
-    doc.connection_points().get(&t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.channel().is_some())
+    use ecad_model::objects::slot_terminals::TerminalRole;
+    let key = doc.connection_points().get(&t).and_then(|x| x.key.as_ref());
+    key.is_some_and(|k| k.channel().is_some() || k.slot().is_some_and(|r| r != TerminalRole::SupplyIn))
 }
 
 /// The nets of a line potential that no walk reached.

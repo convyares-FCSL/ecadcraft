@@ -8,7 +8,8 @@
 //! - A signal terminal has one channel. Any other names every channel it serves, so the common of a channel is each
 //!   [`TerminalRole::Common`] that lists it.
 //! - [`SlotTerminal::point`] is the point of the channel's symbol the terminal is drawn at. A signal terminal with none is
-//!   the symbol's first point; any other terminal with none is written beside the channel.
+//!   the symbol's first point; any other terminal with none is a point of its own on the slot's edge
+//!   ([`crate::PointKey::Slot`]). A terminal of several channels has none: it is drawn once, not at each of them.
 //! - A supply group is the channels one incoming supply feeds, with the terminals that supply is wired to.
 //!
 //! Which entry a slot has, and what its points are labelled, is `ecad-electrical`'s `plc::terminals`.
@@ -46,6 +47,17 @@ crate::word_enum! {
         Shield,
         /// Where the supply of a group is wired in.
         SupplyIn,
+    }
+}
+
+impl TerminalRole {
+    /// The pole of the supply at a terminal of this role. A common has none of its own: it is the return of most channels
+    /// and the feed of a relay's.
+    pub fn polarity(self) -> Option<crate::Polarity> {
+        match self {
+            TerminalRole::SupplyOut | TerminalRole::SupplyIn => Some(crate::Polarity::Plus),
+            TerminalRole::Signal | TerminalRole::Common | TerminalRole::Shield => None,
+        }
     }
 }
 
@@ -123,6 +135,8 @@ pub enum TerminalsError {
     Channels(String),
     #[error("terminals {0} and {1} are both the {point} point of one channel", point = crate::Word::word(*.2))]
     SamePoint(TerminalName, TerminalName, ChannelRole),
+    #[error("terminal {0} serves several channels: it is drawn once, not at a point of each channel's symbol")]
+    PointOfSeveral(TerminalName),
     #[error("supply group {0} is given twice")]
     GroupTwice(GroupName),
     #[error("supply group {group}: {terminal} is not a supply in of the slot, or is in another group")]
@@ -164,6 +178,9 @@ impl SlotTerminals {
                 TerminalRole::Signal | TerminalRole::SupplyOut | TerminalRole::Common | TerminalRole::Shield => {}
             }
             if let Some(p) = t.point {
+                if t.channels.len() > 1 {
+                    return Err(E::PointOfSeveral(t.name.clone()));
+                }
                 for c in &t.channels {
                     if let Some(other) = points.insert((*c, p), t.name.clone()) {
                         return Err(E::SamePoint(other, t.name.clone(), p));
@@ -208,6 +225,14 @@ impl SlotTerminals {
     pub fn at_point(&self, i: u32, role: ChannelRole, first: Option<ChannelRole>) -> Option<&SlotTerminal> {
         let unsaid = |t: &&SlotTerminal| t.point.is_none() && t.role == TerminalRole::Signal && first == Some(role);
         self.of_channel(i).find(|t| t.point == Some(role)).or_else(|| self.of_channel(i).find(unsaid))
+    }
+
+    /// The channels terminal `t` serves: its own, or for a supply in its group's.
+    pub fn served<'a>(&'a self, t: &'a SlotTerminal) -> &'a [u16] {
+        match t.role {
+            TerminalRole::SupplyIn => self.supply_groups.iter().find(|g| g.terminals.contains(&t.name)).map_or(&[], |g| g.channels.as_slice()),
+            TerminalRole::Signal | TerminalRole::SupplyOut | TerminalRole::Common | TerminalRole::Shield => &t.channels,
+        }
     }
 
     /// The supply group channel `i` is in.

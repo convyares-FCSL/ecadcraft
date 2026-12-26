@@ -567,6 +567,7 @@ output points.
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
 | Channel range with the same minimum and maximum | `channel-range` | Warning |
+| PLC common with no wire | `common-unwired` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
@@ -591,6 +592,27 @@ The buttons of these rows:
 | Address given twice | **Clear the typed address** |
 | Used channels with no address | **Set address style** |
 | PLC variable given twice in one PLC, or an export leaves out | **Go to its cell**: opens the channel's PLC variable cell in Project ▸ PLC, ready to type |
+
+#### PLC common with no wire
+
+**What it means.** A channel's signal needs a way back. When nothing is wired to the common of a used input, the circuit is
+never closed: the sensor switches and the input stays off. A relay output's common is where its supply comes in, so without
+it the output switches nothing.
+
+**The rule.** A slot's [terminals](plc.md#terminals-of-a-slot) say which channels each common serves. When at least one of
+them is used (a wire joins it to something else) and the common has no wire that joins it to something else, it is a row,
+whether the common is drawn or not.
+
+**What it leaves out.** A slot with no terminals given: ECADCraft does not guess that it has a common. A common whose channels
+are all spare, reserved or marked not used. A return the slot gives at the channel itself, drawn as a point of its cell.
+
+**Fine.** Common `9` serves channels 0-3, channel 0 has a sensor, and `9` is wired to 0V. **Not fine.** The same with nothing
+on `9`: `-N01S01 common 9 has no wire; its channel 0 is used`.
+
+**To put it right.** Draw the common if it is not drawn yet (**Draw them on this page** in the slot's Properties) and wire it.
+Where the part joins the common inside to another terminal, take it out of the slot's terminals, or ignore the row.
+
+**Settings.** None of its own.
 
 ### Connectors
 

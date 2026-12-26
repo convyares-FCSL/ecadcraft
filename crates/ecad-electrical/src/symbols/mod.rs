@@ -63,6 +63,9 @@ pub enum Kind {
     /// A PLC channel of a slot of this type: it joins a slot as its next free
     /// channel, its points labelled with pins and keyed `.<i>.<role>` ([`crate::plc::channels`]).
     Channel(crate::plc::points::Wiring),
+    /// A terminal of a PLC slot that is no channel's point: a supply, a common or a shield. It joins a slot as the next of
+    /// its terminals not drawn yet, labelled with its printed text ([`crate::plc::terminals`]).
+    SlotTerminal,
     /// A change-over contact: common, NC and NO, numbered by the next IEC sequence
     /// digit (`11`/`12`/`14`, `21`/`22`/`24`…), see [`changeover_labels`].
     ChangeOver,
@@ -323,6 +326,7 @@ ecad_model::word_enum! {
         Chrtd,
         Chtc,
         Chiol,
+        Chterm,
     }
 }
 
@@ -475,7 +479,8 @@ impl StarterKey {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => DeviceGroup::PlcSlot,
+            | K::Chiol
+            | K::Chterm => DeviceGroup::PlcSlot,
             K::Continuation | K::ContinuationFilled => DeviceGroup::General,
         }
     }
@@ -625,7 +630,8 @@ impl StarterKey {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => None,
+            | K::Chiol
+            | K::Chterm => None,
         }
     }
 }
@@ -737,9 +743,13 @@ impl Starter {
         let bridges = match self.kind {
             Kind::ConnectorHalf { .. } => vec![vec![SOCKET_KEY, PLUG_KEY]],
             Kind::CableMark => Vec::new(),
-            Kind::Contact { .. } | Kind::TerminalBlock | Kind::Channel(_) | Kind::ChangeOver | Kind::Fixed { .. } | Kind::Tagless => {
-                printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key))
-            }
+            Kind::Contact { .. }
+            | Kind::TerminalBlock
+            | Kind::Channel(_)
+            | Kind::SlotTerminal
+            | Kind::ChangeOver
+            | Kind::Fixed { .. }
+            | Kind::Tagless => printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key)),
         };
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
@@ -776,6 +786,7 @@ impl Starter {
             | Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Tagless
             | Kind::CableMark) => part_of_kind(k),
@@ -889,6 +900,7 @@ impl Starter {
             Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
@@ -904,6 +916,7 @@ impl Starter {
             Kind::Contact { .. }
             | Kind::TerminalBlock
             | Kind::Channel(_)
+            | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Fixed { .. }
             | Kind::Tagless
@@ -933,7 +946,8 @@ impl Starter {
     pub fn size(&self) -> (f64, f64) {
         let Ok(d) = self.definition() else { return (0.0, 0.0) };
         let (lo, hi) = bounds(d);
-        let w = cells::cell_shape(self.key).map_or((hi.x - lo.x).max(0.0), |(w, _)| w);
+        let own = cells::cell_shape(self.key).map(|(w, _)| w).or((self.key == K::Chterm).then_some(cells::TERMINAL_WIDTH));
+        let w = own.unwrap_or((hi.x - lo.x).max(0.0));
         (w, (hi.y - lo.y).max(0.0))
     }
 }

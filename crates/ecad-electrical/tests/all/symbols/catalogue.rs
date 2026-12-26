@@ -169,6 +169,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
     ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
     ("chtc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0412),
+    ("chterm", 0x0000_ecad_0018_5ea1_0000_0000_0001_0413),
 ];
 
 #[test]
@@ -217,8 +218,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    // PLC modules (3), channel cells (7) and a slot's terminal (1).
+    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7 + 1);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -323,6 +324,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
     ("chtc", 20.0, 19.0, ".+/.-"),
     ("chiol", 40.0, 19.0, ".C/.RES/.US/.M"),
+    ("chterm", 10.0, 1.5, "1"),
     // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
@@ -467,7 +469,7 @@ fn search_table() {
         keys("plc"),
         [
             "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chtc", "chiol"
+            "chao", "chrtd", "chtc", "chiol", "chterm"
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);

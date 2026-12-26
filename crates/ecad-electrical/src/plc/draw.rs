@@ -17,14 +17,15 @@
 //! Excludes: the cells' own graphics ([`crate::symbols`]) and texts ([`crate::plc::channel_texts`]).
 
 use crate::checks::Fill;
-use ecad_model::geometry::units::Degrees;
+use crate::language::{Language, Prints};
+use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::BTreeMap;
 
 use ecad_model::{DeviceId, Document, PageId, Pt, RepresentationId, Subject};
 
 use crate::plc::node::{self, SlotKind};
 use crate::references::devices::table::{HAlign, Part, Shape, VAlign};
-use crate::symbols::cells::{CELL_TOP, HEADER_BAND, MARK_BAND, NAME_BAND};
+use crate::symbols::cells::{CELL_TOP, HEADER_BAND, MARK_BAND, NAME_BAND, TERMINAL_WIDTH};
 use ecad_model::look::Look;
 use ecad_model::look::TextKind;
 
@@ -55,8 +56,32 @@ struct Piece {
     right: f64,
     /// The line of its points, page y.
     top: f64,
-    /// Its channel index (a cell), or `None` (the body).
-    channel: Option<u32>,
+    draws: Draws,
+}
+
+/// What of a slot a piece draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Draws {
+    /// The channel of this index.
+    Channel(u32),
+    /// A supply, a common or a shield, at the piece's middle: of one channel, or shared by several.
+    Terminal {
+        shared: bool,
+    },
+    Body,
+}
+
+impl Piece {
+    fn is_terminal(&self) -> bool {
+        matches!(self.draws, Draws::Terminal { .. })
+    }
+
+    fn channel(&self) -> Option<u32> {
+        match self.draws {
+            Draws::Channel(i) => Some(i),
+            Draws::Terminal { .. } | Draws::Body => None,
+        }
+    }
 }
 
 /// One run: a slot's pieces in order along the top line, the frame growing in `dir` (−1 down, +1
@@ -71,11 +96,30 @@ pub struct Run {
     pub first_rep: RepresentationId,
     pub first: Option<u32>,
     pub last: Option<u32>,
-    /// Its leftmost and rightmost pieces are cells (not the body).
+    /// Its leftmost and rightmost pieces are cells (not the body), its terminals left out.
     pub left_cell: bool,
     pub right_cell: bool,
-    /// Its pieces' spans along the top line, left to right: (left, right, a cell rather than the body).
+    /// Its pieces' spans along the top line but its terminals', left to right: (left, right, a cell rather than the body).
     pub spans: Vec<(f64, f64, bool)>,
+    /// The dividers between its channels, page x.
+    dividers: Vec<f64>,
+    /// Its rightmost terminal's point, page x.
+    pub last_terminal: Option<f64>,
+}
+
+impl Run {
+    /// How a piece stands to join it.
+    pub(crate) fn rotation(&self) -> Radians {
+        Radians(if self.dir < 0.0 { 0.0 } else { std::f64::consts::PI })
+    }
+
+    /// The place of a further terminal at its right end, page x: a point's pitch after its last terminal, or half of one
+    /// clear of its last cell or its body.
+    pub(crate) fn next_point(&self) -> f64 {
+        let pitch = crate::plc::points::POINT_PITCH;
+        let cells = self.spans.last().map_or(f64::NEG_INFINITY, |s| s.1 + pitch / 2.0);
+        self.last_terminal.map_or(cells, |t| cells.max(t + pitch))
+    }
 }
 
 /// Whether the frame of slot `c` is drawn (`plc.frame.show`).
@@ -100,10 +144,12 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
         return None;
     };
     let k = if pl.scale.is_finite() && pl.scale > 0.0 { pl.scale } else { 1.0 };
-    let (x0, x1, local_top, channel) = if let Some((w, _)) = crate::symbols::cells::cell_shape(s.key) {
+    let (x0, x1, local_top, draws) = if s.kind == crate::symbols::Kind::SlotTerminal {
+        (-TERMINAL_WIDTH / 2.0, TERMINAL_WIDTH / 2.0, CELL_TOP, Draws::Terminal { shared: shared(doc, c, r) })
+    } else if let Some((w, _)) = crate::symbols::cells::cell_shape(s.key) {
         let i =
             crate::devices::merge::shown_connection_points(doc, c, r).iter().find_map(|(t, _)| crate::plc::channels::point_of(doc, *t)).map(|x| x.0);
-        (-w / 2.0, w / 2.0, CELL_TOP, Some(i?))
+        (-w / 2.0, w / 2.0, CELL_TOP, Draws::Channel(i?))
     } else {
         SlotKind::of_symbol(s)?;
         let def = s.definition().ok()?;
@@ -118,7 +164,7 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
         // As the body's graphics: its points' span plus 10, at least 20.
         let pad = ((20.0 - (hi - lo)) / 2.0).max(5.0);
         let y = def.connection_points.iter().find(|t| t.at.y * side > 0.0).map_or(25.0 * side, |t| t.at.y);
-        (lo - pad, hi + pad, y, None)
+        (lo - pad, hi + pad, y, Draws::Body)
     };
     // A body with its points on its bottom edge frames upwards, as a slot at 180° does.
     let turned = up;
@@ -126,7 +172,7 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
     let top = pl.origin.y + if turned { -local_top } else { local_top } * k;
     // At 180° the local x runs the other way.
     let (left, right) = if turned { (pl.origin.x - x1 * k, pl.origin.x - x0 * k) } else { (pl.origin.x + x0 * k, pl.origin.x + x1 * k) };
-    let p = Piece { rep: rid, left, right, top, channel };
+    let p = Piece { rep: rid, left, right, top, draws };
     Some((p, if up { 1.0 } else { -1.0 }))
 }
 
@@ -194,10 +240,14 @@ fn group_runs(slot: DeviceId, pieces: Vec<(Piece, f64)>, all: &[(DeviceId, Piece
 }
 
 fn make_run(slot: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
-    let first = pieces.iter().filter_map(|p| p.channel).min();
-    let last = pieces.iter().filter_map(|p| p.channel).max();
+    let first = pieces.iter().filter_map(Piece::channel).min();
+    let last = pieces.iter().filter_map(Piece::channel).max();
+    let apart = || pieces.iter().filter(|p| !p.is_terminal());
+    let middle = |p: &Piece| (p.left + p.right) / 2.0;
     let left = pieces.iter().map(|p| p.left).fold(f64::INFINITY, f64::min);
-    let right = pieces.iter().map(|p| p.right).fold(f64::NEG_INFINITY, f64::max);
+    // A terminal's texts stand right of its point, clear of the frame.
+    let reach = |p: &Piece| if p.is_terminal() { middle(p) + TERMINAL_TEXT_WIDTH + LINE_GAP } else { p.right };
+    let right = pieces.iter().map(reach).fold(f64::NEG_INFINITY, f64::max);
     Run {
         slot,
         dir,
@@ -207,10 +257,49 @@ fn make_run(slot: DeviceId, dir: f64, pieces: &[Piece]) -> Run {
         first_rep: pieces.first().map_or(RepresentationId(0), |p| p.rep),
         first,
         last,
-        left_cell: pieces.first().is_some_and(|p| p.channel.is_some()),
-        right_cell: pieces.last().is_some_and(|p| p.channel.is_some()),
-        spans: pieces.iter().map(|p| (p.left, p.right, p.channel.is_some())).collect(),
+        left_cell: apart().next().is_some_and(|p| p.channel().is_some()),
+        right_cell: apart().next_back().is_some_and(|p| p.channel().is_some()),
+        spans: apart().map(|p| (p.left, p.right, p.channel().is_some())).collect(),
+        dividers: dividers(pieces),
+        last_terminal: pieces.iter().filter(|p| p.is_terminal()).map(middle).max_by(f64::total_cmp),
     }
+}
+
+/// One divider between two neighbouring channels of `pieces`, midway: between their cells, or where terminals stand between
+/// them, between the last of those and the next channel. One more sets the terminals after the last channel apart.
+fn dividers(pieces: &[Piece]) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut before: Option<&Piece> = None;
+    // The last terminal since that channel, and whether it is shared.
+    let mut terminal: Option<(f64, bool)> = None;
+    for p in pieces {
+        match p.draws {
+            Draws::Terminal { shared } => {
+                if shared && let Some(b) = before.filter(|_| !matches!(terminal, Some((_, true)))) {
+                    out.push(terminal.map_or(b.right, |(t, _)| p.left.max(t + TERMINAL_TEXT_WIDTH)));
+                }
+                terminal = Some(((p.left + p.right) / 2.0, shared));
+            }
+            Draws::Channel(_) => {
+                if let Some(b) = before {
+                    // Clear of the terminal's texts, which stand right of its point.
+                    let after_terminal = terminal.map(|(t, _)| p.left.max(t + TERMINAL_TEXT_WIDTH));
+                    out.push(after_terminal.unwrap_or((b.right + p.left) / 2.0));
+                }
+                (before, terminal) = (Some(p), None);
+            }
+            Draws::Body => (before, terminal) = (None, None),
+        }
+    }
+    out
+}
+
+/// Whether the terminal `r` draws for slot `c` serves several channels, or none.
+fn shared(doc: &Document, c: DeviceId, r: &ecad_model::Representation) -> bool {
+    let label = r.connection_points.keys().next().and_then(|t| doc.connection_points().get(t)).and_then(|x| x.label.as_deref());
+    let Some((terminals, _)) = crate::plc::terminals::of(doc, c) else { return false };
+    let own = terminals.terminals().iter().find(|x| label == Some(x.name.as_str()));
+    own.is_some_and(|x| terminals.served(x).len() != 1)
 }
 
 /// The slot's words for its name block, top to bottom, with their text kinds.
@@ -261,8 +350,9 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     }
     for (rid, r) in doc.representations_on(page) {
         lone_cell_parts(doc, rid, r, &mut out);
-        beside_parts(doc, rid, r, &mut out);
+        terminal_parts(doc, rid, r, &mut out);
     }
+    elsewhere_parts(doc, page, &mut out);
     out
 }
 
@@ -274,28 +364,89 @@ const BESIDE_PITCH: f64 = 1.8;
 /// How far they stand out of the mark band into the name band, so that three lines clear the wire's end, mm.
 const BESIDE_OUT: f64 = 0.6;
 
-/// The slot's terminals that serve a cell's channel and are none of its points (`2 supply out`, `9 common`): a line for
-/// each role, at the foot of the cell's mark band.
-fn beside_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
-    use crate::language::{Language, Prints};
+/// The widest a slot terminal's texts are beside its point, mm.
+const TERMINAL_TEXT_WIDTH: f64 = 5.5;
+/// From one of those texts to the next, mm.
+const TERMINAL_TEXT_PITCH: f64 = 2.4;
+/// Where those texts start under the slot's edge, below the printed text, mm.
+const TERMINAL_TEXT_FROM: f64 = 4.5;
+
+/// What a slot terminal is for and the channels it serves, beside its point and read upwards: `common`, `0-3`.
+fn terminal_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
     let Subject::Device(c) = r.subject else { return };
-    if crate::plc::terminals::of(doc, c).is_none() {
-        return;
+    let Some((p, dir)) = piece(doc, c, rid, r).filter(|(p, _)| p.is_terminal()) else { return };
+    let Some(point) = r.connection_points.keys().next().and_then(|t| doc.connection_points().get(t)) else { return };
+    let Some(role) = point.key.as_ref().and_then(ecad_model::PointKey::slot) else { return };
+    let own = crate::plc::terminals::own(doc, c);
+    let served = own.iter().find(|(x, _)| point.label.as_deref() == Some(x.name.as_str())).map(|(_, served)| *served).unwrap_or_default();
+    let mut words = vec![Language::of(doc).say(crate::plc::terminals::role_words(role)).to_string()];
+    if served.len() > 1 {
+        words.push(crate::plc::terminals::served_words(doc, c, served));
     }
-    let Some((p, dir)) = piece(doc, c, rid, r) else { return };
-    let Some(i) = p.channel else { return };
+    let x = (p.left + p.right) / 2.0;
+    for (k, value) in (0u32..).zip(words) {
+        let at = Pt::new(x + LINE_GAP + BESIDE_H + f64::from(k) * TERMINAL_TEXT_PITCH, p.top + dir * TERMINAL_TEXT_FROM);
+        // Its end is at the edge's side, whichever way the slot stands.
+        let halign = if dir < 0.0 { HAlign::Right } else { HAlign::Left };
+        let rotation = std::f64::consts::FRAC_PI_2;
+        let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign, valign: VAlign::Bottom, rotation };
+        out.push(Part { rep: rid, index: BESIDE_BASE.saturating_add(k), shape, aci: None, row: None, bar: false });
+    }
+}
+
+/// On `page`, each slot's terminals drawn on another page or not yet: a line (`9 common 0-3 (11-B-2)`), once, in the cell of
+/// the first channel it serves, at the foot of its mark band.
+fn elsewhere_parts(doc: &Document, page: PageId, out: &mut Vec<Part>) {
+    let mut cells: BTreeMap<DeviceId, BTreeMap<u32, (Piece, f64)>> = BTreeMap::new();
+    for (rid, r) in doc.representations_on(page) {
+        let Subject::Device(c) = r.subject else { continue };
+        if crate::plc::terminals::of(doc, c).is_none() {
+            continue;
+        }
+        if let Some((p, dir)) = piece(doc, c, rid, r)
+            && let Some(i) = p.channel()
+        {
+            cells.entry(c).or_default().entry(i).or_insert((p, dir));
+        }
+    }
     let lang = Language::of(doc);
-    let mut lines = crate::plc::terminals::beside_words(&crate::plc::terminals::beside(doc, c, i), |w| lang.say(w).to_string());
-    // The longest farthest from the wire's end.
-    lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
-    let foot = p.top + dir * (HEADER_BAND + MARK_BAND);
-    for (k, value) in lines.into_iter().enumerate() {
-        let from_foot = k as f64 * BESIDE_PITCH - BESIDE_OUT;
-        let at = Pt::new(p.left + LINE_GAP, foot - dir * from_foot);
-        let valign = if dir < 0.0 { VAlign::Bottom } else { VAlign::Top };
-        let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign: HAlign::Left, valign, rotation: 0.0 };
-        let index = BESIDE_BASE.saturating_add(u32::try_from(k).unwrap_or(u32::MAX));
-        out.push(Part { rep: rid, index, shape, aci: None, row: None, bar: false });
+    for (c, cells) in cells {
+        let points: BTreeMap<&str, ecad_model::ConnectionPointId> =
+            doc.connection_points_of(c).filter_map(|(t, x)| Some((x.label.as_deref()?, t))).collect();
+        let mut lines: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        for (x, served) in crate::plc::terminals::own(doc, c) {
+            let Some(i) = served.iter().map(|i| u32::from(*i)).find(|i| cells.contains_key(i)) else { continue };
+            let mut line = format!("{} {}", x.name, lang.say(crate::plc::terminals::role_words(x.role)));
+            if served.len() > 1 {
+                line.push_str(&format!(" {}", crate::plc::terminals::served_words(doc, c, served)));
+            }
+            let mut shown = points.get(x.name.as_str()).map(|t| (*t, doc.representations_showing(*t)));
+            if let Some((t, showing)) = &mut shown {
+                let mut pages = showing.map(|(_, r)| r.page).peekable();
+                let drawn = pages.peek().is_some();
+                if pages.any(|p| p == page) {
+                    continue;
+                }
+                if drawn {
+                    line.push_str(&format!(" ({})", crate::plc::channels::drawn_words(doc, *t)));
+                }
+            }
+            lines.entry(i).or_default().push(line);
+        }
+        for (i, mut lines) in lines {
+            let Some((p, dir)) = cells.get(&i) else { continue };
+            // The longest farthest from the wire's end.
+            lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
+            let foot = p.top + dir * (HEADER_BAND + MARK_BAND);
+            for (k, value) in lines.into_iter().enumerate() {
+                let from_foot = k as f64 * BESIDE_PITCH - BESIDE_OUT;
+                let at = Pt::new(p.left + LINE_GAP, foot - dir * from_foot);
+                let valign = if *dir < 0.0 { VAlign::Bottom } else { VAlign::Top };
+                let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign: HAlign::Left, valign, rotation: 0.0 };
+                let index = BESIDE_BASE.saturating_add(u32::try_from(k).unwrap_or(u32::MAX));
+                out.push(Part { rep: p.rep, index, shape, aci: None, row: None, bar: false });
+            }
+        }
     }
 }
 
@@ -353,13 +504,10 @@ fn frame_parts(doc: &Document, run: &Run, m: &dyn Look, out: &mut Vec<Part>) {
     // The top edge: one line from end to end in the frame's weight, through the cells, the gaps and the body (whose
     // own thinner edge lies under it), so the slot's edge prints unbroken at any pitch.
     push(Shape::Line(p(l, run.top), p(r, run.top)), out);
-    // One divider between two neighbouring cells, midway, down the header band (the body has its own at its edges).
+    // The dividers, down the header band (the body has its own at its edges).
     let div = run.top + run.dir * HEADER_BAND;
-    for w in run.spans.windows(2) {
-        if let [(_, ar, true), (bl, _, true)] = w {
-            let x = (ar + bl) / 2.0;
-            push(Shape::Line(p(x, run.top), p(x, div)), out);
-        }
+    for x in &run.dividers {
+        push(Shape::Line(p(*x, run.top), p(*x, div)), out);
     }
     push(Shape::Line(p(l, run.top), p(l - sl, bottom)), out);
     push(Shape::Line(p(r, run.top), p(r + sr, bottom)), out);
@@ -542,7 +690,8 @@ pub(crate) fn wide_checks(
             let (Some(first), Some(last)) = (run.first, run.last) else { continue };
             let cell_w = if run.right_cell || run.left_cell {
                 let n = last.saturating_sub(first).saturating_add(1);
-                (run.right - run.left) / f64::from(n.max(1))
+                let of_cells = run.spans.iter().filter(|s| s.2).fold((f64::INFINITY, f64::NEG_INFINITY), |a, s| (a.0.min(s.0), a.1.max(s.1)));
+                (of_cells.1 - of_cells.0) / f64::from(n.max(1))
             } else {
                 continue;
             };
