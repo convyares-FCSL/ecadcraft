@@ -423,11 +423,17 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::Selected => {
+            Params::Selected | Params::SelectedWith(_) => {
                 if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
                     self.cad.session.set_selection(t.handles.clone());
                 }
-                self.start_command(a.command)
+                self.start_command(a.command)?;
+                match a.params {
+                    Params::SelectedWith(word) => {
+                        self.cad.session.input(ecad_canvas::Input::Keyword(word.into())).map(drop).map_err(|e| AppError::refused(e.to_string()))
+                    }
+                    _ => Ok(()),
+                }
             }
             Params::Id(of) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;

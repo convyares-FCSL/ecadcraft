@@ -445,7 +445,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
-pub const WHY_MIRROR_Y: &str = "Mirror about a horizontal line comes later; Mirror X asks for any line.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
@@ -475,7 +474,7 @@ const MODIFY: Group = g(
         off("Grab", Icon::Connect, WHY_GRAB),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
+        b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
         b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
     ],
     &[],
@@ -622,7 +621,7 @@ const LAYOUT: &[Group] = &[
             b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
             b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-            off("Mirror Y", Icon::Mirror, WHY_MIRROR_Y),
+            b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
         ],
         &[],

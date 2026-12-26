@@ -24,7 +24,8 @@
     "checks.which.size_minimum_size_of_potential": "{size} (minimum size of {potential})",
     "settings.potentials.minimum_size": "Minimum size",
     "cmd.duplicatepage": "Duplicate Page",
-    "pages.project_panel.tick_one_page_to_duplicate_it": "Tick one page to duplicate it"
+    "pages.project_panel.tick_one_page_to_duplicate_it": "Tick one page to duplicate it",
+    "commands.actions.mirror_top_to_bottom": "Mirror top to bottom"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -51,7 +52,8 @@
     "checks.which.size_minimum_size_of_potential": "{size} (section minimale de {potential})",
     "settings.potentials.minimum_size": "Section minimale",
     "cmd.duplicatepage": "Dupliquer la page",
-    "pages.project_panel.tick_one_page_to_duplicate_it": "Cochez une seule page pour la dupliquer"
+    "pages.project_panel.tick_one_page_to_duplicate_it": "Cochez une seule page pour la dupliquer",
+    "commands.actions.mirror_top_to_bottom": "Symétrie haut-bas"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -78,6 +80,7 @@
     "checks.which.size_minimum_size_of_potential": "{size} (Mindestquerschnitt von {potential})",
     "settings.potentials.minimum_size": "Mindestquerschnitt",
     "cmd.duplicatepage": "Seite duplizieren",
-    "pages.project_panel.tick_one_page_to_duplicate_it": "Eine Seite ankreuzen, um sie zu duplizieren"
+    "pages.project_panel.tick_one_page_to_duplicate_it": "Eine Seite ankreuzen, um sie zu duplizieren",
+    "commands.actions.mirror_top_to_bottom": "Oben und unten spiegeln"
   }
 }

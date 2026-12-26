@@ -383,6 +383,8 @@ pub enum Params {
     /// Select the object's drawn handles (the selection, for a key), then start the command, which
     /// takes the selection first.
     Selected,
+    /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
+    SelectedWith(&'static str),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -829,6 +831,19 @@ pub const ACTIONS: &[Action] = &[
         wheel: &[(K::Mixed, S::TopLeft)],
         key: Some(Key::X),
         search: &["flip"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.mirror_y",
+        command: "mirror",
+        params: Params::SelectedWith("top_bottom"),
+        label: "Mirror top to bottom",
+        icon: Icon::Mirror,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &["flip", "upside down", "mirror y"],
         searchable: true,
         enabled: write,
     },

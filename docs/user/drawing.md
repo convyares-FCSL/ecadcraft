@@ -127,7 +127,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Mirror |
+| X | Mirror in a line you give by two points; the ribbon's **Mirror Y** swaps top and bottom of the selection where it stands, in one click |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
