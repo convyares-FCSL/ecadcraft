@@ -236,7 +236,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
 | DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
-| DEV-77 | The labels file's heading Quantity against the field name Qty: `no_message_has_a_second_word_for_a_parts_field` fails on `reports.labels.column.quantity` | Fails | Found building REP-8 |
+| DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 
 **Terminals**
 
