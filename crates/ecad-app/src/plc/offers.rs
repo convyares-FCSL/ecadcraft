@@ -31,6 +31,7 @@ pub(crate) fn type_words(t: &PlcType) -> String {
 /// The types a slot can be: all of them, or once its symbol is `drawn` those whose symbol has the same terminals.
 pub(crate) fn types(colours: &Colours, drawn: bool) -> PickList {
     let group = |g: TypeGroup| match g {
+        TypeGroup::Controllers => tr!("plc.offers.controllers"),
         TypeGroup::Channels => tr!("plc.offers.inputs_and_outputs"),
         TypeGroup::PositionAndDrives => tr!("plc.offers.position_and_drives"),
         TypeGroup::Supply => tr!("plc.offers.supply"),

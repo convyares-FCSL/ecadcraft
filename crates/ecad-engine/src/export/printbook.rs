@@ -219,17 +219,17 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, AsOf { pending, date: None }, colour)
+    let o = Options { mono: !colour, when: AsOf { pending, date: None }, ..Options::default() };
+    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, o)
 }
 
 /// [`build_in`] with the files of the images on the pages ([`crate::Project::images_for`]); without them an image prints
 /// as a lost one.
 #[allow(clippy::too_many_arguments)]
 fn build_with(
-    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, when: AsOf,
-    colour: bool,
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    let mut press = Press::new(doc, images, fan, tol, reports, when, colour);
+    let mut press = Press::new(doc, images, fan, tol, reports, o);
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
@@ -292,8 +292,7 @@ struct Press<'a> {
     fan: &'a BTreeSet<CableId>,
     tol: f64,
     reports: Option<&'a ReportModels>,
-    when: AsOf,
-    colour: bool,
+    o: Options,
     book: Book,
     /// How many sheets the book has: the title blocks' Total.
     total: usize,
@@ -302,11 +301,10 @@ struct Press<'a> {
 
 impl<'a> Press<'a> {
     fn new(
-        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, when: AsOf,
-        colour: bool,
+        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, o: Options,
     ) -> Press<'a> {
         let total = ecad_electrical::pages::generated::book_sheets_of(doc, reports);
-        Press { doc, images, fan, tol, reports, when, colour, book: Book::of(doc), total, references: References::new(doc) }
+        Press { doc, images, fan, tol, reports, o, book: Book::of(doc), total, references: References::new(doc) }
     }
 
     /// The sheets of `page`, where they lie on its own drawing, without what is clickable on them.
@@ -341,8 +339,8 @@ impl<'a> Press<'a> {
     /// `page` as it prints, and its sheets.
     fn page(&mut self, page: PageId) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
         let doc = self.doc;
-        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.when);
-        let (d, map) = printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, self.colour)?;
+        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.o.when);
+        let (d, map) = printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, !self.o.mono, self.o.wire_order)?;
         let mut sheets = self.sheets(page);
         for (s, h) in sheets.iter_mut().zip(crate::pages::frame::watermarks(&parts, &map)) {
             s.watermark = Some(h);
@@ -362,17 +360,19 @@ impl<'a> Press<'a> {
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
 /// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
-/// Print Book and the DXF export write each on its own.
+/// `wire_order` prints the wire order numbers with it. Print Book and the DXF export write each on its own.
 ///
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colour: bool,
+    reports: Option<&ReportModels>, colour: bool, wire_order: bool,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
-    let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
+    let extras = crate::project::Extras { wire_order, finished: true, ..Default::default() };
+    let (mut d, map) =
+        project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, extras, reports, &ecad_model::palette::sheet::PAPER)?;
     let watermarks = crate::pages::frame::watermarks(parts, &map);
     let mut store = EntityStore::new();
     for e in d.model.iter() {
@@ -433,11 +433,13 @@ pub struct Options {
     pub when: AsOf,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
+    /// The pages show Wire order, so the sheets do.
+    pub wire_order: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, when: AsOf::default(), text_weight: crate::styles::draw::TextWeight::Semibold }
+        Options { mono: true, lineweights: true, when: AsOf::default(), text_weight: crate::styles::draw::TextWeight::Semibold, wire_order: false }
     }
 }
 
@@ -496,7 +498,7 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let mut press = Press::new(doc, images, fan, tol, reports, o.when, !o.mono);
+    let mut press = Press::new(doc, images, fan, tol, reports, o);
     let mut sheets: Vec<Sheet> = pages.iter().flat_map(|p| press.sheets(*p)).collect();
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };

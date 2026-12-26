@@ -6,7 +6,7 @@
 
 [values]
 "wire.join" = "yes"
-"wiring.tee_direction" = "yes"
+"wiring.tee_form" = "dot"
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
 "wiring.label_form" = "above"
@@ -26,3 +26,4 @@
 "wire.cable_text.leg_min" = 60.0
 "wiring.incoming_supply" = "none"
 "wiring.incoming_protected_at" = "none"
+"wiring.minimum_sizes" = "none"

@@ -10,7 +10,7 @@ Open it with **Report ▸ Labels** in the ribbon of Devices, Wiring and Terminal
 - **Labels of:** the whole project, or one location with the locations inside it.
 - **On a wire or core:** its number alone (`24V-01`), or its number and the connection point that end
   goes on (`24V-01 -K01:31`).
-- **Of each label:** how many of every label, 1 to 99. It is the Quantity column of the files.
+- **Of each label:** how many of every label, 1 to 99. It is the Qty column of the files.
 - **The ticks:** each kind says how many labels it gives. A kind also says how many have no number or tag (`2 without a
   number`): those have no label, so number or tag them first.
 - **Folder:** where the files go: the project's `export` folder until you choose another.
@@ -20,7 +20,7 @@ label gets no file.
 
 ## What each file holds
 
-| Kind | Labels | Columns before Location and Quantity |
+| Kind | Labels | Columns before Location and Qty |
 | --- | --- | --- |
 | Wires | One for each end of a wire: two a wire | Label, This end, Other end, Size, Colour |
 | Cable cores | One for each end of a core in use | Label, This end, Other end, Cable, Core, Size, Colour |

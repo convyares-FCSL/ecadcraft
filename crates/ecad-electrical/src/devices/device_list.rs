@@ -87,11 +87,18 @@ pub struct DeviceEntry {
     pub given_symbol: Option<String>,
     /// The symbols it has still to draw ([`crate::devices::next_symbol`]).
     pub next: crate::devices::next_symbol::Next,
+    /// It is only the name of other devices together (a PLC node): it has nothing to draw, buy or mount.
+    pub is_collection: bool,
     /// What its tag is (S6 #3): `F` after a fixed one, provisional in `ecad.provisional`.
     pub tag_state: ecad_model::naming::tag::TagState,
 }
 
 impl DeviceEntry {
+    /// Whether it is still to be drawn on a page.
+    pub fn is_unplaced(&self) -> bool {
+        self.symbols.is_empty() && !self.is_collection
+    }
+
     /// Its tag as drawn: a provisional one with its `?`, its full name where another device names it.
     pub fn shown(&self) -> Option<String> {
         if self.named_in.is_some() {
@@ -271,6 +278,7 @@ fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {
         symbols: symbols.into_iter().map(|(_, _, s)| s).collect(),
         given_symbol: device.and_then(|d| d.definition).and_then(|d| doc.definitions().get(&d)).map(|d| d.name.to_string()),
         next: crate::devices::next_symbol::next(doc, c),
+        is_collection: device.is_some_and(|d| d.device_type.is_collection()),
         tag_state: device.and_then(|d| d.tag.state()).unwrap_or_default(),
     }
 }

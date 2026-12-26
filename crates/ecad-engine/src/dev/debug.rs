@@ -526,7 +526,7 @@ impl Project {
             pages,
             views: self.display.views.clone(),
             tolerance: self.tolerance,
-            hidden_text: self.display.show_hidden_text,
+            extras: self.display.extras,
             when: self.frame.as_of,
             colours: self.display.sheet,
         }

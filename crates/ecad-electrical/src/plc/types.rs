@@ -1,9 +1,9 @@
-//! What today's PLC symbols declare and how a node's or slot's stored
+//! What the PLC symbols declare and how a slot's stored
 //! type reads as a [`SlotKind`].
 //!
 //! # Semantics
-//! - Each PLC starter declares its full type with its data: `plccpu` a node with a CPU head,
-//!   `plcim` a node with a coupler; `plcdi`, `plcdq`, `plcai`, `plcao` and `plciol` a slot of that type with channels
+//! - Each PLC starter declares its full type with its data: `plccpu` a CPU slot,
+//!   `plcim` a coupler slot; `plcdi`, `plcdq`, `plcai`, `plcao` and `plciol` a slot of that type with channels
 //!   of its signal; `plcrtd` an analogue input slot whose channels carry Pt100; `plcps` and `plcpm` a system slot
 //!   (power supply, power feed), `plccm` a communication one. The channel symbols declare a slot with channels wired as
 //!   they are; `chrtd` and `chtc` an analogue input slot's, with Pt100 and thermocouple K.
@@ -13,8 +13,7 @@
 
 use ecad_model::DeviceType;
 use ecad_model::objects::plc::{
-    AnalogSignal, Channel, ChannelGroup, ChannelKind, CommLink, CommRole, Drive, DriveKind, NodeHead, PlcNode, PlcSlot, PlcType, Protocol, Signal,
-    SystemKind,
+    AnalogSignal, Channel, ChannelGroup, ChannelKind, CommRole, Cpu, Drive, DriveKind, PlcSlot, PlcType, Signal, SystemKind,
 };
 
 use crate::plc::node::SlotKind;
@@ -43,11 +42,12 @@ const fn standard_count(t: SlotKind) -> u16 {
     }
 }
 
-/// The stated type a slot of slot type `t` has; `None` for a node's head, and for a type of the person's own, which they
-/// name.
+/// The stated type a slot of slot type `t` has; `None` for a type of the person's own, which they name.
 pub fn stated(t: SlotKind) -> Option<PlcType> {
     Some(match t {
-        SlotKind::Cpu | SlotKind::Im | SlotKind::Custom => return None,
+        SlotKind::Custom => return None,
+        SlotKind::Cpu => PlcType::Cpu(Cpu::default()),
+        SlotKind::Im => PlcType::Coupler,
         SlotKind::Di => PlcType::DigitalIn,
         SlotKind::Dq => PlcType::DigitalOut,
         SlotKind::Ai => PlcType::AnalogIn,
@@ -58,7 +58,7 @@ pub fn stated(t: SlotKind) -> Option<PlcType> {
         SlotKind::Drive => PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 1 }),
         SlotKind::Measurement => PlcType::Measurement,
         SlotKind::SafetyLogic => PlcType::SafetyLogic,
-        SlotKind::Cm => PlcType::Communication(CommLink { protocol: Protocol::Other, role: CommRole::Gateway, ports: Vec::new() }),
+        SlotKind::Cm => PlcType::Communication(CommRole::Gateway),
         SlotKind::Ps => PlcType::System(SystemKind::PowerSupply),
         SlotKind::Pm => PlcType::System(SystemKind::PowerFeed),
         SlotKind::PotentialDistribution => PlcType::System(SystemKind::PotentialDistribution),
@@ -68,15 +68,9 @@ pub fn stated(t: SlotKind) -> Option<PlcType> {
     })
 }
 
-/// The type a node's head `t` starts with.
-fn head(t: SlotKind) -> DeviceType {
-    let head = if t == SlotKind::Im { NodeHead::Coupler { protocol: Protocol::Profinet, cpu: None } } else { NodeHead::Cpu { family: None } };
-    DeviceType::PlcNode(PlcNode { head, ..PlcNode::default() })
-}
-
 /// The type a PLC slot of slot type `t` starts with, with the channels it starts with.
 pub fn of_slot(t: SlotKind) -> DeviceType {
-    stated(t).map_or_else(|| head(t), of_stated)
+    stated(t).map_or_else(|| DeviceType::PlcSlot(PlcSlot::default()), of_stated)
 }
 
 /// The type a slot of the stated type `plc_type` starts with, with the channels it starts with.
@@ -126,14 +120,9 @@ pub(crate) fn starter_type(key: K) -> DeviceType {
 }
 
 /// The type a new device declared `declared` is made with in `doc`: a slot's channel count is
-/// the project's `plc.<type>.channels`, and a coupler names the project's CPU when it has one and no other.
+/// the project's `plc.<type>.channels`.
 pub(crate) fn new_type(doc: &ecad_model::Document, declared: &DeviceType) -> DeviceType {
     let mut t = declared.clone();
-    if let DeviceType::PlcNode(s) = &mut t
-        && !s.head.is_cpu()
-    {
-        s.head.set_cpu(crate::plc::node::only_cpu(doc));
-    }
     let Some(slot) = SlotKind::of_type(&t) else { return t };
     let Some(entry) = slot.channels_entry() else { return t };
     let n = ecad_model::registry::resolve(doc, entry, Scope::project()).number();
@@ -151,6 +140,8 @@ impl SlotKind {
     /// The slot type of a stated type, without its data.
     pub fn of_stated(t: &PlcType) -> SlotKind {
         match t {
+            PlcType::Cpu(_) => SlotKind::Cpu,
+            PlcType::Coupler => SlotKind::Im,
             PlcType::DigitalIn => SlotKind::Di,
             PlcType::DigitalOut => SlotKind::Dq,
             PlcType::AnalogIn => SlotKind::Ai,
@@ -172,15 +163,12 @@ impl SlotKind {
         }
     }
 
-    /// The slot type a stored type reads as; `None` for a device that is not a node or slot.
+    /// The slot type a stored type reads as; `None` for a device that is not a slot.
     pub(crate) fn of_type(t: &DeviceType) -> Option<SlotKind> {
         match t {
-            DeviceType::PlcNode(r) => Some(match r.head {
-                NodeHead::Cpu { .. } => SlotKind::Cpu,
-                NodeHead::Coupler { .. } => SlotKind::Im,
-            }),
             DeviceType::PlcSlot(m) => Some(SlotKind::of_stated(&m.plc_type)),
-            DeviceType::PowerSupply(_)
+            DeviceType::PlcNode(_)
+            | DeviceType::PowerSupply(_)
             | DeviceType::Protection(_)
             | DeviceType::Switching(_)
             | DeviceType::Sensor(_)

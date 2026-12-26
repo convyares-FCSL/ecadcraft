@@ -1,11 +1,53 @@
 {
   "en": {
-    "checks.which.point_takes_takes_conductors_wired_are": "{point} takes {takes} conductors; {wired} are connected: {wires}"
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} takes {takes} conductors; {wired} are connected: {wires}",
+    "inspector.wire_order.title": "Wire order",
+    "inspector.wire_order.automatic": "Automatic",
+    "inspector.wire_order.chosen": "Chosen",
+    "inspector.wire_order.already_automatic": "The order already follows the lines.",
+    "inspector.wire_order.read_only": "This project is open to read only.",
+    "inspector.wire_order.move_point": "Move {point}",
+    "inspector.wire_order.move_how": "Drag to wire it earlier or later; or click, then the up and down arrows.",
+    "inspector.wire_order.from_point": "from {point}",
+    "commands.actions.turn": "Turn",
+    "commands.actions.show_wire_order": "Show wire order",
+    "cmd.wireorder": "Wire Order",
+    "cmd.showwireorder": "Show Wire Order",
+    "defaults.wires.tee_form": "T's drawn as",
+    "commands.ribbon.dot_angle": "Dot / Angle"
   },
   "fr": {
-    "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}"
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
+    "inspector.wire_order.title": "Ordre de câblage",
+    "inspector.wire_order.automatic": "Automatique",
+    "inspector.wire_order.chosen": "Choisi",
+    "inspector.wire_order.already_automatic": "L'ordre suit déjà les lignes.",
+    "inspector.wire_order.read_only": "Ce projet est ouvert en lecture seule.",
+    "inspector.wire_order.move_point": "Déplacer {point}",
+    "inspector.wire_order.move_how": "Glissez pour le câbler plus tôt ou plus tard ; ou cliquez, puis flèches haut et bas.",
+    "inspector.wire_order.from_point": "depuis {point}",
+    "commands.actions.turn": "Tourner",
+    "commands.actions.show_wire_order": "Afficher l'ordre de câblage",
+    "cmd.wireorder": "Ordre de câblage",
+    "cmd.showwireorder": "Afficher l'ordre de câblage",
+    "defaults.wires.tee_form": "T dessinés en",
+    "commands.ribbon.dot_angle": "Point / Angle"
   },
   "de": {
-    "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}"
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
+    "inspector.wire_order.title": "Verdrahtungsreihenfolge",
+    "inspector.wire_order.automatic": "Automatisch",
+    "inspector.wire_order.chosen": "Gewählt",
+    "inspector.wire_order.already_automatic": "Die Reihenfolge folgt bereits den Linien.",
+    "inspector.wire_order.read_only": "Dieses Projekt ist nur zum Lesen geöffnet.",
+    "inspector.wire_order.move_point": "{point} verschieben",
+    "inspector.wire_order.move_how": "Ziehen, um früher oder später zu verdrahten; oder klicken, dann Pfeil auf und ab.",
+    "inspector.wire_order.from_point": "von {point}",
+    "commands.actions.turn": "Drehen",
+    "commands.actions.show_wire_order": "Verdrahtungsreihenfolge zeigen",
+    "cmd.wireorder": "Verdrahtungsreihenfolge",
+    "cmd.showwireorder": "Verdrahtungsreihenfolge zeigen",
+    "defaults.wires.tee_form": "T gezeichnet als",
+    "commands.ribbon.dot_angle": "Punkt / Winkel"
   }
 }

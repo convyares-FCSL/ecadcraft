@@ -5,7 +5,7 @@
 use super::fields::Shown;
 use super::state::{Obj, name_of, shown_value};
 use crate::Document;
-use crate::geometry::units::{Amps, Celsius, Mm, Watts};
+use crate::geometry::units::{Amps, Celsius, Mm, Mm2, Watts};
 use crate::naming::id::{ConnectionPointId, DefinitionId, DeviceId, FolderId, FunctionId, LocationId, NetId, PageId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
@@ -25,7 +25,7 @@ macro_rules! as_written {
         })*
     };
 }
-as_written!(NetId, u16, f64, WireSize, Colours, Amps, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
+as_written!(NetId, u16, f64, WireSize, Colours, Amps, Mm2, Watts, Mm, Celsius, crate::connectivity::supply::Supply, crate::objects::loose_part::Qty);
 
 impl<const N: usize> Shown for Text<N> {
     fn shown(&self, _: &[&Document]) -> String {
@@ -101,6 +101,15 @@ impl Shown for [ConnectionPointId; 2] {
     /// The two connection points a wire joins: `-K01:A1 – -X01:1`.
     fn shown(&self, docs: &[&Document]) -> String {
         format!("{} – {}", name_of(docs, Obj::ConnectionPoint(self[0])), name_of(docs, Obj::ConnectionPoint(self[1])))
+    }
+}
+
+impl Shown for crate::objects::wire::End {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Self::A => "end A".into(),
+            Self::B => "end B".into(),
+        }
     }
 }
 

@@ -64,6 +64,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "800x1000x300",
                 "45x45",
                 "40x60, 60x80",
+                // The minimum size of a potential's wires, as it is stored.
+                "24V = 0.75",
                 "1.5=2.9",
                 // An incoming supply.
                 "24 V DC",

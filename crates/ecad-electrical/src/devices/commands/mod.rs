@@ -6,6 +6,7 @@ pub mod device_links;
 pub mod devices;
 pub mod duplicate;
 pub mod main_symbol;
+pub mod network_connection;
 pub mod place;
 pub mod point_not_used;
 pub mod point_role;

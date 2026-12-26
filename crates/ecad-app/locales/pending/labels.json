@@ -6,7 +6,7 @@
     "reports.labels.n_labels": "{n} labels",
     "reports.labels.n_without_a_number": "{n} without a number",
     "reports.labels.n_without_a_tag": "{n} without a tag",
-    "reports.labels.quantity_is": "Type how many of each label to print, 1 to 99.",
+    "reports.labels.qty_is": "Type how many of each label to print, 1 to 99.",
     "reports.labels.choose_a_folder": "Choose the folder the files go in.",
     "reports.labels.nothing_ticked": "Nothing ticked has a label.",
     "reports.labels.labels_of": "Labels of",
@@ -17,7 +17,6 @@
     "reports.labels.of_each": "Of each label",
     "reports.labels.wrote_one": "Wrote {path}.",
     "reports.labels.wrote_n": "Wrote {n} files to {folder}.",
-    "reports.labels.column.other_end": "Other end",
-    "reports.labels.column.quantity": "Quantity"
+    "reports.labels.column.other_end": "Other end"
   }
 }

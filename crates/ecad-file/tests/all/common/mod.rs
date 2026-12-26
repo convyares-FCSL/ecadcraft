@@ -420,6 +420,19 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateDevice {
                 id: supplied,
                 device: Device {
+                    // On two networks: one with every field, one with its type alone.
+                    network_connections: vec![
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profinet),
+                            name: Some("plant".parse().unwrap()),
+                            address: ecad_model::objects::network::NetAddress::parse("192.168.0.10"),
+                            ports: vec!["X1 P1".parse().unwrap(), "X1 P2".parse().unwrap()],
+                        },
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profibus),
+                            ..Default::default()
+                        },
+                    ],
                     accessories: vec![
                         typed_part("AB-1", ecad_model::objects::parts::PartType::ContactBlock),
                         typed_part("BR-1", ecad_model::objects::parts::PartType::named("Brake").unwrap()),
@@ -895,13 +908,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             node,
             DeviceType::PlcNode(PlcNode {
-                network: Some(Text::new("plant").unwrap()),
-                address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: NodeHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
+                cpu: Some(cpu),
                 address_style: Some(AddressStyle::ByteBit),
-                supply: None,
-                backplane_budget: None,
-                power: None,
                 slots: Some(12),
                 first_slot: Some(ecad_model::objects::plc::FirstNumber::Zero),
                 start: ecad_model::objects::plc::IoStart { input: Some(0), output: Some(256) },
@@ -917,6 +925,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 attributes: SlotAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
                 address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
+                power: Some(Watts(12.0)),
+                backplane_budget: Some(MilliAmps(1500.0)),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
@@ -924,6 +934,14 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
         ),
+        (
+            f.ids.fresh(),
+            DeviceType::PlcSlot(PlcSlot::new(
+                PlcType::Cpu(ecad_model::objects::plc::Cpu { family: Some(Text::new("S7-1500").unwrap()) }),
+                Vec::new(),
+            )),
+        ),
+        (f.ids.fresh(), DeviceType::PlcSlot(PlcSlot::new(PlcType::Coupler, Vec::new()))),
         // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {
             let mut m = PlcSlot::new(

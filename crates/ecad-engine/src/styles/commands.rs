@@ -1,4 +1,4 @@
-//! The session commands `showtext` and `hiddentext`. Writes commit
+//! The session commands `showtext`, `hiddentext` and `showwireorder`. Writes commit
 //! through [`crate::project::Project::apply_edit`] as one transaction; `textstyle`, `pagetexts`,
 //! `textplace` and `defaults` are generic commands in `ecad_electrical::styles::commands`, run by
 //! [`crate::generic`].
@@ -21,7 +21,7 @@ use ecad_electrical::commands::input::{Said, nullable};
 use ecad_model::look::{Shown, TextKind};
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Showtext>(), Typed::of::<Hiddentext>()];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Showtext>(), Typed::of::<Hiddentext>(), Typed::of::<Showwireorder>()];
 
 /// The commands of this module, appended to the registry by [`crate::commands::specs`].
 pub(crate) fn specs() -> Vec<CommandSpec> {
@@ -30,6 +30,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
             .interactive(crate::styles::interact::showtext)
             .noundo(),
         CommandSpec::new(Hiddentext::ID, "Show Hidden Text", crate::commands::input::typed::<Hiddentext>).noundo(),
+        CommandSpec::new(Showwireorder::ID, "Show Wire Order", crate::commands::input::typed::<Showwireorder>).noundo(),
     ]
 }
 
@@ -178,9 +179,47 @@ impl Command for Hiddentext {
     fn run(params: HiddentextParams, s: &mut Session) -> Result<HiddentextReply, CmdError> {
         let on = params.on;
         in_any_page(s, |p, pg| {
-            let want = on.unwrap_or(!p.display.show_hidden_text);
+            let want = on.unwrap_or(!p.display.extras.hidden_text);
             let changed = p.set_hidden_text(pg, want);
             Ok(HiddentextReply { on: want, changed })
+        })
+    }
+}
+
+/// Wire order on the pages on, off, or toggled when `on` is absent: at each device, its place in the order its net is
+/// wired in. Display only; a print and a DXF made while it is on have the numbers too.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ShowwireorderParams {
+    /// On or off (default: toggle).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+}
+
+/// What `showwireorder` answers: whether the numbers show now.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ShowwireorderReply {
+    /// Whether the numbers show.
+    pub on: bool,
+    /// Whether that changed.
+    pub changed: bool,
+}
+
+impl Reply for ShowwireorderReply {}
+
+/// `showwireorder`: the wire order numbers on or off.
+pub enum Showwireorder {}
+impl Request for Showwireorder {
+    const ID: &'static str = "showwireorder";
+    type Params = ShowwireorderParams;
+    type Reply = ShowwireorderReply;
+}
+
+impl Command for Showwireorder {
+    fn run(params: ShowwireorderParams, s: &mut Session) -> Result<ShowwireorderReply, CmdError> {
+        in_any_page(s, |p, pg| {
+            let want = params.on.unwrap_or(!p.display.extras.wire_order);
+            Ok(ShowwireorderReply { on: want, changed: p.set_wire_order(pg, want) })
         })
     }
 }

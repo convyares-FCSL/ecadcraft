@@ -119,6 +119,7 @@ pub fn coloured_routes(
     sheet: &ecad_model::palette::Sheet, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<ColouredRoute> {
     let mut out = Vec::new();
+    let mut strokes = None;
     for (rep, r) in doc.representations_on(page) {
         let Subject::Route(x) = r.subject else { continue };
         if r.form != ecad_model::Form::Drawn {
@@ -140,6 +141,13 @@ pub fn coloured_routes(
         if colours.solid == sheet.ink && colours.dashes.is_none() {
             continue;
         }
+        // The dashes stop where the line turns at a T.
+        let points = if colours.dashes.is_some() {
+            let strokes = strokes.get_or_insert_with(|| ecad_electrical::wires::tee_marks::strokes_on_page(doc, page));
+            ecad_electrical::wires::tee_marks::cut_back(points, x, strokes)
+        } else {
+            points
+        };
         out.push(ColouredRoute { conductor: c, rep, handle, points, colours });
         if out.len() >= MAX_COLOURED_ROUTES {
             break;

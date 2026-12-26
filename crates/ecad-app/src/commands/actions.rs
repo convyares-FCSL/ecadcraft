@@ -749,6 +749,7 @@ pub const ACTIONS: &[Action] = &[
         3,
         &["draw a potential", "rail", "supply line", "bus", "24V", "L1"],
     ),
+    tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 4, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
@@ -1174,6 +1175,7 @@ pub const ACTIONS: &[Action] = &[
         &["show number again", "second number"],
     ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
+    search_only("wire.order", "showwireorder", Params::Start, "Show wire order", Icon::Number, &["order", "sequence", "run"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only(
         "device.propertiestool",
@@ -1321,6 +1323,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
+    ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),

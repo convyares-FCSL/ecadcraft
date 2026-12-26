@@ -380,8 +380,8 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
     h.run("plcchannel", json!({"slot": "-N01S04", "channel": 0, "plc_variable": "Damper_Pos", "text": "Damper position"})).unwrap();
     let v = h.run("plctype", json!({"slot": "-N01S04", "plc_type": "DQ"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("Its channels become digital outputs (they were analogue outputs)"), "{v}");
-    let e = h.run("plctype", json!({"slot": "-N01S02", "plc_type": "CPU"})).unwrap_err();
-    assert!(e.contains(r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
+    let e = h.run("plctype", json!({"slot": "-N01S02", "plc_type": "RACK"})).unwrap_err();
+    assert!(e.contains(r#"`plc_type` must be one of "CPU", "IM", "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>""#), "{e}");
     let e = h.run("plctype", json!({"slot": "-N01", "plc_type": "DI"})).unwrap_err();
     assert!(e.contains("not one of its slots"), "{e}");
     let v = h.run("plctype", json!({"slot": "-N01S02", "plc_type": "dq"})).unwrap();

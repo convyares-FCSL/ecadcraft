@@ -322,11 +322,21 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         // A slot body placed into its slot near the line of the slot's cells goes onto it: its L+ and M inside the
         // slot's one frame.
         if let ecad_electrical::devices::placing::Target::Join(c) = &target
-            && ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some_and(|t| !t.is_head())
+            && ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some()
         {
             crate::plc::commands::channels::snap_to_slot_line(doc, *c, page, starter, &mut placement, turn);
         }
         let style = style(p);
+        // A new CPU or coupler with no node named starts one, which takes the tag typed: the slot is named by its place there.
+        let new_type = ecad_electrical::plc::node::SlotKind::of_symbol(starter);
+        let starts_node = new_type.is_some_and(ecad_electrical::plc::node::SlotKind::starts_node) && node.is_none();
+        let node_tag = match &mut target {
+            ecad_electrical::devices::placing::Target::New(typed) if starts_node => {
+                let prefix = ecad_electrical::plc::node::prefix(doc);
+                Some(p.indexes.tag_high.given(&p.ledger, typed.take(), &prefix)?)
+            }
+            _ => None,
+        };
         // A joined contact takes its part's next free offered labels.
         let offer_slot = match (&target, starter.kind) {
             (ecad_electrical::devices::placing::Target::Join(c), ecad_electrical::symbols::Kind::Contact { make }) => {
@@ -359,11 +369,17 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             _ => None,
         };
         // A new slot goes in a node when the project has a node.
-        let in_node = match ecad_electrical::plc::node::SlotKind::of_symbol(starter) {
-            Some(t) if !t.is_head() && !plan.joined => {
+        let in_node = match new_type {
+            Some(_) if node_tag.is_some() => None,
+            Some(t) if !plan.joined => {
                 let last = p.defaults.last_placed.map(|l| l.device);
-                let at =
-                    ecad_electrical::plc::node::place_target(p.ledger.document(), node.as_ref().map(Option::as_deref), slot_number.as_deref(), last)?;
+                let at = ecad_electrical::plc::node::place_target(
+                    p.ledger.document(),
+                    Some(t),
+                    node.as_ref().map(Option::as_deref),
+                    slot_number.as_deref(),
+                    last,
+                )?;
                 if let Some((r, s)) = at {
                     ecad_electrical::plc::node::put_new_slot(p.ledger.document(), &mut plan.ops, plan.component, r, s);
                 }
@@ -375,6 +391,15 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         // unset device takes it in this transaction, a device with another value is asked about.
         let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, origin, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
+        // Its node is made with the function and the location the slot has got.
+        let in_node = match (new_type, &node_tag) {
+            (Some(t), Some(given)) => {
+                let s = slot_number.as_deref().map(ecad_electrical::plc::node::read_slot_number).transpose()?.unwrap_or(0);
+                let r = ecad_electrical::plc::node::start(p.ledger.document(), &mut p.ids, &mut plan.ops, given, plan.component, s)?;
+                Some((t, (r, s)))
+            }
+            _ => in_node,
+        };
         let label = if land.is_some() { "Place terminal block".to_string() } else { plan.label.clone() };
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
@@ -425,11 +450,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         }
         // A node placed while the book has no PLC nodes page: say where to add it (it is never
         // added by itself).
-        if ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some_and(ecad_electrical::plc::node::SlotKind::is_head)
-            && !plan.joined
+        if node_tag.is_some()
             && !doc.page_order().iter().any(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg) == Some(ecad_model::GenKind::PlcNodes))
         {
-            placed.message = Some(format!("Placed {}. {}", plan.tag, ecad_electrical::plc::sheets::ADD_NODES_PAGE));
+            placed.message = Some(format!("Placed {}. {}", placed.tag, ecad_electrical::plc::sheets::ADD_NODES_PAGE));
         }
         if let Some((t, l)) = land {
             placed.split = Some(Split { route: l.route, new: l.new });

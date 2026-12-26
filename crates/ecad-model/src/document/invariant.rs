@@ -448,8 +448,16 @@ impl Document {
         Ok(())
     }
 
-    /// I32 for the images device `id` links to.
-    fn check_device_images(&self, id: DeviceId, d: &crate::Device) -> Result<()> {
+    /// I32 for the images device `id` links to, and the bounds of its network connections.
+    fn check_device_lists(&self, id: DeviceId, d: &crate::Device) -> Result<()> {
+        if d.network_connections.len() > crate::objects::network::MAX_CONNECTIONS
+            || d.network_connections.iter().any(|c| c.ports.len() > crate::objects::network::MAX_PORTS)
+        {
+            return bad(format!("device {id} has too many network connections or ports"));
+        }
+        if d.device_type.is_collection() && !d.network_connections.is_empty() {
+            return bad(format!("device {id} is a PLC node: a network connection is one of its slots'"));
+        }
         if d.images.len() > crate::objects::image::MAX_DEVICE_IMAGES {
             return bad(format!("device {id} links to more than {} images", crate::objects::image::MAX_DEVICE_IMAGES));
         }
@@ -700,7 +708,7 @@ impl Document {
         }
         if touched.images.iter().any(|i| !self.images.contains_key(i)) {
             for (id, d) in &self.devices {
-                self.check_device_images(*id, d)?;
+                self.check_device_lists(*id, d)?;
             }
         }
 
@@ -836,7 +844,7 @@ impl Document {
         if let Some(k) = c.properties.keys().find(|k| crate::naming::keys::is_reserved_on(crate::naming::keys::Holder::Device, k)) {
             return bad(format!("device {id} holds {k} in its properties; it is a field"));
         }
-        self.check_device_images(id, c)?;
+        self.check_device_lists(id, c)?;
         // I30.
         if let Some(p) = c.datasheet.problem() {
             return bad(format!("device {id}'s datasheet values: {p}"));

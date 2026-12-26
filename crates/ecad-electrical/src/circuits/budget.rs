@@ -5,7 +5,7 @@
 //!   (a load's, motor's or indicator's rated current, a sensor's no-load current); its power over the
 //!   supply of the potential it was reached on (`I = P / U` for DC and single phase, `U` the voltage between two
 //!   lines for a load connected to two; `P / (√3 × U_LL)` for a three-phase load; power factor 1; never a motor's,
-//!   whose power is mechanical: its current is worked out by [`super::motor_figures`]); a coil's or SSR input's control power over its voltage; a PLC node's power over its supply; a slot's backplane
+//!   whose power is mechanical: its current is worked out by [`super::motor_figures`]); a coil's or SSR input's control power over its voltage; a PLC slot's power over its supply; a slot's backplane
 //!   current (on its node's backplane, and nothing else there); its datasheet supply current; else 0 A, counted as no data.
 //! - A **power supply's input**, as a load of the source feeding it: its typed input current scaled by
 //!   how loaded its output is; with none, its output power over its efficiency and input voltage.
@@ -273,12 +273,12 @@ fn by_its_supply(d: &ecad_model::Device) -> bool {
         DeviceType::Load(l) => l.rated_current.is_none() && l.rated_power.is_some(),
         DeviceType::Indicator(i) => i.rated_current.is_none() && i.power.is_some(),
         DeviceType::Switching(s) => s.control().is_some_and(|k| k.power.is_some() && k.voltage.is_none()),
-        DeviceType::PlcNode(r) => r.power.is_some() && r.supply.is_none(),
+        DeviceType::PlcSlot(m) => m.power.is_some() && m.supply.is_none(),
         DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current.is_none() && p.input.is_none(),
         DeviceType::PowerSupply(PowerSupply::Transformer(_))
         | DeviceType::Motor(_)
         | DeviceType::Sensor(_)
-        | DeviceType::PlcSlot(_)
+        | DeviceType::PlcNode(_)
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
@@ -290,7 +290,7 @@ fn by_its_supply(d: &ecad_model::Device) -> bool {
 /// What device `c` draws when no source reaches it, by the rules it has under one: read on the nets of its own points
 /// (a supply's input points, a PLC slot its node's backplane). `out` is what its own loads draw, for a supply that feeds.
 pub(crate) fn running_alone(doc: &Document, c: DeviceId, out: Option<f64>) -> (f64, CurrentFrom) {
-    if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcSlot(_))) {
+    if matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::PlcSlot(m)) if !m.feeds_backplane()) {
         return running_of(doc, c, None);
     }
     // Asked of every device after every edit: its nets are read only where they say something.
@@ -323,7 +323,7 @@ fn not_known(doc: &Document, c: DeviceId, from: &CurrentFrom) -> Option<NotKnown
         Some(DeviceType::Load(l)) => l.rated_power.is_some(),
         Some(DeviceType::Indicator(i)) => i.power.is_some(),
         Some(DeviceType::Switching(s)) => s.control().is_some_and(|k| k.power.is_some()),
-        Some(DeviceType::PlcNode(r)) => r.power.is_some(),
+        Some(DeviceType::PlcSlot(m)) => m.power.is_some(),
         _ => false,
     };
     match from {
@@ -393,15 +393,15 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
             }),
             Operator::Manual => None,
         },
-        DeviceType::PlcNode(r) => r.power.and_then(|w| {
-            let volts = r.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
-            (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
-        }),
         // On its node's backplane, only what it draws there counts: its supply current is another supply's.
-        DeviceType::PlcSlot(m) if net.is_none() => {
+        DeviceType::PlcSlot(m) if net.is_none() && !m.feeds_backplane() => {
             return m.backplane_current.map_or((0.0, CurrentFrom::NoData), |ma| (ma.0 / 1000.0, CurrentFrom::Backplane));
         }
-        DeviceType::PlcSlot(_)
+        DeviceType::PlcSlot(m) => m.power.and_then(|w| {
+            let volts = m.supply.map(|v| v.volts.0).or_else(|| supply.as_ref().and_then(|s| volts_of(doc, c, s)))?;
+            (volts > 0.0).then(|| (w.0 / volts, CurrentFrom::Power { watts: w.0, volts }))
+        }),
+        DeviceType::PlcNode(_)
         | DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
@@ -442,7 +442,7 @@ pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> 
     let d = doc.devices().get(&key.device)?;
     match (ty, &d.device_type) {
         (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => transformer_output(t),
-        (SourceType::PlcBackplane, DeviceType::PlcNode(r)) => r.backplane_budget.map(|ma| ma.0 / 1000.0),
+        (SourceType::PlcBackplane, DeviceType::PlcNode(_)) => crate::plc::overview::backplane_supplied(doc, key.device).map(|ma| ma / 1000.0),
         _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
     }
 }

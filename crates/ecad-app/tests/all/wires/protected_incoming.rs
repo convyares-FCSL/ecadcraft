@@ -20,7 +20,7 @@ fn incoming(h: &mut H, at: &str) {
 }
 
 /// Potential `name` given `fields`.
-fn potential(h: &mut H, name: &str, fields: &Value) -> Result<Value, String> {
+pub(super) fn potential(h: &mut H, name: &str, fields: &Value) -> Result<Value, String> {
     let mut rows = run(h, "wiresettings", json!({}))["potentials"].clone();
     for r in rows.as_array_mut().unwrap() {
         let r = r.as_object_mut().unwrap();

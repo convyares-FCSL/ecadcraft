@@ -248,3 +248,37 @@ fn a_wire_that_joins_the_same_two_points_stays_when_the_net_changes() {
     assert!(doc.wires()[&first].length.is_some());
     h.check();
 }
+
+/// A run is wired from what feeds it outwards, wherever its T is: two coils and a circuit breaker's load side on one
+/// line, the breaker at either end and in the middle. A second breaker on the line leaves no one source.
+#[test]
+fn a_run_starts_at_the_device_that_feeds_it() {
+    let run = |breakers: &[f64], coils: &[f64]| {
+        let mut h = H::new(SEED + 42);
+        for x in breakers {
+            crate::common::place(&mut h, "mcb1", (*x, 240.0));
+        }
+        for x in coils {
+            crate::common::place(&mut h, "coil", (*x, 140.0));
+        }
+        wire(&mut h, &[(60.0, 200.0), (240.0, 200.0)]);
+        for x in breakers {
+            wire(&mut h, &[(*x, 235.0), (*x, 200.0)]);
+        }
+        for x in coils {
+            wire(&mut h, &[(*x, 145.0), (*x, 200.0)]);
+        }
+        let doc = h.doc();
+        let tag = |t: ConnectionPointId| ecad_electrical::devices::tags::tag_words(&doc, doc.connection_points()[&t].device().unwrap());
+        let mut wires: Vec<_> = doc.wires().values().map(|w| (w.net_order, w.ends.map(tag))).collect();
+        wires.sort();
+        h.check();
+        wires.into_iter().map(|(_, [a, b])| format!("{a} {b}")).collect::<Vec<_>>()
+    };
+    let near = ["-Q01 -K01", "-K01 -K02", "-K02 -K03"];
+    assert_eq!(run(&[80.0], &[110.0, 140.0, 170.0]), near);
+    assert_eq!(run(&[200.0], &[170.0, 140.0, 110.0]), near);
+    assert!(run(&[125.0], &[110.0, 140.0, 170.0])[0].starts_with("-Q01 "));
+    assert_eq!(run(&[80.0, 200.0], &[110.0]), ["-Q01 -K01", "-K01 -Q02"]);
+    assert_eq!(run(&[200.0, 80.0], &[110.0]), ["-Q02 -K01", "-K01 -Q01"]);
+}

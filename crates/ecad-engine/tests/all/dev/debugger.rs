@@ -784,7 +784,7 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     let (mut h, _c1, _c2, w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("typed.ecad")})).unwrap();
-    let node: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "device");
+    let node: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "node");
     let slot: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
     h.run("setprop", json!({"device": node.hex(), "key": "plc.slots", "value": "12"})).unwrap();
     h.run("setprop", json!({"device": slot.hex(), "key": "plc.pins", "value": "channel"})).unwrap();

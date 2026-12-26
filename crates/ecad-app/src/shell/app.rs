@@ -350,6 +350,10 @@ pub struct Seen {
     /// The pages of the Book, and the project, change count and build of the reports they were counted at: a report's
     /// sheets are laid out to count them.
     pub(crate) book_pages: Option<((u64, u64, Option<u64>), usize)>,
+    /// The pages show Wire order (the open project's view, read each frame).
+    pub(crate) wire_order: bool,
+    /// The open project draws its T's as angles (its setting, read each frame).
+    pub(crate) tee_angle: bool,
     /// The Labels card showed a device's BOM number in the last frame.
     pub(crate) bom_number_shown: bool,
 }
@@ -526,6 +530,8 @@ impl App {
                 lwdisplay_set: None,
                 followed: None,
                 book_pages: None,
+                wire_order: false,
+                tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,
                 props_rebuilds: 0,

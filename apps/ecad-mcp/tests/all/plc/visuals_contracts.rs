@@ -45,7 +45,7 @@ fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     let n = c.log().len();
     let r = c.exec("plcnodes", json!({}));
     assert_eq!(c.log().len(), n);
-    let ai_row = &r["nodes"][0]["slots"][1];
+    let ai_row = &r["nodes"][0]["slots"][2];
     assert_eq!(ai_row["pages"].as_array().map(Vec::len), Some(2), "{ai_row}");
     assert!(ai_row["range"]["inputs"].is_string(), "{ai_row}");
     assert_eq!(ai_row["checks"], 0);

@@ -342,7 +342,7 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         // A symbol link's dash stands for its device.
         Mapped::SymbolLink(..) => {}
         // A T's dot, and the name at an open end, stand for the route that ends there.
-        Mapped::Tee(_) | Mapped::EndName(_) => {}
+        Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_) => {}
         // A footprint's outline or label stands for its footprint; a face or panel item for nothing with items.
         Mapped::Panel(of) => r.representation = of.footprint(),
         // An image stands for its place on the page.
@@ -353,7 +353,7 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::Label(c) => Some(Subject::Wire(c)),
         Mapped::JumperBar(c, _) => Some(Subject::Device(c)),
         Mapped::SymbolLink(c, _) => Some(Subject::Device(c)),
-        Mapped::Tee(r) | Mapped::EndName(r) => Some(Subject::Route(r)),
+        Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r) => Some(Subject::Route(r)),
         _ => r.representation.and_then(|id| doc.representations().get(&id)).map(|rep| rep.subject),
     };
     r.connection_points = match r.subject {

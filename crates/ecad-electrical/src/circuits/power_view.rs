@@ -207,6 +207,8 @@ struct Shape<'a> {
     protection: Option<(ProtectionKind, bool)>,
     operator: Option<std::mem::Discriminant<Operator>>,
     node: Option<DeviceId>,
+    /// Whether a PLC slot feeds its backplane, and whether its power is typed.
+    slot: Option<(bool, bool)>,
     mating: Option<bool>,
     strip: Option<&'a ecad_model::objects::devices::TerminalStrip>,
     supply: Option<std::mem::Discriminant<PowerSupply>>,
@@ -221,6 +223,7 @@ fn shape(d: &Device) -> Shape<'_> {
         protection: if let DeviceType::Protection(p) = t { Some((p.kind(), p.overcurrent())) } else { None },
         operator: if let DeviceType::Switching(s) = t { Some(std::mem::discriminant(&s.operator)) } else { None },
         node: if let DeviceType::PlcSlot(m) = t { m.node } else { None },
+        slot: if let DeviceType::PlcSlot(m) = t { Some((m.feeds_backplane(), m.power.is_some())) } else { None },
         mating: t.as_connector().map(|x| x.mating),
         strip: if let DeviceType::TerminalStrip(x) = t { Some(x) } else { None },
         supply: if let DeviceType::PowerSupply(p) = t { Some(std::mem::discriminant(p)) } else { None },

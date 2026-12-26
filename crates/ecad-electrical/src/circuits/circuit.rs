@@ -441,7 +441,7 @@ impl Context {
             boxes: crate::locations::BoxCache::default(),
             table: None,
             loads: Loads::default(),
-            traces: trace::Traces::default(),
+            traces: trace::Traces::new(doc),
             walks: Default::default(),
             parallel: Default::default(),
             strips: Default::default(),

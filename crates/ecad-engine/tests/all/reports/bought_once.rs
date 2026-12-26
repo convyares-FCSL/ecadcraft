@@ -228,6 +228,8 @@ fn parts_of(doc: &Document, plans: &Strips, c: DeviceId, out: &mut Count) {
         _ => match main {
             Some(m) => out.buy(tag.clone(), Some(tag.clone()), at.clone(), m, m.count().0),
             None if off => {}
+            // A PLC node is only its slots: it is nothing to buy, and `judge` asks that no row says it is.
+            None if d.device_type.is_collection() => {}
             None => out.left_out.push((tag.clone(), Some(Object::Device(c)))),
         },
     }
@@ -531,6 +533,11 @@ fn judge(h: &mut H) -> Result<(), String> {
     if twice.len() != c.whole_and_halves.len() || !c.whole_and_halves.iter().all(|d| twice.contains(&Object::Device(*d))) {
         return Err(format!("Checks says {twice:?} may be bought twice, wanted {:?}", c.whole_and_halves));
     }
+    for (n, _) in doc.devices().iter().filter(|(_, d)| d.device_type.is_collection()) {
+        if checks.iter().any(|x| x.kind == Kind::NoPart && x.object == Object::Device(*n)) {
+            return Err(format!("the PLC node {} is asked for a part", n.hex()));
+        }
+    }
     for (who, object) in &c.left_out {
         let named = match object {
             Some(o) => checks.iter().any(|x| x.object == *o && matches!(x.kind, Kind::NoPart | Kind::PartForMissing | Kind::BusbarOffRail)),
@@ -742,7 +749,7 @@ impl Hand {
         let at = self.at();
         self.log.run(h, "connector", json!({"halves": "plug", "family": "plain", "pins": 2, "layout": "row", "at": at}));
         self.log.run(h, "stripnew", json!({"offer": "6+2PE"}));
-        let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["device"].clone());
+        let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["node"].clone());
         self.log.run(h, "plcadd", json!({"symbol": "plcdi", "node": node}));
         self.log.run(h, "enclosure", json!({"location": "+CP1"}));
         self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));

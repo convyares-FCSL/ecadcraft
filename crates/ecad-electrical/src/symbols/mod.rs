@@ -456,10 +456,11 @@ impl StarterKey {
             | K::Pinp => DeviceGroup::Connector,
             // A cable mark is never a device; its group is never read.
             K::Twist | K::Screen => DeviceGroup::General,
-            K::Plccpu | K::Plcim => DeviceGroup::PlcNode,
             K::Plcps
             | K::Plcpm
             | K::Plccm
+            | K::Plccpu
+            | K::Plcim
             | K::Plcdi
             | K::Plcdq
             | K::Plcai

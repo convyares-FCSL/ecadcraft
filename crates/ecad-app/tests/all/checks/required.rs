@@ -173,7 +173,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
 fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     let (_tmp, mut h, _) = demo("required-plc");
     let id = |v: Value| v["device"].as_str().unwrap().to_string();
-    let node = id(run(&mut h, "plcadd", json!({"symbol": "plccpu"})));
+    let node = run(&mut h, "plcadd", json!({"symbol": "plccpu"}))["node"].as_str().unwrap().to_string();
     let di = id(run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": node, "channels": 8})));
     run(&mut h, "plcadd", json!({"symbol": "plcps", "node": node}));
     run(&mut h, "plcchannel", json!({"slot": di, "channel": 1, "text": "Door closed"}));

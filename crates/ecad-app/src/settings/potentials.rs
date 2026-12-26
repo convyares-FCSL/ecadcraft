@@ -11,12 +11,15 @@
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
 
+use std::collections::BTreeMap;
+
 use ecad_electrical::circuits::power_command::SourceRow;
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
 use ecad_electrical::wires::incoming::{IncomingSetting, is_earth};
+use ecad_model::geometry::units::Mm2;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use ecad_widgets::tokens::space;
@@ -53,6 +56,8 @@ pub const END_NAMES: ColumnId = ColumnId(15);
 
 /// What its supply is protected at.
 pub const PROTECTED_AT: ColumnId = ColumnId(16);
+/// The smallest size of its panel wires.
+pub const MINIMUM_SIZE: ColumnId = ColumnId(17);
 
 /// What the wire list says of one potential's wires.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -108,6 +113,8 @@ pub struct PotentialsSource {
     pub rows: Vec<PotentialSetting>,
     /// The project's incoming supply, which rows follow it, and the usual ones to pick from.
     pub incoming: IncomingSetting,
+    /// The minimum sizes the defaults give the potentials with none of their own, by name.
+    minimum_sizes: BTreeMap<String, Mm2>,
     keys: Vec<usize>,
     /// The project can be changed here: cells are fields, else read text.
     pub writable: bool,
@@ -161,6 +168,11 @@ fn said(r: &PotentialSetting) -> String {
 /// `32 A`; empty when it is not typed.
 fn amps_text(a: Option<ecad_model::geometry::units::Amps>) -> String {
     a.map(|a| ecad_electrical::devices::ratings::dataset::amps_text(a.0)).unwrap_or_default()
+}
+
+/// `0.75 mm²`: its own minimum size, else the one the defaults give it; empty for none.
+fn size_text(r: &PotentialSetting, by_default: &BTreeMap<String, Mm2>) -> String {
+    r.minimum_size.or_else(|| by_default.get(r.name.as_str()).copied()).map(|x| format!("{} mm\u{b2}", x.0)).unwrap_or_default()
 }
 
 fn yes_no(yes: bool) -> &'static str {
@@ -222,6 +234,7 @@ impl TableSource for PotentialsSource {
                 KIND => crate::text::label(&kind_shown(r)).to_string(),
                 FED_BY => r.fed_by.clone().unwrap_or_default(),
                 PROTECTED_AT => amps_text(r.protected_at),
+                MINIMUM_SIZE => size_text(r, &self.minimum_sizes),
                 DESCRIPTION => said(r),
                 _ => return Cell::Empty,
             };
@@ -238,6 +251,7 @@ impl TableSource for PotentialsSource {
             KIND => Cell::Input(kind_shown(r)),
             FED_BY => Cell::Input(r.fed_by.clone().unwrap_or_default()),
             PROTECTED_AT => Cell::Input(amps_text(r.protected_at)),
+            MINIMUM_SIZE => Cell::Input(size_text(r, &self.minimum_sizes)),
             DESCRIPTION => Cell::Input(said(r)),
             _ => Cell::Empty,
         }
@@ -308,16 +322,17 @@ impl Default for Potentials {
 fn columns() -> Vec<Column> {
     vec![
         Column::set(NAME.0, en!("wires.detail.potential"), Width::Initial(110.0)),
-        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(190.0)),
+        Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(150.0)),
         Column::choice(KIND.0, en!("settings.text_styles.kind"), Width::Initial(110.0), KINDS),
-        Column::set(SUPPLY.0, en!("settings.potentials.supply"), Width::Initial(160.0)).retyped(),
-        Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(130.0), FROMS),
+        Column::set(SUPPLY.0, en!("settings.potentials.supply"), Width::Initial(150.0)).retyped(),
+        Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(120.0), FROMS),
         Column::set(PROTECTED_AT.0, en!("settings.potentials.protected_at"), Width::Initial(100.0)).retyped(),
         Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
-        Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(180.0)),
+        Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(160.0)),
         Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(110.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
         Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(70.0)),
+        Column::set(MINIMUM_SIZE.0, en!("settings.potentials.minimum_size"), Width::Initial(100.0)).retyped(),
         Column::read(LINE.0, en!("settings.potentials.line_drawn"), Width::Initial(100.0)),
         Column::read(END_NAMES.0, en!("settings.potentials.name_at_open_ends"), Width::Initial(130.0)),
         Column::set(FED_BY.0, en!("settings.potentials.fed_by"), Width::Initial(120.0)),
@@ -340,6 +355,7 @@ fn param(r: &PotentialSetting) -> PotentialRowParam {
         kind: r.kind,
         fed_by: r.fed_by.clone(),
         protected_at: r.protected_at.map(|a| TextOrNumber::Text(amps_text(Some(a)))),
+        minimum_size: r.minimum_size.map(|x| TextOrNumber::Text(x.0.to_string())),
         description: r.description.as_ref().map(ToString::to_string),
         ..PotentialRowParam::default()
     }
@@ -389,6 +405,7 @@ impl Potentials {
                     }
                 }
                 PROTECTED_AT => row.protected_at = (!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())),
+                MINIMUM_SIZE => row.minimum_size = (!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())),
                 FROM => {
                     let own = v == OWN;
                     if own && r.supply.is_none() {
@@ -711,7 +728,7 @@ impl Potentials {
 /// What the wire list and Power say of each of `rows`: one pass over the wires and one over the sources.
 fn on_potentials(doc: &ecad_model::Document, r: &crate::reports::panel::Reports, rows: &[PotentialSetting]) -> Vec<OnIt> {
     use ecad_electrical::reports::kept::WireColumn;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
     let wires = &r.wires.source;
     let text = |k: usize, c: WireColumn| wires.rows.text(k, c.header());
     let mut mine: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -840,11 +857,11 @@ impl App {
         let mut incoming = None;
         view.refresh(count, || {
             let w = self.call::<Wiresettings>(WiresettingsParams::default()).ok()?;
-            incoming = Some(w.incoming);
+            incoming = Some((w.incoming, w.minimum_sizes_by_default));
             Some(w.potentials)
         });
-        if let Some(i) = incoming {
-            view.source.incoming = i;
+        if let Some((i, sizes)) = incoming {
+            (view.source.incoming, view.source.minimum_sizes) = (i, sizes);
             view.table.update(&view.source, Changed::All);
         }
         // What the wire list and Power say of each potential, read again when they change.

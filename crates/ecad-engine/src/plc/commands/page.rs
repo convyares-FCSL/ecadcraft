@@ -1,6 +1,6 @@
 //! `plcpage`: a new schematic page with every channel
 //! of a slot not drawn yet as cells in rows, and the slot body after the last cell when the body is
-//! drawn nowhere; or with a node's head, its CPU or bus coupler. One transaction.
+//! drawn nowhere; a CPU or bus coupler as any other. One transaction.
 //!
 //! # Semantics
 //! - The page goes after `after` (a page number as shown), else after the last page on which a slot

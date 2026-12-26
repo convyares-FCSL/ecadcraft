@@ -150,7 +150,7 @@ fn a_thermocouple_slot_numbers_its_pins_for_the_count_it_is_made_with() {
 fn a_slots_own_address_style_overrides_its_nodes_and_reads_back() {
     let (_tmp, mut h, _) = demo("plc-slot-style");
     new_page(&mut h);
-    let node = run(&mut h, "plcadd", json!({"symbol": "plccpu"}))["device"].as_str().unwrap().to_string();
+    let node = run(&mut h, "plcadd", json!({"symbol": "plccpu"}))["node"].as_str().unwrap().to_string();
     let one = run(&mut h, "plcadd", json!({"symbol": "plcai", "node": node, "slot_number": 4}))["device"].as_str().unwrap().to_string();
     let two = run(&mut h, "plcadd", json!({"symbol": "plcai", "node": node, "slot_number": 5}))["device"].as_str().unwrap().to_string();
     run(&mut h, "plcaddress", json!({"node": node, "style": "none"}));

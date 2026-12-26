@@ -43,6 +43,9 @@ pub enum Mapped {
     /// A potential's name at an open end, by the route that ends there: computed, not an item. Left out of an edit that
     /// also touches other objects; an edit of it alone is refused.
     EndName(ecad_model::RouteId),
+    /// A wire order number, by the route that ends there: computed, not an item. Left out of an edit that also touches
+    /// other objects; an edit of it alone is refused.
+    WireOrder(ecad_model::RouteId),
     /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
     /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
     Panel(crate::panel::draw::PanelObject),
@@ -79,6 +82,8 @@ pub struct HandleMap {
     labels: BTreeMap<(RepresentationId, u8), (WireId, Handle)>,
     /// Potentials' names at open ends: (route, end) → handle.
     end_names: BTreeMap<(ecad_model::RouteId, u8), Handle>,
+    /// Wire order numbers: (route, end) → handle.
+    wire_order: BTreeMap<(ecad_model::RouteId, u8), Handle>,
     /// The sheet frame's parts: index → handle.
     frame: BTreeMap<u32, Handle>,
     /// Device cross-references: (contact or head representation, part index) → handle.
@@ -291,6 +296,14 @@ impl HandleMap {
         self.end_names.insert((r, end), h);
         self.by_handle.insert(h, Mapped::EndName(r));
     }
+    /// The handle of the wire order number at end `end` of route `r`.
+    pub fn wire_order(&self, r: ecad_model::RouteId, end: u8) -> Option<Handle> {
+        self.wire_order.get(&(r, end)).copied()
+    }
+    pub fn insert_wire_order(&mut self, r: ecad_model::RouteId, end: u8, h: Handle) {
+        self.wire_order.insert((r, end), h);
+        self.by_handle.insert(h, Mapped::WireOrder(r));
+    }
     /// Every handle of a T dot's ring.
     pub fn tee_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.tees.values().copied()
@@ -375,6 +388,7 @@ impl HandleMap {
                 + self.dashes.len()
                 + self.tees.len()
                 + self.end_names.len()
+                + self.wire_order.len()
                 + self.panel.len()
                 + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
@@ -396,6 +410,7 @@ impl HandleMap {
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
             && self.end_names.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::EndName(*r)))
+            && self.wire_order.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::WireOrder(*r)))
             && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }

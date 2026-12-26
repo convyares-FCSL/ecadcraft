@@ -225,7 +225,7 @@ impl Project {
                     &map,
                     &self.display.views,
                     self.tolerance,
-                    self.display.show_hidden_text,
+                    self.display.extras,
                     self.frame.as_of,
                     self.sheet_index(page),
                     reports.as_ref(),

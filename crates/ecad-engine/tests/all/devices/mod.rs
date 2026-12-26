@@ -7,6 +7,7 @@ pub(crate) mod device_tab;
 pub(crate) mod fuse_bank;
 pub(crate) mod merged_parts;
 pub(crate) mod merged_strips;
+pub(crate) mod network_connections;
 pub(crate) mod not_used_points;
 pub(crate) mod part_contacts;
 pub(crate) mod protective_earth;

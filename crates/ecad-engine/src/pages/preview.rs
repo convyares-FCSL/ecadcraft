@@ -122,7 +122,9 @@ fn drawing_with(
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
     let parts = crate::pages::generated::parts_as_of(doc, page, reports, p.as_of());
-    let (d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, &parts, reports, p.display.sheet)?;
+    let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, finished: true, ..Default::default() };
+    let views = &p.display.views;
+    let (d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), views, p.tolerance, &parts, extras, reports, p.display.sheet)?;
     let watermarks = crate::pages::frame::watermarks(&parts, &map);
     Ok((d, watermarks))
 }

@@ -20,10 +20,10 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
     if e.tag_state.is_provisional() {
         checks.push((tr!("devices.detail.the_tag_is_provisional").to_string(), Tone::Provisional));
     }
-    if e.symbols.is_empty() {
+    if e.is_unplaced() {
         checks.push((tr!("devices.detail.not_on_a_page_yet").to_string(), Tone::Warning));
     }
-    if prop(3).is_empty() {
+    if prop(3).is_empty() && !e.is_collection {
         checks.push((tr!("devices.detail.no_part_yet_it_has_no").to_string(), Tone::Warning));
     }
     let manufacturer = prop(2);
@@ -51,6 +51,7 @@ pub(crate) fn device(t: &App, c: DeviceId) -> Option<Detail> {
                     if t.panel.devices.store.part_lines.0 == Some(c) { &t.panel.devices.store.part_lines.1 } else { &[] },
                 ),
             }),
+            network_section(t, c),
             drawn,
         ],
     })

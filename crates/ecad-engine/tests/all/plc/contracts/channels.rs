@@ -26,7 +26,7 @@ struct P {
 
 fn fixture(seed: u64) -> P {
     let mut h = H::new(seed);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     let di2 = placed(&mut h, "plcdi", 140.0, 400.0);
     let ai = placed(&mut h, "plcai", 180.0, 400.0);
@@ -201,7 +201,7 @@ fn a_wrong_type_is_refused_and_a_compact_di_joins_as_the_next_channel() {
     let e = place(&mut h, "chai", 300.0, 300.0, json!({"device": di.hex()})).unwrap_err();
     assert_eq!(e, "-N01S01 is a DI slot; pick a DI channel (chdi, di), or another slot.");
     let e = place(&mut h, "chdi", 300.0, 300.0, json!({"device": cpu.hex()})).unwrap_err();
-    assert!(e.starts_with("-N01 is a CPU; channels go on its slots."), "{e}");
+    assert!(e.starts_with("-N01 is a PLC node; channels go on its slots."), "{e}");
     let v = place(&mut h, "di", 300.0, 300.0, json!({"device": di.hex()})).unwrap();
     assert_eq!(
         (v["channel"].clone(), v["connection_points"][0]["label"].clone(), v["connection_points"][0]["key"].clone()),
@@ -590,8 +590,18 @@ fn refusals_and_compact_di_joins_as_next_channel() {
         json!({"symbol": "chai", "at": [100, 100], "device": a03.hex()}),
         &["-N01S02 is a DI slot; pick a DI channel (chdi, di), or another slot."],
     );
-    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": p.node.hex()}), &["-N01 is a CPU; channels go on its slots."]);
-    refused(&mut p.h, "place", json!({"symbol": "chdi", "at": [100, 100], "device": c["-N01S01"].hex()}), &["channels go on its slots"]);
+    refused(
+        &mut p.h,
+        "place",
+        json!({"symbol": "chdi", "at": [100, 100], "device": p.node.hex()}),
+        &["-N01 is a PLC node; channels go on its slots."],
+    );
+    refused(
+        &mut p.h,
+        "place",
+        json!({"symbol": "chdi", "at": [100, 100], "device": c["-N01S01"].hex()}),
+        &["-N01S01 is a communication slot, which has no channels"],
+    );
     refused(
         &mut p.h,
         "place",

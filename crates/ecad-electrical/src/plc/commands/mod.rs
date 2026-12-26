@@ -991,7 +991,7 @@ fn body_drawn(doc: &Document, c: DeviceId) -> bool {
         .any(|(_, r)| crate::devices::tags::rep_starter(doc, r).is_some_and(|s| SlotKind::of_symbol(s).is_some()))
 }
 
-/// What a slot's or a node's page shows.
+/// What a slot's page shows.
 #[derive(Debug, Clone)]
 pub struct PageSlot {
     pub slot: DeviceId,
@@ -1006,14 +1006,19 @@ pub struct PageSlot {
     pub body: bool,
 }
 
-/// The slot or node `slot` names and what its page will show: a node's page shows its head, the CPU or bus coupler.
+/// The slot `slot` names and what its page will show.
 ///
 /// # Errors
-/// No such slot or node, or one already drawn whole.
+/// No such slot, a node, or one already drawn whole.
 pub fn page_slot(doc: &Document, slot: &str) -> Result<PageSlot, CmdError> {
     let slot = crate::devices::tags::device_named(doc, slot)?;
     let tag = crate::devices::tags::tag_words(doc, slot);
-    let ty = slot_kind_of(doc, slot).ok_or_else(|| CmdError::refused(format!("{tag} is not a PLC node or slot.")))?;
+    let ty = slot_kind_of(doc, slot).ok_or_else(|| {
+        CmdError::refused(match crate::plc::edit::node_of(doc, slot) {
+            Some(_) => format!("{tag} is a node, which has no symbol: its slots have the pages."),
+            None => format!("{tag} is not a PLC slot."),
+        })
+    })?;
     let n = node::channel_count(doc, slot);
     let pts = points(doc, slot);
     let missing: Vec<u32> = (0..n).filter(|i| !pts.contains_key(i) && wiring_of(doc, slot, *i).is_some()).collect();
@@ -1030,8 +1035,7 @@ pub fn page_slot(doc: &Document, slot: &str) -> Result<PageSlot, CmdError> {
 }
 
 /// The page a slot's new page goes after: `after` (a page number as shown), else the last page on
-/// which a slot of the same node (or the node) is drawn, else the last schematic page. A node's goes after the last page
-/// one of its slots is drawn on.
+/// which a slot of the same node is drawn, else the last schematic page.
 ///
 /// # Errors
 /// An `after` that names no page.
@@ -1043,16 +1047,11 @@ pub fn after_page(doc: &Document, book: &Book, slot: DeviceId, after: Option<&st
         }
         return book.order.iter().copied().find(|p| book.number(doc, *p) == n).map(Some).ok_or_else(|| CmdError::refused(format!("No page {n}.")));
     }
-    // The last page on which a slot of the same node (or the node) is drawn.
-    let mut mates: Vec<DeviceId> = Vec::new();
-    let node = match node::node_ref(doc, slot) {
-        NodeRef::Node(r) => Some(r),
-        NodeRef::None | NodeRef::Missing(_) => crate::plc::edit::node_of(doc, slot).map(|_| slot),
+    // The last page on which a slot of the same node is drawn.
+    let mates: Vec<DeviceId> = match node::node_ref(doc, slot) {
+        NodeRef::Node(r) => doc.plc_slots(r).collect(),
+        NodeRef::None | NodeRef::Missing(_) => Vec::new(),
     };
-    if let Some(r) = node {
-        mates.push(r);
-        mates.extend(node::slots_naming(doc, r).into_iter().map(|(c, _)| c));
-    }
     let pages: BTreeSet<PageId> =
         mates.iter().flat_map(|c| doc.representations_of(Subject::Device(*c)).map(|(_, r)| r.page).collect::<Vec<_>>()).collect();
     if let Some(p) = book.order.iter().rev().find(|p| pages.contains(p)) {

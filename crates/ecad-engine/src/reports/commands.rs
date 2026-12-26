@@ -101,7 +101,8 @@ pub(crate) fn print_project(
 ) -> Result<PrintbookReply, CmdError> {
     // The book shows the pending marker as the screen does.
     p.refresh_pending();
-    let o = Options { when: AsOf { date: o.when.date.or(p.frame.as_of.date), ..p.frame.as_of }, ..o };
+    let when = AsOf { date: o.when.date.or(p.frame.as_of.date), ..p.frame.as_of };
+    let o = Options { when, wire_order: p.display.extras.wire_order, ..o };
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
     let images = p.images_for(doc, &resolved.pages);
@@ -196,7 +197,7 @@ impl Command for Printbook {
         let colour = params.colour.map(|c| c.0);
         let v = in_any_page(s, |p, _| {
             let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
-            print_project(p, &scope, Options { mono, lineweights, when, text_weight }, path.as_deref(), &mut |_, _| true)
+            print_project(p, &scope, Options { mono, lineweights, when, text_weight, ..Options::default() }, path.as_deref(), &mut |_, _| true)
         })?;
         s.echo(v.message.clone());
         for n in &v.notes {
