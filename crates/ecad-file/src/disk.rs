@@ -196,8 +196,8 @@ pub struct OpenedDisk {
     pub reclaimed_lock: Option<String>,
 }
 
-/// A project file on disk, with its writer lock.
-#[derive(Debug)]
+/// A project file on disk, with its writer lock. A clone shares both, for a copy of the file made on another thread.
+#[derive(Debug, Clone)]
 pub struct DiskProject {
     path: PathBuf,
     project: Project,
@@ -239,7 +239,101 @@ const _: fn() = || {
     send::<DiskWritten>();
     send::<DiskAgain>();
     send::<DiskBack>();
+    send::<DiskCopy>();
+    send::<DiskCopied>();
 };
+
+/// A Save As, to be written on any thread ([`DiskProject::copy_as`], or [`DiskCopy::first`] for a project with no file):
+/// the project as it is now. What is changed meanwhile is put on top when it is taken ([`DiskCopied::take`]).
+#[derive(Debug)]
+pub struct DiskCopy {
+    from: Option<DiskProject>,
+    path: PathBuf,
+    project: ProjectId,
+    ledger: Ledger,
+    created_ms: Option<u64>,
+    writer: String,
+}
+
+/// A new file that is whole and in its place.
+#[derive(Debug)]
+pub struct DiskCopied {
+    file: DiskProject,
+    ledger: Ledger,
+    /// The step it was made at.
+    made_at: u64,
+    history_lost: bool,
+    unconfirmed: Option<String>,
+}
+
+/// What a project goes on with after a Save As.
+#[derive(Debug)]
+pub struct DiskTaken {
+    pub file: DiskProject,
+    /// The new file has the drawing without its earlier history: the ledger was replaced.
+    pub history_lost: bool,
+    /// Why the new file is not known to be on the disk, if it is not.
+    pub unconfirmed: Option<String>,
+}
+
+impl DiskCopy {
+    /// The first file of the project `ledger` holds.
+    pub fn first(path: &Path, project: ProjectId, ledger: &Ledger, created_ms: Option<u64>, writer: &str) -> Self {
+        Self { from: None, path: path.to_path_buf(), project, ledger: ledger.clone(), created_ms, writer: writer.to_string() }
+    }
+
+    /// Write the new file ([`DiskProject::save_as`]). The project's own file is only read.
+    ///
+    /// # Errors
+    /// As [`DiskProject::save_as`]; nothing is left at the new place then, and what was there is unchanged.
+    pub fn write(self) -> Result<DiskCopied, DiskError> {
+        let Self { from, path, project, mut ledger, created_ms, writer } = self;
+        let last = |l: &Ledger| l.log().last().map(|t| t.id);
+        let (made_at, was) = (ledger.head(), last(&ledger));
+        let (file, unconfirmed) = match from {
+            Some(mut file) => {
+                let unconfirmed = file.save_as(&path, &mut ledger, created_ms, &writer)?;
+                (file, unconfirmed)
+            }
+            None => DiskProject::create(&path, project, &mut ledger, None, created_ms, &writer)?,
+        };
+        let history_lost = last(&ledger) != was;
+        Ok(DiskCopied { file, ledger, made_at, history_lost, unconfirmed })
+    }
+}
+
+impl DiskCopied {
+    /// Go on in the new file with `ledger`, the project the copy was made of with what was changed since. That is not in
+    /// the file yet. Without its history the ledger is replaced, and what was changed since is one step after the first.
+    ///
+    /// # Errors
+    /// `ledger` is not the project the copy was made of.
+    pub fn take(self, ledger: &mut Ledger) -> Result<DiskTaken, DiskError> {
+        let Self { file, ledger: copied, made_at, history_lost, unconfirmed } = self;
+        if history_lost {
+            let mut whole = copied;
+            if ledger.head() > made_at {
+                let now = without_history(ledger, None)?;
+                for (hash, asset) in now.kept_assets() {
+                    whole.keep_asset(*hash, asset.clone());
+                }
+                let ops = ecad_model::document::diff::ops_between(whole.document(), now.document(), &|_| true);
+                if !ops.is_empty() {
+                    whole
+                        .commit(ecad_model::Author::User, "Changed while the file was copied", ops)
+                        .map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
+                }
+            }
+            *ledger = whole;
+        } else {
+            if let Some(h) = copied.history() {
+                ledger.set_history(h.clone());
+            }
+            ledger.mark_persisted(copied.persisted()).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
+        }
+        Ok(DiskTaken { file, history_lost, unconfirmed })
+    }
+}
 
 impl DiskSave {
     /// Whether it holds anything to write.
@@ -526,7 +620,7 @@ impl DiskProject {
 
     /// Write a project to `path` as a new file (the first save, or Save As): take the target's
     /// lock, write a temporary file (`from`'s rows, if given, then `ledger`'s transactions after
-    /// them; otherwise `ledger`'s whole history), compact it, rename it over `path`, flush the
+    /// them; otherwise `ledger`'s whole history), compact it, flush it once, rename it over `path`, flush the
     /// folder, and open it. Only a confirmed write is acknowledged in `ledger`.
     ///
     /// # Errors
@@ -545,7 +639,7 @@ impl DiskProject {
         let temp = disk::temp_path(path);
         let every = from.map_or(DEFAULT_SNAPSHOT_EVERY, Project::snapshot_every);
         let written = (|| -> Result<(), DiskError> {
-            let mut store = Store::create(&temp).map_err(|e| before("creating the temporary file", e.to_string()))?;
+            let store = Store::create_unflushed(&temp).map_err(|e| before("creating the temporary file", e.to_string()))?;
             match from {
                 Some(src) => {
                     let r = src.store().reader().map_err(|e| before("reading the current file", e.to_string()))?;
@@ -563,31 +657,34 @@ impl DiskProject {
                     // wrote no `meta.active`, and the pending transactions are that branch's.
                     w.set_meta("active", &serde_json::json!(src.branch().hex())).map_err(|e| before("writing the temporary file", e.to_string()))?;
                     w.commit().map_err(|e| before("writing the temporary file", e.to_string()))?;
-                    store.compact().map_err(|e| before("compacting the temporary file", e.to_string()))?;
+                    drop(r);
+                    let mut copy = Project::open(store, 0, writer).map_err(|e| before("opening the temporary file", e.to_string()))?.project;
+                    let pending = copy.prepare_save(ledger).map_err(|e| before("adding the latest changes", e.to_string()))?;
+                    pending.map(Prepared::write).transpose().map_err(|e| before("adding the latest changes", e.to_string()))?;
                 }
                 None => {
                     let (p, _) = Project::create(store, project, ledger, created_ms, writer, every)
                         .map_err(|e| before("writing the temporary file", e.to_string()))?;
                     drop(p);
-                    store = Store::open(&temp, true).map_err(|e| before("reopening the temporary file", e.to_string()))?;
-                    store.compact().map_err(|e| before("compacting the temporary file", e.to_string()))?;
                 }
             }
+            let mut store = Store::open_unflushed(&temp).map_err(|e| before("reopening the temporary file", e.to_string()))?;
+            store.compact().map_err(|e| before("compacting the temporary file", e.to_string()))?;
+            drop(store);
             if from.is_some_and(Project::salvaged) {
                 // Copied from a damaged file: it is sound only if every step and snapshot in it is, and it opens whole.
-                let found = super::verify::verify(&store);
+                let copy = Store::open(&temp, false).map_err(|e| before("checking the copy", e.to_string()))?;
+                let found = super::verify::verify(&copy);
                 if !found.ok {
                     return Err(before("checking the copy", found.lines.join("; ")));
                 }
-                drop(store);
-                let copy = Store::open(&temp, false).map_err(|e| before("checking the copy", e.to_string()))?;
                 let opened = Project::open(copy, 0, writer).map_err(|e| before("checking the copy", e.to_string()))?;
                 if let Some(d) = opened.report.damage {
                     return Err(before("checking the copy", d.detail));
                 }
-            } else {
-                drop(store);
             }
+            // The one wait for the disk: from here on the file is whole, whatever happens.
+            disk::flush_file(&temp).map_err(|e| before("flushing the temporary file", e.to_string()))?;
             disk::replace(&temp, path).map_err(|e| before("replacing the file", e.to_string()))
         })();
         if let Err(e) = written {
@@ -618,12 +715,7 @@ impl DiskProject {
             me.unconfirmed = true;
             return Ok((me, Some(e.to_string())));
         }
-        // The pending transactions (Save As of a project opened from a file).
-        if from.is_some() {
-            me.project.save(ledger)?;
-        } else {
-            ledger.mark_persisted(ledger.head()).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
-        }
+        ledger.mark_persisted(ledger.head()).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         Ok((me, None))
     }
 
@@ -758,6 +850,13 @@ impl DiskProject {
             ledger.mark_persisted(head).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         }
         Ok(Saved { first_seq: head.saturating_add(1), last_seq: head, ..Saved::default() })
+    }
+
+    /// Make a Save As `path` of the project as `ledger` has it now, to be written on any thread ([`DiskCopy::write`]).
+    /// Nothing may write to this file until it is, since the copy is read from it.
+    pub fn copy_as(&self, path: &Path, ledger: &Ledger, created_ms: Option<u64>, writer: &str) -> DiskCopy {
+        let project = self.project.project_id();
+        DiskCopy { from: Some(self.clone()), ..DiskCopy::first(path, project, ledger, created_ms, writer) }
     }
 
     /// Save As `path`: copy this file's history and the pending transactions to a new file and

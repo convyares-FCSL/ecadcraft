@@ -99,9 +99,10 @@ impl Ledger {
     }
 
     /// Read the history before the base from `history` from now on: the same history in another
-    /// file (Save As copies it). Transactions already read are kept.
+    /// file (Save As copies it). Transactions already read are kept. A new branch reads one from the start: its first state
+    /// is its parent's.
     pub fn set_history(&mut self, history: Arc<dyn History>) {
-        if self.base > 0 {
+        if self.base > 0 || self.history.is_some() {
             self.history = Some(history);
         }
     }

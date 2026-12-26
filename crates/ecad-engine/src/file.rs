@@ -221,11 +221,21 @@ impl std::fmt::Display for SaveAsError {
 pub fn save_project_as(
     session: &mut ecad_canvas::Session, target: &std::path::Path, own: Option<&std::path::Path>, replace: bool,
 ) -> Result<serde_json::Value, SaveAsError> {
-    let is_own = own.is_some_and(|o| same_path(target, o));
-    if !replace && !is_own && ecad_store::disk::exists(target) {
-        return Err(SaveAsError::Refused(SaveAsRefused::Exists(target.to_path_buf())));
+    if !replace {
+        replaces_nothing(target, own)?;
     }
     session.execute("saveas", &serde_json::json!({ "path": target.to_string_lossy() })).map_err(|e| SaveAsError::Failed(e.to_string()))
+}
+
+/// Whether a Save As `target` replaces no other file than the project's `own`.
+///
+/// # Errors
+/// [`SaveAsRefused::Exists`].
+pub fn replaces_nothing(target: &std::path::Path, own: Option<&std::path::Path>) -> Result<(), SaveAsError> {
+    if !own.is_some_and(|o| same_path(target, o)) && ecad_store::disk::exists(target) {
+        return Err(SaveAsError::Refused(SaveAsRefused::Exists(target.to_path_buf())));
+    }
+    Ok(())
 }
 
 /// Make the folder for new projects when `target`'s folder is it and it does not exist yet; no other folder

@@ -34,7 +34,12 @@
     "checks.word.a_loose_part": "A loose part",
     "checks.word.company_standard": "Company standard",
     "shell.dialogs.saving_name": "Saving {name}…",
-    "shell.dialogs.closes_once_the_file_has_everything": "It closes as soon as the file has your last changes."
+    "shell.dialogs.closes_once_the_file_has_everything": "It closes as soon as the file has your last changes.",
+    "shell.status_bar.copying_to_name": "Copying to {name}…",
+    "shell.status_bar.copying_to_name_go_on": "Save As is making {name}. Go on working: what you change now goes in the new file.",
+    "shell.dialogs.save_as_opens_once_the_copy_is_made": "Save As opens again as soon as the copy is made.",
+    "shell.files.saved_as_name": "Saved as {name}",
+    "shell.files.name_was_not_saved_as": "Save As did not work: {e}. You are still in {name}, with every change."
   },
   "fr": {
     "shell.files.line_its_file_is_path": "{line} Son fichier est {path}.",
@@ -71,7 +76,12 @@
     "checks.word.a_loose_part": "Une pièce sans appareil",
     "checks.word.company_standard": "Standard de l'entreprise",
     "shell.dialogs.saving_name": "Enregistrement de {name}…",
-    "shell.dialogs.closes_once_the_file_has_everything": "La fermeture se fait dès que le fichier contient vos dernières modifications."
+    "shell.dialogs.closes_once_the_file_has_everything": "La fermeture se fait dès que le fichier contient vos dernières modifications.",
+    "shell.status_bar.copying_to_name": "Copie vers {name}…",
+    "shell.status_bar.copying_to_name_go_on": "Enregistrer sous crée {name}. Continuez à travailler : ce que vous modifiez maintenant va dans le nouveau fichier.",
+    "shell.dialogs.save_as_opens_once_the_copy_is_made": "Enregistrer sous s'ouvre à nouveau dès que la copie est faite.",
+    "shell.files.saved_as_name": "Enregistré sous {name}",
+    "shell.files.name_was_not_saved_as": "Enregistrer sous a échoué : {e}. Vous êtes toujours dans {name}, avec toutes vos modifications."
   },
   "de": {
     "shell.files.line_its_file_is_path": "{line} Seine Datei ist {path}.",
@@ -108,6 +118,11 @@
     "checks.word.a_loose_part": "Ein loses Teil",
     "checks.word.company_standard": "Firmenstandard",
     "shell.dialogs.saving_name": "{name} wird gespeichert…",
-    "shell.dialogs.closes_once_the_file_has_everything": "Es wird geschlossen, sobald die Datei Ihre letzten Änderungen enthält."
+    "shell.dialogs.closes_once_the_file_has_everything": "Es wird geschlossen, sobald die Datei Ihre letzten Änderungen enthält.",
+    "shell.status_bar.copying_to_name": "Kopie nach {name}…",
+    "shell.status_bar.copying_to_name_go_on": "Speichern unter erstellt {name}. Arbeiten Sie weiter: Was Sie jetzt ändern, kommt in die neue Datei.",
+    "shell.dialogs.save_as_opens_once_the_copy_is_made": "Speichern unter öffnet sich wieder, sobald die Kopie fertig ist.",
+    "shell.files.saved_as_name": "Gespeichert als {name}",
+    "shell.files.name_was_not_saved_as": "Speichern unter hat nicht funktioniert: {e}. Sie sind noch in {name}, mit allen Änderungen."
   }
 }

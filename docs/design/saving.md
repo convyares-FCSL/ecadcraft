@@ -32,7 +32,7 @@ everything. A copy of the `.ecad` made a moment after work stops is complete.
 - **A write is one step for the file.** Either all of it is there or none (one redb write transaction). A change
   is taken out of the journal only after the file is known to hold it, so there is no moment when it is in
   neither.
-- **Some things write at once and wait for it**, because they need the file to be right: closing, quitting, Save As, issuing
+- **Some things write at once and wait for it**, because they need the file to be right: closing, quitting, issuing
   or releasing a revision, and every branch action (new, switch, merge, rename, archive). So does what brings bytes of its
   own: a picture added or replaced, a background drawing placed, an update from 3D.
 - **Closing asks nothing.** It writes what is left. A change that is not wanted is undone, or left on a branch.
@@ -182,10 +182,30 @@ go of the lock, so another session may open the file and write it. So:
   folder. When the file is this session's again, the first is written over or deleted, and then the second goes.
 - **Save As while the drive is away** cannot copy the history, which is in the file. The new file holds the drawing as it is,
   and ECAD says that the history is not in it. The same goes when the file there is no longer the one this session knew.
-- **After Save As** the journal is beside the new file at once, also when that file is not confirmed yet. The old file's
+- **After Save As** the journal is beside the new file as soon as that file is there, also when that file is not confirmed yet. The old file's
   journal is deleted when the new file is confirmed. When it cannot be deleted, ECAD says so.
 
 This is tested with a simulated drive (`ecad_store::dev::drive`).
+
+## Save As
+
+The new file is made on a thread of its own, and work goes on (`ecad_engine::project::save_as`).
+
+- **What it has.** The project as it was when Save As was chosen, with what was not in the old file yet. The old file is not
+  written from then on, so it stays as it was.
+- **One wait for the disk.** The copy goes to a temporary file beside the target. None of the engine's own flushes is waited for
+  while it is made: nobody has the file yet, and one that a crash leaves half made is not used. When it is whole it is flushed
+  once, renamed, and its folder is flushed. So no other program sees half a file.
+- **What is drawn meanwhile** is kept like any change the file does not have, in the journal. The journal is in the settings
+  folder until the new file is there: it names the project, which both files are, and it continues a step both have. After a
+  crash it comes back with whichever of the two is opened. Then it goes on beside the new file, and the changes are
+  written there as after any other edit. Without a settings folder it stays beside the old file.
+- **A failure** changes nothing. The project stays in the old file with every change, which is then written there as usual.
+- **What needs the file waits for the copy**: closing, a branch, a release, a picture, a second Save As. For a close and a
+  second Save As the window says what it waits for; the others hold it up, as they do while they write.
+- **A damaged or read-only project keeps no journal**, so what is drawn while its copy is made is on the disk only once the new
+  file has it.
+- **Agents and runs without a window** get their answer when the new file is whole.
 
 ## A file that is damaged
 

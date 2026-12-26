@@ -38,6 +38,7 @@ mod handle_map;
 mod history_check;
 pub mod journal;
 mod open;
+mod save_as;
 pub use open::Opening;
 mod owner;
 mod page_tree;
