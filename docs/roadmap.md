@@ -741,6 +741,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
+| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
 
 **Files, history and format**
 
