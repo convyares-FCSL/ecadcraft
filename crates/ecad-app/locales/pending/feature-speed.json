@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} takes {takes} conductors; {wired} are connected: {wires}"
+  },
+  "fr": {
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}"
+  },
+  "de": {
+    "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}"
+  }
+}

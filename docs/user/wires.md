@@ -39,6 +39,20 @@ screen and in print. The dot is drawn from the lines, never stored: it moves and
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
 (`End B joins wire 3 (a T).`). Crossing lines never join.
 
+**The order they are wired in.** The wires follow the lines as they stand, whatever order you drew them in:
+
+- Points hung from one line are wired from one to the next along it: four coils on a 24V line are wired `-K1` to `-K2` to `-K3`
+  to `-K4`. A branch with fewer points comes before the rest of the line.
+- A line straight from one point to another is the wire between them. What else lands on that line is wired to the end it lands
+  nearer to, one after the other.
+- An earth point that takes more than two wires, such as an earth bar, has the others wired to it one by one when it has room
+  for all of them.
+- A point that has all the wires it takes is passed over where the lines leave another way.
+
+Moving a symbol keeps the order while its lines meet the others in the same places in the same order. Drawing one more line, or moving a
+T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
+length and what you typed.
+
 **Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
 across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
 end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is

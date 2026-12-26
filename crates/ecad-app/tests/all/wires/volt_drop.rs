@@ -193,7 +193,7 @@ fn a_mains_wire_is_counted_as_its_loads_are_connected() {
     close(volts, 0.19144);
     assert_eq!((shown.as_str(), supply.as_str()), ("0.08 %", "230 V 1~"));
 
-    let above = wire(&mut h, "Q01:2", "Q11:1");
+    let above = wire(&mut h, "Q01:2", "Q02:1");
     length(&mut h, above, Some("5"));
     run(&mut h, "rating", json!({"wire": above.hex(), "load": "5"}));
     assert_eq!(drop_of(&mut h, above), Err(vec!["phases".into()]), "no default stands in for it");

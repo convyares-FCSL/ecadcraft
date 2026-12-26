@@ -84,6 +84,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
     ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
     ("publish/mod.rs", KEPT),
+    ("reports/labels.rs", "builds the kept report copies the labels are counted from"),
     ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
@@ -204,6 +205,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Renumber => Command("renumber"),
         ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
         ShellRun::ImportList(_) => Command("importlist"),
+        ShellRun::Labels => Command("labels"),
         ShellRun::TableAddPage => Command("newpage"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {

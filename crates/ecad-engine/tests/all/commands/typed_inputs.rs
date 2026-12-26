@@ -374,7 +374,7 @@ fn the_output_commands_keep_their_rule_words() {
         (
             "bom",
             json!({"columns": ["x"]}),
-            "`columns` lists optional columns: \"supplier_part_no\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
+            "`columns` lists optional columns: \"supplier_part_no\", \"datasheet\", \"link\", \"part_type\", \"rating.<word>\" (a rating field word) and \"user.<name>\" (a user field's), each once",
         ),
         ("printbook", json!({"scope": "some"}), scope),
         ("printbook", json!({"scope": {}}), scope),
@@ -1067,7 +1067,7 @@ fn the_cable_manager_commands_refuse_input_uniformly() {
         (
             "cablenew",
             json!({"colour": 1}),
-            "`colour` is not a parameter of this command; it takes `cable_type`, `cores`, `description`, `from`, `length`, `manufacturer`, `manufacturer_part_no`, `on_bom`, `pack_size`, `shield`, `supplied`, `supplier`, `supplier_part_no`, `tag`, `to`",
+            "`colour` is not a parameter of this command; it takes `cable_type`, `cores`, `datasheet`, `description`, `from`, `length`, `link`, `manufacturer`, `manufacturer_part_no`, `on_bom`, `pack_size`, `shield`, `supplied`, `supplier`, `supplier_part_no`, `tag`, `to`",
         ),
         ("cablenew", json!({"length": true}), "`length` must be text, or null"),
         ("cablenew", json!({"from": "+CAB1"}), "`from` must be an object, or null"),

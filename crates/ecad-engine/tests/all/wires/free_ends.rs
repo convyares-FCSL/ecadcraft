@@ -191,7 +191,14 @@ fn a_point_with_more_wires_than_it_accepts_is_an_error() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["object"], json!({"connection_point": pts[0].hex()}));
     assert_eq!(rows[0]["severity"], json!("error"), "{:?}", rows[0]);
-    assert!(rows[0].to_string().contains("takes 2 conductors; 3 are connected"), "{:?}", rows[0]);
+    let said = rows[0].to_string();
+    assert!(said.contains("takes 2 conductors; 3 are connected"), "{said}");
+    let doc = h.doc();
+    for (w, _) in doc.ends_at(pts[0]) {
+        let far = doc.wires()[&w].ends.into_iter().find(|t| *t != pts[0]).unwrap();
+        let tag = ecad_electrical::devices::tags::tag_words(&doc, doc.connection_points()[&far].device().unwrap());
+        assert!(said.contains(&format!("\u{2192} {tag}")), "it names the wire to {tag}: {said}");
+    }
     h.cmdline("u");
     assert!(over(&mut h).is_empty(), "the row goes with the third wire");
     h.check();

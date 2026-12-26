@@ -235,6 +235,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-73 W | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Built | Owner |
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
 | DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
+| DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 
 **Terminals**
 
@@ -346,7 +347,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
 | WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
 | WIR-72 W | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | Built: one wire on a page of 300 landed terminals takes 17 ms, 107 ms before | Use |
-| WIR-73 | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Four coils fed from one 24V line: drawn in one order each terminal has two at most, in another one has three and an error that names only the terminal | A panel drawn on the PC |
+| WIR-73 W | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Built: wired along the lines, from one point to the next; the row in Checks names each wire on the terminal | A panel drawn on the PC |
 | WIR-74 W | A line that goes out in one cable and comes back in another counts one way of each in the drop from the supply | Built, where the devices at the ends say it: the same device or the same location | Found building WIR-69 |
 | WIR-75 | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | The strokes at a T and the two ends in the Wires list say it; it changes only by drawing the lines again | Owner |
 | WIR-76 | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Always a dot, with a slanted stroke that a setting turns off | Owner |
@@ -518,7 +519,7 @@ What a small team does with a finished drawing.
 | REP-9 | DRAFT watermark, page overlays and a print date | Greyed | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
 | REP-12 | Export lists to Excel | CSV only | Design |
-| REP-13 | Labels exported for wires, terminals and devices, for the ferrule and label printer | Not built | Owner |
+| REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |

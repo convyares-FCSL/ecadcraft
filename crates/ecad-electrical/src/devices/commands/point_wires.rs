@@ -1,5 +1,5 @@
 //! `pointwires`: how many wires a connection point of a device takes. Checks counts the wires on it against this, and
-//! a wire joins at the point itself (a star) only while it takes more than two.
+//! the order of its net goes round a point that is full.
 //!
 //! Excludes: what a symbol's points start with ([`crate::symbols::builder`]).
 
