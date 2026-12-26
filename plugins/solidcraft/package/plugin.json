@@ -14,6 +14,8 @@
       "component.list",
       "component.metadata",
       "component.metadata.set",
+      "selection.get",
+      "select.set",
       "solid.box",
       "inspect.measure",
       "storage.get",
@@ -26,6 +28,7 @@
       "config.activate",
       "drawing.list",
       "drawing.open",
+      "drawing.close",
       "drawing.create",
       "drawing.status",
       "drawing.view.base",
@@ -91,6 +94,63 @@
           "type": "object",
           "title": "Import selected",
           "properties": {"row": {"type": "string", "title": "Row", "description": "The file of the panel picked"}},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "devices",
+        "description": "Lists every device of the imported panel: tag, description, part number, location, and the part in 3D it is linked to. Lists the parts whose device this export does not hold too. Also fills the panel ECAD Devices.",
+        "effect": "read",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {"type": "object", "title": "List the devices", "properties": {}, "x-solidcraft-dialog": false}
+      },
+      {
+        "name": "assign",
+        "description": "Links a device to a part in 3D, instead of the one it had: the component given, or the one selected. Changes no shape, name or part number. One undo step.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Assign",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, or its id"},
+            "component": {"type": ["string", "integer"], "title": "Component", "description": "Its name or its id. None: the component selected in 3D, or that of the body, face or edge selected"},
+            "row": {"type": "string", "title": "Row", "description": "Given by the panel: the row picked"}
+          },
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "unassign",
+        "description": "Takes a device's link off its part in 3D, which keeps its shape, name and part number. One undo step.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Unassign",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or component:<id> for a part whose device this export does not hold"},
+            "row": {"type": "string", "title": "Row", "description": "Given by the panel: the row picked"}
+          },
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "goto",
+        "description": "Selects a device's part in 3D and fits the view to it. Changes nothing in the design.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Go to",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or component:<id> for a part whose device this export does not hold"},
+            "row": {"type": "string", "title": "Row", "description": "Given by the panel: the row clicked"}
+          },
           "x-solidcraft-dialog": false
         }
       },
@@ -186,6 +246,38 @@
               {"widget": {"text": "Send again after any change. Your views, dimensions and notes on the drawing stay."}}
             ]
           }
+        },
+        {
+          "id": "devices",
+          "title": "ECAD Devices",
+          "zones": ["bottom", "right", "left"],
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"group": [1, 2, 3, 4]}},
+              {"widget": {"toolbar": [
+                {"label": "Assign", "icon": null, "entry": "assign"},
+                {"label": "Unassign", "icon": null, "entry": "unassign"},
+                {"label": "Refresh", "icon": null, "entry": "devices"}
+              ]}},
+              {"widget": {"item-list": {"bind": "/state", "on_select": null}}},
+              {"widget": {"table": {
+                "bind": "/devices",
+                "row_id": "id",
+                "columns": [
+                  {"key": "tag", "label": "Tag", "unit": null},
+                  {"key": "description", "label": "Description", "unit": null},
+                  {"key": "part_number", "label": "Part number", "unit": null},
+                  {"key": "location", "label": "Location", "unit": null},
+                  {"key": "part", "label": "3D part", "unit": null}
+                ],
+                "select": "single",
+                "on_select": "goto",
+                "on_edit": "goto"
+              }}},
+              {"widget": {"text": "Click a device to go to its part. To assign: select the part in 3D, click the device, press Assign. After an undo, or a part added, copied or deleted, press Refresh."}}
+            ]
+          }
         }
       ],
       "workspaces": [
@@ -195,7 +287,7 @@
           "icon": "ws_design",
           "applies_to": ["part", "assembly", "drawing"],
           "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "open-drawing"]}]}],
-          "panels": [["right", ["guide"]]],
+          "panels": [["right", ["guide"]], ["bottom", ["devices"]]],
           "builtin_panels": ["browser"],
           "on_enter": "refresh",
           "on_exit": null

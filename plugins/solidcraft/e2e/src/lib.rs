@@ -1,6 +1,6 @@
 //! The SolidCraft half of the panel link, run headless, and helpers for the round-trip test: where the programs
 //! are, a small MCP client over a child's stdin and stdout, and [`draw_in_solidcraft`], which installs the plugin
-//! with one folder granted, imports an exchange file from that folder and writes its drawing there. The test is
+//! with one folder granted, imports an exchange file from that folder and writes its drawing there. The tests are
 //! `tests/all/round_trip.rs`; the program `ecad-solidcraft-draw` runs the same step for a person's try.
 //!
 //! Excludes: anything of ECAD's or SolidCraft's own; both are driven only through their MCP servers.
@@ -154,7 +154,9 @@ impl Mcp {
         if r["isError"] == json!(true) {
             return Err(format!("{} {tool} {args}: {text}", self.name));
         }
-        Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+        // While something is selected, SolidCraft adds a line about it after the JSON.
+        let first = serde_json::Deserializer::from_str(&text).into_iter().next().and_then(Result::ok);
+        Ok(first.unwrap_or(Value::String(text)))
     }
 }
 
@@ -254,41 +256,67 @@ pub struct Drawn {
     pub drawing: Value,
 }
 
-/// Run the SolidCraft step headless: copy the plugin's `.zip` (from anywhere) into `<folder>/plugins`, install it there with only `folder`
-/// granted (read and write), import `exchange_file` (a path from `folder`, with `/`) into a new design, and make its
-/// drawing, which writes the DXF and its map beside that file. The person's own SolidCraft (its
-/// plugins folder, approvals and settings) is not touched.
+/// SolidCraft running headless with the plugin installed.
+pub struct SolidCraft {
+    mcp: Mcp,
+    package: PathBuf,
+    approval: String,
+}
+
+impl SolidCraft {
+    /// Copy the plugin's `.zip` (from anywhere) into `<folder>/plugins` and install it there with only `folder` granted (read
+    /// and write), in a new design. The person's own SolidCraft (its plugins folder, approvals and settings) is not touched.
+    ///
+    /// # Errors
+    /// SolidCraft does not start, or refuses the plugin.
+    pub fn start(solidcraft: &Path, folder: &Path, zip: &Path) -> Result<SolidCraft, String> {
+        let plugins = folder.join("plugins");
+        // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
+        std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
+        let local_zip = plugins.join("ecad-panel.zip");
+        if std::fs::canonicalize(zip).ok() != std::fs::canonicalize(&local_zip).ok() {
+            std::fs::copy(zip, &local_zip).map_err(|e| format!("{} to {}: {e}", zip.display(), local_zip.display()))?;
+        }
+        let d = folder.to_str().ok_or("the folder's path is not text")?;
+        let plugins_arg = plugins.to_str().ok_or("the folder's path is not text")?;
+        let args = ["--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d];
+        let mcp = Mcp::start("solidcraft-cli", solidcraft, &args, &folder.join("solidcraft.log"))?;
+        let mut sc = SolidCraft { mcp, package: plugins.join("ecad-panel"), approval: String::new() };
+        let grant = json!({"folders": [{"name": "panel", "path": d, "read": true, "write": true}]});
+        sc.command("plugin.install", json!({"path": local_zip, "replace": true, "approve": grant}))?;
+        let inspected = sc.command("plugin.inspect", json!({"path": sc.package}))?;
+        sc.approval = inspected["approval"].as_str().ok_or_else(|| format!("plugin.inspect gave no approval hash: {inspected}"))?.to_string();
+        Ok(sc)
+    }
+
+    /// Run one of SolidCraft's own commands, as the person would.
+    ///
+    /// # Errors
+    /// What SolidCraft refuses.
+    pub fn command(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        self.mcp.tool("call_command", json!({"id": id, "params": params}))
+    }
+
+    /// Run the plugin's entry `entry` and return its result.
+    ///
+    /// # Errors
+    /// What the plugin or SolidCraft refuses.
+    pub fn plugin(&mut self, entry: &str, params: Value) -> Result<Value, String> {
+        let ran = self.command("plugin.run", json!({"path": self.package, "approval": self.approval, "entry": entry, "params": params}))?;
+        Ok(ran["result"].clone())
+    }
+}
+
+/// Run the SolidCraft step headless ([`SolidCraft::start`]): import `exchange_file` (a path from `folder`, with `/`) into a new
+/// design and make its drawing, which writes the DXF and its map beside that file.
 ///
 /// # Errors
 /// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
 pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str) -> Result<Drawn, String> {
-    let plugins = folder.join("plugins");
-    // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
-    std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
-    let local_zip = plugins.join("ecad-panel.zip");
-    if std::fs::canonicalize(zip).ok() != std::fs::canonicalize(&local_zip).ok() {
-        std::fs::copy(zip, &local_zip).map_err(|e| format!("{} to {}: {e}", zip.display(), local_zip.display()))?;
-    }
-    let zip = local_zip.as_path();
-    let d = folder.to_str().ok_or("the folder's path is not text")?;
-    let plugins_arg = plugins.to_str().ok_or("the folder's path is not text")?;
-    let mut sc = Mcp::start(
-        "solidcraft-cli",
-        solidcraft,
-        &["--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d],
-        &folder.join("solidcraft.log"),
-    )?;
-    let mut cmd = |id: &str, params: Value| sc.tool("call_command", json!({"id": id, "params": params}));
-    cmd(
-        "plugin.install",
-        json!({"path": zip, "replace": true, "approve": {"folders": [{"name": "panel", "path": d, "read": true, "write": true}]}}),
-    )?;
-    let pkg = plugins.join("ecad-panel");
-    let inspected = cmd("plugin.inspect", json!({"path": pkg}))?;
-    let hash = inspected["approval"].as_str().ok_or_else(|| format!("plugin.inspect gave no approval hash: {inspected}"))?.to_string();
-    let imported = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "import", "params": {"file": exchange_file}}))?;
-    let drawing = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "drawing", "params": {}}))?;
-    Ok(Drawn { imported: imported["result"].clone(), drawing: drawing["result"].clone() })
+    let mut sc = SolidCraft::start(solidcraft, folder, zip)?;
+    let imported = sc.plugin("import", json!({"file": exchange_file}))?;
+    let drawing = sc.plugin("drawing", json!({}))?;
+    Ok(Drawn { imported, drawing })
 }
 
 /// Build the plugin's package with `cargo` into `out` (the build folder is `CARGO_TARGET_DIR`, else the

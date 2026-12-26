@@ -5,9 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::drawing_map::DxfMark;
 use ecad_solidcraft_plugin::entries::{MAX_COMMANDS, MAX_REPLY_BYTES};
+use ecad_solidcraft_plugin::links;
+use ecad_solidcraft_plugin::panels::UI;
 use ecad_solidcraft_plugin::projection::scale_of;
 use ecad_solidcraft_plugin::waiting::Waiting;
-use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute, manifest_ui};
+use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute};
 use serde_json::{Value, json};
 
 use crate::common::{
@@ -21,16 +23,18 @@ const DXF: &str = "Line 3 0a1b2c3d4e5f/+CP1.dxf";
 const MAP: &str = "Line 3 0a1b2c3d4e5f/+CP1.map.json";
 
 #[derive(Clone)]
-struct Component {
-    id: i64,
+pub(crate) struct Component {
+    pub(crate) id: i64,
     /// The component it is in; 0 is the design.
-    parent: i64,
-    name: String,
+    pub(crate) parent: i64,
+    pub(crate) name: String,
     bodies: Vec<String>,
-    properties: Value,
-    manufacturer_part_no: Value,
+    pub(crate) properties: Value,
+    pub(crate) manufacturer_part_no: Value,
+    /// The linked design's component it is a piece of.
+    pub(crate) link: Option<i64>,
     /// Each placement: its occurrence's id and how far it stands from where its bodies were made.
-    placements: Vec<(i64, [f64; 3])>,
+    pub(crate) placements: Vec<(i64, [f64; 3])>,
 }
 
 /// One placement of a component in the world: the occurrences down to it, by id and name, and its offset.
@@ -42,7 +46,7 @@ struct Placed {
     offset: [f64; 3],
 }
 
-type Corners = ([f64; 3], [f64; 3]);
+pub(crate) type Corners = ([f64; 3], [f64; 3]);
 
 /// One view on a drawing's sheet: what it was asked to show, where its middle is, and, as last looked at, the model box it
 /// shows (x and z) and where that lands on the sheet.
@@ -77,8 +81,8 @@ type Row = (i64, String, BTreeMap<String, String>);
 /// it would keep in the design.
 #[derive(Default, Clone)]
 pub(crate) struct Stand {
-    calls: Vec<(String, Value)>,
-    components: Vec<Component>,
+    pub(crate) calls: Vec<(String, Value)>,
+    pub(crate) components: Vec<Component>,
     bodies: BTreeMap<String, Corners>,
     /// Bodies that are not plain boxes.
     shaped: Vec<String>,
@@ -122,6 +126,10 @@ pub(crate) struct Stand {
     noted: Vec<String>,
     /// The forms opened.
     opened: Vec<String>,
+    /// What is selected in 3D, as SolidCraft lists it.
+    pub(crate) selection: Vec<Value>,
+    /// What the panel of devices was given: its lines and its rows, when it was given any.
+    pub(crate) listed: Vec<(Vec<String>, Option<Vec<links::Row>>)>,
 }
 
 impl Stand {
@@ -132,14 +140,14 @@ impl Stand {
     }
 
     /// Import `text` as ECAD's export of the panel.
-    fn import(&mut self, text: &str) -> Value {
+    pub(crate) fn import(&mut self, text: &str) -> Value {
         let x: Value = serde_json::from_str(text).unwrap();
         let file = format!("{FOLDER}/{}.panel.json", x["enclosure"]["location"]["designation"].as_str().unwrap());
         self.from_ecad.insert(file.clone(), text.into());
         serde_json::from_str(&execute(self, "import", &json!({"file": file}).to_string()).unwrap()).unwrap()
     }
 
-    fn drawing(&mut self, params: Value) -> Result<Value, Error> {
+    pub(crate) fn drawing(&mut self, params: Value) -> Result<Value, Error> {
         let before = self.clone();
         let r = execute(self, "drawing", &params.to_string()).map(|r| serde_json::from_str(&r).unwrap());
         // As SolidCraft does: files are published in order when the run succeeded, up to the first it cannot replace, and
@@ -176,7 +184,7 @@ impl Stand {
     }
 
     /// Delete the component named `name` and everything in it, as a person would.
-    fn delete_component(&mut self, name: &str) {
+    pub(crate) fn delete_component(&mut self, name: &str) {
         let mut gone = vec![self.components[self.at(name)].id];
         while let Some(id) = gone.pop() {
             gone.extend(self.components.iter().filter(|c| c.parent == id).map(|c| c.id));
@@ -247,7 +255,7 @@ impl Stand {
         self.rows.iter_mut().find(|r| json!(r.0) == *id)
     }
 
-    fn at(&self, name: &str) -> usize {
+    pub(crate) fn at(&self, name: &str) -> usize {
         self.components.iter().position(|c| c.name == name).unwrap()
     }
 
@@ -263,7 +271,7 @@ impl Stand {
     }
 
     /// Where the only body of component `name` is.
-    fn corners(&self, name: &str) -> Corners {
+    pub(crate) fn corners(&self, name: &str) -> Corners {
         self.bodies[&self.components[self.at(name)].bodies[0]]
     }
 
@@ -283,13 +291,14 @@ impl Stand {
             bodies: vec![],
             properties: json!({}),
             manufacturer_part_no: Value::Null,
+            link: None,
             placements,
         });
         id
     }
 
     /// Insert a model as a person does: a component of its own inside the component named `into`, with one body.
-    fn insert_model(&mut self, into: &str, name: &str, body: Corners) {
+    pub(crate) fn insert_model(&mut self, into: &str, name: &str, body: Corners) {
         let parent = self.components[self.at(into)].id;
         self.add(parent, name);
         self.components.last_mut().unwrap().bodies.push(name.into());
@@ -297,7 +306,7 @@ impl Stand {
         self.shaped.push(name.into());
     }
 
-    fn delete_bodies(&mut self, name: &str) {
+    pub(crate) fn delete_bodies(&mut self, name: &str) {
         let at = self.at(name);
         for b in std::mem::take(&mut self.components[at].bodies) {
             self.bodies.remove(&b);
@@ -425,8 +434,19 @@ impl Host for Stand {
             }
             "component.metadata.set" => {
                 let c = self.component(&args["component"]);
-                c.properties = args["properties"].clone();
-                c.manufacturer_part_no = args["part_number"].clone();
+                if c.link.is_some() {
+                    return Err(Error::Command { command: command.into(), reason: "it belongs to a linked design".into() });
+                }
+                // A property given as null is taken off, and what is not given stays.
+                for (key, value) in args["properties"].as_object().into_iter().flatten() {
+                    c.properties.as_object_mut().unwrap().retain(|k, _| k != key);
+                    if !value.is_null() {
+                        c.properties[key] = value.clone();
+                    }
+                }
+                if let Some(number) = args.get("part_number") {
+                    c.manufacturer_part_no = number.clone();
+                }
                 json!({})
             }
             "component.metadata" => {
@@ -441,7 +461,8 @@ impl Host for Stand {
                         .filter(|(_, (id, _))| live.contains(id))
                         .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1)}))
                         .collect();
-                    json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": c.bodies, "occurrences": occurrences})
+                    let bodies = if args["compact"] == true { json!(c.bodies.len()) } else { json!(c.bodies) };
+                    json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": bodies, "link": c.link, "occurrences": occurrences})
                 }));
                 json!({"components": list, "active": self.active})
             }
@@ -453,6 +474,15 @@ impl Host for Stand {
                     })
                     .collect();
                 json!({"bodies": bodies})
+            }
+            "selection.get" => json!({"count": self.selection.len(), "items": self.selection}),
+            "select.set" => {
+                let last = |i: &Value| i["path"].as_array().and_then(|p| p.last().cloned()).unwrap();
+                let of = |occ: Value| self.components.iter().find(|c| c.placements.iter().any(|(id, _)| occ == *id)).unwrap();
+                let items = args["items"].as_array().unwrap();
+                self.selection =
+                    items.iter().map(|i| json!({"kind": "occurrence", "path": i["path"], "component": {"id": of(last(i)).id}})).collect();
+                json!({"selected": self.selection.len()})
             }
             "storage.get" => json!({"document": self.stored}),
             "storage.set" => {
@@ -608,6 +638,9 @@ impl Host for Stand {
     fn show(&mut self, lines: &[String], waiting: &[Waiting]) {
         self.shown.push((lines.to_vec(), waiting.to_vec()));
     }
+    fn show_devices(&mut self, lines: &[String], rows: Option<&[links::Row]>) {
+        self.listed.push((lines.to_vec(), rows.map(<[links::Row]>::to_vec)));
+    }
     fn note(&mut self, cause: &str) {
         self.noted.push(cause.into());
     }
@@ -696,8 +729,9 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
 fn a_successful_import_ends_by_fitting_the_view_and_a_refused_one_leaves_it() {
     let mut h = Stand::default();
     h.import(&example_text());
-    let commands: Vec<&str> = h.calls.iter().map(|(c, _)| c.as_str()).collect();
-    assert_eq!(commands.last(), Some(&"view.fit"));
+    // The devices are listed after it, which reads the design and changes nothing.
+    let reads = ["storage.get", "component.list", "component.metadata"];
+    assert_eq!(h.calls.iter().map(|(c, _)| c.as_str()).rfind(|c| !reads.contains(c)), Some("view.fit"));
     let before = h.calls.len();
     execute(&mut h, "import", &json!({"exchange": example_text()}).to_string()).unwrap_err();
     assert!(h.calls[before..].iter().all(|(c, _)| c != "view.fit"));
@@ -1134,6 +1168,10 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     }
     h.delete_component("ECAD outline");
     h.drawing(json!({})).unwrap();
+    for entry in ["devices", "goto", "unassign", "assign"] {
+        h.selection = vec![json!({"kind": "body", "component": {"id": h.components[h.at("-K01")].id}})];
+        execute(&mut h, entry, &json!({"device": "-K01"}).to_string()).unwrap();
+    }
     h.from_ecad.clear();
     execute(&mut h, "import", "{}").unwrap_err();
     for (c, _) in &h.calls {
@@ -1143,16 +1181,17 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 
 /// SolidCraft compares what the plugin declares with the manifest, and each button and row must name an entry there is.
 #[test]
-fn the_plugin_declares_the_manifests_panel_and_its_buttons_name_entries() {
+fn the_plugin_declares_the_manifests_panels_and_their_buttons_and_rows_name_entries() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let ui = &manifest["runtime"]["ui"];
     assert!(ui.is_object());
-    assert_eq!(manifest_ui(), *ui);
+    assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
     let has = |name: &Value| manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == *name);
-    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
+    let nodes: Vec<&Value> = ui["panels"].as_array().unwrap().iter().flat_map(|p| p["layout"]["nodes"].as_array().unwrap()).collect();
     let buttons = nodes.iter().flat_map(|n| n["widget"]["toolbar"].as_array().into_iter().flatten()).map(|b| &b["entry"]);
-    let named: Vec<&Value> = buttons.chain(nodes.iter().map(|n| &n["widget"]["table"]["on_edit"]).filter(|v| !v.is_null())).collect();
-    assert_eq!(named, ["refresh", "import-selected", "import-selected"]);
+    let rows = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null());
+    let named: Vec<&Value> = buttons.chain(rows).collect();
+    assert_eq!(named, ["refresh", "import-selected", "assign", "unassign", "devices", "import-selected", "goto", "goto"]);
     assert!(named.into_iter().all(has) && has(&ui["workspaces"][0]["on_enter"]));
 }
 

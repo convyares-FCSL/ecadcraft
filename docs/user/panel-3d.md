@@ -64,6 +64,7 @@ for reading and writing (the plugin reads and writes only there) and, for drawin
 Its two commands, **Import a panel from ECAD** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
 the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render. The buttons read **Import panel** and
 **Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel**, in that workspace, lists the panels waiting and shows what the last run did.
+Below the design, the panel **ECAD Devices** lists [every device and the part it is](#which-part-is-which-device).
 
 1. In a new SolidCraft design, open the workspace **ECAD**. **ECAD Panel** lists the panels you exported, newest first: project, panel,
    number of devices and when exported. Pick one and press **Import selected**, or double-click it. The list is read when the workspace
@@ -87,7 +88,7 @@ the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside
 2. Lay the panel out in 3D: move, replace or reshape the boxes as needed. A device ECAD had not placed is laid out the
    same way: move it onto the plate or to the door. To put a maker's model in place of a box, activate the device's component
    (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
-   model only. A maker's plate or door goes in the component `Mounting plate` or `Door` the same way; the walls can be
+   model only. Or use a part of your own as it stands: [assign it](#which-part-is-which-device). A maker's plate or door goes in the component `Mounting plate` or `Door` the same way; the walls can be
    replaced freely.
 3. Run **Send the drawing to ECAD**. The first time it makes the drawing `Panel +CP1` with the plate's front view and the door
    seen from outside, at the largest standard scale that fits the sheet, and writes `+CP1.dxf` and `+CP1.map.json` to
@@ -119,6 +120,39 @@ the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside
    stand on a rail, or go through the door). One on a raised rail, up to 60 mm off the plate and well clear of the door, is
    on the plate. A device that reaches both is drawn in both views. One that stands clear of both is not guessed: move it and
    draw again. Close the door before drawing. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
+
+### Which part is which device
+
+The panel **ECAD Devices**, in the workspace **ECAD**, lists every device of the imported cabinet: tag, description, part number, location and
+its **3D part**, the component it is linked to. Devices with no part come first. Above the list is the count, `9 of 12 linked`, and
+what the last click did. The import links every device by itself; the panel is for changing that.
+
+- **Go to a part:** click its row. The part is selected and the view goes to it. A device with no part says so.
+- **Assign:** select the part in 3D, click the device's row, press **Assign**. Any component will do: imported, from your own library or drawn by
+  hand, however it is turned. While such a part is selected, a click on a row leaves it selected; a double-click goes to the row's part.
+- **Reassign:** the same on a device that has a part. The old one keeps its shape and its name and is no device any more: delete it if
+  you do not need it.
+- **Unassign:** click the row, press **Unassign**. The part stays as it is.
+
+Each is one undo step, and changes no shape, name or part number. **Send the drawing to ECAD** then draws the part you assigned, where
+it stands.
+
+**Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
+plugin enough time to follow those by itself. A click on a row, Assign, Unassign and an import bring the list up to date too.
+
+What needs your attention is said above the list or in the row:
+
+| It says | What to do |
+| --- | --- |
+| `not linked` | The device has no part: assign one |
+| `on 2 parts: …` | A copy pasted as a new component (**Paste New**) keeps the tag. Select the right part and press Assign: the other loses the tag |
+| `…, placed 2 times` | One component is in the design twice: delete one, or make it independent |
+| `(not in the export)`, `(of another cabinet)` | The part carries a device that is not in this panel's export, for example one deleted in ECAD. Assign it to a device, or unassign it |
+| `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
+| `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |
+
+A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
+design for that design. Where it is one piece of a larger assembly, the message says which: to link all of it, select the assembly in the browser.
 
 ### The drawing is yours
 

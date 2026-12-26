@@ -156,7 +156,7 @@ pub fn refresh(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         }
         Err(why) => (Vec::new(), format!("{why}.")),
     };
-    host.show(&crate::panel_lines(&said), &panels);
+    host.show(&crate::panel_lines(&said, crate::PANEL_LINE_CHARS), &panels);
     if opening {
         // Nobody reads that run's reply.
         return Ok(json!({"said": said}));

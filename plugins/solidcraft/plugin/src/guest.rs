@@ -10,6 +10,8 @@ use crate::bindings::craft::plugin::ui::{
 };
 use crate::bindings::craft::plugin::{commands, control, files, forms, log};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
+use crate::links::Row;
+use crate::panels::{self, DEVICES_PANEL, Kind, UI, WAITING_PANEL, Zone};
 use crate::waiting::{Waiting, project_word};
 use crate::{Error, Host};
 
@@ -18,10 +20,11 @@ pub(crate) struct Plugin;
 
 struct Guest;
 
-/// The manifest's panel, and where the list in it that shows the last result and its table of panels waiting read their rows.
-const PANEL: &str = "guide";
+/// Where the lists and tables of the plugin's panels read their rows.
 const LAST_RUN: &str = "/last_run";
 const WAITING: &str = "/waiting";
+const STATE: &str = "/state";
+const DEVICES: &str = "/devices";
 
 fn from_host(e: PluginError) -> Error {
     match e {
@@ -87,7 +90,30 @@ impl Host for Guest {
             ]
         });
         // The run is done: a panel that cannot show it does not undo it.
-        let _ = ui::clear_data(PANEL).and_then(|()| ui::set_data(PANEL, &last_run.chain(table).collect::<Vec<_>>()));
+        let _ = ui::clear_data(WAITING_PANEL).and_then(|()| ui::set_data(WAITING_PANEL, &last_run.chain(table).collect::<Vec<_>>()));
+    }
+
+    fn show_devices(&mut self, lines: &[String], rows: Option<&[Row]>) {
+        let cell = |path: String, text: &str| Datum { path, value: Cell::Text(text.to_string()) };
+        let mut cells = Vec::with_capacity(2 * lines.len() + 6 * rows.map_or(0, <[Row]>::len));
+        for (i, line) in lines.iter().enumerate() {
+            cells.push(cell(format!("{STATE}/{i}/id"), &i.to_string()));
+            cells.push(cell(format!("{STATE}/{i}/label"), line));
+        }
+        for (i, r) in rows.into_iter().flatten().enumerate() {
+            let of = [
+                ("id", &r.id),
+                ("tag", &r.tag),
+                ("description", &r.description),
+                ("part_number", &r.part_number),
+                ("location", &r.location),
+                ("part", &r.part),
+            ];
+            cells.extend(of.map(|(key, text)| cell(format!("{DEVICES}/{i}/{key}"), text)));
+        }
+        let cleared = if rows.is_some() { ui::clear_data(DEVICES_PANEL) } else { Ok(()) };
+        // As with the other panel, one that cannot show it does not undo the run.
+        let _ = cleared.and_then(|()| ui::set_data(DEVICES_PANEL, &cells));
     }
 
     fn note(&mut self, cause: &str) {
@@ -112,7 +138,7 @@ impl entry::Guest for Plugin {
 /// The panel's buttons and rows run entries, which get the event as their parameters, so there is nothing to do here.
 impl ui_provider::Guest for Plugin {
     fn describe() -> Declarations {
-        declared(&crate::manifest_ui())
+        declared()
     }
 
     fn on_event(_event: UiEvent) -> Result<(), PluginError> {
@@ -128,71 +154,65 @@ impl ui_provider::Guest for Plugin {
     }
 }
 
-fn list<T>(v: &Value, of: impl Fn(&Value) -> T) -> Vec<T> {
-    v.as_array().into_iter().flatten().map(of).collect()
+fn texts(of: &[&str]) -> Vec<String> {
+    of.iter().map(|s| (*s).to_string()).collect()
 }
 
-fn text(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_string()
-}
-
-fn zone(v: &Value) -> DockZone {
-    match v.as_str() {
-        Some("left") => DockZone::Left,
-        Some("bottom") => DockZone::Bottom,
-        _ => DockZone::Right,
+fn zone(z: Zone) -> DockZone {
+    match z {
+        Zone::Left => DockZone::Left,
+        Zone::Right => DockZone::Right,
+        Zone::Bottom => DockZone::Bottom,
     }
 }
 
-/// The manifest's `runtime.ui` as SolidCraft's records. It reads what this manifest uses: groups, toolbars, tables, lists and
-/// text.
-fn declared(ui: &Value) -> Declarations {
-    let index = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
-    let maybe = |v: &Value| v.as_str().map(str::to_string);
-    let button = |b: &Value| ButtonSpec { label: text(&b["label"]), icon: maybe(&b["icon"]), entry: text(&b["entry"]) };
-    let column = |c: &Value| Column { key: text(&c["key"]), label: text(&c["label"]), unit: maybe(&c["unit"]) };
-    let table = |t: &Value| TableSpec {
-        bind: text(&t["bind"]),
-        row_id: text(&t["row_id"]),
-        columns: list(&t["columns"], column),
-        select: match t["select"].as_str() {
-            Some("single") => SelectionMode::Single,
-            Some("multi") => SelectionMode::Multi,
-            _ => SelectionMode::None,
-        },
-        on_select: maybe(&t["on_select"]),
-        on_edit: maybe(&t["on_edit"]),
+/// [`UI`] as SolidCraft's records.
+fn declared() -> Declarations {
+    let maybe = |v: Option<&str>| v.map(str::to_string);
+    let button = |b: &panels::Button| ButtonSpec { label: b.label.into(), icon: maybe(b.icon), entry: b.entry.into() };
+    let column = |c: &panels::Column| Column { key: c.key.into(), label: c.label.into(), unit: maybe(c.unit) };
+    let widget = |w: &panels::Widget| match w {
+        panels::Widget::Group(of) => Widget::Group(of.to_vec()),
+        panels::Widget::Text(text) => Widget::Text((*text).into()),
+        panels::Widget::Toolbar(of) => Widget::Toolbar(of.iter().map(button).collect()),
+        panels::Widget::Table(t) => Widget::Table(TableSpec {
+            bind: t.bind.into(),
+            row_id: t.row_id.into(),
+            columns: t.columns.iter().map(column).collect(),
+            select: match t.select {
+                panels::Pick::Single => SelectionMode::Single,
+            },
+            on_select: maybe(t.on_select),
+            on_edit: maybe(t.on_edit),
+        }),
+        panels::Widget::ItemList(l) => Widget::ItemList(ListSpec { bind: l.bind.into(), on_select: maybe(l.on_select) }),
     };
-    let widget = |v: &Value| match v["widget"].as_object().and_then(|w| w.iter().next()) {
-        Some((kind, of)) if kind == "group" => Widget::Group(list(of, index)),
-        Some((kind, of)) if kind == "toolbar" => Widget::Toolbar(list(of, button)),
-        Some((kind, of)) if kind == "table" => Widget::Table(table(of)),
-        Some((kind, of)) if kind == "item-list" => Widget::ItemList(ListSpec { bind: text(&of["bind"]), on_select: maybe(&of["on_select"]) }),
-        _ => Widget::Text(text(&v["widget"]["text"])),
+    let panel = |p: &panels::Panel| PanelSpec {
+        id: p.id.into(),
+        title: p.title.into(),
+        zones: p.zones.iter().copied().map(zone).collect(),
+        layout: Layout { root: p.layout.root, nodes: p.layout.nodes.iter().map(|n| Node { widget: widget(&n.widget) }).collect() },
     };
-    let panel = |p: &Value| PanelSpec {
-        id: text(&p["id"]),
-        title: text(&p["title"]),
-        zones: list(&p["zones"], zone),
-        layout: Layout { root: index(&p["layout"]["root"]), nodes: list(&p["layout"]["nodes"], |n| Node { widget: widget(n) }) },
+    let group = |g: &panels::Group| RibbonGroup { name: g.name.into(), entries: texts(g.entries) };
+    let kind = |k: &Kind| match k {
+        Kind::Part => DesignKind::Part,
+        Kind::Assembly => DesignKind::Assembly,
+        Kind::Drawing => DesignKind::Drawing,
     };
-    let group = |g: &Value| RibbonGroup { name: text(&g["name"]), entries: list(&g["entries"], text) };
-    let kind = |k: &Value| match k.as_str() {
-        Some("assembly") => DesignKind::Assembly,
-        Some("sketch") => DesignKind::Sketch,
-        Some("drawing") => DesignKind::Drawing,
-        _ => DesignKind::Part,
+    let workspace = |w: &panels::Workspace| WorkspaceSpec {
+        id: w.id.into(),
+        name: w.name.into(),
+        icon: w.icon.into(),
+        applies_to: w.applies_to.iter().map(kind).collect(),
+        ribbon: w.ribbon.iter().map(|t| RibbonTab { name: t.name.into(), groups: t.groups.iter().map(group).collect() }).collect(),
+        panels: w.panels.iter().map(|(z, of)| (zone(*z), texts(of))).collect(),
+        builtin_panels: texts(w.builtin_panels),
+        on_enter: maybe(w.on_enter),
+        on_exit: maybe(w.on_exit),
     };
-    let workspace = |w: &Value| WorkspaceSpec {
-        id: text(&w["id"]),
-        name: text(&w["name"]),
-        icon: text(&w["icon"]),
-        applies_to: list(&w["applies_to"], kind),
-        ribbon: list(&w["ribbon"], |t| RibbonTab { name: text(&t["name"]), groups: list(&t["groups"], group) }),
-        panels: list(&w["panels"], |p| (zone(&p[0]), list(&p[1], text))),
-        builtin_panels: list(&w["builtin_panels"], text),
-        on_enter: w["on_enter"].as_str().map(str::to_string),
-        on_exit: w["on_exit"].as_str().map(str::to_string),
-    };
-    Declarations { ui_version: index(&ui["ui_version"]), panels: list(&ui["panels"], panel), workspaces: list(&ui["workspaces"], workspace) }
+    Declarations {
+        ui_version: UI.ui_version,
+        panels: UI.panels.iter().map(panel).collect(),
+        workspaces: UI.workspaces.iter().map(workspace).collect(),
+    }
 }
