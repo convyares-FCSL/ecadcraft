@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
+use crate::checks::list::CheckKey;
 use crate::pages::project_panel::Action;
 
 /// What the tab says while its first build runs on the background pool.
@@ -182,6 +183,17 @@ fn run_ignore(r: &Row, reason: Option<String>, back: bool) -> Option<Action> {
     ecad_engine::commands::line::<Ignorecheck>(&p).ok().map(Action::RunLine)
 }
 
+/// The check a step goes to.
+#[derive(Debug)]
+pub(crate) struct Step {
+    pub check: Check,
+    /// Its place among the checks stepped through, from 1, and how many they are.
+    pub n: usize,
+    pub count: usize,
+    /// Its row in words ([`row_label`]).
+    pub words: String,
+}
+
 /// The tab's state.
 #[derive(Debug)]
 pub struct ChecksPanel {
@@ -189,11 +201,14 @@ pub struct ChecksPanel {
     /// new language copies it again.
     seen: Option<(u64, u64, BTreeSet<Kind>, &'static str)>,
     /// What the table does not show yet: it is brought up to date when it is drawn.
-    unshown: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
+    unshown: Option<ecad_widgets::table::Changed<CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
     /// The row gone to last (highlighted).
     pub selected: Option<usize>,
+    /// The check gone to last, and its place among those [`ChecksPanel::step`] goes through. Its place is where the next
+    /// step goes on when the check itself is gone.
+    at: Option<(CheckKey, usize)>,
     /// After a click in the list, ↑/↓ move between rows and Enter goes to.
     pub armed: bool,
     /// Counts of the shown rows: errors, warnings.
@@ -210,9 +225,9 @@ pub struct ChecksPanel {
     pub(crate) on_screen: bool,
     /// The rows as a table source, and the table.
     pub source: crate::checks::list::ChecksSource,
-    pub table: ecad_widgets::table::Table<crate::checks::list::CheckKey>,
+    pub table: ecad_widgets::table::Table<CheckKey>,
     /// What the last copy did to the table (tests).
-    pub last_change: Option<ecad_widgets::table::Changed<crate::checks::list::CheckKey>>,
+    pub last_change: Option<ecad_widgets::table::Changed<CheckKey>>,
     asking: Option<Asking>,
 }
 
@@ -225,6 +240,7 @@ impl Default for ChecksPanel {
             unshown: None,
             hidden: BTreeSet::new(),
             selected: None,
+            at: None,
             armed: false,
             counts: (0, 0),
             copies: 0,
@@ -458,10 +474,55 @@ impl ChecksPanel {
     }
 
     /// Show row `key` on its page, and mark it picked.
-    fn goto(&mut self, key: crate::checks::list::CheckKey) -> Option<Action> {
+    fn goto(&mut self, key: CheckKey) -> Option<Action> {
+        self.at = self.stops().iter().position(|k| *k == key).map(|i| (key, i));
         let r = self.source.row(key)?;
         self.selected = self.source.place(key).filter(|i| *i < self.source.open_rows().len());
         Some(Action::GotoCheck(Box::new(r.check.clone())))
+    }
+
+    /// Whether there is a check to step to.
+    pub(crate) fn can_step(&self) -> bool {
+        !self.building && self.rows().iter().any(|r| r.check.page.is_some())
+    }
+
+    /// The checks a step goes through: the open rows with a place on a page, in the order the table shows them. All of them
+    /// in book order when what the table shows has none.
+    fn stops(&self) -> Vec<CheckKey> {
+        let stop = |k: &CheckKey| self.source.row(*k).is_some_and(|r| r.ignored.is_none() && r.check.page.is_some());
+        let shown: Vec<CheckKey> = self.table.view.visible_keys().into_iter().filter(stop).collect();
+        if shown.is_empty() { ecad_widgets::table::TableSource::keys(&self.source).iter().copied().filter(stop).collect() } else { shown }
+    }
+
+    /// The table takes in the rows that changed.
+    fn follow(&mut self) {
+        if let Some(changed) = self.unshown.take() {
+            self.table.update(&self.source, changed);
+        }
+    }
+
+    /// Pick the check after the one gone to last (`forward`), or the one before; the first or the last when none was, and
+    /// round from one end to the other.
+    pub(crate) fn step(&mut self, forward: bool) -> Option<Step> {
+        self.follow();
+        let stops = self.stops();
+        let count = stops.len();
+        let last = count.checked_sub(1)?;
+        let now = self.at.map(|(key, place)| stops.iter().position(|k| *k == key).ok_or(place));
+        let i = match (now, forward) {
+            (None, true) => 0,
+            (None, false) => last,
+            (Some(Ok(i)), true) => (i + 1) % count,
+            // Its place is the next one's now.
+            (Some(Err(i)), true) => i % count,
+            (Some(Ok(i) | Err(i)), false) => i.min(count).checked_sub(1).unwrap_or(last),
+        };
+        let key = *stops.get(i)?;
+        self.at = Some((key, i));
+        self.selected = self.source.place(key);
+        self.table.reveal(&[key]);
+        let r = self.source.row(key)?;
+        Some(Step { check: r.check.clone(), n: i + 1, count, words: row_label(r) })
     }
 
     /// The tab's contents: the Show filter and counts, then the table. Returns the actions asked
@@ -493,9 +554,7 @@ impl ChecksPanel {
             let (e, w) = self.counts;
             ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
         });
-        if let Some(changed) = self.unshown.take() {
-            self.table.update(&self.source, changed);
-        }
+        self.follow();
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {
             self.source.fixes = fixes;

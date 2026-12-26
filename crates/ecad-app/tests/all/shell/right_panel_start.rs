@@ -151,3 +151,31 @@ fn a_pinned_section_is_pinned_and_open_after_a_restart() {
     show_symbol(&mut h);
     assert!(!pinned(&h) && !is_open(&h, "line"));
 }
+
+/// A row picked in a list opens Device beside the list. Back in Draw every panel is as it was there, open or closed.
+#[test]
+fn a_row_picked_in_a_list_leaves_draws_panels_as_they_were() {
+    let (_tmp, path) = demo_path();
+    let mut h = start(&path, None);
+    let doc = crate::pages::project_panel::doc(&mut h);
+    let mut devices = doc.devices().iter().filter(|(_, d)| d.tag_key().is_some()).map(|(c, _)| *c);
+    let mut pick = |h: &mut H| {
+        h.state_mut().choose_workspace(Workspace::Devices);
+        h.run_steps(4);
+        h.state_mut().panel.devices.selected = devices.next();
+        h.run_steps(4);
+        assert!(h.state().card_is_open(Card::Device), "beside the list");
+        h.state_mut().choose_workspace(Workspace::Draw);
+        h.run_steps(4);
+    };
+    pick(&mut h);
+    assert_eq!(open(&h), [], "closed before the pick");
+    h.state_mut().open_card(Card::Checks);
+    h.run_steps(4);
+    pick(&mut h);
+    assert_eq!(open(&h), [Card::Checks], "the one that was open");
+    // The list has its own back too.
+    h.state_mut().choose_workspace(Workspace::Plc);
+    h.run_steps(4);
+    assert!(h.state().card_is_open(Card::Device));
+}

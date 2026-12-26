@@ -81,7 +81,7 @@ Hovering a terminal block shows its label, its type and level, and what each cla
   `textplace {"kind":"rating"}`).
 - A fuse terminal placed as a device of its own shows in Checks (**Fuse terminals that are devices of
   their own**) with **Make strip position**: it becomes a fuse position of the nearest strip on the page,
-  keeping its wires and rating. Also by search (Ctrl+K, **Make strip position**) or `toposition`.
+  keeping its wires and rating. Also by search (Ctrl+Space, **Make strip position**) or `toposition`.
 - A bridge is a wire between two terminal blocks of one strip, drawn with **Bridge** in the **Wire** group. On a fuse or disconnect terminal it is on the clamp its wire lands on: the strip page draws it
   there, and the terminal plan, the Reports table and the CSV name the clamp (`bridge 1 clamp 2`). On the schematic it
   leaves each clamp away from the fuse: above for clamp 1 and below for clamp 2 on wires down the page, left and right on
@@ -220,7 +220,7 @@ any other part on the rail, under a name you type (**Custom**).
 ECAD adds none until you ask: place each by hand, or [by rule](#place-by-rule). They appear in the terminal plan where they are on the rail, and on the BOM. One keeps its
 place when a terminal beside it is erased: a partition after 4 is after 3 once 4 is gone. A marker goes with its terminal.
 
-- **Strip accessory** (search with Ctrl+K, or **Accessory** on a terminal block's wheel): pick a
+- **Strip accessory** (search with Ctrl+Space, or **Accessory** on a terminal block's wheel): pick a
   position and choose what goes after it, for example a partition. **cUstom** asks for the name.
 - The Terminals tab's **Accessory ▾** menu places items at the strip's start or end (**At start: end
   stop**, **At start: strip label**, …) and **Marker on every position**. The ribbon's **Accessory** menu has a field at its foot for a part of

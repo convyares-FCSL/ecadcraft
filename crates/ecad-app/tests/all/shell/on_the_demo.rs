@@ -522,6 +522,95 @@ fn open_keeps_the_demo_until_a_file_is_chosen() {
     assert_eq!(file_of(&mut h), Some(other), "the chosen file is open");
 }
 
+/// Ctrl+N, Ctrl+O and Ctrl+, do what New project, Open project and the gear do, over the project and from Home; under Settings
+/// the first two wait.
+#[test]
+fn new_open_and_settings_have_their_usual_keys() {
+    use eframe::egui::Modifiers;
+    let (_tmp, mut h, _) = demo("keys");
+    let press = |h: &mut H, k: Key| {
+        h.key_press_modifiers(Modifiers::COMMAND, k);
+        h.run_steps(4);
+    };
+    for home in [false, true] {
+        h.state_mut().set_home(home);
+        h.run_steps(2);
+        press(&mut h, Key::N);
+        assert!(h.state().shell.home.new.is_some(), "New project asks, Home shown: {home}");
+        h.state_mut().shell.home.new = None;
+        h.run_steps(2);
+        let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+        press(&mut h, Key::O);
+        assert_eq!(asked.requests().len(), 1, "the system's Open dialog, Home shown: {home}");
+        press(&mut h, Key::Comma);
+        assert!(h.state().shell.settings_open, "Settings, Home shown: {home}");
+        let asked = picker(&mut h, vec![craft_host::Picked::Cancelled]);
+        press(&mut h, Key::N);
+        press(&mut h, Key::O);
+        assert!(h.state().shell.home.new.is_none() && asked.requests().is_empty(), "not under Settings");
+        h.state_mut().shell.settings_open = false;
+        h.run_steps(2);
+    }
+}
+
+/// A file dropped on the window.
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl eframe::egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Drop `files` on the window in one go.
+fn drop_files(h: &mut H, files: &[&str]) {
+    for f in files {
+        h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(f.into())));
+    }
+    h.run_steps(4);
+    let _ = h.state_mut().wait_opened(std::time::Duration::from_secs(20));
+    h.run_steps(4);
+}
+
+/// A project file dropped on the demo opens in its place. What was just drawn is put in the demo's own file, and nothing is
+/// asked. The project's own file dropped on it, and a file that is no project, change nothing.
+#[test]
+fn a_project_file_dropped_on_the_window_opens_and_asks_nothing() {
+    let (tmp, mut h, path) = demo("drop");
+    let other_dir = tmp.path().join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = crate::checks::ui::demo_file(&other_dir);
+    let picture = tmp.path().join("photo.png").to_string_lossy().into_owned();
+    std::fs::write(&picture, "not a project").unwrap();
+
+    let wires = |h: &mut H| doc(h).wires().len();
+    let before = wires(&mut h);
+    h.state_mut().cad.run("wire", serde_json::json!({"points": [[0, 500], [30, 500]], "join": false})).unwrap();
+    h.run_steps(1);
+    let drawn = wires(&mut h);
+    let routes = doc(&mut h).routes().len();
+    drop_files(&mut h, &[&path]);
+    assert_eq!((file_of(&mut h), wires(&mut h)), (Some(path.clone()), drawn), "its own file: nothing closes");
+    drop_files(&mut h, &[&picture]);
+    assert_eq!(file_of(&mut h), Some(path.clone()));
+    assert!(h.state().cad.session.log_since(0).iter().any(|l| l.contains("only an ECAD project file")), "it says so");
+
+    drop_files(&mut h, &[&picture, &other]);
+    assert_eq!(file_of(&mut h), Some(other), "the project among them is open");
+    assert!(h.state().pending_close().is_none() && h.state().dialog().is_none(), "nothing is asked");
+    assert_eq!(wires(&mut h), before);
+    // On Home, with no project open.
+    h.state_mut().close_project();
+    h.run_steps(3);
+    drop_files(&mut h, &[&path]);
+    assert_eq!(file_of(&mut h), Some(path));
+    assert_eq!(doc(&mut h).routes().len(), routes, "what was drawn last is in the file");
+}
+
 /// Save As on the demo through the system's Save dialog: the project is saved where chosen, the command line says
 /// "Saved to <file>" (no transaction numbers), and the status bar says it was saved now.
 #[test]

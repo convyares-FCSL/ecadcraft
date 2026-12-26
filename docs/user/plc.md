@@ -132,7 +132,7 @@ B1  supply in   1    B
   supply group only.
 - A common is the return of its channels: a cable core that lands on it with no potential of its own counts as the return
   in the supply and the volt drop. A potential typed on the wire wins. A relay output's common feeds its channels, so it is
-  no return.
+  no return: what they switch counts in the [current](power.md#current) of what feeds that common.
 - A common with no wire while a channel of it is used is a row in
   [Checks](checks.md#plc-common-with-no-wire).
 - By command: `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`; `rows` null takes
@@ -336,7 +336,7 @@ first one. A node's copy takes its slots with it, and has no network address or 
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
 
 The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
-table of the connections (device, type, location, network, address, ports, slots of its node). A device on two networks is
+table of the connections (device, type, location, network, address, ports, cables, the page it is drawn on, slots of its node). A device on two networks is
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
 Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
 ports, in a device's [Network connections](devices.md#network-connections).

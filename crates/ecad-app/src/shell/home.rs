@@ -220,6 +220,14 @@ impl App {
         });
     }
 
+    /// Open the project file `path` in place of the open one, which is closed first as **Close** does.
+    pub(crate) fn open_in_place(&mut self, path: String) {
+        self.shell.home.open = false;
+        self.shell.home.selected = None;
+        self.files.pending_open = Some(path);
+        self.close_then(AfterClose::Open);
+    }
+
     fn home_do(&mut self, d: Do) {
         match d {
             Do::Back => self.shell.home.open = false,
@@ -236,12 +244,7 @@ impl App {
                 self.shell.home.open = false;
                 self.panel_action(Action::OpenProject);
             }
-            Do::OpenFile(path) => {
-                self.shell.home.open = false;
-                self.shell.home.selected = None;
-                self.files.pending_open = Some(path);
-                self.close_then(AfterClose::Open);
-            }
+            Do::OpenFile(path) => self.open_in_place(path),
             Do::View(v) => self.shell.home.view = v,
             Do::Select(path) => self.shell.home.selected = Some(path),
             Do::Settings => self.open_settings_where_chosen(),

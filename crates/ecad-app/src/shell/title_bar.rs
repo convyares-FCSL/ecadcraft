@@ -7,7 +7,7 @@
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
 //! The free area of the bar moves the window, and a double click on it maximizes or restores it.
-//! Search commands (Ctrl+K) is centred on the window; the
+//! Search commands (Ctrl+Space) is centred on the window; the
 //! Checks counter and the revision are in the bottom bar ([`crate::shell::status_bar`]).
 
 use ecad_text_macros::tr;
@@ -219,7 +219,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::live::region(ui, crate::agent::controls::LIVE);
     }
 
-    // Search commands (Ctrl+K), centred on the window, kept between the left buttons and the agent icon.
+    // Search commands (Ctrl+Space), centred on the window, kept between the left buttons and the agent icon.
     let search_left = (rect.center().x - SEARCH_ROOM / 2.0).clamp(x, (agent_rect.left() - space::S - SEARCH_ROOM).max(x));
     let search_row = Rect::from_min_max(pos2(search_left, rect.top()), pos2(search_left + SEARCH_ROOM, rect.bottom()));
     crate::shell::ribbon::search(t, ui, search_row, search_left);

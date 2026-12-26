@@ -1,5 +1,6 @@
 {
   "en": {
+    "checks.panel.step": "Check {n} of {count}: {row}",
     "shell.workspace.group_design": "Design",
     "shell.workspace.group_data": "Data",
     "shell.workspace.panels": "Panels",
@@ -110,7 +111,7 @@
     "shell.ribbon.single_line_as_a_second_picture_of_the_d": "Single-line as a second picture of the devices comes later.",
     "shell.ribbon.solidcraft": "SolidCraft",
     "shell.ribbon.split": "Split",
-    "shell.ribbon.stepping_through_the_checks_comes_later": "Stepping through the checks comes later; open Checks to go to one.",
+    "shell.ribbon.no_check_to_go_to": "No check has a place to go to.",
     "shell.ribbon.the_plc_network_comes_later": "The PLC network comes later.",
     "shell.ribbon.the_panels_manager_comes_later": "The Panels manager comes later.",
     "shell.ribbon.the_solidcraft_link_s_update_and_compare": "The SolidCraft link's update and compare come later.",
@@ -389,6 +390,7 @@
     "settings.potentials.open_in_wiring": "Open Wiring ▸ Potentials"
   },
   "fr": {
+    "checks.panel.step": "Vérification {n} sur {count} : {row}",
     "shell.workspace.group_design": "Conception",
     "shell.workspace.group_data": "Données",
     "shell.workspace.panels": "Armoires",
@@ -499,7 +501,7 @@
     "shell.ribbon.single_line_as_a_second_picture_of_the_d": "L'unifilaire comme seconde représentation des appareils arrive plus tard.",
     "shell.ribbon.solidcraft": "SolidCraft",
     "shell.ribbon.split": "Diviser",
-    "shell.ribbon.stepping_through_the_checks_comes_later": "Parcourir les vérifications arrive plus tard ; ouvrez Vérifications pour aller à l'une d'elles.",
+    "shell.ribbon.no_check_to_go_to": "Aucune vérification n'a d'endroit où aller.",
     "shell.ribbon.the_plc_network_comes_later": "Le réseau API arrive plus tard.",
     "shell.ribbon.the_panels_manager_comes_later": "Le gestionnaire d'armoires arrive plus tard.",
     "shell.ribbon.the_solidcraft_link_s_update_and_compare": "La mise à jour et la comparaison du lien SolidCraft arrivent plus tard.",
@@ -778,6 +780,7 @@
     "settings.potentials.open_in_wiring": "Ouvrir Câblage ▸ Potentiels"
   },
   "de": {
+    "checks.panel.step": "Prüfung {n} von {count}: {row}",
     "shell.workspace.group_design": "Design",
     "shell.workspace.group_data": "Daten",
     "shell.workspace.panels": "Schaltschränke",
@@ -888,7 +891,7 @@
     "shell.ribbon.single_line_as_a_second_picture_of_the_d": "Der Einlinienplan als zweite Darstellung der Betriebsmittel kommt später.",
     "shell.ribbon.solidcraft": "SolidCraft",
     "shell.ribbon.split": "Teilen",
-    "shell.ribbon.stepping_through_the_checks_comes_later": "Das Durchgehen der Prüfungen kommt später; öffnen Sie Prüfungen, um zu einer zu gehen.",
+    "shell.ribbon.no_check_to_go_to": "Keine Prüfung hat eine Stelle, zu der man gehen kann.",
     "shell.ribbon.the_plc_network_comes_later": "Das SPS-Netzwerk kommt später.",
     "shell.ribbon.the_panels_manager_comes_later": "Die Schaltschrankverwaltung kommt später.",
     "shell.ribbon.the_solidcraft_link_s_update_and_compare": "Aktualisieren und Vergleichen der SolidCraft-Verknüpfung kommen später.",

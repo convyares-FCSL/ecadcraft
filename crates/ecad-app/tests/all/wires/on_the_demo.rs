@@ -1268,7 +1268,7 @@ fn renumber_in_the_wires_table_takes_the_picked_rows() {
     assert_eq!(picked_wires(&h), picked);
 }
 
-/// Ctrl+K **Wire number at another place**: the wire clicked shows its number there too, and keeps the one it has.
+/// Ctrl+Space **Wire number at another place**: the wire clicked shows its number there too, and keeps the one it has.
 #[test]
 fn a_wires_number_is_shown_at_another_place_by_a_click() {
     let deltas = crate::canvas::mouse::Deltas::default();

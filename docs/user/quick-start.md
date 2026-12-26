@@ -43,7 +43,7 @@ replaced only with `cargo xtask demo --force`.
 
 - **Top bar:** the project name (its menu: New, Open, Save As, Close, Settings,
   Standards), the workspaces **Draw / Project / Library /
-  Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+K) for pages, tags, symbols and actions.
+  Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+Space) for pages, tags, symbols and actions.
 - **Tool strip** (left, in Draw): the **Book**, **Devices** and **History** panels, then the
   tool groups, then **Snap**, **Grid** and **Ortho**.
 - **Inspector** (right): **Device**, **Layout** and **Checks**. `]` folds it.

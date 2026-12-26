@@ -164,7 +164,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+K **Join wires**, or the wire wheel's **Join**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or the wire wheel's **Join**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -175,7 +175,7 @@ A new wire's run, from the Wire tool or `connectpoints`, keeps clear of what is 
   numbers stay on their wires, the net shows the lower, and Checks reports **One net, two fixed numbers**.
 - **A net cut in two**: a number fixed by hand stays on its part, else the part with more wires keeps the number. With as
   many wires on each, the part that comes first in the drawing order keeps it, every time.
-- **Connect** (the wire end's wheel, or Ctrl+K **Connect**): click a wire near its end, then a
+- **Connect** (the wire end's wheel, or Ctrl+Space **Connect**): click a wire near its end, then a
   connection point. **Disconnect** detaches an end.
 
 ## Nets and potentials
@@ -332,7 +332,7 @@ A wire number is the mark a technician puts on a real wire; the net carries it. 
 which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
 **Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
 
-- **Number unnumbered wires** (Ctrl+K): numbers only the wires that have none.
+- **Number unnumbered wires** (Ctrl+Space): numbers only the wires that have none.
 - **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
 - **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
 
@@ -356,7 +356,7 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
-**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+K **Wire number at another
+**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+Space **Wire number at another
 place** and click the wire wherever the number helps: it is shown there too, and stays where it was. Enter ends it. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
 **Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
@@ -364,7 +364,7 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the second one along the
 wire (they count from 0), to move it with `at` or take it away with `"reset":true`.
 
-- **Fix a number:** the wire wheel's **Fix number** (or Ctrl+K **Fix wire number**), type
+- **Fix a number:** the wire wheel's **Fix number** (or Ctrl+Space **Fix wire number**), type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair

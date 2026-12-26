@@ -50,7 +50,7 @@ pub enum Pick {
     Project(String),
 }
 
-/// Most pages and most actions Ctrl+K lists before the symbols.
+/// Most pages and most actions Ctrl+Space lists before the symbols.
 pub const MAX_PAGES: usize = 3;
 pub(crate) const MAX_ACTIONS: usize = 4;
 

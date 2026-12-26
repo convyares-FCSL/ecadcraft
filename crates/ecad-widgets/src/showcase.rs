@@ -164,7 +164,7 @@ pub fn show(ui: &mut Ui, state: &mut Showcase) {
             });
             ui.horizontal_wrapped(|ui| {
                 Field::new(&mut state.search, FieldKind::Search, crate::i18n::t(ui.ctx(), "Field search"))
-                    .placeholder(crate::i18n::t(ui.ctx(), "Search  Ctrl+K"))
+                    .placeholder(crate::i18n::t(ui.ctx(), "Search  Ctrl+Space"))
                     .width(240.0)
                     .show(ui);
                 Field::new(&mut state.number, FieldKind::Number, crate::i18n::t(ui.ctx(), "Field number")).width(100.0).show(ui);

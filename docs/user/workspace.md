@@ -10,7 +10,7 @@ From the left:
 - **The ECAD mark**, **Home** (F12: the start page over the project, [Projects](projects.md#home)) and **File**: New
   project, Open project…, Save As…, Close project; Import a list…; Release, Settings ([Projects](projects.md)). Then **Undo**
   and **Redo**, and the project and the page shown (`demo › 2 Motor starter`).
-- **Search commands** (Ctrl+Space, or Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an
+- **Search commands** (Ctrl+Space), centred: pages, tags, symbols and actions. Enter or a click on an
   action runs it on the selection or starts its tool.
 - At the right: the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the light and dark switch, **Settings**, and **?**,
@@ -81,6 +81,9 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)):
 - **Symbol**: this drawing of it: **Placement**, **Texts** (each text's On box, its position and its text
   style), **Connections**, the **Contact table** and **Line and colour**.
 - **Checks**: the checks about the page, the device and the symbol, each once.
+
+The pages and the lists each keep which of these panels are open. Picking a row in a list opens **Device** beside the list; back
+in Draw or Panels the four are as they were left there.
 
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned

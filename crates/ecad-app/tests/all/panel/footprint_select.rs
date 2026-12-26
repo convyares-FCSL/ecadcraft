@@ -63,7 +63,7 @@ fn a_placed_footprint_on_the_demo_is_clicked_selected_and_moved_along_its_rail()
 
     // Its wheel's Move: a base point on it, then a point 50 mm to the right; it moves along its rail, still on it.
     let to = on_page(&mut h, 50.0);
-    // As a key or Ctrl+K runs it: on the object the selection names.
+    // As a key or Ctrl+Space runs it: on the object the selection names.
     let target = h.state_mut().target_from_selection();
     assert_eq!(target.as_ref().map(|t| t.kind), Some(ecad_electrical::devices::kinds::ObjectKind::Footprint), "the selection names the footprint");
     h.state_mut().run_action(ecad_app::commands::actions::find("panel.move").expect("the footprint's Move"), target.as_ref(), None).unwrap();

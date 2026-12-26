@@ -1034,6 +1034,15 @@ impl App {
         Ok(())
     }
 
+    /// Go to the next check of the Checks list as it is sorted and filtered (`forward`), or to the one before, and say which
+    /// it is. The list has its row picked.
+    pub(crate) fn step_check(&mut self, forward: bool) {
+        let Some(s) = self.panel.checks.step(forward) else { return };
+        if self.goto_check(&s.check).is_ok() {
+            self.cad.session.echo(tr!("checks.panel.step", n = s.n, count = s.count, row = s.words));
+        }
+    }
+
     /// The go-to ring clears on Esc and on a click on empty space, i.e. a click on the drawing
     /// area with no object under the pointer; the next change or go-to clears
     /// it too. The project is touched only on such a frame.

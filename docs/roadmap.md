@@ -337,7 +337,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-59 ✓ | The flag of a cable that goes on to another page is sized for the text in it, whatever height References are set to | Built | Review |
 | WIR-60 ✓ | Power names the loads that no source reaches | Built | Use |
 | WIR-61 ✓ | A wire that feeds a fuse with a contact round it reads only what can come through it | Built | Use |
-| WIR-62 ✓ | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | Built, for a PNP sensor and a slot's digital outputs. A relay or analogue output, and a slot with two supply points of different names, still say `at least` | Use |
+| WIR-62 ✓ | A load past a change-over contact's second way out, a sensor's output or a PLC output counts in what feeds it | Built, for a PNP sensor and a slot's digital outputs, a relay's by the common its slot's terminals name. An analogue output, and a slot with two supply points of different names, still say `at least` | Use |
 | WIR-63 ✓ | A built-in gland type has a size only (`M20`, `PG16`), as that is the standard; its cable diameters come from the manufacturer's part or are typed, and without them the fit is not checked | Built | Owner |
 | WIR-64 ✓ | A **Description** on each potential, in its table (`55-0-55, centre tapped`) | Built | Owner |
 | WIR-65 ✓ | **Custom** on the lists that pick a cable type, a wire type or a gland type: its own values are typed there, and **Save as type** keeps it for the next one; what is left blank gives no result, never a refusal or a warning | Built | Owner |
@@ -552,12 +552,13 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
 | UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 60 greyed ribbon entries | Review |
-| UI-3 | Step to the next or previous check from the ribbon, and pages in a long Checks table | Greyed | Design |
+| UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
-| UI-10 | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Not built; Ctrl+K searches too | Design |
+| UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
-| UI-20 | Picking a row in a list leaves Draw's Device panel as it was | It is open when you go back to Draw | Review |
+| UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
+| UI-22 | **Draw ▸ Check ▸ This page** lists the checks of the page shown | It opens the whole project's list, as **Project** beside it does | Found building UI-3 |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |

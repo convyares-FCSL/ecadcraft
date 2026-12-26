@@ -409,6 +409,10 @@ pub struct ShellState {
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
     /// Which cards are open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
+    /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
+    /// tables when a page is ([`ShellState::set_workspace`]). View state, never stored.
+    #[serde(skip)]
+    pub other_side_open: Option<[bool; crate::shell::cards::Card::SELECTION.len()]>,
     /// The pinned sections of the selection cards, by section id ([`crate::inspector`]).
     pub pinned_sections: std::collections::BTreeSet<String>,
     /// What the Properties card shows.
@@ -468,6 +472,7 @@ impl Default for ShellState {
             card_want: [0.0; crate::shell::cards::Card::N],
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
             card_open: crate::shell::cards::Cards::default(),
+            other_side_open: None,
             pinned_sections: std::collections::BTreeSet::new(),
             bar_place: crate::shell::cards::BarPlace::Bottom,
             table_swapped: false,
@@ -499,6 +504,24 @@ impl Default for ShellState {
 }
 
 impl ShellState {
+    /// Show workspace `w`. The pages (Draw, Panels) and the tables each have their own open and closed cards about what is
+    /// selected: a row picked in a table opens Device there, and leaves it on the pages as it was.
+    pub fn set_workspace(&mut self, w: Workspace) {
+        use crate::shell::cards::Card;
+        let on_pages = |w: Workspace| w.group() == WorkspaceGroup::Design;
+        let crosses = on_pages(self.workspace) != on_pages(w);
+        self.workspace = w;
+        if !crosses {
+            return;
+        }
+        let here = Card::SELECTION.map(|c| self.card_open.is_open(c));
+        if let Some(there) = self.other_side_open.replace(here) {
+            for (c, open) in Card::SELECTION.into_iter().zip(there) {
+                self.card_open.open[c.index()] = open;
+            }
+        }
+    }
+
     /// The tab `w` shows: the one it last showed, or its first.
     pub fn tab_of(&self, w: Workspace) -> Tab {
         self.tabs.get(&w).copied().filter(|t| w.tabs().contains(t)).unwrap_or_else(|| w.first_tab())

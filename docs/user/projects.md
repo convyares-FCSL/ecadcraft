@@ -34,7 +34,8 @@ Opening or creating a project always leaves Home; the house button brings it bac
 **Keys:** **F12** shows Home over the project and goes back; **F10** opens and closes the Agent panel;
 **F1** is Help, opened at the guide of the workspace you are in (Cables in Wiring ▸ Cables, Panel layout
 in Panels, Quick start with no project open). **Ctrl+1** to **Ctrl+9** go to the workspaces in the
-selector's order; **Ctrl+K** searches commands. In ECAD these three function keys no longer do what the
+selector's order; **Ctrl+N**, **Ctrl+O** and **Ctrl+,** are New project, Open project and
+**Settings**; **Ctrl+Space** searches commands. In ECAD the three function keys no longer do what the
 drawing engine uses them for (command list, polar tracking, dynamic input).
 
 ## New, open, close
@@ -48,6 +49,10 @@ and **Settings**.
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and goes on under the new name; the old file stays as it was. The command line says **Saved to** and the file |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
+
+A project file (`.ecad`) dropped on the window opens in place of the open project, which is closed as **Close** does: its
+changes are in its own file already, so nothing is asked. Of several files the first project opens. Any other file changes
+nothing, and the command line says so.
 
 The window title names the open project: `Panel A – ECAD` (`Untitled` until
 you name it).
@@ -224,7 +229,6 @@ cables are shown as fans ([Cables](cables.md#remembered-views)).
 ## Limits
 
 - One project at a time. Only `.ecad` projects are saved.
-- Files dropped on the window are not opened (the command line says so); open a project from the Project menu.
 - `saveas {"path": …}` in the command window saves only into a folder that already exists; only
   the dialog creates the default folder.
 - No conversion between file versions, and no checkpoints.

@@ -210,7 +210,7 @@ lists what is still English.
 | --- | --- |
 | `cargo xtask i18n report [--lang fr] [--all]` | Per language: English messages, translated, draft, checked, stale, missing, and translations English no longer has. Never fails. |
 | `cargo xtask i18n export --lang fr [--out PATH] [--csv]` | The review sheet: id, English, translation, status, checker comment, where it is used, what must be kept. `.xlsx` by default; `--csv` writes UTF-8 CSV with a `sep=,` line for Excel. |
-| `cargo xtask i18n import --lang fr PATH [--dry-run]` | The checked sheet back in, matched on id. A row that loses a placeholder, a device tag (`-K1`), a shortcut (`Ctrl+K`), the closing `…` or an edge space is refused and listed. |
+| `cargo xtask i18n import --lang fr PATH [--dry-run]` | The checked sheet back in, matched on id. A row that loses a placeholder, a device tag (`-K1`), a shortcut (`Ctrl+Space`), the closing `…` or an edge space is refused and listed. |
 | `cargo xtask i18n fold-pending [--dry-run]` | Folds the pending files into the catalogs (see above). |
 
 A checker sets a row's status to `checked` when they agree with it. Every first-pass translation is a draft

@@ -20,7 +20,7 @@
 //!   source; each net once.
 //! - A change-over leads from its common to both ways out, and from one of them to the common, not on to the other. A PNP
 //!   sensor leads from its supply point to its output, and a PLC slot from its one supply point to its digital outputs,
-//!   never back.
+//!   never back. A relay output and the common its slot's terminals name for it are a contact, crossed like any other.
 //! - What is on the net a source is fed on does not come through the source: a contact round a fuse leads back there, and the
 //!   walk stops ([`Walk::fed_on`]).
 //! - A PLC node's backplane is not walked: its loads are the slots in it.
@@ -562,6 +562,11 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
     if !to.is_empty() && crossed(doc, c) {
         return Reach::Cross(to);
     }
+    // A relay output and its common are a contact, whatever feeds the slot.
+    let relays = crate::plc::terminals::relay_contacts(doc, c, t);
+    if !relays.is_empty() {
+        return Reach::Cross(relays);
+    }
     if let Some(gives) = gives_out(doc, c, t) {
         return gives;
     }
@@ -613,7 +618,9 @@ pub(super) fn may_lead_to(doc: &Document, t: ConnectionPointId) -> Vec<Connectio
             if is_channel(doc, t) {
                 return Vec::new();
             }
-            others().map(|(x, _)| x).collect()
+            // Nor is a relay output with a common fed by the slot's supply.
+            let relays = crate::plc::terminals::relay_points(doc, c);
+            others().map(|(x, _)| x).filter(|x| !relays.contains(x)).collect()
         }
     }
 }

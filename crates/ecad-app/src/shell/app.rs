@@ -711,12 +711,24 @@ impl App {
     }
 
     /// Files dropped on the window are taken before the page view's frame, which would open a drawing in place of the
-    /// page shown; the command line says they were not opened.
+    /// page shown. The first project file among them opens in place of the open project, unless it is that one; with none
+    /// the command line says that nothing was opened.
     fn take_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
-        if !dropped.is_empty() {
-            self.cad.session.echo(tr!("shell.app.files_dropped_on_the_window_are"));
+        if dropped.is_empty() {
+            return;
         }
+        let is_project = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ecad"));
+        let Some(path) = dropped.iter().map(|f| f.path()).find(|p| is_project(p)).map(std::path::Path::to_path_buf) else {
+            self.cad.session.echo(tr!("shell.app.no_project_file_dropped"));
+            return;
+        };
+        let own = self.status().and_then(|s| s.file.path);
+        if own.is_some_and(|own| ecad_store::disk::same_path(&path, std::path::Path::new(&own))) {
+            self.set_home(false);
+            return;
+        }
+        self.open_in_place(path.to_string_lossy().into_owned());
     }
 
     /// Lay out the app's dialogs, the debugger (when open), the shell with

@@ -44,6 +44,8 @@ pub enum ShellRun {
     Properties,
     /// The inspector's Checks.
     Checks,
+    /// Go to the next check of the Checks list (`true`), or to the one before.
+    StepCheck(bool),
     /// Fit the page.
     Fit,
     /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
@@ -464,7 +466,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
-pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
@@ -710,7 +711,15 @@ const CHECK: &[Group] = &[
         &[b("This page", Icon::Checks, None, Run::Shell(ShellRun::Checks)), b("Project", Icon::Checks, None, Run::Shell(ShellRun::Checks))],
         &[],
     ),
-    g("Go", 0, &[off("Next", Icon::ChevronRight, WHY_CHECK_STEP), off("Previous", Icon::ChevronLeft, WHY_CHECK_STEP)], &[]),
+    g(
+        "Go",
+        3,
+        &[
+            b("Next", Icon::ChevronRight, None, Run::Shell(ShellRun::StepCheck(true))),
+            b("Previous", Icon::ChevronLeft, None, Run::Shell(ShellRun::StepCheck(false))),
+        ],
+        &[],
+    ),
     g(
         "Show",
         2,

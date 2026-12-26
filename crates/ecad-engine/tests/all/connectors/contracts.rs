@@ -570,7 +570,7 @@ fn a_typed_pin_list_is_kept_in_order() {
     assert_eq!(h.doc().devices()[&c].value("pin_names").as_deref(), Some("L,N,PE,S"));
 }
 
-/// Ignore and Place mates on the Checks rows; Ctrl+K's device search finds a typed
+/// Ignore and Place mates on the Checks rows; Ctrl+Space's device search finds a typed
 /// half or pin name.
 #[test]
 fn checks_fixes_and_typed_search() {

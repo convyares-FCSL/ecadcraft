@@ -214,7 +214,7 @@ impl App {
         // A project always opens on Draw, never under Home (the Home button shows it).
         self.shell.home.open = false;
         self.shell.home.selected = None;
-        self.shell.state.workspace = crate::shell::Workspace::Draw;
+        self.shell.state.set_workspace(crate::shell::Workspace::Draw);
         self.shell.settings_open = false;
         // Thick and thin cable lines only show with lineweights on, unless the
         // user has chosen Show/Hide Lineweight since the app started.

@@ -6,7 +6,7 @@
 //! are kept as a program setting for this computer, in `keys.json` of the settings folder:
 //!
 //! ```json
-//! {"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "Ctrl+K"], "fit": []}}
+//! {"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"], "fit": []}}
 //! ```
 //!
 //! Only the bindings that differ from the default are written; an empty list unbinds. The file can be edited by
@@ -194,7 +194,10 @@ pub const TABLE: &[Entry] = &[
     e("help", Group::Window, &["F1"]),
     e("agent_panel", Group::Window, &["F10"]),
     e("home", Group::Window, &["F12"]),
-    e("search", Group::Window, &["Ctrl+Space", "Ctrl+K"]),
+    e("new_project", Group::Window, &["Ctrl+N"]),
+    e("open_project", Group::Window, &["Ctrl+O"]),
+    e("settings", Group::Window, &["Ctrl+,"]),
+    e("search", Group::Window, &["Ctrl+Space"]),
     e("commands_panel", Group::Window, &["Ctrl+/"]),
     e("properties", Group::Window, &["]"]),
     e("page_prev", Group::Window, &["PgUp"]),

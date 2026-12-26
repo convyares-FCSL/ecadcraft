@@ -488,7 +488,7 @@ fn child_app_reopen() {
 }
 
 /// The cable's wheel: Cable view lists Traditional, Fan and As text, and As text draws the cable as text in one
-/// recorded step; Ctrl+K's Draw cable with a slash brings the slash back through the same `cableview`.
+/// recorded step; Ctrl+Space's Draw cable with a slash brings the slash back through the same `cableview`.
 #[test]
 fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     use ecad_electrical::devices::kinds::ObjectKind;
@@ -544,7 +544,7 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     let away = screen(&h, 40.0, 30.0);
     pointer_to(&mut h, away);
     shoot(&mut h, "wirenum-wheel-cable-as-text.png");
-    // A text cable has no slash: Ctrl+K's Draw cable with a slash acts on one of its cores.
+    // A text cable has no slash: Ctrl+Space's Draw cable with a slash acts on one of its cores.
     let core = screen(&h, 10.0, 0.0);
     for pressed in [true, false] {
         h.event(egui::Event::PointerMoved(core));
@@ -559,7 +559,7 @@ fn the_cable_wheel_and_ctrl_k_switch_a_cable_to_text_and_back() {
     h.run_steps(3);
     assert_eq!(views_of(&mut h)[&cable], "traditional");
     assert_eq!(head(&mut h), before + 2);
-    assert!(ecad_app::commands::actions::find("cable.astext").is_some_and(|a| a.matches("cable text")), "Ctrl+K finds it");
+    assert!(ecad_app::commands::actions::find("cable.astext").is_some_and(|a| a.matches("cable text")), "Ctrl+Space finds it");
 }
 
 /// The demo's -W01 drawn as text: every core it draws reads all three parts, the cable's tag, the core's colour from

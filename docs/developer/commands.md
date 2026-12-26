@@ -1,7 +1,7 @@
 # Commands
 
 Everything a person or an agent can do in ECAD is a command: the command line, scripts, tool buttons, the
-wheel, Ctrl+K, the control channel and MCP all reach the same commands by id. This page explains a command's
+wheel, Ctrl+Space, the control channel and MCP all reach the same commands by id. This page explains a command's
 definition, the two kinds of command, the one runner that runs most of them, and how to add one. The layers they live in are in
 [`architecture.md`](architecture.md).
 
@@ -67,7 +67,7 @@ that form lives in the feature's `interact` module and commits through the JSON 
 | The registry: `GENERIC`, `specs`, `typed_commands`, `help_of`, `schema_of`, `reply_schema_of`; `call` | `ecad-engine/src/commands/mod.rs` |
 | A session command's trait and its registration (`Command`, `Typed`) | `ecad-engine/src/commands/input.rs` |
 | The agent gate's lists for session commands | `ecad-engine/src/agent/policy.rs` |
-| Where a person finds a command (tool groups, wheel slots, keys, Ctrl+K words) | `ecad-app/src/commands/actions.rs` |
+| Where a person finds a command (tool groups, wheel slots, keys, Ctrl+Space words) | `ecad-app/src/commands/actions.rs` |
 
 ## The generic runner
 
@@ -191,7 +191,7 @@ impl Request for Potential {
    must record exactly one transaction by `Author::Agent(<client name>)`. A new edit command fails
    `every_generic_edit_command_has_a_row` until its row is there.
 4. **Make it findable.** Add it to an action in `ecad-app/src/commands/actions.rs` (a tool group, a wheel slot,
-   a key or Ctrl+K words), or list it in `PROGRAMMATIC_ONLY` with the reason.
+   a key or Ctrl+Space words), or list it in `PROGRAMMATIC_ONLY` with the reason.
    `every_ecad_command_is_in_an_action_or_programmatic_only` checks every command is in one or the other.
 5. **Test it.** Rule tests (a `&Document` in, a result out) go in `ecad-electrical/tests/all/<feature>/`; tests
    through the session go in `ecad-engine/tests/all/<feature>/`. A form that only reads, or a refusal in the
