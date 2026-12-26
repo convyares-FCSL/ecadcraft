@@ -54,6 +54,7 @@ docs below and the brief moves to the archive.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
+- [Labels](user/labels.md): the files for the ferrule and label printer.
 - [History](user/history.md): history, checkpoints, branches and merge.
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book, PDF and DXF.

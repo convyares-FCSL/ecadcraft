@@ -2,5 +2,6 @@
 
 pub mod bom;
 pub mod boxes;
+pub mod labels;
 pub mod lists;
 pub mod parts;

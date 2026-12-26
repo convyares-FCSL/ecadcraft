@@ -119,6 +119,13 @@ headers, so the keys and the cells always line up.
   such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
   `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+- **`labels`:** the labels to print, one row each. Without `kind` it gives only `counts`: for each kind its `labels` and its
+  `unnamed` (what has no number or tag, and so no label). With `kind` (`wires`, `cable_cores`, `cables`, `terminals`,
+  `terminal_strips`, `devices`) it gives a page of that kind's rows too. `location` keeps to one location and those inside it;
+  `wire_label` is `number` or `number_and_target` (with the connection point this end goes on); `quantity` is how many of each. It has no `path`: the files are written by a
+  person. Cells by kind, each with `label`, `location` and `quantity`: wires `this_end`, `other_end`, `size`, `colour`; cores
+  those and `cable`, `core`; cables `type`, `from`, `to`; terminals `strip`; strips and devices `description`. Ids: `wire` and
+  `device` (a wire's or core's end, a core's `cable` too), `cable` and `end`, `strip` and `connection_point`, or `device`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
   (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no`, `datasheet` and `link` (each when shown), then one
