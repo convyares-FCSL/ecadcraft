@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "each"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -498,7 +498,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -510,13 +510,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);

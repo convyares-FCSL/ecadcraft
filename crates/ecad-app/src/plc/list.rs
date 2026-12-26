@@ -74,6 +74,8 @@ pub const SCALE_MAX: ColumnId = ColumnId(22);
 pub const SCALE_UNIT: ColumnId = ColumnId(23);
 /// Whether the channel is a safety channel: its own word, else its slot's, blank when nobody says.
 pub const SAFETY: ColumnId = ColumnId(19);
+/// The slot's terminals that serve the channel, as the I/O list prints them.
+pub const TERMINALS: ColumnId = ColumnId(24);
 /// Whether the channel is stated not to be used: ticked here.
 pub(crate) const NOT_USED: ColumnId = ColumnId(18);
 
@@ -258,6 +260,7 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::set(SAFE.0, en!("plc.list.safe_state"), Width::Initial(84.0)),
         Column::pick(SAFETY.0, en!("plc.list.safety"), Width::Initial(80.0)),
         Column::read(NOT_USED.0, en!("cables.list.not_used"), Width::Initial(72.0)),
+        Column::read(TERMINALS.0, en!("reports.panel.terminals"), Width::Initial(168.0)),
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder),
     ]
@@ -416,10 +419,12 @@ impl TableSource for IoSource {
     fn cell(&self, key: IoKey, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(&key) else { return Cell::Empty };
         let input = |t: String| if self.writable { Cell::Input(t) } else { Cell::read(t) };
-        // A free channel shows what its slot gives it (Ch, Address, Type, Signal), `spare` in Tag, an empty
+        // A free channel shows what its slot gives it (Ch, Address, Type, Signal, Terminals), `spare` in Tag, an empty
         // Description (typing it reserves the channel), its range, its safe state, its safety and its tick.
-        let always =
-            matches!(col, CHANNEL | ADDRESS | PLC_VARIABLE | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE | SCALE_MIN | SCALE_MAX | SCALE_UNIT);
+        let always = matches!(
+            col,
+            CHANNEL | ADDRESS | PLC_VARIABLE | TEXT | TYPE | NOT_USED | SAFETY | SIGNAL | SAFE | SCALE_MIN | SCALE_MAX | SCALE_UNIT | TERMINALS
+        );
         if self.only.is_some() && self.is_free(key) && !always {
             return Cell::Empty;
         }
@@ -466,6 +471,7 @@ impl TableSource for IoSource {
             CHANNEL => Cell::read(r.channel.to_string()),
             ADDRESS => input(iolist::address_words(r)),
             PINS => input(iolist::pins_words(&r.pins)),
+            TERMINALS => Cell::read(iolist::terminals_words(r, |w| crate::text::label(w).to_string())),
             TEXT => input(r.text.clone().unwrap_or_default()),
             STATE => Cell::read(r.state.word()),
             TARGETS => Cell::read(iolist::targets_words(r)),

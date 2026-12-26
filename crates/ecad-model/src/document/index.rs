@@ -83,6 +83,8 @@ pub(crate) struct Index {
     pub(crate) node_slots: Multi<DeviceId, (u16, DeviceId)>,
     /// PLC CPU → the nodes whose coupler names it.
     pub(crate) cpu_nodes: Multi<DeviceId, DeviceId>,
+    /// Manufacturer Part No of a PLC part, in small letters → the records of it, the standard's before the project's.
+    pub(crate) plc_parts: Multi<String, (crate::StyleLayer, crate::StyleRef)>,
     /// Network and address → the connections there: the device and its place in the device's list.
     pub(crate) network_places: Multi<crate::objects::network::NetworkPlace, (DeviceId, usize)>,
     /// Device → its sub-parts.
@@ -214,6 +216,12 @@ impl Index {
         for (id, l) in &doc.device_links {
             rest.device_link(*id, l, Delta::Add);
         }
+        let layers = doc.standard.iter().map(|s| (crate::StyleLayer::Standard, &s.styles)).chain([(crate::StyleLayer::Project, &doc.styles)]);
+        for (layer, cats) in layers {
+            for (id, r) in cats.get(&crate::StyleCatalogue::PlcPart).into_iter().flatten() {
+                rest.style(layer, id, r, Delta::Add);
+            }
+        }
     }
 
     pub(crate) fn route(&mut self, id: RouteId, r: &crate::objects::route::Route, delta: Delta) {
@@ -293,6 +301,13 @@ impl Index {
             bump(&mut self.style_users, (t.text(), crate::objects::parts::PART_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
         }
         self.style_choices(ObjectRef::Device(id), &c.properties, delta);
+    }
+
+    /// A style record: only a PLC part is looked up by its name.
+    pub(crate) fn style(&mut self, layer: crate::StyleLayer, id: &crate::StyleRef, r: &crate::objects::styles::StyleRecord, delta: Delta) {
+        if r.body.plc_part().is_some() {
+            bump(&mut self.plc_parts, r.name_str().to_lowercase(), (layer, id.clone()), delta);
+        }
     }
 
     pub(crate) fn device_link(&mut self, id: LinkId, l: &crate::objects::user::DeviceLink, delta: Delta) {

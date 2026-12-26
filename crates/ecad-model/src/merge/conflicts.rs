@@ -346,6 +346,9 @@ pub(super) fn merge_device_type(
                     &s.address_style,
                     &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
                 ),
+                terminals: field(ctx, obj, "plc.terminals", format!("{what} · terminals"), &a.terminals, &t.terminals, &s.terminals, &|x| {
+                    words(&|| x.as_ref().map(|v| v.terminals().iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")))
+                }),
             })
         }
         (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
@@ -808,6 +811,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Frame => "Frame style",
         C::Wire => "Wire type",
         C::PartType => "Part type",
+        C::PlcPart => "PLC part",
         C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {

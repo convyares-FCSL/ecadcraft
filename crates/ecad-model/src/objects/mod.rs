@@ -17,6 +17,7 @@ pub mod power;
 pub(crate) mod role;
 pub mod route;
 pub mod signal_range;
+pub mod slot_terminals;
 pub mod styles;
 pub mod sub_part;
 pub mod symbol_link;

@@ -38,6 +38,7 @@ pub mod gland;
 pub mod heattransfer;
 pub mod page;
 pub mod parttype;
+pub mod plcpart;
 pub mod ratingtable;
 pub mod wire;
 
@@ -49,6 +50,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &cable::CATALOGUE,
     &gland::CATALOGUE,
     &parttype::CATALOGUE,
+    &plcpart::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
 ];
@@ -103,6 +105,10 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
     // And an accessory's listed part type.
     if cat.catalogue == StyleCatalogue::PartType {
         c.explicit = doc.style_users(PART_TYPE_KEY, &value).count();
+    }
+    // A PLC part is used by the slots that have its number.
+    if cat.catalogue == StyleCatalogue::PlcPart {
+        c.explicit = plcpart::slots_of(doc, id).count();
     }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();

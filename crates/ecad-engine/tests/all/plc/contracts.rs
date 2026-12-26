@@ -16,6 +16,7 @@ mod channels;
 mod fixes;
 mod iolist;
 mod node;
+mod terminals;
 
 use crate::common::pts;
 use crate::common::{H, id};

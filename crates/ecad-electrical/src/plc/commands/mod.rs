@@ -14,6 +14,7 @@ pub mod channel;
 pub mod exchange;
 pub mod iolist;
 pub mod nodes;
+pub mod terminals;
 pub mod variables;
 
 use ecad_model::geometry::units::{Degrees, Radians};

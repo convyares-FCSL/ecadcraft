@@ -215,6 +215,8 @@ impl Plc {
                     NodeRef::None | NodeRef::Missing(_) => None,
                 },
                 safe_defaults: signals::SafeDefaults::of(doc, c),
+                terminals: terminals::of(doc, c).map(|(t, _)| t.clone()),
+                terminals_from: terminals::source(doc, c),
             },
         );
     }

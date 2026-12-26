@@ -8,8 +8,8 @@
 //!   number never rewrites a terminal.
 //! - A channel symbol's own points are keyed by role alone (`.in`, [`PointKey::Role`]); joining
 //!   a slot gives each the channel's index ([`PointKey::Channel`]).
-//! - Pins come from the slot's pin layout (`plc.pins`) once, when drawn, and are never
-//!   recomputed; `plcchannel {pins}` relabels them.
+//! - Pins are the printed texts of the slot's terminals ([`crate::plc::terminals`]). Where nobody says them they come
+//!   from its pin layout (`plc.pins`) once, when drawn, and are never recomputed; `plcchannel {pins}` relabels them.
 //! - Spare and reserved are derived, never stored.
 //!
 //! Every write (the commands, in ecad-engine's `cmd::plc`) is one transaction.
@@ -179,6 +179,10 @@ fn renumber_as(
 ) -> Result<(Vec<Op>, BTreeSet<String>), CmdError> {
     let layout = by_channel(doc, Some(c));
     let mut used = crate::devices::placing::labels_of(doc, c);
+    // Its part's terminals do not move with its channel count.
+    if crate::plc::terminals::of(doc, c).is_some() {
+        return Ok((Vec::new(), used));
+    }
     let (before, after) = (point_counts(doc, c, from.0, from.1), point_counts(doc, c, to.0, to.1));
     if before == after {
         return Ok((Vec::new(), used));
@@ -256,7 +260,8 @@ pub(crate) fn with_pins(doc: &Document, op: Op) -> Result<Vec<Op>, CmdError> {
     Ok(ops)
 }
 
-/// The pins a new channel `i` of slot `c` gets for `roles` (one channel's points, in order): from the pin layout for
+/// The pins a new channel `i` of slot `c` gets for `roles` (one channel's points, in order): the printed texts of its
+/// terminals where the slot has them ([`crate::plc::terminals`]), else from the pin layout for
 /// `n` channels, or the next free whole number when the computed one is taken (`used`, which gains them).
 pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
     let layout = by_channel(doc, c);
@@ -269,7 +274,26 @@ pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[Ch
     if let Some(own) = usize::try_from(i).ok().and_then(|i| counts.get_mut(i)) {
         *own = count;
     }
-    (0..count).map(|r| free_pin(layout_pin(layout, &counts, i, r), used)).collect()
+    let named = |role: ChannelRole| c.and_then(|c| crate::plc::terminals::pin(doc, c, i, role));
+    let mut pins = Vec::new();
+    for (r, role) in (0..count).zip(roles) {
+        pins.push(match named(*role) {
+            Some(name) => {
+                used.insert(name.clone());
+                name
+            }
+            None => free_pin(layout_pin(layout, &counts, i, r), used),
+        });
+    }
+    pins
+}
+
+/// The pin counted for point `role` of drawn channel `i` of slot `c`, or the next free whole number (`used`, which gains it).
+pub(crate) fn counted_pin(doc: &Document, c: DeviceId, i: u32, role: ChannelRole, used: &mut BTreeSet<String>) -> String {
+    let drawn = points(doc, c).remove(&i).unwrap_or_default();
+    let r = cell_order(doc, c, i, &drawn).iter().position(|x| *x == role).and_then(|r| u32::try_from(r).ok()).unwrap_or(0);
+    let counts = crate::plc::edit::slot_of(doc, c).map(|m| point_counts(doc, c, m, numbered_for(doc, c, None))).unwrap_or_default();
+    free_pin(layout_pin(by_channel(doc, Some(c)), &counts, i, r), used)
 }
 
 /// What a channel symbol gets joining a slot.

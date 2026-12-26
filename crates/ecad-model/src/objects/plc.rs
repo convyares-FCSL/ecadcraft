@@ -31,6 +31,7 @@ use crate::DeviceId;
 use crate::geometry::units::{MilliAmps, RatedVoltage, Watts};
 use crate::naming::text::Text;
 use crate::objects::signal_range::SignalRange;
+use crate::objects::slot_terminals::SlotTerminals;
 
 /// The highest slot number.
 pub const MAX_SLOT: u16 = 999;
@@ -211,6 +212,9 @@ pub struct PlcSlot {
     /// `plc.address.style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_style: Option<AddressStyle>,
+    /// Its terminals as a person set them on it, over those of its part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminals: Option<SlotTerminals>,
 }
 
 impl Default for PlcSlot {
@@ -925,6 +929,7 @@ impl PlcSlot {
             pins: None,
             channel_bytes: None,
             address_style: None,
+            terminals: None,
         }
     }
 

@@ -165,6 +165,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::channel::Plcchannel>(),
     Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
     Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
+    Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),

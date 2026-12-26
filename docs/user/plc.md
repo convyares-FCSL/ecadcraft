@@ -79,6 +79,50 @@ channel's points, 10 mm apart, and is 10 mm wide per point (20 mm at least):
 
 A position or measurement channel has no cell yet: it is in the lists, and is not drawn.
 
+## Terminals of a slot
+
+What is printed beside each terminal, which common a channel is on and which supply feeds it come from the slot's part, not
+from its channel numbers. ECADCraft has no manufacturer's data of its own: give the terminals once, and the project keeps
+them for that Manufacturer Part No, for every slot of it.
+
+In the slot's Properties, **Set terminals…** opens a table to type in or to paste columns into, a line for each terminal:
+
+| Column | Takes |
+|---|---|
+| Terminal | The text printed on the part: `1`, `X1.3` |
+| Use | `signal`, `supply out` (a sensor's supply, a test pulse), `common`, `shield` or `supply in`; left out: `signal` |
+| Channels | The channels it serves, by the numbers the slot shows: `0`, `0-3`, `1, 5` |
+| Supply group | For a `supply in`: the name of the channels it feeds together |
+| Point | The point of the channel's cell it is drawn at (`U-`); left out, a signal is at the first |
+
+A single column is each channel's signal terminal, in channel order. **Keep for its part** keeps them for the part;
+**Set on this slot** sets them on this slot alone, over its part's. An empty table takes them away. **Terminals** says where
+they come from: **From its part**, **Set on the slot** or **Counted** (the pins of [Channels](#channels), counted from the
+channel numbers, which is what a slot has until somebody says otherwise).
+
+A made-up safety input, two channels with a test pulse each and two supply groups:
+
+```
+1   signal      0
+2   supply out  0
+3   signal      1
+4   supply out  1
+9   common      0-1
+A1  supply in   0    A
+B1  supply in   1    B
+```
+
+- Channel 1's point is then `:3`, not `:2`, on the drawing, in the wiring and in every list. Giving the slot another part,
+  or changing the terminals, moves the labels in the same step; the wires stay.
+- The terminals that are no point of the cell are written in it, `4 supply out`, `9 common`, `B1 supply in`, and stand in the
+  **Terminals** column of the PLC page and the **Terminal** column of the I/O list, for a channel that is not drawn too. The I/O list's CSV says in **Terminals** where
+  they come from.
+- Where the slot's supply points have the names of its `supply in` terminals, an output counts in the load of its own
+  supply group only.
+- A supply out, a common or a shield is text: it is not yet a point a wire lands on.
+- By command: `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`; `rows` null takes
+  them away, and the slot alone answers what they are.
+
 `U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
 sense an RTD that `I+` and `I-` feed; an IO-Link port's `C` is its communication point, `RES` reserved, `US` its
 supply and `M` its ground. A cell lands its first point on a single wire. A point's role is stored with it (its key, `.3.U+`); its pin comes from
@@ -163,7 +207,8 @@ placed at the end of the cells it closes the box.
   `place {"symbol": "chtc", "at": [40, 95], "channels": 8}` numbers channel 0 `1`/`9`. `plcadd` takes `channels` and the
   `signal` its channels carry: `plcadd {"plc_type": "AI", "signal": "Thermocouple K", "channels": 8}` makes an AI slot
   drawn with `chtc` cells.
-- A channel point's label is its **pin** (`-N01S01:4`), numbered for the slot's channel count: role by role (on 8
+- A channel point's label is its **pin** (`-N01S01:4`): the text printed on the part, where the slot has its
+  [terminals](#terminals-of-a-slot), else numbered for the slot's channel count: role by role (on 8
   thermocouple channels, every `+` is `1`–`8` and every `-` is `9`–`16`), or
   channel by channel with the project default **Pin layout of a slot**, or the slot's own
   (`setprop {"device": "-N01S01", "key": "plc.pins", "value": "channel"}`).
@@ -449,6 +494,7 @@ outside its slots). `plcexport` says where the table went in `to`: `file` (with 
 
 ## Limits
 
+- The terminals of a manufacturer's parts are not shipped: they are typed or pasted, once for each part.
 - Tag tables are generic CSV only.
 - A tag table is read up to 16 MB and 20 000 rows; more is refused.
 - The **Test** column and section show no tests yet.

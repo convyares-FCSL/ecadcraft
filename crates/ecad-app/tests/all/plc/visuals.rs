@@ -176,6 +176,8 @@ fn edit_lines_follow_the_column() {
         address_out: None,
         typed: false,
         pins,
+        beside: Vec::new(),
+        terminals_from: ecad_electrical::plc::terminals::Source::Counted,
         text: None,
         state: ecad_electrical::plc::ChannelState::Spare,
         drawn: false,

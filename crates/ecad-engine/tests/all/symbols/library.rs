@@ -1205,7 +1205,10 @@ fn bom_one_row_per_device() {
     let mut h = fixture_all(0x7034_000e);
     buy_all(&mut h);
     let d = h.doc();
-    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(_, c)| c.tag().is_some_and(|t| !t.is_empty())).map(|(id, _)| *id).collect();
+    // A PLC node is not bought: its slots are.
+    let bought =
+        |id: DeviceId, c: &ecad_model::Device| c.tag().is_some_and(|t| !t.is_empty()) && ecad_electrical::plc::edit::node_of(&d, id).is_none();
+    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(id, c)| bought(**id, c)).map(|(id, _)| *id).collect();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -1477,9 +1480,12 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
 }
 
 /// Every device given a part number of its own (a connector by the halves drawn), so each has its BOM row (a device with no
-/// part has none).
+/// part has none). A PLC node takes no part: its slots have theirs.
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        if ecad_electrical::plc::edit::node_of(&h.doc(), c).is_some() {
+            continue;
+        }
         if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
             h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": format!("PN-{}", c.hex())})).unwrap();
         } else {

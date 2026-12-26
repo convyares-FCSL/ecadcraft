@@ -261,8 +261,42 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     }
     for (rid, r) in doc.representations_on(page) {
         lone_cell_parts(doc, rid, r, &mut out);
+        beside_parts(doc, rid, r, &mut out);
     }
     out
+}
+
+/// The parts of a cell's other terminals are indexed from here, after those of its slot's frame.
+const BESIDE_BASE: u32 = INDEX_BASE + (1 << 16);
+/// The height of those texts and from one line to the next, mm.
+const BESIDE_H: f64 = 1.5;
+const BESIDE_PITCH: f64 = 1.8;
+/// How far they stand out of the mark band into the name band, so that three lines clear the wire's end, mm.
+const BESIDE_OUT: f64 = 0.6;
+
+/// The slot's terminals that serve a cell's channel and are none of its points (`2 supply out`, `9 common`): a line for
+/// each role, at the foot of the cell's mark band.
+fn beside_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
+    use crate::language::{Language, Prints};
+    let Subject::Device(c) = r.subject else { return };
+    if crate::plc::terminals::of(doc, c).is_none() {
+        return;
+    }
+    let Some((p, dir)) = piece(doc, c, rid, r) else { return };
+    let Some(i) = p.channel else { return };
+    let lang = Language::of(doc);
+    let mut lines = crate::plc::terminals::beside_words(&crate::plc::terminals::beside(doc, c, i), |w| lang.say(w).to_string());
+    // The longest farthest from the wire's end.
+    lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
+    let foot = p.top + dir * (HEADER_BAND + MARK_BAND);
+    for (k, value) in lines.into_iter().enumerate() {
+        let from_foot = k as f64 * BESIDE_PITCH - BESIDE_OUT;
+        let at = Pt::new(p.left + LINE_GAP, foot - dir * from_foot);
+        let valign = if dir < 0.0 { VAlign::Bottom } else { VAlign::Top };
+        let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign: HAlign::Left, valign, rotation: 0.0 };
+        let index = BESIDE_BASE.saturating_add(u32::try_from(k).unwrap_or(u32::MAX));
+        out.push(Part { rep: rid, index, shape, aci: None, row: None, bar: false });
+    }
 }
 
 /// A cell outside any frame (turned 90°, or its slot's frame hidden) draws its own share of a slot's edge: its top
