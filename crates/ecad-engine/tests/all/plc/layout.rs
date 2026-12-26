@@ -319,7 +319,7 @@ fn a_slot_is_turned_over_with_its_wires_and_back_again() {
     };
     assert_eq!(edges(&before), edges(&d));
     // Each wire is on the terminal it was on, and drawn to it.
-    let wires = |d: &Document| d.wires().iter().map(|(w, x)| (*w, x.ends.clone())).collect::<Vec<_>>();
+    let wires = |d: &Document| d.wires().iter().map(|(w, x)| (*w, x.ends)).collect::<Vec<_>>();
     assert_eq!(wires(&before), wires(&d));
     for r in d.routes_on(page).collect::<Vec<_>>() {
         let route = &d.routes()[&r];

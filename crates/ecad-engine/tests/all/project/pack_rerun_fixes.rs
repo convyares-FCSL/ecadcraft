@@ -398,13 +398,13 @@ fn landed_on(h: &mut H, slot: DeviceId, page: PageId, x: f64) -> Vec<String> {
 fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     // (type, signal, wires, the point keys landed on each wire left to right)
     let cases: [(&str, &str, Vec<f64>, Vec<&str>); 3] = [
-        ("AI", "4..20 mA", vec![100.0, 110.0, 120.0, 130.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
-        ("AI", "Pt100", vec![100.0, 110.0, 120.0, 130.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
+        ("AI", "4..20 mA", vec![100.0, 120.0, 140.0, 160.0], vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+"]),
+        ("AI", "Pt100", vec![100.0, 120.0, 140.0, 160.0], vec![".0.I+", ".0.S+", ".0.S-", ".0.I-"]),
         // Two channels: two groups, one cell width apart.
         (
             "AI",
             "0..10 V",
-            vec![100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 160.0, 170.0],
+            vec![100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0],
             vec![".0.U+", ".0.U-", ".0.Uv", ".0.I+", ".1.U+", ".1.U-", ".1.Uv", ".1.I+"],
         ),
     ];
@@ -421,14 +421,14 @@ fn bug_6_a_multi_point_cell_spans_its_own_wires() {
     }
     // Spaced as cells, not as points: one cell per wire, as before.
     let mut h = H::new(9169);
-    wires(&mut h, &[100.0, 140.0]);
-    let v = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap();
+    wires(&mut h, &[100.0, 180.0]);
+    let v = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [185, 200]})).unwrap();
     assert_eq!(v["channels"], json!([0, 1]));
     // Closer than a cell width, and not a cell's points: refused, saying both ways out.
     let mut h = H::new(9168);
-    wires(&mut h, &[100.0, 120.0]);
-    let e = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [125, 200]})).unwrap_err();
-    assert!(e.contains("40 mm apart") && e.contains("4 wires 10 mm apart"), "{e}");
+    wires(&mut h, &[100.0, 140.0]);
+    let e = h.run("plcchannels", json!({"plc_type": "AI", "from": [95, 200], "to": [145, 200]})).unwrap_err();
+    assert!(e.contains("80 mm apart") && e.contains("4 wires 20 mm apart"), "{e}");
 }
 
 /// A thermocouple slot's channels have its signal's points (`+ -`): its cell takes two wires, and
@@ -439,9 +439,9 @@ fn a_thermocouple_slot_lands_two_wires_per_channel() {
     let page = h.first_page();
     let v = h.run("place", json!({"symbol": "chtc", "at": [300, 100]})).unwrap();
     let slot: DeviceId = id(&v, "device");
-    let xs = [100.0, 110.0, 120.0, 130.0];
+    let xs = [100.0, 120.0, 140.0, 160.0];
     wires(&mut h, &xs);
-    let v = h.run("plcchannels", json!({"slot": slot.hex(), "from": [97, 200], "to": [133, 200]})).unwrap();
+    let v = h.run("plcchannels", json!({"slot": slot.hex(), "from": [97, 200], "to": [163, 200]})).unwrap();
     assert!(v["message"].as_str().is_some_and(|m| m.contains("channels 1\u{2013}2 on 4 wires")), "{v}");
     let got: Vec<String> = xs.iter().flat_map(|x| landed_on(&mut h, slot, page, *x)).collect();
     assert_eq!(got, [".1.+", ".1.-", ".2.+", ".2.-"]);

@@ -44,10 +44,10 @@ fn a_parts_terminals_are_pasted_in_properties_and_drawn_in_the_slots_cells() {
     run(&mut h, "partset", json!({"device": di.hex(), "manufacturer": "Example Works", "manufacturer_part_no": "EX-SDI4"})).unwrap();
     let page = PageId::parse(run(&mut h, "newpage", json!({"title": "Safety inputs"})).unwrap()["page"].as_str().unwrap()).unwrap();
     h.state_mut().show_page(page).unwrap();
-    for x in [100, 130, 160, 190] {
+    for x in [100, 140, 180, 220] {
         run(&mut h, "wire", json!({"points": [[x, 181], [x, 140]]})).unwrap();
     }
-    run(&mut h, "plcchannels", json!({"slot": di.hex(), "from": [95, 180], "to": [195, 180]})).unwrap();
+    run(&mut h, "plcchannels", json!({"slot": di.hex(), "from": [95, 180], "to": [225, 180]})).unwrap();
     assert_eq!(labels(&mut h, di), ["1", "2", "3", "4"], "counted");
 
     show_slot(&mut h, n, di);
@@ -69,7 +69,7 @@ fn a_parts_terminals_are_pasted_in_properties_and_drawn_in_the_slots_cells() {
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().show_page(page).unwrap();
     h.run_steps(4);
-    run(&mut h, "zoom", json!({"mode": "window", "p1": [60, 150], "p2": [230, 225]})).unwrap();
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [60, 150], "p2": [260, 225]})).unwrap();
     h.run_steps(4);
     let on = drawn(&h);
     for want in ["8 supply out", "9 common 0-1", "10 common 2-3", "B1 supply in 2-3"] {
@@ -89,7 +89,7 @@ fn a_parts_terminals_are_pasted_in_properties_and_drawn_in_the_slots_cells() {
     click(&mut h, &format!("{EDITOR}.draw"));
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.state_mut().show_page(page).unwrap();
-    run(&mut h, "zoom", json!({"mode": "window", "p1": [10, 140], "p2": [310, 225]})).unwrap();
+    run(&mut h, "zoom", json!({"mode": "window", "p1": [10, 140], "p2": [350, 225]})).unwrap();
     h.run_steps(4);
     take(&h, &deltas, "plc26-slot.png");
     let at = |h: &mut H, name: &str| {
@@ -100,13 +100,13 @@ fn a_parts_terminals_are_pasted_in_properties_and_drawn_in_the_slots_cells() {
         assert_eq!(named.len(), 1, "{name} is one point: {named:?}");
         named[0]
     };
-    assert_eq!([at(&mut h, "2"), at(&mut h, "8")].map(|p| p.0), [110.0, 200.0]);
-    assert_eq!(["9", "12", "A1", "B1"].map(|t| at(&mut h, t).0), [210.0, 220.0, 230.0, 240.0]);
+    assert_eq!([at(&mut h, "2"), at(&mut h, "8")].map(|p| p.0), [120.0, 240.0]);
+    assert_eq!(["9", "12", "A1", "B1"].map(|t| at(&mut h, t).0), [260.0, 280.0, 300.0, 320.0]);
     let on = drawn(&h);
     assert!(!on.iter().any(|t| t == "8 supply out" || t == "12 common 2-3"), "no words for a point: {on:?}");
     // A wire lands on the two commons.
     let y = at(&mut h, "9").1;
-    run(&mut h, "wire", json!({"points": [[210, y], [210, y + 10.0], [220, y + 10.0], [220, y]]})).unwrap();
+    run(&mut h, "wire", json!({"points": [[260, y], [260, y + 10.0], [280, y + 10.0], [280, y]]})).unwrap();
     let d = doc(&mut h);
     let net = |name: &str| {
         let (t, _) = d.connection_points_of(di).find(|(_, x)| x.label.as_deref() == Some(name)).unwrap();
