@@ -464,7 +464,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
 | DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
-| DRW-36 | The cover's wire colours print in their colours | On screen only: in a colour print each swatch of the legend is black | Found with DRW-26 |
+| DRW-36 W | The cover's wire colours print in their colours | Built: in a colour print, a PDF and a DXF each swatch of the legend is the colour its wire prints in; in black and white it is the grey of that colour, with the colour's name beside it | Found with DRW-26 |
 | DRW-37 W | The words of Compare Revisions and of the network page in French and German | Built, with the other words added since that had no French or German; all are drafts nobody has checked. On the network page a device with no description of its own is named in the language of the drawings | Found with DRW-26 |
 
 **Libraries and symbols**

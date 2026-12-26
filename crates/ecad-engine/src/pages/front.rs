@@ -1,8 +1,8 @@
 //! The engine half of [`ecad_electrical::pages::front`]: the cover's blocks drawn as parts in paper millimetres, in
 //! the places [`ecad_electrical::pages::front::layout`] works out.
 
-use ecad_canvas::doc::{EntityKind, HAlign, Solid};
-use ecad_canvas::geom::Vec3;
+use ecad_canvas::doc::color::Color;
+use ecad_canvas::doc::{EntityKind, Fill, FillPattern, HAlign};
 use ecad_model::{DefinitionId, Document, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
@@ -71,28 +71,19 @@ fn title(d: &mut Draw, r: R, text: &str, draw: TextDraw, s: f64) -> f64 {
     rule - 5.5 * s
 }
 
-/// A filled swatch (the insulation colour) with a thin ink outline; two colours as halves.
+/// A swatch of the insulation colour in a thin ink outline; two colours as halves. The colour is a fill, which a colour
+/// print keeps and a black and white one prints as its grey.
 fn swatch(d: &mut Draw, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_model::objects::wire::Colours>) {
-    let rgb = |c: ecad_model::geometry::colour::ConductorColour| {
-        let c = crate::cables::draw::rgb(ecad_electrical::cables::words::drawn(c, &ecad_model::palette::sheet::PAPER));
-        Some(ecad_canvas::doc::color::nearest_aci(c))
-    };
-    let fill = |d: &mut Draw, x0: f64, x1: f64, aci: Option<u8>| {
-        let (a, b) = (d.p(x0, at.1 - h / 2.0), d.p(x1, at.1 + h / 2.0));
-        let v = |x: f64, y: f64| Vec3::new(x, y, 0.0);
-        // A SOLID's third and fourth corners are the far side, in that order.
-        let kind = EntityKind::Solid(Solid { corners: [v(a.x, a.y), v(b.x, a.y), v(a.x, b.y), v(b.x, b.y)] });
-        d.out.push(Part::new(kind, None, aci, LAYER));
-    };
-    match colours.map(|c| c.list()) {
-        Some([a, b]) => {
-            fill(d, at.0, at.0 + w / 2.0, rgb(*a));
-            fill(d, at.0 + w / 2.0, at.0 + w, rgb(*b));
+    let colours = colours.map(|c| c.list()).unwrap_or_default();
+    let share = w / colours.len().max(1) as f64;
+    for i in 0..colours.len().max(1) {
+        let x = at.0 + share * i as f64;
+        d.rect((x, at.1 - h / 2.0), (x + share, at.1 + h / 2.0), ecad_electrical::cables::words::WIRE_WEIGHT, None);
+        if let (Some(c), Some(part)) = (colours.get(i), d.out.last_mut()) {
+            let shown = ecad_electrical::cables::words::drawn(*c, &ecad_model::palette::sheet::PAPER);
+            part.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(crate::cables::draw::rgb(shown)) }));
         }
-        Some([a]) => fill(d, at.0, at.0 + w, rgb(*a)),
-        _ => {}
     }
-    d.rect((at.0, at.1 - h / 2.0), (at.0 + w, at.1 + h / 2.0), ecad_electrical::cables::words::WIRE_WEIGHT, None);
 }
 
 /// A definition's graphics fitted into the box `cell` (paper millimetres, centred).
