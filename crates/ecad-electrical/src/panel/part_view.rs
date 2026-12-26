@@ -66,6 +66,20 @@ pub enum Segment {
     },
 }
 
+impl Segment {
+    /// How it bends, as a polyline has it: the tangent of a quarter of its angle, more than zero anticlockwise; 0 for a line.
+    #[must_use]
+    pub fn bulge(self) -> f64 {
+        let Segment::Arc { from, via, to } = self else { return 0.0 };
+        let d = |p: Point| (f64::from(p.x) - f64::from(via.x), f64::from(p.y) - f64::from(via.y));
+        let ((ax, ay), (bx, by)) = (d(from), d(to));
+        // The angle at `via` stands on the rest of the circle: half of it is what the arc leaves of a whole turn.
+        let across = bx * ay - by * ax;
+        let rest = across.abs().atan2(ax * bx + ay * by);
+        ((std::f64::consts::PI - rest) / 2.0).tan() * across.signum()
+    }
+}
+
 /// A shape of a view.
 #[derive(Debug, Clone)]
 pub enum Shape<'a> {

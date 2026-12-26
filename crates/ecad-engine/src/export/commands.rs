@@ -99,7 +99,8 @@ pub(crate) fn export_project(
     let project = super::output_stem(p);
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;
-    let mut done = dxf::export(doc, &project, &resolved.pages, &p.display.views, p.tolerance, p.derived().page_reports(doc), o, progress)
+    let files = p.images_for(doc, &resolved.pages);
+    let mut done = dxf::export(doc, &project, &resolved.pages, &files, &p.display.views, p.tolerance, p.derived().page_reports(doc), o, progress)
         .map_err(CmdError::from)?;
     // A range that names some sheets of a report exports just those.
     done.retain(|f| resolved.prints(f.page, f.sheet.saturating_sub(1)));

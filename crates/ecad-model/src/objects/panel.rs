@@ -280,6 +280,29 @@ crate::word_enum! {
     }
 }
 
+/// The smallest scale at which [`DeviceDetail::Automatic`] draws a picture's inner lines, 1:n. At a smaller one the screws of a
+/// contactor are under a millimetre wide on paper and a terminal strip closes up to a dark block.
+const LINES_TO: f64 = 5.0;
+
+impl DeviceDetail {
+    /// Whether a picture is drawn with its inner lines at `scale`.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::panel::{DeviceDetail, Scale};
+    /// assert!(DeviceDetail::Automatic.has_lines(Scale::S5) && !DeviceDetail::Automatic.has_lines(Scale::S10));
+    /// assert!(DeviceDetail::On.has_lines(Scale::S20) && !DeviceDetail::Off.has_lines(Scale::S1));
+    /// ```
+    #[must_use]
+    pub fn has_lines(self, scale: Scale) -> bool {
+        match self {
+            DeviceDetail::Automatic => scale.n() <= LINES_TO,
+            DeviceDetail::On => true,
+            DeviceDetail::Off => false,
+        }
+    }
+}
+
 /// How much of its face a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]

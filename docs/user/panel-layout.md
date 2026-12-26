@@ -32,10 +32,11 @@ between them stays clear) and a caption (`Mounting plate 530 × 730`), all insid
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
-cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
+cut-out's dashes are. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
+devices, except a hatch, a fill or an image, which is behind them. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
-cut-out draws its cut-out under it.
+cut-out has the cut-out's dashes on it.
 
 A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
 not on the panel. A tag stands inside its footprint at the size set for it, never squeezed. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
@@ -99,8 +100,7 @@ keeps its rectangle.
 - **Device fronts.** On a detail page each device on the rail shows its terminals along its top and bottom edges,
   each with its label. They are generated from the device's size and its connection points: a point above the
   middle of its symbol goes on top, one below at the bottom. A terminal strip's front numbers its positions in strip order
-  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored, and no device has its own drawn
-  picture here: those come with its library.
+  (1, 2, 3 …) along both edges, however the schematics draw them, while its screws keep apart at the page's scale. Nothing is stored.
 - **Notes.** A rail, trunking run, cut-out, dimension or busbar can have a note (one line, up to 80 characters):
   `panelnote {"item":"<id>","note":"Motor starters and incoming"}`, or an empty note to clear it. A cut-out's
   `note` sets the same note. Every view that shows any of the item prints its note beside it, level with the item and

@@ -345,8 +345,8 @@ fn placeholder_drawing() -> Drawing {
 }
 
 /// Project one page of `doc` onto `base` (a drawing whose tables and header are kept), reusing
-/// handles from `prev` for objects that are still there, in the colours of the paper sheet. Its images show from the
-/// files `base` holds ([`Project::images_for`]). Pages
+/// handles from `prev` for objects that are still there, in the colours of the paper sheet. Its images and the pictures
+/// from 3D of its panel show from the files `base` holds ([`Project::images_for`]). Pages
 /// drawn from the report models use `reports` ([`crate::pages::generated::parts_of`]).
 ///
 /// # Errors
@@ -505,6 +505,9 @@ pub(crate) fn project_page_kept(
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
     let mut map = HandleMap::default();
     let mut ents: Vec<Entity> = Vec::new();
+    // What lies under everything drafted on the page, in drawing order whatever the handles: a device's blank area hides
+    // only what is behind the device.
+    let mut under: Vec<Entity> = Vec::new();
     // A drawing from 3D: from its read copy, under everything else on the page.
     let underlay = crate::underlay::draw::parts_on_page(doc, page);
     if !underlay.is_empty() {
@@ -514,7 +517,7 @@ pub(crate) fn project_page_kept(
         let of = crate::panel::draw::PanelObject::Underlay(part.of);
         let index = u32::try_from(i).map_err(|_| "a drawing from 3D has too many shapes").map_err(ProjectError::refused)?;
         let h = prev.panel(of, index).unwrap_or_else(|| d.new_handle());
-        ents.push(crate::underlay::draw::entity(part, h, colours));
+        under.push(crate::underlay::draw::entity(part, h, colours));
         map.insert_panel(of, index, h);
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
@@ -672,18 +675,25 @@ pub(crate) fn project_page_kept(
     }
     // A panel layout page: drawn from its records on every draw, never stored.
     // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
-    // (`translate`).
+    // (`translate`). So is a device in a CAD file; on the page a click picks no part of one.
+    let views = crate::panel::views::Views::of(doc, page, &d.picture_files);
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
     let mut labels: BTreeMap<ecad_model::objects::panel_labels::LabelKey, Vec<Handle>> = BTreeMap::new();
-    for part in crate::panel::draw::parts_on_page(doc, page, &draw, kept) {
+    let mut devices: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, kept) {
         let i = seen.entry(part.of).or_default();
         let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
-        ents.push(crate::panel::draw::entity(&draw, &part, h, colours));
+        under.push(crate::panel::draw::entity(&draw, &part, h, colours));
         map.insert_panel(part.of, *i, h);
         *i += 1;
-        if let crate::panel::draw::PanelObject::Label(k) = part.of {
-            labels.entry(k).or_default().push(h);
+        match part.of {
+            crate::panel::draw::PanelObject::Label(k) => labels.entry(k).or_default().push(h),
+            crate::panel::draw::PanelObject::Footprint(rep) => devices.entry(rep).or_default().push(h),
+            _ => {}
         }
+    }
+    for (rep, members) in devices.into_iter().filter(|(_, m)| m.len() > 1) {
+        groups.push(Group { name: format!("{ECAD_PREFIX}{:032x}", rep.0), description: String::new(), selectable: false, members });
     }
     for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });
@@ -784,7 +794,7 @@ pub(crate) fn project_page_kept(
     }
     // What a person drafted stays as they wrote it: an edit of it on the page is stored.
     let drafted: BTreeSet<Handle> = doc.items_on(page).filter_map(|(id, _)| map.item(id)).collect();
-    for mut e in ents {
+    for mut e in under.into_iter().chain(ents) {
         if !drafted.contains(&e.handle) {
             crate::styles::draw::printable(&d, &mut e);
         }

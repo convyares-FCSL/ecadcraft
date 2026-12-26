@@ -68,7 +68,7 @@ pub fn reason(why: WhyLeftOut) -> Fill {
 /// Whether footprint `f`'s picture from 3D is of the size its device has; `None` for one with no picture. One of another size is drawn as
 /// a plain rectangle.
 pub fn picture_fits(doc: &Document, f: &Footprint) -> Option<bool> {
-    let picture = f.place.in_3d.as_ref()?.picture;
+    let picture = f.place.in_3d.as_ref()?.shape?.picture;
     Some(same_front(&picture.fits, &footprint_size(doc, f.device).size))
 }
 
@@ -76,7 +76,8 @@ pub fn picture_fits(doc: &Document, f: &Footprint) -> Option<bool> {
 pub(crate) fn clear_in_depth(a: &PanelPlacement, b: &PanelPlacement) -> bool {
     let reach = |p: &PanelPlacement| {
         let d = p.in_3d.as_ref().filter(|d| d.face == p.face)?;
-        Some((d.front.0 - d.size.depth?.0, d.front.0))
+        let s = d.shape?;
+        Some((s.front.0 - s.size.depth?.0, s.front.0))
     };
     // Parts that touch are clear of each other.
     reach(a).zip(reach(b)).is_some_and(|(a, b)| a.1.min(b.1) - a.0.max(b.0) <= super::SAME_MM)
@@ -117,7 +118,7 @@ fn of_footprint(doc: &Document, f: &Footprint) -> Vec<&'static str> {
     }
     let dev = doc.devices().get(&f.device);
     let own = dev.and_then(|d| d.datasheet.size);
-    if !own.is_some_and(|o| same_size(&o, &size_to_take(doc, f.device, said.size, own))) {
+    if said.shape.is_some_and(|s| !own.is_some_and(|o| same_size(&o, &size_to_take(doc, f.device, s.size, own)))) {
         out.push("size");
     }
     let part = dev.and_then(|d| d.main.as_ref()).and_then(|m| m.manufacturer_part_no.as_ref());
@@ -220,7 +221,7 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
         let sheets = [(Some(said.plate), "the plate"), (said.door, "the door")];
         let mut names: Vec<Sentence> =
             (sheets.iter()).filter(|(s, _)| s.is_some_and(|s| lost.contains_key(&s.view))).map(|(_, w)| Sentence::subject(Fill::Word(w))).collect();
-        let gone = |f: &Footprint| f.place.in_3d.as_ref().is_some_and(|d| lost.contains_key(&d.picture.view));
+        let gone = |f: &Footprint| f.place.in_3d.as_ref().and_then(|d| d.shape).is_some_and(|s| lost.contains_key(&s.picture.view));
         names.extend(by_tag(doc, *e).iter().filter(|(_, f)| gone(f)).map(|(tag, f)| Sentence::subject(device(tag, f.device))));
         if names.is_empty() {
             return None;
@@ -235,5 +236,5 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
 pub fn views(doc: &Document) -> std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> {
     let of_enclosures = doc.enclosures().values().filter_map(|e| e.in_3d.as_ref()).flat_map(|s| s.views());
     let placed = doc.representations().values().filter_map(|r| if let ecad_model::Form::Footprint(p) = &r.form { p.in_3d.as_ref() } else { None });
-    of_enclosures.chain(placed.map(|d| d.picture.view)).collect()
+    of_enclosures.chain(placed.filter_map(|d| Some(d.shape?.picture.view))).collect()
 }

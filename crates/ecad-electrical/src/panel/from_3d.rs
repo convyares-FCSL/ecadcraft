@@ -193,7 +193,8 @@ fn same_pt(a: &FacePt, b: &FacePt) -> bool {
     same(a.x, b.x) && same(a.y, b.y)
 }
 
-fn same_front(a: &Size2, b: &Size2) -> bool {
+/// Whether two widths and heights are the same to an update from 3D, and so to a picture that belongs to one of them.
+pub fn same_front(a: &Size2, b: &Size2) -> bool {
     same(a.width, b.width) && same(a.height, b.height)
 }
 

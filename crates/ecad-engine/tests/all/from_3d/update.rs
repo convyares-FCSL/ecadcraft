@@ -136,7 +136,7 @@ fn a_detached_panel_stays_as_it_is_until_it_follows_again() {
 fn a_part_view_the_file_lost_is_named_and_the_same_drawing_puts_it_back() {
     for (seed, damaged) in [(7104, false), (7105, true)] {
         let (mut p, _) = Panel::linked(if damaged { "from3d-damaged" } else { "from3d-missing" }, seed);
-        let view = ecad_electrical::panel::footprint_of(&p.h.doc(), p.k[0]).unwrap().place.in_3d.unwrap().picture.view;
+        let view = ecad_electrical::panel::footprint_of(&p.h.doc(), p.k[0]).unwrap().place.in_3d.unwrap().shape.unwrap().picture.view;
         let Panel { h, dir, path, enclosure, k } = p;
         close(h);
         break_asset(&path, &view, damaged);

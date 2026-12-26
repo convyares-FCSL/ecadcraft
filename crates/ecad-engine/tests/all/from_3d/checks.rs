@@ -91,7 +91,7 @@ fn what_an_update_left_out_is_named_with_why_until_one_leaves_nothing_out() {
 fn a_lost_view_can_be_put_aside_as_any_row() {
     let (mut p, _) = Panel::linked("from3d-lostrow", 7304);
     let doc = p.h.doc();
-    let view = ecad_electrical::panel::footprint_of(&doc, p.k[0]).unwrap().place.in_3d.unwrap().picture.view;
+    let view = ecad_electrical::panel::footprint_of(&doc, p.k[0]).unwrap().place.in_3d.unwrap().shape.unwrap().picture.view;
     let path = p.path.clone();
     let Panel { h, dir, enclosure, k, .. } = p;
     crate::images::commands::close(h);
