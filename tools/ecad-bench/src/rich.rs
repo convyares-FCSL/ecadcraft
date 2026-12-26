@@ -6,8 +6,8 @@
 //! - The base is the **lean** project of the tier, unchanged.
 //! - On top, only public commands and model plans are used (the ones the bench parts already
 //!   use on their own copies), in this order: coils with contacts and offers (cross-references);
-//!   terminal strips with terminal blocks, levels (`LNPE`), accessories and jumper bars; PLC racks
-//!   with cards and channels; connectors (plain rows, D-sub pairs mated across pages, M12 pins
+//!   terminal strips with terminal blocks, levels (`LNPE`), accessories and jumper bars; PLC nodes
+//!   with slots and channels; connectors (plain rows, D-sub pairs mated across pages, M12 pins
 //!   drawn pin by pin); a cover page; protective devices with ratings, rated wires and cables.
 //! - Deterministic: every ID comes from a fixed seed and no clock enters the document (a
 //!   transaction's time is not part of it). The result's `nets` and `continuations` are those of
@@ -107,7 +107,7 @@ fn enrich(g: &Generated, path: &std::path::Path) -> Result<ecad_model::Ledger, C
         project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(|e| CorpusError::Project(e.to_string()))?;
     let page1 = *pages.first().ok_or(CorpusError::NoPages)?;
     run(&mut s, "openpage", json!({"page": page1.hex()}))?;
-    // Terminal strips (with levels, accessories and jumper bars) and PLC racks go straight on the
+    // Terminal strips (with levels, accessories and jumper bars) and PLC nodes go straight on the
     // ledger, as their bench parts do.
     crate::strips::populate(&project, &mut s).map_err(|reason| CorpusError::Populate { part: "strips", reason })?;
     crate::plc::populate(&project, &mut s).map_err(|reason| CorpusError::Populate { part: "PLC", reason })?;
@@ -135,7 +135,7 @@ fn levels(s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
     Ok(())
 }
 
-/// Ratings: every power wire category rated, protective devices with ratings, wires and cables
+/// Ratings: every power wire type rated, protective devices with ratings, wires and cables
 /// with their own.
 fn ratings(project: &ProjectHandle, s: &mut Session, pages: &[PageId]) -> Result<(), CorpusError> {
     for cat in ["l", "l1", "l2", "l3", "n"] {

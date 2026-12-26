@@ -9,7 +9,7 @@ use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::ChannelState;
 use crate::plc::iolist::*;
-use crate::plc::rack::{RackRef, card_named, rack_named};
+use crate::plc::node::{NodeRef, node_named, slot_named};
 use crate::plc::signals::TestState;
 
 /// One row per channel of every PLC slot, drawn or not. Read only.
@@ -18,10 +18,10 @@ use crate::plc::signals::TestState;
 pub struct IolistParams {
     /// Only the slots of this node: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack: Option<String>,
+    pub node: Option<String>,
     /// Only this slot: an ID or a tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card: Option<String>,
+    pub slot: Option<String>,
     /// Only rows in this state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<ChannelState>,
@@ -37,7 +37,7 @@ pub struct IolistParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IolistReply {
     /// The slots, in node and slot order.
-    pub cards: Vec<IoCard>,
+    pub slots: Vec<IoSlot>,
     /// The rows of this page.
     pub rows: Vec<IoRow>,
     /// Every row that matches.
@@ -50,18 +50,17 @@ impl Reply for IolistReply {}
 
 /// A slot of the I/O list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct IoCard {
+pub struct IoSlot {
     /// The slot.
-    pub card: DeviceId,
+    pub slot: DeviceId,
     /// Its tag.
     pub tag: String,
-    /// Its I/O type's code.
-    #[serde(rename = "type")]
-    pub kind: String,
+    /// Its PLC type's code.
+    pub plc_type: String,
     /// Its node's tag.
-    pub rack: Option<String>,
+    pub node: Option<String>,
     /// Its slot.
-    pub slot: Option<u32>,
+    pub slot_number: Option<u32>,
     /// Its part number.
     pub manufacturer_part_no: Option<String>,
     /// Its manufacturer.
@@ -86,16 +85,15 @@ pub struct IoCard {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IoRow {
     /// The slot's node's tag.
-    pub rack: Option<String>,
+    pub node: Option<String>,
     /// The slot's number.
-    pub slot: Option<u32>,
+    pub slot_number: Option<u32>,
     /// The slot.
-    pub card: DeviceId,
+    pub slot: DeviceId,
     /// The slot's tag.
     pub tag: String,
-    /// The slot's I/O type's code.
-    #[serde(rename = "type")]
-    pub kind: String,
+    /// The slot's PLC type's code.
+    pub plc_type: String,
     /// The channel number, as shown.
     pub channel: u32,
     /// The 0-based channel index.
@@ -108,6 +106,11 @@ pub struct IoRow {
     pub address_typed: bool,
     /// Its pins.
     pub pins: Vec<PinRow>,
+    /// Where they come from: `counted` from the channel number, `slot` (set on it) or `part`.
+    pub terminals_from: crate::plc::terminals::Source,
+    /// The slot's other terminals that serve the channel: a common, a supply, a shield.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<BesideRow>,
     /// Its description.
     pub text: Option<String>,
     /// What the channel is, in its own right: `DI`, `DQ`, `AI`, `AO`, `IOL`, `Position` or `Measurement`.
@@ -134,8 +137,8 @@ pub struct IoRow {
     pub targets: Vec<TargetRow>,
     /// Its wire number.
     pub wire: Option<String>,
-    /// The PLC variable (`tag` is the slot's).
-    pub plc_tag: Option<String>,
+    /// The channel's PLC variable.
+    pub plc_variable: Option<String>,
     /// The safe state shown (its own, or the slot's default).
     pub safe: Option<String>,
     /// Whether `safe` is the slot's default.
@@ -159,6 +162,15 @@ pub struct PinRow {
     pub role: ChannelRole,
     /// The pin.
     pub pin: String,
+}
+
+/// A terminal of the slot that serves a channel beside its points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BesideRow {
+    /// What it is for.
+    pub role: ecad_model::objects::slot_terminals::TerminalRole,
+    /// Its printed text.
+    pub terminal: String,
 }
 
 /// What a channel is wired to.
@@ -220,17 +232,19 @@ pub fn io_row(r: &Row) -> IoRow {
         TestState::Blocked => Some(TestResult::Blocked),
     };
     IoRow {
-        rack: r.rack.clone(),
+        node: r.node.clone(),
+        slot_number: r.slot_number,
         slot: r.slot,
-        card: r.card,
-        tag: r.card_tag.clone(),
-        kind: r.ty.clone(),
+        tag: r.slot_tag.clone(),
+        plc_type: r.ty.clone(),
         channel: r.channel,
         index: r.index,
         address: r.address.clone(),
         address_out: r.address_out.clone(),
         address_typed: r.typed,
         pins: r.pins.iter().map(|(role, pin)| PinRow { role: *role, pin: pin.clone() }).collect(),
+        terminals_from: r.terminals_from,
+        beside: r.beside.iter().map(|(role, terminal)| BesideRow { role: *role, terminal: terminal.clone() }).collect(),
         text: r.text.clone(),
         channel_type: r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()),
         signal: r.signal.as_ref().map(|s| s.label().to_string()),
@@ -244,7 +258,7 @@ pub fn io_row(r: &Row) -> IoRow {
         place: r.place.clone(),
         targets: r.targets.iter().map(target).collect(),
         wire: r.wire.clone(),
-        plc_tag: r.tag.clone(),
+        plc_variable: r.plc_variable.clone(),
         safe: r.safe_shown().map(|(s, _)| s.to_string()),
         safe_default: r.safe_shown().is_some_and(|(_, d)| d),
         safe_fixed: r.safe_fixed.is_some(),
@@ -265,28 +279,28 @@ impl Generic for Iolist {
         let after = p.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
         let doc = cx.doc;
         let plc = cx.derived.plc(doc);
-        let only_rack = p.rack.as_deref().map(|t| rack_named(doc, t)).transpose()?;
-        let only_card = p.card.as_deref().map(|t| card_named(doc, t)).transpose()?;
-        let mut cards = Vec::new();
+        let only_node = p.node.as_deref().map(|t| node_named(doc, t)).transpose()?;
+        let only_slot = p.slot.as_deref().map(|t| slot_named(doc, t)).transpose()?;
+        let mut slots = Vec::new();
         let mut rows = Vec::new();
         let mut total = 0usize;
-        for card in cards_in_order(plc) {
-            if only_card.is_some_and(|c| c != card.id) || only_rack.is_some_and(|r| card.rack != RackRef::Rack(r)) {
+        for slot in slots_in_order(plc) {
+            if only_slot.is_some_and(|c| c != slot.id) || only_node.is_some_and(|r| slot.node != NodeRef::Node(r)) {
                 continue;
             }
-            let all = rows_of(doc, plc, card);
-            let crate::plc::ChannelCounts { used, reserved, spare, not_used } = card.counts();
-            let b = plc.blocks.get(&card.id);
+            let all = rows_of(doc, plc, slot);
+            let crate::plc::ChannelCounts { used, reserved, spare, not_used } = slot.counts();
+            let b = plc.blocks.get(&slot.id);
             let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
-            cards.push(IoCard {
-                card: card.id,
-                tag: card.tag.clone(),
-                kind: card.type_code(),
-                rack: all.first().and_then(|x| x.rack.clone()),
-                slot: card.slot,
-                manufacturer_part_no: card.manufacturer_part_no.clone(),
-                manufacturer: card.manufacturer.clone(),
-                channels: card.channels,
+            slots.push(IoSlot {
+                slot: slot.id,
+                tag: slot.tag.clone(),
+                plc_type: slot.type_code(),
+                node: all.first().and_then(|x| x.node.clone()),
+                slot_number: slot.slot_number,
+                manufacturer_part_no: slot.manufacturer_part_no.clone(),
+                manufacturer: slot.manufacturer.clone(),
+                channels: slot.channels,
                 used,
                 reserved,
                 spare,
@@ -302,6 +316,6 @@ impl Generic for Iolist {
             }
         }
         let next = (after.saturating_add(rows.len()) < total).then(|| after + rows.len());
-        Ok(Outcome::answer(IolistReply { cards, rows, total, next }))
+        Ok(Outcome::answer(IolistReply { slots, rows, total, next }))
     }
 }

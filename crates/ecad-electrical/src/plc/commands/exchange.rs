@@ -1,4 +1,4 @@
-//! `plcimport` and `plcexport`: reading and writing tag files. The formats and the
+//! `plcimport` and `plcexport`: reading and writing tag tables. The formats and the
 //! plan are [`crate::plc::exchange`] (bytes in, bytes out); both commands are generic
 //! ([`crate::commands::run`]), one definition each ([`Plcimport`], [`Plcexport`]), and declare the file they read or write.
 
@@ -20,8 +20,8 @@ fn format_named(id: Option<&str>) -> Result<&'static dyn TagFormat, CmdError> {
 
 /// The node of the CPU that node `t` (an ID or a tag) belongs to.
 fn cpu_named(doc: &ecad_model::Document, t: Option<&str>) -> Result<Option<ecad_model::DeviceId>, CmdError> {
-    use crate::plc::rack;
-    t.map(|t| rack::rack_named(doc, t).map(|r| rack::cpu_of(doc, r))).transpose()
+    use crate::plc::node;
+    t.map(|t| node::node_named(doc, t).map(|r| node::cpu_of(doc, r))).transpose()
 }
 
 /// The file name of `path` (no directory, house rule 10).
@@ -62,17 +62,17 @@ fn input_bytes(cx: &Cx<'_>, path: Option<&str>, text: Option<&str>, name: Option
 
 /// Which columns `plcimport` fills.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum WhatParam {
-    /// Tags and descriptions.
+    /// PLC variables and descriptions.
     Both,
-    /// Only the tags.
-    Tags,
+    /// Only the PLC variables.
+    PlcVariables,
     /// Only the descriptions.
     Descriptions,
 }
 
-/// Sets the tags and descriptions of the channels at the addresses of an I/O list (`path`, or `text`), one way,
+/// Sets the PLC variables and descriptions of the channels at the addresses of an I/O list (`path`, or `text`), one way,
 /// in one transaction. `dry_run` writes nothing.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -110,14 +110,14 @@ pub struct PlcimportReply {
     pub io: usize,
     /// The rows left out, by why.
     pub skipped: ImportSkipped,
-    /// The tags it sets.
-    pub tags: usize,
+    /// The PLC variables it sets.
+    pub plc_variables: usize,
     /// The descriptions it sets.
     pub descriptions: usize,
     /// The rows that are already so.
     pub unchanged: usize,
     /// The addresses with no slot, as written.
-    pub no_card: Vec<String>,
+    pub no_slot: Vec<String>,
     /// Whether it wrote anything.
     pub written: bool,
     /// What to tell the person.
@@ -132,13 +132,13 @@ pub struct ImportSkipped {
     pub not_io: usize,
     /// An address that does not read.
     pub bad_address: usize,
-    /// A tag that is not a PLC name.
+    /// A name that is not a PLC name.
     pub bad_name: usize,
     /// An address given twice.
     pub twice: usize,
 }
 
-/// `plcimport`: read the tags and descriptions of an I/O list.
+/// `plcimport`: read the PLC variables and descriptions of an I/O list.
 pub enum Plcimport {}
 impl Request for Plcimport {
     const ID: &'static str = "plcimport";
@@ -153,9 +153,9 @@ impl Generic for Plcimport {
 
     fn run(p: PlcimportParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcimportReply>, CmdError> {
         let dry = p.dry_run.unwrap_or(false);
-        let (tags, texts) = match p.what {
+        let (names, texts) = match p.what {
             None | Some(WhatParam::Both) => (true, true),
-            Some(WhatParam::Tags) => (true, false),
+            Some(WhatParam::PlcVariables) => (true, false),
             Some(WhatParam::Descriptions) => (false, true),
         };
         let (bytes, source) = input_bytes(cx, p.path.as_deref(), p.text.as_deref(), p.name.as_deref())?;
@@ -167,7 +167,7 @@ impl Generic for Plcimport {
         let skipped = ImportSkipped { not_io: read.not_io, bad_address: read.bad, bad_name: read.bad_name, twice: read.twice };
         let doc = cx.doc;
         let cpu = cpu_named(doc, p.cpu.as_deref())?;
-        let fill = plan_fill(doc, cx.derived.plc(doc), &read.rows, cpu, tags, texts)?;
+        let fill = plan_fill(doc, cx.derived.plc(doc), &read.rows, cpu, names, texts)?;
         let report = |fill: &Fill, written: bool| {
             let lead = if written { format!("Imported {source}") } else { format!("{source} would set") };
             let words = if written { fill.words() } else { fill.words().replacen(" set on ", " on ", 1) };
@@ -175,10 +175,10 @@ impl Generic for Plcimport {
                 read: read.total,
                 io: read.rows.len(),
                 skipped: skipped.clone(),
-                tags: fill.tags,
+                plc_variables: fill.plc_variables,
                 descriptions: fill.descriptions,
                 unchanged: fill.unchanged,
-                no_card: fill.no_card.iter().map(|a| tagtable::percent(a)).collect(),
+                no_slot: fill.no_slot.iter().map(|a| tagtable::percent(a)).collect(),
                 written,
                 message: format!("{lead}: {words} {}", read.words()),
             }
@@ -209,7 +209,7 @@ pub struct PlcexportParams {
 
 /// `plcexport`'s answer: `to` says where the table went.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "to", rename_all = "lowercase")]
+#[serde(tag = "to", rename_all = "snake_case")]
 pub enum PlcexportReply {
     /// Written to the file.
     File {
@@ -243,8 +243,8 @@ impl Reply for PlcexportReply {}
 /// The channels `plcexport` leaves out, by why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ExportLeftOut {
-    /// No PLC tag.
-    pub no_tag: usize,
+    /// No PLC variable.
+    pub no_plc_variable: usize,
     /// No address.
     pub no_address: usize,
     /// Refused by the format.
@@ -275,19 +275,19 @@ impl Generic for Plcexport {
         let scope = cpu.map_or_else(|| "every node".to_string(), |r| crate::devices::tags::tag_words(doc, r));
         let n = ex.rows.len();
         let left = ex.left_out_words();
-        let left_out = ExportLeftOut { no_tag: ex.no_tag, no_address: ex.no_address, refused: ex.refused };
-        let tags = if n == 1 { "PLC variable" } else { "PLC variables" };
+        let left_out = ExportLeftOut { no_plc_variable: ex.no_plc_variable, no_address: ex.no_address, refused: ex.refused };
+        let words = if n == 1 { "PLC variable" } else { "PLC variables" };
         let tail = if left.is_empty() { ".".to_string() } else { format!("; {left}.") };
         match p.path.as_deref().map(str::trim) {
             Some(path) => {
-                let message = format!("Wrote {n} {tags} of {scope} to {}{tail}", file_name(path));
+                let message = format!("Wrote {n} {words} of {scope} to {}{tail}", file_name(path));
                 let answer = PlcexportReply::File { rows: n, left_out, file: file_name(path), format: f.id().to_string(), message };
                 let mut out = Outcome::answer(answer).echo_message();
                 out.writes.push(("path", bytes));
                 Ok(out)
             }
             None => {
-                let message = format!("Made {n} {tags} of {scope}{tail}");
+                let message = format!("Made {n} {words} of {scope}{tail}");
                 let text = String::from_utf8(bytes).map_err(|_| CmdError::refused("The tag table is not text."))?;
                 Ok(Outcome::answer(PlcexportReply::Text { rows: n, left_out, text, format: f.id().to_string(), message }).echo_message())
             }

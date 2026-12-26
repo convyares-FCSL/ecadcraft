@@ -51,6 +51,10 @@ pub const TO_DRAW: ColumnId = ColumnId(14);
 /// What a breaker, fuse, contactor or supply is rated or set at.
 pub const RATING: ColumnId = ColumnId(15);
 
+/// The web addresses of the main part.
+pub const DATASHEET: ColumnId = ColumnId(16);
+pub const LINK: ColumnId = ColumnId(17);
+
 /// The chips.
 pub(crate) const PROVISIONAL: &str = "Provisional";
 pub(crate) const NOT_PLACED: &str = "Not on a page yet";
@@ -104,6 +108,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
+        Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
+        Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
         Column::read(TO_DRAW.0, en!("devices.list.to_draw"), Width::Remainder),
     ];
     let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
@@ -149,6 +155,8 @@ pub struct DeviceRow {
     pub drawn: Drawn,
     /// What it is rated or set at.
     pub rated: Vec<RatedAt>,
+    /// The web addresses of its main part.
+    pub web: crate::shell::web::Addresses,
     pub panel: InPanel,
 }
 
@@ -216,7 +224,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
         user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
-        rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
+        rated: rated_at(doc, e.id),
+        web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
     }
 }
@@ -359,6 +368,7 @@ impl TableSource for DevicesSource {
                 Cell::read(names.join(", "))
             }
             TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
+            PAGES | PART if e.is_collection => Cell::read(crate::reports::report::DASH),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's manufacturer and supplier part number; a device with no part says so quietly.
@@ -369,6 +379,7 @@ impl TableSource for DevicesSource {
                 if part.is_empty() { Cell::Badge(crate::text::label(NO_PARTS).into(), Tone::Neutral) } else { Cell::read(part) }
             }
             PARTS => Cell::Number(r.parts as f64, ""),
+            DATASHEET | LINK => Cell::read(r.web[usize::from(col == LINK)].as_ref().map(ToString::to_string).unwrap_or_default()),
             LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
             RATING if r.rated.is_empty() => Cell::read(crate::reports::report::DASH),
             RATING => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
@@ -385,7 +396,7 @@ impl TableSource for DevicesSource {
             STATE => {
                 if e.tag_state.is_provisional() {
                     Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional)
-                } else if e.symbols.is_empty() {
+                } else if e.is_unplaced() {
                     Cell::Badge(crate::text::label(NOT_PLACED).into(), Tone::Warning)
                 } else if e.tag_state == ecad_model::naming::tag::TagState::Fixed {
                     Cell::Badge(tr!("devices.list.fixed").into(), Tone::Neutral)
@@ -395,6 +406,14 @@ impl TableSource for DevicesSource {
             }
             _ => Cell::Empty,
         }
+    }
+
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+
+    fn row_menu(&self, key: DeviceId) -> Vec<ecad_widgets::table::MenuItem> {
+        crate::shell::web::menu(self.rows.get(&key).map(|r| &r.web))
     }
 
     fn tip(&self, key: DeviceId, col: ColumnId) -> Option<String> {
@@ -416,8 +435,8 @@ impl TableSource for DevicesSource {
         let e = &r.entry;
         match chip {
             0 => e.tag_state.is_provisional(),
-            1 => e.symbols.is_empty(),
-            2 => e.properties.get(3).cloned().flatten().is_none_or(|p| p.trim().is_empty()),
+            1 => e.is_unplaced(),
+            2 => !e.is_collection && e.properties.get(3).cloned().flatten().is_none_or(|p| p.trim().is_empty()),
             3 => r.panel == InPanel::ToPlace,
             _ => true,
         }

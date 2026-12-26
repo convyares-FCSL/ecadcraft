@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
 use ecad_electrical::releases::release::{Accept, Existing, Group, Provisional};
 use ecad_engine::releases::commands::ReleaseParams;
-use ecad_engine::releases::release::View;
+use ecad_engine::releases::release::{VIEW_FIELDS, View};
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::dialog::action;
 use ecad_widgets::prim::{self, Button, Kind, Tone};
@@ -25,6 +25,9 @@ use {ecad_electrical::checks::Check, ecad_electrical::checks::Severity};
 pub(crate) const RELEASE_ID: &str = "ecad.release";
 /// Rows shown per group before `Show all N in Checks`.
 pub(crate) const ROWS_SHOWN: usize = 5;
+/// The width of a name, and of the date beside it.
+const NAME_W: f32 = 150.0;
+const DATE_W: f32 = 104.0;
 /// The clean check's words.
 pub(crate) const NOTHING_OPEN: &str = "Nothing open. Ready to release.";
 
@@ -67,9 +70,9 @@ pub struct ReleaseDialog {
     pub accept: bool,
     /// The folder typed or browsed to; empty: the default.
     pub folder: String,
-    /// The pending fields as typed, and as last sent.
-    pub fields: [String; 6],
-    orig: [String; 6],
+    /// The pending fields ([`VIEW_FIELDS`]) as typed, and as last sent.
+    pub fields: [String; 9],
+    orig: [String; 9],
     /// Groups collapsed (Other starts collapsed).
     pub collapsed: BTreeSet<Group>,
     pub error: Option<String>,
@@ -106,6 +109,73 @@ impl ReleaseDialog {
         self.key = Some(key);
     }
 
+    /// The entry of field `i`, `width` wide (none: the room there is); whether it was just left.
+    fn entry(&mut self, ui: &mut egui::Ui, i: usize, label: &str, width: Option<f32>, editable: bool) -> bool {
+        let (Some(f), Some(val)) = (VIEW_FIELDS.get(i), self.fields.get_mut(i)) else { return false };
+        let id = format!("ecad.release.{f}");
+        let mut e = TextEntry::new(val, label).author_id(&id).read_only(!editable);
+        if f.ends_with("date") {
+            e = e.placeholder("YYYY-MM-DD");
+        }
+        match width {
+            Some(w) => ui.allocate_ui(egui::vec2(w, ecad_widgets::tokens::size::CONTROL), |ui| e.show(ui)).inner.lost_focus(),
+            None => e.show(ui).lost_focus(),
+        }
+    }
+
+    /// The command that stores field `i` as typed; none when it is stored already.
+    fn send(&mut self, i: usize) -> Option<Out> {
+        let (f, val, orig) = (VIEW_FIELDS.get(i)?, self.fields.get(i)?, self.orig.get_mut(i)?);
+        if orig == val {
+            return None;
+        }
+        orig.clone_from(val);
+        let p = RevisionParams::one(f, (!val.trim().is_empty()).then(|| val.clone()));
+        ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run)
+    }
+
+    /// Who drew, checked or approved the revision, and when: the name in field `i`, its date in the next. Beside a
+    /// blank name the last release's is offered, beside a blank date today's.
+    fn signed_row(&mut self, ui: &mut egui::Ui, i: usize, label: &str, last: Option<(&str, &str)>, editable: bool) -> Option<Out> {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = ecad_widgets::tokens::space::S;
+            let name_left = self.entry(ui, i, label, Some(NAME_W), editable);
+            let date = tr!("history.release_dialog.date_of", what = label.to_string());
+            let date_left = self.entry(ui, i + 1, &date, Some(DATE_W), editable);
+            let blank = |i: usize| self.fields.get(i).is_none_or(|v| v.trim().is_empty());
+            let offer = match last {
+                _ if !editable => None,
+                Some((rev, name)) if blank(i) => {
+                    let words = tr!("history.release_dialog.name_as_in_rev", name = name.to_string(), rev = rev.to_string());
+                    Some((i, "last", words, name.to_string()))
+                }
+                _ if blank(i + 1) && !blank(i) => {
+                    let today = ecad_engine::pages::commands::sheets::today()?;
+                    Some((i + 1, "today", tr!("history.release_dialog.today").to_string(), today))
+                }
+                _ => None,
+            };
+            if let Some((at, id, words, value)) = offer {
+                let b = ui.add(Button::new(&words).kind(Kind::Quiet).small());
+                prim::author_id(&b, &format!("ecad.release.{}.{id}", VIEW_FIELDS.get(i).unwrap_or(&"")));
+                if b.clicked() {
+                    if let Some(v) = self.fields.get_mut(at) {
+                        *v = value;
+                    }
+                    return self.send(at);
+                }
+            }
+            if name_left {
+                self.send(i)
+            } else if date_left {
+                self.send(i + 1)
+            } else {
+                None
+            }
+        })
+        .inner
+    }
+
     /// The parameters of `release` from the dialog's choices (`existing` when answering the folder-exists question).
     pub fn params(&self, existing: Option<Existing>) -> ReleaseParams {
         let default = self.view.as_ref().and_then(|v| v.folder.as_ref()).map(|f| f.to_string_lossy().into_owned());
@@ -126,7 +196,7 @@ impl ReleaseDialog {
         if self.rev.is_some() {
             return None;
         }
-        if [0, 2, 3].iter().any(|i| self.fields.get(*i).is_none_or(|f| f.trim().is_empty())) {
+        if [0, 2].iter().any(|i| self.fields.get(*i).is_none_or(|f| f.trim().is_empty())) {
             return Some(ecad_electrical::releases::revisions::FILL_FIRST.into());
         }
         if v.errors > 0 && !self.accept {
@@ -182,28 +252,18 @@ impl ReleaseDialog {
             // each on leaving it); an issued row's, read only.
             let editable = self.rev.is_none() && !self.read_only;
             prim::PropertyGrid::new().show(ui, |g| {
-                for (i, (f, label)) in ecad_electrical::releases::revisions::SIX
-                    .iter()
-                    .zip([
-                        tr!("history.release_dialog.rev"),
-                        tr!("history.release_dialog.date"),
-                        tr!("cables.editor.description"),
-                        tr!("history.release_dialog.drawn"),
-                        tr!("history.release_dialog.checked"),
-                        tr!("history.release_dialog.approved"),
-                    ])
-                    .enumerate()
-                {
-                    let Some(val) = self.fields.get_mut(i) else { continue };
-                    let id = format!("ecad.release.{f}");
-                    let r = g.row(label, |ui| TextEntry::new(val, label).author_id(&id).read_only(!editable).show(ui));
-                    if r.lost_focus() && self.orig.get(i) != Some(val) {
-                        let p = RevisionParams::one(f, (!val.trim().is_empty()).then(|| val.clone()));
-                        out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
-                        if let Some(o) = self.orig.get_mut(i) {
-                            *o = val.clone();
-                        }
+                let texts = [tr!("history.release_dialog.rev"), tr!("history.release_dialog.date"), tr!("cables.editor.description")];
+                for (i, label) in texts.into_iter().enumerate() {
+                    if g.row(label, |ui| self.entry(ui, i, label, None, editable)) {
+                        out = self.send(i).or(out.take());
                     }
+                }
+                let people = [tr!("history.release_dialog.drawn"), tr!("history.release_dialog.checked"), tr!("history.release_dialog.approved")];
+                for (k, label) in people.into_iter().enumerate() {
+                    let last = v.last.as_ref().and_then(|(rev, names)| Some((rev.as_str(), names.get(k)?.as_str())));
+                    let last = last.filter(|(_, name)| !name.is_empty());
+                    let asked = g.row(label, |ui| self.signed_row(ui, texts.len() + 2 * k, label, last, editable));
+                    out = asked.or(out.take());
                 }
                 g.row(tr!("devices.renumber_dialog.folder"), |ui| {
                     crate::shell::pick::path_field(

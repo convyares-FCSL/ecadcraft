@@ -468,7 +468,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
 }
 
 /// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current only on a
-/// device that draws from a supply and has no current field of its own (a PLC module, a general device: a
+/// device that draws from a supply and has no current field of its own (a PLC slot, a general device: a
 /// breaker's, a fuse's or a power supply's current is its rating's Rated, Output or Input current); Peak current on loads, motors and power supplies; Peak limit
 /// and Derating on sources; Diversity group (the project's groups offered) on loads.
 fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
@@ -479,9 +479,9 @@ fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> 
     let p = &d.datasheet.power;
     // A supply current of its own: a device that draws from a supply and has no current in its rating.
     let supply_current = match &d.device_type {
-        T::PlcModule(_) | T::General => true,
+        T::PlcSlot(_) | T::General => true,
         T::Switching(s) => !matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
-        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => false,
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcNode(_) => false,
         T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::Busbar(_) => false,
     };
     let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
@@ -660,7 +660,7 @@ pub fn device_section(
         (true, Some(c)) => {
             rating_rows(doc, c, &mut rows);
             device_reference_rows(doc, c, symbol, &mut rows, &mut buttons);
-            // Properties ▸ Card and ▸ Rack.
+            // Properties ▸ Slot and ▸ Node.
             crate::plc::props_rows(doc, c, &mut rows);
             crate::plc::channel_rows(doc, plc, c, symbol, &mut rows);
         }
@@ -681,26 +681,21 @@ pub const WORKED_OUT: &str = " (worked out)";
 /// After a motor's voltage that is not typed: its supply's.
 pub const SUPPLIED: &str = " (its supply)";
 
-/// A row per rating field of device `c`'s group (`rating.<word>`), the nameplate and design fields
+/// A row per rating field device `c` takes (`rating.<word>`), the nameplate and design fields
 /// first, then the datasheet's: a field this kind of device does not have is left out, and one
 /// written only through the whole rating is read only and shown when set. A motor's empty Rated voltage offers its
 /// supply's voltage as **Use 400 V**, which the person takes (never written by itself), and a figure it lacks that the
 /// others give is shown faint, as inherited.
 fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
-    use ecad_model::objects::devices::fields::FieldError;
     use ecad_model::objects::devices::{DeviceGroup, FieldSource, RATING_OF_PREFIX};
     let Some(d) = doc.devices().get(&c) else { return };
     let group = d.device_type.group();
-    let mut fields: Vec<_> = group.rating_fields().iter().collect();
+    let mut fields: Vec<_> = d.device_type.rating_fields().collect();
     fields.sort_by_key(|f| f.source == FieldSource::Datasheet);
     // What a motor lacks and the rest of its plate gives.
     let figures = crate::circuits::motor_figures::of(doc, c);
     let filled = figures.as_ref().map(|f| ecad_model::DeviceType::Motor(f.motor.clone()));
     for f in fields {
-        // A kind without the field refuses to clear it.
-        if (f.set)(&mut d.device_type.clone(), None) == Err(FieldError::NotHere) {
-            continue;
-        }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
         // The label says the unit a bare number is in: "Rated current (A)".
@@ -1082,11 +1077,11 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         potential.inherited = true;
     }
     top.push(potential);
-    // What the wire has none of its own comes from its category.
+    // What the wire has none of its own comes from its wire type.
     let draw = crate::styles::wire::wire_draw(doc, w);
     let cat_value =
         |v: &Option<(String, ecad_model::registry::Source)>| v.as_ref().filter(|x| x.1 != ecad_model::registry::Source::Object).map(|x| x.0.clone());
-    let cat_name = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
+    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let (cs_default, colour_default) = (cat_value(&draw.cross_section), cat_value(&draw.colour_text()));
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
     let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
@@ -1104,10 +1099,16 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
                 .collect();
         }
         if stored.is_none()
-            && let (Some(d), Some(n)) = (default, &cat_name)
+            && let (Some(d), Some(n)) = (default, &type_name)
         {
             row.value = format!("{} ({n})", shown(d));
             row.inherited = true;
+            if let Some(p) = draw.raised_by.filter(|_| key == crate::properties::commands::wires::SIZE) {
+                let of = doc.settings().wiring.potential_name(p);
+                let said = Sentence::new("{size} (minimum size of {potential})").with("size", d.clone()).with("potential", of);
+                row.value = said.english();
+                row.says.push((row.value.clone(), said));
+            }
         }
         top.push(row);
     }
@@ -1351,7 +1352,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     if let Some(line) = showtext_line(target, key, value) {
         return line;
     }
-    // A card's Rack and Slot rows write `plcslot`.
+    // A slot's Node and Slot rows write `plcslot`.
     if let Target::Devices(cs) = target
         && let [c] = cs.as_slice()
         && let Some(line) = crate::plc::edit_line(*c, key, value)

@@ -33,16 +33,22 @@ fn device(v: &Value) -> DeviceId {
     DeviceId::parse(v["device"].as_str().unwrap()).unwrap()
 }
 
-/// A node on no page, with room for `slots` slots.
+/// A node on no page started by a CPU or a bus coupler, with places for `slots` slots.
 pub(crate) fn node(h: &mut H, symbol: &str, slots: u32) -> DeviceId {
-    let n = device(&run(h, "plcadd", json!({"symbol": symbol})).unwrap());
+    let v = run(h, "plcadd", json!({"symbol": symbol})).unwrap();
+    let n = DeviceId::parse(v["node"].as_str().unwrap()).unwrap();
     run(h, "setprop", json!({"device": n.hex(), "key": "plc.slots", "value": slots.to_string()})).unwrap();
     n
 }
 
+/// The CPU or bus coupler of `node`: its first slot.
+pub(crate) fn controller(h: &mut H, node: DeviceId) -> DeviceId {
+    doc(h).plc_slots(node).next().unwrap()
+}
+
 /// A slot in the next free place of `node`.
 pub(crate) fn slot(h: &mut H, node: &DeviceId, symbol: &str, channels: u32) -> DeviceId {
-    device(&run(h, "plcadd", json!({"symbol": symbol, "rack": node.hex(), "channels": channels})).unwrap())
+    device(&run(h, "plcadd", json!({"symbol": symbol, "node": node.hex(), "channels": channels})).unwrap())
 }
 
 pub(crate) fn view(h: &H) -> &IoView {
@@ -51,7 +57,7 @@ pub(crate) fn view(h: &H) -> &IoView {
 
 /// The I/O rows of slot `c`, as `iolist` answers them.
 pub(crate) fn iolist(h: &mut H, c: DeviceId) -> Vec<Value> {
-    run(h, "iolist", json!({"card": c.hex()})).unwrap()["rows"].as_array().unwrap().clone()
+    run(h, "iolist", json!({"slot": c.hex()})).unwrap()["rows"].as_array().unwrap().clone()
 }
 
 /// The texts of a generated page of `kind`, made now.
@@ -72,7 +78,7 @@ fn printed(h: &mut H, kind: &str) -> Vec<String> {
 /// The release's PLC list: its headings, and the row of device `tag` in it.
 fn listed(h: &mut H, tag: &str) -> std::collections::BTreeMap<String, String> {
     let d = doc(h);
-    let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").unwrap();
+    let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-nodes").unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     let table = p.read(&mut t.cad.session, |p, _| (list.build)(&d, p.reports())).unwrap().unwrap();
@@ -88,18 +94,18 @@ fn tag(h: &mut H, c: DeviceId) -> String {
 pub(crate) fn pick(h: &mut H, n: DeviceId) {
     h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
     h.run_steps(4);
-    let i = view(h).chips.iter().position(|c| matches!(c, overview::Chip::Rack(r, _) if *r == n)).unwrap();
+    let i = view(h).chips.iter().position(|c| matches!(c, overview::Chip::Node(r, _) if *r == n)).unwrap();
     let io = &mut h.state_mut().dialogs.reports.as_mut().unwrap().io;
     assert!(io.handle(ecad_app::workspace::ListAction::Chip(i)).is_none());
     h.run_steps(6);
 }
 
 #[test]
-fn a_full_node_is_full_everywhere_and_its_head_has_one_name_of_its_own() {
+fn a_full_node_is_full_everywhere_and_its_cpu_has_one_place_of_its_own() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
-    let n = node(&mut h, "plccpu", 3);
-    // Numbered from 0, as some makers do: the head is still not a second slot 0.
+    let n = node(&mut h, "plccpu", 4);
+    // Numbered from 0, as some makers do: the CPU has one of the four places.
     run(&mut h, "setprop", json!({"device": n.hex(), "key": "plc.slot.first", "value": "0"})).unwrap();
     for (symbol, channels) in [("plcdi", 16), ("plcdq", 16), ("plcdq", 8)] {
         slot(&mut h, &n, symbol, channels);
@@ -108,18 +114,19 @@ fn a_full_node_is_full_everywhere_and_its_head_has_one_name_of_its_own() {
     take(&h, &deltas, "counts-full.png");
 
     let v = view(&h);
-    assert!(v.slots_line.contains("03 / 3"), "three of three, the head not one of them: {}", v.slots_line);
+    assert!(v.slots_line.contains("03 / 3"), "three of three beside the CPU: {}", v.slots_line);
     let row = v.net.rows.iter().find(|r| r.slots.ends_with("/ 3")).unwrap();
     assert_eq!(row.slots, "03 / 3", "the Network tab");
     let heads: Vec<String> = v.strip.iter().map(|t| t.head.clone()).collect();
     assert_eq!(heads.iter().collect::<std::collections::BTreeSet<_>>().len(), heads.len(), "no two places share a name: {heads:?}");
 
-    let page = printed(&mut h, "plcrack");
+    let page = printed(&mut h, "plcnodes");
     assert!(page.iter().any(|t| t.ends_with("3 slots, 3 used")), "{page:?}");
-    assert!(page.contains(&heads[0]), "the page calls the head's place what the screen does: {page:?}");
-    let t = tag(&mut h, n);
+    assert!(page.contains(&heads[0]), "the page calls the CPU's place what the screen does: {page:?}");
+    let cpu = controller(&mut h, n);
+    let t = tag(&mut h, cpu);
     let row = listed(&mut h, &t);
-    assert_eq!((row["Slot"].as_str(), row["Addresses"].as_str()), (heads[0].as_str(), "3 slots, 3 used"), "and so does the CSV");
+    assert_eq!((row["Slot"].as_str(), row["PLC type"].as_str()), ("0", "CPU"), "and the CSV has its number");
 }
 
 #[test]
@@ -134,13 +141,13 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
         run(&mut h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap();
         run(&mut h, "wire", json!({"points": [[x, 220], [x, 65]]})).unwrap();
     }
-    run(&mut h, "plcchannels", json!({"card": di.hex(), "from": [95, 150], "to": [125, 150]})).unwrap();
-    run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 1, "address": "I0.0"})).unwrap();
-    run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 2, "text": "Door closed"})).unwrap();
-    run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": 3, "tag": "Door_Locked"})).unwrap();
+    run(&mut h, "plcchannels", json!({"slot": di.hex(), "from": [95, 150], "to": [125, 150]})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 1, "address": "I0.0"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 2, "text": "Door closed"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": 3, "plc_variable": "Door_Locked"})).unwrap();
     // Ticked not used: 2 is described, so it stays reserved; 4 has nothing, so it is neither spare nor any other.
     for i in [2, 4] {
-        run(&mut h, "plcchannel", json!({"card": di.hex(), "channel": i, "not_used": true})).unwrap();
+        run(&mut h, "plcchannel", json!({"slot": di.hex(), "channel": i, "not_used": true})).unwrap();
     }
     pick(&mut h, n);
     take(&h, &deltas, "counts-channels.png");
@@ -149,7 +156,7 @@ fn channels_used_reserved_and_spare_are_one_count_on_screen_page_and_csv() {
     // The part has fewer channels than were drawn: a count is of the channels there are.
     let before = doc(&mut h).devices()[&di].clone();
     let mut after = before.clone();
-    let ecad_model::DeviceType::PlcModule(m) = &mut after.device_type else { panic!("a slot") };
+    let ecad_model::DeviceType::PlcSlot(m) = &mut after.device_type else { panic!("a slot") };
     m.groups[0].count = 1;
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -163,10 +170,11 @@ fn the_slots_csv_has_the_plc_type_and_the_description_each_in_its_own_column() {
     let (_tmp, mut h) = demo(std::sync::Arc::default());
     let n = node(&mut h, "plccpu", 4);
     let (plain, named) = (slot(&mut h, &n, "plcdq", 8), slot(&mut h, &n, "plcdq", 8));
-    for (d, words) in [(n, "Main PLC"), (named, "Pump outputs")] {
+    let cpu = controller(&mut h, n);
+    for (d, words) in [(cpu, "Main PLC"), (named, "Pump outputs")] {
         run(&mut h, "setprop", json!({"device": d.hex(), "key": "description", "value": words})).unwrap();
     }
-    for (d, ty, words) in [(n, "CPU", "Main PLC"), (plain, "DQ", ""), (named, "DQ", "Pump outputs")] {
+    for (d, ty, words) in [(cpu, "CPU", "Main PLC"), (plain, "DQ", ""), (named, "DQ", "Pump outputs")] {
         let t = tag(&mut h, d);
         let row = listed(&mut h, &t);
         assert_eq!((row["PLC type"].as_str(), row["Description"].as_str()), (ty, words), "{t}");
@@ -178,7 +186,7 @@ fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare, 
     let words = format!("{used} used, {reserved} reserved, {spare} spare");
     let words = if not_used > 0 { format!("{words}, {not_used} not used") } else { words };
     assert!(view(h).totals.ends_with(&words), "the node's total: {}", view(h).totals);
-    let squares = &view(h).tiles.iter().find(|t| t.card() == Some(c)).unwrap().squares;
+    let squares = &view(h).tiles.iter().find(|t| t.slot() == Some(c)).unwrap().squares;
     let state = |s: ChannelState| squares.iter().filter(|q| q.state == s).count() as u64;
     assert_eq!(
         [ChannelState::Used, ChannelState::Reserved, ChannelState::Spare, ChannelState::NotUsed].map(state),
@@ -186,23 +194,23 @@ fn same_everywhere(h: &mut H, n: DeviceId, c: DeviceId, [used, reserved, spare, 
         "the squares, a check on one or not"
     );
     let of = |v: &Value| ["used", "reserved", "spare", "not_used"].map(|k| v[k].as_u64().unwrap());
-    let list = run(h, "iolist", json!({"card": c.hex()})).unwrap();
-    assert_eq!(of(&list["cards"][0]), [used, reserved, spare, not_used], "iolist");
-    let racks = run(h, "plcracks", json!({"rack": n.hex()})).unwrap();
-    let plan = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|x| x["card"] == c.hex().as_str()).unwrap().clone();
-    assert_eq!(of(&plan), [used, reserved, spare, not_used], "plcracks");
+    let list = run(h, "iolist", json!({"slot": c.hex()})).unwrap();
+    assert_eq!(of(&list["slots"][0]), [used, reserved, spare, not_used], "iolist");
+    let nodes = run(h, "plcnodes", json!({"node": n.hex()})).unwrap();
+    let plan = nodes["nodes"][0]["slots"].as_array().unwrap().iter().find(|x| x["slot"] == c.hex().as_str()).unwrap().clone();
+    assert_eq!(of(&plan), [used, reserved, spare, not_used], "plcnodes");
     let t = tag(h, c);
     let row = listed(h, &t);
     let csv = ["Used", "Reserved", "Spare", "Not used"].map(|k| row[k].clone());
     assert_eq!(csv, [used, reserved, spare, not_used].map(|n| n.to_string()), "the CSV");
-    let page = printed(h, "plcrack");
+    let page = printed(h, "plcnodes");
     assert!(page.contains(&format!("{used} of {} used", used + reserved + spare + not_used)), "the node on the page: {page:?}");
     let page = printed(h, "iolist");
     assert!(page.iter().any(|x| x.contains(&t) && x.ends_with(&words)), "the I/O list's heading: {page:?}");
     pick(h, n);
 }
 
-/// On the printed node, each slot's tag is under its slot, as it is on the module in the panel.
+/// On the printed node, each slot's tag is under its slot, as it is on the slot in the panel.
 #[test]
 fn the_printed_node_has_each_slots_tag_under_it() {
     use ecad_canvas::doc::EntityKind;
@@ -210,13 +218,14 @@ fn the_printed_node_has_each_slots_tag_under_it() {
     let (_tmp, mut h) = demo(deltas.clone());
     let n = node(&mut h, "plccpu", 8);
     let slots = [slot(&mut h, &n, "plcdi", 16), slot(&mut h, &n, "plcdq", 16), slot(&mut h, &n, "plcai", 4)];
-    printed(&mut h, "plcrack");
+    printed(&mut h, "plcnodes");
     if let Ok(st) = h.state_mut().cad.session.state_mut() {
         let _ = st.set_view(ecad_canvas::View { center: ecad_canvas::geom::Vec2::new(122.0, 255.0), height: 75.0 });
     }
     h.run_steps(4);
     take(&h, &deltas, "printed-node.png");
-    let tags: Vec<String> = [n].into_iter().chain(slots).map(|c| tag(&mut h, c)).collect();
+    let cpu = controller(&mut h, n);
+    let tags: Vec<String> = [cpu].into_iter().chain(slots).map(|c| tag(&mut h, c)).collect();
     let d = h.state().cad.session.doc().unwrap();
     let texts: Vec<(String, f64, f64)> = d
         .model
@@ -233,7 +242,7 @@ fn the_printed_node_has_each_slots_tag_under_it() {
         .map(|v| v.iter().fold([f64::MAX, f64::MIN, f64::MAX, f64::MIN], |b, (x, y)| [b[0].min(*x), b[1].max(*x), b[2].min(*y), b[3].max(*y)]))
         .collect();
     let within = |b: &[f64; 4], x: f64, y: f64| b[0] < x && x < b[1] && b[2] < y && y < b[3];
-    for (tag, head) in tags.iter().zip(["Head", "Slot 1", "Slot 2", "Slot 3"]) {
+    for (tag, head) in tags.iter().zip(["Slot 0", "Slot 1", "Slot 2", "Slot 3"]) {
         let at = |w: &str| texts.iter().find(|(t, ..)| t == w).map(|(_, x, y)| (*x, *y)).unwrap_or_else(|| panic!("{w} in {texts:?}"));
         let ((hx, hy), (tx, ty)) = (at(head), at(tag));
         // The smallest outline round `Slot 1`: the sheet's frame is round them all.

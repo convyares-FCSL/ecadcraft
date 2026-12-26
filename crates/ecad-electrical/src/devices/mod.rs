@@ -23,6 +23,7 @@ pub mod hover;
 pub mod json;
 pub mod kinds;
 pub mod merge;
+pub mod network;
 pub mod next_symbol;
 pub mod placing;
 pub mod polarity;
@@ -114,7 +115,7 @@ fn planned_device_on(doc: &Document, base: &[Op], ops: &[Op], id: DeviceId) -> O
         match op {
             Op::CreateDevice { id: x, device } | Op::ModifyDevice { id: x, after: device, .. } if *x == id => d = Some(device.clone()),
             Op::DeleteDevice { id: x, .. } if *x == id => d = None,
-            // Another symbol for the device (a card's body placed after its channel cells).
+            // Another symbol for the device (a slot's body placed after its channel cells).
             Op::SetDeviceDefinition { id: x, after, .. } if *x == id => {
                 if let Some(d) = d.as_mut() {
                     d.definition = *after;

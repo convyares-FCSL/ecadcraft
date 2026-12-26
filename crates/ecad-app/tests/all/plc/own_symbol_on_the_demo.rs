@@ -4,8 +4,8 @@
 use super::counts_on_the_demo::{H, demo, run};
 use crate::canvas::mouse::{Deltas, doc};
 use crate::pages::project_panel::take;
-use ecad_electrical::plc::card_type_of;
-use ecad_electrical::plc::rack::CardType;
+use ecad_electrical::plc::node::SlotKind;
+use ecad_electrical::plc::slot_kind_of;
 use ecad_electrical::symbols::{catalogue, reps};
 use ecad_model::DeviceId;
 use serde_json::{Value, json};
@@ -66,23 +66,23 @@ fn a_node_drawn_with_the_projects_own_symbol_is_placed_in_one_step() {
     let placed = run(&mut h, "place", json!({"symbol": "cpu1500", "at": [100, 150]})).unwrap();
     let c = device(&placed);
     let d = doc(&mut h);
-    assert_eq!(card_type_of(&d, c), Some(CardType::Cpu), "a node, not a general device");
+    assert_eq!(slot_kind_of(&d, c), Some(SlotKind::Cpu), "a CPU, not a general device");
     assert_eq!(reps::additional(&d, c), [], "drawn once");
     assert!(reps::main_symbol(&d, c).is_some());
     assert_eq!(terminals(&mut h, c), printed(&[]), "named as the part prints them, none counted or added");
-    // It takes slots as any node does.
-    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "rack": placed["tag"]})).unwrap();
-    assert_eq!(v["rack"], json!(c.hex()), "{v}");
+    // Its node takes slots as any does.
+    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": placed["node"]})).unwrap();
+    assert_eq!(v["node"], placed["node"], "{v}");
     take(&h, &deltas, "own-cpu.png");
 
     // A new version of the symbol is still a CPU, and brings its new terminal to the node drawn with it.
     let mut edit = drawing("CPU 1500", &["X2 P1"]);
     edit["definition"] = made["definition"].clone();
     run(&mut h, "symboledit", edit).unwrap();
-    assert_eq!(card_type_of(&doc(&mut h), c), Some(CardType::Cpu));
+    assert_eq!(slot_kind_of(&doc(&mut h), c), Some(SlotKind::Cpu));
     assert_eq!(terminals(&mut h, c), printed(&["X2 P1"]));
     let again = device(&run(&mut h, "place", json!({"symbol": "cpu1500", "at": [250, 150]})).unwrap());
-    assert_eq!(card_type_of(&doc(&mut h), again), Some(CardType::Cpu));
+    assert_eq!(slot_kind_of(&doc(&mut h), again), Some(SlotKind::Cpu));
 }
 
 /// A node added on no page, then drawn with the project's own symbol: that is its one drawing and those its terminals.
@@ -98,13 +98,13 @@ fn a_node_on_no_page_yet_is_drawn_with_the_projects_own_symbol_alone() {
     assert_eq!(terminals(&mut h, c), printed(&[]));
 }
 
-/// A built-in CPU redrawn as the project's own symbol stays the node it was, with its data and its slots.
+/// A built-in CPU redrawn as the project's own symbol stays the CPU it was, with its data.
 #[test]
-fn a_cpu_whose_symbol_is_edited_stays_a_node_with_its_data() {
+fn a_cpu_whose_symbol_is_edited_stays_a_cpu_with_its_data() {
     let (_tmp, mut h, _) = with_own_cpu(std::sync::Arc::default());
     let placed = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 150]})).unwrap();
     let c = device(&placed);
-    run(&mut h, "setprop", json!({"device": c.hex(), "key": "plc.slots", "value": "8"})).unwrap();
+    run(&mut h, "setprop", json!({"device": c.hex(), "key": "plc.channels", "value": "8 DI"})).unwrap();
     let was = doc(&mut h).devices()[&c].clone();
     let labels = terminals(&mut h, c);
     let points: Vec<Value> = labels.iter().enumerate().map(|(i, l)| json!({"key": l, "label": l, "at": [-25.0 + 10.0 * i as f64, 15.0]})).collect();
@@ -116,5 +116,5 @@ fn a_cpu_whose_symbol_is_edited_stays_a_node_with_its_data() {
     run(&mut h, "symboledit", edit).unwrap();
     let now = doc(&mut h).devices()[&c].clone();
     assert_ne!(now.definition, was.definition, "drawn with the project's symbol");
-    assert_eq!(now.device_type, was.device_type, "its slots, current and network are kept");
+    assert_eq!(now.device_type, was.device_type, "its channels are kept");
 }

@@ -1,4 +1,4 @@
-# The page, cable and rating table catalogues and the wire category. Wire types are typed records
+# The page, cable and rating table catalogues and the wire type a wire has by default. Wire types are typed records
 # in `wire_types.toml`.
 # Built-in defaults. Values only: each key's kind, range, levels and
 # label stay in the registry (`src/defaults/`), so this file cannot widen what is allowed.
@@ -6,7 +6,7 @@
 # field's built-in, [styles.<catalogue>.<id>] a built-in style's values.
 
 [values]
-"wire.category" = "none"
+"wire.type" = "none"
 
 [fields.page]
 sheet = "project"
@@ -51,6 +51,8 @@ manufacturer = ""
 description = ""
 supplier = ""
 supplier_part_no = ""
+datasheet = ""
+link = ""
 pack_size = ""
 on_bom = ""
 supplied = ""
@@ -65,6 +67,9 @@ approval = ""
 [fields.ratingtable]
 source = ""
 rows = ""
+
+[fields.plcpart]
+manufacturer = ""
 
 [fields.heattransfer]
 k = ""

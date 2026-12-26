@@ -56,6 +56,10 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
+    /// Where it joins each network it is on ([`crate::objects::network`]), in order; left out while it joins none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[merge(show = crate::objects::network::connections_shown)]
+    pub network_connections: Vec<crate::objects::network::NetworkConnection>,
     /// Whether it works one way round only, when a person has said so for this device: over its symbol's own
     /// ([`SymbolDefaults::has_polarity`](crate::SymbolDefaults)). Left out while it is as its symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,12 +236,14 @@ impl Device {
             return self.tag();
         }
         // The main part's fields, by the words its columns and exports use.
-        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+        use crate::objects::devices::{DATASHEET_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
             MANUFACTURER_PART_NO_KEY => return self.manufacturer_part_no(),
             MANUFACTURER_KEY => return self.manufacturer(),
             SUPPLIER_KEY => return self.supplier(),
             SUPPLIER_PART_NO_KEY => return self.supplier_part_no(),
+            DATASHEET_KEY => return self.main.as_ref().and_then(|m| m.datasheet()),
+            LINK_KEY => return self.main.as_ref().and_then(|m| m.link()),
             _ => {}
         }
         match crate::TextField::of_key(key) {
@@ -325,7 +331,7 @@ impl Device {
 
 /// How many conductors a connection point accepts: 1 to
 /// [`Accepts::MAX`]; two unless its symbol says more (PE bars, earth studs). The wire order chains
-/// through a point that accepts two and fans out (a star) from one that accepts more; a point
+/// through a point that accepts two and fans out (a star) from an earth point that accepts more and has room for all; a point
 /// with more wires than it accepts is a Checks error. Any other number is a read error.
 ///
 /// # Example

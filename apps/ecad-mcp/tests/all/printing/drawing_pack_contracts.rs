@@ -30,7 +30,7 @@ fn refused_with_writes_off(command: &str, params: Value) {
 fn fence_point_and_project_symbol_tag_by_the_agent_and_refused_with_writes_off() {
     let mut c = Client::new(EcadMcp::in_memory("mcp packfix", 9190, Options { write: true, agent: None }).unwrap());
     by_agent(&mut c, "wire", json!({"points": [[100, 250], [100, 150]]}));
-    let v = by_agent(&mut c, "plcchannels", json!({"type": "IOL", "point": "US", "from": [94, 200], "to": [106, 200]}));
+    let v = by_agent(&mut c, "plcchannels", json!({"plc_type": "IOL", "point": "US", "from": [94, 200], "to": [106, 200]}));
     assert_eq!(v["channels"], json!([0]), "{v}");
     by_agent(
         &mut c,
@@ -41,6 +41,6 @@ fn fence_point_and_project_symbol_tag_by_the_agent_and_refused_with_writes_off()
     let v = by_agent(&mut c, "place", json!({"symbol": "s1", "at": [200, 100], "tag": "B07"}));
     assert_eq!(v["tag"], json!("-B07"), "{v}");
 
-    refused_with_writes_off("plcchannels", json!({"type": "IOL", "point": "US", "from": [94, 200], "to": [106, 200]}));
+    refused_with_writes_off("plcchannels", json!({"plc_type": "IOL", "point": "US", "from": [94, 200], "to": [106, 200]}));
     refused_with_writes_off("place", json!({"symbol": "s1", "at": [200, 100], "tag": "B07"}));
 }

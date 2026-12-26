@@ -23,7 +23,7 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, Ta
 use crate::reports::report::{From, ReportColumns, ReportRows};
 
 pub const CABLE: ColumnId = ColumnId(0);
-pub(crate) const TYPE: ColumnId = ColumnId(1);
+pub const TYPE: ColumnId = ColumnId(1);
 pub const CORES: ColumnId = ColumnId(2);
 pub const LENGTH: ColumnId = ColumnId(3);
 pub const FROM: ColumnId = ColumnId(4);
@@ -31,6 +31,9 @@ pub const TO: ColumnId = ColumnId(5);
 pub(crate) const GLANDS: ColumnId = ColumnId(6);
 pub(crate) const USED: ColumnId = ColumnId(7);
 pub(crate) const CHECKS: ColumnId = ColumnId(8);
+/// The web addresses of the cable's part.
+pub const DATASHEET: ColumnId = ColumnId(9);
+pub const LINK: ColumnId = ColumnId(10);
 
 /// The table's columns: the tag, type and length are typed in their cells (each one `cableedit`, as
 /// Properties sets them); the rest is read from the drawing and the plan.
@@ -44,6 +47,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(TO.0, en!("cables.list.to"), Width::Initial(390.0)),
         Column::read(GLANDS.0, en!("cables.list.glands"), Width::Initial(120.0)),
         Column::read(USED.0, en!("cables.list.cores_used"), Width::Initial(110.0)),
+        Column::read(DATASHEET.0, en!("wires.rating.datasheet"), Width::Initial(220.0)).off_until_ticked(),
+        Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
     cols.extend(user_columns(Object::Cable, names, true));
     cols.push(Column::read(CHECKS.0, en!("cables.list.checks"), Width::Remainder));
@@ -117,6 +122,8 @@ pub struct RowInfo {
     /// Each end's plan (`=PUMP +CAB1`), from, to.
     pub planned: [Option<String>; 2],
     pub glands: [Option<String>; 2],
+    /// The web addresses of its part, its own or its type's.
+    pub web: crate::shell::web::Addresses,
     /// The offered cores no member uses; `None` when no offer is known.
     pub spare: Option<usize>,
 }
@@ -205,6 +212,10 @@ impl ReportColumns for CablesSource {
                 let header = if col == CABLE { CableColumn::Tag } else { CableColumn::Length }.header();
                 Cell::Input(r.get(k, header).filter(|c| c.text != "?").map(|c| c.text.clone()).unwrap_or_default())
             }
+            DATASHEET | LINK => {
+                let web = self.info.get(k).and_then(|i| i.web[usize::from(col == LINK)].as_ref());
+                Cell::read(web.map(ToString::to_string).unwrap_or_default())
+            }
             USED => Cell::Text(tr!(
                 "cables.list.k_of_k2",
                 k = (r.text(k, CableColumn::Used.header())).to_string(),
@@ -247,6 +258,12 @@ impl TableSource for CablesSource {
     }
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         crate::reports::report::cell(self, key, col)
+    }
+    fn has_row_menu(&self) -> bool {
+        true
+    }
+    fn row_menu(&self, key: usize) -> Vec<ecad_widgets::table::MenuItem> {
+        crate::shell::web::menu(self.info.get(key).map(|i| &i.web))
     }
 }
 
@@ -547,7 +564,13 @@ impl CablesView {
             self.gos = rows.iter().map(|r| r.go).collect();
             self.source.info = rows
                 .iter()
-                .map(|r| RowInfo { drawn: r.drawn, planned: r.planned.clone(), glands: r.glands.clone(), spare: r.count.spare_count() })
+                .map(|r| RowInfo {
+                    drawn: r.drawn,
+                    planned: r.planned.clone(),
+                    glands: r.glands.clone(),
+                    web: crate::shell::web::read([r.buys.datasheet.as_deref(), r.buys.link.as_deref()]),
+                    spare: r.count.spare_count(),
+                })
                 .collect();
             // The cables not drawn, each with its line (`-W03  H07RN-F 4G1.5 · +CAB1 → +FIELD`).
             self.undrawn = rows.iter().filter(|r| !r.drawn).map(|r| (r.cable, undrawn_line(r))).collect();
@@ -772,6 +795,12 @@ impl CablesView {
         ecad_widgets::table::export::csv(&self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
     }
 
+    /// Every cable for a workbook, whatever page is shown.
+    pub fn grid(&self) -> ecad_widgets::table::export::Grid {
+        use ecad_widgets::table::TableSource;
+        ecad_widgets::table::export::grid(self.table.name, &self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
+    }
+
     /// The selected cable's row.
     pub fn selected(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
@@ -800,7 +829,7 @@ impl CablesView {
         let yes = |on: bool| on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         for e in self.core_table.show(ui, &self.cores) {
             match e {
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col, .. } => {
                     let core = self.cores.rows.text(key, CoreColumn::Core.header());
                     set = match col {
@@ -906,10 +935,14 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     let h = wanted;
                     ui.allocate_ui(egui::vec2(inside, h), |ui| {
                         ui.set_min_height(h);
-                        for e in v.table.show(ui, &v.source) {
+                        let events = v.table.show(ui, &v.source);
+                        if let Some((k, item)) = v.table.take_menu() {
+                            crate::shell::web::open_item(ui.ctx(), v.source.info.get(k).map(|i| &i.web), item);
+                        }
+                        for e in events {
                             match e {
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
-                                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                TableEvent::Export(what) => crate::workspace::export(ui, what),
                                 TableEvent::Commit { key, col, value } => {
                                     if let (Some(n), Some(k)) = (user_field(col), v.ids.get(key).copied()) {
                                         own = Some((k, n, value));
@@ -1031,7 +1064,9 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     if let Some((k, n, value)) = own {
         t.run_line(&crate::workspace::detail::FieldOn::Cable(k).line(ecad_electrical::user_fields::key(n), &value));
     }
-    if let Some((k, field, value)) = typed {
+    if let Some((k, CableField::CableType, value)) = &typed {
+        t.cable_type_typed(*k, value);
+    } else if let Some((k, field, value)) = typed {
         let set = ecad_electrical::cables::commands::cables::CablenewParams::one(field, &value);
         t.cable_ask(k, crate::cables::editor::Ask::Edit(field, Box::new(set)));
     }

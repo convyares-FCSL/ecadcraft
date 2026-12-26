@@ -287,7 +287,7 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
                 .2
         })
         .collect();
-    let e = s.h.run("issuerevision", json!({"description": "First issue"})).unwrap_err();
+    let e = s.h.run("issuerevision", json!({"drawn": "CVA"})).unwrap_err();
     assert_eq!(e, ecad_electrical::releases::revisions::FILL_FIRST);
     let head = s.h.head();
     s.h.run("revision", json!({"description": "First issue"})).unwrap();

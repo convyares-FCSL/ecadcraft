@@ -22,7 +22,7 @@
 //! - [`merge`]: what a value typed in a merge conflict is stored as.
 //! - [`numbering`]: renumbering, fixed and provisional tags.
 //! - [`pages`]: page types, folders, frames, generated pages and the cover.
-//! - [`plc`]: PLC racks, cards and channels, and the PLC lists and sheets.
+//! - [`plc`]: PLC nodes, slots and channels, and the PLC lists and sheets.
 //! - [`properties`]: the ECAD section of the Properties palette and the edits its rows write.
 //! - [`references`]: device and cable references.
 //! - [`releases`]: revisions, issue, release and the pre-release check.

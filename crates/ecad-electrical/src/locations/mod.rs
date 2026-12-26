@@ -619,12 +619,28 @@ pub(crate) fn shown_tag(doc: &Document, c: DeviceId, r: &Representation, tag: &s
             Aspect::Function => resolve_function(doc, c),
             Aspect::Location => rep_location(doc, c, r),
         };
-        let (Some(key), Some(full)) = (own.key, own.value) else { continue };
-        if rep_context_in(doc, a, r, cache).key.as_deref() != Some(key.as_str()) {
-            let local = if shown == OnTag::Local { designations::level_of(doc, a, &key) } else { None };
-            prefix.push_str(&local.unwrap_or(full));
+        if own.key.is_some() && rep_context_in(doc, a, r, cache).key != own.key {
+            prefix.push_str(&on_tags(doc, a, &own));
         }
     }
+    if prefix.is_empty() { tag.to_string() } else { located_tag(&prefix, tag) }
+}
+
+/// What the project's tags say of `own`, a function or a location (`a`): the whole designation, its last level, or nothing.
+fn on_tags(doc: &Document, a: Aspect, own: &Located) -> String {
+    use crate::defaults::print::{OnTag, on_tag};
+    let (Some(key), Some(full)) = (&own.key, &own.value) else { return String::new() };
+    match on_tag(doc, a) {
+        OnTag::None => String::new(),
+        OnTag::Local => designations::level_of(doc, a, key).unwrap_or_else(|| full.clone()),
+        OnTag::Full => full.clone(),
+    }
+}
+
+/// `tag` where no page says the function and location, as on the label on the device: both before it, as the project shows
+/// them on its tags (`=F1+CP1-K01`).
+pub(crate) fn tag_alone(doc: &Document, function: &Located, location: &Located, tag: &str) -> String {
+    let prefix = format!("{}{}", on_tags(doc, Aspect::Function, function), on_tags(doc, Aspect::Location, location));
     if prefix.is_empty() { tag.to_string() } else { located_tag(&prefix, tag) }
 }
 

@@ -68,8 +68,8 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
     if !strip && !connector && !bought {
         unbought = true;
     }
-    // One left out buys nothing on purpose.
-    let unbought = unbought && named && on != OnBom::LeftOut;
+    // One left out buys nothing on purpose, and a collection (a PLC node) is only what is in it.
+    let unbought = unbought && named && !comp.device_type.is_collection() && on != OnBom::LeftOut;
     // A strip has one BOM row per terminal type, from the strip model; its
     // part lines are entries like a device's.
     // The part's own words; with none, the device's description, else its symbol's name (worked out here,
@@ -90,6 +90,8 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         manufacturer_part_no: row.manufacturer_part_no.clone(),
         supplier_part_no: row.supplier_part_no.clone(),
         supplier: clean(comp.supplier()),
+        datasheet: clean(part.datasheet()),
+        link: clean(part.link()),
         pack_size: part.pack_size.clone(),
         ratings: comp.device_type.rating_parts(),
         qty: Qty(part.count().0),
@@ -145,6 +147,8 @@ fn lines(doc: &Document, c: DeviceId, comp: &ecad_model::Device, row: &DeviceRow
             manufacturer_part_no: l.manufacturer_part_no.clone(),
             supplier_part_no: l.supplier_part_no.clone(),
             supplier: l.supplier.clone(),
+            datasheet: l.datasheet.as_ref().map(ToString::to_string),
+            link: l.link.as_ref().map(ToString::to_string),
             pack_size: l.pack_size.clone(),
             ratings: Vec::new(),
             qty: l.qty,
@@ -191,6 +195,8 @@ pub(crate) fn loose(doc: &Document, id: LoosePartId) -> Vec<Entry> {
             manufacturer_part_no: clean(line.manufacturer_part_no),
             supplier_part_no: clean(line.supplier_part_no),
             supplier: clean(line.supplier),
+            datasheet: clean(p.part.datasheet()),
+            link: clean(p.part.link()),
             pack_size: line.pack_size,
             ratings: Vec::new(),
             qty: Qty(line.qty.0),
@@ -379,6 +385,8 @@ pub(super) fn panel_entry(
         manufacturer_part_no: clean(part.manufacturer_part_no()),
         supplier_part_no: clean(part.supplier_part_no()),
         supplier: clean(part.supplier()),
+        datasheet: clean(part.datasheet()),
+        link: clean(part.link()),
         pack_size: part.pack_size.clone(),
         ratings: Vec::new(),
         qty,

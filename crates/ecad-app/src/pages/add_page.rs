@@ -1,4 +1,4 @@
-//! Add to project: the one dialog that adds a generated page (PLC racks, I/O list, terminal plan,
+//! Add to project: the one dialog that adds a generated page (PLC nodes, I/O list, terminal plan,
 //! terminal strips, cable schedule, BOM by location, cover, contents, revision history) from the
 //! Project tab. ECAD never adds these pages by itself.
 //!
@@ -49,9 +49,10 @@ impl Offer {
 }
 
 /// Every kind, in the order the list shows them.
-pub const OFFERS: [Offer; 12] = [
-    Offer { kind: GenKind::PlcRack, graphic: false },
+pub const OFFERS: [Offer; 13] = [
+    Offer { kind: GenKind::PlcNodes, graphic: false },
     Offer { kind: GenKind::IoList, graphic: false },
+    Offer { kind: GenKind::IoTest, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: true },
     Offer { kind: GenKind::Cables, graphic: false },
@@ -265,7 +266,7 @@ fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
 pub fn offer_for(tab: crate::shell::ListsView) -> usize {
     use crate::shell::ListsView;
     let kind = match tab {
-        ListsView::Plc => GenKind::PlcRack,
+        ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
         ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,

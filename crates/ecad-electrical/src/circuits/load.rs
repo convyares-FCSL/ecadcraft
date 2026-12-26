@@ -270,7 +270,7 @@ impl<'a> Flows<'a> {
         self.read.get(key)
     }
 
-    /// The most loaded line of source `key`, which current passes through: each of its poles with the loads fed through
+    /// The most loaded line of source `key`: each of its poles or lines with the loads fed through
     /// it, as [`NetLoads`] gives them to the pole's net.
     pub(super) fn most_loaded(&mut self, budget: &budget::Budget, key: &'a SourceKey) -> Option<MostLoaded> {
         let (ty, walk) = self.tree.sources.get(key)?;

@@ -1,6 +1,6 @@
-//! PLC visuals in the app: Lists ▸ PLC shows the rack's tiles over the
+//! PLC visuals in the app: Lists ▸ PLC shows the node's tiles over the
 //! channel table; a tile filters the table, a square selects its row, Make its page draws an
-//! undrawn card, Description is edited in the table, and the strip follows its update map.
+//! undrawn slot, Description is edited in the table, and the strip follows its update map.
 //! A screenshot when `ECAD_TESTER_SHOTS` names a folder.
 
 use crate::common::ById;
@@ -39,9 +39,9 @@ fn tagged(h: &mut H, tag: &str) -> DeviceId {
     ecad_electrical::devices::tags::device_named(&doc(h), tag).unwrap_or_else(|e| panic!("{tag}: {e}"))
 }
 
-/// Fixture P51 in short: a CPU with six cards in slots 1–6 on the rack page; the DI card's first
+/// Fixture P51 in short: a CPU with six slots in slots 1–6 on the node page; the DI slot's first
 /// eight channels fenced on wires; three DQ channels described (reserved) but no DQ cell drawn; the
-/// AI card on its own page; DI channel 3 typed with channel 0's address (a check).
+/// AI slot on its own page; DI channel 3 typed with channel 0's address (a check).
 fn fixture(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol"].iter().enumerate() {
@@ -52,12 +52,12 @@ fn fixture(h: &mut H) {
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
-    ok(h, r#"plcchannels {"card":"-N01S01","from":[55,100],"to":[205,100]}"#);
+    ok(h, r#"plcchannels {"slot":"-N01S01","from":[55,100],"to":[205,100]}"#);
     for (ch, text) in [(0, "Pump 1 run"), (1, "Pump 2 run"), (2, "Mixer run")] {
-        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"slot":"-N01S02","channel":{ch},"text":"{text}"}}"#));
     }
-    ok(h, r#"plcpage {"card":"-N01S03"}"#);
-    ok(h, r#"plcchannel {"card":"-N01S01","channel":3,"address":"I0.0"}"#);
+    ok(h, r#"plcpage {"slot":"-N01S03"}"#);
+    ok(h, r#"plcchannel {"slot":"-N01S01","channel":3,"address":"I0.0"}"#);
 }
 
 fn show_plc(h: &mut H) {
@@ -77,20 +77,20 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     show_plc(&mut h);
     let (di, dq) = (tagged(&mut h, "-N01S01"), tagged(&mut h, "-N01S02"));
     let v = view(&h);
-    assert!(v.chips.len() == 1, "one rack, no chips drawn: {:?}", v.chips);
+    assert!(v.chips.len() == 1, "one node, no chips drawn: {:?}", v.chips);
     let names: Vec<String> = v.strip.iter().map(|t| t.name.clone()).collect();
-    assert_eq!(names, ["rack", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
+    assert_eq!(names, ["0", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
     assert_eq!(v.totals, "8 used, 3 reserved, 37 spare", "of 16 + 16 + 4 + 4 + 4 + 4 channels");
     // The first slot is selected: all its 16 channels, used and free, in the signal columns.
     assert_eq!(v.source.only(), Some(di));
     assert_eq!((v.source.total, v.source.folded), (16, 0));
-    assert!(v.source.columns().iter().all(|c| c.id != list::CARD), "one slot's rows do not repeat its tag");
+    assert!(v.source.columns().iter().all(|c| c.id != list::SLOT), "one slot's rows do not repeat its tag");
     // Squares: in use, reserved, a check.
     let dq_tile = &v.strip[2];
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
     assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
-    // No page is added by itself: the AI card's page is the next one, 2.
+    // No page is added by itself: the AI slot's page is the next one, 2.
     let go = |i: usize| view(&h).strip[i].go.clone().map(|(_, kind)| kind);
     assert_eq!(go(3), Some(ecad_widgets::table::strip::GoKind::GoTo), "the AI slot is drawn: its mark goes to its page");
     assert_eq!(go(2), Some(ecad_widgets::table::strip::GoKind::Make), "the DQ slot is not: its mark makes its page");
@@ -140,7 +140,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     show_plc(&mut h);
     assert!(look(view(&h)) == before, "no tile and no row changed");
 
-    // L: Make its page draws the DQ card on a new page, one transaction; the tile then links it.
+    // L: Make its page draws the DQ slot on a new page, one transaction; the tile then links it.
     let pages = doc(&mut h).page_order().len();
     let before = head(&mut h);
     h.get_by_id("ecad.plc.tile.2.makepage").click();
@@ -151,24 +151,24 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert!(h.query_by_id("ecad.plc.tile.2.makepage").is_none());
     assert!(view(&h).strip[2].go.as_ref().is_some_and(|(name, _)| name.starts_with("ecad.plc.tile.2.page.")), "its mark now goes to the page");
 
-    // Selecting a drawn card's tile selects its symbols, so the inspector shows the card; Lists
+    // Selecting a drawn slot's tile selects its symbols, so the inspector shows the slot; Lists
     // stays on screen.
     h.state_mut().cad.session.set_selection(Vec::new());
     h.get_by_id("ecad.plc.tile.3").click();
     h.run_steps(4);
-    assert!(!h.state().cad.session.selection().is_empty(), "the AI card's symbols are selected");
+    assert!(!h.state().cad.session.selection().is_empty(), "the AI slot's symbols are selected");
     assert_eq!(h.state().shell.state.workspace, Workspace::Plc);
-    take(&h, &deltas, "051-lists-plc-card.png");
+    take(&h, &deltas, "051-lists-plc-slot.png");
 }
 
 #[test]
 fn edit_lines_follow_the_column() {
     use ecad_electrical::plc::iolist::Row;
     let row = |pins: Vec<(ecad_model::ChannelRole, String)>| Row {
-        card: DeviceId(1),
-        card_tag: "-N01S01".into(),
-        rack: None,
-        slot: None,
+        slot: DeviceId(1),
+        slot_tag: "-N01S01".into(),
+        node: None,
+        slot_number: None,
         ty: "DI".into(),
         channel: 3,
         index: 3,
@@ -176,6 +176,8 @@ fn edit_lines_follow_the_column() {
         address_out: None,
         typed: false,
         pins,
+        beside: Vec::new(),
+        terminals_from: ecad_electrical::plc::terminals::Source::Counted,
         text: None,
         state: ecad_electrical::plc::ChannelState::Spare,
         drawn: false,
@@ -185,7 +187,7 @@ fn edit_lines_follow_the_column() {
         targets: Vec::new(),
         wire: None,
         landed: Vec::new(),
-        tag: None,
+        plc_variable: None,
         safe: None,
         safe_default: None,
         safe_fixed: None,
@@ -238,17 +240,17 @@ fn edit(h: &mut H, label: &str, text: &str) {
     h.run_steps(2);
 }
 
-/// Screenshots of the I/O list sheet and the rack sheet, for a person to look at (only when `ECAD_TESTER_SHOTS` names
+/// Screenshots of the I/O list sheet and the node sheet, for a person to look at (only when `ECAD_TESTER_SHOTS` names
 /// a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_the_io_and_rack_sheets() {
+fn screenshots_of_the_io_and_node_sheets() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     fixture(&mut h);
     let di = tagged(&mut h, "-N01S01").hex();
     ok(&mut h, &format!(r#"partset {{"device":"{di}","manufacturer":"Maker","manufacturer_part_no":"DI-16-24V"}}"#));
-    for (name, kind) in [("051-rack-sheet.png", "plcrack"), ("051-iolist-sheet.png", "iolist")] {
+    for (name, kind) in [("051-node-sheet.png", "plcnodes"), ("051-iolist-sheet.png", "iolist")] {
         ok(&mut h, &format!(r#"newpage {{"generated":"{kind}"}}"#));
         h.state_mut().set_workspace(Workspace::Draw);
         h.state_mut().zoom_to_drawing();
@@ -265,17 +267,17 @@ fn screenshots_of_the_io_and_rack_sheets() {
     take(&h, &deltas, "051-iolist-sheet-zoom.png");
 }
 
-/// Screenshots of the cards on the page (only with `ECAD_TESTER_SHOTS`): the DI card fenced on eight wires 20 mm
-/// apart, its body moved to the run's end, and the DQ card's own page, at 180°.
+/// Screenshots of the slots on the page (only with `ECAD_TESTER_SHOTS`): the DI slot fenced on eight wires 20 mm
+/// apart, its body moved to the run's end, and the DQ slot's own page, at 180°.
 #[test]
-fn screenshots_of_the_cards_on_the_page() {
+fn screenshots_of_the_slots_on_the_page() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     fixture(&mut h);
     let di = tagged(&mut h, "-N01S01").hex();
     ok(&mut h, &format!(r#"partset {{"device":"{di}","manufacturer":"Maker A","manufacturer_part_no":"DI-16-24V"}}"#));
-    ok(&mut h, r#"plcpage {"card":"-N01S02"}"#);
+    ok(&mut h, r#"plcpage {"slot":"-N01S02"}"#);
     let d = doc(&mut h);
     let (first, last) = (d.page_order()[0], *d.page_order().last().unwrap());
     let view = |h: &mut H, x: f64, y: f64, height: f64| {
@@ -287,8 +289,8 @@ fn screenshots_of_the_cards_on_the_page() {
     h.state_mut().set_workspace(Workspace::Draw);
     h.state_mut().show_page(first).unwrap();
     view(&mut h, 130.0, 90.0, 150.0);
-    take(&h, &deltas, "051-di-card.png");
+    take(&h, &deltas, "051-di-slot.png");
     h.state_mut().show_page(last).unwrap();
     view(&mut h, 210.0, 150.0, 300.0);
-    take(&h, &deltas, "051-dq-card.png");
+    take(&h, &deltas, "051-dq-slot.png");
 }

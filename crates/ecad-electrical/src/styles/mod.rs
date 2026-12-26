@@ -38,6 +38,7 @@ pub mod gland;
 pub mod heattransfer;
 pub mod page;
 pub mod parttype;
+pub mod plcpart;
 pub mod ratingtable;
 pub mod wire;
 
@@ -49,6 +50,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &cable::CATALOGUE,
     &gland::CATALOGUE,
     &parttype::CATALOGUE,
+    &plcpart::CATALOGUE,
     &ratingtable::CATALOGUE,
     &heattransfer::CATALOGUE,
 ];
@@ -103,6 +105,10 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
     // And an accessory's listed part type.
     if cat.catalogue == StyleCatalogue::PartType {
         c.explicit = doc.style_users(PART_TYPE_KEY, &value).count();
+    }
+    // A PLC part is used by the slots that have its number.
+    if cat.catalogue == StyleCatalogue::PlcPart {
+        c.explicit = plcpart::slots_of(doc, id).count();
     }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();
@@ -208,7 +214,7 @@ pub fn check_record(doc: &Document, cat: &Catalogue, id: &StyleRef, layer: Style
             return Err(CmdError::refused(why));
         }
     }
-    // One category per potential.
+    // One wire type per potential.
     if let Some(pid) = r.body.wire().and_then(|w| w.potential)
         && let Some(other) = wire::WireDraws::new(doc).for_potential(pid).filter(|o| *o != id)
     {
@@ -243,7 +249,31 @@ pub fn with_fields(
 }
 
 /// The keys of a style's part ([`PartLine`]), in the words the lists use.
-pub(crate) const PART_KEYS: [&str; 5] = ["manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "description"];
+pub(crate) const PART_KEYS: [&str; 7] = ["manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "description", "datasheet", "link"];
+
+/// A web address.
+pub(crate) const WEB: Kind =
+    Kind::Parsed { max_chars: ecad_model::naming::web::WebAddress::MAX, parse: |s| ecad_model::naming::web::WebAddress::new(s).is_ok() };
+
+/// Whether field `key` of a type is a web address: its own datasheet and link, or its ferrule's.
+pub fn is_web(key: &str) -> bool {
+    use ecad_model::objects::devices::{DATASHEET_KEY, LINK_KEY};
+    matches!(key.strip_prefix("ferrule_").unwrap_or(key), DATASHEET_KEY | LINK_KEY)
+}
+
+/// The web address of the datasheet of what is of the type.
+pub(crate) const fn datasheet_field() -> Field {
+    web_field("datasheet", ecad_model::objects::parts::DATASHEET)
+}
+
+/// The web address of the company's own place for what is of the type.
+pub(crate) const fn link_field() -> Field {
+    web_field("link", ecad_model::objects::parts::LINK)
+}
+
+const fn web_field(key: &'static str, label: &'static str) -> Field {
+    Field { key, label, kind: WEB, slot: ecad_model::registry::data::Slot::new(&crate::defaults::data::DATA), over: None }
+}
 
 /// Pack sizes: `5, 10`.
 pub(crate) const PACK: Kind = Kind::Parsed { max_chars: 120, parse: |s| ecad_model::objects::bom::PackSizes::parse(s).is_some() };
@@ -303,6 +333,8 @@ pub(crate) fn part_text<'a>(part: &'a PartLine, key: &str) -> Option<&'a str> {
         "supplier" => part.supplier(),
         "supplier_part_no" => part.supplier_part_no(),
         "description" => part.description.as_ref().map(|v| v.as_str()),
+        "datasheet" => part.datasheet(),
+        "link" => part.link(),
         _ => None,
     }
 }
@@ -323,6 +355,8 @@ pub(crate) fn set_part_text(part: &mut Option<PartLine>, key: &str, value: Optio
         "manufacturer" => line.manufacturer = text_of(key, v)?,
         "manufacturer_part_no" => line.manufacturer_part_no = text_of(key, v)?,
         "supplier" => line.supplier = text_of(key, v)?,
+        "datasheet" => line.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, v)?,
+        "link" => line.link = crate::reports::commands::parts::web_address(ecad_model::objects::parts::LINK, v)?,
         _ => line.supplier_part_no = text_of(key, v)?,
     }
     *part = (!line.is_blank()).then_some(line);
@@ -338,6 +372,8 @@ pub(crate) fn part_line(text: impl Fn(&str) -> Option<String>) -> PartLine {
         supplier: part("supplier"),
         supplier_part_no: part("supplier_part_no"),
         description: text("description").and_then(|v| v.parse().ok()),
+        datasheet: text("datasheet").and_then(|v| v.parse().ok()),
+        link: text("link").and_then(|v| v.parse().ok()),
         pack_size: text("pack_size").and_then(|v| ecad_model::objects::bom::PackSizes::parse(&v)).unwrap_or_default(),
         on_bom: text("on_bom").and_then(|v| ecad_model::naming::words::flag(&v)).map(listed),
         ..PartLine::default()
@@ -374,7 +410,7 @@ mod tests {
             }
             for e in (c.choices)() {
                 assert!(matches!(e.kind, Kind::Style(w) if w.catalogue == c.catalogue), "{}", e.key);
-                // The category choice's built-in is `none`, no category.
+                // The wire type choice's built-in is `none`, no wire type.
                 let b = StyleRef::parse(&builtin_word(e));
                 // No cable type and no rating table, either.
                 let none = matches!(

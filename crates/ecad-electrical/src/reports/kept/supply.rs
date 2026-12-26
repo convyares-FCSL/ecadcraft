@@ -43,6 +43,8 @@ impl ReportModels {
                 manufacturer_part_no: r.manufacturer_part_no.clone(),
                 article: r.buys.supplier_part_no.clone().map(Agreed::All),
                 supplier: r.buys.supplier.clone().map(Agreed::All),
+                datasheet: r.buys.datasheet.clone().map(Agreed::All),
+                link: r.buys.link.clone().map(Agreed::All),
                 pack_size: r.buys.pack_size.clone(),
                 supply: Some(Supply::Cable(r.cable)),
                 cables: vec![r.cable],
@@ -77,11 +79,11 @@ impl ReportModels {
             .collect()
     }
 
-    /// A row per part, size and colour of the wire listed, among wires whose type has a part number: its metres
-    /// ([`WireMetres`]), with how many wires and how many are estimated in the description. No Qty when nothing is known.
+    /// A row per part, size and colour of the wire listed, among wires whose type has a part number; the part is blank when
+    /// no type of the wire's size has one. Its metres ([`WireMetres`]), with how many wires and how many are estimated in the description. No Qty when nothing is known.
     fn wire_bom(&self) -> Vec<BomRow> {
         let setup = self.view.setup;
-        let mut groups: BTreeMap<_, (WireMetres, Option<String>, PackSizes)> = BTreeMap::new();
+        let mut groups: BTreeMap<_, (WireMetres, Option<String>, PackSizes, [Option<String>; 2])> = BTreeMap::new();
         for w in self.wires.values() {
             let Some(p) = w.part.as_ref().filter(|p| p.listed(setup)) else { continue };
             let key = (
@@ -90,14 +92,17 @@ impl ReportModels {
                 w.colour.clone().unwrap_or_default(),
                 w.cross_section.clone().unwrap_or_default(),
             );
-            let g = groups.entry(key).or_insert_with(|| (WireMetres::default(), p.description.clone(), PackSizes::default()));
+            let g = groups.entry(key).or_insert_with(|| (WireMetres::default(), p.description.clone(), PackSizes::default(), [None, None]));
             g.0.add(w.length, p.allowance);
             g.2.add(&p.pack_size);
+            for (kept, own) in g.3.iter_mut().zip([&p.datasheet, &p.link]).filter(|(kept, _)| kept.is_none()) {
+                kept.clone_from(own);
+            }
         }
         let given = |t: String| (!t.is_empty()).then_some(t);
         groups
             .into_iter()
-            .map(|((pn, manufacturer, colour, size), (metres, description, pack_size))| {
+            .map(|((pn, manufacturer, colour, size), (metres, description, pack_size, [datasheet, link]))| {
                 let (colour, size) = (given(colour), given(size));
                 let shown = colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(self.colour_style, c));
                 let what = description.map_or(Fill::Word("Wire"), Fill::Text);
@@ -115,9 +120,11 @@ impl ReportModels {
                     metres: true,
                     description: Some(words.english()),
                     worked: Some(words),
-                    described: true,
+                    described: pn.is_some(),
                     manufacturer,
-                    manufacturer_part_no: Some(pn),
+                    manufacturer_part_no: pn,
+                    datasheet: datasheet.map(Agreed::All),
+                    link: link.map(Agreed::All),
                     pack_size,
                     supply: Some(Supply::Wire { size, colour }),
                     item: true,

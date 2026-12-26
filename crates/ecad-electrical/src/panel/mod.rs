@@ -213,7 +213,12 @@ pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
     let mut held: std::collections::BTreeMap<LocationId, bool> = std::collections::BTreeMap::new();
     let mut is_held =
         |l: LocationId| *held.entry(l).or_insert_with(|| way_to_enclosure(doc, l).last().and_then(|l| enclosure_at(doc, *l)) == Some(e));
-    doc.devices().keys().copied().filter(|d| crate::locations::location_id(doc, *d).is_some_and(&mut is_held)).collect()
+    doc.devices()
+        .iter()
+        .filter(|(_, x)| !x.device_type.is_collection())
+        .map(|(d, _)| *d)
+        .filter(|d| crate::locations::location_id(doc, *d).is_some_and(&mut is_held))
+        .collect()
 }
 
 /// The panel layout overview page of enclosure `e` (both faces, whole: it holds the footprints), if it has one.
@@ -294,7 +299,10 @@ pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
 /// Whether device `d` still has a place to be given in its enclosure: it is in one, has no footprint and is not mounted
 /// elsewhere.
 pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
-    footprint_of(doc, d).is_none() && !mounts_elsewhere(doc, d) && enclosure_of(doc, d).is_some()
+    doc.devices().get(&d).is_some_and(|x| !x.device_type.is_collection())
+        && footprint_of(doc, d).is_none()
+        && !mounts_elsewhere(doc, d)
+        && enclosure_of(doc, d).is_some()
 }
 
 fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {

@@ -23,7 +23,7 @@ the device:
 
 - **Identity**: Tag, Function, Location, Description, the symbol type and its tag prefix;
 - **Parts**: Manufacturer, Manufacturer Part No, **Qty** (how many of its main part the device takes: `2`, or `2.5 m` for a
-  length), Supplier, Supplier Part No, Pack size, Stock length (for a length) and the ticks **Include in BOM** and **Consumable** (see
+  length), Supplier, Supplier Part No, Pack size, Stock length (for a length), [Datasheet and Link](devices.md#datasheet-and-link) and the ticks **Include in BOM** and **Consumable** (see
   [Consumables](reports.md#consumables)). **+ Accessory** adds a part line; with accessories, a click on a
   line's card shows its fields to type in, and **Remove** takes it off (see [reports.md](reports.md#part-lines));
 - **Rating and datasheet** (folded): size, mounting, cut-out, a strip's pitch and the power values;
@@ -111,7 +111,7 @@ panel row, an asset number, who checked it. Devices, cables, enclosures, loose B
   name it again and they are back.
 - **In the lists**: Devices, Cables and Panels each have a column for every named field of their type, off until you tick
   it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. The filter finds a value, ticked or not, and
-  **Copy as CSV** has the columns ticked. The BOM and the cable report have theirs under **Columns**
+  **Copy as CSV** and **Save as Excel…** have the columns ticked. The BOM and the cable report have theirs under **Columns**
   ([Reports](reports.md)); a [title block](pages.md) can show a page's.
 - Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so.
 

@@ -1,5 +1,5 @@
-//! Look checks: the shell on the demo project in both themes, at 1920 × 1080 and
-//! 1536 × 864, and in German, with the workspace switcher and a group's list open. Written to
+//! Look checks: the shell on the demo project in both themes, at 1920 × 1080, 1920 × 1000 (one row), 1536 × 864 and
+//! 1366 × 768, and in German, with the workspace switcher and a group's list open. Written to
 //! `$ECAD_TESTER_SHOTS` when it names a folder and a wgpu adapter exists; nothing is asserted about the
 //! pictures.
 
@@ -39,7 +39,7 @@ fn look_check_title_bar_tile_and_ribbon() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
-    for (w, hgt) in [(1920.0, 1080.0), (1536.0, 864.0)] {
+    for (w, hgt) in [(1920.0, 1080.0), (1920.0, 1000.0), (1536.0, 864.0), (1366.0, 768.0)] {
         for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
             let deltas: Deltas = std::sync::Arc::default();
             let mut h = window(w, hgt, deltas.clone());
@@ -296,7 +296,7 @@ fn look_check_other_tables() {
     }
 }
 
-/// The PLC workspace on a rack of six cards: the output card picked (its channels below, the card in
+/// The PLC workspace on a node of six cards: the output card picked (its channels below, the card in
 /// Properties), then one of its channels picked.
 #[test]
 fn look_check_plc() {
@@ -333,10 +333,10 @@ fn look_check_plc() {
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-plc-channel.png"));
     // Network: the node on a network with an address, drawn by its network over the table of nodes.
-    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01").ok().map(|c| c.hex());
+    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01S00").ok().map(|c| c.hex());
     if let Some(c) = a01 {
-        crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network","value":"PROFINET"}}"#));
-        crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network.address","value":"192.168.1.10"}}"#));
+        let line = format!(r#"networkconnection {{"device":"{c}","network":"profinet","address":"192.168.1.10"}}"#);
+        crate::canvas::mouse::ok(&mut h, &line);
     }
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);
     if let Some(r) = h.state_mut().dialogs.reports.as_mut() {

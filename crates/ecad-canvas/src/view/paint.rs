@@ -3,12 +3,13 @@
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, vec2};
 
+use super::beside::{self, Note};
 use super::cursor::{draw_crosshair, draw_snap_mark, draw_tracking};
 use super::draw::{self, Dragged, Highlight, Look, draw_drag_gpu, draw_highlight, draw_highlight_gpu, draw_list, draw_list_gpu};
 use super::list::{ensure_list, preview};
 use super::theme::Tokens;
 use super::xf::Xf;
-use super::{CadApp, grid, grip_values, grips, pictures, state::CanvasState, typing, value_boxes};
+use super::{CadApp, grid, grip_values, grips, i18n, pictures, state::CanvasState, typing, value_boxes};
 use crate::own::doc::color::Rgb;
 use crate::own::geom::{Mat3, Vec2};
 use crate::own::render::DisplayList;
@@ -29,6 +30,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     let p = &ui.painter_at(xf.rect);
     let bg = Rgb(t.canvas.r(), t.canvas.g(), t.canvas.b());
     p.rect_filled(xf.rect, 0.0, t.canvas);
+    app.canvas.ground = Some(p.add(Shape::Noop));
     ensure_list(app, xf, ui.ctx());
     grid::draw_grid(app, p, xf);
     let lineweights = app.session.settings.lwdisplay;
@@ -47,13 +49,15 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     commands_drawing(app, p, xf, bg);
     selection_band(app, p, xf, at.raw, &t);
 
-    let shown = app.canvas.cursor.is_some();
-    if shown {
+    let mut notes = Vec::new();
+    if let Some(c) = app.canvas.cursor {
+        notes.extend(app.session.says(c).map(|s| Note { text: s.text, refused: s.refused }));
+        if let Some(hit) = app.canvas.snap {
+            draw_snap_mark(p, xf.to_screen(hit.point), &hit);
+            notes.push(Note::new(i18n::t(hit.name)));
+        }
         let far = xf.world_bounds().height() * 4.0;
-        draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), far);
-    }
-    if let Some(hit) = app.canvas.snap.filter(|_| shown) {
-        draw_snap_mark(p, xf.to_screen(hit.point), &hit);
+        notes.extend(draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), far).map(Note::new));
     }
     if app.session.prompting() || app.cmd.options.is_some() {
         typing::keyboard(app, ui.ctx());
@@ -66,9 +70,8 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     }
     // A distance keeps its prompt and options beside its one field.
     let fields = grip_values::draw(app, p);
-    if !fields || app.session.current_prompt().is_some_and(|p| p.distance) {
-        value_boxes::draw(app, p, pointer, fields);
-    }
+    let asks = !fields || app.session.current_prompt().is_some_and(|p| p.distance);
+    value_boxes::draw(app, &beside::painter(ui.ctx(), xf.rect), pointer, &notes, asks.then_some(fields));
 }
 
 /// The object under the pointer, or the part of it a click changes, and the selected ones.

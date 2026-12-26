@@ -164,7 +164,7 @@ fn channel(doc: &Document, c: DeviceId, i: u32) -> Option<NextSymbol> {
 /// The first channel of slot `c` that no page draws.
 fn next_channel(doc: &Document, c: DeviceId) -> Option<NextSymbol> {
     let drawn = channels::points(doc, c);
-    (0..crate::plc::rack::channel_count(doc, c)).filter(|i| !drawn.contains_key(i)).find_map(|i| channel(doc, c, i))
+    (0..crate::plc::node::channel_count(doc, c)).filter(|i| !drawn.contains_key(i)).find_map(|i| channel(doc, c, i))
 }
 
 /// What device `c` can be placed as next. O(its symbols and points).
@@ -206,7 +206,7 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
         });
         return project.or_else(|| next_channel(doc, c)).map_or(Next::Any, |n| Next::Symbols(vec![n]));
     }
-    if matches!(device.device_type, DeviceType::PlcRack(_) | DeviceType::PlcModule(_)) {
+    if matches!(device.device_type, DeviceType::PlcNode(_) | DeviceType::PlcSlot(_)) {
         return list(next_channel(doc, c).into_iter().collect());
     }
     if main.is_some_and(|s| s.key == K::Coil) && parse::offer_of(doc, c).is_none() {
@@ -350,7 +350,7 @@ fn by_pin(doc: &Document, c: DeviceId, text: &str) -> Option<NextSymbol> {
     let text = text.trim();
     match doc.devices().get(&c)?.device_type {
         DeviceType::TerminalStrip(_) => terminals(doc, c).into_iter().find(|n| n.pin.as_deref() == Some(text)),
-        DeviceType::PlcModule(_) => channel(doc, c, text.parse::<u32>().ok()?.checked_sub(channels::first_number(doc, c))?),
+        DeviceType::PlcSlot(_) => channel(doc, c, text.parse::<u32>().ok()?.checked_sub(channels::first_number(doc, c))?),
         _ => None,
     }
 }
@@ -369,7 +369,7 @@ pub fn contact(doc: &Document, c: DeviceId, text: &str) -> Result<NextSymbol, Cm
         Some(DeviceType::TerminalStrip(_)) => {
             return Err(CmdError::refused(format!("{tag} offers no undrawn terminal {}.", text.trim())));
         }
-        Some(DeviceType::PlcModule(_)) => return Err(CmdError::refused(format!("{tag} has no undrawn channel {}.", text.trim()))),
+        Some(DeviceType::PlcSlot(_)) => return Err(CmdError::refused(format!("{tag} has no undrawn channel {}.", text.trim()))),
         _ => {}
     }
     let Some((all, _)) = parse::offer_of(doc, c) else {

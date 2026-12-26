@@ -551,3 +551,61 @@ fn the_same_cable_stays_picked_when_the_rows_move() {
     h.run_steps(4);
     assert_eq!(selected_cable(&h), Some(b), "after a new tag moved it");
 }
+
+/// A cable type typed in the Cables table: the name of a type in another case and spacing finds it, and any other name is
+/// offered as a new type in Properties, made and set on the cable by Enter alone.
+#[test]
+fn a_type_name_no_type_has_is_offered_as_a_new_type() {
+    use ecad_electrical::styles::cable::{CATALOGUE, type_offer};
+    const BOX: &str = "ecad.project.detail.cable.new_type";
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    let k = super::custom::at_w01(&mut h);
+    let r = h.state_mut().dialogs.reports.as_mut().unwrap();
+    r.cables.details = false;
+    h.run_steps(4);
+    let type_name = |h: &mut H, name: &str| {
+        use egui_kittest::kittest::NodeT;
+        let mut rows = h.query_all_by_role(egui::accesskit::Role::Row);
+        let at = rows.find(|n| n.accesskit_node().label().is_some_and(|l| l.contains("-W01"))).expect("-W01's row").rect();
+        drop(rows);
+        crate::common::click(h, egui::pos2(at.left() + 24.0, at.center().y));
+        h.run_steps(2);
+        h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.cursor_col = Some(ecad_app::cables::list::TYPE);
+        h.run_steps(1);
+        h.event(egui::Event::Text(name.into()));
+        h.run_steps(1);
+        h.key_press(Key::Enter);
+        h.run_steps(8);
+    };
+    let before = doc(&mut h);
+
+    type_name(&mut h, "Site 7G1.5");
+    assert_eq!(h.get_by_id(BOX).value().as_deref(), Some("Site 7G1.5"), "the name is filled in");
+    assert_eq!(doc(&mut h), before, "nothing is made yet");
+    shot(&h, &deltas, "new-cable-type.png");
+    h.key_press(Key::Escape);
+    h.run_steps(6);
+    assert!(h.query_by_id(BOX).is_none());
+
+    type_name(&mut h, "Site 7G1.5");
+    h.get_by_id(ecad_app::cables::list::FILTER).click();
+    h.run_steps(6);
+    assert!(h.query_by_id(BOX).is_none());
+    assert_eq!(doc(&mut h), before, "neither Esc nor a click elsewhere changes anything");
+
+    type_name(&mut h, "Site 7G1.5");
+    h.key_press(Key::Enter);
+    h.run_steps(8);
+    let d = doc(&mut h);
+    let made = d.cables()[&k].cable_type.clone().unwrap();
+    assert_eq!(ecad_model::registry::styles::name(&d, &CATALOGUE, &made), "Site 7G1.5");
+    assert_eq!(type_offer(&d, &made).map(|o| o.to_string()).as_deref(), Some("7G1.5"));
+    assert!(h.query_by_id(BOX).is_none());
+
+    let types = |d: &ecad_model::Document| ecad_model::registry::styles::rows(d, &CATALOGUE).len();
+    type_name(&mut h, "h07rn-f  4G1.5");
+    let after = doc(&mut h);
+    assert_eq!(after.cables()[&k].cable_type, before.cables()[&k].cable_type, "the type it had, found by its name");
+    assert_eq!(types(&after), types(&d), "no second type");
+}

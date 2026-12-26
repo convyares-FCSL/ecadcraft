@@ -10,9 +10,13 @@
 //!
 //! # A wire's type
 //! Its own `wire_type`, else the type whose `potential` is its net's potential, else the
-//! registry's `wire.category` (project, then standard), else none (today's look of a wire with no
+//! registry's `wire.type` (project, then standard), else none (today's look of a wire with no
 //! potential). Its colours and size are its own when it has them ("overridden"), else the
 //! type's. A cable core takes no type colour: its core is its colour.
+//!
+//! # What a wire buys
+//! A type's part is for wire of the type's size and colours. [`WireDraws::bought_as`] says which type's counts for a wire: every
+//! list of what is bought asks it. A ferrule goes by the size alone.
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
@@ -75,7 +79,7 @@ pub(crate) fn ferrule(doc: &Document, id: &StyleRef) -> PartLine {
 }
 
 /// The fields of a wire type, for the editor and the `style` command.
-pub static FIELDS: [Field; 26] = [
+pub static FIELDS: [Field; 30] = [
     Field { key: "potential", label: "Potential", kind: TEXT24, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: "size",
@@ -149,6 +153,8 @@ pub static FIELDS: [Field; 26] = [
         slot: Slot::new(&crate::defaults::data::DATA),
         over: None,
     },
+    super::datasheet_field(),
+    super::link_field(),
     super::pack_field(),
     super::on_bom_field(),
     // The ferrule at each end of its wires.
@@ -157,7 +163,9 @@ pub static FIELDS: [Field; 26] = [
     ferrule_field(2, "Ferrule: Supplier", TEXT64),
     ferrule_field(3, "Ferrule: Supplier Part No", TEXT64),
     ferrule_field(4, "Ferrule: Description", TEXT64),
-    ferrule_field(5, "Ferrule: Pack size", super::PACK),
+    ferrule_field(5, "Ferrule: Datasheet", super::WEB),
+    ferrule_field(6, "Ferrule: Link", super::WEB),
+    ferrule_field(7, "Ferrule: Pack size", super::PACK),
     // The datasheet rating, shared by the type's wires.
     crate::circuits::fields::RATED_CURRENT,
     crate::circuits::fields::RATED_AT,
@@ -188,7 +196,7 @@ static BUILTINS: [Builtin; 12] = [
 ];
 
 fn choices() -> Vec<&'static ecad_model::registry::Entry> {
-    vec![&crate::defaults::styles::WIRE_CATEGORY]
+    vec![&crate::defaults::styles::WIRE_TYPE]
 }
 
 /// The wire type catalogue.
@@ -208,7 +216,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     reach,
 };
 
-/// The value field `key` of a wire style record holds.
+/// The value field `key` of a wire type record holds.
 fn body<'a>(doc: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::StyleBody, key: &str) -> Option<Value<'a>> {
     match b {
         // Its potential by the row's name in this project.
@@ -255,17 +263,17 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
     }
 }
 
-/// Conductors whose resolved category is `id` and that have none of their own.
+/// Conductors whose resolved wire type is `id` and that have none of their own.
 fn implicit(doc: &Document, _: &ecad_model::registry::Entry, id: &StyleRef) -> usize {
     let draws = WireDraws::new(doc);
     doc.wires()
         .iter()
         .filter(|(_, x)| !x.wire_type.as_ref().is_some_and(|t| ecad_model::registry::styles::exists(doc, &CATALOGUE, t)))
-        .filter(|(c, _)| draws.category(doc, **c).0.as_ref() == Some(id))
+        .filter(|(c, _)| draws.wire_type(doc, **c).0.as_ref() == Some(id))
         .count()
 }
 
-/// A category that is (or becomes, or was) a potential's default reaches every net of that
+/// A wire type that is (or becomes, or was) a potential's default reaches every net of that
 /// potential, on any page (there is no potential index): every page.
 fn reach(doc: &Document, op: &ecad_model::Op, id: &StyleRef) -> ecad_model::registry::styles::Reach {
     use ecad_model::registry::styles::Reach;
@@ -341,6 +349,8 @@ pub fn get<'a>(w: &'a WireType, key: &str) -> Option<Value<'a>> {
         "manufacturer_part_no" => text(w.manufacturer_part_no.as_ref().map(|t| t.as_str())),
         "manufacturer" => text(w.manufacturer.as_ref().map(|t| t.as_str())),
         "description" => text(w.description.as_ref().map(|t| t.as_str())),
+        "datasheet" => text(w.datasheet.as_ref().map(|t| t.as_str())),
+        "link" => text(w.link.as_ref().map(|t| t.as_str())),
         "allowance" => w.allowance.map(|v| Value::Number(v.0)),
         "pack_size" => (!w.pack_size.is_empty()).then_some(Value::Packs(&w.pack_size)),
         "on_bom" => w.on_bom.map(Value::Flag),
@@ -389,6 +399,14 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         }
         "on_bom" => {
             w.on_bom = super::include_of(value)?;
+            return Ok(());
+        }
+        "datasheet" => {
+            w.datasheet = crate::reports::commands::parts::web_address(ecad_model::objects::parts::DATASHEET, value)?;
+            return Ok(());
+        }
+        "link" => {
+            w.link = crate::reports::commands::parts::web_address(ecad_model::objects::parts::LINK, value)?;
             return Ok(());
         }
         _ => {}
@@ -458,28 +476,30 @@ pub fn set(w: &mut WireType, key: &str, value: Option<&str>) -> Result<(), CmdEr
     Ok(())
 }
 
-/// Where a conductor's category came from (the inspector's badge).
+/// Where a conductor's wire type came from (the inspector's badge).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CategoryFrom {
-    /// The conductor's own `wire.category`.
+pub enum WireTypeFrom {
+    /// The conductor's own `wire.type`.
     Own,
     /// The net's potential (`From potential 24V`).
     Potential(String),
     /// The registry's choice at project or standard level.
     Project,
     Standard,
-    /// No category.
+    /// No wire type.
     None,
 }
 
 /// A conductor's resolved look.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireDraw {
-    pub category: Option<StyleRef>,
-    pub from: CategoryFrom,
+    pub wire_type: Option<StyleRef>,
+    pub from: WireTypeFrom,
     /// Its colours and cross-section, with where they come from (`Object` = the conductor's own).
     pub colour: Option<(Colours, Source)>,
     pub cross_section: Option<(String, Source)>,
+    /// The potential whose minimum size it is, when its type's is smaller.
+    pub raised_by: Option<ecad_model::PotentialId>,
     /// What its route is drawn in: the insulation colour, ink, or one colour.
     pub line_colour: LineColour,
     /// `continuous`, `dashed`, `dashdot`.
@@ -521,19 +541,59 @@ pub fn filled(r: &Resolved<'_>) -> Option<String> {
     (!t.trim().is_empty()).then_some(t)
 }
 
-/// The categories of a project read once, for many conductors (a page, a report).
+/// The wire types of a project read once, for many conductors (a page, a report).
 #[derive(Debug, Clone, Default)]
 pub struct WireDraws {
-    /// Potential (a row of the table) → the category that is its default, the first by ID.
+    /// Potential (a row of the table) → the wire type that is its default, the first by ID.
     by_potential: BTreeMap<ecad_model::PotentialId, StyleRef>,
-    /// Potentials named by two or more categories, with all of them (Checks).
+    /// Potentials named by two or more wire types, with all of them (Checks).
     pub twice: BTreeMap<String, Vec<StyleRef>>,
     /// What the project's wire labels show.
     pub label_shows: crate::defaults::wires::LabelShows,
+    /// The minimum size of each potential's wires.
+    minimums: crate::wires::minimum::Minimums,
+    /// The wire type of the project and its standard that each wire is bought by, `None` where several name different parts.
+    /// Read when first asked for.
+    by_wire: std::cell::OnceCell<BTreeMap<WireOf, Option<StyleRef>>>,
+}
+
+/// What tells one wire to buy from another: its size, colours and insulation, each as stored, blank when not set.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct WireOf {
+    size: String,
+    colours: String,
+    insulation: String,
+}
+
+impl WireOf {
+    /// What wire type `id`'s own wire is.
+    fn wire_type(doc: &Document, id: &StyleRef) -> WireOf {
+        let field = |key: &str| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None).and_then(|r| text_of(&r)).unwrap_or_default();
+        let colours = Colours::parse(&field("colours")).map(|c| c.to_string()).unwrap_or_default();
+        WireOf { size: size_as_stored(&field("size")), colours, insulation: field("insulation") }
+    }
+}
+
+/// The size of wire type `id`, as the type has it.
+pub(crate) fn size_of_type(doc: &Document, id: &StyleRef) -> Option<String> {
+    ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None).and_then(|r| text_of(&r))
+}
+
+/// The part wire type `id` names, by manufacturer and part number, whatever their case; blank when it names none.
+fn part_named(doc: &Document, id: &StyleRef) -> [String; 2] {
+    ["manufacturer", "manufacturer_part_no"].map(|key| {
+        let text = ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None).and_then(|r| filled(&r));
+        text.map(|t| t.trim().to_lowercase()).unwrap_or_default()
+    })
+}
+
+/// `size` as every size is written: `2.5`, `18 AWG`; blank when it is none.
+pub(crate) fn size_as_stored(size: &str) -> String {
+    WireSize::parse(size).map(|s| s.to_string()).unwrap_or_default()
 }
 
 impl WireDraws {
-    /// Read the categories of `doc`: one pass over them, so a loop over many wires (a page, a
+    /// Read the wire types of `doc`: one pass over them, so a loop over many wires (a page, a
     /// report, the checks) builds this once and asks it per wire.
     pub fn new(doc: &Document) -> Self {
         let mut all: BTreeMap<String, Vec<StyleRef>> = BTreeMap::new();
@@ -554,65 +614,120 @@ impl WireDraws {
                 twice.insert(p, ids);
             }
         }
-        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc) }
+        WireDraws {
+            by_potential,
+            twice,
+            label_shows: crate::defaults::wires::label_shows(doc),
+            minimums: crate::wires::minimum::Minimums::new(doc),
+            by_wire: Default::default(),
+        }
     }
 
-    /// Every category that is a potential's default.
+    /// Every wire type that is a potential's default.
     pub fn by_potential_ids(&self) -> impl Iterator<Item = &StyleRef> {
         self.by_potential.values()
     }
 
-    /// The category that is the default for potential `id`, if any.
+    /// The wire type that is the default for potential `id`, if any.
     pub fn for_potential(&self, id: ecad_model::PotentialId) -> Option<&StyleRef> {
         self.by_potential.get(&id)
     }
 
-    /// The category of conductor `c` and where it came from.
-    pub fn category(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, CategoryFrom) {
+    /// The wire type of conductor `c` and where it came from.
+    pub fn wire_type(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, WireTypeFrom) {
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.clone());
         if let Some(id) = own.filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
-            return (Some(id), CategoryFrom::Own);
+            return (Some(id), WireTypeFrom::Own);
         }
         let conn = doc.connectivity();
-        self.category_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
+        self.wire_type_on(doc, conn.net_of_conductor(c).and_then(|id| conn.net(id)))
     }
 
-    /// The category a wire of `net` with none of its own has, and where it came from.
-    pub(crate) fn category_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, CategoryFrom) {
-        let e = &crate::defaults::styles::WIRE_CATEGORY;
+    /// The wire type a wire of `net` with none of its own has, and where it came from.
+    pub(crate) fn wire_type_on(&self, doc: &Document, net: Option<&ecad_model::connectivity::NetData>) -> (Option<StyleRef>, WireTypeFrom) {
+        let e = &crate::defaults::styles::WIRE_TYPE;
         if let Some(net) = net {
             let pot = ecad_model::connectivity::wiring::net_potential(doc, net);
             if let (Some(p), Some(pid)) = (pot.name, pot.id)
                 && let Some(id) = self.for_potential(pid)
             {
-                return (Some(id.clone()), CategoryFrom::Potential(p));
+                return (Some(id.clone()), WireTypeFrom::Potential(p));
             }
         }
         let r = ecad_model::registry::resolve(doc, e, Scope::project());
         let from = match r.from {
-            Source::Project => CategoryFrom::Project,
-            Source::Standard => CategoryFrom::Standard,
-            _ => CategoryFrom::None,
+            Source::Project => WireTypeFrom::Project,
+            Source::Standard => WireTypeFrom::Standard,
+            _ => WireTypeFrom::None,
         };
         match StyleRef::parse(&r.text()).filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
             Some(id) => (Some(id), from),
-            None => (None, CategoryFrom::None),
+            None => (None, WireTypeFrom::None),
         }
+    }
+
+    /// The size of conductor `c`'s wire type, as the type has it.
+    pub(crate) fn type_size(&self, doc: &Document, c: WireId) -> Option<String> {
+        size_of_type(doc, &self.wire_type(doc, c).0?)
+    }
+
+    /// The wire type that a wire drawn as `draw` is bought by. It is the wire's own type while the wire has that type's size
+    /// and colours. Any other wire is bought by the type of the project or its standard with the wire's size and colours and
+    /// its own type's insulation. With none, or with several that name different parts, it is bought by no type.
+    pub fn bought_as(&self, doc: &Document, draw: &WireDraw) -> Option<StyleRef> {
+        let own = draw.wire_type.as_ref()?;
+        let of_type = WireOf::wire_type(doc, own);
+        let wire = WireOf {
+            size: draw.cross_section.as_ref().map(|(t, _)| size_as_stored(t)).unwrap_or_default(),
+            colours: draw.colour.as_ref().map(|(c, _)| c.to_string()).unwrap_or_default(),
+            insulation: of_type.insulation.clone(),
+        };
+        if wire == of_type {
+            return Some(own.clone());
+        }
+        let by_wire = self.by_wire.get_or_init(|| {
+            let mut all: BTreeMap<WireOf, Option<StyleRef>> = BTreeMap::new();
+            let rows = ecad_model::registry::styles::rows(doc, &CATALOGUE);
+            for row in rows.into_iter().filter(|r| r.overridden || r.layer != ecad_model::registry::styles::Layer::Builtin) {
+                all.entry(WireOf::wire_type(doc, &row.id))
+                    .and_modify(|one| {
+                        if one.as_ref().is_some_and(|id| part_named(doc, id) != part_named(doc, &row.id)) {
+                            *one = None;
+                        }
+                    })
+                    .or_insert(Some(row.id));
+            }
+            all
+        });
+        by_wire.get(&wire).cloned().flatten()
     }
 
     /// The look of conductor `c`.
     pub fn draw(&self, doc: &Document, c: WireId) -> WireDraw {
-        let (category, from) = self.category(doc, c);
+        let (wire_type, from) = self.wire_type(doc, c);
         let wire = doc.wires().get(&c);
         let core = !doc.cables_of(c).is_empty();
         let f =
-            |key: &str| category.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, key, None));
+            |key: &str| wire_type.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::wire::CATALOGUE, id, key, None));
         let from_cat = |key: &str| f(key).and_then(|r| text_of(&r).map(|t| (t, r.from)));
         let own_colours = wire.and_then(|w| w.colours.clone()).map(|c| (c, Source::Object));
         let own_size = wire.and_then(|w| w.size).map(|s| (s.to_string(), Source::Object));
         let type_colours = || f("colours").and_then(|r| text_of(&r).and_then(|t| Colours::parse(&t)).map(|c| (c, r.from)));
         let colour = own_colours.or_else(|| if core { None } else { type_colours() });
-        let cross_section = own_size.or_else(|| if core { None } else { from_cat("size") });
+        let mut cross_section = own_size.or_else(|| if core { None } else { from_cat("size") });
+        // A type's size is no smaller than the minimum of the wire's potential.
+        let mut raised_by = None;
+        if self.minimums.any()
+            && crate::wires::minimum::applies(doc, c)
+            && crate::wires::minimum::typed(doc, c).is_none()
+            && let Some((size, _)) = &mut cross_section
+            && let Some(mm2) = WireSize::parse(size).and_then(WireSize::mm2)
+            && let Some(least) = doc.connectivity().net_of_conductor(c).and_then(|n| self.minimums.of_net(doc, n))
+            && mm2 < least.size.0
+        {
+            *size = WireSize::Mm2(least.size).to_string();
+            raised_by = Some(least.potential);
+        }
         let line_colour = f("line_colour").and_then(|r| LineColour::parse(&r.text())).unwrap_or(LineColour::Wire);
         let line_type = match f("line_type").map(|r| r.word()) {
             Some("dashed") => "dashed",
@@ -628,11 +743,11 @@ impl WireDraws {
         // The type's form, else (`project`) the project's.
         // The type's form; `project` (or none) takes the project's.
         let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
-        WireDraw { category, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
+        WireDraw { wire_type, from, colour, cross_section, raised_by, line_colour, line_type, line_weight, label_rule, label_form }
     }
 }
 
-/// [`WireDraws::draw`] for one conductor (reads the categories once): for a reader of a single
+/// [`WireDraws::draw`] for one conductor (reads the wire types once): for a reader of a single
 /// wire; a loop over wires builds one [`WireDraws`] and asks it.
 pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
     WireDraws::new(doc).draw(doc, c)
@@ -687,6 +802,8 @@ mod tests {
             ("manufacturer_part_no", "H07V-K 2.5"),
             ("manufacturer", "Maker"),
             ("description", "Flexible wire"),
+            ("datasheet", "https://example.com/h07v-k.pdf"),
+            ("link", "https://example.com/wire"),
             ("allowance", "0.2"),
             ("pack_size", "25, 100"),
             ("on_bom", "yes"),
@@ -695,6 +812,8 @@ mod tests {
             ("ferrule_supplier", "Shop"),
             ("ferrule_supplier_part_no", "S-25"),
             ("ferrule_description", "Ferrule, blue"),
+            ("ferrule_datasheet", "https://example.com/fe-2.5.pdf"),
+            ("ferrule_link", "https://example.com/ferrule"),
             ("ferrule_pack_size", "100, 500"),
             ("rated_current", "24"),
             ("rated_at", "30"),

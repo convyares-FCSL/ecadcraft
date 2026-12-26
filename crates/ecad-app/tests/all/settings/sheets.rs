@@ -207,7 +207,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     {
         let r = h.state_mut().dialogs.revisions.as_mut().unwrap();
         assert_eq!(r.pending[0], "1");
-        assert!(!r.can_issue(), "Rev, Description and Drawn first");
+        assert!(!r.can_issue(), "Rev and Description first");
     }
     let before = head(&mut h);
     type_into(&mut h, "ecad.revisions.pending.description", "First issue");

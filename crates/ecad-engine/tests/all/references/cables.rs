@@ -540,7 +540,7 @@ fn interactive_forms_record_the_json_forms_transactions() {
     r.h.s.cursor = Vec2::new(40.0, 5.0);
     let shown = r.h.s.preview(Vec2::new(40.0, 5.0));
     assert_eq!(shown.iter().filter(|e| matches!(e.kind, EntityKind::Line(_))).count(), 4, "three stubs and the slash");
-    assert!(shown.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-> 3 wires continue")));
+    assert!(r.h.s.says(Vec2::new(40.0, 5.0)).is_some_and(|w| w.text == "-> 3 wires continue"));
     click(&mut r.h, 40.0, 5.0);
     assert!(r.h.s.running.is_none());
     assert_eq!(shape(&last_ops(&mut r.h)), json_continue);

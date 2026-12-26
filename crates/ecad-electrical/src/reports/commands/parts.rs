@@ -4,11 +4,12 @@
 //! Check (the project's Required fields), never a refusal.
 //!
 //! Every way of setting a main part (the inspector, an agent, a script) runs these rules: `setprop` on one field
-//! (`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`) sets that field ([`field_edit`]).
+//! (`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `datasheet`, `link`) sets that field ([`field_edit`]).
 
 use ecad_model::naming::text::Text;
+use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
-use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{DATASHEET, LINK, PartLine};
 use ecad_model::{DeviceId, Document, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,11 +20,13 @@ use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 
 /// The `setprop` keys a main part's fields had.
-pub const MAIN_KEYS: [&str; 4] = [
+pub const MAIN_KEYS: [&str; 6] = [
     ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY,
     ecad_model::objects::devices::MANUFACTURER_KEY,
     ecad_model::objects::devices::SUPPLIER_KEY,
     ecad_model::objects::devices::SUPPLIER_PART_NO_KEY,
+    ecad_model::objects::devices::DATASHEET_KEY,
+    ecad_model::objects::devices::LINK_KEY,
 ];
 
 /// `setprop`'s edit of one main-part field `key` on device `c`: that field set (or cleared), the rest of the part
@@ -32,7 +35,7 @@ pub const MAIN_KEYS: [&str; 4] = [
 /// # Errors
 /// `partset`'s refusals (text too long or with a hidden character).
 pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
-    use ecad_model::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+    use ecad_model::objects::devices::{DATASHEET_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
     let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let v = Some(value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string));
     let mut p = PartsetParams { device: c.hex(), ..Default::default() };
@@ -41,6 +44,8 @@ pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -
         MANUFACTURER_PART_NO_KEY => p.manufacturer_part_no = v,
         SUPPLIER_KEY => p.supplier = v,
         SUPPLIER_PART_NO_KEY => p.supplier_part_no = v,
+        DATASHEET_KEY => p.datasheet = v,
+        LINK_KEY => p.link = v,
         _ => return Ok(None),
     }
     let after = planned_main(doc, c, &p)?;
@@ -80,6 +85,12 @@ pub struct PartsetParams {
     /// What it is, in words (null clears it: the device's description is shown).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub description: Option<Option<String>>,
+    /// The web address of the manufacturer's page or document about it, http:// or https:// (absent: kept; null: cleared).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub datasheet: Option<Option<String>>,
+    /// The web address of the company's own place for it, http:// or https:// (absent: kept; null: cleared).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub link: Option<Option<String>>,
     /// How many (default 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qty: Option<String>,
@@ -134,6 +145,29 @@ fn text<const N: usize>(field: &str, v: Option<&str>) -> Result<Option<Text<N>>,
         .transpose()
 }
 
+/// The web address typed in `field` (blank: none).
+///
+/// # Errors
+/// Anything but an `http://` or `https://` address, in words.
+pub(crate) fn web_address(field: &str, v: Option<&str>) -> Result<Option<WebAddress>, CmdError> {
+    v.map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(|v| WebAddress::new(v).map_err(|e| CmdError::refused(format!("{field} is refused: {e}."))))
+        .transpose()
+}
+
+/// Refuses a part for a node, which is a collection of slots and is not bought.
+///
+/// # Errors
+/// `c` is a PLC node.
+pub(crate) fn node_takes_no_part(doc: &Document, c: DeviceId) -> Result<(), CmdError> {
+    if crate::plc::edit::node_of(doc, c).is_none() {
+        return Ok(());
+    }
+    let who = crate::devices::tags::tag_words(doc, c);
+    Err(CmdError::refused(format!("{who} is a PLC node, which has no part of its own. Set the part on the slot: the CPU, the coupler or the I/O.")))
+}
+
 /// Device `c`'s main part after `p`, or the refusal in words.
 ///
 /// # Errors
@@ -148,6 +182,9 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     if line.counted_in() == ItemUnit::Metres && d.device_type.as_strip().is_some() {
         return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", who())));
     }
+    if !line.is_blank() {
+        node_takes_no_part(doc, c)?;
+    }
     Ok((!line.is_blank()).then_some(line))
 }
 
@@ -157,7 +194,9 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
 /// # Errors
 /// As [`edited`].
 pub(crate) fn with_field(line: &PartLine, key: &str, value: Option<&str>) -> Result<PartLine, CmdError> {
-    use ecad_model::objects::devices::{DESCRIPTION_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+    use ecad_model::objects::devices::{
+        DATASHEET_KEY, DESCRIPTION_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY,
+    };
     let own = || Some(value.map(str::to_string));
     let mut p = PartsetParams::default();
     match key {
@@ -166,6 +205,8 @@ pub(crate) fn with_field(line: &PartLine, key: &str, value: Option<&str>) -> Res
         SUPPLIER_KEY => p.supplier = own(),
         SUPPLIER_PART_NO_KEY => p.supplier_part_no = own(),
         DESCRIPTION_KEY => p.description = own(),
+        DATASHEET_KEY => p.datasheet = own(),
+        LINK_KEY => p.link = own(),
         "qty" => p.qty = Some(value.unwrap_or("1").to_string()),
         "pack_size" => p.pack_size = Some(value.map(|v| TextOrNumber::Text(v.to_string()))),
         "on_bom" => p.on_bom = Some(value.map(crate::reports::bom::parse_on_bom).transpose()?),
@@ -196,6 +237,12 @@ fn edited(mut line: PartLine, p: &PartsetParams) -> Result<PartLine, CmdError> {
     }
     if let Some(t) = &p.description {
         line.description = text("description", t.as_deref())?;
+    }
+    if let Some(t) = &p.datasheet {
+        line.datasheet = web_address(DATASHEET, t.as_deref())?;
+    }
+    if let Some(t) = &p.link {
+        line.link = web_address(LINK, t.as_deref())?;
     }
     if let Some(u) = &p.unit {
         line.unit = Some(<ItemUnit as ecad_model::Word>::parse(u.trim()).ok_or_else(|| CmdError::refused("`unit` is each or m."))?);

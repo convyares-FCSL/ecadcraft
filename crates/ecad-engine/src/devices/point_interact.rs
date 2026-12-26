@@ -1,11 +1,11 @@
 //! Not used by clicks: each click on a connection point marks it not used, or takes the mark off, until Enter.
 
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, read};
-use crate::pointer::preview::{ATTACHED_ACI, capture_preview};
+use crate::pointer::preview::{ATTACHED_ACI, capture_preview, capture_says};
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_canvas::doc::Entity;
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use serde_json::json;
 
@@ -52,6 +52,9 @@ impl Interactive for NotUsedForm {
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "pointnotused", |s| Self::step(s, i))
+    }
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        capture_says(s, cursor)
     }
     /// The connection point a click would mark.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {

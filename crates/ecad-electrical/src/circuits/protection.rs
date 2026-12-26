@@ -1,11 +1,14 @@
-//! The protection side of the rating checks: the protective device a
-//! rated subject is checked against, named by `protected_by` or found by the trace, with its In.
+//! The protection side of the rating checks: the protective device (or, with none between, the power supply or the
+//! transformer, or a supply on no page that says what it is protected at) a rated subject is checked against, named by `protected_by` or found by the trace, with its In.
 
 use crate::circuits::*;
-/// The device that protects a subject.
+
+use super::upstream::Upstream;
+
+/// The device upstream of a subject.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
-    pub component: DeviceId,
+    pub of: Upstream,
     /// The fuse of a bank, or a strip's fuse position.
     pub fuse: Option<String>,
     /// `-Q01`, `-F01:3`.
@@ -31,10 +34,10 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
                 if amps.is_none() {
                     issues.push(Issue::DeviceUnread(c, trace::rating_text(doc, c, fuse.as_deref())));
                 }
-                if !trace::is_protective_component(doc, c) && fuse.is_none() {
+                if !trace::is_protective_component(doc, c) && !trace::is_power_supply(doc, c) && fuse.is_none() {
                     issues.push(Issue::NamedDevice(c, tag.clone()));
                 }
-                Some(Device { component: c, fuse, tag, amps, how: How::Named })
+                Some(Device { of: Upstream::of(doc, c), fuse, tag, amps, how: How::Named })
             }
             None => {
                 issues.push(Issue::DeviceMissing(named.device.hex()));
@@ -46,16 +49,24 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
         .devices
         .iter()
         .map(|(c, fuse)| Device {
-            component: *c,
+            of: Upstream::of(doc, *c),
             fuse: fuse.clone(),
             tag: trace::device_words(doc, *c, fuse.as_deref()),
             amps: trace::amps_of(doc, *c, fuse.as_deref()),
             how: How::Traced,
         })
         .collect();
-    for d in &devs {
+    if let Some(of) = found.supply {
+        let name = |id| doc.settings().wiring.potentials.iter().find(|p| p.id == id).map(|p| p.name.to_string());
+        let tag = match of {
+            Upstream::Potential(id) => name(id).unwrap_or_default(),
+            _ => super::upstream::INCOMING.to_string(),
+        };
+        devs.push(Device { of, fuse: None, tag, amps: Some(trace::protected_at(doc, of)), how: How::Traced });
+    }
+    for (c, d) in devs.iter().filter_map(|d| Some((d.of.device()?, d))) {
         if d.amps.is_none() {
-            issues.push(Issue::DeviceUnread(d.component, trace::rating_text(doc, d.component, d.fuse.as_deref())));
+            issues.push(Issue::DeviceUnread(c, trace::rating_text(doc, c, d.fuse.as_deref())));
         }
     }
     devs.sort_by(|a, b| b.amps.unwrap_or(0.0).total_cmp(&a.amps.unwrap_or(0.0)).then(a.tag.cmp(&b.tag)));
@@ -63,10 +74,17 @@ pub(super) fn device_of(doc: &Document, s: RatedSubject, found: &Found, issues: 
         issues.push(Issue::NoDevice(found.bounded));
         return None;
     }
-    if let [first, second, ..] = devs.as_slice() {
-        issues.push(Issue::TwoDevices((first.component, first.tag.clone()), (second.component, second.tag.clone())));
+    if let [first, second, ..] = devs.as_slice()
+        && let (Some(a), Some(b)) = (first.of.device(), second.of.device())
+    {
+        issues.push(Issue::TwoDevices((a, first.tag.clone()), (b, second.tag.clone())));
     }
-    devs.into_iter().next()
+    let first = devs.into_iter().next()?;
+    // A transformer limits nothing, so nothing protects what comes from it.
+    if matches!(first.of, Upstream::Transformer(_)) {
+        issues.push(Issue::NoDevice(false));
+    }
+    Some(first)
 }
 
 #[cfg(test)]

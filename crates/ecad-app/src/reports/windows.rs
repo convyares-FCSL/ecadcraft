@@ -167,7 +167,7 @@ impl App {
         }
     }
 
-    /// Write the Reports tab as shown to `path` as CSV.
+    /// Write the Reports tab as shown to `path`: an Excel workbook by its name, else CSV.
     pub fn export_report(&mut self, path: &str) {
         let path = self.report_path(path);
         let project = self.project.clone();
@@ -175,8 +175,16 @@ impl App {
         let Some(r) = &mut self.dialogs.reports else { return };
         let t = r.shown_table();
         let (rows, flagged) = (t.rows.len(), t.flagged());
-        let text = ecad_electrical::reports::csv(&lang.table(t), true);
-        match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
+        let (t, name) = (lang.table(t), r.tab.label());
+        let write = |path: String| {
+            let bytes = if ecad_electrical::reports::is_excel(&path) {
+                ecad_electrical::lists::xlsx::write(&[t.sheet(name)]).map_err(AppError::from)?
+            } else {
+                ecad_electrical::reports::csv(&t, true).into_bytes()
+            };
+            ecad_engine::export::printbook::write_file(&path, &bytes).map(|()| path).map_err(AppError::from)
+        };
+        match path.and_then(write) {
             Ok(path) => {
                 let marked = if flagged == 1 {
                     tr!("reports.windows.n1_cell_marked").to_string()

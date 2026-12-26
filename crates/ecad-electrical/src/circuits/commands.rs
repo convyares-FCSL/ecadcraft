@@ -107,6 +107,9 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             Some((c, fuse)) => {
                 let tag = circuits::trace::device_words(doc, c, fuse.as_deref());
                 if circuits::trace::amps_of(doc, c, fuse.as_deref()).is_none() {
+                    if circuits::trace::is_power_supply(doc, c) {
+                        return Err(CmdError::refused(format!("{tag} has no output current; type its Output current first (for example 10 A).")));
+                    }
                     return Err(CmdError::refused(format!("{tag} has no rated current; set its rating first (for example C16).")));
                 }
                 Ok(tag)
@@ -125,7 +128,7 @@ pub(crate) fn check_value(doc: &Document, key: &str, value: &str) -> Result<Stri
             ["ac1", "ac3", "dc"].into_iter().find(|w| w.eq_ignore_ascii_case(v)).map(str::to_string).ok_or_else(|| no("system is ac1, ac3 or dc."))
         }
         "vd_limit" => crate::devices::ratings::parse::percent(v).map(|_| v.to_string()).ok_or_else(|| no("vd_limit is 0.5 to 20 %.")),
-        "cable_type" => styles::find(doc, &styles::cable::CATALOGUE, v).map(|id| id.text()),
+        "cable_type" => styles::cable::named(doc, v).map(|id| id.text()),
         _ => Err(CmdError::refused(format!("{key} is not a rating key."))),
     }
 }
@@ -480,7 +483,8 @@ pub struct FactorRow {
 /// The device a result is checked against.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProtectingDevice {
-    /// Its tag (`-Q01`, `-F01:3`).
+    /// Its tag (`-Q01`, `-F01:3`); `the incoming supply`, or a potential's name, for a supply on no page that says what it is
+    /// protected at.
     pub tag: String,
     /// Its In (A), when its rating reads.
     #[serde(rename = "in", deserialize_with = "Option::deserialize")]
@@ -488,6 +492,34 @@ pub struct ProtectingDevice {
     pub amps: Option<f64>,
     /// Named by `protected_by` or found by the trace.
     pub how: circuits::trace::How,
+}
+
+/// The current a wire or cable is sized for.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct SizedFor {
+    /// In (A) of the device upstream, but where the two below say why it is less.
+    pub amps: f64,
+    /// The protective devices it feeds, and nothing else, from a DC power supply: their In added up counts, not all the
+    /// supply can give. The first few, when there are many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breakers: Vec<String>,
+    /// How many conductors between the same two places share the current, itself among them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_parallel: Option<usize>,
+    /// They are taken to share it equally, as a size or a length of one is not known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken_as_equal: bool,
+}
+
+impl SizedFor {
+    fn of(l: &circuits::upstream::Limit) -> Self {
+        SizedFor {
+            amps: l.amps,
+            breakers: l.breakers.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
+            in_parallel: l.share.map(|s| s.among),
+            taken_as_equal: l.share.is_some_and(|s| s.taken_as_equal),
+        }
+    }
 }
 
 /// The running design current.
@@ -578,6 +610,9 @@ pub struct RatingRow {
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
     pub device: Option<ProtectingDevice>,
+    /// The current it is sized for by that device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sized_for: Option<SizedFor>,
     /// The running design current.
     #[serde(deserialize_with = "Option::deserialize")]
     #[schemars(required)]
@@ -660,9 +695,10 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             .map(|f| FactorRow { name: f.name.to_string(), factor: f.factor, input: f.input.clone(), from: f.from.words() })
             .collect(),
         iz: r.iz,
-        iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
+        iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))),
         summary: r.summary(),
         device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
+        sized_for: r.limit.as_ref().map(SizedFor::of),
         load: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);
             let shown = on.shown(crate::devices::ratings::dataset::amps_text(l.amps));
@@ -741,7 +777,8 @@ pub struct RatingItemParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
@@ -794,7 +831,8 @@ pub struct RatingParams {
     /// The load current (A).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub load: KeyValue,
-    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip.
+    /// The protecting device: a tag such as -Q01, -F01:3 for a fuse of a bank, or -X01:F2 for a fuse terminal of a strip;
+    /// a power supply (-G01) protects by its output current.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.

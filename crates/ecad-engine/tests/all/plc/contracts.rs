@@ -1,7 +1,7 @@
 //! Contract tests by part.
 //!
-//! Acceptance checks for PLC racks and channels, from outside. They drive the JSON forms (`place`
-//! with `rack` and `slot`, `plcslot`, `plcracks`, `plcchannels`, `plcchannel`, `plcaddress`,
+//! Acceptance checks for PLC nodes and channels, from outside. They drive the JSON forms (`place`
+//! with `node` and `slot`, `plcslot`, `plcnodes`, `plcchannels`, `plcchannel`, `plcaddress`,
 //! `setdefault`, `setprop`, `checks`, `pagetexts`) and the ledger. The in-process tests are
 //! `plc_contracts`; these are kept apart.
 //!
@@ -15,7 +15,9 @@ mod address;
 mod channels;
 mod fixes;
 mod iolist;
-mod rack;
+mod node;
+mod terminals;
+mod testsheet;
 
 use crate::common::pts;
 use crate::common::{H, id};
@@ -44,6 +46,20 @@ pub(crate) fn place(h: &mut H, symbol: &str, x: f64, y: f64, extra: Value) -> Re
 pub(crate) fn placed(h: &mut H, symbol: &str, x: f64, y: f64) -> DeviceId {
     let v = place(h, symbol, x, y, json!({})).unwrap_or_else(|e| panic!("place {symbol}: {e}"));
     id(&v, "device")
+}
+
+/// The node that slot `c` is in.
+pub(crate) fn node_with(h: &mut H, c: DeviceId) -> DeviceId {
+    match &h.doc().devices()[&c].device_type {
+        ecad_model::DeviceType::PlcSlot(m) => m.node.expect("in a node"),
+        other => panic!("not a slot: {other:?}"),
+    }
+}
+
+/// The node that a new CPU or bus coupler starts.
+pub(crate) fn placed_node(h: &mut H, symbol: &str, x: f64, y: f64) -> DeviceId {
+    let slot = placed(h, symbol, x, y);
+    node_with(h, slot)
 }
 
 pub(crate) fn prop(h: &mut H, c: DeviceId, k: &str) -> Option<String> {
@@ -95,11 +111,11 @@ pub(crate) fn by_tag(d: &Document, t: &str) -> DeviceId {
     d.devices().keys().copied().find(|c| doc_tag(d, *c) == t).unwrap_or_else(|| panic!("no {t}"))
 }
 
-/// A card's channel points: key (`.3.in`) to (label, terminal).
-pub(crate) fn channel_points(d: &Document, card: DeviceId) -> BTreeMap<String, (String, ConnectionPointId)> {
+/// A slot's channel points: key (`.3.in`) to (label, terminal).
+pub(crate) fn channel_points(d: &Document, slot: DeviceId) -> BTreeMap<String, (String, ConnectionPointId)> {
     d.connection_points()
         .iter()
-        .filter(|(_, t)| t.device() == Some(card) && t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.')))
+        .filter(|(_, t)| t.device() == Some(slot) && t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.')))
         .map(|(id, t)| {
             (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), (t.label.as_ref().map(ToString::to_string).unwrap_or_default(), *id))
         })
@@ -107,13 +123,13 @@ pub(crate) fn channel_points(d: &Document, card: DeviceId) -> BTreeMap<String, (
 }
 
 /// The pin (label) at `.<i>.<role>`.
-pub(crate) fn pin(d: &Document, card: DeviceId, i: u32, role: &str) -> Option<String> {
-    channel_points(d, card).get(&format!(".{i}.{role}")).map(|(l, _)| l.clone())
+pub(crate) fn pin(d: &Document, slot: DeviceId, i: u32, role: &str) -> Option<String> {
+    channel_points(d, slot).get(&format!(".{i}.{role}")).map(|(l, _)| l.clone())
 }
 
-/// The channel indexes drawn on `card`.
-pub(crate) fn drawn_channels(d: &Document, card: DeviceId) -> Vec<u32> {
-    let mut v: Vec<u32> = channel_points(d, card).keys().filter_map(|k| k.split('.').nth(1)?.parse().ok()).collect();
+/// The channel indexes drawn on `slot`.
+pub(crate) fn drawn_channels(d: &Document, slot: DeviceId) -> Vec<u32> {
+    let mut v: Vec<u32> = channel_points(d, slot).keys().filter_map(|k| k.split('.').nth(1)?.parse().ok()).collect();
     v.sort_unstable();
     v.dedup();
     v
@@ -172,7 +188,7 @@ pub(crate) fn survives(h: &mut H, cmd: &str, params: Value) {
 
 /// Every read the PLC touches, once: none may panic.
 pub(crate) fn read_everything(h: &mut H) {
-    h.run("plcracks", json!({})).unwrap();
+    h.run("plcnodes", json!({})).unwrap();
     h.run("checks", json!({})).unwrap();
     h.run("bom", json!({"limit": 5000})).unwrap();
     h.run("defaults", json!({"group": "PLC"})).unwrap();
@@ -198,9 +214,9 @@ pub(crate) fn page_texts(h: &mut H, page: PageId) -> Vec<Value> {
 
 pub(crate) fn text_values(h: &mut H, page: PageId) -> Vec<String> {
     let mut v: Vec<String> = page_texts(h, page).iter().map(|r| s(&r["value"])).collect();
-    // A framed card's tag and caption are in its frame's name block.
+    // A framed slot's tag and caption are in its frame's name block.
     let d = h.doc();
-    v.extend(ecad_engine::plc::draw::card::parts_on_page(&d, page).into_iter().filter_map(|p| match p.shape {
+    v.extend(ecad_engine::plc::draw::slot::parts_on_page(&d, page).into_iter().filter_map(|p| match p.shape {
         ecad_electrical::references::devices::table::Shape::Text { value, .. } => Some(value),
         ecad_electrical::references::devices::table::Shape::Line(..) => None,
     }));
@@ -221,22 +237,22 @@ pub(crate) fn drawn_rotation(h: &mut H, page: PageId, v: &str) -> Option<f64> {
     })
 }
 
-/// `plcracks`: the rack entry whose tag is `t`.
-pub(crate) fn rack_entry(h: &mut H, t: &str) -> Value {
-    let v = h.run("plcracks", json!({})).unwrap();
-    v["racks"].as_array().and_then(|a| a.iter().find(|r| r["tag"] == t).cloned()).unwrap_or_else(|| panic!("plcracks has no rack {t}: {v}"))
+/// `plcnodes`: the node entry whose tag is `t`.
+pub(crate) fn node_entry(h: &mut H, t: &str) -> Value {
+    let v = h.run("plcnodes", json!({})).unwrap();
+    v["nodes"].as_array().and_then(|a| a.iter().find(|r| r["tag"] == t).cloned()).unwrap_or_else(|| panic!("plcnodes has no node {t}: {v}"))
 }
 
-/// The slot rows of rack `t`: `plcracks`' `cards` list, each `{slot, card, tag_json, type, channels,
+/// The slot rows of node `t`: `plcnodes`' `slots` list, each `{slot, slot, tag_json, type, channels,
 /// …}`, with the slot count as `slots`; a free slot is `{slot, free: true}`.
 pub(crate) fn slots(h: &mut H, t: &str) -> Vec<Value> {
-    rack_entry(h, t)["cards"].as_array().cloned().unwrap_or_default()
+    node_entry(h, t)["slots"].as_array().cloned().unwrap_or_default()
 }
 
-/// The slot row holding card `t` in any rack.
-pub(crate) fn slot_row(h: &mut H, card: &str) -> Option<Value> {
-    let v = h.run("plcracks", json!({})).unwrap();
-    v["racks"].as_array()?.iter().flat_map(|r| r["cards"].as_array().cloned().unwrap_or_default()).find(|x| x["tag"] == card)
+/// The slot row holding slot `t` in any node.
+pub(crate) fn slot_row(h: &mut H, slot: &str) -> Option<Value> {
+    let v = h.run("plcnodes", json!({})).unwrap();
+    v["nodes"].as_array()?.iter().flat_map(|r| r["slots"].as_array().cloned().unwrap_or_default()).find(|x| x["tag"] == slot)
 }
 
 /// Raw ops by hand (a hand-made file or a merge result).
@@ -272,7 +288,7 @@ pub(crate) fn rekey_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>
 /// Save to a file, close, reopen as a user would (also the hand-made-file path after raw commits).
 pub(crate) fn reload(mut h: H, tag: &str, seed: u64) -> H {
     let dir = tmp_dir(tag);
-    let path = dir.join("PLC -N01 (Rack).ecad").display().to_string();
+    let path = dir.join("PLC -N01 (Node).ecad").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.s.execute("saveas", &json!({"path": path})).unwrap();
     h.close_all();
@@ -293,7 +309,7 @@ pub(crate) fn drops(h: &mut H, xs: &[f64]) {
 pub(crate) const IN_XS: [f64; 8] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0];
 pub(crate) const OUT_XS: [f64; 6] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0];
 
-/// Fixture P, simplified. Page 1 "PLC CPU": `plccpu` `-N01` at (100, 200). Page 2 "Inputs": eight
+/// Fixture P, simplified. Page 1 "PLC CPU": `plccpu` at (100, 200), in the node `-N01` it starts. Page 2 "Inputs": eight
 /// drops 10 mm apart (x 100…170, y 250→150) through a terminal strip `-X01` at y 160. Page 3
 /// "Analogue": empty (cells go in space). Page 4 "ReportModels": six drops with a strip at y 160.
 /// Page 5 "IO-Link": empty.
@@ -304,7 +320,7 @@ pub(crate) struct P {
     pub(crate) analogue: PageId,
     pub(crate) outputs: PageId,
     pub(crate) iolink: PageId,
-    pub(crate) rack: DeviceId,
+    pub(crate) node: DeviceId,
 }
 
 pub(crate) fn fixture_p(seed: u64) -> P {
@@ -312,7 +328,7 @@ pub(crate) fn fixture_p(seed: u64) -> P {
     let cpu_page = h.first_page();
     h.run("renamepage", json!({"page": cpu_page.hex(), "title": "PLC CPU"})).unwrap();
     let r = h.run("place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let rack: DeviceId = id(&r, "device");
+    let node: DeviceId = id(&r, "node");
     let inputs: PageId = id(&h.run("newpage", json!({"title": "Inputs"})).unwrap(), "page");
     h.activate(inputs);
     drops(&mut h, &IN_XS);
@@ -324,13 +340,13 @@ pub(crate) fn fixture_p(seed: u64) -> P {
     h.run("terminalblocks", json!({"strip": null, "from": [90, 160], "to": [210, 160]})).unwrap();
     let iolink: PageId = id(&h.run("newpage", json!({"title": "IO-Link"})).unwrap(), "page");
     h.activate(cpu_page);
-    P { h, cpu_page, inputs, analogue, outputs, iolink, rack }
+    P { h, cpu_page, inputs, analogue, outputs, iolink, node }
 }
 
-/// The six card bodies of check A, by JSON form, on the CPU page: `plccm` `-N01S01` slot 1, `plcdi`
+/// The six slot bodies of check A, by JSON form, on the CPU page: `plccm` `-N01S01` slot 1, `plcdi`
 /// `-N01S02` slot 2, `plcdi` `-N01S03` slot 3, `plcai` `-N01S04` slot 4, `plciol` `-N01S05` slot 5, `plcdq`
-/// `-N01S06` slot 6 (the rack and the next free slot are the defaults).
-pub(crate) const CARDS: [(&str, &str, u64); 6] = [
+/// `-N01S06` slot 6 (the node and the next free slot are the defaults).
+pub(crate) const SLOTS: [(&str, &str, u64); 6] = [
     ("plccm", "-N01S01", 1),
     ("plcdi", "-N01S02", 2),
     ("plcdi", "-N01S03", 3),
@@ -339,7 +355,7 @@ pub(crate) const CARDS: [(&str, &str, u64); 6] = [
     ("plcdq", "-N01S06", 6),
 ];
 
-pub(crate) fn place_card(h: &mut H, symbol: &str, x: f64, extra: Value) -> Value {
+pub(crate) fn place_slot(h: &mut H, symbol: &str, x: f64, extra: Value) -> Value {
     let mut p = json!({"symbol": symbol, "at": [x, 200]});
     if let (Some(o), Some(e)) = (p.as_object_mut(), extra.as_object()) {
         o.extend(e.clone());
@@ -347,22 +363,22 @@ pub(crate) fn place_card(h: &mut H, symbol: &str, x: f64, extra: Value) -> Value
     h.run("place", p.clone()).unwrap_or_else(|e| panic!("place {p}: {e}"))
 }
 
-/// Fixture P with the six cards in slots 1…6 of `-N01`: returns the cards by tag.
-pub(crate) fn with_cards(seed: u64) -> (P, BTreeMap<&'static str, DeviceId>) {
+/// Fixture P with the six slots in slots 1…6 of `-N01`: returns the slots by tag.
+pub(crate) fn with_slots(seed: u64) -> (P, BTreeMap<&'static str, DeviceId>) {
     let mut p = fixture_p(seed);
     p.h.activate(p.cpu_page);
-    let mut cards = BTreeMap::new();
-    for (i, (sym, t, _)) in CARDS.iter().enumerate() {
-        let v = place_card(&mut p.h, sym, 140.0 + 40.0 * i as f64, json!({}));
+    let mut slots = BTreeMap::new();
+    for (i, (sym, t, _)) in SLOTS.iter().enumerate() {
+        let v = place_slot(&mut p.h, sym, 140.0 + 40.0 * i as f64, json!({}));
         let c: DeviceId = id(&v, "device");
         assert_eq!(doc_tag(&p.h.doc(), c), *t, "fixture P tags in order: {v}");
-        cards.insert(*t, c);
+        slots.insert(*t, c);
     }
-    (p, cards)
+    (p, slots)
 }
 
-/// The DI fence of check F: card `-N01S02` across the eight input drops at y 200.
-pub(crate) fn fence_inputs(p: &mut P, card: DeviceId) -> Value {
+/// The DI fence of check F: slot `-N01S02` across the eight input drops at y 200.
+pub(crate) fn fence_inputs(p: &mut P, slot: DeviceId) -> Value {
     p.h.activate(p.inputs);
-    p.h.run("plcchannels", json!({"card": card.hex(), "from": [90, 200], "to": [260, 200]})).unwrap_or_else(|e| panic!("plcchannels fence: {e}"))
+    p.h.run("plcchannels", json!({"slot": slot.hex(), "from": [90, 200], "to": [260, 200]})).unwrap_or_else(|e| panic!("plcchannels fence: {e}"))
 }

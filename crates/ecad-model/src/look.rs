@@ -70,7 +70,7 @@ pub enum TextKind {
     TableHeading,
     /// Cover lines.
     Cover,
-    /// A PLC channel's function, outside its card (`Pump 1 run`, `Spare`).
+    /// A PLC channel's function, outside its slot (`Pump 1 run`, `Spare`).
     ChannelText,
     /// A PLC channel's address inside its cell (`I0.3`).
     Address,

@@ -102,6 +102,20 @@ pub fn net_points(doc: &Document, net: &ecad_model::NetData) -> Vec<String> {
     v
 }
 
+/// The wires that end at `t`, in net order, each by its number and where it goes: `24V → -K01:A1, 24V → -X1:3`.
+pub(crate) fn wires_at(doc: &Document, t: ConnectionPointId) -> String {
+    let mut wires: Vec<_> = doc.ends_at(t).into_iter().filter_map(|(w, _)| Some((doc.wires().get(&w)?, w))).collect();
+    wires.sort_by_key(|(x, w)| (x.net_order, *w));
+    let words: Vec<String> = wires
+        .into_iter()
+        .map(|(x, w)| {
+            let far = point_words(doc, if x.ends[0] == t { x.ends[1] } else { x.ends[0] });
+            number_known(doc, w).map_or_else(|| format!("\u{2192} {far}"), |n| format!("{n} \u{2192} {far}"))
+        })
+        .collect();
+    first_words(&words, MAX_POINTS_SHOWN)
+}
+
 /// `a, b, c +n` of at most `max` words.
 pub(crate) fn first_words(words: &[String], max: usize) -> String {
     let mut s = words.iter().take(max).cloned().collect::<Vec<_>>().join(", ");
@@ -151,13 +165,13 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
         let from = if pot.from_continuation { " (continuation)" } else { "" };
         lines.push(format!("Potential {p}{from}"));
     }
-    // The wire's own values, else its category's (named).
+    // The wire's own values, else its wire type's (named).
     let draw = crate::styles::wire::wire_draw(doc, w);
     let w = &doc.settings().wiring;
-    let cat = draw.category.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
+    let type_name = draw.wire_type.as_ref().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id));
     let shown = |key: &str, v: &Option<(String, ecad_model::registry::Source)>| {
         let text = |v: &str| if key == ecad_model::connectivity::wiring::COLOUR { w.colour(v) } else { v.to_string() };
-        match (v, &cat) {
+        match (v, &type_name) {
             (Some((v, ecad_model::registry::Source::Object)), _) => Some(text(v)),
             (Some((v, _)), Some(n)) => Some(format!("{} ({n})", text(v))),
             (Some((v, _)), None) => Some(text(v)),

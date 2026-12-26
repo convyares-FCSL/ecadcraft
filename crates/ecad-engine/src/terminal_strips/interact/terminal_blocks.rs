@@ -6,12 +6,12 @@
 use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_model::{ConnectionPointId, DeviceId, Pt};
 use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, connection_point_for, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, RING_PX, cursor_words, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips;
@@ -293,19 +293,23 @@ impl Interactive for PlaceTerminalBlocks {
             _ => Vec::new(),
         }
     }
+    /// What the line would place.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        let a = self.first.filter(|_| in_range(cursor))?;
+        self.draw(s, a, pt(cursor)).map(|(_, text, refused)| Says { text, refused })
+    }
     /// A ring and its label at each crossing.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let (Some(a), Some(px)) = (self.first, pixel(s)) else { return Vec::new() };
         if !in_range(cursor) {
             return Vec::new();
         }
-        let Some((rings, text, refused)) = self.draw(s, a, pt(cursor)) else { return Vec::new() };
+        let Some((rings, _, _)) = self.draw(s, a, pt(cursor)) else { return Vec::new() };
         let mut out = Vec::new();
         for (at, label) in rings {
             out.push(preview_entity(s, ring_kind(at, RING_PX, px), ATTACHED_ACI));
             out.push(preview_text(s, Pt::new(at.x + 6.0 * px, at.y + 6.0 * px), px, label, ATTACHED_ACI));
         }
-        out.push(cursor_words(s, pt(cursor), px, text, refused));
         out
     }
 }

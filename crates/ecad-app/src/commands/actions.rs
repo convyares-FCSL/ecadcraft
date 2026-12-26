@@ -310,6 +310,7 @@ pub enum App {
     NewPage,
     /// Rename the page (the Pages tab's rename).
     RenamePage,
+    DuplicatePage,
     /// Preview the page without leaving the one shown.
     PreviewPage,
     /// A new folder beside the page's row.
@@ -335,8 +336,8 @@ pub enum App {
     UpdateSymbol,
     /// Bring the project's built-in symbols up to the library's current versions (`starterupdate`).
     UpdateStarters,
-    /// Project ▸ PLC (the rack overview).
-    PlcRacks,
+    /// Project ▸ PLC (the node overview).
+    PlcNodes,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
     Continuation,
     /// Open the Agent panel (`ui.agentpanel on`).
@@ -382,6 +383,8 @@ pub enum Params {
     /// Select the object's drawn handles (the selection, for a key), then start the command, which
     /// takes the selection first.
     Selected,
+    /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
+    SelectedWith(&'static str),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -712,11 +715,11 @@ pub const ACTIONS: &[Action] = &[
     ),
     // The Terminal flyout's foot (not one of its tools): the Terminal manager, Project ▸ Terminals.
     group_app("terminal_block.manager", "", App::TerminalStripRow, "Terminal manager", Icon::ShowRow, None, &["terminal plan", "strips"], ok),
-    // ---- PLC: the rack overview, then the card commands through their templates, as Ctrl+K
+    // ---- PLC: the node overview, then the card commands through their templates, as Ctrl+K
     // ran them before.
     // The Agent panel, found by Ctrl+K.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
-    group_app("plc.racks", "", App::PlcRacks, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
+    group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
     group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
     tool(
@@ -749,6 +752,7 @@ pub const ACTIONS: &[Action] = &[
         3,
         &["draw a potential", "rail", "supply line", "bus", "24V", "L1"],
     ),
+    tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 4, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
@@ -827,6 +831,19 @@ pub const ACTIONS: &[Action] = &[
         wheel: &[(K::Mixed, S::TopLeft)],
         key: Some(Key::X),
         search: &["flip"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.mirror_y",
+        command: "mirror",
+        params: Params::SelectedWith("top_bottom"),
+        label: "Mirror top to bottom",
+        icon: Icon::Mirror,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &["flip", "upside down", "mirror y"],
         searchable: true,
         enabled: write,
     },
@@ -1033,8 +1050,9 @@ pub const ACTIONS: &[Action] = &[
     slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),
+    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::BottomLeft)], write),
     slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[(K::PageRow, S::TopLeft)], ok),
-    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[(K::PageRow, S::BottomLeft)], write),
+    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[], write),
     // ---- The symbol builder.
     Action {
         id: "symbol.edit",
@@ -1174,6 +1192,7 @@ pub const ACTIONS: &[Action] = &[
         &["show number again", "second number"],
     ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
+    search_only("wire.order", "showwireorder", Params::Start, "Show wire order", Icon::Number, &["order", "sequence", "run"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only(
         "device.propertiestool",
@@ -1213,7 +1232,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("numbering.finalise", "finalise", Params::App(App::Finalise), "Finalise numbering", Icon::Number, &["provisional"]),
     // The card commands, found with Ctrl+K until a card wheel.
     group_app(
-        "plc.slot",
+        "plc.slot_number",
         "plcslot",
         App::Template,
         "Slot…",
@@ -1321,6 +1340,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
+    ("plcterminals", "a slot's Properties set its terminals"),
+    ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
@@ -1360,7 +1381,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // The standard header and the style detail on Settings ▸ Standards.
     ("standard", "Settings ▸ Standards: the standard header"),
     ("setstyle", "Settings ▸ Standards: a style's detail"),
-    ("customtype", "Custom on a cable's type and glands and on a wire's category: the boxes under it"),
+    ("customtype", "Custom on a cable's type and glands and on a wire's type: the boxes under it"),
     ("deletestyle", "Settings ▸ Standards: a style's Delete…"),
     ("promote", "Settings ▸ Standards: Promote to standard"),
     ("styles", "a read; Settings ▸ Standards shows the catalogues"),
@@ -1382,7 +1403,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),
     ("titleblockimport", "Library ▸ Title blocks: Import DXF and the Logo tool"),
-    ("category", "the wire inspector's Category row"),
+    ("wiretype", "the wire inspector's Wire type row"),
     ("canvassheet", "the person's paper or dark sheet choice, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
     ("agentsession", "the Agent panel"),
@@ -1415,6 +1436,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wirelist", "Release and Lists ▸ Reports"),
     ("wiretypes", "Release and Lists ▸ Reports"),
     ("cablelist", "Release and Lists ▸ Reports"),
+    ("labels", "Report ▸ Labels"),
     ("printbook", "Release ▸ Publish ▸ Print Book"),
     ("exportdxf", "Release ▸ Publish ▸ DXF"),
     ("reports", "Lists ▸ Reports"),
@@ -1434,14 +1456,14 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("pagetexts", "a read for agents"),
     ("defaults", "Settings ▸ Standards"),
     ("references", "a read for agents"),
-    ("plcracks", "a read; Lists ▸ PLC draws its tiles"),
+    ("plcnodes", "a read; Lists ▸ PLC draws its tiles"),
     ("iolist", "a read; Lists ▸ PLC shows it"),
     // Project ▸ PLC's card header, Compare and Import tags.
-    ("plcmaketags", "Project ▸ PLC ▸ Make PLC variables"),
+    ("plcmakevariables", "Project ▸ PLC ▸ Make PLC variables"),
     ("plcexport", "Project ▸ PLC ▸ Export PLC variables"),
     ("importlist", "File ▸ Import a list…, Import on Devices ▸ Devices, Wiring ▸ Wires and Wiring ▸ Cables, and Project ▸ PLC ▸ Import I/O list"),
     ("plcimport", "Project ▸ PLC ▸ Import PLC variables"),
-    ("plccardtype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
+    ("plctype", "Project ▸ PLC ▸ the slot's PLC type in Properties"),
     ("strippaste", "Terminals ▸ Strips: Ctrl+V in the table, and the ribbon's Paste"),
     ("placebyrule", "Terminals ▸ Strips: the ribbon's Place by rule, and the Checks row's Place them"),
     ("todevice", "Terminals ▸ Strips: the ribbon's Promote on a fuse terminal, and its menu's Make it a device"),

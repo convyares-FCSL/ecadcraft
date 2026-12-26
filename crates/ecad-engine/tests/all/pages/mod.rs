@@ -1,4 +1,5 @@
 pub(crate) mod active_page_reproject;
+pub(crate) mod duplicate;
 pub(crate) mod page_type_answer;
 pub(crate) mod page_types;
 pub(crate) mod sheets;

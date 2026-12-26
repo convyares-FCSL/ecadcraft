@@ -28,7 +28,7 @@ use crate::circuits::budget::{Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType, Unreached};
 use crate::panel::heat::EnclosureBudget;
 
-/// Whether `effect` may change the Power or Heat rows (the module's update map). A wire, its route and the points it lands on
+/// Whether `effect` may change the Power or Heat rows (the slot's update map). A wire, its route and the points it lands on
 /// change them through the load tree alone, which says when it is another ([`crate::circuits::power_view::PowerView`]).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     // With no devices and no enclosures there is nothing to sum until one is added.
@@ -183,7 +183,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     let words = |k: &SourceKey| -> Fill {
         let tag = source_words(k);
         match tree.sources.get(k) {
-            // Its head is a load of its own supply as well, so which of the two is said.
+            // The node's name alone does not say that its backplane is meant.
             Some((SourceType::PlcBackplane, _)) => Sentence::new("{node}'s backplane").with("node", tag).into(),
             _ => tag.into(),
         }

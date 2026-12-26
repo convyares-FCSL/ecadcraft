@@ -26,7 +26,7 @@ const PANEL: &str = "Panel layout +CP1";
 
 /// Run the subcommand with `args` (`--out <folder>`, default `docs/images`).
 pub(crate) fn readme_shots(args: &[String]) -> Result<(), String> {
-    let root = ecad_root();
+    let root = ecad_root()?;
     let out = match args {
         [] => root.join("docs").join("images"),
         [flag, folder] if flag == "--out" => PathBuf::from(folder),

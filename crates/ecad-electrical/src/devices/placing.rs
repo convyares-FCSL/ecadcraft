@@ -60,7 +60,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             let highest = used.iter().filter_map(|l| l.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
             Ok(vec![(highest + 1).to_string()])
         }
-        // A channel joins a card as its next free channel; its labels are pins.
+        // A channel joins a slot as its next free channel; its labels are pins.
         Kind::Channel(_) => crate::plc::channels::join_labels(doc, c, s, extra),
         Kind::Tagless => Err(CmdError::refused(format!("A {} is not part of a device; place it on its own.", s.name.to_lowercase()))),
         Kind::CableMark => Err(CmdError::refused(format!(
@@ -293,12 +293,12 @@ pub fn plan_place(
                     connection_points: cps.clone(),
                 },
             });
-            // A PLC card's body is its symbol (a card a channel cell made had the
+            // A PLC slot's body is its symbol (a slot a channel cell made had the
             // cell's), so its points are its symbol's.
             if !additional
-                && crate::plc::rack::CardType::of_symbol(s).is_some()
+                && crate::plc::node::SlotKind::of_symbol(s).is_some()
                 && let Some(d) = doc.devices().get(&c)
-                && matches!(d.device_type, ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::PlcRack(_))
+                && matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_) | ecad_model::DeviceType::PlcNode(_))
                 && d.definition != Some(definition)
             {
                 ops.push(Op::SetDeviceDefinition { id: c, before: d.definition, after: Some(definition) });

@@ -85,7 +85,7 @@ fn refusal(h: &H) -> String {
 
 /// -W01's type is one thing: the demo's project cable type "H07RN-F 4G1.5", shown in the Cables table's Cable type
 /// column and in Properties, and its cores are the type's; Mark spare follows it (Remove is greyed on its core).
-/// Typing a name that is no cable type in that cell makes that type, its cores read from the name, and picks it.
+/// `cableedit` with a name that is no cable type makes that type, its cores read from the name, and picks it.
 #[test]
 fn the_demo_cable_has_one_cable_type() {
     let (_tmp, mut h, _) = demo("s2");
@@ -409,6 +409,40 @@ fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool)>) {
         egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
         egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.elided)),
         _ => {}
+    }
+}
+
+/// Publish's switches turn the watermark and the print date on, as the project's settings: the demo has nothing issued,
+/// so its pages carry the watermark then.
+#[test]
+fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
+    use crate::canvas::mouse::{Deltas, harness_with, shot};
+    let tmp = tempfile::Builder::new().prefix("ecad-on-demo-marks-").tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness_with(Some(deltas.clone()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(6);
+    let frame = |h: &mut H| -> Vec<String> {
+        let d = h.state().cad.session.doc().unwrap();
+        let on_frame = d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER);
+        on_frame.filter_map(|e| if let ecad_canvas::doc::EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None }).collect()
+    };
+    let has = |h: &mut H, words: &str| frame(h).iter().any(|t| t.starts_with(words));
+    assert!(!has(&mut h, "DRAFT") && !has(&mut h, "Printed "), "off until asked for");
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Release);
+    h.run_steps(8);
+    for id in ["publish.print.draft", "publish.print.date"] {
+        crate::common::get_by_key(&h, id).click();
+        h.run_steps(4);
+    }
+    assert!(has(&mut h, "DRAFT") && has(&mut h, "Printed "), "{:?}", frame(&mut h));
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = shot(&h, &deltas, &out.join("watermark-publish.png"));
+        let pdf = out.join("watermark.pdf");
+        h.state_mut().cad.run("printbook", serde_json::json!({"path": pdf.to_string_lossy(), "date": "2026-01-02"})).unwrap();
     }
 }
 

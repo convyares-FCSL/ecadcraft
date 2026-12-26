@@ -2,11 +2,11 @@
 //!
 //! # Semantics
 //! - A [`Wiring`] lists one channel's points (roles), in the order its cell draws them: the built-in ones are
-//!   `defaults/plc_cards.toml`, read as typed records.
+//!   `defaults/plc_slots.toml`, read as typed records.
 //! - A channel is wired as its signal says ([`Wiring::of`]): each channel of a slot its own way.
 //! - A channel cell draws exactly the points of the wiring it declares ([`cell_points`]), 10 mm apart
 //!   ([`POINT_PITCH`]). A signal with no cell of its own (a position or a measurement) has no wiring here.
-//! - Not here: pins (the card's pin layout, [`crate::plc::channels::pins_for`]) and the cells'
+//! - Not here: pins (the slot's pin layout, [`crate::plc::channels::pins_for`]) and the cells'
 //!   marks ([`crate::symbols`]).
 
 use std::collections::BTreeMap;
@@ -24,7 +24,7 @@ pub const POINT_PITCH: f64 = 10.0;
 pub const MIN_CELL_WIDTH: f64 = 20.0;
 
 /// The built-in data's text.
-pub const DATA_TEXT: &str = include_str!("../../defaults/plc_cards.toml");
+pub const DATA_TEXT: &str = include_str!("../../defaults/plc_slots.toml");
 
 /// How one channel is wired: which points it has, and so which cell draws it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -131,77 +131,77 @@ impl Wiring {
 /// One wiring as written.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CardData {
+struct SlotData {
     points: Vec<String>,
 }
 
 /// The points of one channel, by how it is wired.
 #[derive(Debug, Default, Clone, PartialEq)]
-pub struct CardPoints {
+pub struct SlotPoints {
     by: BTreeMap<Wiring, Vec<ChannelRole>>,
 }
 
-impl CardPoints {
+impl SlotPoints {
     /// The points of one channel wired as `w`.
     pub fn of(&self, w: Wiring) -> &[ChannelRole] {
         self.by.get(&w).map_or(&[], Vec::as_slice)
     }
 }
 
-/// Why the card types' data does not read.
+/// Why the slot types' data does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum CardDataError {
+pub enum SlotDataError {
     #[error("{0}")]
     Syntax(String),
     #[error("`{0}` is not a way a channel is wired")]
-    Card(String),
-    #[error("{card}: `{word}` is not a channel point role")]
-    Role { card: String, word: String },
-    #[error("{card}: `{word}` is given twice")]
-    Twice { card: String, word: String },
+    Slot(String),
+    #[error("{slot}: `{word}` is not a channel point role")]
+    Role { slot: String, word: String },
+    #[error("{slot}: `{word}` is given twice")]
+    Twice { slot: String, word: String },
     #[error("{0}: a channel has at least one point")]
     NoPoints(String),
 }
 
-/// Read the card types' data.
+/// Read the slot types' data.
 ///
 /// # Errors
 /// The first problem: TOML syntax, an unknown field, wiring or role, one with no points
 /// or a point given twice.
-pub fn read(text: &str) -> Result<CardPoints, CardDataError> {
-    let raw: BTreeMap<String, CardData> = toml::from_str(text).map_err(|e| CardDataError::Syntax(e.to_string()))?;
-    let roles = |card: &str, words: &[String]| -> Result<Vec<ChannelRole>, CardDataError> {
+pub fn read(text: &str) -> Result<SlotPoints, SlotDataError> {
+    let raw: BTreeMap<String, SlotData> = toml::from_str(text).map_err(|e| SlotDataError::Syntax(e.to_string()))?;
+    let roles = |slot: &str, words: &[String]| -> Result<Vec<ChannelRole>, SlotDataError> {
         let mut v: Vec<ChannelRole> = Vec::new();
         for w in words {
-            let r = ChannelRole::exact(w).ok_or_else(|| CardDataError::Role { card: card.into(), word: w.clone() })?;
+            let r = ChannelRole::exact(w).ok_or_else(|| SlotDataError::Role { slot: slot.into(), word: w.clone() })?;
             if v.contains(&r) {
-                return Err(CardDataError::Twice { card: card.into(), word: w.clone() });
+                return Err(SlotDataError::Twice { slot: slot.into(), word: w.clone() });
             }
             v.push(r);
         }
         if v.is_empty() {
-            return Err(CardDataError::NoPoints(card.into()));
+            return Err(SlotDataError::NoPoints(slot.into()));
         }
         Ok(v)
     };
     let mut by = BTreeMap::new();
     for (word, channel) in &raw {
-        let w = Wiring::ALL.into_iter().find(|w| w.word() == word).ok_or_else(|| CardDataError::Card(word.clone()))?;
+        let w = Wiring::ALL.into_iter().find(|w| w.word() == word).ok_or_else(|| SlotDataError::Slot(word.clone()))?;
         by.insert(w, roles(word, &channel.points)?);
     }
-    Ok(CardPoints { by })
+    Ok(SlotPoints { by })
 }
 
-/// The built-in card types' data, read once (empty if it does not read; the
-/// `card_points_data_reads` test keeps it reading).
-pub fn table() -> &'static CardPoints {
-    static TABLE: OnceLock<CardPoints> = OnceLock::new();
+/// The built-in slot types' data, read once (empty if it does not read; the
+/// `slot_points_data_reads` test keeps it reading).
+pub fn table() -> &'static SlotPoints {
+    static TABLE: OnceLock<SlotPoints> = OnceLock::new();
     TABLE.get_or_init(|| read(DATA_TEXT).unwrap_or_default())
 }
 
 /// How channel `i` of slot `c` is wired; `None` for one with no signal or a signal no cell draws.
 pub fn wiring_of(doc: &Document, c: DeviceId, i: u32) -> Option<Wiring> {
-    crate::plc::edit::module_of(doc, c)?.signal_of(i).and_then(Wiring::of)
+    crate::plc::edit::slot_of(doc, c)?.signal_of(i).and_then(Wiring::of)
 }
 
 /// The wiring cell `key` declares; `None` for a symbol that is not a cell.

@@ -106,7 +106,7 @@ pub struct CheckGroup {
     pub rows: Vec<CheckRow>,
 }
 
-/// A file a release writes, by its slot.
+/// A file a release writes, by its slot number.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SlotFile {
     /// The slot (`book`, a list, `checks`, `manifest`).

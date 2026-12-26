@@ -311,7 +311,7 @@ computed from the op alone:
   comes next; a rev outside the scheme, or a row whose rev does not come after the row before (by stage, then
   place), make the project not well formed. A revision moves to the next stage only when its issue asks for it.
   The scheme cannot change once a revision is issued.
-- A **revision record** has `rev`, `date`, `checked_date` and `approved_date` (`YYYY-MM-DD`), `description`, `drawn`,
+- A **revision record** has `rev`, `date`, `drawn_date`, `checked_date` and `approved_date` (`YYYY-MM-DD`), `description`, `drawn`,
   `checked`, `approved`, `ecr`, `custom` (the project's own columns), `issued`, `released` and `left_out` (what its
   release's check list left out: `{"ignored": <rows>, "off": [<checks>], "potentials": [<names>]}`); every field is left
   out while unset.
@@ -405,7 +405,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire, a route and a wire type name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID) and `description`, what a person
+  when not typed: `supply`, `kind` (`line`, `return`, `earth`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `minimum_size` (of its panel wires, in mm²) and `description`, what a person
   says of it (1 to 255 characters on one line). `follows_incoming` is `true`
   when its supply is the project's incoming one, else left out; `checked` is `false` when the checks on supplies and
   joins leave it out, else left out; `name_at_ends` is `true` when its name is drawn past each open end of its lines, else
@@ -434,7 +434,8 @@ breaks a rule here is a read error, naming the field.
   type's, a gland type's, a wire type's ferrule, an enclosure's, a panel item's and a strip's parts. Every field is left out while blank:
   `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `qty`, `unit`, `pack_size` (the sizes
   it is sold in, ascending, `[1, 5, 10]`; 1 is sold singly), `on_bom` (`listed`, `consumables` or `left_out`; left out
-  when nobody has said), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
+  when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
+  anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
   [Devices](#devices)). `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
@@ -446,6 +447,10 @@ breaks a rule here is a read error, naming the field.
 
 ### Devices
 
+- `network_connections` (left out when none), at most 32, each `{"network"?, "name"?, "address"?, "ports"?}`: the network as a
+  word (`profinet`, `ethercat`, `ethernet_ip`, `modbus_tcp`, `profibus`, `io_link`, `modbus_rtu`, `canopen`, `devicenet`,
+  `cc_link`, `powerlink`, `as_interface`, `serial`, `custom`), its name (1 to 32 characters), an IPv4 address or a whole number
+  as text (`"192.168.0.10"`, `"4"`), and up to 64 port names. A PLC node has none.
 - `part_of` (left out when none): `{"device": "<id>", "name": "X01"}`, the device a sub-part belongs to and its name
   there (1 to 16 characters with no space, `.` or `:`). A device with `part_of` has no tag of its own, and is never its
   own `part_of`.
@@ -458,9 +463,10 @@ breaks a rule here is a read error, naming the field.
   `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
-  designation, at most 16 characters) by output number. `motor_breaker` has a `current_range` (`{low, high}` in amperes),
-  a `breaking` capacity and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
+  designation, at most 16 characters) by output number. `motor_breaker` has a `rated_current`,
+  a `current_range` (`{low, high}` in amperes), a `trip_class`, a `breaking` capacity, `poles`, a `rated_voltage` and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
   `class30`) and auxiliary `contacts`.
+- **Power supply.** `psu` and `transformer` both have a `rated_frequency` (hertz), of the input.
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
   `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
@@ -513,21 +519,31 @@ Each field is left out while empty.
 
 ### PLC
 
-- A station has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
-  0 to 65535); a slot (`plc_module`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
+- A node (`plc_node`) has its own `slots` (1 to 999), `first_slot` (`"0"` or `"1"`) and `start` (`{"input": 0, "output": 256}`, bytes
+  0 to 65535); a slot (`plc_slot`) its own `first_channel` (`"0"` or `"1"`), `pins` (`role` or `channel`) and
   `channel_bytes` (1 to 32: the bytes one of its analogue channels or IO-Link ports takes). Its `address` pins it:
   `{"start": {"input"?, "output"?}, "size"?}`, the first byte of its inputs and of its outputs (0 to 65535) and how many
-  bytes each takes (1 to 4096). Both have `address_style`
+  bytes each takes (1 to 4096). A slot says where it is with `node` (the node's ID) and `slot_number` (0 to 999), each left out when it has none.
+  Both have `address_style`
   (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
-  `address_style`, its station's). A station's `start` left out goes on after the CPU's stations before it.
-- A station's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
-  station whose CPU it belongs to, left out when it is on its own.
-- A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
-  `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
+  `address_style`, its node's). A node's `start` left out goes on after the CPU's nodes before it.
+- A node has no symbol, part or connection points: its slots, the CPU or coupler among them, are devices of their own. Its
+  `cpu` is the ID of the node whose CPU it belongs to, left out when it is on its own or has a CPU slot.
+- A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, a word (`coupler`, `digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
+  `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": "gateway"}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
+- A slot has its own `supply`, `power`, `backplane_budget` (what it supplies to its node) and `backplane_current` (what it
+  draws), each left out when not said.
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
+- A slot's own `terminals` (left out when it has none of its own): `{"terminals": [{"name", "role", "channels", "point"}],
+  "supply_groups": [{"name", "terminals", "channels"}]}`. A `role` is `signal` (one channel), `supply_out`, `common`,
+  `shield` or `supply_in` (no channels: its supply group has them); channels count from 0; `point` is a channel point's role,
+  left out when none is said. Terminal and group names are up to 16 characters and each given once.
+- The catalogue `plcpart` keeps the same for a part: a record's name is the Manufacturer Part No, its body
+  `{"manufacturer", "terminals"}`. A slot with no `terminals` of its own has those of its part.
+- A channel's `plc_variable` (left out when none) is its name in the PLC program.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or
   `{"custom": "<name>"}`) and `safety` (`"safety"` or `"standard"`, left out when it is its slot's).

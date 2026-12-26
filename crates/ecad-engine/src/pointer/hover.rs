@@ -62,7 +62,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
             ecad_electrical::wires::hover::wire_lines(doc, Some(w), ecad_electrical::wires::routes::route_of_wire_on(doc, w, page), page)
         }
         // A T's dot: the lens of the line that ends there.
-        Mapped::Tee(r) | Mapped::EndName(r) => {
+        Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r) => {
             ecad_electrical::wires::hover::wire_lines(doc, ecad_electrical::wires::routes::wire_of_route(doc, r), Some(r), page)
         }
         // A footprint or its label: its device's lens; a face or panel item: none.

@@ -161,7 +161,7 @@ fn prerelease_groups_the_check_and_records_nothing() {
     f.h.cfg(|p| p.path = None);
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::release::NEEDS_FILE);
     f.h.cfg(|p| p.path = Some("x/demo.ecad".into()));
-    f.h.run("revision", json!({"drawn": null})).unwrap();
+    f.h.run("revision", json!({"description": null})).unwrap();
     assert_eq!(f.h.run("prerelease", json!({})).unwrap()["refusal"], ecad_electrical::releases::revisions::FILL_FIRST);
 }
 
@@ -244,6 +244,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
             "D-1001 Rev B cable schedule.csv",
             "D-1001 Rev B cables.csv",
             "D-1001 Rev B checks.csv",
+            "D-1001 Rev B lists.xlsx",
             "D-1001 Rev B wires.csv",
             "D-1001 Rev B.pdf",
             "release.json"
@@ -272,8 +273,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan; only cable cores: no wire types; no PLC cards: no I/O list and no PLC nodes.
-    assert_eq!(m["not_included"].as_array().unwrap().len(), 4, "no strips, no loose wire, no PLC cards: {m}");
+    // No strips: no terminal plan; only cable cores: no wire types; no PLC slots: no PLC nodes, I/O list or I/O test sheet.
+    assert_eq!(m["not_included"].as_array().unwrap().len(), 5, "no strips, no loose wire, no PLC slots: {m}");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
         assert_eq!(file["sha256"], release::sha256_hex(&bytes), "{file}");
@@ -297,6 +298,49 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     f.h.run("undoissue", json!({})).unwrap();
     assert!(!ecad_electrical::releases::revisions::field_of(f.h.doc().project(), 2, "released").is_some());
     assert!(out.join("release.json").exists());
+}
+
+/// Drawn, checked and approved, each with a date, belong to the revision: a title block prints the newest one's, a
+/// revision written again its own, and a blank one stops nothing.
+#[test]
+fn each_revision_prints_who_drew_checked_and_approved_it() {
+    let mut f = fixture("signed");
+    let id = f.h.run("titleblock", json!({"new": {"from": "sheet", "sheet": "A3"}})).unwrap()["id"].as_str().unwrap().to_string();
+    let mut body = f.h.run("titleblock", json!({"id": id})).unwrap()["body"].clone();
+    let fields = ["drawn", "drawn_date", "checked", "checked_date", "approved", "approved_date"];
+    body["items"] = (0..)
+        .zip(fields)
+        .map(|(i, k)| json!({"kind": "field", "at": {"x": 28 * i, "y": 2, "w": 26, "h": 8}, "bind": format!("revision:{k}"), "draw": {"size": 2.5}}))
+        .collect();
+    f.h.run("titleblock", json!({"id": id, "body": body})).unwrap();
+    f.h.run("setdefault", json!({"key": "print.frame.style", "level": "project", "value": id})).unwrap();
+    f.h.run("setdefault", json!({"key": "print.date_format", "level": "project", "value": "dmy"})).unwrap();
+    // The block's texts, from left to right (the zones' names are one character).
+    let shown = |doc: &ecad_model::Document, page| {
+        let input = ecad_engine::pages::frame::FrameInput::of(doc, page, &ecad_model::document::book::Book::of(doc));
+        let mut texts: Vec<(f64, String)> = ecad_engine::pages::frame::parts(&input)
+            .into_iter()
+            .filter_map(|p| match p.kind {
+                ecad_canvas::doc::EntityKind::Text(t) if t.value.chars().count() > 1 => Some((t.align_pt.unwrap_or(t.insert).x, t.value)),
+                _ => None,
+            })
+            .collect();
+        texts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        texts.into_iter().map(|t| t.1).collect::<Vec<_>>()
+    };
+    let signed = json!({"drawn": "CVA", "checked": "JB", "fields": {"drawn_date": "2026-11-10", "checked_date": "2026-11-11"}});
+    f.h.run("revision", signed).unwrap();
+    f.h.run("release", json!({"accept": "errors", "provisional": "issue"})).unwrap();
+    let b = ["CVA", "10/11/2026", "JB", "11/11/2026"];
+    assert_eq!(shown(&f.h.doc(), f.supply), b, "a name and a date left blank print nothing");
+    let v = manifest(&folder(&f, "B"));
+    assert_eq!((&v["checked_date"], &v["approved"]), (&json!("2026-11-11"), &json!("")));
+    // The next one with nobody named.
+    f.h.run("revision", json!({"description": "Lamp added"})).unwrap();
+    f.h.run("release", json!({"accept": "errors", "provisional": "issue"})).unwrap();
+    assert!(shown(&f.h.doc(), f.supply).is_empty(), "nobody named, and nothing stopped it");
+    let then = f.h.p(|p| ecad_engine::history::points::issued_state(p, ecad_model::Rev { stage: 0, n: 2 }).unwrap().2);
+    assert_eq!(shown(&then, f.supply), b, "Rev B written again prints its own");
 }
 
 /// Errors stop a release until accepted, with the way out; accepted, the manifest and `checks.csv`
@@ -445,14 +489,14 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     assert!(before.iter().any(|(n, _)| n == "D-1001 Rev A.pdf"));
     // The same again: refused before anything is written, with the compare and the ways on.
     let e = f.h.run("release", json!({"rev": "A"})).unwrap_err();
-    assert!(e.contains("exists (6 files the same)"), "{e}");
+    assert!(e.contains("exists (7 files the same)"), "{e}");
     assert!(e.contains("Give existing: \"add-missing\", \"replace\""), "{e}");
     assert!(!release::partial_of(&a).exists());
     // Keep both: `Rev A (2)`, byte-equal (the PDF too: the writer embeds no time).
     let v = f.h.run("release", json!({"rev": "A", "existing": "keep-both"})).unwrap();
     let a2 = f.dir.join("release").join("Rev A (2)");
     assert_eq!(v["folder"], json!(a2.to_string_lossy()));
-    assert_eq!(v["compare"]["same"].as_array().unwrap().len(), 6, "{v}");
+    assert_eq!(v["compare"]["same"].as_array().unwrap().len(), 7, "{v}");
     for (n, bytes) in &before {
         assert_eq!(&std::fs::read(a2.join(n)).unwrap(), bytes, "{n}");
     }
@@ -668,9 +712,9 @@ fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Left out: the PLC lists (no PLC cards) and the wire types (every wire is a cable's core).
+    // Left out: the PLC lists (no PLC slots) and the wire types (every wire is a cable's core).
     let left_out: Vec<&str> = pre["not_included"].as_array().unwrap().iter().map(|x| x["slot"].as_str().unwrap()).collect();
-    assert_eq!(left_out, ["wire-types", "plc-racks", "io-list"], "{pre}");
+    assert_eq!(left_out, ["wire-types", "plc-nodes", "io-list", "io-test"], "{pre}");
     let v = f.h.run("release", json!({})).unwrap();
     let out = folder(&f, "B");
     assert!(v["message"].as_str().unwrap().contains("5 lists"), "{v}");
@@ -861,6 +905,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
             "D-1001 Rev B cable schedule.csv",
             "D-1001 Rev B cables.csv",
             "D-1001 Rev B checks.csv",
+            "D-1001 Rev B lists.xlsx",
             "D-1001 Rev B wires.csv",
             "D-1001 Rev B.pdf",
             "release.json"

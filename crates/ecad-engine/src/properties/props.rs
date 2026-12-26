@@ -44,7 +44,9 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
             Some(Mapped::Item(i)) => doc.representation_of_item(i).map(|(id, _)| id),
             Some(Mapped::Marker(r, _) | Mapped::Tag(r) | Mapped::RefText(r) | Mapped::DeviceReference(r)) => Some(r),
             // A T's dot stands for the line that ends there.
-            Some(Mapped::Tee(r) | Mapped::EndName(r)) => ecad_electrical::wires::routes::route_item(doc, r).map(|(rid, _, _)| rid),
+            Some(Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r)) => {
+                ecad_electrical::wires::routes::route_item(doc, r).map(|(rid, _, _)| rid)
+            }
             // A symbol link's line shows nothing of its own.
             Some(Mapped::SymbolLink(..)) => None,
             // A jumper bar shows its strip (Properties ▸ Jumper bar).
@@ -202,7 +204,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         // Codes come from the project's list, and an unset value's proposal from the
         // selected symbol's page (its boxes and values) and the project's.
         v.deps.insert(ObjectRef::Project);
-        // A card's Rack row shows its rack's tag.
+        // A slot's Node row shows its node's tag.
         v.deps.extend(k.devices.iter().filter_map(|c| ecad_electrical::plc::props_deps(doc, *c)));
         if let Some(r) = k.symbol.and_then(|s| doc.representations().get(&s)) {
             v.deps.insert(ObjectRef::Page(r.page));

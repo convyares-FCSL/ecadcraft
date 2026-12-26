@@ -28,7 +28,7 @@
 //! `orphan-reference` rows follow `crate::checks`'s map); nothing here runs on an ordinary
 //! commit.
 //!
-//! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF and XLSX outputs, a
+//! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF outputs, a
 //! folder per branch, page-by-page diffs.
 
 use crate::ProjectError;
@@ -43,6 +43,7 @@ use crate::releases::commands::{
     CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
 };
 use ecad_electrical::language::Prints;
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::releases::release::{Existing, Provisional};
 
 use crate::access::Pages;
@@ -54,7 +55,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, WORKBOOK, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -154,7 +155,7 @@ pub(crate) mod numbering_seam {
 pub(crate) fn slot_ids() -> Vec<&'static str> {
     let mut v = vec!["book"];
     v.extend(LISTS.iter().map(|s| s.id));
-    v.extend(["checks", "manifest"]);
+    v.extend([WORKBOOK.0, "checks", "manifest"]);
     v
 }
 
@@ -400,15 +401,19 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
     }
     let lang = ecad_electrical::language::Language::of(b.doc);
+    let not_chosen = |id: &str| b.chosen.as_ref().is_some_and(|c| !c.contains(id));
+    let mut sheets = Vec::new();
     for slot in &LISTS {
-        if b.chosen.as_ref().is_some_and(|c| !c.contains(slot.id)) {
+        if not_chosen(slot.id) {
             st.not_included.push((slot.id.into(), "Not chosen.".into()));
             continue;
         }
         match (slot.build)(b.doc, b.reports) {
             Some(t) => {
                 let (rows, flagged) = (t.rows.len(), t.flagged());
-                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
+                let t = lang.table(t);
+                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+                sheets.push(t.sheet(slot.name()));
                 if let Some(w) = st.files.last_mut() {
                     w.rows = Some(rows);
                     w.flagged = Some(flagged);
@@ -417,6 +422,12 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             }
             None => st.not_included.push((slot.id.into(), slot.missing_why.into())),
         }
+    }
+    if not_chosen(WORKBOOK.0) {
+        st.not_included.push((WORKBOOK.0.into(), "Not chosen.".into()));
+    } else if !sheets.is_empty() {
+        let book = ecad_electrical::lists::xlsx::write(&sheets)?;
+        put(dir, WORKBOOK.0, format!("{base}{}", WORKBOOK.1), &book, &mut st.files)?;
     }
     let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc), b.accepted);
     let rows = t.rows.len();
@@ -708,6 +719,9 @@ pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &
         "drawn": row.get("drawn"),
         "checked": row.get("checked"),
         "approved": row.get("approved"),
+        "drawn_date": row.get("drawn_date"),
+        "checked_date": row.get("checked_date"),
+        "approved_date": row.get("approved_date"),
         "issued": iss,
         "written": now_utc().unwrap_or_default(),
         "app": app(),
@@ -789,6 +803,9 @@ pub fn nothing_changed(p: &Project) -> Option<String> {
 
 // ---------------------------------------------------------------- prerelease
 
+/// The fields of the revision a [`View`] holds, in the order the Release dialog shows them.
+pub const VIEW_FIELDS: [&str; 9] = ["rev", "date", "description", "drawn", "drawn_date", "checked", "checked_date", "approved", "approved_date"];
+
 /// What the Release dialog and `prerelease` show: the check of the
 /// state to be issued, grouped, with each row's place in words, and what a release would write
 /// or refuse.
@@ -820,8 +837,10 @@ pub struct View {
     pub warning: Option<String>,
     /// The rev nothing has changed since, as shown (the warning's subject).
     pub since: Option<String>,
-    /// The pending revision's fields (`revisions::FIELDS` order).
-    pub fields: [String; 6],
+    /// The revision's fields ([`VIEW_FIELDS`]).
+    pub fields: [String; 9],
+    /// The newest issued revision, and who drew, checked and approved it.
+    pub last: Option<(String, [String; 3])>,
     /// When the scheme has a stage after the newest issue's: (the next stage's first rev, the next rev in the same
     /// stage), for the switch that starts the next stage at this issue.
     pub next_stage: Option<(String, String)>,
@@ -879,7 +898,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?.2);
             v.rev = row.rev().to_string();
             v.issued = Some(v.rev.clone());
-            v.fields = row.six();
+            v.fields = VIEW_FIELDS.map(|f| row.get(f).to_string());
             v.folder = row.released.as_deref().and_then(|x| from_recorded(p, x)).or_else(|| default_folder(p, &v.rev));
         }
         None => {
@@ -892,7 +911,8 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             v.since = unchanged_since(p);
             let doc = p.ledger.document();
             v.rev = revisions::pending_rev(doc);
-            v.fields = revisions::pending(doc).map(|r| r.six()).unwrap_or_default();
+            v.fields = revisions::pending(doc).map(|r| VIEW_FIELDS.map(|f| r.get(f).to_string())).unwrap_or_default();
+            v.last = revisions::issued(doc).first().map(|r| (r.rev().to_string(), revisions::SIGNED.map(|(name, _)| r.get(name).to_string())));
             if v.fields[0].is_empty() {
                 v.fields[0] = v.rev.clone();
             }
@@ -914,6 +934,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             v.not_included.push((s.id.into(), s.missing_why.into()));
         }
     }
+    v.writes.push((WORKBOOK.0.into(), format!("{base}{}", WORKBOOK.1)));
     v.writes.push(("checks".into(), format!("{base} checks.csv")));
     v.writes.push(("manifest".into(), MANIFEST.into()));
     v.existing = v.folder.as_deref().filter(|f| disk::exists(f)).map(read_old);
@@ -1053,7 +1074,8 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectErro
 fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
     let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
-    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
+    let when = AsOf { pending: false, date: crate::pages::commands::sheets::today_date() };
+    Options { mono, lineweights: params.lineweights.unwrap_or(true), when, ..Options::default() }
 }
 
 /// The words of a finished release.

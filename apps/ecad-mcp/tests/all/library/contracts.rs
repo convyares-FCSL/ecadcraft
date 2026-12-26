@@ -33,7 +33,7 @@ fn embeds(ops: &[Op]) -> Vec<&ecad_model::Definition> {
 fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
     let mut c = writer(WRITER_SEED);
     let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
-    // Channel cells join cards, so they are left out here (`plc_contracts` places them).
+    // Channel cells join slots, so they are left out here (`plc_contracts` places them).
     for (i, s) in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).enumerate() {
         let at = json!([80.0 * (i % 8) as f64, -80.0 * (i / 8) as f64]);
         let n = c.log().len();
@@ -45,7 +45,14 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         assert_eq!((o.library, o.definition), (STARTER_LIBRARY, s.id), "{}", s.key);
         let k = next.entry(s.prefix()).or_insert(0);
         *k += 1;
-        let tag = format!("-{}{:02}", s.prefix(), k);
+        let mut tag = format!("-{}{:02}", s.prefix(), k);
+        let starts_a_node = matches!(s.key, StarterKey::Plccpu | StarterKey::Plcim);
+        // A CPU or a bus coupler starts a node, and the slots placed after it go in that node: each prints as its slot.
+        if let Some(slot) = r["slot_number"].as_u64() {
+            let k = next.entry("N").or_insert(0);
+            *k += u32::from(starts_a_node);
+            tag = format!("-N{k:02}S{slot:02}");
+        }
         assert_eq!(r["tag"], json!(tag), "{}", s.key);
         // No description is stored (each connector half's BOM description is its own); a pin's label is
         // its pin name.
@@ -59,6 +66,9 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         let n = c.log().len();
         c.exec("place", json!({"symbol": s.key, "at": [at[0].as_f64().unwrap(), at[1].as_f64().unwrap() - 40.0]}));
         *next.get_mut(s.prefix()).unwrap() += 1;
+        if starts_a_node {
+            *next.get_mut("N").unwrap() += 1;
+        }
         let tx = assert_one_by_agent(&mut c, n, "write");
         assert!(embeds(&tx.ops).is_empty(), "{}: reused by origin", s.key);
     }

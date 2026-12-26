@@ -103,6 +103,8 @@ fn the_drop_starts_again_at_a_power_supply() {
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));
     draws(&mut h, "H01", Some("0.3"));
+    // On the wire from -G01 too, past -Q03.
+    draws(&mut h, "H02", Some("0.3"));
     let mains = wire_at(&mut h, "Q02:2", "G01:L");
     length(&mut h, mains, Some("50"));
     run(&mut h, "rating", json!({"wire": mains.hex(), "load": "2"}));
@@ -169,4 +171,92 @@ fn a_panel_wire_above_the_first_breaker_goes_by_its_own_line() {
         assert_eq!(r["voltdrop"]["line"], json!(line), "{r}");
         crate::wires::volt_drop::close(r["voltdrop"]["volts"].as_f64().unwrap(), volts);
     }
+}
+
+/// The cable -W95 (20 m) goes from the breaker -Q92 out to the push button -S95 and comes back in the same cable. The lamp
+/// -H95 of 2 A is where it started, its neutral not in the cable. The current goes 20 m out and 20 m back:
+/// 14.358 Ω/km × 2 A × (20 + 20) m / 1000 = 1.14864 V; of 230 V, 0.49941 %. That is the cable's own figure, once.
+#[test]
+fn a_cable_out_to_a_button_and_back_counts_once() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let own = button_and_lamp(&mut h, false);
+    close(&own["voltdrop"], 0.49941);
+    close(&own["from_supply"], 0.49941);
+}
+
+/// The same, with the lamp at the far end of the cable, its line and its neutral in it: 20 m four times,
+/// 14.358 Ω/km × 2 A × 80 m / 1000 = 2.29728 V; of 230 V, 0.99882 %.
+#[test]
+fn a_load_past_the_button_at_the_far_end_counts_the_cable_twice() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let own = button_and_lamp(&mut h, true);
+    close(&own["voltdrop"], 0.49941);
+    close(&own["from_supply"], 0.99882);
+}
+
+/// The button, its cable and the lamp at the `far` end of the cable or at the near one; what `ratings` says of the cable.
+fn button_and_lamp(h: &mut H, far: bool) -> Value {
+    let (page, out) = super::ways_to_a_load::page(h);
+    let [top, bottom] = super::ways_to_a_load::contact(h, page, "S95", [out[0], out[1] - 60.0]);
+    let x1 = lamp(h, page, "H95", [140.0, out[1] - 60.0], "2");
+    let (at, above, back) = (out[1] - 20.0, out[1] - 5.0, out[0] + 30.0);
+    run(h, "place", json!({"symbol": "terminal_block", "at": [back, above]}));
+    let mut line = |points: &[[f64; 2]]| super::ways_to_a_load::line(h, points, None).unwrap();
+    // The cable is crossed at `at`; the line comes back up through it to a terminal, and goes from there to the lamp.
+    line(&[out, top]);
+    let low = bottom[1] - 5.0;
+    line(&[bottom, [bottom[0], low], [back, low], [back, above]]);
+    line(&[[back, above], [x1[0], above], x1]);
+    let mut right = back + 5.0;
+    if far {
+        let x2 = pin(h, page, "H95", "X2");
+        let (down, up) = ([x2[0], x2[1] - 15.0], [x1[0] + 30.0, above]);
+        run(h, "place", json!({"symbol": "terminal_block", "at": up}));
+        super::ways_to_a_load::line(h, &[down, [up[0], down[1]], up], Some("N"));
+        right = up[0] + 5.0;
+    }
+    let k = run(h, "cableslash", json!({"from": [out[0] - 5.0, at], "to": [right, at], "tag": "-W95"}))["cable"].clone();
+    run(h, "cableedit", json!({"cable": k, "set": {"cable_type": "H07RN-F 5G1.5", "length": "20 m"}}));
+    run(h, "ratings", json!({"cable": k}))["ratings"][0].clone()
+}
+
+/// The line goes from the breaker -Q92 out to the button -S95 in the cable -W95 (20 m) and comes back to the terminal strip
+/// -X92 in the cable -W96 (40 m); the lamp -H95 of 2 A is at the strip, its neutral in neither cable. The current goes 20 m
+/// out and 40 m back: 14.358 Ω/km × 2 A × (20 + 40) m / 1000 = 1.72296 V; of 230 V, 0.74911 %. That is half of each
+/// cable's own figure, 0.49941 % and 0.99882 %. With no locations, or with the strip somewhere else than the breaker, -W96
+/// goes on to another place, and each counts in full: 1.49823 %.
+#[test]
+fn out_in_one_cable_and_back_in_another_counts_one_way_of_each() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let (page, out) = super::ways_to_a_load::page(h);
+    let [top, bottom] = super::ways_to_a_load::contact(h, page, "S95", [out[0], out[1] - 60.0]);
+    let x1 = lamp(h, page, "H95", [140.0, out[1] - 60.0], "2");
+    let (at, above, back) = (out[1] - 20.0, out[1] - 5.0, out[0] + 30.0);
+    run(h, "place", json!({"symbol": "terminal_block", "at": [back, above], "tag": "X92"}));
+    let low = bottom[1] - 5.0;
+    for points in [vec![out, top], vec![bottom, [bottom[0], low], [back, low], [back, above]], vec![[back, above], [x1[0], above], x1]] {
+        super::ways_to_a_load::line(h, &points, None).unwrap();
+    }
+    let [w95, w96] = [("-W95", out[0], "20 m"), ("-W96", back, "40 m")].map(|(tag, x, length)| {
+        let k = run(h, "cableslash", json!({"from": [x - 5.0, at], "to": [x + 5.0, at], "tag": tag}))["cable"].clone();
+        run(h, "cableedit", json!({"cable": k, "set": {"cable_type": "H07RN-F 3G1.5", "length": length}}));
+        k
+    });
+    let own = |h: &mut H, k: &Value| run(h, "ratings", json!({"cable": k}))["ratings"][0].clone();
+    close(&own(h, &w96)["from_supply"], 1.49823);
+    let put = |h: &mut H, tag: &str, location: &str| {
+        let d = device(h, tag);
+        run(h, "setprop", json!({"device": d.hex(), "key": "location", "value": location}));
+    };
+    for (tag, location) in [("Q92", "+CP1"), ("S95", "+FIELD"), ("X92", "+YARD")] {
+        put(h, tag, location);
+    }
+    close(&own(h, &w96)["from_supply"], 1.49823);
+    put(h, "X92", "+CP1");
+    let (out, back) = (own(h, &w95), own(h, &w96));
+    close(&back["from_supply"], 0.74911);
+    close(&out["from_supply"], 0.49941);
+    close(&out["voltdrop"], 0.49941);
+    close(&back["voltdrop"], 0.99882);
 }

@@ -26,7 +26,7 @@ used last. The tool stays on until Esc.
    symbol, start a wire on the first: double-click the point reached to drop its start, then click the two points.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point
-attaches to it.
+attaches to it. A point given twice in a row counts once, and points all in one place are refused.
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
@@ -35,15 +35,54 @@ wire yet** with its page and place. Draw on from its free end to a connection po
 symbol with one of its connection points on the free end, and the wire forms.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
-screen and in print. The dot is drawn from the lines, never stored: it moves and goes with its
+screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its
 line, and cannot be erased or moved on its own. Hovering the line says which wire its end joins
 (`End B joins wire 3 (a T).`). Crossing lines never join.
 
-**Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
-across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
-end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is
-none where the lines leave it open: lines in a loop, or two T's in one place; the wire list has the answer there. **Settings ▸ Standards ▸
-Wires**, **Show which way the wires run at a T** turns the strokes off (`setdefault {"key": "wiring.tee_direction", "value": "no"}`).
+**The order they are wired in.** The wires follow the lines as they stand, whatever order you drew them in:
+
+- Points hung from one line are wired from one to the next along it: four coils on a 24V line are wired `-K1` to `-K2` to `-K3`
+  to `-K4`. A branch with fewer points comes before the rest of the line.
+- A run starts at what feeds it: an output of a power supply or a transformer, or the load side of a fuse or circuit
+  breaker. With none of these on it, or several, it starts at one end of the lines.
+- A line straight from one point to another is the wire between them. What else lands on that line is wired to the end it lands
+  nearer to, one after the other.
+- An earth point that takes more than two wires, such as an earth bar, has the others wired to it one by one when it has room
+  for all of them.
+- A point that has all the wires it takes is passed over where the lines leave another way.
+
+Moving a symbol keeps the order while its lines meet the others in the same places in the same order. Drawing one more line, or moving a
+T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
+length and what you typed.
+
+**Seeing the order, and choosing another.** **Draw ▸ Wire order** on the ribbon numbers each device of a net of three or more
+where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. When the window is too narrow for
+all the tools, the group **Wire order** is one button, and its tools are in the list it opens. It is a view: nothing is
+recorded, and the numbers print and go into a DXF only while it is on (never into a release). Typed: `showwireorder`.
+
+Click a wire and **Properties ▸ Wire order** lists the same run. To wire it another way:
+
+- drag a device up or down the list by its grip, or click the grip and use the up and down arrow keys. It is cut out, its
+  neighbours are joined, and it is wired after the device it now stands under;
+- or press **Turn** on the ribbon and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
+  end and back. Enter ends it.
+
+An order you chose stays when things move. A device that leaves the net is cut out of it, and one that joins is wired as the lines
+have it. **Automatic** under the list puts back the order the lines give. Each change is one step of undo. Nothing is refused
+for the wires a terminal then has: Checks says when it has too many.
+
+Typed: `net {"wire": …}` reads the order (`runs`), and `wireorder` changes it: `{"connection_point": …, "after": …}` (null: first),
+`{"line": …, "end": "B"}` turns the T there, `{"wire": …, "automatic": true}`.
+
+**A T as a dot or as an angle.** Three ends meet at a T, but a wire runs from one terminal to one other. **Draw ▸ Dot / Angle** on the
+ribbon changes how every T of the project is drawn, on screen, in print and in a DXF. A new project has dots.
+
+- **Dot**: the lines join, and the page does not say which way the wire goes; **Wire order** and the wire list do.
+- **Angle**: the line turns at the T, with a slant to the side its wire goes to and no dot. The terminal at that end is the one with two
+  wires in it. With a slant to both sides, the wire goes out to the T's end and back. Where the lines leave it open (lines in a loop, two
+  T's in one place, a line with a free end) the T keeps its dot.
+
+It is also in **Settings ▸ Standards ▸ Wires**, **T's drawn as**. Typed: `setdefault {"key": "wiring.tee_form", "value": "angle"}` (`dot`).
 
 **Across pages.** A continuation arrow (**Wire ▸ Continuation**) joins its net to every arrow with
 the same name, on any page. A line from `-G01:-` to the `0V` arrow on page 1 and a line from the
@@ -218,6 +257,36 @@ Type both, `120/240 V 1~ 60 Hz`, on both lines, or pick one of the usual ones: `
 line to the neutral is then at the lower voltage and one between the two lines at the higher ([Circuits](circuits.md),
 "Volt drop"). With one voltage typed, the other is not known and never worked out from it.
 
+### What a supply is protected at
+
+**Protected at**, beside **Incoming supply**, is the rating of the breaker or fuse ahead of the panel, which is on no page:
+`32 A`. Every wire and cable from the incoming supply, up to the first breaker or fuse drawn, is then sized for it in full
+([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
+Clear it to go back to that. A company can set it in its standard: **Incoming supply protected at** under **Wires**.
+
+It counts for the potentials that follow the incoming supply, and for `L` and `L1`–`L3` while they have no supply. A potential with a
+supply of its own has a **Protected at** of its own in its row; it goes when that supply does. One with a device under **Fed
+by** is fed by that device, not by the incoming supply.
+
+### The smallest size of a potential's wires
+
+**Minimum size** in a potential's row is the smallest cross-section its panel wires may have, in mm²: `0.75`. Blank is no minimum.
+
+- A wire that takes its size from its wire type is no smaller: with a type of 0.5 mm² and a minimum of 0.75 mm² it is
+  0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
+  wires already drawn too, and they go back when the minimum is cleared.
+- A size you type on a wire stays as typed. A smaller one has a row in
+  [Checks](checks.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
+- A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
+  than one, the largest minimum counts.
+- Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
+
+A raised wire keeps its wire type, but is not bought by that type's part number, which is of the smaller size
+([Wires and cables on the BOM](reports.md#wires-and-cables-on-the-bom)).
+
+A company sets them in its standard: **Minimum wire sizes** under **Wires**, by potential name, `24V = 0.75, L1 = 1.5`. The table shows
+them, and a size typed in a row comes before them.
+
 ### Leaving a potential out
 
 Clear a potential's **Check** and Checks says nothing about its supply, its volt drops or its short circuits. It is on
@@ -225,7 +294,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Check (a tick), Load, Line pattern, Name at open ends (a toggle), Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -237,9 +306,9 @@ potential and Remove say why. A Checks row about a potential's supply offers **O
 potentials**, which opens this table.
 
 Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
-not chosen, `"level":"standard"` for the company's). `wiresettings {}` shows it, the usual ones and which rows follow it.
+not chosen, `"level":"standard"` for the company's), and `wiring.incoming_protected_at` with `"32 A"` what it is protected at. `wiring.minimum_sizes` with `"24V = 0.75, L1 = 1.5"` gives potentials their minimum size by name. `wiresettings {}` shows it, the usual ones and which rows follow it.
 `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "description"?}` (`fed_by` is a tag such as
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "minimum_size"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
 A row that wires, or lines with a free end, carry cannot be left out: `L1 is on 38 wires. Rename it into another
@@ -432,15 +501,15 @@ nets**.
 - **Grouping** (beside the filter): **Potential**, **Page**, **Cable** or **None**. A group's line reads
   `24V · 9` (its name and how many wires); its arrow folds it.
 - **Columns**: Wire number, Potential, From, To, Colour (its bar, then its code), Size (in mm²),
-  Category, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
+  Wire type, Rating (what the wire may carry, when it has been rated), Ferrules (the ferrule its wire type
   names, by its part number; typed on the [wire type](styles.md#wire-types), a dash when there is none or the wire is a cable's core), Length (in metres, typed here; blank when
   not known),
   Page and Status (a tick when fine, else `check`, `provisional` or what its rating found).
-- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV) and **Add to project** (the wire list as a page
+- **Ribbon**: **Columns**; **Export** (the rows shown, as CSV or Excel) and **Add to project** (the wire list as a page
   of the book: this is the wire report); **Its page** goes to where the picked wire is drawn. **Delete**
   deletes the picked wire when it is drawn as one line between its two points; a line joined to it is left with a free
   end. **Add**, **Duplicate** and **On panel** are greyed: a wire is drawn on a page. **Renumber**
   opens the Renumber dialog on the picked rows' wires (Ctrl-click or Shift-click for several), or on every wire with no
   row picked: see [Wire numbers](#wire-numbers). A number fixed by hand is kept, and the preview marks it `F`.
-- **Properties** of the picked wire: Identity, Made as (its category gives its colour and size), Rating when
+- **Properties** of the picked wire: Identity, Made as (its wire type gives its colour and size), Rating when
   it has one, and Ends.

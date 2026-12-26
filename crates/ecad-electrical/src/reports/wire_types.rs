@@ -2,7 +2,8 @@
 //!
 //! # Semantics
 //! - A row per wire type, size and colour its wires have, by the type's name, with its description, manufacturer and part
-//!   number and how many wires are of it. Wires with no type share the last rows, `(no type)`.
+//!   number and how many wires are of it. These are of the wire type of the wire's size and colour
+//!   ([`crate::styles::wire::WireDraws::bought_as`]), blank when there is none. Wires with no type share the last rows, `(no type)`.
 //! - Only wires to cut count ([`is_cut`]): a cable's core is bought with its cable, a busbar's run with its bar.
 //! - **Run length** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 //! - **Estimate** is what the BOM lists for them ([`super::supply::WireMetres`]): the typed lengths, and the type's
@@ -60,20 +61,22 @@ impl WireTypeRow {
 
 /// The wire types of `wires` (the report's rows, in the wire list's order).
 pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) -> Vec<WireTypeRow> {
-    let mut by: BTreeMap<(Option<StyleRef>, String, String), Vec<WireId>> = BTreeMap::new();
+    // The wires of one type, size and colour are all bought as one.
+    let mut by: BTreeMap<(Option<StyleRef>, String, String), (Option<StyleRef>, Vec<WireId>)> = BTreeMap::new();
     for w in wires.into_iter().filter(|w| is_cut(doc, w.conductor)) {
-        let key = (w.category.as_ref().map(|c| c.0.clone()), w.cross_section.clone().unwrap_or_default(), w.colour.clone().unwrap_or_default());
-        by.entry(key).or_default().push(w.conductor);
+        let key = (w.wire_type.as_ref().map(|c| c.0.clone()), w.cross_section.clone().unwrap_or_default(), w.colour.clone().unwrap_or_default());
+        by.entry(key).or_insert_with(|| (w.bought_as.clone(), Vec::new())).1.push(w.conductor);
     }
     let words = doc.settings().wiring.colour_style();
     let catalogue = &crate::styles::wire::CATALOGUE;
     let mut out: Vec<WireTypeRow> = by
         .into_iter()
-        .map(|((ty, size, colour), wires)| {
-            let field = |k: &str| ty.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, catalogue, id, k, None));
-            let text = |k: &str| field(k).and_then(|r| crate::styles::wire::filled(&r)).unwrap_or_default();
+        .map(|((ty, size, colour), (bought_as, wires))| {
+            let field =
+                |id: &Option<StyleRef>, k: &str| id.as_ref().and_then(|id| ecad_model::registry::styles::field_of(doc, catalogue, id, k, None));
+            let text = |k: &str| field(&bought_as, k).and_then(|r| crate::styles::wire::filled(&r)).unwrap_or_default();
             let lengths: Vec<f64> = wires.iter().filter_map(|w| doc.wires().get(w)?.length).map(|q| q.0 as f64 / 1000.0).collect();
-            let allowance = field("allowance").map_or(0.0, |r| r.number());
+            let allowance = field(&ty, "allowance").map_or(0.0, |r| r.number());
             let mut metres = super::supply::WireMetres::default();
             for w in &wires {
                 metres.add(doc.wires().get(w).and_then(|w| w.length).map(|q| Qty(q.0)), allowance);
@@ -183,6 +186,13 @@ impl ReportColumn for WireTypeColumn {
     }
     fn number(self) -> bool {
         matches!(self, WireTypeColumn::Wires | WireTypeColumn::Estimate)
+    }
+    fn unit(self) -> Option<&'static str> {
+        match self {
+            WireTypeColumn::Size => Some("mm\u{b2}"),
+            WireTypeColumn::Wires | WireTypeColumn::RunLength | WireTypeColumn::Estimate => Some(""),
+            _ => None,
+        }
     }
 }
 

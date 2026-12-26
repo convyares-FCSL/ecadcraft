@@ -37,8 +37,8 @@ pub const CLEAR_PICKED: &str = "Clear";
 pub const MOVE_TO_GROUP: &str = "Move to group";
 pub const DUPLICATE: &str = "Duplicate";
 pub(crate) const DELETE_PAGES: &str = "Delete the selected pages";
-/// The placeholders' reason (no command yet duplicates or deletes a page).
-pub const NOT_YET: &str = "Not available yet";
+/// Why Duplicate is greyed while several pages are ticked.
+pub const ONE_PAGE: &str = "Tick one page to duplicate it";
 /// A folder row's menu items and the Book header's Renumber pages.
 pub(crate) const START_NUMBER: &str = "Start number…";
 pub(crate) const RENUMBER_PAGES: &str = "Renumber pages";
@@ -136,6 +136,8 @@ pub enum Action {
     SetFolderStart(FolderId, Option<String>),
     /// `renumberpages {folder?}`.
     RenumberPages(Option<FolderId>),
+    /// `duplicatepage {page}`.
+    DuplicatePage(PageId),
     /// `deletepage {pages}` (the pages Delete takes).
     DeletePages(Vec<PageId>),
     /// A Checks fix's command line (a page type or folder start fix).
@@ -1374,7 +1376,16 @@ impl ProjectPanel {
                     .response
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
                 });
-                ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(crate::text::label(NOT_YET)));
+                let duplicate = ecad_widgets::prim::Button::new(crate::text::label(DUPLICATE)).small();
+                let why = if writable { crate::text::label(ONE_PAGE) } else { crate::text::label(READ_ONLY) };
+                let one = <[PageId; 1]>::try_from(picked.as_slice()).ok().filter(|_| writable);
+                let duplicate = if one.is_some() { duplicate } else { duplicate.disabled(why) };
+                if ui.add(duplicate).clicked()
+                    && let Some([page]) = one
+                {
+                    out.push(Action::DuplicatePage(page));
+                    self.picked.clear();
+                }
                 // Delete takes any page with what is drawn on it, but a panel layout page (it goes with its enclosure).
                 let deletable = picked.iter().all(|p| self.deletable.contains(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));

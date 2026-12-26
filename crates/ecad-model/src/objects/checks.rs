@@ -308,11 +308,11 @@ check_kinds! {
     /// Two slots with one number in a node.
     SlotTwice = "slot-twice", Plc, Error, "Slot number given twice in one node";
     /// A slot naming a node that is not in the project.
-    RackMissing = "rack-missing", Plc, Warning, "Slot names a node that is not in the project";
+    NodeMissing = "node-missing", Plc, Warning, "Slot names a node that is not in the project";
     /// A slot with a number its node does not have (or in a node but with no number).
     SlotRange = "slot-range", Plc, Warning, "Slot number its node does not have";
     /// PLC slots in no node (one count row).
-    Unracked = "unracked", Plc, Note, "PLC slots in no node", count;
+    NoNode = "no-node", Plc, Note, "PLC slots in no node", count;
     /// One channel drawn twice.
     ChannelTwice = "channel-twice", Plc, Error, "Channel drawn twice";
     /// A channel drawn beyond its slot's channel count.
@@ -330,7 +330,7 @@ check_kinds! {
     /// Used channels with no address (one count row).
     NoAddress = "no-address", Plc, Note, "Used channels with no address";
     /// A wire that runs on through a PLC slot to another point.
-    WireThroughCard = "wire-through-card", Plc, Warning, "Wire runs through a PLC slot";
+    WireThroughSlot = "wire-through-slot", Plc, Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Note; nothing is shrunk).
     PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts wider than their cells";
@@ -372,12 +372,14 @@ check_kinds! {
     ValueUnread = "value-unread", Pages, Warning, "Stored value ECAD cannot use";
     /// Style records past the bounds, ignored.
     StyleLimits = "style-limits", Pages, Note, "Style records past the limits are ignored";
-    /// A wire's own category names no category (drawn without one).
-    CategoryUnknown = "category-unknown", Wires, Note, "Wire type not found; drawn without one";
-    /// Two categories name one potential (the first by ID is used).
-    CategoryPotentialTwice = "category-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
-    /// A category with a part number has no allowance: its BOM row
+    /// A wire's own wire type names no wire type (drawn without one).
+    WireTypeUnknown = "wire-type-unknown", Wires, Note, "Wire type not found; drawn without one";
+    /// Two wire types name one potential (the first by ID is used).
+    WireTypePotentialTwice = "wire-type-potential-twice", Wires, Warning, "Two wire types are the default for one potential";
+    /// A wire type with a part number has no allowance: its BOM row
     /// has no length.
+    /// A size typed on a panel wire is below the minimum size of the potential that feeds it: one row per wire.
+    WireUnderMinimum = "wire-under-minimum", Wires, Warning, "Wire smaller than the minimum size of its potential";
     WireAllowance = "wire-allowance", Wires, Note, "Wire length not set (set an allowance in Standards)";
     /// A page's `page.type` names no page type.
     PageTypeUnknown = "page-type-unknown", Pages, Warning, "Page type not found; drawn as its usual type";
@@ -399,10 +401,13 @@ check_kinds! {
     RatingBundlingUnset = "rating-bundling-unset", Ratings, Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Ratings, Warning, "Protected by names no device";
     RatingNoDevice = "rating-no-device", Ratings, Note, "Rated wires and cables with no protective device";
+    /// The wires of a DC power supply that feed protective devices only are judged by those, not by all it can give: one row
+    /// per supply.
+    RatingFedBreakers = "rating-fed-breakers", Ratings, Note, "Wires sized for the breakers they feed, not for the power supply";
     RatingTwoDevices = "rating-two-devices", Ratings, Note, "Fed by two protective devices";
     RatingDeviceUnread = "rating-device-unread", Ratings, Note, "Device rating has no readable current";
     RatingNamedDevice = "rating-named-device", Ratings, Note, "Protected by a device that is not a protective kind";
-    RatingNoData = "rating-no-data", Ratings, Note, "Protected wires with no rating data";
+    RatingNoData = "rating-no-data", Ratings, Note, "Wires with no rating data";
     RatingNoTable = "rating-no-table", Ratings, Note, "No rating table value for this subject";
     RatingTableBadRow = "rating-table-bad-row", Ratings, Note, "Rating table rows not read";
     RatingTableOdd = "rating-table-odd", Ratings, Note, "Rating table values out of order";
@@ -453,10 +458,14 @@ check_kinds! {
     CableBadValue = "cable-bad-value", Cables, Warning, "Cable value ECAD does not read";
     /// A cable with a drain core and no screen.
     CableDrainUnshielded = "cable-drain-unshielded", Cables, Warning, "Drain core on a cable with no shield";
+    /// Two network connections have one address on one network.
+    NetworkAddressTwice = "network-address-twice", Devices, Error, "Network address given twice";
+    /// An address that no device on a network of its type has.
+    NetworkAddressWrong = "network-address-wrong", Devices, Warning, "Address its network does not have";
     /// Two channels of one PLC share a tag (without case).
-    PlcTagTwice = "plc-tag-twice", Plc, Error, "PLC variable given twice in one PLC";
+    PlcVariableTwice = "plc-variable-twice", Plc, Error, "PLC variable given twice in one PLC";
     /// A tag an export leaves out (a control character, too long).
-    PlcTagChars = "plc-tag-chars", Plc, Warning, "PLC variable an export leaves out";
+    PlcVariableChars = "plc-variable-chars", Plc, Warning, "PLC variable an export leaves out";
     /// A built-in default failed to load (not reachable in a tested
     /// build); the affected entries use their kind's safe value.
     DefaultsDamaged = "defaults-damaged", Pages, Warning, "Built-in defaults damaged: safe values used";

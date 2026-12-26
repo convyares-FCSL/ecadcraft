@@ -41,6 +41,7 @@ pub mod slash_picker;
 pub(crate) mod symbol;
 pub mod underlay_page;
 pub(crate) mod widgets;
+pub mod wire_order;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
 pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
@@ -169,7 +170,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             Card::Symbol => (tr!("inspector.levels.symbol").to_string(), symbol_summary.as_str()),
             _ => (tr!("cables.list.checks").to_string(), ""),
         };
-        let head = crate::shell::left::CardHead { card, name: &name, summary, label: None, items: Vec::new() };
+        let head = crate::shell::left::SlotHead { card, name: &name, summary, label: None, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {
             t.toggle_card(card);
         }
@@ -267,6 +268,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
     let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
     let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let underlay_view = if card == Card::Page && generated.is_none() && panel_view.is_none() && nothing { underlay_page::current(t) } else { None };
     let props = t.props.clone();
@@ -332,6 +334,20 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(p) = &network {
+                            let said = crate::devices::network::summary(&p.list);
+                            let title = tr!("devices.network.title");
+                            let mut line = None;
+                            let refused = cx.insp.errors.get(crate::devices::network::ID).cloned();
+                            widgets::section(ui, &mut cx.insp.folded, full, "network", title, &said, p.list.is_empty(), |ui| {
+                                line = crate::devices::network::show(ui, p, writable);
+                                if let Some(e) = &refused {
+                                    let ink = ecad_widgets::color(ecad_widgets::SHELL.error);
+                                    ui.add(egui::Label::new(widgets::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ink)).wrap());
+                                }
+                            });
+                            acts.extend(line.map(|l| InspectorAction::Run(crate::devices::network::ID, l)));
+                        }
                         if let Some(v) = &device_images {
                             image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
                         }
@@ -504,7 +520,7 @@ pub struct Row {
     /// The object's own choice names no style ("Not found: drawn as
     /// Tag").
     pub dangling: Option<String>,
-    /// The wire's own values, when its category is **Custom**.
+    /// The wire's own values, when its wire type is **Custom**.
     pub custom: Option<crate::settings::custom_type::Values>,
 }
 
@@ -651,7 +667,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
 pub enum InspectorAction {
     /// Open Settings ▸ Standards at this key.
     Standards(&'static str),
-    /// Run this `setdefault` (or a wire's `category`) line, or say why it could not be written (the row's
+    /// Run this `setdefault` (or a wire's `wiretype`) line, or say why it could not be written (the row's
     /// key, for its refusal).
     Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
@@ -690,7 +706,7 @@ pub struct Inspector {
     connector_edits: BTreeMap<String, String>,
     /// The values being typed, by key.
     edits: BTreeMap<&'static str, String>,
-    /// What is being typed under a wire's **Custom** category.
+    /// What is being typed under a wire's **Custom** wire type.
     custom: crate::settings::custom_type::State,
     /// A refusal per key.
     pub errors: BTreeMap<&'static str, String>,
@@ -711,6 +727,8 @@ pub struct Inspector {
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
+    /// The order the selected wire's net is wired in.
+    pub wire_order: Option<wire_order::WireOrder>,
     /// With nothing selected, the page's number and title (the header).
     pub page_words: Option<(String, String)>,
     /// Which sections and levels are folded and pinned, and Auto-collapse.
@@ -748,25 +766,25 @@ fn style_row(
 ) -> (String, Vec<(String, String)>, Option<String>) {
     use ecad_electrical::styles;
     use ecad_model::registry::styles::{chosen, exists, name, rows};
-    // A wire's category with where it comes from.
-    if e.key == ecad_model::connectivity::wiring::WIRE_CATEGORY
+    // A wire's type with where it comes from.
+    if e.key == ecad_model::connectivity::wiring::WIRE_TYPE
         && let Some(c) = scope.conductor
     {
         let draws = styles::wire::WireDraws::new(doc);
-        let (id, from) = draws.category(doc, c);
+        let (id, from) = draws.wire_type(doc, c);
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).chain([crate::settings::custom_type::item()]).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
-            (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
+            (Some(n), styles::wire::WireTypeFrom::Potential(p)) => {
                 tr!("inspector.n_from_potential_p", n = n.to_string(), p = p.to_string())
             }
-            (Some(n), styles::wire::CategoryFrom::Project) => tr!("inspector.n_project_default", n = n.to_string()),
-            (Some(n), styles::wire::CategoryFrom::Standard) => tr!("inspector.n_standard_default", n = n.to_string()),
+            (Some(n), styles::wire::WireTypeFrom::Project) => tr!("inspector.n_project_default", n = n.to_string()),
+            (Some(n), styles::wire::WireTypeFrom::Standard) => tr!("inspector.n_standard_default", n = n.to_string()),
             (Some(n), _) => n,
             (None, _) => tr!("cables.editor.none").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
-        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| tr!("inspector.not_found_drawn_without_a_category").to_string());
+        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| tr!("inspector.not_found_drawn_without_a_wire_type").to_string());
         let _ = r;
         return (value, list, dangling);
     }
@@ -799,6 +817,7 @@ struct Built {
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
     texts: Option<SymbolTexts>,
+    wire_order: Option<wire_order::WireOrder>,
 }
 
 /// The selected symbol shows an older version of its project
@@ -933,7 +952,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 dangling,
                 custom: scope
                     .conductor
-                    .filter(|_| e.key == ecad_model::connectivity::wiring::WIRE_CATEGORY)
+                    .filter(|_| e.key == ecad_model::connectivity::wiring::WIRE_TYPE)
                     .and_then(|w| crate::settings::custom_type::read(doc, ecad_electrical::styles::custom::On::Wire(w))),
             }
         })
@@ -973,6 +992,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Page(pg) => Some(details::page_words(doc, pg)),
         _ => None,
     };
+    let wire_order = match what {
+        What::Wire(wire) => wire_order::build(doc, wire, &mut deps),
+        _ => None,
+    };
     let texts = match what {
         What::Symbol(c, rep) => symbol_texts(doc, c, rep),
         _ => None,
@@ -991,6 +1014,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         device,
         page_words,
         texts,
+        wire_order,
     }
 }
 
@@ -999,7 +1023,7 @@ fn sync(t: &mut App) {
     let Some(p) = t.project.clone().filter(|p| p.is_attached(&t.cad.session)) else {
         let i = &mut t.settings.inspector;
         (i.rows, i.what, i.seen, i.device, i.page_words) = (Vec::new(), None, None, None, None);
-        i.texts = None;
+        (i.texts, i.wire_order) = (None, None);
         return;
     };
     let owned = t.cad.session.state().is_ok_and(|st| t.cad.session.ext.owner_of(st.uid).is_some());
@@ -1048,6 +1072,7 @@ fn sync(t: &mut App) {
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
+            i.wire_order = b.wire_order;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;
@@ -1161,15 +1186,15 @@ impl Inspector {
                         .show(ui);
                     let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
-                        // A wire's category runs `category` (it may set the potential).
+                        // A wire's type runs `wiretype` (it may set the potential).
                         let line = match target {
-                            Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
-                                let p = ecad_electrical::wires::commands::nets::CategoryParams {
+                            Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
+                                let p = ecad_electrical::wires::commands::nets::WiretypeParams {
                                     wire: Some(c),
                                     value: Some(Some(id.clone())),
                                     ..Default::default()
                                 };
-                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Category>(&p).map_err(AppError::from)
+                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Wiretype>(&p).map_err(AppError::from)
                             }
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };

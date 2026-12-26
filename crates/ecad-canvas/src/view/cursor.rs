@@ -4,7 +4,7 @@
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
-use super::theme::{self, Tokens};
+use super::theme::Tokens;
 use super::xf::Xf;
 use super::{CadApp, grip_values, i18n, typing};
 use crate::own::geom::Vec2;
@@ -64,15 +64,6 @@ pub(super) fn draw_snap_mark(p: &egui::Painter, at: Pos2, hit: &SnapHit) {
         mode::INS => line(&[(-1.0, -1.0), (0.0, -1.0), (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]),
         _ => line(&[(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0)]),
     }
-    note(p, at + vec2(10.0, 10.0), i18n::t(hit.name));
-}
-
-/// A line of words at `at`.
-fn note(p: &egui::Painter, at: Pos2, text: &str) {
-    let t = Tokens::get();
-    let words = p.layout_no_wrap(text.to_string(), theme::small(), t.tip_text);
-    p.rect_filled(Rect::from_min_size(at, words.size() + vec2(8.0, 4.0)), 2.0, t.tip);
-    p.galley(at + vec2(4.0, 2.0), words, t.tip_text);
 }
 
 /// The direction from one point to another in whole degrees, 0 to 359.
@@ -92,9 +83,9 @@ pub(super) fn degrees(angle: f64) -> String {
     format!("{}°", (to_degrees(angle) * 10.0).round() / 10.0)
 }
 
-/// The points taken for tracking, the dotted paths the cursor is on, and what they are ("Endpoint: 5 < 90°"). `far` is how
-/// far a path is drawn each way, on the page.
-pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: Option<&Track>, far: f64) {
+/// Draws the points taken for tracking and the dotted paths the cursor is on, and says what they are ("Endpoint: 5 < 90°").
+/// `far` is how far a path is drawn each way, on the page.
+pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: Option<&Track>, far: f64) -> Option<String> {
     let t = Tokens::get();
     let st = Stroke::new(1.0, t.snap);
     for a in taken {
@@ -107,7 +98,7 @@ pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: 
             p.line_segment([c + vec2(0.0, -4.0), c + vec2(0.0, 4.0)], st);
         }
     }
-    let Some(track) = track else { return };
+    let track = track?;
     let mut words = Vec::new();
     for path in &track.paths {
         // Around the cursor only: where a path starts may be far off the screen.
@@ -132,7 +123,7 @@ pub(super) fn draw_tracking(p: &egui::Painter, xf: &Xf, taken: &[Taken], track: 
         p.line_segment([at + vec2(-4.0, -4.0), at + vec2(4.0, 4.0)], st);
         p.line_segment([at + vec2(4.0, -4.0), at + vec2(-4.0, 4.0)], st);
     }
-    note(p, at + vec2(16.0, 18.0), &words.join(", "));
+    Some(words.join(", "))
 }
 
 /// Puts the cursor at `raw` on the page, or where snaps, tracking and typed values hold it. `None`: the pointer is not on

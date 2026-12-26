@@ -49,7 +49,7 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     ok(&mut h, &format!(r#"setprop {{"cable": "{}", "key": "unused.GNYE", "value": "yes"}}"#, w01.hex()));
 
     // Release ▸ Revisions ▸ Release on the ribbon opens the dialog: Rev 1, its fields empty, Release
-    // disabled until Description and Drawn are filled.
+    // disabled until Description is filled.
     h.state_mut().open_revisions_tab();
     h.run_steps(3);
     assert!(h.state().dialogs.release.is_none(), "entering Publish opens no dialog");
@@ -94,6 +94,26 @@ fn the_release_dialog_checks_releases_and_asks_before_replacing() {
     assert!(h.query_by_id("ecad.revisions.folder.1").is_some());
     assert!(h.query_by_id("ecad.revisions.release").is_some());
     save(&h, &deltas, "027-revisions.png");
+
+    // The next release: three rows for who drew, checked and approved it. Beside a blank name the last release's is
+    // offered, beside a name with no date today's; both are the revision's as soon as they are taken.
+    h.state_mut().dialogs.revisions = None;
+    ok(&mut h, r#"revision {"description": "Pump starter added", "checked": "JB", "fields": {"checked_date": "2026-12-01"}}"#);
+    h.state_mut().open_release(None);
+    h.run_steps(3);
+    for f in ["drawn", "drawn_date", "checked", "checked_date", "approved", "approved_date"] {
+        assert!(h.query_by_id(&format!("ecad.release.{f}")).is_some(), "{f}");
+    }
+    assert_eq!(h.state().dialogs.release.as_ref().unwrap().blocked(), None, "nobody named stops nothing");
+    assert!(h.query_by_id("ecad.release.approved.last").is_none(), "nobody approved Rev 1");
+    save(&h, &deltas, "release-people-offered.png");
+    click(&mut h, "ecad.release.drawn.last");
+    click(&mut h, "ecad.release.drawn.today");
+    let pending = |h: &mut H| ecad_electrical::releases::revisions::pending(&doc(h)).unwrap();
+    assert_eq!(pending(&mut h).get("drawn"), "CVA");
+    assert_eq!(pending(&mut h).get("drawn_date"), ecad_engine::pages::commands::sheets::today().unwrap());
+    assert_eq!(pending(&mut h).get("checked_date"), "2026-12-01");
+    save(&h, &deltas, "release-people.png");
 
     // Writing Rev 1 again into its folder asks first; Keep both writes `Rev 1 (2)`.
     h.state_mut().dialogs.revisions = None;

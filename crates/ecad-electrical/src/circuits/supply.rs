@@ -35,7 +35,7 @@ use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potentia
 use ecad_model::geometry::units::Volts;
 use ecad_model::objects::styles::cable::CableVoltage;
 use ecad_model::objects::wire::{CableInputs, SupplySystem};
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node, PotentialId};
 
 use super::circuit::NoDrop;
 use super::load::NetLoads;
@@ -109,6 +109,11 @@ pub(crate) fn nets_of(doc: &Document, s: RatedSubject) -> Vec<NetKey> {
 fn row_of(doc: &Document, n: NetKey) -> Option<Option<&PotentialDef>> {
     let name = doc.connectivity().net(n).and_then(|net| net_potential(doc, net).name)?;
     Some(doc.settings().wiring.potential(&name))
+}
+
+/// Whether net `n` has a potential of its own.
+pub(crate) fn is_named(doc: &Document, n: NetKey) -> bool {
+    row_of(doc, n).is_some()
 }
 
 /// Whether net `n` is on a line potential, with its supply typed or not.
@@ -261,17 +266,17 @@ pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through
 /// terminals, plugs, contacts, fuses and breakers; none when the trace comes to none.
 fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
-    trace_back(doc, n, &mut |_| (), &mut BTreeSet::new())
+    trace_back(doc, n, Ways::Nearest, &mut |_| (), &mut BTreeSet::new())
 }
 
 /// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
 /// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
 pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
     let mut stopped: BTreeSet<DeviceId> = BTreeSet::new();
-    let named = nets.iter().any(|n| !trace_back(doc, *n, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
+    let named = nets.iter().any(|n| !trace_back(doc, *n, Ways::Nearest, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
     let gives = |d: &DeviceId| {
         let ty = doc.devices().get(d).map(|x| &x.device_type);
-        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcModule(_) | ecad_model::DeviceType::General))
+        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcSlot(_) | ecad_model::DeviceType::General))
     };
     !named && !stopped.iter().any(gives)
 }
@@ -286,20 +291,32 @@ fn contact(doc: &Document, t: ConnectionPointId) -> bool {
     doc.connection_points().get(&t).and_then(ecad_model::ConnectionPoint::device).is_some_and(of)
 }
 
+/// How far a trace back goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ways {
+    /// To the nearest named nets, by one way in of a change-over.
+    Nearest,
+    /// By every way to the first named net on it.
+    Every,
+}
+
 /// [`fed_from`], telling `stopped` each device the trace does not go through and adding the nets it reads to `passed`.
-fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
-    use super::trace::{MAX_TRACE_NETS, Step, pair, step};
+fn trace_back(doc: &Document, n: NetKey, ways: Ways, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
+    use super::trace::{MAX_TRACE_NETS, Step, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
     let mut level = vec![n];
+    let mut found = Vec::new();
     // Not from one way out of a change-over to the other.
     let mut came_by: BTreeSet<ConnectionPointId> = BTreeSet::new();
     while !level.is_empty() && seen.len() <= MAX_TRACE_NETS {
-        let named: Vec<NetKey> = level.iter().copied().filter(|n| row_of(doc, *n).is_some()).collect();
         passed.extend(&level);
-        if !named.is_empty() {
-            return named;
+        let (named, unnamed): (Vec<NetKey>, Vec<NetKey>) = level.iter().partition(|n| row_of(doc, **n).is_some());
+        found.extend(named);
+        if ways == Ways::Nearest && !found.is_empty() {
+            return found;
         }
+        level = unnamed;
         let mut next = Vec::new();
         for t in level.iter().filter_map(|n| conn.net(*n)).flat_map(|net| &net.connection_points) {
             if came_by.contains(t) {
@@ -307,7 +324,7 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), pass
             }
             let across: Vec<ConnectionPointId> = match step(doc, *t) {
                 // Of a change-over's two ways out one feeds it at a time: the first that is wired tells its potential.
-                Step::Cross(ts) if contact(doc, *t) => {
+                Step::Cross(ts) if ways == Ways::Nearest && contact(doc, *t) => {
                     let wired = |x: &ConnectionPointId| {
                         conn.net_of(&Node::ConnectionPoint(*x)).and_then(|m| conn.net(m)).is_some_and(|net| !net.wires.is_empty())
                     };
@@ -316,11 +333,8 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), pass
                     ts.into_iter().filter(|x| label(x) == first).collect()
                 }
                 Step::Cross(ts) => ts,
-                // A fuse or breaker is reached on its load side: its line side is the pole's other point.
-                Step::Found(c, _) => {
-                    let other = doc.connection_points().get(t).and_then(|x| pair(x.label.as_deref()?));
-                    doc.connection_points_of(c).filter(|(_, x)| other.is_some() && x.label.as_deref() == other.as_deref()).map(|(t, _)| t).collect()
-                }
+                // A fuse or breaker is reached on its load side.
+                Step::Found(c, output) => super::load_tree::fed_at(doc, *t, c, output),
                 Step::Stop => {
                     if let Some(d) = doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) {
                         stopped(d);
@@ -337,7 +351,7 @@ fn trace_back(doc: &Document, n: NetKey, stopped: &mut dyn FnMut(DeviceId), pass
         }
         level = next;
     }
-    Vec::new()
+    found
 }
 
 /// What a load connected to `nets`, one for each of its sides, is supplied with: [`of_nets`] of where they come from,
@@ -409,8 +423,16 @@ pub(crate) fn above(doc: &Document, k: CableId, rated: CableVoltage, typed: Opti
 /// The nets passed on the way back from `n` to the named ones ([`fed_from`]): what a cable's supply is read from.
 pub(crate) fn passed(doc: &Document, n: NetKey) -> BTreeSet<NetKey> {
     let mut seen = BTreeSet::new();
-    trace_back(doc, n, &mut |_| (), &mut seen);
+    trace_back(doc, n, Ways::Nearest, &mut |_| (), &mut seen);
     seen
+}
+
+/// The potentials that feed net `n`: its own, else those of every way back from it, and the nets passed to find them.
+pub(crate) fn feeding(doc: &Document, n: NetKey) -> (BTreeSet<PotentialId>, BTreeSet<NetKey>) {
+    let mut seen = BTreeSet::new();
+    let named = trace_back(doc, n, Ways::Every, &mut |_| (), &mut seen);
+    let nets = named.into_iter().filter_map(|n| doc.connectivity().net(n));
+    (nets.flat_map(|net| net.potentials.keys().copied().chain(net_potential(doc, net).id)).collect(), seen)
 }
 
 /// Whether the volt drop of subject `s` is checked: no line it is on, or is traced back to, is left out of the checks.

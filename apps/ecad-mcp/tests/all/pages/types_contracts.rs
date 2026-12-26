@@ -55,7 +55,7 @@ fn page_type_commands_record_one_transaction_by_the_agent() {
     one_by_agent(&mut c, "deletepage", json!({"page": cover}), &["RemovePage"]);
     // A new folder and its page: one transaction, one undo.
     let v =
-        one_by_agent(&mut c, "newpage", json!({"generated": "plcrack", "new_folder": {"name": "PLC", "start": "300"}}), &["AddFolder", "AddPage"]);
+        one_by_agent(&mut c, "newpage", json!({"generated": "plcnodes", "new_folder": {"name": "PLC", "start": "300"}}), &["AddFolder", "AddPage"]);
     assert_eq!(hex(&v, "number"), "300", "the new folder's first page takes its start");
     // Reads record nothing.
     let n = c.log().len();

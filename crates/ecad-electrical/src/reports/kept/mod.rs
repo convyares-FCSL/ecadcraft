@@ -74,7 +74,7 @@ pub struct ReportModels {
     pub(crate) field_names: BTreeMap<ecad_model::objects::fields::FieldId, String>,
     /// The terminal strips.
     pub strips: crate::terminal_strips::strip_model::Strips,
-    /// The PLC racks and cards.
+    /// The PLC nodes and slots.
     pub plc: crate::plc::kept::Plc,
     /// The graphic strip pages' kept layout and indexes.
     pub strip_pages: crate::terminal_strips::pages::StripPages,

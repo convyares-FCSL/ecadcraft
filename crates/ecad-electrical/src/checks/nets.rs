@@ -133,7 +133,44 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         };
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
+    let (small, passed) = under_minimum(doc, id, net);
+    out.extend(small);
+    strips.nets.extend(passed);
     (out, strips.nets)
+}
+
+/// The panel wires of `net` typed smaller than the minimum size of the potential that feeds it, and the nets read to
+/// find that.
+fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use crate::wires::minimum;
+    let typed = |w: &WireId| Some((*w, minimum::typed(doc, *w)?.mm2()?));
+    let typed: Vec<(WireId, f64)> = net.wires.iter().filter_map(typed).filter(|(w, _)| minimum::applies(doc, *w)).collect();
+    if typed.is_empty() {
+        return Default::default();
+    }
+    let minimums = minimum::Minimums::new(doc);
+    if !minimums.any() {
+        return Default::default();
+    }
+    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
+    let row = |(w, size): (WireId, f64)| {
+        let (page, at) = conductor_place(doc, w, None);
+        let potential = Fill::names([About::Potential(least.potential)], doc.settings().wiring.potential_name(least.potential));
+        Check {
+            kind: Kind::WireUnderMinimum,
+            page,
+            at,
+            object: Object::Wire(w),
+            said: Sentence::new("{who} is {size} mm\u{b2}; {potential} takes {least} mm\u{b2} or more")
+                .with("who", crate::circuits::RatedSubject::Wire(w).fill(doc))
+                .with("size", size.to_string())
+                .with("potential", potential)
+                .with("least", least.size.0.to_string()),
+            fix: Some(Fix::UseSize(w, least.size.0)),
+        }
+    };
+    (typed.into_iter().filter(|(_, size)| *size < least.size.0).map(row).collect(), passed)
 }
 
 /// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.
@@ -262,7 +299,7 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 }
 
 /// The checks of conductor `c`: a colour code the app cannot draw. `draws`: the project's wire
-/// categories, read once by the caller's loop over conductors.
+/// wire types, read once by the caller's loop over conductors.
 pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
@@ -286,7 +323,8 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
 
 /// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]).
 pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
-    let left = crate::cables::words::dash_budget(doc, page, &crate::styles::wire::WireDraws::new(doc)).left_out;
+    let left =
+        crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &crate::styles::wire::WireDraws::new(doc)).left_out;
     if left.is_empty() {
         return Vec::new();
     }
@@ -296,7 +334,7 @@ pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a
-/// spare connector pin, fuse output or card supply point may stay unwired without an
+/// spare connector pin, fuse output or slot supply point may stay unwired without an
 /// `Unconnected` check. Every other check on it still runs.
 pub(super) fn is_quiet_point(doc: &Document, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return false };
@@ -324,16 +362,17 @@ pub(super) fn point_is_open(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The checks of connection point `t`: more wires than it accepts (`-X1:3 takes
-/// 2 conductors; 3 are connected`); a device point with nothing attached.
+/// 2 conductors; 3 are connected: 24V → -K1:A1, …`); a device point with nothing attached.
 pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Check> {
     let mut out = Vec::new();
     let (wired, takes) = (doc.ends_at(t).len(), ecad_model::connectivity::wire_order::accepts(doc, t));
     if wired > takes {
         let (page, at) = connection_point_place(doc, t);
-        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected")
+        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected: {wires}")
             .with("point", Fill::own(wires::words::point_words(doc, t)))
             .with("takes", takes)
-            .with("wired", wired);
+            .with("wired", wired)
+            .with("wires", Fill::own(wires::words::wires_at(doc, t)));
         out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
     if !point_is_open(doc, t) {

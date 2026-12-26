@@ -214,7 +214,7 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
         eprintln!("{} {}: measuring wire joins, cable continuation and wire labels…", tier.name, variant.name());
         let wires = wires_nets::measure(&v2_path, runs, scratch);
         measure::release_lock_file(&v2_path);
-        eprintln!("{} {}: measuring PLC racks and cards…", tier.name, variant.name());
+        eprintln!("{} {}: measuring PLC nodes and slots…", tier.name, variant.name());
         let plc = plc::measure(&v2_path, runs, scratch);
         measure::release_lock_file(&v2_path);
         eprintln!("{} {}: measuring whole calls, and a wire by hand…", tier.name, variant.name());
@@ -261,6 +261,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "panel" => panel::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "underlay" => underlay::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "print" => release::whole_book(path, &scratch),
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),

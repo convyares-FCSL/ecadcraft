@@ -121,7 +121,7 @@ fn a_wire_is_given_values_of_its_own_in_the_draw_inspector() {
     open_right(h.state_mut());
     h.run_steps(4);
     only(&mut h, Card::Device);
-    let id = format!("ecad.inspector.style.{}", ecad_model::connectivity::wiring::WIRE_CATEGORY);
+    let id = format!("ecad.inspector.style.{}", ecad_model::connectivity::wiring::WIRE_TYPE);
     pick(&mut h, &id, "Custom");
     type_in(&mut h, &format!("{id}.size"), "2.5");
     let d = doc(&mut h);

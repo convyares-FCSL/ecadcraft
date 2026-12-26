@@ -37,7 +37,7 @@ typed has an empty parameters text; a command whose reply is not typed yet has a
 ## Where an agent starts
 
 Read the project with `project` (pages, folders, counts), `devices` (each with its connection points' IDs and
-labels), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
+labels, and in `rating_fields` the rating fields that device takes with `setprop`), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
 first with `execute`'s `dry_run`, which answers the ops it would record, what they change and its reply, and
 records nothing ([mcp.md](mcp.md#dry-runs)).
 
@@ -81,7 +81,7 @@ answers what went in `removed`. `designationadd` and `designationedit` take the 
 
 ## Values for one cable, wire or gland
 
-Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `category`'s `value`) the word `custom` gives that
+Where a type is named (`cableedit`'s `cable_type` and `from`/`to` `gland`, `wiretype`'s `value`) the word `custom` gives that
 one object values of its own. `customtype` types them (`fields`, by the keys `styles` lists for the catalogue), answers them
 with no `fields`, and keeps them as a named type with `save_as`. A value left out gives no result and no check.
 
@@ -110,7 +110,7 @@ report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
 headers, so the keys and the cells always line up.
 
 - **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
-  `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
+  `cross_section`, `colour`, `potential`, `wire_type`, `cable`, `page`.
 - **`wiretypes`:** ids `wire_ids` (its wires); cells `wire_type`, `description`, `manufacturer`, `manufacturer_part_no`, `size`, `colour`,
   `wires` (a number), `run_length` (text: `12.5 + 3 without length`), `estimate` (metres, as the BOM counts them; empty
   when no length is typed and the type has no allowance).
@@ -119,9 +119,16 @@ headers, so the keys and the cells always line up.
   such as `2/D1`, and `cores`, the cores it shows); cells `tag`, `type`, `cores` (a number), `from_location`,
   `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
   `manufacturer`, `length`, `glands` (each end's gland size, picked or chosen), `shield`, `planned_from`, `planned_to`, `drawn`.
+- **`labels`:** the labels to print, one row each. Without `kind` it gives only `counts`: for each kind its `labels` and its
+  `unnamed` (what has no number or tag, and so no label). With `kind` (`wires`, `cable_cores`, `cables`, `terminals`,
+  `terminal_strips`, `devices`) it gives a page of that kind's rows too. `location` keeps to one location and those inside it;
+  `wire_label` is `number` or `number_and_target` (with the connection point this end goes on); `quantity` is how many of each. It has no `path`: the files are written by a
+  person. Cells by kind, each with `label`, `location` and `quantity`: wires `this_end`, `other_end`, `size`, `colour`; cores
+  those and `cable`, `core`; cables `type`, `from`, `to`; terminals `strip`; strips and devices `description`. Ids: `wire` and
+  `device` (a wire's or core's end, a core's `cable` too), `cable` and `end`, `strip` and `connection_point`, or `device`.
 - **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
   `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
-  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no` (when shown), then one
+  (nested layout), `description`, `manufacturer`, `manufacturer_part_no`, `supplier_part_no`, `datasheet` and `link` (each when shown), then one
   `rating.<word>` per rating column. `order` is the Order qty as it prints, `pack_size` the sizes it is sold in, and `row`
   names the row for `bomorder` (left out on a row that cannot take an order), whose `order` is a pack size (`packs of 5`) or an order of
   your own (`14`). `consumable` is `yes` on a row of the Consumables; a row cut from

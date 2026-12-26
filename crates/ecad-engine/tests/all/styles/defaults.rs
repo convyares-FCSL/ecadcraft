@@ -42,6 +42,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "Y",
                 "1,N,3",
                 "1,2,3",
+                // What the incoming supply is protected at, as it is stored.
+                "32 A",
                 "1,2",
                 "A,B",
                 "none",
@@ -62,6 +64,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "800x1000x300",
                 "45x45",
                 "40x60, 60x80",
+                // The minimum size of a potential's wires, as it is stored.
+                "24V = 0.75",
                 "1.5=2.9",
                 // An incoming supply.
                 "24 V DC",

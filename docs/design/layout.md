@@ -84,7 +84,7 @@ ecad-model/src/
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
                    plc, power, wire, route, aid, loose_part, panel, underlay, image, title_block, user, role, styles/
-  connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
+  connectivity/    connectivity, jumper_bars, wire_order, wire_run, wire_walk, source, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
   palette/         the canvas palette: line weights, markers, sheet colours, wire colours, the sheet font
@@ -116,7 +116,7 @@ ecad-electrical/src/
   connectors/      connectors, halves, pins
   terminal_strips/ terminal strips, strip pages, terminal blocks and levels, accessories, jumper bars, the
                    strip checks and their fixes
-  plc/             racks, cards, channels, signals, the I/O list, draw
+  plc/             nodes, slots, channels, signals, the I/O list, draw
   circuits/        wire and cable sizing and circuit maths: circuit (sizing and volt drop), trace, protection,
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
                    rows. Future power budget, short circuit and selectivity go here, nothing else
@@ -182,7 +182,7 @@ ecad-engine/src/
   references/      draw, interact, session commands (cables, devices): cablegoto, refgoto
   connectors/      interact, session commands: connector, pinlabel
   terminal_strips/ draw (strip pages), interact (terminal blocks, accessories), session command: bridge
-  plc/             draw, interact (a new card's Rack and Slot in Place Symbol), session commands:
+  plc/             draw, interact (a new slot's Node and Slot in Place Symbol), session commands:
                    plcchannels, plcpage
   locations/       draw, interact (location form)
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,

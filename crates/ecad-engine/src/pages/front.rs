@@ -45,7 +45,7 @@ fn outline(d: &mut Draw, r: R, aci: u8, caption: &str, draw: TextDraw) {
             let s1 = ((i as f64 * (dash + gap) + dash) / len).min(1.0);
             let p = |s: f64| (a.0 + (z.0 - a.0) * s, a.1 + (z.1 - a.1) * s);
             let kind = kind_for_primitive(&Primitive::Line { a: d.p(p(s0).0, p(s0).1), b: d.p(p(s1).0, p(s1).1) });
-            d.out.push(Part { kind, weight: Some(ecad_electrical::pages::frames::THIN_WEIGHT), aci: Some(aci), layer: OVERLAY });
+            d.out.push(Part::new(kind, Some(ecad_electrical::pages::frames::THIN_WEIGHT), Some(aci), OVERLAY));
         }
     };
     seg((l, t), (rr, t));
@@ -82,7 +82,7 @@ fn swatch(d: &mut Draw, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_mo
         let v = |x: f64, y: f64| Vec3::new(x, y, 0.0);
         // A SOLID's third and fourth corners are the far side, in that order.
         let kind = EntityKind::Solid(Solid { corners: [v(a.x, a.y), v(b.x, a.y), v(a.x, b.y), v(b.x, b.y)] });
-        d.out.push(Part { kind, weight: None, aci, layer: LAYER });
+        d.out.push(Part::new(kind, None, aci, LAYER));
     };
     match colours.map(|c| c.list()) {
         Some([a, b]) => {
@@ -148,7 +148,7 @@ fn symbol(d: &mut Draw, doc: &Document, def: DefinitionId, cell: R) {
             }
             _ => continue,
         };
-        d.out.push(Part { kind: kind_for_primitive(&mapped), weight: Some(ecad_electrical::pages::frames::THIN_WEIGHT), aci: None, layer: LAYER });
+        d.out.push(Part::new(kind_for_primitive(&mapped), Some(ecad_electrical::pages::frames::THIN_WEIGHT), None, LAYER));
     }
 }
 
@@ -265,7 +265,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                 d.text((x + 17.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(half - 21.0 * s));
                 yy -= line_h;
             }
-            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire categories"), caption);
+            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire types"), caption);
         }
         y = bottom - gap;
     }

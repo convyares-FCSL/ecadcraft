@@ -1,5 +1,5 @@
-//! In the app, Project ▸ PLC as the signal list: the rack heading, the tiles' kind words, the card
-//! header, the signal columns with free channels folded, Import PLC variables, Export PLC variables, the card
+//! In the app, Project ▸ PLC as the signal list: the node heading, the tiles' kind words, the slot
+//! header, the signal columns with free channels folded, Import PLC variables, Export PLC variables, the slot
 //! editor in the right panel, and the footer's overview page. Screenshots when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
@@ -39,21 +39,21 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// Fixture P56, as `ecad-engine`'s PLC signal tests build it, with the `plcrack` page added last (no page
+/// Fixture P56, as `ecad-engine`'s PLC signal tests build it, with the `plcnodes` page added last (no page
 /// is added by itself), then page 1 open again.
 pub(crate) fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
         ok(h, &format!(r#"place {{"symbol":"{key}","at":[{},250]}}"#, 70 + 40 * i));
     }
-    ok(h, r#"plcaddress {"rack":"-N01","style":"percent","output_start":2}"#);
+    ok(h, r#"plcaddress {"node":"-N01","style":"percent","output_start":2}"#);
     for i in 0..9 {
         let x = 60 + 20 * i;
         ok(h, &format!(r#"place {{"symbol":"lamp","at":[{x},160]}}"#));
         ok(h, &format!(r#"wire {{"points":[[{x},155],[{x},60]]}}"#));
     }
     ok(h, r#"place {"symbol":"terminal_block","at":[100,130]}"#);
-    ok(h, r#"plcchannels {"card":"-N01S02","from":[55,100],"to":[225,100]}"#);
+    ok(h, r#"plcchannels {"slot":"-N01S02","from":[55,100],"to":[225,100]}"#);
     let a03 = [
         ("Fan_On", "Fan contactor on"),
         ("Heater_On", "Heater relay on"),
@@ -66,14 +66,14 @@ pub(crate) fn p56(h: &mut H) {
         ("Dosing_On", "Dosing pump on"),
     ];
     for (ch, (tag, text)) in a03.iter().enumerate() {
-        ok(h, &format!(r#"plcchannel {{"card":"-N01S02","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
+        ok(h, &format!(r#"plcchannel {{"slot":"-N01S02","channel":{ch},"plc_variable":"{tag}","text":"{text}"}}"#));
     }
     let (a02, a03) = (tagged(h, "-N01S01").hex(), tagged(h, "-N01S02").hex());
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
-    // A PLC card with its main part and a front connector; the control function from the page
-    // and the cabinet from a location box drawn round the rack.
+    // A PLC slot with its main part and a front connector; the control function from the page
+    // and the cabinet from a location box drawn round the node.
     ok(h, &format!(r#"partset {{"device":"{a03}","manufacturer":"Generic","manufacturer_part_no":"DQ16-R-2A"}}"#));
     ok(
         h,
@@ -85,7 +85,7 @@ pub(crate) fn p56(h: &mut H) {
     ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));
     ok(h, r#"locationbox {"location":"+CAB1","corners":[[10,200],[300,320]]}"#);
     let first = doc(h).page_order()[0].hex();
-    ok(h, r#"newpage {"generated":"plcrack"}"#);
+    ok(h, r#"newpage {"generated":"plcnodes"}"#);
     ok(h, &format!(r#"openpage {{"page":"{first}"}}"#));
 }
 
@@ -115,16 +115,16 @@ pub(crate) fn import(h: &mut H) {
 }
 
 #[test]
-fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
+fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
     show_plc(&mut h);
     let a03 = tagged(&mut h, "-N01S02");
 
-    // A: the rack heading and the tiles.
+    // A: the node heading and the tiles.
     let v = view(&h);
-    assert!(v.slots_line.contains("05 / 32"), "its five slots, not its head: {}", v.slots_line);
+    assert!(v.slots_line.contains("05 / 32"), "its five slots beside the CPU: {}", v.slots_line);
     assert_eq!(v.strip[2].kind, "16 outputs, relay");
     assert_eq!(v.strip[2].lines, ["Outputs, pumps and valves"]);
     assert_eq!(v.strip[1].kind, "16 inputs, 24 V");
@@ -156,6 +156,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
             "Safe state",
             "Safety",
             "Not used",
+            "Terminals",
             "Drives",
             "Page"
         ],
@@ -163,19 +164,19 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     );
     assert_eq!((v.source.total, v.source.folded), (16, 0), "every channel of the slot is listed, free ones too");
     let r2 = v.source.row((a03, 2)).unwrap();
-    assert!(list::edit_line(r2, list::TAG, "Valve_In").is_some_and(|l| l.contains(r#""tag":"Valve_In""#)));
+    assert!(list::edit_line(r2, list::PLC_VARIABLE, "Valve_In").is_some_and(|l| l.contains(r#""plc_variable":"Valve_In""#)));
     assert!(list::edit_line(r2, list::SAFE, "On").is_some_and(|l| l.contains(r#""safe":"On""#)));
     let r9 = v.source.row((a03, 9)).unwrap();
-    assert_eq!(list::edit_line(r9, list::TAG, ecad_electrical::plc::iolist::FREE), None, "the placeholder is not a tag");
-    assert!(h.query_by_id("ecad.plc.card.editor.tag").is_some(), "the right panel edits the card");
+    assert_eq!(list::edit_line(r9, list::PLC_VARIABLE, ecad_electrical::plc::iolist::FREE), None, "the placeholder is not a tag");
+    assert!(h.query_by_id("ecad.plc.slot.editor.tag").is_some(), "the right panel edits the slot");
 
     // G: Import PLC variables fills tags and descriptions, one transaction.
     let before = head_of(&mut h);
     import(&mut h);
     assert_eq!(head_of(&mut h), before + 1, "one transaction");
     let v = view(&h);
-    assert_eq!(v.source.row((a03, 2)).and_then(|r| r.tag.clone()).as_deref(), Some("Valve_In"));
-    assert_eq!(v.source.row((a03, 12)).and_then(|r| r.tag.clone()).as_deref(), Some("Spare_Out4"));
+    assert_eq!(v.source.row((a03, 2)).and_then(|r| r.plc_variable.clone()).as_deref(), Some("Valve_In"));
+    assert_eq!(v.source.row((a03, 12)).and_then(|r| r.plc_variable.clone()).as_deref(), Some("Spare_Out4"));
     assert!(!v.source.is_free((a03, 12)), "a channel that took a tag is no longer free");
     take(&h, &deltas, "056-plc.png");
 
@@ -187,7 +188,7 @@ fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
 
 /// Pick `option` in the slot's Type list.
 fn pick_type(h: &mut H, option: &str) {
-    h.get_by_id("ecad.plc.card.editor.type").click();
+    h.get_by_id("ecad.plc.slot.editor.type").click();
     h.run_steps(4);
     h.get_by_label(option).click();
     h.run_steps(4);
@@ -208,23 +209,23 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     h.get_by_id("ecad.plc.tile.2").click();
     h.run_steps(4);
     // The import then visibly brings channel 2's tag back.
-    ok(&mut h, r#"plcchannel {"card":"-N01S02","channel":2,"tag":null}"#);
+    ok(&mut h, r#"plcchannel {"slot":"-N01S02","channel":2,"plc_variable":null}"#);
     let file = dir.join("P56-tags.csv");
     std::fs::write(&file, TAGS).unwrap();
     // A file that is not a tag table is refused in the path row, in words, and writes nothing.
     std::fs::write(dir.join("x.csv"), "PK\u{3}\u{4}junk").unwrap();
     let before = head_of(&mut h);
-    run_path(&mut h, ListAction::ImportTags, &dir.join("x.csv"));
+    run_path(&mut h, ListAction::ImportVariables, &dir.join("x.csv"));
     let err = view(&h).path_row.as_ref().and_then(|r| r.error.clone());
     assert_eq!(err.as_deref(), Some(ecad_electrical::plc::tagtable::UNKNOWN));
     assert_eq!(head_of(&mut h), before);
     // The path row, filled in (a screenshot), then the import: one transaction, and
     // the row closes.
-    act(&mut h, ListAction::ImportTags);
+    act(&mut h, ListAction::ImportVariables);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = r"C:\Projects\Pump station\P56-tags.csv".into();
     h.run_steps(4);
     take(&h, &deltas, "056-import-row.png");
-    run_path(&mut h, ListAction::ImportTags, &file);
+    run_path(&mut h, ListAction::ImportVariables, &file);
     take(&h, &deltas, "056-import-done.png");
     assert_eq!(head_of(&mut h), before + 1);
     assert!(view(&h).path_row.is_none(), "done: the row closes");
@@ -244,8 +245,8 @@ fn run_path(h: &mut H, a: ListAction, path: &std::path::Path) {
 }
 
 #[test]
-fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
-    use ecad_app::plc::card_editor::field_line;
+fn the_slot_editor_edits_type_id_node_slot_parts_and_start() {
+    use ecad_app::plc::slot_editor::field_line;
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -254,13 +255,13 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     h.run_steps(4);
     let a03 = tagged(&mut h, "-N01S02");
     // A slot's Identity: what a device has, then its type, its node, its slot and where its addresses start.
-    for label in ["tag", "description", "type", "rack", "slot", "output_start"] {
-        assert!(h.query_by_id(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
+    for label in ["tag", "description", "type", "node", "slot", "output_start"] {
+        assert!(h.query_by_id(&format!("ecad.plc.slot.editor.{label}")).is_some(), "{label}");
     }
     assert!(h.query_by_id("ecad.project.detail.part").is_some(), "its parts are picked from one line, as a device's are");
-    // The card's Parts: the main part (what the card is, maker and part number, `main part`),
+    // The slot's Parts: the main part (what the slot is, maker and part number, `main part`),
     // then the front connector, each with its quantity; Function and Location with their source.
-    let info = ecad_app::plc::card_editor::info(h.state_mut(), 2).unwrap();
+    let info = ecad_app::plc::slot_editor::info(h.state_mut(), 2).unwrap();
     let rows: Vec<_> = info.parts.iter().map(|r| (r.description.clone().unwrap_or_default(), r.qty.clone(), r.note.clone())).collect();
     assert_eq!(
         rows,
@@ -271,7 +272,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     );
     assert_eq!(info.function, ("=CTRL".to_string(), "from page"));
     assert_eq!(info.location, ("+CAB1".to_string(), "from box"));
-    assert!(ecad_app::plc::card_editor::part_rows(Vec::new(), None, None, "Output card".into()).is_empty(), "none yet only with no part");
+    assert!(ecad_app::plc::slot_editor::part_rows(Vec::new(), None, None, "Output slot".into()).is_empty(), "none yet only with no part");
     // The commands the fields run, each one transaction.
     let before = head_of(&mut h);
     for (key, value) in [("description", "Outputs, pumps"), ("manufacturer", "Acme"), ("manufacturer_part_no", "DQ16-R-2B"), ("slot", "7")] {
@@ -281,8 +282,8 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     assert_eq!(head_of(&mut h), before + 4);
     let d = doc(&mut h);
     assert_eq!(d.devices()[&a03].get("manufacturer_part_no"), Some("DQ16-R-2B"));
-    let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
-    assert_eq!(m.slot, Some(7), "the slot is the module's field");
+    let ecad_model::DeviceType::PlcSlot(m) = &d.devices()[&a03].device_type else { panic!("a module") };
+    assert_eq!(m.slot_number, Some(7), "the slot is the module's field");
     // An accessory (the front connector) as a part line.
     ok(
         &mut h,
@@ -294,36 +295,36 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let parts = ecad_electrical::reports::bom::part_set(&doc(&mut h), a03);
     assert_eq!(parts.len(), 3, "the main part and the two accessories: {parts:?}");
     // The type: picking one shows the confirm step, which says what happens to the signals.
-    use ecad_electrical::plc::rack::CardType;
+    use ecad_electrical::plc::node::SlotKind;
     let before = head_of(&mut h);
     pick_type(&mut h, "AO · analogue outputs");
-    assert_eq!(view(&h).card_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
+    assert_eq!(view(&h).slot_editor.pending_type, Some(ecad_model::objects::plc::PlcType::AnalogOut));
     let confirm = "Change -N01S07 to an AO slot? Its channels become analogue outputs (they were digital outputs); PLC variables and descriptions stay. It keeps its 16 channels.";
     assert!(h.query_by_label(confirm).is_some(), "the confirm step says what changes");
     assert_eq!(head_of(&mut h), before, "nothing yet");
     h.get_by_label("Cancel").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before);
-    assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Dq));
+    assert_eq!(ecad_electrical::plc::slot_kind_of(&doc(&mut h), a03), Some(SlotKind::Dq));
     // Changed: one transaction; tags and descriptions stay.
     pick_type(&mut h, "DI · digital inputs");
     h.get_by_label("Change PLC type").click();
     h.run_steps(4);
     assert_eq!(head_of(&mut h), before + 1);
-    assert_eq!(ecad_electrical::plc::card_type_of(&doc(&mut h), a03), Some(CardType::Di), "the card is now a DI slot");
+    assert_eq!(ecad_electrical::plc::slot_kind_of(&doc(&mut h), a03), Some(SlotKind::Di), "the slot is now a DI slot");
     let d = doc(&mut h);
-    let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
-    assert_eq!(m.channel(2).and_then(|c| c.tag.as_ref()).map(|t| t.as_str()), Some("Valve_Inlet"));
+    let ecad_model::DeviceType::PlcSlot(m) = &d.devices()[&a03].device_type else { panic!("a module") };
+    assert_eq!(m.channel(2).and_then(|c| c.plc_variable.as_ref()).map(|t| t.as_str()), Some("Valve_Inlet"));
     assert_eq!(ecad_electrical::fields::plc_start("%Q4.0"), Ok(Some(4)));
     assert_eq!(ecad_electrical::fields::plc_start("IW64"), Ok(Some(64)));
     assert_eq!(ecad_electrical::fields::plc_start(""), Ok(None), "empty unpins");
     // The app passes the text; the command refuses what is not a slot.
-    assert!(field_line(a03, "slot", "x").is_some_and(|l| l.contains(r#""slot":"x""#)));
-    take(&h, &deltas, "056-card-editor.png");
+    assert!(field_line(a03, "slot", "x").is_some_and(|l| l.contains(r#""slot_number":"x""#)));
+    take(&h, &deltas, "056-slot-editor.png");
 }
 
 #[test]
-fn export_tags_writes_the_rack_and_changes_nothing() {
+fn export_tags_writes_the_node_and_changes_nothing() {
     let tmp = tempfile::Builder::new().prefix("ecad-056-x-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
     let deltas: Deltas = std::sync::Arc::default();
@@ -334,7 +335,7 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
     h.run_steps(4);
     let file = dir.join("out.csv");
     let before = head_of(&mut h);
-    act(&mut h, ListAction::ExportTags);
+    act(&mut h, ListAction::ExportVariables);
     let row = view(&h).path_row.clone().unwrap();
     assert!(row.path.ends_with("PLC variables.csv"), "{}", row.path);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = file.to_string_lossy().into_owned();
@@ -348,21 +349,25 @@ fn export_tags_writes_the_rack_and_changes_nothing() {
 }
 
 #[test]
-fn the_rack_sheet_prints_the_new_tile_lines() {
+fn the_node_sheet_prints_the_new_tile_lines() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
     let d = doc(&mut h);
-    let racks: Vec<_> =
-        d.page_order().iter().copied().filter(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcRack)).collect();
-    assert_eq!(racks.len(), 1, "one rack page, the one the fixture added");
+    let nodes: Vec<_> = d
+        .page_order()
+        .iter()
+        .copied()
+        .filter(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcNodes))
+        .collect();
+    assert_eq!(nodes.len(), 1, "one node page, the one the fixture added");
     h.state_mut().set_workspace(Workspace::Draw);
-    h.state_mut().show_page(racks[0]).unwrap();
+    h.state_mut().show_page(nodes[0]).unwrap();
     h.run_steps(2);
     h.state_mut().zoom_to_drawing();
     h.run_steps(6);
-    take(&h, &deltas, "056-rack-sheet.png");
+    take(&h, &deltas, "056-node-sheet.png");
 }
 
 /// The button of a PLC variable given twice opens that channel's cell for typing, from another node and from a later
@@ -374,14 +379,14 @@ fn a_plc_checks_button_does_what_it_says() {
     let mut h = harness(Deltas::default());
     p56(&mut h);
     let (one, two) = (tagged(&mut h, "-N01S01"), tagged(&mut h, "-N01S02"));
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.ch.7.tag","value":"Fan_On"}}"#, two.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.ch.7.plc_variable","value":"Fan_On"}}"#, two.hex()));
     // Two slots in one place.
-    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.slot","value":"3"}}"#, one.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"plc.slot_number","value":"3"}}"#, one.hex()));
     // Another node is the one shown.
     ok(&mut h, r#"place {"symbol":"plccpu","at":[330,250]}"#);
     show_plc(&mut h);
     act(&mut h, ListAction::Chip(1));
-    assert!(view(&h).tiles.iter().all(|t| t.card() != Some(two)));
+    assert!(view(&h).tiles.iter().all(|t| t.slot() != Some(two)));
     h.state_mut().show_checks();
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
@@ -410,6 +415,6 @@ fn a_plc_checks_button_does_what_it_says() {
     h.run_steps(6);
     let v = view(&h);
     let e = v.table.edit.as_ref().expect("its cell is open");
-    assert_eq!((e.key, e.col), ((two, 7), list::TAG));
+    assert_eq!((e.key, e.col), ((two, 7), list::PLC_VARIABLE));
     assert!(v.source.keys().contains(&e.key), "and on the page shown");
 }

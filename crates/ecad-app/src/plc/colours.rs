@@ -2,22 +2,22 @@
 //! add one, beside its type in Properties and in the channels table. Its words are always beside it.
 
 use ecad_electrical::defaults::plc::TypeColour;
-use ecad_electrical::plc::rack::CardType;
+use ecad_electrical::plc::node::SlotKind;
 use ecad_model::Document;
 use ecad_widgets::tokens::hue::{self, Hue};
 
 /// Every type's hue as the project sets it; a type set to `none` has none.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Colours(Vec<(CardType, Hue)>);
+pub struct Colours(Vec<(SlotKind, Hue)>);
 
 impl Colours {
     pub fn of(doc: &Document) -> Self {
-        const OTHERS: [CardType; 6] =
-            [CardType::Mixed, CardType::Position, CardType::Drive, CardType::Measurement, CardType::SafetyLogic, CardType::Custom];
-        Self(CardType::ALL.into_iter().chain(OTHERS).filter_map(|t| Some((t, hue_of(t.colour(doc))?))).collect())
+        const OTHERS: [SlotKind; 6] =
+            [SlotKind::Mixed, SlotKind::Position, SlotKind::Drive, SlotKind::Measurement, SlotKind::SafetyLogic, SlotKind::Custom];
+        Self(SlotKind::ALL.into_iter().chain(OTHERS).filter_map(|t| Some((t, hue_of(t.colour(doc))?))).collect())
     }
 
-    pub fn hue(&self, t: CardType) -> Option<Hue> {
+    pub fn hue(&self, t: SlotKind) -> Option<Hue> {
         self.0.iter().find(|(x, _)| *x == t).map(|(_, h)| *h)
     }
 

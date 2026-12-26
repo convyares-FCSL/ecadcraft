@@ -14,9 +14,10 @@
 //!   none touches another label or another wire (`labels_on_page_with`). Each place tried looks
 //!   only at the lines and labels filed near it (`label_grid`), so laying out a page grows with
 //!   its labels, not with their square.
-//! - A page's wires read the project's wire categories once for the whole page
+//! - A page's wires read the project's wire types once for the whole page
 //!   ([`crate::styles::wire::WireDraws`], passed to every per-wire loop), so the size of the
-//!   category table costs nothing per wire.
+//!   wire type table costs nothing per wire. In the same way each net on the page is read once for all its lines
+//!   ([`routes::LineWires`]), so a redraw grows with a large net (0V, PE) and not with its square.
 //!
 //! # Update map of the labels
 //! | Change | Labels |
@@ -44,7 +45,10 @@ pub mod kept_number;
 pub(crate) mod label_grid;
 pub mod label_rule;
 pub mod labels;
+pub mod minimum;
+pub mod order_numbers;
 pub mod placing;
+pub(crate) mod raised;
 pub mod router;
 pub mod routes;
 pub mod tee_marks;
@@ -96,9 +100,12 @@ pub const TEE_DERIVED: &str = "A T's dot is drawn from its lines; move or erase 
 /// Why a potential's name at an open end alone cannot be edited.
 pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the potential; turn Name at open ends off in the Potentials table.";
 
-/// The radii (mm) of a T's dot: concentric circles, so it reads as filled at any lineweight
-/// setting (the old junction glyph's look).
-pub const TEE_DOT_RADII: [f64; 3] = [0.5, 0.33, 0.17];
+/// Why a wire order number alone cannot be edited.
+pub const ORDER_DERIVED: &str =
+    "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
+
+/// The radius (mm) of a T's dot, and of a jumper bar's.
+pub const TEE_DOT_RADIUS: f64 = 0.5;
 
 /// The continuation name rule, in words.
 pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";

@@ -84,6 +84,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("canvas/mod.rs", "the page's sheet colours and whether connection points show: the view"),
     ("commands/run.rs", "reads the accessory fixes and the sheet under a point; the go-to ring: the view"),
     ("publish/mod.rs", KEPT),
+    ("reports/labels.rs", "builds the kept report copies the labels are counted from"),
     ("reports/windows.rs", "builds and reads the kept report copies; takes the open-reports question"),
     ("settings/designations.rs", KEPT),
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
@@ -139,6 +140,7 @@ pub const fn of_app(app: App) -> Reach {
         App::OpenPage => Command("openpage"),
         App::NewPage => Command("newpage"),
         App::RenamePage => Command("renamepage"),
+        App::DuplicatePage => Command("duplicatepage"),
         App::PreviewPage => Window("a preview in the window; an agent renders a page with ui.render"),
         App::NewFolder => Command("newfolder"),
         App::FindSymbol => Command("symbols"),
@@ -152,7 +154,7 @@ pub const fn of_app(app: App) -> Reach {
         App::MakeSymbol => Command("makesymbol"),
         App::UpdateSymbol => Command("symbolupdate"),
         App::UpdateStarters => Command("starterupdate"),
-        App::PlcRacks => Command("plcracks"),
+        App::PlcNodes => Command("plcnodes"),
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
@@ -166,7 +168,7 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Action(id) => crate::commands::actions::find(id).map_or_else(|| vec![Reach::Command("")], |a| vec![of_action(a)]),
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
-        Run::Menu(m) => m.group().buttons.iter().flat_map(|b| of_run(b.run)).collect(),
+        Run::Menu(m) => m.group(Default::default()).buttons.iter().flat_map(|b| of_run(b.run)).collect(),
         // Greyed in place, as a flyout item not built yet is.
         Run::Off(_) => vec![of_app(App::Coming)],
     }
@@ -180,6 +182,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Mode(m) => match m.as_bytes() {
             b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
             b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),
+            b"wireorder" => Command("showwireorder"),
+            b"teeform" => Command("setdefault"),
             // Any other mode names no command, and the test says so.
             _ => Command(""),
         },
@@ -191,6 +195,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::NewPage => Command("newpage"),
         ShellRun::NewFolder => Command("newfolder"),
         ShellRun::RenamePage => Command("renamepage"),
+        ShellRun::DuplicatePage => Command("duplicatepage"),
         ShellRun::DeletePage => Command("deletepage"),
         ShellRun::MovePage(_) => Command("movepage"),
         ShellRun::RenumberPages => Command("renumberpages"),
@@ -202,8 +207,9 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             _ => Command(""),
         },
         ShellRun::Renumber => Command("renumber"),
-        ShellRun::TableExport => Window("copies the shown rows to the clipboard; the list's own command answers them"),
+        ShellRun::TableExport(_) => Window("copies the shown rows to the clipboard, or saves them as Excel; the list's own command answers them"),
         ShellRun::ImportList(_) => Command("importlist"),
+        ShellRun::Labels => Command("labels"),
         ShellRun::TableAddPage => Command("newpage"),
         ShellRun::TableColumns | ShellRun::TableGroup => Window(VIEW),
         ShellRun::Plc(p) => match p {
@@ -213,8 +219,8 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PlcRun::MakePage => Command("plcpage"),
             PlcRun::GoPage => Window(GO_TO),
             PlcRun::ImportIo => Command("plcimport"),
-            PlcRun::ExportTags => Command("plcexport"),
-            PlcRun::MakeTags => Command("plcmaketags"),
+            PlcRun::ExportVariables => Command("plcexport"),
+            PlcRun::MakeVariables => Command("plcmakevariables"),
         },
         ShellRun::Calc(c) => match c {
             CalcRun::Peak | CalcRun::Diversity => Command("power"),
@@ -288,7 +294,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RevisionRun::Tab => Window(VIEW),
         },
         ShellRun::Parts(p) => match p {
-            PartsRun::Group | PartsRun::Export => Command("bom"),
+            PartsRun::Group | PartsRun::Export(_) => Command("bom"),
             PartsRun::Item => Command("bomitem"),
         },
         ShellRun::Structure(r) => match r {

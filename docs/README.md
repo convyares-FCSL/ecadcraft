@@ -44,7 +44,7 @@ docs below and the brief moves to the archive.
 - [References](user/references.md): device and cable references, continuation arrows.
 - [Connectors](user/connectors.md): connector halves and pins.
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
-- [PLC](user/plc.md): racks, cards, channels, signals and the I/O list.
+- [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
 - [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
@@ -54,6 +54,7 @@ docs below and the brief moves to the archive.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
+- [Labels](user/labels.md): the files for the ferrule and label printer.
 - [History](user/history.md): history, checkpoints, branches and merge.
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book, PDF and DXF.

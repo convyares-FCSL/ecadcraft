@@ -85,8 +85,8 @@ pub(crate) const PLACE_THEM: &str = "Place them";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
 pub(crate) const MOVE_TO_FREE_SLOT: &str = "Move to free slot";
-pub(crate) const PUT_IN_RACK: &str = "Put in node…";
-pub(crate) const TAKE_OUT_OF_RACK: &str = "Take out of node";
+pub(crate) const PUT_IN_NODE: &str = "Put in node…";
+pub(crate) const TAKE_OUT_OF_NODE: &str = "Take out of node";
 pub(crate) const RAISE_SLOTS: &str = "Raise slots";
 pub(crate) const MOVE_TO_FREE_CHANNEL: &str = "Move to free channel";
 pub(crate) const RAISE_CHANNELS: &str = "Raise channels";
@@ -102,12 +102,12 @@ pub(crate) fn plc_buttons(f: ecad_electrical::plc::PlcFix) -> Vec<&'static str> 
     use ecad_electrical::plc::PlcFix as P;
     match f {
         P::NextFreeSlot => vec![crate::text::label(MOVE_TO_FREE_SLOT)],
-        P::RackMissing => vec![crate::text::label(PUT_IN_RACK), crate::text::label(TAKE_OUT_OF_RACK)],
+        P::NodeMissing => vec![crate::text::label(PUT_IN_NODE), crate::text::label(TAKE_OUT_OF_NODE)],
         P::SlotRange { raise, free } => {
             let both = [(raise, crate::text::label(RAISE_SLOTS)), (free, crate::text::label(MOVE_TO_FREE_SLOT))];
             both.into_iter().filter_map(|(offered, words)| offered.then_some(words)).collect()
         }
-        P::Unracked => vec![crate::text::label(PUT_IN_RACK)],
+        P::NoNode => vec![crate::text::label(PUT_IN_NODE)],
         P::ChannelTwice(_) => vec![crate::text::label(MOVE_TO_FREE_CHANNEL)],
         P::ChannelOver(_) => vec![crate::text::label(RAISE_CHANNELS)],
         P::Overlap { .. } => vec![crate::text::label(MOVE_AFTER_OTHERS), crate::text::label(UNPIN)],
@@ -540,7 +540,7 @@ impl ChecksPanel {
                         out.extend(Self::fix(r, f, k));
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Selected(_) | TableEvent::Commit { .. } => {}
             }
         }

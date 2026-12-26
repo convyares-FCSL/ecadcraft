@@ -9,12 +9,13 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 ## Contents
 - `generate`: builds a project of a given tier (`small`, `medium`, `large`; `PRINT_TIER` for print tests).
 - `pages`, `cables`, `strips`, `ratings`, `bom`, `reports`, `wires_nets`, `symbols`, `styles`, `text`, `title_blocks`, `plc`, `connectors`, `history`, `release`, `views`, `container`: one module per area, each building or timing that area.
-- `per_edit`: the per-edit cost of `setstyle`, `wire` and `category` as landed wires accumulate, 40 to a page
+- `per_edit`: the per-edit cost of `setstyle`, `wire` and `wiretype` as landed wires accumulate, 40 to a page
   (`--per-edit <file|new> 100,200,400`), what every generic command copies to put back on a refusal
   (`--refusal <file>`), and `wire` on a page of free wires 0.01 mm apart against one 5 mm apart (`--stacked`). Run them on a project written with `--write <tier> lean <file>`, in release
   (`cargo run --release -p ecad-bench -- …`), verify off unless `ECAD_VERIFY_INVARIANTS=1`.
 - `calls`: a session's first command, a wire, its undo, a move and a refused command as an agent waits for them, through the
   real `ecad-mcp` program. Alone on a written project: `--part calls <file>`.
+- `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.

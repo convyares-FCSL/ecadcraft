@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use super::params::{bad, bool_or, f64_req, hex, point_req, say, targets};
 use super::then::{Follow, SelectThen, Then, finished, line, transform};
-use crate::own::doc::{EntityKind, Handle};
-use crate::own::geom::{EPS, Mat3, Vec2};
+use crate::own::doc::{BlockBoundsCache, EntityKind, Handle, entity_bounds_cached};
+use crate::own::geom::{Bounds2, EPS, Mat3, Vec2};
 use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, Step, from_degrees, parse_angle, parse_distance, to_degrees};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -24,8 +24,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("mirror", "Mirror", run_mirror)
             .menu(&["Modify", "Mirror"])
             .alias(&["mi"])
-            .params("{handles?, p1, p2, erase?: bool}")
-            .interactive(|_| Ok(Box::new(SelectThen::new(Mirror { line: Line::Unknown })))),
+            .params("{handles?, p1, p2 | direction: \"left_right\"|\"top_bottom\", erase?: bool}")
+            .interactive(|_| Ok(Box::new(SelectThen::new(Mirror { line: Line::Unknown, direction: None })))),
     ]
 }
 
@@ -49,6 +49,12 @@ fn run_scale(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_mirror(s: &mut Session, p: &Value) -> Result<Value> {
+    if let Some(d) = p.get("direction").filter(|v| !v.is_null()) {
+        let direction = d.as_str().and_then(Direction::of);
+        let direction = direction.ok_or_else(|| bad("mirror", "`direction` must be \"left_right\" or \"top_bottom\""))?;
+        let m = direction.about_middle(s, &targets(s, p)?)?;
+        return done(s, p, &m, !bool_or(p, "erase", false));
+    }
     let (a, b) = (point_req("mirror", p, "p1")?, point_req("mirror", p, "p2")?);
     if a.near(b, EPS) {
         return Err(bad("mirror", "mirror line points coincide"));
@@ -253,6 +259,54 @@ impl Then for Turn {
     }
 }
 
+/// The spacing symbols keep their connection points on, in drawing units (`SYMBOL_GRID_MM` of `ecad-electrical`).
+const SYMBOL_GRID: f64 = 5.0;
+
+/// Which sides of the shapes change places when they are mirrored where they stand.
+#[derive(Clone, Copy)]
+enum Direction {
+    LeftRight,
+    TopBottom,
+}
+
+impl Direction {
+    fn of(word: &str) -> Option<Direction> {
+        match word {
+            "left_right" => Some(Direction::LeftRight),
+            "top_bottom" => Some(Direction::TopBottom),
+            _ => None,
+        }
+    }
+
+    /// The mirror about the middle of `shapes`, of what is drawn of them and not of their texts, taken to where what lies
+    /// on the symbols' grid stays on it.
+    fn about_middle(self, s: &Session, shapes: &[Handle]) -> Result<Mat3> {
+        let d = s.doc()?;
+        let mut measured = BlockBoundsCache::default();
+        let (mut drawn, mut texts) = (Bounds2::EMPTY, Bounds2::EMPTY);
+        for e in shapes.iter().filter_map(|h| d.entity(*h)) {
+            let all = if matches!(e.kind, EntityKind::Text(_)) { &mut texts } else { &mut drawn };
+            *all = all.union(&entity_bounds_cached(d, e, 0, &mut measured));
+        }
+        let all = if drawn.is_empty() { texts } else { drawn };
+        if all.is_empty() {
+            return Err(say("Nothing to mirror."));
+        }
+        let on_grid = |at: f64| (2.0 * at / SYMBOL_GRID).round() * SYMBOL_GRID / 2.0;
+        let middle = all.center();
+        Ok(match self {
+            Direction::LeftRight => {
+                let x = on_grid(middle.x);
+                Mat3::mirror(Vec2::new(x, 0.0), Vec2::new(x, 1.0))
+            }
+            Direction::TopBottom => {
+                let y = on_grid(middle.y);
+                Mat3::mirror(Vec2::new(0.0, y), Vec2::new(1.0, y))
+            }
+        })
+    }
+}
+
 /// The line MIRROR mirrors in.
 #[derive(Clone, Copy)]
 enum Line {
@@ -264,11 +318,23 @@ enum Line {
 
 struct Mirror {
     line: Line,
+    /// Mirrored where they stand, with no line asked for.
+    direction: Option<Direction>,
 }
 
 impl Then for Mirror {
     fn name(&self) -> &'static str {
         "MIRROR"
+    }
+    fn told(&mut self, word: &str) -> bool {
+        self.direction = Direction::of(word).or(self.direction);
+        Direction::of(word).is_some()
+    }
+    fn begin(&mut self, s: &mut Session, shapes: &[Handle]) -> Result<Step> {
+        let Some(direction) = self.direction else { return Ok(Step::Continue) };
+        let m = direction.about_middle(s, shapes)?;
+        transform(s, shapes, &m, false)?;
+        finished(s)
     }
     fn prompt(&self, _s: &Session) -> Prompt {
         match self.line {
@@ -278,6 +344,12 @@ impl Then for Mirror {
         }
     }
     fn input(&mut self, s: &mut Session, shapes: &[Handle], i: Input) -> Result<Step> {
+        if let Input::Keyword(word) = &i
+            && matches!(self.line, Line::Unknown)
+            && self.told(word)
+        {
+            return self.begin(s, shapes);
+        }
         self.line = match (self.line, i) {
             (Line::Known(a, b), i) => {
                 let erase = matches!(&i, Input::Keyword(k) if k == "Yes");

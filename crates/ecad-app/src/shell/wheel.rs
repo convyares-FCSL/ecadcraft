@@ -423,11 +423,17 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::Selected => {
+            Params::Selected | Params::SelectedWith(_) => {
                 if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
                     self.cad.session.set_selection(t.handles.clone());
                 }
-                self.start_command(a.command)
+                self.start_command(a.command)?;
+                match a.params {
+                    Params::SelectedWith(word) => {
+                        self.cad.session.input(ecad_canvas::Input::Keyword(word.into())).map(drop).map_err(|e| AppError::refused(e.to_string()))
+                    }
+                    _ => Ok(()),
+                }
             }
             Params::Id(of) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
@@ -563,11 +569,11 @@ impl crate::shell::app::App {
                 })?;
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
-            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcRacks => {
+            App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcNodes => {
                 self.show_list(match app {
                     App::DeviceRow => ListsView::Devices,
                     App::TerminalStripRow => ListsView::TerminalBlocks,
-                    App::PlcRacks => ListsView::Plc,
+                    App::PlcNodes => ListsView::Plc,
                     _ => ListsView::Reports,
                 });
             }
@@ -700,6 +706,9 @@ impl crate::shell::app::App {
                     Some(f) => crate::pages::project_panel::Action::NewPageIn(Some(f)),
                     None => crate::pages::project_panel::Action::New,
                 });
+            }
+            App::DuplicatePage => {
+                self.panel_action(crate::pages::project_panel::Action::DuplicatePage(page.ok_or(AppError::refused("no page"))?));
             }
             App::RenamePage => self.panel_action(crate::pages::project_panel::Action::RenameInBox(page.ok_or(AppError::refused("no page"))?)),
             App::PreviewPage => self.panel_action(crate::pages::project_panel::Action::Preview(page.ok_or(AppError::refused("no page"))?)),

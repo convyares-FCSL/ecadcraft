@@ -40,7 +40,7 @@ use crate::views::Inputs;
 
 /// The project's settings that sub-parts and PLC slots are named with.
 const NAMED_WITH: [&ecad_model::registry::Entry; 3] =
-    [&crate::defaults::print::SUB_SEPARATOR, &crate::defaults::plc::CARD_TAG, &crate::defaults::plc::SLOT_NAME];
+    [&crate::defaults::print::SUB_SEPARATOR, &crate::defaults::plc::SLOT_TAG, &crate::defaults::plc::SLOT_NAME];
 
 /// The Devices feed.
 #[derive(Debug, Default)]

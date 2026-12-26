@@ -48,6 +48,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "checks",
     "newpage",
     "openpage",
+    "duplicatepage",
     "renamepage",
     "movepage",
     "ecadinspect",
@@ -80,6 +81,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "wirelist",
     "wiretypes",
     "cablelist",
+    "labels",
     "printbook",
     "exportdxf",
     "reports",
@@ -122,6 +124,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "showtext",
     "textplace",
     "hiddentext",
+    "showwireorder",
+    "wireorder",
     "pagetexts",
     "defaults",
     "agentaccess",
@@ -143,10 +147,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "checkrule",
     "ignorecheck",
     "canvassheet",
-    // PLC racks, channels and the I/O list.
+    // PLC nodes, channels and the I/O list.
     "plcslot",
     "pointnotused",
-    "plcracks",
+    "plcnodes",
     "plcchannels",
     "plcchannel",
     "plcadd",
@@ -168,8 +172,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "deletestyle",
     "promote",
     "styles",
-    // Wire categories.
-    "category",
+    // Wire types.
+    "wiretype",
     // Symbols.
     "symbolnew",
     "symboledit",
@@ -203,11 +207,12 @@ const ECAD_COMMANDS: &[&str] = &[
     "conflicts",
     "functionbox",
     // PLC tags, export and import, card types.
-    "plcmaketags",
+    "plcmakevariables",
     "plcexport",
     "plcimport",
     "importlist",
-    "plccardtype",
+    "plcterminals",
+    "plctype",
     // Title blocks.
     "titleblocks",
     "titleblock",
@@ -222,6 +227,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "heat",
     "powergroup",
     "renamepotential",
+    "networkconnection",
     "pointrole",
     "pointwires",
     // Sub-parts.
@@ -362,7 +368,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
-            vec!["Wire", "Bridge", "Continuation", "Potential"],
+            vec!["Wire", "Bridge", "Continuation", "Potential", "Turn"],
             vec!["Cable slash", "Continue cable", "Cable mark (twist or screen)"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
             vec!["Place from list", "Place by tag…"],

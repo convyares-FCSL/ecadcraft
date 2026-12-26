@@ -95,7 +95,7 @@ core on a cable with no screen**, with **Show** on its Shield field.
 A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
 connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
 connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
-wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
+wire that is no drain goes where the [order of its net](wires.md#draw-a-wire) takes it. With arrows, any of the lines takes the
 slash, also the one between the arrow and the T.
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
@@ -249,6 +249,9 @@ are on the ribbon.
    end's planned **Function**, **Location** and **Gland**. Each value is one undo step; a bad value
    turns the box red with the reason, and nothing is written. From and To show the plan
    (`+FIELD (planned)`).
+   A type can be typed in the table's **Cable type** column too. The name of a type you have finds it, in any case and
+   spacing (`h07rn-f 4g1.5`). For any other name Properties opens on **New type** with the name filled in: Enter makes the
+   type and sets it on the cable; Esc or a click elsewhere leaves the cable as it was.
 3. **Add core** raises the core offer by one (`4G` → `5G`). Reducing the cores below those in use
    is refused, naming them; so is an offer with enough cores that does not name the labels in use (cores `BK1` and
    `BK2` against `2X1.5`, whose cores are `1` and `2`): label the cores as it names them (**Core labels**), or give
@@ -308,7 +311,7 @@ ratings, sheath and approval for a cable (its cores, shield and part have rows o
 Leave blank what you do not know: it gives no result where it would be used, and no check asks for it. **Save as type**
 keeps the values under a name, on the list for the next one; a core count, a shield or a part typed on the cable goes
 with them, and the cable reads as before. Choosing another type drops the values (Undo brings them back). A wire's
-**Category** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
+**Wire type** has it too ([Styles](styles.md#wire-types)). Typed: `cableedit {"cable":"-W01","set":{"cable_type":"custom"}}`,
 `customtype {"cable":"-W01","fields":{"size":"1.5","outer_diameter":9.5}}`, `customtype {"cable":"-W01","end":"to","fields":{"size":"M20"}}`,
 `customtype {"cable":"-W01","save_as":"Site 4G1.5"}`.
 
@@ -331,7 +334,8 @@ the type's manufacturer still fills. Its **Supplier**, **Supplier Part No** and 
 Wiring ▸ Cables. The cable stores only what is typed on it: the
 inspector's Readable view shows that record, and clearing a field (`null`) shows the type's again.
 `cablenew` and `cableedit` answer with `inherited`, the fields taken from the type
-(`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`).
+(`manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`).
+Its [Datasheet and Link](devices.md#datasheet-and-link) follow the type as its supplier does.
 
 **Reports ▸ Cables** has **Include not-drawn cables** (on by default). Typed:
 `cablelist {"include_not_drawn": false}`.
@@ -431,7 +435,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 
 The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
-**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
+**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and

@@ -81,12 +81,15 @@ pub enum ProjectPageKind {
     TerminalBlocks,
     /// The cable schedule.
     Cables,
-    /// The PLC racks.
-    #[serde(rename = "plcrack")]
-    PlcRack,
+    /// The PLC nodes.
+    #[serde(rename = "plcnodes")]
+    PlcNodes,
     /// The I/O list.
     #[serde(rename = "iolist")]
     IoList,
+    /// The I/O test sheet.
+    #[serde(rename = "iotest")]
+    IoTest,
     /// The cable types used.
     #[serde(rename = "cable-types")]
     CableTypes,
@@ -116,8 +119,9 @@ impl ProjectPageKind {
                 GenKind::BomLocation => ProjectPageKind::BomLocation,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
                 GenKind::Cables => ProjectPageKind::Cables,
-                GenKind::PlcRack => ProjectPageKind::PlcRack,
+                GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,
+                GenKind::IoTest => ProjectPageKind::IoTest,
                 GenKind::CableTypes => ProjectPageKind::CableTypes,
                 GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Wires => ProjectPageKind::Wires,

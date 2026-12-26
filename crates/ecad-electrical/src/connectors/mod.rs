@@ -56,8 +56,8 @@ pub(crate) const PIN_NAMES_KEY: &str = "pin_names";
 pub(crate) const HALF_PREFIX: &str = "half.";
 /// The fields of a half's part. A half's location is the connector's override
 /// `location.socket` / `location.plug` (`half.<s>.location` is retired).
-pub(crate) const HALF_FIELDS: [&str; 8] =
-    ["description", "manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "qty", "pack_size", "on_bom"];
+pub(crate) const HALF_FIELDS: [&str; 10] =
+    ["description", "manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no", "datasheet", "link", "qty", "pack_size", "on_bom"];
 
 /// Connector `c`'s own data (its type's), when it is a connector.
 pub fn connector_of(doc: &Document, c: DeviceId) -> Option<&Connector> {
@@ -1221,6 +1221,15 @@ pub fn ref_classes(doc: &Document, c: DeviceId) -> Vec<(RepresentationId, crate:
             })
         })
         .collect()
+}
+
+/// Whose place each drawn half and pin of connector `c` shows ([`ref_edges`]).
+pub fn mates(doc: &Document, c: DeviceId) -> BTreeMap<RepresentationId, Vec<RepresentationId>> {
+    let mut out: BTreeMap<RepresentationId, Vec<RepresentationId>> = BTreeMap::new();
+    for (s, t) in ref_edges(doc, c, &ref_classes(doc, c)) {
+        out.entry(s).or_default().push(t);
+    }
+    out
 }
 
 /// The edges between connector `c`'s members: each half's whole-half symbol shows

@@ -32,7 +32,7 @@ fn click(h: &mut H, label: &str) {
 fn typed_node(h: &mut H) -> (DeviceId, [DeviceId; 3]) {
     let n = node(h, "plccpu", 8);
     let slots = [slot(h, &n, "plcdi", 16), slot(h, &n, "plcdi", 8), slot(h, &n, "plcdq", 16)];
-    run(h, "plcchannel", json!({"card": slots[0].hex(), "channel": 3, "address": "I6.0"})).unwrap();
+    run(h, "plcchannel", json!({"slot": slots[0].hex(), "channel": 3, "address": "I6.0"})).unwrap();
     (n, slots)
 }
 
@@ -93,7 +93,7 @@ fn a_slots_address_style_is_set_in_its_panel_after_what_changes_is_shown() {
     let (n, [a, b, _]) = typed_node(&mut h);
     show_slot(&mut h, n, b);
     let at = head(&mut h);
-    h.get_by_id("ecad.plc.card.editor.style").click();
+    h.get_by_id("ecad.plc.slot.editor.style").click();
     h.run_steps(4);
     click(&mut h, "%I2.3");
     take(&h, &deltas, "slot-style-preview.png");
@@ -104,7 +104,7 @@ fn a_slots_address_style_is_set_in_its_panel_after_what_changes_is_shown() {
     assert_eq!((addresses(&mut h, b)[0].as_str(), addresses(&mut h, a)[0].as_str()), ("%I2.0", "I0.0"), "this slot only");
 
     // However an address is written, it is the same address: I2.0 typed on the other slot meets %I2.0.
-    run(&mut h, "plcchannel", json!({"card": a.hex(), "channel": 3, "address": "I2.0"})).unwrap();
+    run(&mut h, "plcchannel", json!({"slot": a.hex(), "channel": 3, "address": "I2.0"})).unwrap();
     let twice = run(&mut h, "checks", json!({"kinds": ["address-twice"]})).unwrap();
     assert_eq!(twice["checks"].as_array().unwrap().len(), 1, "{twice}");
 }
@@ -114,7 +114,7 @@ fn the_command_says_the_same_and_a_dry_run_writes_nothing() {
     let (_tmp, mut h) = demo(std::sync::Arc::default());
     let (n, [a, ..]) = typed_node(&mut h);
     let at = head(&mut h);
-    let ask = |dry: bool| json!({"rack": n.hex(), "input_start": 4, "dry_run": dry});
+    let ask = |dry: bool| json!({"node": n.hex(), "input_start": 4, "dry_run": dry});
     let said = run(&mut h, "plcaddress", ask(true)).unwrap();
     assert_eq!((head(&mut h), said["changed"].clone()), (at, json!(false)));
     let same = |v: &Value| (v["slots"].clone(), v["typed"].clone(), v["twice"].clone());
@@ -123,6 +123,6 @@ fn the_command_says_the_same_and_a_dry_run_writes_nothing() {
     assert_eq!((done["typed"].clone(), done["twice"].as_array().unwrap().len()), (json!(1), 1), "{done}");
     assert!(done["message"].as_str().unwrap().contains("I6.0 is the address of"), "{done}");
     // One slot's typed addresses are cleared on their own.
-    run(&mut h, "plcaddress", json!({"card": a.hex(), "clear_typed": true})).unwrap();
+    run(&mut h, "plcaddress", json!({"slot": a.hex(), "clear_typed": true})).unwrap();
     assert_eq!(addresses(&mut h, a)[3], "I4.3");
 }

@@ -268,8 +268,8 @@ pub(super) static FIELDS: &[RatingField] = &[
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
             | DeviceType::Connector(_)
-            | DeviceType::PlcRack(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => Err(FieldError::NotHere),
         },
@@ -281,6 +281,23 @@ pub(super) static FIELDS: &[RatingField] = &[
     kept_field!("range", "Measuring range", Datasheet, SignalRange, |s| s.range.clone(), |s, v| s.range = v),
     kept_field!("safety", "Safety", Datasheet, ChannelSafety, |s| s.safety, |s, v| s.safety = v),
     rating_field!("output_current", "Output current", Datasheet, Amps, DeviceType::Sensor(s) => s.output_current),
-    rating_field!("no_load_current", "No-load current", Datasheet, MilliAmps, DeviceType::Sensor(s) => s.no_load_current),
+    // The supply's own current: there where the supply is.
+    RatingField {
+        word: "no_load_current",
+        label: "No-load current",
+        source: crate::objects::devices::FieldSource::Datasheet,
+        ty: <MilliAmps as FieldValue>::TYPE,
+        marker: crate::objects::devices::Marker::None,
+        get: |t| if let DeviceType::Sensor(s) = t { s.no_load_current.map(FieldValue::show) } else { None },
+        set: |t, v| {
+            if let DeviceType::Sensor(s) = t
+                && s.output.takes_supply()
+            {
+                return put_after(&[], &mut s.no_load_current, v);
+            }
+            Err(FieldError::NotHere)
+        },
+        reads: |v| put_after::<MilliAmps>(&[], &mut None, Some(v)).is_ok(),
+    },
     rating_field!("ip_rating", "IP rating", Datasheet, IpCode, DeviceType::Sensor(s) => s.ip_rating),
 ];

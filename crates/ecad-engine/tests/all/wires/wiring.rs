@@ -480,7 +480,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     let pot = row(&v, "potential");
     assert!(pot.value == "24V (continuation)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
-    // The defaults are the 24 V DC category's.
+    // The defaults are the 24 V DC wire type's.
     assert!(cs.value == "0.5 (24 V DC)" && cs.inherited, "{cs:?}");
     assert_eq!(row(&v, "colours").value, "BU (24 V DC)");
     assert!(row(&v, "net").value.starts_with("1 wire"), "{v:?}");
@@ -1341,7 +1341,7 @@ fn chain_cycles_and_three_member_groups_end() {
 fn bus(seed: u64) -> (H, PageId, Vec<WireId>) {
     let mut h = H::new(seed);
     let page = h.first_page();
-    let mut drops = Vec::new();
+    let mut lines = Vec::new();
     let mut tps = Vec::new();
     for i in 0..4 {
         let (_, _, tp) = connection_point_json(&mut h, (20.0 + 20.0 * i as f64, -5.0), &format!("X{}", i + 1));
@@ -1350,9 +1350,11 @@ fn bus(seed: u64) -> (H, PageId, Vec<WireId>) {
     h.points_at(&[(0.0, 0.0), (100.0, 0.0)]);
     wire_answer(&mut h, &[(0.0, 0.0), (100.0, 0.0)], json!({"potential": "24V"}));
     for tp in tps {
-        drops.push(cid(&wire_answer(&mut h, &[(tp.x, 0.0), (tp.x, tp.y)], json!({}))));
+        lines.push(id::<RouteId>(&wire_answer(&mut h, &[(tp.x, 0.0), (tp.x, tp.y)], json!({})), "route"));
     }
     let doc = h.doc();
+    // As the whole net is wired: a drop's wire may change when the next is drawn.
+    let drops: Vec<WireId> = lines.iter().map(|r| ecad_electrical::wires::routes::wire_of_route(&doc, *r).unwrap()).collect();
     let net = net_of(&doc, drops[0]);
     assert!(conductors(&doc).iter().all(|c| net_of(&doc, *c) == net), "fixture: one net");
     (h, page, drops)

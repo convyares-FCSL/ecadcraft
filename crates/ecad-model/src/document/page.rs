@@ -41,12 +41,15 @@ crate::word_enum! {
         TerminalBlocks,
         /// The cable schedule.
         Cables,
-        /// The rack overview, before the I/O list.
-        #[strum(serialize = "plcrack")]
-        PlcRack,
+        /// The node overview, before the I/O list.
+        #[strum(serialize = "plcnodes")]
+        PlcNodes,
         /// The I/O list.
         #[strum(serialize = "iolist")]
         IoList,
+        /// The I/O test sheet: each channel with a box to tick and a place to sign.
+        #[strum(serialize = "iotest")]
+        IoTest,
         /// The cable types used: manufacturer, part number, used length and number of cables per type.
         #[strum(serialize = "cable-types")]
         CableTypes,
@@ -67,8 +70,9 @@ impl GenKind {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
             | GenKind::Cables
-            | GenKind::PlcRack
+            | GenKind::PlcNodes
             | GenKind::IoList
+            | GenKind::IoTest
             | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Wires
@@ -85,8 +89,9 @@ impl GenKind {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
             | GenKind::Cables
-            | GenKind::PlcRack
+            | GenKind::PlcNodes
             | GenKind::IoList
+            | GenKind::IoTest
             | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Wires
@@ -104,8 +109,9 @@ impl GenKind {
             GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
             GenKind::Cables => "Cable schedule",
-            GenKind::PlcRack => "PLC nodes",
+            GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",
+            GenKind::IoTest => "I/O test sheet",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",
             GenKind::Wires => "Wire list",

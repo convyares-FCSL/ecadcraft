@@ -56,7 +56,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
     if let Some(p) = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied()).map_err(|e| e.to_string())? {
         project.open_page(&mut s, p).map_err(|e| e.to_string())?;
     }
-    // Every power category rated (synthetic), a bundling factor, the Checks list kept.
+    // Every power wire type rated (synthetic), a bundling factor, the Checks list kept.
     for cat in ["l", "l1", "l2", "l3", "n"] {
         exec(&mut s, "setstyle", json!({"catalogue": "wire", "id": cat, "fields": {"rated_current": "27"}}))?;
     }

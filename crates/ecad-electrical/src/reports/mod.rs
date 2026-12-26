@@ -30,7 +30,7 @@ use ecad_model::objects::bom::{BomGroup, BomRowId, OrderAmount, OrderQty, PackSi
 use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
-use ecad_model::objects::parts::{ACCESSORY, MAIN_PART, OnBom, PartType};
+use ecad_model::objects::parts::{ACCESSORY, DATASHEET, LINK, MAIN_PART, OnBom, PartType};
 use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
@@ -46,6 +46,7 @@ pub mod commands;
 pub mod cuts;
 pub mod fuses;
 pub mod kept;
+pub mod labels;
 mod main_part;
 pub mod repeats;
 pub mod supply;
@@ -59,9 +60,9 @@ fn clean(v: Option<impl AsRef<str>>) -> Option<String> {
     v.map(|s| s.as_ref().trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Each page's position in the book and shown number, and the project's wire categories, worked
-/// out once per build or update (O(pages + categories)), so a wire's row never reads the book
-/// order or the category table again.
+/// Each page's position in the book and shown number, and the project's wire types, worked
+/// out once per build or update (O(pages + wire types)), so a wire's row never reads the book
+/// order or the wire type table again.
 pub struct PageCx {
     pages: std::collections::HashMap<PageId, (usize, String)>,
     pub(crate) draws: crate::styles::wire::WireDraws,
@@ -138,7 +139,7 @@ pub enum Owner {
     PanelItem(PanelItemId),
     /// The gland at one end of a cable, by its gland type's part, one piece.
     Gland(CableId, crate::cables::Side),
-    /// The ferrules on the wires of one wire type, by the first of those wires.
+    /// The ferrules on the wires of one wire type, or of one size, by the first of those wires.
     Ferrules(WireId),
 }
 
@@ -245,6 +246,9 @@ pub struct Entry {
     pub manufacturer_part_no: Option<String>,
     pub supplier_part_no: Option<String>,
     pub supplier: Option<String>,
+    /// The web address of its datasheet, and of the company's own place for it.
+    pub datasheet: Option<String>,
+    pub link: Option<String>,
     /// The sizes it is sold in.
     pub pack_size: PackSizes,
     /// A device's main part: its set rating fields as shown, by field word.
@@ -415,16 +419,19 @@ pub struct WireRow {
     /// The colour as stored (IEC code or free text); the table writes it in the colour style.
     pub colour: Option<String>,
     pub potential: Option<String>,
-    /// Its wire category (ID and name), and whether its colour and cross-section are
-    /// its own (overriding the category's).
-    pub category: Option<(ecad_model::StyleRef, String)>,
+    /// Its wire type (ID and name), and whether its colour and cross-section are
+    /// its own (overriding the wire type's).
+    pub wire_type: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
-    /// What its wire type buys, when the type has a part number; none for a cable's core.
+    /// What it buys, when its wire type has a part number; none for a cable's core.
     pub part: Option<supply::WirePart>,
+    /// The wire type whose part is of its size and colour ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
+    /// core.
+    pub bought_as: Option<ecad_model::StyleRef>,
     /// Its run length as typed.
     pub length: Option<Qty>,
-    /// The ferrule its wire type names, by its part number, else what else is known of it; none for a cable's core.
+    /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
@@ -581,6 +588,14 @@ impl Agreed {
         }
     }
 
+    /// [`Agreed::both`] of a field that may be left blank: a row without it takes the other's.
+    fn given(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
+        match (a, b) {
+            (Some(a), Some(b)) => Agreed::both(Some(a), a_tags, Some(b), b_tags, label),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// The value two rows of one part share, `a` of the devices `a_tags` and `b` of `b_tags`, or which have which.
     fn both(a: Option<Agreed>, a_tags: &[String], b: Option<Agreed>, b_tags: &[String], label: &str) -> Option<Agreed> {
         if a == b && !matches!(a, Some(Agreed::Differ(_))) {
@@ -627,6 +642,10 @@ pub struct BomRow {
     pub article: Option<Agreed>,
     /// The supplier: the one all its entries share, or which entries differ; `None` when no entry has one.
     pub supplier: Option<Agreed>,
+    /// The web address of the part's datasheet: the one its entries share, those with none left out, or which differ.
+    pub datasheet: Option<Agreed>,
+    /// The web address of the company's own place for the part, the same way.
+    pub link: Option<Agreed>,
     /// Every size its entries say the part is sold in.
     pub pack_size: PackSizes,
     /// A wire's or a cable's row: which.
@@ -687,6 +706,14 @@ pub(crate) const EACH: &str = "each";
 const NESTED: &str = "  \u{21b3} {description}";
 
 impl BomRow {
+    /// The web addresses of its part, its datasheet and its link; none where its entries differ.
+    pub fn web_addresses(&self) -> [Option<ecad_model::naming::web::WebAddress>; 2] {
+        [&self.datasheet, &self.link].map(|a| match a {
+            Some(Agreed::All(a)) => ecad_model::naming::web::WebAddress::new(a).ok(),
+            Some(Agreed::Differ(_)) | None => None,
+        })
+    }
+
     /// The part it buys ([`PartKey::of`]).
     fn part_key(&self) -> Option<PartKey> {
         let counts = Counts::of(self.metres, self.stock.as_ref().map(|s| s.length));
@@ -721,6 +748,11 @@ impl BomRow {
             (Some(manufacturer_part_no), _) => {
                 let description = if manufacturer.is_none() { text(&self.description) } else { None };
                 RowPart::Number { manufacturer, manufacturer_part_no, description, counts }
+            }
+            // Wire of no part: by its size and colour, whatever its metres are.
+            (None, Some(supply::Supply::Wire { size, colour })) => {
+                let words: Vec<&str> = ["wire"].into_iter().chain([size, colour].into_iter().filter_map(Option::as_deref)).collect();
+                RowPart::Drawn { manufacturer, description: text(&Some(words.join(" ")))?, counts }
             }
             (None, Some(supply::Supply::Cable(k))) => RowPart::Of { owner: RowOwner::Cable(*k), description: None },
             (None, _) => match self.entries.first() {
@@ -891,6 +923,8 @@ impl BomRow {
         self.overflow |= r.overflow;
         self.article = Agreed::both(self.article.take(), &self.tags, r.article, &r.tags, FieldId::PartOrderCode.label());
         self.supplier = Agreed::both(self.supplier.take(), &self.tags, r.supplier, &r.tags, FieldId::PartSupplier.label());
+        self.datasheet = Agreed::given(self.datasheet.take(), &self.tags, r.datasheet, &r.tags, DATASHEET);
+        self.link = Agreed::given(self.link.take(), &self.tags, r.link, &r.tags, LINK);
         let words: BTreeSet<&'static str> = self.ratings.iter().chain(&r.ratings).map(|(w, _)| *w).collect();
         let of = |v: &[(&'static str, Agreed)], w: &str| v.iter().find(|(x, _)| *x == w).map(|(_, a)| a.clone());
         self.ratings = words
@@ -975,10 +1009,13 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
+/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.datasheet`, `bom.column.link`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
+    /// Whether its Datasheet and its Link column show.
+    pub datasheet: bool,
+    pub link: bool,
     /// Whether its Part type column shows.
     pub part_type: bool,
     /// The rating columns: field words, in order.
@@ -993,8 +1030,11 @@ pub struct BomView {
 impl BomView {
     /// The project's settings.
     pub fn of(doc: &Document) -> BomView {
+        let [datasheet, link] = bom::web_columns(doc);
         BomView {
             article: bom::article_column(doc),
+            datasheet,
+            link,
             part_type: bom::part_type_column(doc),
             ratings: bom::rating_columns(doc),
             user: bom::user_columns(doc),
@@ -1013,6 +1053,9 @@ pub struct Table {
     /// shorter than `headers`, or `None`, where the column keeps its own header. Shown in place of the
     /// header by the app and the CSV ([`Table::heading`]); `headers` stays the column's identity.
     pub names: Vec<Option<String>>,
+    /// Per column, the unit its cells are numbers of ([`ReportColumn::unit`]); shorter than `headers`, or `None`, where
+    /// they are text.
+    pub units: Vec<Option<&'static str>>,
 }
 
 /// One cell: its text and, when flagged (`?`), why.
@@ -1093,6 +1136,28 @@ impl Table {
             headers: columns.iter().map(|c| c.header()).collect(),
             rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
             names: Vec::new(),
+            units: columns.iter().map(|c| c.unit()).collect(),
+        }
+    }
+
+    /// The table with the columns headed `counts` as numbers.
+    pub(crate) fn with_counts(mut self, counts: &[&str]) -> Table {
+        self.units = self.headers.iter().map(|h| counts.contains(h).then_some("")).collect();
+        self
+    }
+
+    /// The table as an Excel sheet called `name`.
+    pub fn sheet(&self, name: &str) -> crate::lists::xlsx::Sheet {
+        use crate::lists::xlsx::{Sheet, Value};
+        let value = |i: usize, c: &Cell| {
+            let unit = self.units.get(i).copied().flatten().filter(|_| c.text.starts_with(|c: char| c.is_ascii_digit()));
+            let number = unit.and_then(|u| Some((c.text.strip_suffix(u).unwrap_or(&c.text).trim_end().parse::<f64>().ok()?, u)));
+            number.map_or_else(|| Value::Text(c.text.clone()), |(n, u)| Value::Number(n, u))
+        };
+        Sheet {
+            name: name.to_string(),
+            headings: (0..self.headers.len()).map(|i| self.heading(i).to_string()).collect(),
+            rows: self.rows.iter().map(|r| r.iter().enumerate().map(|(i, c)| value(i, c)).collect()).collect(),
         }
     }
 }
@@ -1112,6 +1177,10 @@ pub trait ReportColumn: Copy {
     /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
     fn number(self) -> bool {
         false
+    }
+    /// The unit its cells are numbers of in a spreadsheet, empty for a count; `None` when they are text.
+    fn unit(self) -> Option<&'static str> {
+        self.number().then_some("")
     }
 }
 
@@ -1143,6 +1212,8 @@ fn connector_rows(halves: Vec<crate::connectors::HalfRow>, c: DeviceId, named: b
             manufacturer_part_no: clean(h.part.manufacturer_part_no()),
             article: clean(h.part.supplier_part_no()).map(Agreed::All),
             supplier: clean(h.part.supplier()).map(Agreed::All),
+            datasheet: clean(h.part.datasheet()).map(Agreed::All),
+            link: clean(h.part.link()).map(Agreed::All),
             pack_size: h.part.pack_size,
             ..BomRow::default()
         })
@@ -1231,6 +1302,16 @@ pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, 
         .collect()
 }
 
+/// The size and colour of wire row `r`; one that is core `core` (its cable, its place there and the core) and has none of
+/// its own has its cable's.
+pub(crate) fn size_and_colour(
+    doc: &Document, r: &WireRow, core: Option<(CableId, &ecad_model::Cable, usize, &ecad_model::Core)>,
+) -> (Option<String>, Option<String>) {
+    let size = || core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string());
+    let colour = || core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m));
+    (r.cross_section.clone().or_else(size), r.colour.clone().or_else(colour))
+}
+
 /// A cable end as the schedule shows it: `+CP1 -X01`.
 fn ends_text(location: &Option<String>, devices: &[String]) -> String {
     let mut parts: Vec<String> = location.iter().cloned().collect();
@@ -1255,12 +1336,23 @@ pub fn left_out(doc: &Document, of: Owner) -> bool {
 /// `excel_safe`, a cell starting with `=`, `+`, `-`, `@`, tab or CR (or the full-width `＝ ＋ － ＠`,
 /// which Excel also reads as formulas) gets a leading `'`.
 pub fn csv(t: &Table, excel_safe: bool) -> String {
+    csv_guarding(t, |s| excel_safe && reads_as_formula(s))
+}
+
+/// Whether the file at `path` is an Excel workbook, by its name.
+pub fn is_excel(path: &str) -> bool {
+    std::path::Path::new(path.trim()).extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+}
+
+/// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.
+fn reads_as_formula(s: &str) -> bool {
+    s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}'])
+}
+
+/// [`csv`], a cell that `guard` picks with a leading `'`.
+fn csv_guarding(t: &Table, guard: impl Fn(&str) -> bool) -> String {
     let cell = |s: &str| {
-        let s = if excel_safe && s.starts_with(['=', '+', '-', '@', '\t', '\r', '\u{ff1d}', '\u{ff0b}', '\u{ff0d}', '\u{ff20}']) {
-            format!("'{s}")
-        } else {
-            s.to_string()
-        };
+        let s = if guard(s) { format!("'{s}") } else { s.to_string() };
         if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
     };
     let mut out = String::from("\u{feff}");

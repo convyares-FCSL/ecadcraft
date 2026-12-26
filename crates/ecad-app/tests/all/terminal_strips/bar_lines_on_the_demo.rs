@@ -64,7 +64,12 @@ fn drawn(h: &mut H, page: PageId) -> Vec<(ecad_canvas::doc::Handle, Piece)> {
 fn piece(n: u32, kind: &EntityKind) -> Piece {
     match kind {
         EntityKind::Line(l) => Piece { n, a: Pt::new(l.a.x, l.a.y), b: Pt::new(l.b.x, l.b.y) },
-        EntityKind::Circle(c) => Piece { n, a: Pt::new(c.center.x, c.center.y), b: Pt::new(c.center.x, c.center.y) },
+        // A dot is a closed line round its centre, wide enough to fill it.
+        EntityKind::LwPolyline(p) if p.closed && p.const_width > 0.0 => {
+            let [a, b] = p.vertices[..] else { panic!("a dot is two half circles: {p:?}") };
+            let centre = Pt::new((a.p.x + b.p.x) / 2.0, (a.p.y + b.p.y) / 2.0);
+            Piece { n, a: centre, b: centre }
+        }
         k => panic!("a jumper bar is lines and dots: {k:?}"),
     }
 }
@@ -148,7 +153,14 @@ fn texts_clear(h: &mut H, s: DeviceId, pieces: &[Piece]) {
         texts.push((t["value"].to_string(), Pt::new(n(0, 0), n(0, 1)), Pt::new(n(1, 0), n(1, 1))));
     }
     let draws = ecad_electrical::styles::wire::WireDraws::new(&d);
-    for l in ecad_electrical::wires::labels::labels_measured(&d, page, &BTreeSet::new(), &ecad_engine::styles::draw::LOOK, &draws) {
+    for l in ecad_electrical::wires::labels::labels_measured(
+        &d,
+        &ecad_electrical::wires::routes::LineWires::new(&d),
+        page,
+        &BTreeSet::new(),
+        &ecad_engine::styles::draw::LOOK,
+        &draws,
+    ) {
         let (a, b) = ecad_electrical::wires::labels::label_box(&l);
         texts.push((l.text.clone(), a, b));
     }

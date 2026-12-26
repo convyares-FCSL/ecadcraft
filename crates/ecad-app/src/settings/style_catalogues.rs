@@ -2,7 +2,7 @@
 //! table, and the shared style detail on the right.
 //!
 //! One [`CatalogueSource`] serves every catalogue (Text styles, Location boxes, Frames, and
-//! Wire categories): one row per style, built-in first, then the standard's own, then the
+//! Wire types): one row per style, built-in first, then the standard's own, then the
 //! project's own; a column per field with the resolved value; the layer as a badge (a dot after a
 //! built-in with overrides); and **Used by**, filled for the selected row only.
 //!
@@ -399,8 +399,13 @@ pub(crate) fn show_detail(
                 text = ecad_model::naming::words::flag_word(on).to_string();
                 r
             } else {
-                ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH).show(ui))
-                    .inner
+                ui.horizontal(|ui| {
+                    crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
+                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH);
+                        ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner
+                    })
+                })
+                .inner
             };
             if r.changed() {
                 st.field = Some(f.key);
@@ -467,7 +472,7 @@ pub(crate) fn show_detail(
         ui.horizontal(|ui| {
             let id = format!("{DETAIL}.name");
             let r = TextEntry::new(text, tr!("history.panel.name")).author_id(&id).width(NAME_WIDTH).show(ui);
-            go = ui.small_button(if is_new { tr!("plc.card_editor.add") } else { tr!("commands.actions.rename") }).clicked()
+            go = ui.small_button(if is_new { tr!("plc.slot_editor.add") } else { tr!("commands.actions.rename") }).clicked()
                 || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked() || crate::shell::keys::escape_pressed(ui.ctx());
         });

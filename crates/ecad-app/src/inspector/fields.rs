@@ -250,7 +250,7 @@ pub(crate) fn tree_pick(ui: &mut egui::Ui, a: Aspect, entries: &[Entry], current
         Aspect::Function => tr!("devices.structure.find_a_function"),
     };
     let pick = ecad_widgets::control::TreePick::new(&items, current, name).placeholder(find).none(none);
-    if add { pick.add(a.sign(), tr!("plc.card_editor.add")) } else { pick }.show(ui)
+    if add { pick.add(a.sign(), tr!("plc.slot_editor.add")) } else { pick }.show(ui)
 }
 
 /// What [`tree_select`] did this frame.

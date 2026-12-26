@@ -1,15 +1,15 @@
-//! Channels: channel points, pins, joining a card, Place Channels (the fence
+//! Channels: channel points, pins, joining a slot, Place Channels (the fence
 //! and the rest) and `plcchannel`.
 //!
 //! # Semantics
-//! - A channel point is a `ConnectionPoint` of the card: its **label is the pin** (what is printed and
+//! - A channel point is a `ConnectionPoint` of the slot: its **label is the pin** (what is printed and
 //!   typed after the tag, `-N01S01:4`), its **key is `.<i>.<role>`** (the 0-based channel index and
 //!   the role). The channel number shown is `i + plc.channel.first`, so changing the first
 //!   number never rewrites a terminal.
 //! - A channel symbol's own points are keyed by role alone (`.in`, [`PointKey::Role`]); joining
-//!   a card gives each the channel's index ([`PointKey::Channel`]).
-//! - Pins come from the card's pin layout (`plc.pins`) once, when drawn, and are never
-//!   recomputed; `plcchannel {pins}` relabels them.
+//!   a slot gives each the channel's index ([`PointKey::Channel`]).
+//! - Pins are the printed texts of the slot's terminals ([`crate::plc::terminals`]). Where nobody says them they come
+//!   from its pin layout (`plc.pins`) once, when drawn, and are never recomputed; `plcchannel {pins}` relabels them.
 //! - Spare and reserved are derived, never stored.
 //!
 //! Every write (the commands, in ecad-engine's `cmd::plc`) is one transaction.
@@ -25,9 +25,9 @@ use ecad_model::{
 };
 
 use crate::defaults::{self};
-use crate::plc::card_type_of;
+use crate::plc::node::{MAX_CHANNELS, channel_count};
 use crate::plc::points::{Wiring, wiring_of};
-use crate::plc::rack::{MAX_CHANNELS, channel_count};
+use crate::plc::slot_kind_of;
 use crate::symbols::{Kind, Starter};
 use ecad_model::registry::Scope;
 
@@ -50,13 +50,13 @@ pub fn key(i: u32, role: ChannelRole) -> Option<PointKey> {
     Some(PointKey::Channel { index, role })
 }
 
-/// The channel and role of terminal `t` of a card; `None` for a point that is not a channel's.
+/// The channel and role of terminal `t` of a slot; `None` for a point that is not a channel's.
 pub(crate) fn point_of(doc: &Document, t: ConnectionPointId) -> Option<(u32, ChannelRole)> {
     let (i, role) = doc.connection_points().get(&t)?.key.as_ref()?.channel()?;
     Some((u32::from(i), role))
 }
 
-/// The channel points of card `c`: index → (role, terminal, pin), roles in their cell order.
+/// The channel points of slot `c`: index → (role, terminal, pin), roles in their cell order.
 pub fn points(doc: &Document, c: DeviceId) -> BTreeMap<u32, Vec<(ChannelRole, ConnectionPointId, String)>> {
     let mut out: BTreeMap<u32, Vec<(ChannelRole, ConnectionPointId, String)>> = BTreeMap::new();
     for (t, term) in doc.connection_points_of(c) {
@@ -97,14 +97,14 @@ fn cells_words(w: Wiring) -> String {
     }
 }
 
-/// The first channel number shown on card `c`: its own, else the project's `plc.channel.first` (0 or 1).
+/// The first channel number shown on slot `c`: its own, else the project's `plc.channel.first` (0 or 1).
 pub fn first_number(doc: &Document, c: DeviceId) -> u32 {
-    let own = crate::plc::edit::module_of(doc, c).and_then(|m| m.first_channel);
+    let own = crate::plc::edit::slot_of(doc, c).and_then(|m| m.first_channel);
     own.or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::CHANNEL_FIRST, Scope::project()).choice())
         .map_or(0, defaults::plc::FirstNumber::number)
 }
 
-/// Where channel `i` of card `c` is drawn, in words (`105-C-2`, or `page 3`).
+/// Where channel `i` of slot `c` is drawn, in words (`105-C-2`, or `page 3`).
 fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     let Some((_, r)) = doc.representations_showing(t).next() else { return "no page".into() };
     let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin);
@@ -114,14 +114,14 @@ fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     }
 }
 
-/// Whether card `c` (`None`: a new one) numbers its pins channel by channel: its own pin layout, else the project's.
+/// Whether slot `c` (`None`: a new one) numbers its pins channel by channel: its own pin layout, else the project's.
 fn by_channel(doc: &Document, c: Option<DeviceId>) -> bool {
-    let own = c.and_then(|c| crate::plc::edit::module_of(doc, c)).and_then(|m| m.pins);
+    let own = c.and_then(|c| crate::plc::edit::slot_of(doc, c)).and_then(|m| m.pins);
     let layout = own.or_else(|| ecad_model::registry::resolve(doc, &defaults::plc::PINS, Scope::project()).choice());
     layout == Some(defaults::plc::PinLayout::Channel)
 }
 
-/// The pin the layout gives point `r` of channel `i`, on a card whose channels have `points` points each: channel by
+/// The pin the layout gives point `r` of channel `i`, on a slot whose channels have `points` points each: channel by
 /// channel, or the first point of every channel, then the second of those that have one, and so on.
 fn layout_pin(by_channel: bool, points: &[u32], i: u32, r: u32) -> u32 {
     let at = usize::try_from(i).unwrap_or(usize::MAX);
@@ -135,9 +135,9 @@ fn layout_pin(by_channel: bool, points: &[u32], i: u32, r: u32) -> u32 {
     n.saturating_add(1)
 }
 
-/// How many points each of the first `n` channels of slot `c` has, its module being `m`: those of the cell that draws
+/// How many points each of the first `n` channels of slot `c` has, its slot being `m`: those of the cell that draws
 /// it, else those of its signal. A signal no cell draws takes no pin.
-fn point_counts(doc: &Document, c: DeviceId, m: &ecad_model::objects::plc::PlcModule, n: u32) -> Vec<u32> {
+fn point_counts(doc: &Document, c: DeviceId, m: &ecad_model::objects::plc::PlcSlot, n: u32) -> Vec<u32> {
     let drawn = points(doc, c);
     (0..n)
         .map(|i| {
@@ -150,7 +150,7 @@ fn point_counts(doc: &Document, c: DeviceId, m: &ecad_model::objects::plc::PlcMo
 
 /// `pin`, or the next whole number not in `used`, which gains it.
 fn free_pin(mut pin: u32, used: &mut BTreeSet<String>) -> String {
-    // Bounded: at most a few thousand labels on a card.
+    // Bounded: at most a few thousand labels on a slot.
     let mut tries = 0;
     while used.contains(&pin.to_string()) && tries < 100_000 {
         pin = pin.saturating_add(1);
@@ -160,25 +160,29 @@ fn free_pin(mut pin: u32, used: &mut BTreeSet<String>) -> String {
     pin.to_string()
 }
 
-/// The channels card `c` numbers its pins for: its count, or as many as reach its last channel drawn (or `with`, about
+/// The channels slot `c` numbers its pins for: its count, or as many as reach its last channel drawn (or `with`, about
 /// to be drawn) when that lies beyond its count.
 pub fn numbered_for(doc: &Document, c: DeviceId, with: Option<u32>) -> u32 {
     let last = points(doc, c).last_key_value().map(|(i, _)| *i).max(with);
     channel_count(doc, c).max(last.map_or(0, |i| i.saturating_add(1)))
 }
 
-/// Card `c`'s channel pins moved from the layout of its module `from.0` numbered for `from.1` channels to that of `to`,
+/// Slot `c`'s channel pins moved from the layout of its slot `from.0` numbered for `from.1` channels to that of `to`,
 /// and the labels its points have then. Only a pin that is what the layout gave it moves; one typed by hand stays, and no
-/// pin takes its number. A card with no channel numbered by the layout (its layout was changed after they were drawn, or
+/// pin takes its number. A slot with no channel numbered by the layout (its layout was changed after they were drawn, or
 /// all were typed) keeps every pin.
 ///
 /// # Errors
 /// A pin that is no point label (never for a whole number).
 fn renumber_as(
-    doc: &Document, c: DeviceId, from: (&ecad_model::objects::plc::PlcModule, u32), to: (&ecad_model::objects::plc::PlcModule, u32),
+    doc: &Document, c: DeviceId, from: (&ecad_model::objects::plc::PlcSlot, u32), to: (&ecad_model::objects::plc::PlcSlot, u32),
 ) -> Result<(Vec<Op>, BTreeSet<String>), CmdError> {
     let layout = by_channel(doc, Some(c));
     let mut used = crate::devices::placing::labels_of(doc, c);
+    // Its part's terminals do not move with its channel count.
+    if crate::plc::terminals::of(doc, c).is_some() {
+        return Ok((Vec::new(), used));
+    }
     let (before, after) = (point_counts(doc, c, from.0, from.1), point_counts(doc, c, to.0, to.1));
     if before == after {
         return Ok((Vec::new(), used));
@@ -217,12 +221,12 @@ fn renumber_as(
     Ok((off, used))
 }
 
-/// [`renumber_as`] for a card that stays as it is but is numbered for `to` channels instead of `from`.
+/// [`renumber_as`] for a slot that stays as it is but is numbered for `to` channels instead of `from`.
 ///
 /// # Errors
 /// As [`renumber_as`].
 pub fn renumber(doc: &Document, c: DeviceId, from: u32, to: u32) -> Result<(Vec<Op>, BTreeSet<String>), CmdError> {
-    match crate::plc::edit::module_of(doc, c) {
+    match crate::plc::edit::slot_of(doc, c) {
         Some(m) => renumber_as(doc, c, (m, from), (m, to)),
         None => Ok((Vec::new(), crate::devices::placing::labels_of(doc, c))),
     }
@@ -238,7 +242,7 @@ fn cell_order(doc: &Document, c: DeviceId, i: u32, v: &[(ChannelRole, Connection
     }
 }
 
-/// `op`, with the card's pins moved to the layout for its new count when `op` changes a card's channel count or
+/// `op`, with the slot's pins moved to the layout for its new count when `op` changes a slot's channel count or
 /// what its channels carry.
 ///
 /// # Errors
@@ -246,8 +250,8 @@ fn cell_order(doc: &Document, c: DeviceId, i: u32, v: &[(ChannelRole, Connection
 pub(crate) fn with_pins(doc: &Document, op: Op) -> Result<Vec<Op>, CmdError> {
     let mut ops = Vec::new();
     if let Op::ModifyDevice { id, after, .. } = &op
-        && let ecad_model::DeviceType::PlcModule(m) = &after.device_type
-        && let Some(was) = crate::plc::edit::module_of(doc, *id)
+        && let ecad_model::DeviceType::PlcSlot(m) = &after.device_type
+        && let Some(was) = crate::plc::edit::slot_of(doc, *id)
     {
         let last = points(doc, *id).last_key_value().map_or(0, |(i, _)| i.saturating_add(1));
         ops = renumber_as(doc, *id, (was, numbered_for(doc, *id, None)), (m, m.channel_count().max(last)))?.0;
@@ -256,33 +260,53 @@ pub(crate) fn with_pins(doc: &Document, op: Op) -> Result<Vec<Op>, CmdError> {
     Ok(ops)
 }
 
-/// The pins a new channel `i` of card `c` gets for `roles` (one channel's points, in order): from the pin layout for
+/// The pins a new channel `i` of slot `c` gets for `roles` (one channel's points, in order): the printed texts of its
+/// terminals where the slot has them ([`crate::plc::terminals`]), else from the pin layout for
 /// `n` channels, or the next free whole number when the computed one is taken (`used`, which gains them).
 pub fn pins_for(doc: &Document, c: Option<DeviceId>, n: u32, i: u32, roles: &[ChannelRole], used: &mut BTreeSet<String>) -> Vec<String> {
     let layout = by_channel(doc, c);
     let count = u32::try_from(roles.len()).unwrap_or(0);
     let n = n.max(i.saturating_add(1));
-    let mut counts = match c.and_then(|c| Some((c, crate::plc::edit::module_of(doc, c)?))) {
+    let mut counts = match c.and_then(|c| Some((c, crate::plc::edit::slot_of(doc, c)?))) {
         Some((c, m)) => point_counts(doc, c, m, n),
         None => vec![count; usize::try_from(n).unwrap_or_default()],
     };
     if let Some(own) = usize::try_from(i).ok().and_then(|i| counts.get_mut(i)) {
         *own = count;
     }
-    (0..count).map(|r| free_pin(layout_pin(layout, &counts, i, r), used)).collect()
+    let named = |role: ChannelRole| c.and_then(|c| crate::plc::terminals::pin(doc, c, i, role));
+    let mut pins = Vec::new();
+    for (r, role) in (0..count).zip(roles) {
+        pins.push(match named(*role) {
+            Some(name) => {
+                used.insert(name.clone());
+                name
+            }
+            None => free_pin(layout_pin(layout, &counts, i, r), used),
+        });
+    }
+    pins
 }
 
-/// What a channel symbol gets joining a card.
+/// The pin counted for point `role` of drawn channel `i` of slot `c`, or the next free whole number (`used`, which gains it).
+pub(crate) fn counted_pin(doc: &Document, c: DeviceId, i: u32, role: ChannelRole, used: &mut BTreeSet<String>) -> String {
+    let drawn = points(doc, c).remove(&i).unwrap_or_default();
+    let r = cell_order(doc, c, i, &drawn).iter().position(|x| *x == role).and_then(|r| u32::try_from(r).ok()).unwrap_or(0);
+    let counts = crate::plc::edit::slot_of(doc, c).map(|m| point_counts(doc, c, m, numbered_for(doc, c, None))).unwrap_or_default();
+    free_pin(layout_pin(by_channel(doc, Some(c)), &counts, i, r), used)
+}
+
+/// What a channel symbol gets joining a slot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Join {
     pub index: u32,
     /// (role, pin), in the symbol's definition order.
     pub pins: Vec<(ChannelRole, String)>,
-    /// The card's other pins moved to the layout for its new last channel ([`renumber`]).
+    /// The slot's other pins moved to the layout for its new last channel ([`renumber`]).
     pub renumbered: Vec<Op>,
 }
 
-/// The channel and pins symbol `s` gets joining card `c`: the channel numbered
+/// The channel and pins symbol `s` gets joining slot `c`: the channel numbered
 /// `named` (as shown), else the lowest not drawn yet that is wired as the symbol is. `extra` are labels already
 /// given in the same transaction; `taken` indexes too.
 ///
@@ -291,12 +315,19 @@ pub struct Join {
 pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra: &BTreeSet<String>, taken: &BTreeSet<u32>) -> Result<Join, CmdError> {
     let who = crate::devices::tags::tag_words(doc, c);
     let cell = cell_type(s).ok_or(CmdError::refused("That symbol is not a PLC channel."))?;
-    let ct = match card_type_of(doc, c) {
+    let ct = match slot_kind_of(doc, c) {
         Some(ct) => ct,
+        None if crate::plc::edit::node_of(doc, c).is_some() => {
+            return Err(CmdError::refused(format!("{who} is a PLC node; channels go on its slots. Pick a slot, or add one first.")));
+        }
         None => return Err(CmdError::refused(format!("{who} is not a PLC slot; pick a slot, or place the channel on its own for a new slot."))),
     };
-    if !crate::plc::rack::has_channels(doc, c) {
-        return Err(CmdError::refused(format!("{who} is a {}; channels go on its slots. Pick a slot, or add one first.", ct.noun())));
+    if !crate::plc::node::has_channels(doc, c) {
+        return Err(CmdError::refused(if ct.keeps_channels() {
+            format!("{who} is a {} with no channels yet: say how many it has first, or pick another slot.", ct.noun())
+        } else {
+            format!("{who} is a {}, which has no channels: pick another slot.", ct.noun())
+        }));
     }
     // A cell draws a channel that has its points: a compact input stands for a `chdi` cell.
     let fits = |i: u32| wiring_of(doc, c, i) == Some(cell);
@@ -383,12 +414,12 @@ pub struct Cell {
     pub item: ItemId,
 }
 
-/// Plan one channel symbol of `card` for channel `j` at `placement`: the card's pins it renumbers, its points
+/// Plan one channel symbol of `slot` for channel `j` at `placement`: the slot's pins it renumbers, its points
 /// (label = pin, key = `.<i>.<role>`), the symbol and its representation with explicit connection
 /// points.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_cell(
-    ids: &mut IdAllocator, page: PageId, style: Style, def_id: DefinitionId, s: &Starter, card: DeviceId, j: &Join, placement: Placement,
+    ids: &mut IdAllocator, page: PageId, style: Style, def_id: DefinitionId, s: &Starter, slot: DeviceId, j: &Join, placement: Placement,
     ops: &mut Vec<Op>,
 ) -> Result<Cell, CmdError> {
     let def = s.definition()?;
@@ -406,7 +437,7 @@ pub fn plan_cell(
         ops.push(Op::AddConnectionPoint {
             id: t,
             connection_point: ConnectionPoint {
-                owner: card.into(),
+                owner: slot.into(),
                 label: Some(crate::devices::point_label(pin)?),
                 key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
                 accepts: Default::default(),
@@ -426,7 +457,7 @@ pub fn plan_cell(
         rep: Representation {
             texts: Default::default(),
             description: None,
-            subject: Subject::Device(card),
+            subject: Subject::Device(slot),
             page,
             form: Form::Symbol,
             role: ecad_model::Role::Part(s.part_role()),
@@ -437,9 +468,9 @@ pub fn plan_cell(
     Ok(Cell { index: j.index, connection_points, representation, item })
 }
 
-/// A new card device for channel symbols: prefix `A`, no description (lists show the
-/// body's name), no rack.
-pub fn new_card_ops(
+/// A new slot device for channel symbols: prefix `A`, no description (lists show the
+/// body's name), no node.
+pub fn new_slot_ops(
     ledger: &ecad_model::Ledger, ids: &mut IdAllocator, high: &mut crate::devices::tags::TagHigh, s: &Starter, def: DefinitionId,
     tag: Option<ecad_model::naming::tag::Entry>, ops: &mut Vec<Op>,
 ) -> Result<(DeviceId, String), CmdError> {
@@ -478,7 +509,7 @@ pub fn pins_words(pins: &[String]) -> String {
     }
 }
 
-/// A cell placed this close to the line of its card's cells on the page goes onto it, mm.
+/// A cell placed this close to the line of its slot's cells on the page goes onto it, mm.
 pub const SNAP_TO_LINE: f64 = 2.0 * crate::symbols::cells::CELL_TOP;
 
 /// The world point of a cell's first point at `pl`.
@@ -513,7 +544,7 @@ pub(crate) fn role_named(s: &Starter, word: &str) -> Result<ChannelRole, CmdErro
     })
 }
 
-/// The point a cell lands on a single wire by default: its first, which its card type's data lists first as its
+/// The point a cell lands on a single wire by default: its first, which its slot type's data lists first as its
 /// signal point (an IO-Link port's `C`, not its supply).
 pub(crate) fn landing_role(s: &Starter) -> Option<ChannelRole> {
     roles_of(s).first().copied()
@@ -521,7 +552,7 @@ pub(crate) fn landing_role(s: &Starter) -> Option<ChannelRole> {
 
 /// Whether the wire crossed at `m` runs mostly down from the crossing (pack re-run, bug 8): its
 /// route reaches further below than above. A cell on such a wire is turned 180°, its frame and
-/// texts above its points and clear of the wire, as Make Card Page draws outputs.
+/// texts above its points and clear of the wire, as Make Slot Page draws outputs.
 fn runs_down(doc: &Document, m: &crate::cables::slash::Crossing) -> bool {
     let Some(v) = doc.routes().get(&m.route).map(|r| &r.points) else { return false };
     let up = v.iter().map(|p| p.y - m.at.y).fold(0.0, f64::max);
@@ -615,7 +646,7 @@ pub(crate) fn ch_key(i: u32, what: &str) -> String {
     format!("{CH_PREFIX}{i}.{what}")
 }
 
-/// The index and field of a channel key: `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.signal`, `.kind`, `.range`,
+/// The index and field of a channel key: `plc.ch.<i>.text`, `.address`, `.plc_variable`, `.safe`, `.signal`, `.kind`, `.range`,
 /// `.min`, `.max`, `.unit`, `.safety` or `.not_used`.
 pub fn parse_ch_key(k: &str) -> Option<(u32, &'static str)> {
     let rest = k.strip_prefix(CH_PREFIX)?;
@@ -624,8 +655,8 @@ pub fn parse_ch_key(k: &str) -> Option<(u32, &'static str)> {
         return None;
     }
     let i: u32 = i.parse().ok().filter(|n| *n <= MAX_INDEX)?;
-    use crate::plc::signals::{KIND, MAX, MIN, NOT_USED, RANGE, SAFE, SAFETY, SIGNAL, TAG, UNIT};
-    let what = ["text", "address", TAG, SAFE, SIGNAL, KIND, RANGE, MIN, MAX, UNIT, SAFETY, NOT_USED].into_iter().find(|w| *w == what)?;
+    use crate::plc::signals::{KIND, MAX, MIN, NOT_USED, PLC_VARIABLE, RANGE, SAFE, SAFETY, SIGNAL, UNIT};
+    let what = ["text", "address", PLC_VARIABLE, SAFE, SIGNAL, KIND, RANGE, MIN, MAX, UNIT, SAFETY, NOT_USED].into_iter().find(|w| *w == what)?;
     Some((i, what))
 }
 
@@ -635,7 +666,7 @@ pub fn parse_ch_key(k: &str) -> Option<(u32, &'static str)> {
 /// Too long, or a control character.
 pub(crate) fn ch_value(what: &str, value: Option<&str>) -> Result<Option<String>, CmdError> {
     match what {
-        crate::plc::signals::TAG => return crate::plc::signals::tag_value(value),
+        crate::plc::signals::PLC_VARIABLE => return crate::plc::signals::variable_value(value),
         crate::plc::signals::SAFE => return crate::plc::signals::safe_value(None, value),
         // Read by the channel they are set on ([`set_field`]).
         crate::plc::signals::SIGNAL
@@ -659,14 +690,14 @@ pub(crate) fn ch_value(what: &str, value: Option<&str>) -> Result<Option<String>
     Ok(Some(v.to_string()))
 }
 
-/// Field `what` (as [`parse_ch_key`] gives it) of channel `i` of module `c`, as text. A signal is the one the channel
+/// Field `what` (as [`parse_ch_key`] gives it) of channel `i` of slot `c`, as text. A signal is the one the channel
 /// carries, its own or its group's.
 pub fn field(doc: &Document, c: DeviceId, i: u32, what: &str) -> Option<String> {
-    field_in(crate::plc::edit::module_of(doc, c)?, i, what)
+    field_in(crate::plc::edit::slot_of(doc, c)?, i, what)
 }
 
-/// [`field`] of module `m`.
-pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &str) -> Option<String> {
+/// [`field`] of slot `m`.
+pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcSlot, i: u32, what: &str) -> Option<String> {
     match what {
         crate::plc::signals::SIGNAL => return m.signal_of(i).map(ecad_model::objects::plc::Signal::text),
         crate::plc::signals::KIND => return m.signal_of(i).map(|s| crate::plc::signals::kind_code(s.kind()).to_string()),
@@ -676,7 +707,7 @@ pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &s
     match what {
         "text" => ch.text.as_ref().map(ToString::to_string),
         "address" => ch.address.as_ref().map(ToString::to_string),
-        crate::plc::signals::TAG => ch.tag.as_ref().map(ToString::to_string),
+        crate::plc::signals::PLC_VARIABLE => ch.plc_variable.as_ref().map(ToString::to_string),
         crate::plc::signals::SAFE => ch.safe.as_ref().map(ToString::to_string),
         crate::plc::signals::RANGE => ch.range.as_ref().map(ecad_model::objects::signal_range::SignalRange::text),
         crate::plc::signals::MIN => ch.range.as_ref()?.min.map(|v| v.to_string()),
@@ -688,20 +719,20 @@ pub(crate) fn field_in(m: &ecad_model::objects::plc::PlcModule, i: u32, what: &s
     }
 }
 
-/// Set field `what` (as [`parse_ch_key`] gives it) of channel `i` of module `c` to `value` (already checked with
+/// Set field `what` (as [`parse_ch_key`] gives it) of channel `i` of slot `c` to `value` (already checked with
 /// [`ch_value`]; `None` clears it), adding the change to `ops`. A new kind starts with that kind's first signal, and a
 /// safe state or a range the channel can no longer hold goes; a cleared signal is the group's again, a cleared kind the one of the
 /// slot's type. A slot whose addresses do not follow the channel's place keeps its channels in groups of one kind.
 ///
 /// # Errors
-/// `c` is not a module with channels; a value with a hidden character; a signal the channel's kind does not have.
+/// `c` is not a slot with channels; a value with a hidden character; a signal the channel's kind does not have.
 pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &str, value: Option<&str>) -> Result<(), CmdError> {
     use ecad_model::objects::plc::SafeState;
     use ecad_model::objects::plc::Signal;
     let refused = |e: ecad_model::naming::text::TextError| CmdError::refused(format!("{e}."));
     // The signal it has as `ops` leave it: a kind and a signal of that kind are set together.
     let (has, group, by_place) = match crate::plc::edit::current(doc, ops, c).map(|d| d.device_type) {
-        Some(ecad_model::DeviceType::PlcModule(m)) => {
+        Some(ecad_model::DeviceType::PlcSlot(m)) => {
             (m.signal_of(i).cloned(), m.locate(i).and_then(|(g, _)| m.groups.get(g)).map(|g| g.signal.kind()), m.is_by_place())
         }
         _ => (None, None, false),
@@ -721,9 +752,9 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
             let v = value.map(ecad_model::objects::plc::ChannelAddress::new).transpose().map_err(refused)?;
             Box::new(move |ch| ch.address = v.clone())
         }
-        crate::plc::signals::TAG => {
-            let v = value.map(ecad_model::objects::plc::PlcTag::new).transpose().map_err(refused)?;
-            Box::new(move |ch| ch.tag = v.clone())
+        crate::plc::signals::PLC_VARIABLE => {
+            let v = value.map(ecad_model::objects::plc::PlcVariable::new).transpose().map_err(refused)?;
+            Box::new(move |ch| ch.plc_variable = v.clone())
         }
         crate::plc::signals::SAFE => {
             let v = match value {
@@ -740,7 +771,7 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
         crate::plc::signals::KIND => {
             let kind = match value {
                 Some(t) => Some(crate::plc::signals::kind_named(t)?),
-                None => crate::plc::card_type_of(doc, c).and_then(|t| t.first_signal()).map(|s| s.kind()),
+                None => crate::plc::slot_kind_of(doc, c).and_then(|t| t.first_signal()).map(|s| s.kind()),
             };
             match (kind, has) {
                 (Some(k), Some(s)) if s.kind() == k => return Ok(()),
@@ -753,7 +784,7 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
             }
             let (what, value) = (what.to_string(), value.map(str::to_string));
             let now = crate::plc::edit::current(doc, ops, c).and_then(|d| match d.device_type {
-                ecad_model::DeviceType::PlcModule(m) => m.channel(i).and_then(|ch| ch.range.clone()),
+                ecad_model::DeviceType::PlcSlot(m) => m.channel(i).and_then(|ch| ch.range.clone()),
                 _ => None,
             });
             let range = crate::plc::signals::range_with(now.unwrap_or_default(), &what, value.as_deref())?;
@@ -770,16 +801,18 @@ pub fn set_field(doc: &Document, ops: &mut Vec<Op>, c: DeviceId, i: u32, what: &
             };
             Box::new(move |ch| ch.not_used = not_used)
         }
-        _ => return Err(CmdError::input("a channel has text, address, tag, safe, signal, kind, range, min, max, unit, safety and not_used")),
+        _ => {
+            return Err(CmdError::input("a channel has text, address, plc_variable, safe, signal, kind, range, min, max, unit, safety and not_used"));
+        }
     };
     let mut fits = true;
-    let module = crate::plc::edit::module(doc, ops, c, |m| {
+    let data = crate::plc::edit::slot(doc, ops, c, |m| {
         fits = m.edit_channel(i, &mut *field);
         if what == crate::plc::signals::KIND && !by_place {
             m.group_by_kind();
         }
     });
-    if module && fits { Ok(()) } else { Err(CmdError::refused(format!("{} has no channels.", crate::devices::tags::tag_words(doc, c)))) }
+    if data && fits { Ok(()) } else { Err(CmdError::refused(format!("{} has no channels.", crate::devices::tags::tag_words(doc, c)))) }
 }
 
 /// `-N01S01 channel 3`.

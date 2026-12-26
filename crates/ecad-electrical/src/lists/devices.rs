@@ -130,29 +130,33 @@ impl<'a> Devices<'a> {
         }
     }
 
-    /// A new device of starter `s` with the tag `given`, a slot shaped as `card` says; on no page.
-    pub(crate) fn made(&mut self, given: &tag::Given, s: &'static Starter, card: Option<crate::plc::types::NewCard>) -> Result<DeviceId, CmdError> {
+    /// A new device of starter `s` with the tag `given`, a slot shaped as `slot` says; on no page.
+    pub(crate) fn made(&mut self, given: &tag::Given, s: &'static Starter, slot: Option<crate::plc::types::NewSlot>) -> Result<DeviceId, CmdError> {
         let definition = self.starter(s)?;
         let device_type = crate::devices::placing::declared(&self.work, s);
         let id: DeviceId = self.ids.fresh();
         let device = crate::devices::with_given(Device { definition: Some(definition), device_type, ..Device::default() }, given)?;
         let mut ops = [Op::CreateDevice { id, device }];
-        if let Some(card) = card {
-            crate::plc::types::shape_new_card(&self.work, &mut ops, id, card)?;
+        if let Some(slot) = slot {
+            crate::plc::types::shape_new_slot(&self.work, &mut ops, id, slot)?;
         }
         ops.iter().try_for_each(|op| self.put(op))?;
         self.touched(id);
         Ok(id)
     }
 
-    /// [`Devices::made`] with the tag `text`, which no other device or cable has.
-    pub(crate) fn made_of(&mut self, text: &str, s: &'static Starter) -> Result<DeviceId, CmdError> {
+    /// A new PLC node with the tag `text`, which no other device or cable has, holding slot `slot` at its first place.
+    pub(crate) fn node_of(&mut self, text: &str, slot: DeviceId) -> Result<DeviceId, CmdError> {
         let given = self.given(text)?;
         let key = given.key();
         if !self.work.components_with(&key).is_empty() || !self.work.cables_with(&key).is_empty() {
             return Err(CmdError::refused(format!("{} is something else in this project, not a node.", given.shown())));
         }
-        self.made(&given.placed(), s, None)
+        let mut ops = Vec::new();
+        let id = crate::plc::node::start(&self.work, self.ids, &mut ops, &given.placed(), slot, 0)?;
+        ops.iter().try_for_each(|op| self.put(op))?;
+        self.touched(id);
+        Ok(id)
     }
 
     /// The device tagged `text`: the project's own, or a new one with that tag. Whether it is new.
@@ -450,7 +454,7 @@ fn rating_key(field: F) -> &'static str {
 /// Whether a device of type `t` can come from a device list: PLC hardware, strips, connectors and busbars are made by
 /// their own commands.
 fn listed(t: &DeviceType) -> bool {
-    !matches!(t, DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::Busbar(_))
+    !matches!(t, DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::Busbar(_))
 }
 
 /// Every symbol by its key and by its name in each language, lower case; none for a name several have.

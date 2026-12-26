@@ -192,12 +192,8 @@ fn the_connector_tool_swaps_and_turns_pins_while_placing() {
             y.unwrap_or_else(|| panic!("{name} is not shown"))
         };
         assert_eq!(mark("S") < mark("P"), reversed, "the preview shows it: {keys:?} then {half_way:?}");
-        // What the line cuts is said under the pointer: the prompt stands above it.
-        let said = marks.iter().find_map(|e| match &e.kind {
-            ecad_canvas::doc::EntityKind::Text(t) if t.value.contains("wires") => Some(t.insert.y),
-            _ => None,
-        });
-        assert!(said.is_some_and(|y| y < 150.0), "{said:?}");
+        let said = s.says(Vec2::new(115.0, 150.0));
+        assert!(said.as_ref().is_some_and(|w| w.text.contains("wires")), "{said:?}");
         s.input(Input::Point(Vec2::new(115.0, 150.0))).unwrap();
         s.input(Input::Enter).unwrap();
         h.run_steps(2);

@@ -18,7 +18,7 @@ use crate::error::CmdError;
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelParams {
     /// The slot: an ID or a tag.
-    pub card: String,
+    pub slot: String,
     /// The channel number, as shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<TextOrNumber>,
@@ -63,9 +63,9 @@ pub struct PlcchannelParams {
     /// A typed address; null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub address: Option<Option<String>>,
-    /// The PLC tag; null clears it.
+    /// The PLC variable; null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
-    pub tag: Option<Option<String>>,
+    pub plc_variable: Option<Option<String>>,
     /// The safe state (outputs); null clears it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub safe: Option<Option<String>>,
@@ -84,7 +84,7 @@ pub struct PlcchannelParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlcchannelReply {
     /// The slot.
-    pub card: DeviceId,
+    pub slot: DeviceId,
     /// The channel number, as shown (of several, the first given).
     pub channel: u32,
     /// Whether anything changed.
@@ -124,7 +124,7 @@ impl Generic for Plcchannel {
             (crate::plc::signals::UNIT, p.unit),
             ("text", p.text),
             ("address", p.address),
-            (crate::plc::signals::TAG, p.tag),
+            (crate::plc::signals::PLC_VARIABLE, p.plc_variable),
             (crate::plc::signals::SAFETY, p.safety),
             (crate::plc::signals::SAFE, p.safe),
             (crate::plc::signals::NOT_USED, p.not_used.map(|x| x.then(|| ecad_model::naming::words::flag_word(x).to_string()))),
@@ -138,13 +138,13 @@ impl Generic for Plcchannel {
                     "`channels` takes no `channel`, `index`, `pins`, `move_to` or `connection_point`: those are one channel's",
                 ));
             }
-            let plan = plan_several(cx.doc, &p.card, &several, &values)?;
-            let (card, channel) = (plan.card, plan.shown);
+            let plan = plan_several(cx.doc, &p.slot, &several, &values)?;
+            let (slot, channel) = (plan.slot, plan.shown);
             if plan.ops.is_empty() {
-                return Ok(Outcome::answer(PlcchannelReply { card, channel, changed: false, message: None }).echo_message());
+                return Ok(Outcome::answer(PlcchannelReply { slot, channel, changed: false, message: None }).echo_message());
             }
             let message = Some(format!("{}: {}.", plan.who, plan.said.join(", ")));
-            return Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { card, channel, changed: true, message }).echo_message());
+            return Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { slot, channel, changed: true, message }).echo_message());
         }
         let input = ChannelInput {
             channel,
@@ -154,12 +154,12 @@ impl Generic for Plcchannel {
             move_to: p.move_to.map(|m| m.map(|t| t.text())),
             connection_point: p.connection_point,
         };
-        let plan = plan_channel(cx.doc, &p.card, &input)?;
-        let (c, shown) = (plan.card, plan.shown);
+        let plan = plan_channel(cx.doc, &p.slot, &input)?;
+        let (c, shown) = (plan.slot, plan.shown);
         if plan.ops.is_empty() {
-            return Ok(Outcome::answer(PlcchannelReply { card: c, channel: shown, changed: false, message: None }).echo_message());
+            return Ok(Outcome::answer(PlcchannelReply { slot: c, channel: shown, changed: false, message: None }).echo_message());
         }
         let message = format!("{} channel {shown}: {}.", plan.who, plan.said.join(", "));
-        Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { card: c, channel: shown, changed: true, message: Some(message) }).echo_message())
+        Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { slot: c, channel: shown, changed: true, message: Some(message) }).echo_message())
     }
 }

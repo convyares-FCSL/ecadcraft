@@ -196,6 +196,8 @@ fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
             supply: None,
             kind: None,
             fed_by: Some(DeviceId(10)),
+            protected_at: None,
+            minimum_size: None,
             description: None,
         });
     });

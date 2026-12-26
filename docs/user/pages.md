@@ -18,8 +18,8 @@ Words used here are in the [glossary](../reference/glossary.md).
   its number, title and folder.
 - Keys in the Book: Up and Down move, Enter opens, F2 renames, Space previews. Alt+Up and Alt+Down move a
   page; dragging a row moves it too.
-- A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**, **New folder** and
-  **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
+- A page row's wheel (right-click) has **Open**, **Rename**, **Preview**, **New page**,
+  **Duplicate** and **Page properties**. **Preview** shows another page read-only, without leaving the one you are on.
 
 Undo and redo bring the page they change to the front.
 
@@ -35,13 +35,18 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
   12 letters, digits or `_` (`105`, `105a`). A number another page has is refused. A page keeps its
   number when it moves, so references do not change.
-- **Folders**: **New folder** in the Book footer or a page's wheel. Drag pages onto a folder. Folders
-  nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
+- **Folders**: **New folder** in the Book footer or the menu of the empty space under the pages. Drag
+  pages onto a folder. Folders nest up to 8 deep; inside a folder, pages come before sub-folders. Deleting a folder moves its pages up
   a level.
 - **Start number and Renumber pages**: a folder row's menu has **Start number…** (`100`; empty clears)
   and **Renumber pages**. The Book header's number button renumbers every folder from its start number
   and the pages in no started folder from 1, in one step. Numbers are never rewritten until you press it.
-- **Tick** pages (checkbox or Ctrl+click) for **Move to group** and **Delete**. Delete takes the pages with
+- **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
+  right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
+  [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
+  texts and images come along. Cables, continuation arrows and location boxes are not copied, and the message says so. A
+  copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
+- **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 
 Each of these is one step of undo.
@@ -54,7 +59,7 @@ zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {cat
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
 A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
-sheet page; a BOM, terminal plan, cable schedule, PLC nodes or I/O list page is a Report page), else
+sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list or I/O test sheet page is a Report page), else
 Schematic.
 
 **Project menu ▸ Settings ▸ Page types** lists the types with their sheet, frame, title block,
@@ -102,7 +107,7 @@ properties; nothing is drawn by hand.
   vector drawings from a DXF, fitted to their box.
 
 A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
-([Releases](releases.md): drawn, checked and approved, and custom fields for their dates), the **Status** field in
+([Releases](releases.md): drawn, checked and approved, with their dates), the **Status** field in
 red (a text's colour in Properties), **Page number**, **Next page** and **Total pages** for this/next/total, the
 company and project fields, and a **Logo**. Its **Frame** sheet sets the grid too (`A3 letters numbers` for
 lettered columns: see [References](references.md#how-a-reference-reads)).
@@ -143,7 +148,7 @@ The kinds:
 | Cable schedule | See [Cables](cables.md) and [the cable list form](reports.md#cable-list-columns) |
 | Cable types, Fuses | See [Reports](reports.md#cable-types-and-fuses) |
 | Wire list, Wire types | See [Reports](reports.md#wire-list-and-wire-types) |
-| PLC nodes, I/O list | See [PLC](plc.md#plc-pages-and-lists) |
+| PLC nodes, I/O list, I/O test sheet | See [PLC](plc.md#plc-pages-and-lists) |
 
 Drawing on a generated page is refused, except on the cover: what you draw there (your own notes, an example built
 from library symbols) is kept with the cover's blocks. A generated page that does not fit on one sheet continues on
@@ -162,8 +167,9 @@ are generated rows you can hide, reorder or relabel; Revisions are read only her
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
 
 **Dates** print as **Printed dates** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
-MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, typed YYYY-MM-DD: `revision {"fields":
-{"checked_date": "<date>", "approved_date": "<date>"}}`. Name them in the revisions page's columns with your own headings,
+MM/DD/YYYY). A revision also has the dates it was drawn, checked and approved, filled in when you
+[release](releases.md#release). A title block shows them with the **Drawn date**, **Checked date** and **Approved date**
+fields (the palette's **Drawn, checked, approved dates** drops all three). Name them in the revisions page's columns with your own headings,
 `checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
 or its date not given prints `---`.
 
@@ -208,6 +214,7 @@ newfolder {"name": "Schematic"}
 folderprops {"folder": "<folder id>", "start": "100"}
 renumberpages {}
 deletepage {"pages": ["<page id>", ...]}
+duplicatepage {"page": "<page id>"}
 titleblocks {}
 ```
 

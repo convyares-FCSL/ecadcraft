@@ -1,6 +1,6 @@
 //! `plcpage`: a new schematic page with every channel
 //! of a slot not drawn yet as cells in rows, and the slot body after the last cell when the body is
-//! drawn nowhere; or with a node's head, its CPU or bus coupler. One transaction.
+//! drawn nowhere; a CPU or bus coupler as any other. One transaction.
 //!
 //! # Semantics
 //! - The page goes after `after` (a page number as shown), else after the last page on which a slot
@@ -41,7 +41,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 #[serde(deny_unknown_fields)]
 pub struct PlcpageParams {
     /// The slot or the node: an ID or a tag.
-    pub card: String,
+    pub slot: String,
     /// The page number the new page goes after (absent: after the node's last slot page).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<TextOrNumber>,
@@ -57,7 +57,7 @@ pub struct PlcpageReply {
     /// Its title.
     pub title: String,
     /// The slot or the node.
-    pub card: DeviceId,
+    pub slot: DeviceId,
     /// Its tag.
     pub tag: String,
     /// The channels drawn on it, by number as shown.
@@ -82,13 +82,13 @@ impl Command for Plcpage {
         let after = params.after.map(|t| t.text());
         in_any_page(s, |p, pg| {
             let doc = p.ledger.document();
-            let pc = rules::page_card(doc, &params.card)?;
+            let pc = rules::page_slot(doc, &params.slot)?;
             let book = Book::of(doc);
-            let before = rules::after_page(doc, &book, pc.card, after.as_deref())?;
+            let before = rules::after_page(doc, &book, pc.slot, after.as_deref())?;
             let outputs = p.derived().page_reports(doc);
             let position = before.and_then(|b| book.position(b)).map_or(book.order.len() + 1, |x| x + 1);
             let number = ecad_electrical::pages::commands::sheets::default_number(doc, &book, before, position, outputs);
-            let title = title(doc, pc.card, pc.ty);
+            let title = title(doc, pc.slot, pc.ty);
             let mut new_page = Page::new(ecad_electrical::pages::commands::sheets::page_title(&title)?);
             new_page.number = ecad_model::PageNo::parse(&number);
             new_page.folder = before.and_then(|b| book::folder_of(doc, b)).filter(|f| doc.folders().contains_key(f));
@@ -99,14 +99,14 @@ impl Command for Plcpage {
             rules::plan_page_contents(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, id, style, &pc, &mut ops)?;
             p.apply_edit(pg, "plcpage", "Make slot page", ops)?;
             p.pages.entry(id).or_default();
-            let first = first_number(p.ledger.document(), pc.card);
+            let first = first_number(p.ledger.document(), pc.slot);
             let message = rules::page_message(&number, &title, &pc.tag, first, &pc.missing);
             pg.echo(message.clone());
             Ok(PlcpageReply {
                 page: id,
                 number,
                 title,
-                card: pc.card,
+                slot: pc.slot,
                 channels: pc.missing.iter().map(|i| i + first).collect(),
                 tag: pc.tag,
                 body: pc.body,

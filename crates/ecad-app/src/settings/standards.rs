@@ -11,7 +11,7 @@
 //! from another project, back to IEC, each saying its consequence first, inline, with no dialog),
 //! and the catalogue strip reads one list, [`CATALOGUES`]: Defaults, then one table per style
 //! catalogue ([`crate::settings::style_catalogues`]) with the shared style detail on the right. A
-//! later catalogue (wire categories) adds one line there.
+//! later catalogue (wire types) adds one line there.
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
@@ -82,6 +82,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
     (ecad_model::StyleCatalogue::Gland, "ecad.standards.catalogue.gland", "standards.gland"),
     (ecad_model::StyleCatalogue::PartType, "ecad.standards.catalogue.parttype", "standards.parttype"),
+    (ecad_model::StyleCatalogue::PlcPart, "ecad.standards.catalogue.plcpart", "standards.plcpart"),
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
     (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
 ];
@@ -96,6 +97,7 @@ pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
     (ecad_model::StyleCatalogue::Page, "No page types in this standard yet."),
     (ecad_model::StyleCatalogue::PartType, "No part types in this standard yet."),
+    (ecad_model::StyleCatalogue::PlcPart, "No PLC parts in this standard yet."),
     (ecad_model::StyleCatalogue::RatingTable, "No rating tables in this standard yet."),
     (ecad_model::StyleCatalogue::Text, "No text styles in this standard yet."),
     (ecad_model::StyleCatalogue::Wire, "No wire types in this standard yet."),
@@ -448,7 +450,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
                     v.style_detail = DetailState::default();
                 }
             }
-            (_, TableEvent::Export(csv)) => crate::workspace::copy_csv(ui, csv),
+            (_, TableEvent::Export(what)) => crate::workspace::export(ui, what),
             _ => {}
         }
     }

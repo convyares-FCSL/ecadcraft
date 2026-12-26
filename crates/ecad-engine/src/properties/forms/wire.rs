@@ -4,10 +4,10 @@ use super::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
 use ecad_model::Pt;
@@ -41,10 +41,10 @@ struct Wire {
     asking_potential: bool,
     /// Ends that meet other wires join them (the Join keyword turns it off).
     join: bool,
-    /// Asking for the category of new wires, and the one chosen
+    /// Asking for the wire type of new wires, and the one chosen
     /// for this run of the tool (`None`: auto, from the potential).
-    asking_category: bool,
-    category: Option<String>,
+    asking_wire_type: bool,
+    wire_type: Option<String>,
 }
 
 /// Said when a click goes on from a point just reached to another point of the same symbol.
@@ -92,8 +92,8 @@ impl Wire {
         if !self.join {
             params["join"] = json!(false);
         }
-        if let Some(c) = &self.category {
-            params["category"] = json!(c);
+        if let Some(c) = &self.wire_type {
+            params["wire_type"] = json!(c);
         }
         // A refusal draws nothing; the tool keeps its points, so the user can
         // type J and finish.
@@ -173,19 +173,19 @@ impl Wire {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        if self.asking_category {
+        if self.asking_wire_type {
             let choice = match &i {
                 Input::Enter | Input::Cancel => {
-                    self.asking_category = false;
+                    self.asking_wire_type = false;
                     return Ok(Step::Continue);
                 }
                 Input::Keyword(k) | Input::Text(k) => k.trim().to_string(),
                 _ => return Ok(Step::Continue),
             };
-            self.asking_category = false;
+            self.asking_wire_type = false;
             if choice.eq_ignore_ascii_case("auto") || choice.is_empty() {
-                self.category = None;
-                s.echo("New wires: category auto (from their potential).");
+                self.wire_type = None;
+                s.echo("New wires: wire type auto (from their potential).");
                 return Ok(Step::Continue);
             }
             let id = read(s, |p, _| {
@@ -194,8 +194,8 @@ impl Wire {
             .map_err(other)?;
             let name = read(s, |p, _| Ok(ecad_model::registry::styles::name(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &id)))
                 .unwrap_or_default();
-            self.category = Some(id.text());
-            s.echo(format!("New wires: category {name}."));
+            self.wire_type = Some(id.text());
+            s.echo(format!("New wires: wire type {name}."));
             return Ok(Step::Continue);
         }
         if self.asking_potential {
@@ -236,8 +236,8 @@ impl Wire {
                 self.asking_potential = true;
                 Ok(Step::Continue)
             }
-            Input::Keyword(k) if k == "Category" && self.points.is_empty() => {
-                self.asking_category = true;
+            Input::Keyword(k) if k == "Wire type" && self.points.is_empty() => {
+                self.asking_wire_type = true;
                 Ok(Step::Continue)
             }
             Input::Keyword(k) if k == "Join" => {
@@ -351,6 +351,26 @@ impl Wire {
             _ => Ok(Step::Continue),
         }
     }
+
+    /// How a line ending at `cursor` meets another wire: where, in a word, and whether it is refused. An end on the other's
+    /// open end joins it (`join`), one on its interior or on two or more ends lands on it (a T), and a refused merge says
+    /// why; with Join off, nothing.
+    fn meets(&self, s: &Session, cursor: Vec2) -> Option<(Pt, String, bool)> {
+        if !self.join || !in_range(cursor) {
+            return None;
+        }
+        pixel(s)?;
+        let tol = crate::pointer::pick::pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
+        let potential = wire_potential(s);
+        let seen = read(s, |p, page| {
+            let doc = p.ledger.document();
+            let quiet = quiet_on(p, page);
+            let at = ecad_electrical::wires::joining::open_end_near(doc, page, pt(cursor), tol, &quiet)
+                .or_else(|| ecad_electrical::wires::placing::route_at(doc, page, pt(cursor), tol, None).map(|on| on.at));
+            Ok(at.and_then(|at| ecad_electrical::wires::joining::join_preview(doc, page, at, &quiet, potential.as_deref())))
+        });
+        seen.ok().flatten()
+    }
 }
 
 impl Interactive for Wire {
@@ -358,13 +378,13 @@ impl Interactive for Wire {
         "WIRE"
     }
     fn prompt(&self, s: &Session) -> Prompt {
-        if self.asking_category {
+        if self.asking_wire_type {
             let names = read(s, |p, _| {
                 let doc = p.ledger.document();
                 Ok(ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect::<Vec<_>>())
             })
             .unwrap_or_default();
-            let mut p = Prompt::new(format!("Category for new wires [auto/{}]", names.join("/")), Accept::TEXT);
+            let mut p = Prompt::new(format!("Wire type for new wires [auto/{}]", names.join("/")), Accept::TEXT);
             p.default = Some("auto".into());
             return p;
         }
@@ -378,7 +398,7 @@ impl Interactive for Wire {
         }
         match self.points.last() {
             None => {
-                let mut p = Prompt::new("Specify first point of wire", Accept::POINT).kw(&["Potential", "Category", "Join"]);
+                let mut p = Prompt::new("Specify first point of wire", Accept::POINT).kw(&["Potential", "Wire type", "Join"]);
                 p.default = Some(wire_potential(s).unwrap_or_else(|| "auto".into()));
                 p
             }
@@ -426,32 +446,19 @@ impl Interactive for Wire {
         }
         out
     }
-    /// The attach ring and name of a captured connection point; a dot on a first point that attaches.
+    /// The name of the connection point, or how the line meets the wire, that a click would land on.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        capture_says(s, cursor).or_else(|| self.meets(s, cursor).map(|(_, text, refused)| Says { text, refused }))
+    }
+    /// The attach ring of a captured connection point, or of the wire the line meets; a dot on a first point that
+    /// attaches.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let captured = capture_at(s, cursor);
         let mut out = captured.as_ref().map(|c| capture_preview(s, c, ATTACHED_ACI)).unwrap_or_default();
-        // An end on another wire's open end joins it (`join`), on its interior or
-        // on two or more ends lands on it (a T), a refused merge shows the reason in red; with
-        // Join off, nothing.
         if captured.is_none()
-            && self.join
-            && in_range(cursor)
-            && let Some(px) = pixel(s)
+            && let (Some(px), Some((at, _, refused))) = (pixel(s), self.meets(s, cursor))
         {
-            let tol = crate::pointer::pick::pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
-            let potential = wire_potential(s);
-            let seen = read(s, |p, page| {
-                let doc = p.ledger.document();
-                let quiet = quiet_on(p, page);
-                let at = ecad_electrical::wires::joining::open_end_near(doc, page, pt(cursor), tol, &quiet)
-                    .or_else(|| ecad_electrical::wires::placing::route_at(doc, page, pt(cursor), tol, None).map(|on| on.at));
-                Ok(at.and_then(|at| ecad_electrical::wires::joining::join_preview(doc, page, at, &quiet, potential.as_deref())))
-            });
-            if let Ok(Some((at, text, refused))) = seen {
-                let aci = if refused { REFUSE_ACI } else { ATTACHED_ACI };
-                out.push(preview_entity(s, ring_kind(at, RING_PX, px), aci));
-                out.push(preview_text(s, at, px, text, aci));
-            }
+            out.push(preview_entity(s, ring_kind(at, RING_PX, px), if refused { REFUSE_ACI } else { ATTACHED_ACI }));
         }
         if let (true, Some(first), Some(px)) = (self.first_on_connection_point, self.points.first(), pixel(s)) {
             out.extend([4.0, 2.0].map(|d| preview_entity(s, ring_kind(*first, d, px), ATTACHED_ACI)));

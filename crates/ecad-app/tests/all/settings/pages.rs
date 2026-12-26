@@ -113,7 +113,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
         let d = doc(&mut h);
         let c = d.wires().keys().copied().find(|c| !wires.contains(c)).unwrap();
         wires.push(c);
-        ok(&mut h, &format!(r#"category {{"wire":"{}","value":"{cat}"}}"#, c.hex()));
+        ok(&mut h, &format!(r#"wiretype {{"wire":"{}","value":"{cat}"}}"#, c.hex()));
     }
     ok(&mut h, r#"cableslash {"from":[200,55],"to":[205,70],"tag":"W1"}"#);
     for (rev, what) in [("1", "First issue"), ("2", "Customer comments"), ("3", "Released for build")] {

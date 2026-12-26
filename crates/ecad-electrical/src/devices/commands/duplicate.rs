@@ -6,7 +6,7 @@
 //! # Semantics
 //! - A **PLC slot** goes in the next free slot of its node. Its channels keep their signals; their descriptions,
 //!   addresses, ranges and PLC variables say what the first one's are wired to, so they are not copied.
-//! - A **PLC node** takes its slots with it, at the same slot numbers. Its network address and start bytes are its own.
+//! - A **PLC node** takes its slots with it, at the same slot numbers. Its start bytes are its own.
 //! - A **terminal strip** keeps its terminals, none of them drawn.
 //! - Several at once are one edit. A slot or a sub-part given with the node or device it belongs to is copied with it,
 //!   once.
@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use ecad_model::objects::plc::{AddressPin, Channel, IoStart, PlcModule, PlcRack};
+use ecad_model::objects::plc::{AddressPin, Channel, IoStart, PlcNode, PlcSlot};
 use ecad_model::objects::sub_part::PartOf;
 use ecad_model::{Cable, CableId, Device, DeviceId, DeviceType, Document, IdAllocator, Ledger, Noun, Op};
 
@@ -114,15 +114,15 @@ fn not_duplicated(device: &Device) -> Option<NotDuplicated> {
         | DeviceType::Indicator(_)
         | DeviceType::Connector(_)
         | DeviceType::TerminalStrip(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::General => numbered_prefix(device).is_none().then_some(NotDuplicated::NoNumber),
     }
 }
 
 /// Whether a copy of one of `with` has a copy of `id` already: a sub-part of its, at any depth, or its node's slot.
 fn copied_with(doc: &Document, id: DeviceId, with: &BTreeSet<DeviceId>) -> bool {
-    let node = matches!(crate::plc::rack::rack_ref(doc, id), crate::plc::rack::RackRef::Rack(r) if with.contains(&r));
+    let node = matches!(crate::plc::node::node_ref(doc, id), crate::plc::node::NodeRef::Node(r) if with.contains(&r));
     node || doc.belongs_to(id).iter().any(|d| with.contains(d))
 }
 
@@ -136,16 +136,19 @@ fn numbered_prefix(device: &Device) -> Option<String> {
     device.tag().and_then(ecad_model::naming::tag::parse).map(|(p, _)| p)
 }
 
-/// `device` without what belongs to its own symbols: where their texts stand and how they are linked.
+/// `device` without what is only its own: where its symbols' texts stand, how they are linked, and its network addresses.
 fn undrawn(device: &Device) -> Device {
     let mut d = Device { symbol_links: Vec::new(), ..device.clone() };
     d.properties.retain(|k, _| !crate::devices::text_place::is_symbol_key(k));
+    for x in &mut d.network_connections {
+        x.address = None;
+    }
     d
 }
 
-/// `m` as a slot of node `rack`'s `slot`: what it is stays, what its channels are wired to does not.
-fn slot_copy(m: &PlcModule, rack: Option<DeviceId>, slot: Option<u16>) -> PlcModule {
-    let mut m = PlcModule { rack, slot, address: AddressPin { start: IoStart::default(), ..m.address }, ..m.clone() };
+/// `m` as a slot of node `node`'s `slot`: what it is stays, what its channels are wired to does not.
+fn slot_copy(m: &PlcSlot, node: Option<DeviceId>, slot_number: Option<u16>) -> PlcSlot {
+    let mut m = PlcSlot { node, slot_number, address: AddressPin { start: IoStart::default(), ..m.address }, ..m.clone() };
     for g in &mut m.groups {
         for x in g.channels.values_mut() {
             *x = Channel { signal: x.signal.clone(), safe: x.safe.clone(), safety: x.safety, ..Channel::default() };
@@ -186,13 +189,13 @@ impl Copier<'_, '_> {
     }
 
     /// Copy node `id` with its slots.
-    fn node(&mut self, id: DeviceId, device: &Device, node: &PlcRack, prefix: &str) -> Result<DeviceId, CmdError> {
+    fn node(&mut self, id: DeviceId, device: &Device, node: &PlcNode, prefix: &str) -> Result<DeviceId, CmdError> {
         let doc = self.ledger.document();
-        let own = PlcRack { address: None, start: IoStart::default(), ..node.clone() };
-        let new = self.device(id, Device { device_type: DeviceType::PlcRack(own), ..device.clone() }, prefix)?;
-        for (c, _) in crate::plc::rack::cards_naming(doc, id) {
-            let (Some(d), Some(m)) = (doc.devices().get(&c), crate::plc::edit::module_of(doc, c)) else { continue };
-            let device_type = DeviceType::PlcModule(slot_copy(m, Some(new), m.slot));
+        let own = PlcNode { start: IoStart::default(), ..node.clone() };
+        let new = self.device(id, Device { device_type: DeviceType::PlcNode(own), ..device.clone() }, prefix)?;
+        for (c, _) in crate::plc::node::slots_naming(doc, id) {
+            let (Some(d), Some(m)) = (doc.devices().get(&c), crate::plc::edit::slot_of(doc, c)) else { continue };
+            let device_type = DeviceType::PlcSlot(slot_copy(m, Some(new), m.slot_number));
             let slot_prefix = numbered_prefix(d).unwrap_or_else(|| prefix.to_string());
             self.device(c, Device { device_type, ..d.clone() }, &slot_prefix)?;
         }
@@ -206,7 +209,7 @@ struct Asked<'a> {
     device: &'a Device,
     prefix: String,
     /// A PLC slot's place on its node.
-    slot: Option<u32>,
+    slot_number: Option<u32>,
 }
 
 /// The devices `ids` to copy, each once, without those copied with another of them. Everything that can be refused is
@@ -214,7 +217,7 @@ struct Asked<'a> {
 fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<Asked<'_>>, CmdError> {
     let mut seen = BTreeSet::new();
     let ids: Vec<DeviceId> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
-    let mut free: BTreeMap<DeviceId, crate::plc::rack::FreeSlots> = BTreeMap::new();
+    let mut free: BTreeMap<DeviceId, crate::plc::node::FreeSlots> = BTreeMap::new();
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
         let device = doc.devices().get(&id).ok_or(CmdError::NotFound(Noun::Device))?;
@@ -226,12 +229,12 @@ fn asked(doc: &Document, ids: impl IntoIterator<Item = DeviceId>) -> Result<Vec<
             return Err(refused(why));
         }
         let prefix = numbered_prefix(device).ok_or_else(|| refused(NotDuplicated::NoNumber))?;
-        let node = match crate::plc::rack::rack_ref(doc, id) {
-            crate::plc::rack::RackRef::Rack(r) => Some(r),
+        let node = match crate::plc::node::node_ref(doc, id) {
+            crate::plc::node::NodeRef::Node(r) => Some(r),
             _ => None,
         };
-        let slot = node.map(|r| free.entry(r).or_insert_with(|| crate::plc::rack::FreeSlots::of(doc, r)).take(doc)).transpose()?;
-        out.push(Asked { id, device, prefix, slot });
+        let slot_number = node.map(|r| free.entry(r).or_insert_with(|| crate::plc::node::FreeSlots::of(doc, r)).take(doc)).transpose()?;
+        out.push(Asked { id, device, prefix, slot_number });
     }
     Ok(out)
 }
@@ -241,23 +244,23 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
     let doc = ledger.document();
     let mut to = Copier { ledger, ids, high, ops: Vec::new() };
     let mut made = Vec::with_capacity(list.len());
-    for Asked { id, device, prefix, slot } in list {
+    for Asked { id, device, prefix, slot_number } in list {
         let mut said = Vec::new();
         let new = match &device.device_type {
-            DeviceType::PlcRack(node) => {
-                let slots = doc.plc_modules(*id).count();
+            DeviceType::PlcNode(node) => {
+                let slots = doc.plc_slots(*id).count();
                 if slots > 0 {
                     said.push(format!("Its {} copied with it.", if slots == 1 { "slot is".into() } else { format!("{slots} slots are") }));
                 }
                 to.node(*id, device, node, prefix)?
             }
-            DeviceType::PlcModule(m) => {
-                let rack = m.rack.filter(|_| slot.is_some());
-                if let (Some(r), Some(s)) = (rack, slot) {
+            DeviceType::PlcSlot(m) => {
+                let node = m.node.filter(|_| slot_number.is_some());
+                if let (Some(r), Some(s)) = (node, slot_number) {
                     said.push(format!("It is in {} slot {s}.", tag_words(doc, r)));
                 }
-                let copy = slot_copy(m, rack, slot.and_then(|s| u16::try_from(s).ok()));
-                to.device(*id, Device { device_type: DeviceType::PlcModule(copy), ..(*device).clone() }, prefix)?
+                let copy = slot_copy(m, node, slot_number.and_then(|s| u16::try_from(s).ok()));
+                to.device(*id, Device { device_type: DeviceType::PlcSlot(copy), ..(*device).clone() }, prefix)?
             }
             DeviceType::TerminalStrip(s) => {
                 let copy = crate::terminal_strips::commands::copy::copy_of(doc, *id, device, s)?;
@@ -278,10 +281,10 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
         })
         .collect();
     for op in &mut to.ops {
-        if let Op::CreateDevice { device: Device { device_type: DeviceType::PlcRack(s), .. }, .. } = op
-            && let Some(cpu) = s.head.cpu().and_then(|c| copies.get(&c))
+        if let Op::CreateDevice { device: Device { device_type: DeviceType::PlcNode(s), .. }, .. } = op
+            && let Some(cpu) = s.cpu.and_then(|c| copies.get(&c))
         {
-            s.head.set_cpu(Some(*cpu));
+            s.cpu = Some(*cpu);
         }
     }
     Ok((to.ops, made))

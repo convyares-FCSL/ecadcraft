@@ -33,8 +33,8 @@ crate::word_enum! {
         Indicator,
         TerminalStrip,
         Connector,
-        PlcRack,
-        PlcModule,
+        PlcNode,
+        PlcSlot,
         Busbar,
         General,
     }
@@ -131,8 +131,8 @@ impl DeviceGroup {
             DeviceGroup::Load => load::FIELDS,
             DeviceGroup::Indicator => indicator::FIELDS,
             DeviceGroup::Connector => CONNECTOR_FIELDS,
-            DeviceGroup::PlcRack => PLC_RACK_FIELDS,
-            DeviceGroup::PlcModule => PLC_MODULE_FIELDS,
+            DeviceGroup::PlcNode => &[],
+            DeviceGroup::PlcSlot => PLC_SLOT_FIELDS,
             DeviceGroup::Busbar => busbar::FIELDS,
             DeviceGroup::TerminalStrip | DeviceGroup::General => &[],
         }
@@ -161,8 +161,8 @@ impl DeviceGroup {
             | DeviceGroup::Load
             | DeviceGroup::TerminalStrip
             | DeviceGroup::Connector
-            | DeviceGroup::PlcRack
-            | DeviceGroup::PlcModule
+            | DeviceGroup::PlcNode
+            | DeviceGroup::PlcSlot
             | DeviceGroup::Busbar
             | DeviceGroup::General => false,
         }
@@ -180,8 +180,8 @@ impl DeviceGroup {
             DeviceGroup::Indicator => "Indicator",
             DeviceGroup::TerminalStrip => "Terminal strip",
             DeviceGroup::Connector => "Connector",
-            DeviceGroup::PlcRack => "PLC node",
-            DeviceGroup::PlcModule => "PLC slot",
+            DeviceGroup::PlcNode => "PLC node",
+            DeviceGroup::PlcSlot => "PLC slot",
             DeviceGroup::Busbar => "Busbar",
             DeviceGroup::General => "General",
         }
@@ -223,10 +223,10 @@ pub enum DeviceType {
     TerminalStrip(TerminalStrip),
     /// X: plugs, sockets, bulkheads. (Boxed: a group with much data keeps every op small.)
     Connector(Box<Connector>),
-    /// K: a PLC station, with a CPU or a coupler at its head.
-    PlcRack(PlcRack),
-    /// K: an I/O, power or other module in a station.
-    PlcModule(PlcModule),
+    /// K: a PLC node, with a CPU or a coupler at its head.
+    PlcNode(PlcNode),
+    /// K: an I/O, power or other slot in a node.
+    PlcSlot(PlcSlot),
     /// WB: a busbar joining terminals as one conductor.
     Busbar(Busbar),
     /// Everything else: no fields and no methods of its own.
@@ -247,8 +247,8 @@ impl DeviceType {
             DeviceType::Indicator(_) => DeviceGroup::Indicator,
             DeviceType::TerminalStrip(_) => DeviceGroup::TerminalStrip,
             DeviceType::Connector(_) => DeviceGroup::Connector,
-            DeviceType::PlcRack(_) => DeviceGroup::PlcRack,
-            DeviceType::PlcModule(_) => DeviceGroup::PlcModule,
+            DeviceType::PlcNode(_) => DeviceGroup::PlcNode,
+            DeviceType::PlcSlot(_) => DeviceGroup::PlcSlot,
             DeviceType::Busbar(_) => DeviceGroup::Busbar,
             DeviceType::General => DeviceGroup::General,
         }
@@ -267,8 +267,8 @@ impl DeviceType {
             DeviceGroup::Indicator => DeviceType::Indicator(Indicator::default()),
             DeviceGroup::TerminalStrip => DeviceType::TerminalStrip(TerminalStrip::default()),
             DeviceGroup::Connector => DeviceType::Connector(Box::default()),
-            DeviceGroup::PlcRack => DeviceType::PlcRack(PlcRack::default()),
-            DeviceGroup::PlcModule => DeviceType::PlcModule(PlcModule::default()),
+            DeviceGroup::PlcNode => DeviceType::PlcNode(PlcNode::default()),
+            DeviceGroup::PlcSlot => DeviceType::PlcSlot(PlcSlot::default()),
             DeviceGroup::Busbar => DeviceType::Busbar(Busbar::default()),
             DeviceGroup::General => DeviceType::General,
         }
@@ -284,10 +284,20 @@ impl DeviceType {
             // A contact or a thermocouple has no supply: only a powered sensor is warned about.
             DeviceType::Sensor(s) => s.output.is_powered(),
             DeviceType::PowerSupply(_) | DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) | DeviceType::Busbar(_) => true,
-            DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => {
-                false
-            }
+            DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::General => false,
         }
+    }
+
+    /// Whether it is only the name of other devices together (a PLC node): it has no symbol, part or place in a panel of
+    /// its own.
+    pub fn is_collection(&self) -> bool {
+        matches!(self, DeviceType::PlcNode(_))
+    }
+
+    /// The rating fields this device takes, in its group's order: those of [`DeviceGroup::rating_fields`] its kind has.
+    /// What is offered for it and what is written on it both go by the field's `set`.
+    pub fn rating_fields(&self) -> impl Iterator<Item = &'static RatingField> {
+        self.group().rating_fields().iter().filter(|f| (f.set)(&mut self.clone(), None) != Err(fields::FieldError::NotHere))
     }
 
     /// Its set rating fields as shown, each with its field word ([`DeviceGroup::rating_fields`]),
@@ -324,7 +334,7 @@ impl DeviceType {
             DeviceType::Busbar(_) => DeviceType::Busbar(Busbar::default()),
             // A strip's ratings are its fuses'; what is on its rail, its jumper bars, parts and offer stay.
             DeviceType::TerminalStrip(s) => DeviceType::TerminalStrip(s.unrated()),
-            DeviceType::Connector(_) | DeviceType::PlcRack(_) | DeviceType::PlcModule(_) | DeviceType::General => self.clone(),
+            DeviceType::Connector(_) | DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::General => self.clone(),
         }
     }
 
@@ -340,10 +350,9 @@ impl DeviceType {
             DeviceType::Load(l) => l.problem(),
             DeviceType::Indicator(i) => i.problem(),
             DeviceType::PowerSupply(p) => p.problem(),
-            DeviceType::PlcRack(r) => r.problem(),
-            DeviceType::PlcModule(m) => m.problem(),
+            DeviceType::PlcSlot(m) => m.problem(),
             DeviceType::Busbar(b) => b.problem(),
-            DeviceType::General => None,
+            DeviceType::PlcNode(_) | DeviceType::General => None,
         }
     }
 
@@ -364,8 +373,8 @@ impl DeviceType {
             | DeviceType::Load(_)
             | DeviceType::Indicator(_)
             | DeviceType::Connector(_)
-            | DeviceType::PlcRack(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
@@ -383,8 +392,8 @@ impl DeviceType {
             | DeviceType::Load(_)
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
-            | DeviceType::PlcRack(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
@@ -402,8 +411,8 @@ impl DeviceType {
             | DeviceType::Indicator(_)
             | DeviceType::TerminalStrip(_)
             | DeviceType::Connector(_)
-            | DeviceType::PlcRack(_)
-            | DeviceType::PlcModule(_)
+            | DeviceType::PlcNode(_)
+            | DeviceType::PlcSlot(_)
             | DeviceType::Busbar(_)
             | DeviceType::General => None,
         }
@@ -626,33 +635,31 @@ const CONNECTOR_MAX_MM2: f64 = 300.0;
 
 /// A connector's rating fields, all from its datasheet: it has no rating line of its own, so they
 /// show in the Device tab, answers and BOM columns.
-/// A PLC station's rating fields, all from its head's datasheet: it has no rating line.
-static PLC_RACK_FIELDS: &[RatingField] = &[
-    rating_field!("supply", "Supply", Datasheet, crate::geometry::units::RatedVoltage, DeviceType::PlcRack(r) => r.supply),
+/// A PLC slot's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
+static PLC_SLOT_FIELDS: &[RatingField] = &[
+    rating_field!("supply", "Supply", Datasheet, crate::geometry::units::RatedVoltage, DeviceType::PlcSlot(m) => m.supply),
+    rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcSlot(m) => m.power),
     rating_field!(
         "backplane_budget",
         "Backplane current supplied",
         Datasheet,
         crate::geometry::units::MilliAmps,
-        DeviceType::PlcRack(r) => r.backplane_budget
+        DeviceType::PlcSlot(m) => m.backplane_budget
     ),
-    rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcRack(r) => r.power),
-];
-
-/// A PLC module's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
-static PLC_MODULE_FIELDS: &[RatingField] = &[RatingField {
-    word: "backplane_current",
-    label: "Backplane current",
-    source: FieldSource::Datasheet,
-    ty: fields::FieldType::SmallCurrent,
-    marker: Marker::None,
-    get: |t| if let DeviceType::PlcModule(m) = t { fields::shown(m.backplane_current) } else { None },
-    set: |t, v| {
-        let DeviceType::PlcModule(m) = t else { return Err(fields::FieldError::NotHere) };
-        fields::put_draw(&mut m.backplane_current, v)
+    RatingField {
+        word: "backplane_current",
+        label: "Backplane current",
+        source: FieldSource::Datasheet,
+        ty: fields::FieldType::SmallCurrent,
+        marker: Marker::None,
+        get: |t| if let DeviceType::PlcSlot(m) = t { fields::shown(m.backplane_current) } else { None },
+        set: |t, v| {
+            let DeviceType::PlcSlot(m) = t else { return Err(fields::FieldError::NotHere) };
+            fields::put_draw(&mut m.backplane_current, v)
+        },
+        reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
     },
-    reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
-}];
+];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),
@@ -722,7 +729,7 @@ impl ConnectorFamily {
     }
 }
 
-pub use crate::objects::plc::{PlcModule, PlcRack};
+pub use crate::objects::plc::{PlcNode, PlcSlot};
 
 /// A device's rating note: text that does not read as its group's
 /// rating ("see datasheet", a vendor code), never a second copy of the rating.
@@ -749,6 +756,10 @@ pub const MANUFACTURER_KEY: &str = "manufacturer";
 pub const SUPPLIER_PART_NO_KEY: &str = "supplier_part_no";
 /// The `setprop` key of a device's supplier (who it is ordered from).
 pub const SUPPLIER_KEY: &str = "supplier";
+/// The key of the web address of a part's datasheet.
+pub const DATASHEET_KEY: &str = "datasheet";
+/// The key of the web address of the company's own place for a part.
+pub const LINK_KEY: &str = "link";
 
 /// One of a device's text fields ([`crate::Device`]), named by the `setprop` key that routes to it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

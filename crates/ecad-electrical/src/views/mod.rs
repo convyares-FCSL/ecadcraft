@@ -50,6 +50,7 @@ use crate::plc::kept::Plc;
 use crate::reports::kept::ReportModels;
 
 use crate::circuits::kept::Touch;
+use crate::wires::raised::Raised;
 use ecad_model::look::Look;
 
 /// What the engine supplies to the views: the text look, and any later
@@ -162,6 +163,8 @@ pub struct Pending {
     tree: TreeScope,
     devices: DevicesScope,
     props: PropsScope,
+    /// While a potential has a minimum size.
+    raised: Option<Touch>,
 }
 
 /// What the changes since the Checks list, the rating results and the load tree were last caught up with reach, each noted
@@ -228,6 +231,8 @@ pub struct Work {
     pub walked: u64,
     /// PLC slots read again.
     pub slots: u64,
+    /// Nets whose minimum wire size was looked for again.
+    pub fed: u64,
 }
 
 impl std::ops::Sub for Work {
@@ -242,6 +247,7 @@ impl std::ops::Sub for Work {
             traced: self.traced - before.traced,
             walked: self.walked - before.walked,
             slots: self.slots - before.slots,
+            fed: self.fed - before.fed,
         }
     }
 }
@@ -283,6 +289,7 @@ pub struct Views {
     // Stage 1: indexes that depend only on the document.
     references: ReferencesView,
     connectors: ConnectorsView,
+    raised: Raised,
     // Stage 2: pages.
     pages: PagesView,
     frame: FrameView,
@@ -323,6 +330,7 @@ impl Views {
             inputs,
             references: ReferencesView::default(),
             connectors: ConnectorsView::default(),
+            raised: Raised::default(),
             reports: Whole::default(),
             plc: Whole::default(),
             pages: PagesView::new(registry),
@@ -477,7 +485,7 @@ impl Views {
         let slots = &mut self.work.slots;
         let plc = self.plc.read(|| {
             let plc = Plc::read(doc, &*self.inputs.look);
-            *slots += plc.cards.len() as u64;
+            *slots += plc.slots.len() as u64;
             plc
         });
         if let Some(view) = self.checks.get_mut() {
@@ -614,6 +622,12 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut pending.tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut pending.devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
+        if self.raised.on() {
+            let touch = pending.raised.get_or_insert_default();
+            for effect in &effects {
+                touch.note(before, effect);
+            }
+        }
         pending
     }
 
@@ -625,7 +639,8 @@ impl Views {
     /// After phase on the committed transaction's ops, then update every kept view, stage by
     /// stage, and merge their outcomes.
     pub fn finish(&mut self, after: &Document, tx_ops: &[Op], pending: Pending) -> Changes {
-        let Pending { mut references, mut connectors, mut pages, mut frame, after: noted, plc, mut tree, mut devices, mut props } = pending;
+        let Pending { mut references, mut connectors, mut pages, mut frame, after: noted, plc, mut tree, mut devices, mut props, mut raised } =
+            pending;
         let effects = Effects::of(tx_ops);
         let cx = NoteCx { doc: after, phase: Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut references);
@@ -671,6 +686,15 @@ impl Views {
             changes.frame_stale = true;
             changes.list = true;
         }
+        // The minimum size of a potential reaches the wires past its contacts, on any page.
+        if let Some(touch) = &mut raised {
+            for effect in &effects {
+                touch.note(after, effect);
+            }
+        }
+        let read = self.raised.read();
+        changes.pages.union(PageSet::Only(self.raised.update(after, raised.as_ref())));
+        self.work.fed += self.raised.read() - read;
         if ecad_model::document::ledger::verify_mode() {
             changes.problems.extend(self.verify(after));
         }
@@ -685,7 +709,11 @@ impl Views {
         if power.is_some() {
             self.power.set(PowerView::build(doc));
         }
-        self.references.check(doc).into_iter().chain(power).collect()
+        let raised = (!self.raised.as_built(doc)).then(|| "the minimum wire sizes kept are not the document's".to_string());
+        if raised.is_some() {
+            self.raised = Raised::build(doc);
+        }
+        self.references.check(doc).into_iter().chain(power).chain(raised).collect()
     }
 
     /// Open, reload, branch switch: rebuild every kept view from `doc`.
@@ -693,6 +721,7 @@ impl Views {
         self.epoch += 1;
         self.references = ReferencesView::build(doc);
         self.connectors = ConnectorsView::build(doc);
+        self.raised = Raised::build(doc);
         self.reports = Whole::default();
         self.plc = Whole::default();
         self.after = After::default();

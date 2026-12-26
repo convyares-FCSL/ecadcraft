@@ -10,24 +10,24 @@ fn io(h: &mut H, text: &str, dry: bool) -> Result<Value, String> {
     import(h, text, json!({"kind": "io", "dry_run": dry}))
 }
 
-/// Field `what` of channel `i` of the slot in `slot` of the project's only node.
-fn channel(doc: &Document, slot: u32, i: u32, what: &str) -> Option<String> {
-    ecad_electrical::plc::channels::field(doc, slot_in(doc, slot), i, what)
+/// Field `what` of channel `i` of the slot in `slot_number` of the project's only node.
+fn channel(doc: &Document, slot_number: u32, i: u32, what: &str) -> Option<String> {
+    ecad_electrical::plc::channels::field(doc, slot_in(doc, slot_number), i, what)
 }
 
-fn slot_in(doc: &Document, slot: u32) -> DeviceId {
-    let cards = doc.devices().iter().filter_map(|(id, d)| match &d.device_type {
-        ecad_model::DeviceType::PlcModule(m) if m.slot.map(u32::from) == Some(slot) => Some(*id),
+fn slot_in(doc: &Document, slot_number: u32) -> DeviceId {
+    let slots = doc.devices().iter().filter_map(|(id, d)| match &d.device_type {
+        ecad_model::DeviceType::PlcSlot(m) if m.slot_number.map(u32::from) == Some(slot_number) => Some(*id),
         _ => None,
     });
-    cards.into_iter().next().unwrap_or_else(|| panic!("no slot {slot}"))
+    slots.into_iter().next().unwrap_or_else(|| panic!("no slot {slot_number}"))
 }
 
 /// A project with a CPU and a DI slot in slot 1.
 fn with_a_node(seed: u64) -> H {
     let mut h = H::new(seed);
     h.run("plcadd", json!({"plc_type": "CPU"})).unwrap();
-    h.run("plcadd", json!({"plc_type": "DI", "slot": 1})).unwrap();
+    h.run("plcadd", json!({"plc_type": "DI", "slot_number": 1})).unwrap();
     h
 }
 
@@ -48,10 +48,10 @@ fn an_io_list_fills_channels_makes_the_slots_it_describes_and_the_devices_it_nam
     let doc = h.doc();
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("Tank full"));
     assert_eq!(channel(&doc, 1, 1, "text").as_deref(), Some("-B02"), "with no words, the channel names its device");
-    assert_eq!(channel(&doc, 2, 0, "tag").as_deref(), Some("Pump_Run"));
+    assert_eq!(channel(&doc, 2, 0, "plc_variable").as_deref(), Some("Pump_Run"));
     assert_eq!(channel(&doc, 2, 17, "text").as_deref(), Some("Pump lamp"), "the slot has the channels its rows need");
     assert!(device(&doc, "-K07").definition.is_some());
-    assert_eq!(r["slots"][0]["slot"], 2);
+    assert_eq!(r["slots"][0]["slot_number"], 2);
     h.run("undo", json!({})).unwrap();
     assert_eq!(h.doc(), before);
 }
@@ -67,7 +67,7 @@ fn a_list_makes_a_node_from_a_row_that_says_it_is_one() {
     let doc = h.doc();
     assert_eq!(device(&doc, "-A05").description.as_ref().unwrap().to_string(), "Pump PLC");
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("Level"));
-    assert_eq!(doc.devices().len(), 4, "the node, its slot and both devices");
+    assert_eq!(doc.devices().len(), 5, "the node, its CPU, its slot and both devices");
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn a_list_changes_no_slots_type_and_gives_no_channel_twice() {
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("One"));
     assert_eq!(channel(&doc, 1, 2, "kind").as_deref(), Some("DI"));
     assert_eq!(channel(&doc, 1, 2, "text").as_deref(), Some("Two"), "the rest of the row goes in");
-    assert_eq!(doc.devices().len(), 2, "no slot is made from rows that do not agree");
+    assert_eq!(doc.devices().len(), 3, "no slot is made from rows that do not agree");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn a_plc_variable_is_one_channels_and_two_can_change_places() {
     io(&mut h, "Slot,Channel,PLC variable\n1,0,A\n1,1,B\n1,2,C\n", false).unwrap();
     io(&mut h, "Slot,Channel,PLC variable\n1,0,B\n1,1,A\n", false).unwrap();
     let doc = h.doc();
-    assert_eq!((channel(&doc, 1, 0, "tag").as_deref(), channel(&doc, 1, 1, "tag").as_deref()), (Some("B"), Some("A")));
+    assert_eq!((channel(&doc, 1, 0, "plc_variable").as_deref(), channel(&doc, 1, 1, "plc_variable").as_deref()), (Some("B"), Some("A")));
     // Channel 3 cannot take C, which channel 2 has; so channel 0 keeps B and channel 1 cannot have it either.
     let r = io(&mut h, "Slot,Channel,PLC variable\n1,3,c\n1,0,C\n1,1,B\n", false).unwrap();
     assert_eq!(r["written"], false, "{r}");

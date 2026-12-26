@@ -35,6 +35,8 @@ language has a second word for a part's field.
 | Manufacturer Part No | The manufacturer's number for it | Part number, on its own |
 | Supplier | Who it is bought from | |
 | Supplier Part No | The supplier's number for it | Article number, Order code |
+| Datasheet | The web address of the manufacturer's page or document about a part: only the address is kept | Data sheet, URL |
+| Link | The web address of the company's own place for a part, such as SharePoint | Web link, URL |
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
 | Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
@@ -57,8 +59,9 @@ language has a second word for a part's field.
 | Location | Where it is, the IEC 81346 `+` aspect | |
 | Custom | The choice, on a list of types, for values typed on that one cable, gland or wire; **Save as type** puts them on the list | Other, Manual, Own |
 | Part type | What a part line is on its device: **Main part**, or what an accessory is ([Part type](#part-type)) | Type, on its own; Accessory type |
-| Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Card type, Slot type, Card function |
-| Node | A collection of PLC slots, or one device on a network ([PLC](../design/plc.md)) | Rack, Station |
+| Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Category, Wire style (for a wire type); Card type, Slot type, Card function |
+| Node | A collection of PLC slots ([PLC](../design/plc.md)) | Rack, Station |
+| Network connection | One place a device joins a network: its network, name, address and ports ([Devices](../user/devices.md#network-connections)) | Protocol, Fieldbus, for the field |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
 | User field 1 to User field 5 | A field of your own on a device, cable, enclosure, loose item or page, in Settings; everywhere else it is shown by the name you give it, and not shown while it has none ([User fields](../design/object-model.md#user-fields)) | Custom field, Attribute |
@@ -82,10 +85,10 @@ name wherever the field appears.
 | Tag | typed (identity) | identity |
 | Description | typed (none at placement; lists and the BOM show the symbol's name meanwhile) | yes |
 | Location, function | typed (entries of the project's lists) | yes |
-| Device type and its rating fields (current, voltage, curve …) | typed, per device group | yes (the group's rating) |
+| Device type and its rating fields (current, voltage, curve …) | typed, per device group; a device has only the ones its kind takes | yes (the group's rating) |
 | Has polarity (it works one way round only) | typed (as its symbol unless set) | no |
 | Part of (sub-part's device and name) | typed | no |
-| Datasheet: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
+| Datasheet values: size, mounting, cut-out, pitch | typed | no (yes for devices in a panel) |
 | Images | typed (links to the project's images) | no |
 | User field 1 to 5 | user | never |
 
@@ -106,6 +109,7 @@ One shape for both (an accessory also has a kit, the sub-items it is counted per
 | Include in BOM | typed (blank: it is) | no |
 | Consumable | typed (blank: a rail, trunking run and busbar are, anything else is not) | no |
 | Stock length (for a part in metres) | typed | no |
+| Datasheet, Link (`http://` or `https://`) | typed | no |
 | Kit, For (the sub-items) (accessory) | typed | no |
 | Connector half (accessory of a connector) | chosen: the socket half or the plug half (blank: the first drawn) | no |
 | Part type (accessory) | chosen: a built-in kind or one of the project's list; or typed: a name of one's own | no |
@@ -151,7 +155,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Field | Kind | Required |
 | --- | --- | --- |
 | Item id | identity | identity |
-| Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
+| Part (as above: description, manufacturer, manufacturer part number, supplier, supplier part number, quantity, unit, pack sizes, include in BOM, consumable, stock length, datasheet, link) | typed | description, manufacturer, manufacturer part number, quantity, unit: yes |
 | Tag, location, function | typed | no |
 | User field 1 to 5 | user | never |
 
@@ -160,7 +164,7 @@ part type reads **Main part** and is no choice. An accessory may say what it is:
 | Field | Kind | Required |
 | --- | --- | --- |
 | Enclosure: its location entry; run: its id | identity | identity |
-| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable; an enclosure: pack sizes; a run: stock length) | typed | no |
+| Part (manufacturer, manufacturer part number, supplier, supplier part number, description, include in BOM, consumable, datasheet, link; an enclosure: pack sizes; a run: stock length) | typed | no |
 | Enclosure: user field 1 to 5 | user | never |
 
 The BOM row's words come from the size or profile unless the part has its own description.
@@ -256,9 +260,9 @@ What each one is: [PLC](../design/plc.md).
 
 | Field | Kind | Required |
 | --- | --- | --- |
-| Node: network, address, head, address style, supply, backplane budget, power | typed | no |
+| Node: its CPU, address style, slots, first slot | typed | no |
 | Slot: node, number | typed | yes |
-| Slot: PLC type, attributes, address, start, size, backplane current | typed | PLC type: yes; others no |
+| Slot: PLC type, attributes, address, start, size, supply, power, backplane budget, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
 | Channel: signal (its kind and exact name) | typed | no: it has its slot's |
 | Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |
@@ -272,6 +276,18 @@ What each one is: [PLC](../design/plc.md).
 | Folder, kind, page type, sheet, title block | typed | no |
 | Location, function | typed | no |
 | User field 1 to 5 | user | never |
+
+## Revision
+
+Each belongs to one revision, and an issued revision keeps its own. A title block or the revision table shows them.
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Rev, Description | typed | yes, to issue |
+| Date | typed (blank: the day it is issued) | no |
+| Drawn, Checked, Approved | typed: the person's name | no |
+| Drawn date, Checked date, Approved date | typed: a date | no |
+| ECR | typed: the change request | no |
 
 ## Image
 

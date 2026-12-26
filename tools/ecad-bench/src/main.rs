@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--part <measure|container|history|reports|strips|text|wires|plc|panel|underlay|release|calls|window> <file>`:
+    // `--part <measure|container|history|reports|strips|text|wires|plc|panel|underlay|release|print|calls|window> <file>`:
     // one group of rows on a written project, printed as it is measured; the full table needs a tier run.
     if let [flag, part, file] = args.as_slice()
         && flag == "--part"
@@ -263,15 +263,15 @@ fn main() -> ExitCode {
         return match r {
             Ok(t) => {
                 println!(
-                    "style_tag {:.1} ms, textstyle {:.1} ms, propredraw {:.1} ms, standard_remove {:.1} ms, open {:.0} ms, open_styled {:.0} ms, wire_category {:.1} ms, category_net {:.1} ms, potential_net {:.1} ms",
+                    "style_tag {:.1} ms, textstyle {:.1} ms, propredraw {:.1} ms, standard_remove {:.1} ms, open {:.0} ms, open_styled {:.0} ms, wire_type {:.1} ms, wire_type_net {:.1} ms, potential_net {:.1} ms",
                     t.style_tag_ms,
                     t.textstyle_ms,
                     t.propredraw_ms,
                     t.standard_remove_ms,
                     t.open_ms,
                     t.open_styled_ms,
-                    t.wire_category_ms,
-                    t.category_net_ms,
+                    t.wire_type_ms,
+                    t.wire_type_net_ms,
                     t.potential_net_ms
                 );
                 ExitCode::SUCCESS
@@ -424,7 +424,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `--per-edit <file|new> <counts>`: setstyle, wire and category per edit as landed wires accumulate
+    // `--per-edit <file|new> <counts>`: setstyle, wire and wire type per edit as landed wires accumulate
     // (counts comma-separated, as 100,200,400).
     if let [flag, file, counts] = args.as_slice()
         && flag == "--per-edit"
@@ -439,9 +439,9 @@ fn main() -> ExitCode {
             });
         return match r {
             Ok(rows) => {
-                println!("{:>6} {:>12} {:>9} {:>12}", "wires", "setstyle ms", "wire ms", "category ms");
+                println!("{:>6} {:>12} {:>9} {:>12}", "wires", "setstyle ms", "wire ms", "wire type ms");
                 for r in rows {
-                    println!("{:>6} {:>12.2} {:>9.2} {:>12.2}", r.wires, r.setstyle_ms, r.wire_ms, r.category_ms);
+                    println!("{:>6} {:>12.2} {:>9.2} {:>12.2}", r.wires, r.setstyle_ms, r.wire_ms, r.wire_type_ms);
                 }
                 ExitCode::SUCCESS
             }

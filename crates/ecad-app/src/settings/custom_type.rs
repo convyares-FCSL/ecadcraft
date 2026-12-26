@@ -69,6 +69,8 @@ fn keys(on: On) -> &'static [&'static str] {
             "manufacturer_part_no",
             "description",
             "pack_size",
+            "datasheet",
+            "link",
             "rated_current",
             "rated_at",
             "max_temperature",
@@ -84,6 +86,8 @@ fn keys(on: On) -> &'static [&'static str] {
             "supplier",
             "supplier_part_no",
             "description",
+            "datasheet",
+            "link",
         ],
     }
 }
@@ -163,7 +167,12 @@ pub fn show(ui: &mut egui::Ui, id: &str, values: &Values, state: &mut State, wri
             }
         } else {
             let mut text = state.edits.get(f.key).cloned().unwrap_or_else(|| f.text.clone());
-            let r = control::row(ui, label, |ui| TextEntry::new(&mut text, label).author_id(&name).read_only(!writable).show(ui));
+            let r = control::row(ui, label, |ui| {
+                crate::shell::web::beside(ui, &name, f.key, &f.text, |ui, width| {
+                    let entry = TextEntry::new(&mut text, label).author_id(&name).read_only(!writable);
+                    if ecad_electrical::styles::is_web(f.key) { entry.width(width).show(ui) } else { entry.show(ui) }
+                })
+            });
             if r.lost_focus() {
                 state.edits.remove(f.key);
                 if !crate::shell::keys::escape_pressed(ui.ctx()) && text.trim() != f.text {

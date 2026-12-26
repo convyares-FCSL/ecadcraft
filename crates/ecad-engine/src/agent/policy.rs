@@ -77,8 +77,9 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     "exportdxf",
     // The pre-release check reads the project and records nothing.
     "prerelease",
-    // Show Hidden Text is a display state (like a cable view) and records nothing.
+    // Show Hidden Text and Wire order are display states (like a cable view) and record nothing.
     "hiddentext",
+    "showwireorder",
     // The panel exchange file for a 3D program reads one enclosure and records nothing (a `path` is
     // refused in every mode: the reply then holds the file as data).
     "panelexport",

@@ -25,17 +25,32 @@ pub static WIRE_JOIN: Entry = Entry {
     project: ProjectSource::Property,
 };
 
-/// `wiring.tee_direction`: whether a T shows which way its wires run (on).
-pub static WIRING_TEE_DIRECTION: Entry = Entry {
-    key: "wiring.tee_direction",
-    label: "Show which way the wires run at a T",
+ecad_model::word_enum! {
+    /// How a T is drawn: a dot, or the line turning into the way its wire goes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum TeeForm {
+        #[default]
+        Dot,
+        Angle,
+    }
+}
+
+/// `wiring.tee_form`: how a T is drawn, `dot` or `angle` ([`TeeForm`]).
+pub static WIRING_TEE_FORM: Entry = Entry {
+    key: "wiring.tee_form",
+    label: "T's drawn as",
     group: "Wires",
 
-    kind: Kind::Flag,
+    kind: Kind::Choice(<TeeForm as ecad_model::Word>::WORDS),
     slot: Slot::new(&crate::defaults::data::DATA),
     levels: SP,
     project: ProjectSource::Property,
 };
+
+/// The project's [`WIRING_TEE_FORM`].
+pub fn tee_form(doc: &ecad_model::Document) -> TeeForm {
+    ecad_model::registry::resolve(doc, &WIRING_TEE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
+}
 
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
@@ -306,6 +321,30 @@ pub static INCOMING_SUPPLY: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.incoming_protected_at`: what the protective device ahead of the incoming supply is rated (`32 A`), or `none`
+/// ([`crate::wires::incoming`]); not known until it is typed.
+pub static INCOMING_PROTECTED_AT: Entry = Entry {
+    key: "wiring.incoming_protected_at",
+    label: "Incoming supply protected at",
+    group: "Wires",
+    kind: Kind::Parsed { max_chars: 16, parse: |s| crate::wires::incoming::read_amps(s).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// `wiring.minimum_sizes`: the smallest size of the panel wires of each potential named (`24V = 0.75, L1 = 1.5`), or `none`
+/// ([`crate::wires::minimum`]); a minimum in the potentials table comes before it.
+pub static MINIMUM_SIZES: Entry = Entry {
+    key: "wiring.minimum_sizes",
+    label: "Minimum wire sizes",
+    group: "Wires",
+    kind: Kind::Parsed { max_chars: 512, parse: |s| crate::wires::minimum::read_list(s).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The project only: the numbering pass in `ecad_model` reads these three from the project
 /// ([`ecad_model::connectivity::wiring::Numbering`]), so a standard may not set them.
 const PROJECT: &[Level] = &[Level::Project];
@@ -383,8 +422,10 @@ pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
-    &WIRING_TEE_DIRECTION,
+    &WIRING_TEE_FORM,
     &INCOMING_SUPPLY,
+    &INCOMING_PROTECTED_AT,
+    &MINIMUM_SIZES,
     &WIRING_LABEL_RULE,
     &WIRING_LABEL_MIN_LENGTH,
     &WIRING_LABEL_FORM,

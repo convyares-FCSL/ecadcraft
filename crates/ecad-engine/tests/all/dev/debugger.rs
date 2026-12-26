@@ -775,7 +775,7 @@ fn an_io_link_ports_points_read_raw_and_readable() {
     assert!(objects::printable(&rec.shown).contains(".0.RES"), "the record holds the roles");
 }
 
-/// A PLC rack's own slots and a card's own pin layout and address style, a cable's type as written with the cores its notation
+/// A PLC node's own slots and a slot's own pin layout and address style, a cable's type as written with the cores its notation
 /// names, and a wire's run length read in the inspector's Raw and Readable views as typed fields, and the stored
 /// records hold them.
 #[test]
@@ -784,11 +784,11 @@ fn typed_plc_cable_and_wire_values_read_raw_and_readable() {
     let (mut h, _c1, _c2, w) = small_project(53);
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": d.path("typed.ecad")})).unwrap();
-    let rack: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "device");
-    let card: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
-    h.run("setprop", json!({"device": rack.hex(), "key": "plc.slots", "value": "12"})).unwrap();
-    h.run("setprop", json!({"device": card.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
-    h.run("plcaddress", json!({"card": card.hex(), "style": "slot"})).unwrap();
+    let node: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plccpu", "at": [300, 100]})).unwrap(), "node");
+    let slot: ecad_model::DeviceId = common::id(&h.run("place", json!({"symbol": "plcai", "at": [360, 100]})).unwrap(), "device");
+    h.run("setprop", json!({"device": node.hex(), "key": "plc.slots", "value": "12"})).unwrap();
+    h.run("setprop", json!({"device": slot.hex(), "key": "plc.pins", "value": "channel"})).unwrap();
+    h.run("plcaddress", json!({"slot": slot.hex(), "style": "slot"})).unwrap();
     h.run("cablenew", json!({"cores": "7G1.5"})).unwrap();
     h.run("setprop", json!({"wire": w.hex(), "key": "length", "value": "12.5"})).unwrap();
     h.write().unwrap();

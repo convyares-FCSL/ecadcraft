@@ -1,5 +1,5 @@
 //! The tile model, `plcpage`, the
-//! ruled I/O sheet and the `plcrack` sheet.
+//! ruled I/O sheet and the `plcnodes` sheet.
 
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::plc::ChannelState;
@@ -10,10 +10,10 @@ use ecad_model::{DeviceId, PageId};
 use serde_json::{Value, json};
 
 use crate::common::{H, id, pts};
-use crate::plc::contracts::placed;
+use crate::plc::contracts::{placed, placed_node};
 
-/// A CPU with a DI card in slot 1 wired to eight lamps through a fence, an AI card in slot 2 and a
-/// DQ card in slot 3, none of the AI's or DQ's channels drawn (the I/O fixture).
+/// A CPU with a DI slot in slot 1 wired to eight lamps through a fence, an AI slot in slot 2 and a
+/// DQ slot in slot 3, none of the AI's or DQ's channels drawn (the I/O fixture).
 struct F {
     h: H,
     cpu: DeviceId,
@@ -24,7 +24,7 @@ struct F {
 
 fn fixture(seed: u64) -> F {
     let mut h = H::new(seed);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     let ai = placed(&mut h, "plcai", 140.0, 400.0);
     let dq = placed(&mut h, "plcdq", 180.0, 400.0);
@@ -33,7 +33,7 @@ fn fixture(seed: u64) -> F {
         placed(&mut h, "lamp", x, 260.0);
         h.run("wire", json!({"points": pts(&[(x, 255.0), (x, 150.0)])})).unwrap();
     }
-    h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [255.0, 200.0]})).unwrap();
     F { h, cpu, di, ai, dq }
 }
 
@@ -69,7 +69,7 @@ fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
         (vec![16, 16, 16], 44.0, vec![vec![seg(0, 0, 16, false), seg(1, 0, 16, false)], vec![seg(2, 0, 16, false)]]),
         // Longer than a whole sheet: filled, then continued.
         (vec![4, 60], 44.0, vec![vec![seg(0, 0, 4, false), seg(1, 0, 35, false)], vec![seg(1, 35, 60, true)]]),
-        // A card with no channels still has its heading.
+        // A slot with no channels still has its heading.
         (vec![0], 44.0, vec![vec![seg(0, 0, 0, false)]]),
     ];
     for (rows, height, want) in cases {
@@ -82,10 +82,10 @@ fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
 }
 
 #[test]
-fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
+fn the_io_sheet_is_a_ruled_table_per_slot_with_its_heading_above() {
     let F { mut h, di, dq, .. } = fixture(5101);
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "8"})).unwrap();
-    h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
+    h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
     // 16 + 4 + 8 rows, the node's line, three headings and header rows, two gaps: one sheet.
     assert_eq!(sheets_of(&mut h, page), 1);
@@ -104,7 +104,7 @@ fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     }
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked");
     h.run("setprop", json!({"device": dq.hex(), "key": "plc.channels", "value": "16"})).unwrap();
-    // A 60-channel card splits with `(continued)` on the next sheet; the DQ card follows it there
+    // A 60-channel slot splits with `(continued)` on the next sheet; the DQ slot follows it there
     // only if it fits (here it takes a third).
     h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
     assert_eq!(sheets_of(&mut h, page), 3);
@@ -124,18 +124,18 @@ fn the_io_sheet_count_is_the_drawn_count() {
 // ---------------------------------------------------------------- tiles
 
 #[test]
-fn tiles_of_a_rack_slots_squares_and_totals() {
+fn tiles_of_a_node_slots_squares_and_totals() {
     let F { mut h, cpu, di, ai, dq } = fixture(5103);
-    h.run("plcchannel", json!({"card": ai.hex(), "channel": 1, "text": "Tank level"})).unwrap();
+    h.run("plcchannel", json!({"slot": ai.hex(), "channel": 1, "text": "Tank level"})).unwrap();
     let d = h.doc();
     let (tiles, totals, chips) = h.cfg(|p| {
         let plc = &p.reports().plc;
-        let rack = plc.racks.get(&cpu).unwrap().clone();
-        (overview::rack_tiles(&d, plc, &rack), overview::chip_counts(plc, &overview::chips(plc)[0]), overview::chips(plc))
+        let node = plc.nodes.get(&cpu).unwrap().clone();
+        (overview::node_tiles(&d, plc, &node), overview::chip_counts(plc, &overview::chips(plc)[0]), overview::chips(plc))
     });
     let kinds: Vec<TileKind> = tiles.iter().map(|t| t.kind).collect();
-    assert_eq!(kinds, [TileKind::Rack(cpu), TileKind::Card(di), TileKind::Card(ai), TileKind::Card(dq), TileKind::Free]);
-    assert_eq!(tiles[0].range, "32 slots, 3 used");
+    assert_eq!(kinds, [tiles[0].kind, TileKind::Slot(di), TileKind::Slot(ai), TileKind::Slot(dq), TileKind::Free]);
+    assert_eq!((tiles[0].head.as_str(), tiles[0].tag.as_str(), tiles[0].what.as_str()), ("Slot 0", "-N01S00", "CPU"));
     assert_eq!(
         (tiles[1].head.as_str(), tiles[1].tag.as_str(), tiles[1].what.as_str()),
         ("Slot 1", "-N01S01", "DI 16"),
@@ -157,12 +157,12 @@ fn tiles_of_a_rack_slots_squares_and_totals() {
 fn a_channel_with_a_check_is_red_and_counted() {
     let F { mut h, cpu, di, .. } = fixture(5104);
     // Channel 3 typed with channel 0's address: an `address-twice` row names it.
-    h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
+    h.run("plcchannel", json!({"slot": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
     let d = h.doc();
     let tile = h.cfg(|p| {
         let plc = &p.reports().plc;
-        let rack = plc.racks.get(&cpu).unwrap().clone();
-        overview::rack_tiles(&d, plc, &rack).into_iter().find(|t| t.kind == TileKind::Card(di)).unwrap()
+        let node = plc.nodes.get(&cpu).unwrap().clone();
+        overview::node_tiles(&d, plc, &node).into_iter().find(|t| t.kind == TileKind::Slot(di)).unwrap()
     });
     assert!(tile.squares[3].check);
     assert!(tile.checks >= 1);
@@ -172,14 +172,14 @@ fn a_channel_with_a_check_is_red_and_counted() {
 fn plcracks_returns_the_tile_data_and_records_nothing() {
     let F { mut h, .. } = fixture(5105);
     let head = h.head();
-    let v = h.run("plcracks", json!({})).unwrap();
+    let v = h.run("plcnodes", json!({})).unwrap();
     assert_eq!(h.head(), head);
-    let di = &v["racks"][0]["cards"][0];
+    let di = &v["nodes"][0]["slots"][1];
     assert_eq!(di["tag"], "-N01S01");
     assert_eq!(di["range"], json!({"inputs": "I0.0\u{2013}I1.7", "outputs": null}));
     assert_eq!(di["checks"], 0);
     assert_eq!(di["pages"].as_array().map(Vec::len), Some(1));
-    let dq = &v["racks"][0]["cards"][2];
+    let dq = &v["nodes"][0]["slots"][3];
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
 }
 
@@ -190,7 +190,7 @@ fn make_its_page_draws_every_channel_and_undo_removes_it() {
     let F { mut h, ai, .. } = fixture(5106);
     let pages = h.doc().page_order().len();
     let head = h.head();
-    let v = h.run("plcpage", json!({"card": ai.hex()})).unwrap();
+    let v = h.run("plcpage", json!({"slot": ai.hex()})).unwrap();
     assert_eq!(h.head(), head + 1, "one transaction");
     assert_eq!(v["title"], "-N01S02 AI 4");
     assert_eq!(v["channels"], json!([0, 1, 2, 3]));
@@ -199,25 +199,25 @@ fn make_its_page_draws_every_channel_and_undo_removes_it() {
     let page: PageId = id(&v, "page");
     let d = h.doc();
     assert_eq!(d.page_order().len(), pages + 1);
-    assert_eq!(d.page_order().iter().position(|p| *p == page), Some(1), "after the rack's last card page");
+    assert_eq!(d.page_order().iter().position(|p| *p == page), Some(1), "after the node's last slot page");
     assert_eq!(d.representations_on(page).count(), 4);
     // Every channel drawn: refused, and it says where.
-    let e = h.run("plcpage", json!({"card": ai.hex()})).unwrap_err();
+    let e = h.run("plcpage", json!({"slot": ai.hex()})).unwrap_err();
     assert!(e.starts_with("All 4 channels of -N01S02 are drawn ("), "{e}");
     h.cmdline("u");
     assert_eq!(h.doc().page_order().len(), pages);
-    let tile_pages = h.cfg(|p| p.reports().plc.cards.get(&ai).map(|c| c.chans.len()));
+    let tile_pages = h.cfg(|p| p.reports().plc.slots.get(&ai).map(|c| c.chans.len()));
     assert_eq!(tile_pages, Some(0), "the channels went with the page");
 }
 
 #[test]
-fn make_its_page_draws_a_card_with_no_body_and_places_it() {
+fn make_its_page_draws_a_slot_with_no_body_and_places_it() {
     let mut h = H::new(5107);
     placed(&mut h, "plccpu", 50.0, 400.0);
-    // A card drawn only by a channel cell (no body), then its page draws the rest and the body.
+    // A slot drawn only by a channel cell (no body), then its page draws the rest and the body.
     let v = h.run("place", json!({"symbol": "chdq", "at": [100.0, 100.0]})).unwrap();
-    let card: DeviceId = id(&v, "device");
-    let r = h.run("plcpage", json!({"card": card.hex()})).unwrap();
+    let slot: DeviceId = id(&v, "device");
+    let r = h.run("plcpage", json!({"slot": slot.hex()})).unwrap();
     assert_eq!(r["body"], true);
     assert_eq!(r["channels"].as_array().map(Vec::len), Some(15));
     let page: PageId = id(&r, "page");
@@ -231,18 +231,19 @@ fn make_its_page_refuses_in_words() {
     let F { mut h, cpu, ai, .. } = fixture(5108);
     let head = h.head();
     for (params, want) in [
-        (json!({"card": cpu.hex()}), "is drawn"),
-        (json!({"card": ai.hex(), "after": "999999999999"}), "No page 999999999999."),
-        (json!({"card": ai.hex(), "after": "x".repeat(10_000)}), "`after` is a page number"),
-        (json!({"card": ai.hex(), "after": [1]}), "`after` must be text"),
-        (json!({"card": "-Z99"}), ""),
+        (json!({"slot": cpu.hex()}), "-N01 is a node, which has no symbol"),
+        (json!({"slot": "-N01S00"}), "is drawn"),
+        (json!({"slot": ai.hex(), "after": "999999999999"}), "No page 999999999999."),
+        (json!({"slot": ai.hex(), "after": "x".repeat(10_000)}), "`after` is a page number"),
+        (json!({"slot": ai.hex(), "after": [1]}), "`after` must be text"),
+        (json!({"slot": "-Z99"}), ""),
         (json!({}), ""),
     ] {
         let e = h.run("plcpage", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
     h.run("devicedelete", json!({"device": ai.hex()})).unwrap();
-    assert!(h.run("plcpage", json!({"card": ai.hex()})).is_err());
+    assert!(h.run("plcpage", json!({"slot": ai.hex()})).is_err());
     assert_eq!(h.head(), head + 1, "only the delete was recorded");
 }
 
@@ -252,22 +253,22 @@ fn the_page_title_pattern_is_bounded() {
     for bad in ["x".repeat(10_000), "{nope}".to_string(), "{tag".to_string()] {
         assert!(h.run("setdefault", json!({"key": "plc.page.title", "value": bad})).is_err(), "{bad}");
     }
-    h.run("setdefault", json!({"key": "plc.page.title", "value": "{rack} slot {slot:02} {type}"})).unwrap();
-    let v = h.run("plcpage", json!({"card": ai.hex()})).unwrap();
+    h.run("setdefault", json!({"key": "plc.page.title", "value": "{node} slot {slot_number:02} {plc_type}"})).unwrap();
+    let v = h.run("plcpage", json!({"slot": ai.hex()})).unwrap();
     assert_eq!(v["title"], "-N01 slot 02 AI");
 }
 
-// ---------------------------------------------------------------- the rack sheet
+// ---------------------------------------------------------------- the node sheet
 
 #[test]
-fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
+fn the_node_sheet_draws_a_heading_and_tiles_per_node() {
     let F { mut h, .. } = fixture(5110);
-    let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"generated": "plcnodes"})).unwrap(), "page");
     assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC nodes"));
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
-    assert!(t.iter().any(|x| x == "-N01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
-    for w in ["Head", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-N01S01", "-N01S02", "-N01S03"] {
+    assert!(t.iter().any(|x| x == "-N01 \u{b7} 32 slots, 3 used"), "{t:?}");
+    for w in ["CPU", "Slot 0", "-N01S00", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-N01S01", "-N01S02", "-N01S03"] {
         assert!(t.iter().any(|x| x == w), "{w} in {t:?}");
     }
     assert!(t.iter().any(|x| x.starts_with('\u{2192}')), "a place: {t:?}");
@@ -275,38 +276,38 @@ fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
 }
 
 #[test]
-fn the_rack_sheet_without_racks_says_so() {
+fn the_node_sheet_without_nodes_says_so() {
     let mut h = H::new(5111);
-    let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
+    let page: PageId = id(&h.run("newpage", json!({"generated": "plcnodes"})).unwrap(), "page");
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
-    assert!(t.iter().any(|x| x == sheets::NO_RACKS), "{t:?}");
+    assert!(t.iter().any(|x| x == sheets::NO_NODES), "{t:?}");
 }
 
 #[test]
-fn a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
+fn a_node_of_many_tiles_wraps_and_continues_on_sheets() {
     let mut h = H::new(5112);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     h.run("setprop", json!({"device": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
-    let card = placed(&mut h, "plcdi", 100.0, 400.0);
-    h.run("plcslot", json!({"card": card.hex(), "slot": 999})).unwrap();
-    let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
-    // 999 slots shown (998 free and the card), the rack tile: 1000 tiles, 9 a row, 112 rows.
+    let slot = placed(&mut h, "plcdi", 100.0, 400.0);
+    h.run("plcslot", json!({"slot": slot.hex(), "slot_number": 999})).unwrap();
+    let page: PageId = id(&h.run("newpage", json!({"generated": "plcnodes"})).unwrap(), "page");
+    // 999 slots shown (998 free and the slot), the node tile: 1000 tiles, 9 a row, 112 rows.
     let n = sheets_of(&mut h, page);
     assert!(n > 10, "{n}");
     let t = texts(&mut h, page);
     assert!(!t.is_empty());
-    let _: Value = h.run("plcracks", json!({})).unwrap();
+    let _: Value = h.run("plcnodes", json!({})).unwrap();
 }
 
-// ---------------------------------------------------------------- the card on the page
+// ---------------------------------------------------------------- the slot on the page
 
 /// The frame parts of `page`: (lines, texts).
 fn frame(h: &mut H, page: PageId) -> (Vec<(ecad_model::Pt, ecad_model::Pt)>, Vec<String>) {
     let d = h.doc();
     let mut lines = Vec::new();
     let mut texts = Vec::new();
-    for p in ecad_engine::plc::draw::card::parts_on_page(&d, page) {
+    for p in ecad_engine::plc::draw::slot::parts_on_page(&d, page) {
         match p.shape {
             ecad_electrical::references::devices::table::Shape::Line(a, b) => lines.push((a, b)),
             ecad_electrical::references::devices::table::Shape::Text { value, .. } => texts.push(value),
@@ -321,12 +322,12 @@ fn slanted(l: &(ecad_model::Pt, ecad_model::Pt)) -> bool {
 }
 
 #[test]
-fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
+fn a_d_e_one_frame_per_run_with_break_edges_where_the_slot_goes_on() {
     let F { mut h, di, .. } = fixture(5120);
-    h.run("setdefault", json!({"key": "plc.card.tag", "level": "project", "value": "own"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.slot.tag", "level": "project", "value": "own"})).unwrap();
     let page = h.first_page();
     let runs = ecad_electrical::plc::draw::runs_on_page(&h.doc(), page);
-    let di_runs: Vec<_> = runs.iter().filter(|r| r.card == di).collect();
+    let di_runs: Vec<_> = runs.iter().filter(|r| r.slot == di).collect();
     assert_eq!(di_runs.len(), 2, "the fenced cells and the body elsewhere on the page");
     let cells = di_runs.iter().find(|r| r.first == Some(0)).expect("the cells' run");
     assert_eq!((cells.first, cells.last), (Some(0), Some(7)));
@@ -336,7 +337,7 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
     assert!(texts.iter().any(|t| t == "-A01") && texts.iter().any(|t| t == "-N01 slot 1"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "DI 16"), "{texts:?}");
     // The rest drawn after the run, the body moved to its end: one run, straight sides.
-    h.run("plcchannels", json!({"card": di.hex(), "rest": true})).unwrap();
+    h.run("plcchannels", json!({"slot": di.hex(), "rest": true})).unwrap();
     let d = h.doc();
     let body = d
         .representations_of(ecad_model::Subject::Device(di))
@@ -352,11 +353,11 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
         p.ledger.commit(ecad_model::Author::User, "move body", vec![ecad_model::Op::ModifyItem { id: body, before: item, after }]).unwrap();
     });
     let runs = ecad_electrical::plc::draw::runs_on_page(&h.doc(), page);
-    let di_runs: Vec<_> = runs.iter().filter(|r| r.card == di).collect();
+    let di_runs: Vec<_> = runs.iter().filter(|r| r.slot == di).collect();
     assert_eq!(di_runs.len(), 1, "{di_runs:?}");
     assert!(!di_runs[0].right_cell, "the body is the run's power end");
     let (lines, _) = frame(&mut h, page);
-    assert!(!lines.iter().any(slanted), "the whole card: straight sides");
+    assert!(!lines.iter().any(slanted), "the whole slot: straight sides");
 }
 
 #[test]
@@ -367,22 +368,22 @@ fn a_fence_across_wires_closer_than_a_cell_is_refused() {
         h.run("wire", json!({"points": pts(&[(x, 250.0), (x, 150.0)])})).unwrap();
     }
     let head = h.head();
-    let e = h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [115.0, 200.0]})).unwrap_err();
+    let e = h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [115.0, 200.0]})).unwrap_err();
     assert!(e.contains("are 10 mm apart; a DI cell is 20 mm wide. Space the wires 20 mm apart, or place compact di symbols."), "{e}");
     assert!(!e.starts_with("Wires wire"), "{e}");
     assert_eq!(h.head(), head, "nothing written");
 }
 
 #[test]
-fn a_card_at_180_keeps_its_name_block_upright_above() {
+fn a_slot_at_180_keeps_its_name_block_upright_above() {
     let F { mut h, dq, .. } = fixture(5122);
-    let v = h.run("plcpage", json!({"card": dq.hex()})).unwrap();
+    let v = h.run("plcpage", json!({"slot": dq.hex()})).unwrap();
     let page: PageId = id(&v, "page");
     let runs = ecad_electrical::plc::draw::runs_on_page(&h.doc(), page);
     assert!(!runs.is_empty());
     assert!(runs.iter().all(|r| r.dir > 0.0), "outputs at 180°: the frame above the points");
     let d = h.doc();
-    let parts = ecad_engine::plc::draw::card::parts_on_page(&d, page);
+    let parts = ecad_engine::plc::draw::slot::parts_on_page(&d, page);
     let tag = parts
         .iter()
         .find_map(|p| match &p.shape {
@@ -397,7 +398,7 @@ fn a_card_at_180_keeps_its_name_block_upright_above() {
 #[test]
 fn text_styles_and_name_block_lines() {
     let F { mut h, di, .. } = fixture(5123);
-    h.run("setdefault", json!({"key": "plc.card.tag", "level": "project", "value": "own"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.slot.tag", "level": "project", "value": "own"})).unwrap();
     let d = h.doc();
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
     assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (1.5, 1.5));
@@ -415,9 +416,9 @@ fn text_styles_and_name_block_lines() {
     assert!(!t.iter().any(|x| x == "-N01S01"), "no frame: {t:?}");
 }
 
-// ---------------------------------------------------------------- card bodies, name blocks and places
+// ---------------------------------------------------------------- slot bodies, name blocks and places
 
-/// A card body turned 90° makes no run, so it keeps its own tag.
+/// A slot body turned 90° makes no run, so it keeps its own tag.
 #[test]
 fn review_1_a_body_with_no_frame_keeps_its_tag() {
     let mut h = H::new(5130);
@@ -426,7 +427,7 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
     let di: DeviceId = id(&v, "device");
     let page = h.first_page();
     let d = h.doc();
-    assert!(ecad_electrical::plc::draw::runs_on_page(&d, page).iter().all(|r| r.card != di), "no run at 90°");
+    assert!(ecad_electrical::plc::draw::runs_on_page(&d, page).iter().all(|r| r.slot != di), "no run at 90°");
     let tags: Vec<String> = ecad_engine::devices::draw::all_texts_on_page(&d, page)
         .into_iter()
         .filter(|t| t.text.of == ecad_electrical::devices::texts::TextOf::Tag)
@@ -435,14 +436,14 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
     assert!(tags.iter().any(|t| t == "-N01S01"), "{tags:?}");
 }
 
-/// A click on the name block is the card's device; editing a frame part alone is refused in the
-/// card's words.
+/// A click on the name block is the slot's device; editing a frame part alone is refused in the
+/// slot's words.
 #[test]
-fn review_2_the_frame_stands_for_the_card() {
+fn review_2_the_frame_stands_for_the_slot() {
     let F { mut h, di, .. } = fixture(5131);
     let page = h.first_page();
     let d = h.doc();
-    let part = ecad_engine::plc::draw::card::parts_on_page(&d, page)
+    let part = ecad_engine::plc::draw::slot::parts_on_page(&d, page)
         .into_iter()
         .find(|p| matches!(&p.shape, ecad_electrical::references::devices::table::Shape::Text { value, .. } if value == "-N01S01"))
         .expect("the name block's tag");
@@ -455,11 +456,11 @@ fn review_2_the_frame_stands_for_the_card() {
     assert_eq!(words, ecad_electrical::plc::draw::FRAME_DERIVED);
 }
 
-/// The rack sheet names a card's page by its number after a renumber.
+/// The node sheet names a slot's page by its number after a renumber.
 #[test]
-fn review_3_the_rack_sheet_follows_a_renumbered_page() {
+fn review_3_the_node_sheet_follows_a_renumbered_page() {
     let F { mut h, .. } = fixture(5132);
-    let sheet: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
+    let sheet: PageId = id(&h.run("newpage", json!({"generated": "plcnodes"})).unwrap(), "page");
     let first = h.first_page();
     h.run("pageprops", json!({"page": first.hex(), "number": "7"})).unwrap();
     let t = texts(&mut h, sheet);
@@ -470,9 +471,9 @@ fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
     h.run("checks", json!({"kinds": [kind]})).unwrap()["checks"].as_array().cloned().unwrap_or_default()
 }
 
-/// C: a wire that goes on through the card to another point is kept, with a Warning row.
+/// C: a wire that goes on through the slot to another point is kept, with a Warning row.
 #[test]
-fn a_wire_through_the_card_is_kept_with_a_row() {
+fn a_wire_through_the_slot_is_kept_with_a_row() {
     let mut h = H::new(5140);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     placed(&mut h, "lamp", 100.0, 260.0);
@@ -480,8 +481,8 @@ fn a_wire_through_the_card_is_kept_with_a_row() {
     placed(&mut h, "lamp", 120.0, 260.0);
     h.run("wire", json!({"points": pts(&[(100.0, 255.0), (100.0, 145.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(120.0, 255.0), (120.0, 150.0)])})).unwrap();
-    h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [125.0, 200.0]})).unwrap();
-    let rows = rows_of(&mut h, "wire-through-card");
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [125.0, 200.0]})).unwrap();
+    let rows = rows_of(&mut h, "wire-through-slot");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let which = rows[0]["which"].as_str().unwrap_or_default().to_string();
     assert!(which.contains("runs through -A01 channel 0 to -P02:"), "{which}");
@@ -501,19 +502,19 @@ fn a_large_address_style_raises_plc_text_wide() {
     assert!(rows_of(&mut h, "plc-text-wide").is_empty());
 }
 
-/// O: the PLC racks list in the release, and its missing reason without PLC cards.
+/// O: the PLC nodes list in the release, and its missing reason without PLC slots.
 #[test]
-fn the_release_lists_the_racks_or_says_why_not() {
-    let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").expect("a plc-racks slot");
-    assert_eq!((slot.suffix, slot.missing_why), (" PLC nodes.csv", "No PLC nodes."));
+fn the_release_lists_the_nodes_or_says_why_not() {
+    let list = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-nodes").expect("a plc-nodes list");
+    assert_eq!((list.suffix, list.missing_why), (" PLC nodes.csv", "No PLC nodes."));
     let F { mut h, .. } = fixture(5150);
     let d = h.doc();
-    let t = h.cfg(|p| (slot.build)(&d, p.reports())).expect("a table");
-    assert_eq!(t.rows.len(), 5, "the rack, three cards, the next free slot");
+    let t = h.cfg(|p| (list.build)(&d, p.reports())).expect("a table");
+    assert_eq!(t.rows.len(), 5, "the node, three slots, the next free slot");
     let mut empty = H::new(5151);
     let d = empty.doc();
-    assert!(empty.cfg(|p| (slot.build)(&d, p.reports())).is_none());
+    assert!(empty.cfg(|p| (list.build)(&d, p.reports())).is_none());
     let pre = empty.run("prerelease", json!({})).unwrap();
     let missing = pre["not_included"].as_array().cloned().unwrap_or_default();
-    assert!(missing.iter().any(|x| x["slot"] == "plc-racks"), "{pre}");
+    assert!(missing.iter().any(|x| x["slot"] == "plc-nodes"), "{pre}");
 }

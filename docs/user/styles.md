@@ -200,19 +200,19 @@ Built-in types:
 | 24 V DC, 0 V DC | 24V, 0V | BU | 0.5 | insulation colour |
 | Signal, Analogue | none | none | 0.5 | ink |
 
-**A wire's type** is its own (the wire's **Category** in Project ▸ Wires, or `category`), else the type whose
+**A wire's type** is its own (the wire's **Wire type** in Project ▸ Wires, or `wiretype`), else the type whose
 potential is its net's, else the project's or standard's default type, else none. A wire's own
-colour and size override its type's; with none of its own it shows the type's, named in grey.
+colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
 Choosing a type on a net with no potential also sets the type's potential; a net with another
 potential keeps it.
 
-**Custom**, at the end of the **Wire category** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
+**Custom**, at the end of the **Wire type** list (Draw ▸ **Device**, with a wire selected), is for a wire on no list: its size, colours,
 insulation, part and ratings are typed under it, for that wire alone. What is left blank gives no result where it would be
 used, and no check asks for it. **Save as type** keeps the values as a wire type for the next wire. Typed:
-`category {"wire":"<id>","value":"custom"}`, `customtype {"wire":"<id>","fields":{"size":"2.5","colours":"BU"}}`,
+`wiretype {"wire":"<id>","value":"custom"}`, `customtype {"wire":"<id>","fields":{"size":"2.5","colours":"BU"}}`,
 `customtype {"wire":"<id>","save_as":"Control 2.5"}`.
 
-The Wire tool asks `[Potential/Category/Join]`; **Category** chooses the type for new wires for
+The Wire tool asks `[Potential/Wire type/Join]`; **Wire type** chooses the type for new wires for
 that run of the tool.
 
 Edit the types in **Settings ▸ Standards ▸ Wire types** like any style. **Cable types** work the
@@ -220,8 +220,8 @@ same way and can name a core colour scheme (`harmonised`, `numbered`, `din47100`
 [cables.md](cables.md).
 
 Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}`,
-`category {"wire":"<id>","value":"Signal"}`, `category {"net":"<id of a wire on the net>","value":null}`,
-`wire {"points":[[10,150],[60,150]],"category":"24 V DC"}`.
+`wiretype {"wire":"<id>","value":"Signal"}`, `wiretype {"net":"<id of a wire on the net>","value":null}`,
+`wire {"points":[[10,150],[60,150]],"wire_type":"24 V DC"}`.
 
 ## Project defaults on the topic pages
 

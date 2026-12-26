@@ -371,8 +371,8 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
-        ("di", "b009a223fdd83baf31c361f73f8db24a4e9cd8071427f44eb29b4e765cce6005"),
-        ("do", "e7e11b85e67c5e94dac3aa35074c9526adce7503357fbd608ddcdd856e97e35e"),
+        ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),
+        ("do", "91a035785d36de6713a2f83ed3ea3b8b74451df61c5bd56d53d3a31d92cd08fb"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];

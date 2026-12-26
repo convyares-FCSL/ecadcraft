@@ -201,7 +201,7 @@ drawn straight to the terminals. Give the two supplies different potential names
 | End drawn away from its connection point | `drawn-away` | Warning | A wire's drawn end no longer sits on its connection point. |
 | Net with a single connection point | `single-point` | Warning | A net reaches only one connection point. |
 | Connection point not connected | `unconnected` | Note | A device's connection point has no wire and is not [marked not used](wires.md#nets-and-potentials). |
-| Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows. |
+| Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows; the row names each ([below](#too-many-wires-on-a-connection-point)). |
 | Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
 | Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
 | Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two returns, a return at earth, or by wires alone a potential with no kind and no supply in the potentials table. |
@@ -210,9 +210,35 @@ drawn straight to the terminals. Give the two supplies different potential names
 | Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
 | Colour code not defined (drawn in ink); define it in Standards | `unknown-colour` | Note | |
 | Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
-| Wire type not found; drawn without one | `category-unknown` | Note | A wire's own wire type names none. |
-| Two wire types are the default for one potential | `category-potential-twice` | Warning | The first by ID is used. |
+| Wire type not found; drawn without one | `wire-type-unknown` | Note | A wire's own wire type names none. |
+| Two wire types are the default for one potential | `wire-type-potential-twice` | Warning | The first by ID is used. |
+| Wire smaller than the minimum size of its potential | `wire-under-minimum` | Warning | The size typed on a panel wire is below the **Minimum size** of the potential that feeds it ([below](#wire-smaller-than-the-minimum-size-of-its-potential)). |
 | Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
+
+#### Too many wires on a connection point
+
+A terminal clamps a set number of wires. One more is a loose wire waiting to happen, or needs a twin ferrule nobody ordered, so
+Checks says so: `-K03:A1 takes 2 conductors; 3 are connected: 24V → -K01:A1, 24V → -K02:A1, 24V → -K04:A1`. Each wire
+has its number, when it has one, and the point at its other end.
+
+**The rule.** The wires that end on the point are counted, on every page, and compared with the number it takes. That is 2
+unless its symbol or [the point itself](properties.md) says another number, 1 to 64.
+
+**Left out.** Jumper bars, a device's own links and a line that ends on nothing are no wires here. A point on a plain
+[T](wires.md#draw-a-wire) counts only the wires that ECAD ends on it: the order a net is wired in follows its lines, and
+goes round a point that is full where the lines leave another way.
+
+**Fine:** four coils hung from one 24V line. They are wired `-K01` to `-K02` to `-K03` to `-K04`, so the middle two have 2 wires
+each and the outer two have 1.
+
+**Not fine:** three lines drawn from `-K01:A1` straight to `-K02:A1`, `-K03:A1` and `-K04:A1`. Each line is a wire, so
+`-K01:A1` has 3 and takes 2.
+
+**To put it right,** draw one of the lines from another point of the net, or let it end on another line (a T) instead of on
+the point. Where the point really takes more, select it and set how many wires it takes in Properties.
+
+**Settings:** how many wires the point takes, for each point; and the check itself,
+[on or off](#turning-a-check-off).
 
 #### Two potentials joined
 
@@ -241,6 +267,29 @@ a line to a return, the supply and the loads on that net have no row of their ow
 
 Two DC supplies of one voltage are an error until both have their supply typed in the potentials table.
 
+#### Wire smaller than the minimum size of its potential
+
+**What it means.** You or your company set the smallest wire a potential takes, and a wire has a smaller size typed on it. A
+minimum is often set for strength or by a customer's specification, so a thinner wire can be refused even where it carries
+the current.
+
+**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Minimum size** of its
+potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential that
+feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than one, the
+largest minimum counts.
+
+**What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum. A wire
+that takes its size from its wire type never has this row: its size is raised to the minimum instead.
+
+**Fine.** 24V has a minimum of 0.75 mm² and the wire is 0.75 mm² or 1 mm². **Not fine.** The wire is typed 0.5 mm²:
+`24V-01 is 0.5 mm²; 24V takes 0.75 mm² or more`. The wire past a relay contact fed from 24V, typed 0.5 mm², has the same row.
+
+**To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its wire type's, no
+smaller than the minimum. Ignore the row when the smaller wire is meant.
+
+**Settings.** **Minimum size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the company's
+standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is no minimum.
+
 ### Devices, tags, locations and functions
 
 | Shown as | Name | Severity | Means |
@@ -263,6 +312,53 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | More contacts than the part offers | `too-many-contacts` | Warning | |
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
+| Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
+| Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
+
+#### Network address given twice
+
+**What it means.** Two [network connections](devices.md#network-connections) have one address on one network. On site only one
+of the two devices answers, or neither does.
+
+**The rule.** Two connections are on one network when their network and its name are the same, capital letters aside. Each
+address is given once there.
+
+**What it leaves out.** A connection with no address, and one with neither a network nor a name. The same address on two
+networks is right: `Line 1` and `Line 2` each have their own.
+
+**Fine.** `-N01S00` at `192.168.0.10` on PROFINET Line 1 and `-T01` at `192.168.0.10` on PROFINET Line 2. **Not fine.** Both on
+PROFINET Line 1: `-T01: 192.168.0.10 on PROFINET Line 1 is also the address of -N01S00`, and the same the other way round.
+
+**To put it right.** Type another address on one of them, or name the networks if they are two.
+
+**Settings.** None of its own.
+
+#### Address its network does not have
+
+**What it means.** The address typed cannot be a device's on a network of that type.
+
+**The rule.** PROFINET, EtherNet/IP and Modbus TCP have IP addresses. The others have whole numbers:
+
+| Network | From | To |
+| --- | --- | --- |
+| EtherCAT | 1 | 65535 |
+| PROFIBUS | 0 | 125 |
+| Modbus RTU | 1 | 247 |
+| CANopen | 1 | 127 |
+| DeviceNet | 0 | 63 |
+| CC-Link | 1 | 64 |
+| POWERLINK | 1 | 240 |
+| AS-Interface | 1 | 31 |
+
+An IP address starting with 0, 127, or 224 and above is no device's.
+
+**What it leaves out.** IO-Link, serial and custom networks, a connection with no network, and one with no address.
+
+**Fine.** `125` on PROFIBUS. **Not fine.** `126`: `-T01: 126 is not an address on PROFIBUS, which has numbers from 0 to 125`.
+
+**To put it right.** Type the right address, or choose the right network.
+
+**Settings.** None of its own.
 
 ### Parts and the BOM
 
@@ -273,7 +369,7 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
 | Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
 | Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
-| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
+| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A PLC node is only its slots and is never one. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
 | Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
 | Order qty typed for another Qty | `order-qty-changed` | Note | The BOM row's Qty is not the one its [Order qty](reports.md#how-it-is-bought) was typed for, or the row is gone. Type the order again to keep it, or clear it. |
 
@@ -291,10 +387,11 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Panel wires with no bundling factor | `rating-bundling-unset` | Warning |
 | Protected by names no device | `rating-device-missing` | Warning |
 | Rated wires and cables with no protective device | `rating-no-device` | Note |
+| Wires sized for the breakers they feed, not for the power supply | `rating-fed-breakers` | Note (one row per supply) |
 | Fed by two protective devices | `rating-two-devices` | Note |
 | Device rating has no readable current | `rating-device-unread` | Note |
 | Protected by a device that is not a protective kind | `rating-named-device` | Note |
-| Protected wires with no rating data | `rating-no-data` | Note |
+| Wires with no rating data | `rating-no-data` | Note |
 | No rating table value for this subject | `rating-no-table` | Note |
 | Rating table rows not read | `rating-table-bad-row` | Note |
 | Rating table values out of order | `rating-table-odd` | Note |
@@ -307,6 +404,139 @@ Two DC supplies of one voltage are an error until both have their supply typed i
 | Rating value ECAD does not read | `rating-bad-value` | Note |
 
 What the rating checks calculate is in [circuits.md](circuits.md).
+
+#### Wire or cable rated below its protective device
+
+**What it means.** The wire or cable can carry less than what is upstream of it lets through. In a fault or an overload it
+overheats, and nothing switches it off in time.
+
+**The rule.** A wire is sized for what is upstream of it, back towards the supply, never for what it happens to feed. The
+first of these found from the wire counts, in full:
+
+| Upstream | The current that counts |
+| --- | --- |
+| A protective device: a breaker, a fuse, a fuse of a bank or a strip | Its In |
+| A DC power supply, with no protective device between | Its **Output current** |
+| A transformer, with no protective device between | Its rated secondary current: **Output current** when typed, else its power over its secondary voltage, or for `3~` over 1.732 times that voltage |
+| The incoming supply, with no protective device drawn between | What it is **Protected at** ([Wires](wires.md#what-a-supply-is-protected-at)), when typed |
+| A potential with a supply of its own, with none drawn between | Its own **Protected at**, when typed |
+
+A transformer can feed a short circuit with many times its rating. So what follows it never makes its wires smaller, and the
+note **Rated wires and cables with no protective device** stays beside this row.
+
+What the incoming supply is protected at counts in full on every wire and cable from it up to the first breaker or fuse drawn;
+nothing after them makes it less. A main breaker, once drawn, takes over from there on. With **Protected at** blank those
+wires are not judged.
+
+**Exceptions.**
+
+- *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
+  feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
+  - all that the wire feeds, through terminals and branches, is breakers, fuses or fuse banks, each with its rating typed. A
+    lamp, a contact or a plug on the way ends the exception. A fuse bank counts the fuses of all its outputs;
+  - it is a panel wire, not a core of a cable;
+  - the supply has a location, and every terminal and breaker on the way is at that same location.
+
+  Its length plays no part. A note says so for each supply:
+  [Wires sized for the breakers they feed](#wires-sized-for-the-breakers-they-feed-not-for-the-power-supply).
+- *Wires in parallel.* Wires between the same two places share the current: by their size and length when those are known
+  for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
+  terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
+
+**What it leaves out.** The way back (0V, N) of a supply or a transformer is not judged by it. Nor is a wire with no size or no
+rating table, or one whose upstream device has no rating: those have rows of their own. A transformer with more than two
+output points and no **Phases** typed gives no result. A load is not compared with what a supply is protected at, only the
+wires are.
+
+**Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
+counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A.
+
+**Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
+2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to
+a main breaker of 16 A is one too: `L1-01 carries 24 A; the incoming supply is protected at 32 A`. One that carries 36 A passes.
+
+**To put it right.** Use a larger size (the row offers it when the table has one), or put a protective device with a smaller
+In nearer the supply. For a supply that feeds breakers, type the rating of each and set the locations.
+
+**Settings.** The rating table, installation method and temperatures set what a wire carries ([circuits.md](circuits.md)).
+**Protected by** on the wire names the device by hand; a supply named so counts its whole output current. **Protected at** is
+in **Wiring ▸ Potentials**.
+
+#### Wires sized for the breakers they feed, not for the power supply
+
+**What it means.** Some wires from a DC power supply are smaller than its output current asks for, because they feed breakers
+only. They hold only while each breaker keeps its load under its In. A short circuit on such a wire itself is limited by the
+supply alone, so keep them short.
+
+**The rule.** One note for each supply that has such a wire, with the In of all the breakers those wires feed and the supply's
+output current. When it holds is under
+[Wire or cable rated below its protective device](#wire-or-cable-rated-below-its-protective-device).
+
+**What it leaves out.** A supply whose output current is no more than its breakers together: its wires are sized for that
+output. How long the wires are is not checked.
+
+**Example.** -G01 gives 40 A and feeds two 6 A breakers: `Wires from -G01 are sized for the breakers they feed, 12 A together,
+not for its 40 A output; keep them short.` With an output of 10 A there is no note, as 10 A is what the wires count.
+
+**To put it right.** Nothing is wrong when the wires are short. Else size them for the whole output, or fit a breaker at the
+supply. Ignore the row, or turn the check off, once you have looked.
+
+**Settings.** None of its own.
+
+#### Rated wires and cables with no protective device
+
+**What it means.** No breaker or fuse was found upstream, so nothing on the drawing switches the wire off in a fault.
+
+**The rule.** From the wire back through terminals and contacts, no protective device is reached. A DC power supply counts as
+one, as it limits its own current. A transformer does not: its wires are judged by its secondary current and are counted here
+too.
+
+**What it leaves out.** Wires and cables with no rating data.
+
+**Fine.** A 2 A fuse straight after the transformer: the wires past the fuse are not counted. **Not fine.** A transformer that
+feeds a coil straight: 1 is counted, whatever the wire's size.
+
+**To put it right.** Draw the breaker or fuse, or name it in **Protected by**. When it is ahead of the incoming supply and on no
+page, type its rating under **Protected at**.
+
+**Settings.** **Protected at** in **Wiring ▸ Potentials**: once typed, what comes from that supply is no longer counted.
+
+#### Wires with no rating data
+
+**What it means.** What the wire can carry is not known, so it is not compared with what is upstream of it. A wire that is too
+thin stays unseen.
+
+**The rule.** Counted is each panel wire with no rating of its own, from its wire type or by hand, that comes from something
+that gives it a current to be sized for: a protective device, a DC power supply, a transformer, or a supply that has a
+**Protected at**. A cable or wire that is rated but lacks a value is counted too. All of them are one row.
+
+**What it leaves out.** A project that rates no wire or cable has no row. Nor is a wire counted that comes from none of these, a
+custom wire, or a cable with no rating.
+
+**Fine.** A wire from the 10 A transformer `-T01` of a type with **Rated current** 16 A: it is compared, 16 A with 10 A. **Not
+fine.** The same wire of a type with no rated current, in a project that rates its other wires: `1 wire or cable has no rating
+data`.
+
+**To put it right.** Type the **Rated current** of the wire type, choose a rating table that has the size, or rate the wire by
+hand.
+
+**Settings.** The wire types and the rating table, in **Settings ▸ Standards**.
+
+#### Device rating has no readable current
+
+**What it means.** A device upstream of a rated wire has no current to compare with, so the wire is not judged.
+
+**The rule.** A breaker or fuse needs its rating, a DC power supply its **Output current**, and a transformer its **Output
+current** or its power, secondary voltage and phases. Blank phases count as one phase on a transformer with at most two
+output points.
+
+**What it leaves out.** Devices that no rated wire comes from.
+
+**Fine.** `400/24 V` and `240 VA`: 10 A. **Not fine.** `240 VA` with no voltage: `-T01's secondary current is not known`.
+
+**To put it right.** Type the missing value on the device.
+
+**Settings.** None of its own.
 
 ### Terminal strips
 
@@ -351,9 +581,9 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Shown as | Name | Severity |
 | --- | --- | --- |
 | Slot number given twice in one node | `slot-twice` | Error |
-| Slot names a node that is not in the project | `rack-missing` | Warning |
+| Slot names a node that is not in the project | `node-missing` | Warning |
 | Slot number its node does not have | `slot-range` | Warning |
-| PLC slots in no node | `unracked` | Note, count |
+| PLC slots in no node | `no-node` | Note, count |
 | Channel drawn twice | `channel-twice` | Error |
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
@@ -362,10 +592,10 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
 | Used channels with no address | `no-address` | Note |
-| Wire runs through a PLC slot | `wire-through-card` | Warning |
+| Wire runs through a PLC slot | `wire-through-slot` | Warning |
 | PLC texts wider than their cells | `plc-text-wide` | Note |
-| PLC variable given twice in one PLC | `plc-tag-twice` | Error |
-| PLC variable an export leaves out | `plc-tag-chars` | Warning |
+| PLC variable given twice in one PLC | `plc-variable-twice` | Error |
+| PLC variable an export leaves out | `plc-variable-chars` | Warning |
 
 The buttons of these rows:
 
@@ -486,6 +716,27 @@ A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's *
 transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
 potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
 that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
+
+#### Supply runs over its capacity
+
+**What it means.** The loads take more current than the breaker, power supply or transformer may give. A breaker trips, a power
+supply's voltage falls, a transformer overheats.
+
+**The rule.** What the source runs is more than its capacity. A breaker or fuse, and a transformer typed as `3~`, run what their
+most loaded line does; a power supply and any other transformer run all their loads together. The capacity is the rated current,
+less its derating: a breaker's In, a power supply's **Output current**, a transformer's **Output current** when typed, else its
+power over its secondary voltage, or for `3~` over 1.732 times that voltage. Blank phases count as one phase on a transformer
+with at most two output points.
+
+**What it leaves out.** A source whose rated current is not known has a row of its own. A load whose current is not known counts
+as nothing, and the row then says at least.
+
+**Fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A, and its lamp takes 8 A. **Not fine.** The same transformer typed
+as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it.
+
+**To put it right.** Choose a larger supply, move loads to another one, or correct the current typed on a load.
+
+**Settings.** The [diversity groups](power.md) of loads that are not all on at once.
 
 ## Typed
 

@@ -119,7 +119,8 @@ fn a_page_s_markers_equal_those_of_every_reference() {
     }
 }
 
-/// `cablecontinue`: a cable of four times the cores has four times the cores gone through, not sixteen.
+/// `cablecontinue`, with its cores named and with all of them, and its undo: a cable of four times the cores has four times
+/// the cores and lines gone through, not sixteen.
 #[test]
 fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
     ecad_model::document::ledger::set_verify_every(1_000_000);
@@ -135,11 +136,63 @@ fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
         let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
         h.activate(field);
         let lines: Vec<String> = h.doc().cables()[&cable].cores.iter().filter_map(|c| Some(c.route()?.hex())).collect();
-        let before = ecad_model::document::doc::cable::cores_searched();
-        let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": lines})).unwrap();
-        assert_eq!(v["routes"].as_array().unwrap().len(), cores);
-        ecad_model::document::doc::cable::cores_searched() - before
+        let counted = || ecad_model::document::doc::cable::cores_searched() + ecad_model::connectivity::wire_order::nets_walked();
+        let before = counted();
+        for members in [json!(lines), json!(null)] {
+            let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": members})).unwrap();
+            assert_eq!(v["routes"].as_array().unwrap().len(), cores);
+            h.run("undo", json!({})).unwrap();
+        }
+        counted() - before
     };
     let (few, many) = (gone_through(8), gone_through(32));
-    assert!(many <= few.max(8) * 4, "{few} for 8 cores, {many} for 32");
+    assert!(many <= few.max(8) * 5, "{few} for 8 cores, {many} for 32");
+}
+
+/// `wire`, `undo`: an edit on a page goes through the nets drawn there a fixed number of times, not once for each line on
+/// them. The net here is a rail each terminal lands on at a T, one in five through a cable's drain core; the edit is a
+/// wire off the net, then one more terminal landed on it.
+#[test]
+fn an_edit_beside_a_large_net_goes_through_it_a_fixed_number_of_times() {
+    ecad_model::document::ledger::set_verify_every(1_000_000);
+    let walked = |terminals: usize| {
+        let mut h = H::new(0x53_05);
+        let land = |h: &mut H, i: usize| {
+            let x = 10.0 * i as f64;
+            h.run("place", json!({"symbol": "terminal_block", "at": [x, 0], "tag": format!("-X{}", 1 + i)})).unwrap();
+            let points = if i == 0 { json!([[x, 0], [x, 20]]) } else { json!([[x, 0], [x, 20], [x - 10.0, 20]]) };
+            h.run("wire", json!({"points": points})).unwrap()["wire"].clone()
+        };
+        for i in 0..terminals {
+            let wire = land(&mut h, i);
+            if i % 5 == 4 {
+                let cable = h.run("cablenew", json!({"tag": format!("-W{i}"), "cores": "2"})).unwrap()["cable"].clone();
+                h.run("setprop", json!({"cable": cable, "key": "drain.SH", "value": "yes"})).unwrap();
+                h.run("cableadd", json!({"cable": cable, "wires": [wire], "cores": ["sh"]})).unwrap();
+            }
+        }
+        let doc = h.doc();
+        let largest = doc.connectivity().nets().map(|(_, n)| n.connection_points.len()).max();
+        assert!(largest >= Some(terminals), "one net holds every terminal: {largest:?} of {terminals}");
+        let mut count = |edit: &mut dyn FnMut(&mut H)| {
+            let before = ecad_model::connectivity::wire_order::nets_walked();
+            edit(&mut h);
+            ecad_model::connectivity::wire_order::nets_walked() - before
+        };
+        let beside = count(&mut |h| {
+            h.run("wire", json!({"points": [[-200, 0], [-200, 15]]})).unwrap();
+        });
+        let undone = count(&mut |h| {
+            h.run("undo", json!({})).unwrap();
+        });
+        let landed = count(&mut |h| {
+            land(h, terminals);
+        });
+        [beside, undone, landed]
+    };
+    let (few, many) = (walked(15), walked(30));
+    for (what, (few, many)) in ["a wire beside the net", "its undo", "a terminal landed on the net"].iter().zip(few.iter().zip(&many)) {
+        assert!(*few > 0, "{what} reads the net");
+        assert!(*many * 2 <= *few * 5, "{what}: {few} for 15 terminals, {many} for 30");
+    }
 }

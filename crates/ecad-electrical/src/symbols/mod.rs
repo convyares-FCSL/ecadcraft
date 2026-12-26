@@ -11,7 +11,7 @@
 //!   grid. The shapes follow IEC 60617 forms but are drawn new for ECAD.
 //!
 //! Grows the catalogue by family (contacts, protection, sensors, actuators, connectors,
-//! PLC card bodies) and adds text anchors for the text placement ([`anchors`]), the rating rule
+//! PLC slot bodies) and adds text anchors for the text placement ([`anchors`]), the rating rule
 //! ([`setprop_rule`]) and quiet points ([`is_quiet`]).
 //!
 //! The catalogue reads no project; [`setprop_rule`] reads one to find a fuse bank's fuses, and the
@@ -60,7 +60,7 @@ pub enum Kind {
     Contact { make: bool },
     /// A single terminal: numbered 1, 2, 3…
     TerminalBlock,
-    /// A PLC channel of a card of this type: it joins a card as its next free
+    /// A PLC channel of a slot of this type: it joins a slot as its next free
     /// channel, its points labelled with pins and keyed `.<i>.<role>` ([`crate::plc::channels`]).
     Channel(crate::plc::points::Wiring),
     /// A change-over contact: common, NC and NO, numbered by the next IEC sequence
@@ -456,10 +456,11 @@ impl StarterKey {
             | K::Pinp => DeviceGroup::Connector,
             // A cable mark is never a device; its group is never read.
             K::Twist | K::Screen => DeviceGroup::General,
-            K::Plccpu | K::Plcim => DeviceGroup::PlcRack,
             K::Plcps
             | K::Plcpm
             | K::Plccm
+            | K::Plccpu
+            | K::Plcim
             | K::Plcdi
             | K::Plcdq
             | K::Plcai
@@ -474,7 +475,7 @@ impl StarterKey {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => DeviceGroup::PlcModule,
+            | K::Chiol => DeviceGroup::PlcSlot,
             K::Continuation | K::ContinuationFilled => DeviceGroup::General,
         }
     }
@@ -665,8 +666,8 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
         | DeviceType::Indicator(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => return None,
     };
@@ -694,7 +695,7 @@ pub struct Starter {
     /// The family Find Symbol groups it in and also matches by its word.
     pub family: ecad_model::SymbolFamily,
     /// Its connection points that may stay unwired without an `Unconnected` check:
-    /// spare connector pins, spare fuse outputs, a card's supply points.
+    /// spare connector pins, spare fuse outputs, a slot's supply points.
     pub quiet: Quiet,
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
@@ -927,7 +928,7 @@ impl Starter {
         connection_points(self.key).into_iter().map(|t| t.key.to_string()).collect()
     }
 
-    /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its card,
+    /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its slot,
     /// whose frame draws the edge).
     pub fn size(&self) -> (f64, f64) {
         let Ok(d) = self.definition() else { return (0.0, 0.0) };

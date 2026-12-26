@@ -234,6 +234,8 @@ pub struct Files {
     pub home: Option<PathBuf>,
     /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
+    /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
+    pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
     /// What New or Open asked for while a project was open: done once the project has closed,
@@ -350,6 +352,10 @@ pub struct Seen {
     /// The pages of the Book, and the project, change count and build of the reports they were counted at: a report's
     /// sheets are laid out to count them.
     pub(crate) book_pages: Option<((u64, u64, Option<u64>), usize)>,
+    /// The pages show Wire order (the open project's view, read each frame).
+    pub(crate) wire_order: bool,
+    /// The open project draws its T's as angles (its setting, read each frame).
+    pub(crate) tee_angle: bool,
     /// The Labels card showed a device's BOM number in the last frame.
     pub(crate) bom_number_shown: bool,
 }
@@ -378,6 +384,10 @@ pub struct Dialogs {
     pub add_page: Option<crate::pages::add_page::AddPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// The Labels dialog, when open.
+    pub labels: Option<crate::reports::labels::LabelsDialog>,
+    /// The Save as Excel dialog, when open.
+    pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
     pub import_list: Option<crate::lists::import_dialog::ImportDialog>,
     /// The issue line waiting on the provisional question, and its text.
@@ -497,6 +507,7 @@ impl App {
                 confirming_close: false,
                 home: crate::shell::host::host().home.clone(),
                 list_projects: crate::shell::host::host().list_projects,
+                open_web: crate::shell::host::host().open_web,
                 leaving: None,
                 after_close: None,
                 pending_new: None,
@@ -522,6 +533,8 @@ impl App {
                 lwdisplay_set: None,
                 followed: None,
                 book_pages: None,
+                wire_order: false,
+                tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,
                 props_rebuilds: 0,
@@ -538,6 +551,8 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                labels: None,
+                excel: None,
                 import_list: None,
                 add_page: None,
                 issue_prompt: None,
@@ -737,10 +752,13 @@ impl App {
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
         self.import_list_window(ui.ctx());
+        self.labels_window(ui.ctx());
+        self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
+        self.open_asked_address(ui.ctx());
         if std::mem::take(&mut self.command.focus_drawing) {
             // Keys go to the command line when no text field has the keyboard.
             ui.ctx().memory_mut(|m| {

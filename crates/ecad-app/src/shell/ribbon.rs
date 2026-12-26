@@ -11,7 +11,7 @@
 //! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
 //!   lists, with their keys.
 //! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
-//!   order (in Draw: Modify first, then Number, then Annotate), never cut.
+//!   order (in Draw: Wire order first, then Number, then Modify), never cut.
 //! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
 //!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
 
@@ -535,7 +535,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
         )),
     };
     if let Run::Menu(m) = b.run {
-        let g = m.group();
+        let g = m.group(t.shell.state.last_export);
         if resp.clicked() && can.is_ok() {
             t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
         }
@@ -652,7 +652,7 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
@@ -669,13 +669,13 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
         egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
             ui.set_min_width(size::DIALOG_S / 2.0);
             ui.label(egui::RichText::new(crate::text::label(g.caption)).font(bar::font(ui, ui_type::CAPTION)).color(ecad_widgets::color(s.text_3)));
-            for (b, can) in &rows {
+            for (b, can, on) in &rows {
                 let text = crate::text::label(b.label);
                 let button = match key_text(b) {
                     Some(k) => egui::Button::new(text).shortcut_text(k),
                     None => egui::Button::new(text),
                 };
-                let resp = ui.add_enabled(can.is_ok(), button);
+                let resp = ui.add_enabled(can.is_ok(), button.selected(*on));
                 let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
                 if resp.clicked() {
                     asks.push(Ask::Run(b.run));
@@ -744,8 +744,8 @@ impl App {
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
             | ShellRun::Calculations(_)
-            | ShellRun::TableExport => need(open),
-            ShellRun::ImportList(_) => need(open),
+            | ShellRun::TableExport(_) => need(open),
+            ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
             ShellRun::TableColumns => need(open),
             ShellRun::TableGroup => need(open).and_then(|()| {
@@ -811,17 +811,17 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
             ShellRun::Plc(p) => need(open).and_then(|()| match p {
-                crate::commands::ribbon::PlcRun::ExportTags => Ok(()),
-                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.picked().is_some()) => Ok(()),
+                crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
+                crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_slot().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
                 }
-                crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked().is_none()) => {
+                crate::commands::ribbon::PlcRun::MakePage if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
-                crate::commands::ribbon::PlcRun::MakeTags if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_card().is_none()) => {
+                crate::commands::ribbon::PlcRun::MakeVariables if self.dialogs.reports.as_ref().is_none_or(|r| r.io.selected_slot().is_none()) => {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string()))
                 }
                 _ => Ok(()),
@@ -829,8 +829,10 @@ impl App {
             ShellRun::NewPage | ShellRun::NewFolder | ShellRun::RenumberPages | ShellRun::Renumber | ShellRun::RenumberWires => {
                 need(open).and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
             }
-            ShellRun::RenamePage | ShellRun::DeletePage | ShellRun::MovePage(_) => need(open && self.panel.active.is_some())
-                .and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) }),
+            ShellRun::RenamePage | ShellRun::DuplicatePage | ShellRun::DeletePage | ShellRun::MovePage(_) => {
+                need(open && self.panel.active.is_some())
+                    .and_then(|()| if self.writable() { Ok(()) } else { Err(Greyed::from(crate::text::label(actions::READ_ONLY))) })
+            }
         }
     }
 
@@ -850,9 +852,12 @@ impl App {
     /// Run a ribbon button.
     pub fn ribbon_run(&mut self, run: Run) {
         use crate::pages::project_panel::Action as P;
+        if let Run::Shell(ShellRun::TableExport(to) | ShellRun::Parts(crate::commands::ribbon::PartsRun::Export(to))) = run {
+            self.shell.state.last_export = to;
+        }
         match run {
             Run::Off(_) => {}
-            Run::Menu(m) => self.ribbon.open = Some(m.group().caption),
+            Run::Menu(m) => self.ribbon.open = Some(m.group(self.shell.state.last_export).caption),
             Run::Action(id) => {
                 if let Some(a) = actions::find(id) {
                     self.start_from_ribbon(a);
@@ -896,6 +901,11 @@ impl App {
                         self.panel_action(P::RenameInBox(p));
                     }
                 }
+                ShellRun::DuplicatePage => {
+                    if let Some(p) = self.panel.active {
+                        self.panel_action(P::DuplicatePage(p));
+                    }
+                }
                 ShellRun::DeletePage => {
                     if let Some(p) = self.panel.active {
                         self.panel_action(P::DeletePages(vec![p]));
@@ -917,8 +927,9 @@ impl App {
                     let picked = self.dialogs.reports.as_ref().map(|r| r.wires.picked()).unwrap_or_default();
                     self.open_renumber_wires(&picked);
                 }
-                ShellRun::TableExport => self.shell.state.table_export = true,
+                ShellRun::TableExport(to) => self.shell.state.table_export = Some(to),
                 ShellRun::ImportList(kind) => self.open_import_list(kind),
+                ShellRun::Labels => self.open_labels(),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
                 ShellRun::TableGroup => {
@@ -998,7 +1009,7 @@ impl App {
                     use crate::commands::ribbon::PlcRun;
                     use crate::workspace::ListAction;
                     let a = match p {
-                        PlcRun::AddNode => ListAction::AddRack,
+                        PlcRun::AddNode => ListAction::AddNode,
                         PlcRun::Addresses => {
                             self.panel.devices.store.addresses.focus = true;
                             ListAction::NodeAddresses
@@ -1006,9 +1017,9 @@ impl App {
                         PlcRun::MakePage => ListAction::MakePage,
                         PlcRun::AddSlot => ListAction::AddSlot,
                         PlcRun::GoPage => ListAction::GoSlotPage,
-                        PlcRun::ImportIo => ListAction::ImportTags,
-                        PlcRun::ExportTags => ListAction::ExportTags,
-                        PlcRun::MakeTags => ListAction::MakeTags,
+                        PlcRun::ImportIo => ListAction::ImportVariables,
+                        PlcRun::ExportVariables => ListAction::ExportVariables,
+                        PlcRun::MakeVariables => ListAction::MakeVariables,
                     };
                     self.plc_ribbon(a);
                 }

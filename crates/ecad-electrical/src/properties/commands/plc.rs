@@ -1,65 +1,57 @@
 //! The rows of `setprop` for a PLC node's and a
-//! module's keys. Each key that became a [`ecad_model::objects::plc::PlcRack`] or
-//! [`ecad_model::objects::plc::PlcModule`] field builds one `ModifyDevice`, the value read here and stored
+//! slot's keys. Each key that became a [`ecad_model::objects::plc::PlcNode`] or
+//! [`ecad_model::objects::plc::PlcSlot`] field builds one `ModifyDevice`, the value read here and stored
 //! typed; the registry's other object-level `plc.*` entries (display choices) stay values of their own
 //! (`crate::plc::setprop_rule`).
 //!
 //! | Key | On | Field |
 //! | --- | --- | --- |
-//! | `plc.rack`, `plc.slot` | module | its station (a tag or ID) and slot |
-//! | `plc.channels` | module | how many channels it has (`16`), or how many of each kind (`4 DI, 2 DQ`) |
-//! | `plc.groups` | module with channels of several kinds | `separate`: its inputs and its outputs are addressed each from their own bit 0; `by_place`: a channel by its place |
-//! | `plc.signal` | module with channels of one kind | the signal of every channel |
-//! | `plc.addr.start.input`, `.output`, `plc.addr.size` | module | the bytes its inputs and outputs are pinned at, and their size |
-//! | `plc.ch.<i>.text`, `.address`, `.tag`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | module | channel `i`'s own data |
-//! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | module | its attributes (yes/no) |
-//! | `plc.protocol` | station with a coupler, communication module | its protocol |
-//! | `plc.network`, `plc.network.address` | station | its network and address there |
-//! | `plc.cpu.family` | station with a CPU | the CPU's family |
-//! | `plc.cpu` | station with a coupler | the station whose CPU its slots belong to (a tag or ID, or none) |
-//! | `plc.address.style` | station | its own address style (none: the project's) |
-//! | `plc.slots`, `plc.slot.first` | station | its slot count and first slot (none: the project's) |
-//! | `plc.address.start.input`, `.output` | station | its first input and output byte (none: the project's) |
-//! | `plc.channel.first`, `plc.pins` | module | its first channel and pin layout (none: the project's) |
-//! | `plc.address.analog.bytes`, `plc.address.iol.bytes` | module | its bytes a channel, the one its channels are (none: the project's) |
+//! | `plc.node`, `plc.slot_number` | slot | its node (a tag or ID) and slot |
+//! | `plc.channels` | slot | how many channels it has (`16`), or how many of each kind (`4 DI, 2 DQ`) |
+//! | `plc.groups` | slot with channels of several kinds | `separate`: its inputs and its outputs are addressed each from their own bit 0; `by_place`: a channel by its place |
+//! | `plc.signal` | slot with channels of one kind | the signal of every channel |
+//! | `plc.addr.start.input`, `.output`, `plc.addr.size` | slot | the bytes its inputs and outputs are pinned at, and their size |
+//! | `plc.ch.<i>.text`, `.address`, `.plc_variable`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | slot | channel `i`'s own data |
+//! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | slot | its attributes (yes/no) |
+//! | `plc.cpu.family` | CPU | its family |
+//! | `plc.cpu` | node without a CPU | the node whose CPU its slots belong to (a tag or ID, or none) |
+//! | `plc.address.style` | node | its own address style (none: the project's) |
+//! | `plc.slots`, `plc.slot.first` | node | its slot count and first slot (none: the project's) |
+//! | `plc.address.start.input`, `.output` | node | its first input and output byte (none: the project's) |
+//! | `plc.channel.first`, `plc.pins` | slot | its first channel and pin layout (none: the project's) |
+//! | `plc.address.analog.bytes`, `plc.address.iol.bytes` | slot | its bytes a channel, the one its channels are (none: the project's) |
 
-use ecad_model::objects::plc::{NetAddress, PlcModule, PlcRack, Protocol, RackHead, Signal};
+use ecad_model::objects::plc::{PlcNode, PlcSlot, PlcType, Signal};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, Word};
 
 use crate::error::CmdError;
-use crate::plc::{address, channels, edit, rack};
+use crate::plc::{address, channels, edit, node};
 use crate::properties::commands::{Build, PropRule};
 
-/// The `setprop` key of a module's signal.
+/// The `setprop` key of a slot's signal.
 pub(crate) const SIGNAL: &str = "plc.signal";
-/// The `setprop` key of how a module's channels are grouped, and its words.
+/// The `setprop` key of how a slot's channels are grouped, and its words.
 pub(crate) const GROUPS: &str = "plc.groups";
 pub(crate) const SEPARATE: &str = "separate";
 pub(crate) const BY_PLACE: &str = "by_place";
-/// The `setprop` key of a module's safety rating.
+/// The `setprop` key of a slot's safety rating.
 pub(crate) const SAFETY_RATED: &str = "plc.safety_rated";
-/// The `setprop` key of a module being intrinsically safe (Ex i).
+/// The `setprop` key of a slot being intrinsically safe (Ex i).
 pub(crate) const EX_I: &str = "plc.ex_i";
-/// The `setprop` key of a module's calibration certificate.
+/// The `setprop` key of a slot's calibration certificate.
 pub(crate) const CALIBRATION: &str = "plc.calibration";
-/// The `setprop` key of a coupler's or communication module's protocol.
-pub(crate) const PROTOCOL: &str = "plc.protocol";
-/// The `setprop` key of a station's network.
-pub(crate) const NETWORK: &str = "plc.network";
-/// The `setprop` key of a station's address on its network.
-pub(crate) const NETWORK_ADDRESS: &str = "plc.network.address";
 /// The `setprop` key of a CPU's family.
 pub(crate) const CPU_FAMILY: &str = "plc.cpu.family";
-/// The `setprop` key of a station's own address style.
+/// The `setprop` key of a node's own address style.
 pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 
 use crate::defaults::plc as d;
 
-/// The PLC module keys `setprop` sets here (besides the channel keys).
-const MODULE_KEYS: [&str; 15] = [
-    rack::RACK_KEY,
-    rack::SLOT_KEY,
-    rack::CHANNELS_KEY,
+/// The PLC slot keys `setprop` sets here (besides the channel keys).
+const SLOT_KEYS: [&str; 16] = [
+    node::NODE_KEY,
+    node::SLOT_KEY,
+    node::CHANNELS_KEY,
     SIGNAL,
     GROUPS,
     address::START_INPUT_KEY,
@@ -68,26 +60,16 @@ const MODULE_KEYS: [&str; 15] = [
     SAFETY_RATED,
     EX_I,
     CALIBRATION,
+    CPU_FAMILY,
     d::CHANNEL_FIRST_KEY,
     d::PINS_KEY,
     d::ANALOG_BYTES_KEY,
     d::IOL_BYTES_KEY,
 ];
-/// The PLC station keys `setprop` sets here.
-const STATION_KEYS: [&str; 10] = [
-    NETWORK,
-    NETWORK_ADDRESS,
-    rack::CPU_KEY,
-    CPU_FAMILY,
-    ADDRESS_STYLE,
-    PROTOCOL,
-    d::SLOTS_KEY,
-    d::SLOT_FIRST_KEY,
-    d::START_INPUT_KEY,
-    d::START_OUTPUT_KEY,
-];
+/// The PLC node keys `setprop` sets here.
+const NODE_KEYS: [&str; 6] = [node::CPU_KEY, ADDRESS_STYLE, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
 
-/// Whether `key` is a PLC default a rack or card holds its own of in a typed field (set with
+/// Whether `key` is a PLC default a node or slot holds its own of in a typed field (set with
 /// `setprop`, never as an object-level registry value).
 pub(crate) fn is_typed_default(key: &str) -> bool {
     [
@@ -118,14 +100,10 @@ fn count(key: &str, v: Option<&str>, min: u32, max: u32) -> Result<Option<u32>, 
 pub(crate) static RULES: &[PropRule] = &[
     PropRule {
         what: "PLC slot fields",
-        claims: |doc, o, k| module(doc, o).is_some() && (MODULE_KEYS.contains(&k) || k == PROTOCOL || channels::parse_ch_key(k).is_some()),
-        build: Build::Record(plan_module),
+        claims: |doc, o, k| slot(doc, o).is_some() && (SLOT_KEYS.contains(&k) || channels::parse_ch_key(k).is_some()),
+        build: Build::Record(plan_slot_data),
     },
-    PropRule {
-        what: "PLC node fields",
-        claims: |doc, o, k| station(doc, o).is_some() && STATION_KEYS.contains(&k),
-        build: Build::Record(plan_station),
-    },
+    PropRule { what: "PLC node fields", claims: |doc, o, k| node(doc, o).is_some() && NODE_KEYS.contains(&k), build: Build::Record(plan_node) },
     PropRule {
         what: "PLC field on a device that is not a slot or node",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && is_field_key(k),
@@ -133,42 +111,42 @@ pub(crate) static RULES: &[PropRule] = &[
     },
 ];
 
-/// Whether `k` names a module's or station's field.
+/// Whether `k` names a slot's or node's field.
 fn is_field_key(k: &str) -> bool {
-    MODULE_KEYS.contains(&k)
-        || STATION_KEYS.contains(&k)
+    SLOT_KEYS.contains(&k)
+        || NODE_KEYS.contains(&k)
         || channels::parse_ch_key(k).is_some()
         || (ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Plc)
             && ecad_model::naming::keys::is_reserved_on(ecad_model::naming::keys::Holder::Device, k))
 }
 
-/// The refusal of a module's or station's key on another device.
+/// The refusal of a slot's or node's key on another device.
 fn not_plc(doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRef, key: &str, _: Option<&str>) -> Result<Option<String>, CmdError> {
     let (who, is) = match o {
         ObjectRef::Device(c) => (
             crate::devices::tags::tag_words(doc, c),
-            match crate::plc::card_type_of(doc, c) {
-                Some(t) if t.is_rack() => "a node",
+            match crate::plc::slot_kind_of(doc, c) {
                 Some(_) => "a slot",
+                None if edit::node_of(doc, c).is_some() => "a node",
                 None => "neither",
             },
         ),
         _ => ("That object".into(), "neither"),
     };
-    let whose = if STATION_KEYS.contains(&key) && !MODULE_KEYS.contains(&key) { "a PLC node's" } else { "a PLC slot's" };
+    let whose = if NODE_KEYS.contains(&key) && !SLOT_KEYS.contains(&key) { "a PLC node's" } else { "a PLC slot's" };
     Err(CmdError::refused(format!("{key} is {whose} field; {who} is {is}.")))
 }
 
-fn module(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
+fn slot(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
     match o {
-        ObjectRef::Device(c) => edit::module_of(doc, c).map(|_| c),
+        ObjectRef::Device(c) => edit::slot_of(doc, c).map(|_| c),
         _ => None,
     }
 }
 
-fn station(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
+fn node(doc: &Document, o: ObjectRef) -> Option<DeviceId> {
     match o {
-        ObjectRef::Device(c) => edit::station_of(doc, c).map(|_| c),
+        ObjectRef::Device(c) => edit::node_of(doc, c).map(|_| c),
         _ => None,
     }
 }
@@ -196,8 +174,8 @@ fn word<W: Word>(key: &str, v: Option<&str>) -> Result<Option<W>, CmdError> {
     }
 }
 
-/// The kind all of module `m`'s channels are, or the refusal for a module with none or several.
-fn one_kind(m: &PlcModule, who: &str) -> Result<ecad_model::objects::plc::ChannelKind, CmdError> {
+/// The kind all of slot `m`'s channels are, or the refusal for a slot with none or several.
+fn one_kind(m: &PlcSlot, who: &str) -> Result<ecad_model::objects::plc::ChannelKind, CmdError> {
     let mut kinds = m.groups.iter().map(|g| g.signal.kind()).chain((0..m.channel_count()).filter_map(|i| m.signal_of(i)).map(Signal::kind));
     let first = kinds.next().ok_or_else(|| CmdError::refused(format!("{who} has no channels.")))?;
     if kinds.any(|k| k != first) {
@@ -206,19 +184,19 @@ fn one_kind(m: &PlcModule, who: &str) -> Result<ecad_model::objects::plc::Channe
     Ok(first)
 }
 
-/// The `ModifyDevice` of `setprop` `key` on module `o`.
+/// The `ModifyDevice` of `setprop` `key` on slot `o`.
 ///
 /// # Errors
-/// A value that does not read, or a key the module's function has no field for.
-fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
-    let c = module(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+/// A value that does not read, or a key the slot's function has no field for.
+fn plan_slot_data(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let c = slot(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     let who = crate::devices::tags::tag_words(doc, c);
     let v = value.map(str::trim).filter(|v| !v.is_empty());
     let mut ops = Vec::new();
     if let Some((i, what)) = channels::parse_ch_key(key) {
         let checked = match what {
             crate::plc::signals::SAFE => {
-                let m = edit::module_of(doc, c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+                let m = edit::slot_of(doc, c).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
                 crate::plc::signals::safe_value_on(doc, c, m, i, v)?
             }
             _ => channels::ch_value(what, v)?,
@@ -226,47 +204,48 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
         channels::set_field(doc, &mut ops, c, i, what, checked.as_deref())?;
         return Ok(one(ops));
     }
-    let mut module = edit::module_of(doc, c).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    let mut data = edit::slot_of(doc, c).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     match key {
-        rack::RACK_KEY => {
-            module.rack = match v.filter(|t| !t.eq_ignore_ascii_case("none")) {
+        node::NODE_KEY => {
+            data.node = match v.filter(|t| !t.eq_ignore_ascii_case("none")) {
                 None => None,
-                Some(t) => match rack::rack_named(doc, t)? {
+                Some(t) => match node::node_named(doc, t)? {
                     r if r == c => return Err(CmdError::refused("A slot cannot be its own node.")),
                     r => Some(r),
                 },
             };
         }
-        rack::SLOT_KEY => {
-            module.slot = match v {
+        node::SLOT_KEY => {
+            data.slot_number = match v {
                 None => None,
                 Some(t) => Some(
-                    rack::slot_number(t).and_then(|s| u16::try_from(s).map_err(|_| CmdError::refused("A slot is a whole number from 0 to 999.")))?,
+                    node::read_slot_number(t)
+                        .and_then(|s| u16::try_from(s).map_err(|_| CmdError::refused("A slot is a whole number from 0 to 999.")))?,
                 ),
             };
         }
-        rack::CHANNELS_KEY => {
+        node::CHANNELS_KEY => {
             let said = crate::plc::types::ChannelsSaid::read(v.unwrap_or_default())?;
             crate::plc::commands::keeps_channels(doc, c, said.count())?;
-            if module.groups.is_empty() && !crate::plc::card_type_of(doc, c).is_some_and(rack::CardType::keeps_channels) {
+            if data.groups.is_empty() && !crate::plc::slot_kind_of(doc, c).is_some_and(node::SlotKind::keeps_channels) {
                 return Err(CmdError::refused(format!("{who} has no channels.")));
             }
-            said.give(&mut module, &who)?;
+            said.give(&mut data, &who)?;
         }
         GROUPS => {
-            if crate::plc::signals::kind_counts((0..module.channel_count()).filter_map(|i| module.signal_of(i))).len() < 2 {
+            if crate::plc::signals::kind_counts((0..data.channel_count()).filter_map(|i| data.signal_of(i))).len() < 2 {
                 return Err(CmdError::refused(format!("{who}'s channels are not of several kinds: their addresses follow one another.")));
             }
             match v {
-                None | Some(SEPARATE) => module.group_by_kind(),
-                Some(BY_PLACE) => module.group_by_place(),
+                None | Some(SEPARATE) => data.group_by_kind(),
+                Some(BY_PLACE) => data.group_by_place(),
                 Some(t) => return Err(CmdError::refused(format!("{t} is not a value of {key} ({SEPARATE}, {BY_PLACE})."))),
             }
         }
         SIGNAL => {
-            let kind = one_kind(&module, &who)?;
+            let kind = one_kind(&data, &who)?;
             let s = crate::plc::signals::signal_named(kind, v.unwrap_or_default())?;
-            for g in &mut module.groups {
+            for g in &mut data.groups {
                 g.set_signal(s.clone());
             }
         }
@@ -282,9 +261,9 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
                 ),
             };
             match key {
-                address::START_INPUT_KEY => module.address.start.input = n,
-                address::START_OUTPUT_KEY => module.address.start.output = n,
-                _ => module.address.size = n,
+                address::START_INPUT_KEY => data.address.start.input = n,
+                address::START_OUTPUT_KEY => data.address.start.output = n,
+                _ => data.address.size = n,
             }
         }
         SAFETY_RATED => {
@@ -292,77 +271,53 @@ fn plan_module(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> 
             if !yes && crate::plc::signals::safety_of(doc, c) == crate::plc::signals::SafetyRated::Part {
                 return Err(CmdError::refused(format!("{who}'s part is safety-rated: that cannot be taken off the slot.")));
             }
-            module.attributes.safety_rated = yes;
+            data.attributes.safety_rated = yes;
         }
-        EX_I => module.attributes.intrinsically_safe = yes_no(key, v)?,
-        CALIBRATION => module.attributes.calibration_certificate = yes_no(key, v)?,
-        k if k == d::CHANNEL_FIRST_KEY => module.first_channel = word(key, v)?,
-        k if k == d::PINS_KEY => module.pins = word(key, v)?,
+        EX_I => data.attributes.intrinsically_safe = yes_no(key, v)?,
+        CALIBRATION => data.attributes.calibration_certificate = yes_no(key, v)?,
+        k if k == d::CHANNEL_FIRST_KEY => data.first_channel = word(key, v)?,
+        k if k == d::PINS_KEY => data.pins = word(key, v)?,
         k if k == d::ANALOG_BYTES_KEY || k == d::IOL_BYTES_KEY => {
             // One field: its channels say which it is.
-            let iol = one_kind(&module, &who).is_ok_and(|k| k == ecad_model::objects::plc::ChannelKind::IoLink);
+            let iol = one_kind(&data, &who).is_ok_and(|k| k == ecad_model::objects::plc::ChannelKind::IoLink);
             let own = if iol { &d::IOL_BYTES } else { &d::ANALOG_BYTES };
             if k != own.key {
                 let what = if iol { "IO-Link ports" } else { "not IO-Link ports" };
                 return Err(CmdError::refused(format!("{who}'s channels are {what}: set its bytes a channel with {}.", own.key)));
             }
             let max = if iol { u32::from(ecad_model::objects::plc::MAX_CHANNEL_BYTES) } else { 16 };
-            module.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
+            data.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
         }
-        PROTOCOL => match &mut module.plc_type {
-            ecad_model::objects::plc::PlcType::Communication(x) => {
-                x.protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
-            }
-            _ => return Err(CmdError::refused(format!("{who} is not a communication link; only those have a protocol."))),
+        CPU_FAMILY => match &mut data.plc_type {
+            PlcType::Cpu(x) => x.family = text::<32>(key, v)?,
+            _ => return Err(CmdError::refused(format!("{who} is not a CPU; only a CPU has a family."))),
         },
         _ => return Err(CmdError::input("not a slot's key")),
     }
-    edit::module(doc, &mut ops, c, |m| *m = module);
+    edit::slot(doc, &mut ops, c, |m| *m = data);
     Ok(one(ops))
 }
 
-/// The `ModifyDevice` of `setprop` `key` on station `o`.
+/// The `ModifyDevice` of `setprop` `key` on node `o`.
 ///
 /// # Errors
-/// A value that does not read, or a key its head has no field for.
-fn plan_station(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
-    let c = station(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+/// A value that does not read.
+fn plan_node(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    let c = node(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     let who = crate::devices::tags::tag_words(doc, c);
     let v = value.map(str::trim).filter(|v| !v.is_empty());
-    let mut s: PlcRack = edit::station_of(doc, c).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    let mut s: PlcNode = edit::node_of(doc, c).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     match key {
-        NETWORK => s.network = text::<32>(key, v)?,
-        NETWORK_ADDRESS => {
-            s.address = match v {
-                None => None,
-                Some(t) => Some(NetAddress::parse(t).ok_or_else(|| {
-                    CmdError::refused(format!(
-                        "{t} is not a network address: an IP address (192.168.0.10) or a node number (0 to {}).",
-                        ecad_model::objects::plc::MAX_NODE
-                    ))
-                })?),
-            };
-        }
-        CPU_FAMILY => match &mut s.head {
-            RackHead::Cpu { family } => *family = text::<32>(key, v)?,
-            RackHead::Coupler { .. } => return Err(CmdError::refused(format!("{who} has a coupler at its head; only a CPU has a family."))),
-        },
-        rack::CPU_KEY => {
-            let cpu = v.filter(|t| !t.eq_ignore_ascii_case("none")).map(|t| rack::rack_named(doc, t)).transpose()?;
-            if s.head.is_cpu() {
-                return Err(CmdError::refused(format!("{who} has a CPU of its own: only a node with a coupler names another's.")));
+        node::CPU_KEY => {
+            let cpu = v.filter(|t| !t.eq_ignore_ascii_case("none")).map(|t| node::node_named(doc, t)).transpose()?;
+            if cpu.is_some() && node::has_cpu(doc, c) {
+                return Err(CmdError::refused(format!("{who} has a CPU of its own: only a node without one names another's.")));
             }
-            if let Some(r) = cpu.filter(|r| !edit::station_of(doc, *r).is_some_and(|s| s.head.is_cpu())) {
+            if let Some(r) = cpu.filter(|r| !node::has_cpu(doc, *r)) {
                 return Err(CmdError::refused(format!("{} has no CPU of its own.", crate::devices::tags::tag_words(doc, r))));
             }
-            s.head.set_cpu(cpu);
+            s.cpu = cpu;
         }
-        PROTOCOL => match &mut s.head {
-            RackHead::Coupler { protocol, .. } => {
-                *protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?
-            }
-            RackHead::Cpu { .. } => return Err(CmdError::refused(format!("{who} has a CPU at its head; only a coupler has a protocol."))),
-        },
         ADDRESS_STYLE => {
             s.address_style = match v {
                 None => None,
@@ -384,6 +339,6 @@ fn plan_station(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) ->
         _ => return Err(CmdError::input("not a node's key")),
     }
     let mut ops = Vec::new();
-    edit::station(doc, &mut ops, c, |x| *x = s);
+    edit::node(doc, &mut ops, c, |x| *x = s);
     Ok(one(ops))
 }

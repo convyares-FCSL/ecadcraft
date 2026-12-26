@@ -39,21 +39,26 @@ pub(crate) fn screen_rect(xf: &Xf, lo: ecad_model::Pt, hi: ecad_model::Pt) -> Re
     Rect::from_two_pos(a, b)
 }
 
-/// Paint the surround, the shadow and the `grid` (none: hidden) of the sheet `frames` (drawing units) in `rect`.
+/// Paint the surround and the shadow of the sheet `frames` (drawing units) in `rect`, and their `grid` (none: hidden) at
+/// `ground`, under all that is drawn on the page.
 pub(crate) fn paint(
     p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::Sheet, frames: &[(ecad_model::Pt, ecad_model::Pt)], rect: Rect, grid: Option<Grid>,
+    ground: Option<egui::layers::ShapeIdx>,
 ) {
     let sheets: Vec<Rect> = frames.iter().map(|(lo, hi)| screen_rect(xf, *lo, *hi)).filter(|r| r.is_positive() && r.is_finite()).collect();
     let Some(outer) = sheets.iter().copied().reduce(|a, b| a.union(b)) else { return };
     surround(p, rect, outer);
-    let Some(grid) = grid else { return };
+    let (Some(grid), Some(ground)) = (grid, ground) else { return };
+    let mut shapes = Vec::new();
     for s in &sheets {
+        let visible = s.intersect(p.clip_rect());
         if grid.lines {
-            lines(p, xf, sheet, *s, grid);
+            lines(&mut shapes, xf, sheet, (*s, visible), grid);
         } else {
-            dots(p, xf, sheet, *s, grid.pitch);
+            dots(&mut shapes, xf, sheet, (*s, visible), grid.pitch);
         }
     }
+    p.set(ground, egui::Shape::Vec(shapes));
 }
 
 /// The backdrop around the sheet, its dots, and the shadow beneath the sheet, outside the sheet
@@ -104,9 +109,9 @@ pub(crate) fn backdrop_dots(p: &egui::Painter, rect: Rect, band: Rect) {
     p.extend(shapes);
 }
 
-/// The grid lines inside `sheet` (screen), clipped to what shows: hairlines at the pitch, every `major`th
+/// The grid lines inside `sheet` (screen) as far as it is `visible`: hairlines at the pitch, every `major`th
 /// stronger; at a zoom where the pitch is too close, only the major lines.
-fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: Rect, grid: Grid) {
+fn lines(shapes: &mut Vec<egui::Shape>, xf: &Xf, tokens: &ecad_model::palette::Sheet, (sheet, visible): (Rect, Rect), grid: Grid) {
     let px = grid.pitch * xf.scale;
     if !px.is_finite() || grid.pitch <= 0.0 {
         return;
@@ -116,7 +121,6 @@ fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet:
     if px * f64::from(every) < MIN_PITCH_PX {
         return;
     }
-    let visible = sheet.intersect(p.clip_rect());
     if !visible.is_positive() {
         return;
     }
@@ -126,7 +130,6 @@ fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet:
     let colour = ecad_widgets::color(tokens.grid);
     let thin = egui::Stroke::new(MINOR_LINE_PX, colour.gamma_multiply(MINOR_LINE_ALPHA));
     let thick = egui::Stroke::new(MAJOR_LINE_PX, colour);
-    let mut shapes = Vec::new();
     for (vertical, from, to, o) in [(true, lo.x, hi.x, origin.x), (false, lo.y, hi.y, origin.y)] {
         let (first, last) = (((from - o) / grid.pitch).ceil() as i64, ((to - o) / grid.pitch).floor() as i64);
         if last - first > MAX_DOTS as i64 {
@@ -142,16 +145,14 @@ fn lines(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet:
             shapes.push(egui::Shape::line_segment([xf.to_screen(a), xf.to_screen(b)], stroke));
         }
     }
-    p.extend(shapes);
 }
 
-/// The dot grid inside `sheet` (screen) at `pitch` mm, clipped to what shows.
-fn dots(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: Rect, grid_mm: f64) {
+/// The dot grid inside `sheet` (screen) at `grid_mm`, as far as it is `visible`.
+fn dots(shapes: &mut Vec<egui::Shape>, xf: &Xf, tokens: &ecad_model::palette::Sheet, (sheet, visible): (Rect, Rect), grid_mm: f64) {
     let pitch = grid_mm * xf.scale;
     if !pitch.is_finite() || grid_mm <= 0.0 || pitch < MIN_PITCH_PX {
         return;
     }
-    let visible = sheet.intersect(p.clip_rect());
     if !visible.is_positive() {
         return;
     }
@@ -167,7 +168,7 @@ fn dots(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: 
     }
     let r = ((DOT_MM * xf.scale / 2.0) as f32).max(0.5);
     let colour = ecad_widgets::color(tokens.grid);
-    let mut shapes = Vec::with_capacity((ni * nj) as usize);
+    shapes.reserve((ni * nj) as usize);
     for i in 0..ni as i64 {
         for j in 0..nj as i64 {
             let w = Vec2::new(origin.x + (i0 + i as f64) * grid_mm, origin.y + (j0 + j as f64) * grid_mm);
@@ -177,5 +178,4 @@ fn dots(p: &egui::Painter, xf: &Xf, tokens: &ecad_model::palette::Sheet, sheet: 
             }
         }
     }
-    p.extend(shapes);
 }

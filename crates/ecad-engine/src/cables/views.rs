@@ -135,7 +135,15 @@ pub fn fan_on_page(doc: &Document, page: PageId, cable: CableId, tol: f64) -> Fa
 pub fn drawings_on_page(
     doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64,
 ) -> BTreeMap<CableId, ecad_electrical::cables::layout::CableDrawing> {
-    ecad_electrical::cables::layout::cables_on_page(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK)
+    ecad_electrical::cables::layout::cables_on_page(
+        doc,
+        &ecad_electrical::wires::routes::LineWires::new(doc),
+        page,
+        fan,
+        tol,
+        &crate::cables::draw::font_width,
+        &crate::styles::draw::LOOK,
+    )
 }
 
 // ---------------------------------------------------------------- remembering

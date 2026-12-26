@@ -1,4 +1,3 @@
-pub(crate) mod categories;
 pub(crate) mod free_ends;
 pub(crate) mod junctions;
 pub(crate) mod leg_labels;
@@ -6,8 +5,10 @@ pub(crate) mod line_potential;
 pub(crate) mod loose_lines;
 pub(crate) mod nets;
 mod numbering_styles;
+mod order;
 pub(crate) mod potential_line;
 pub(crate) mod routes;
 pub(crate) mod shown;
 pub(crate) mod typed_calls;
+pub(crate) mod wire_types;
 pub(crate) mod wiring;

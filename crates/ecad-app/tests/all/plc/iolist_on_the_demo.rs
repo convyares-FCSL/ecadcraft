@@ -1,6 +1,6 @@
 //! On the demo project, the printed I/O list as the technician who wires from it reads it: read off the page itself.
 
-use super::counts_on_the_demo::{H, demo, node, run, slot};
+use super::counts_on_the_demo::{H, controller, demo, node, run, slot};
 use crate::canvas::mouse::{Deltas, doc};
 use ecad_model::{DeviceId, PageId};
 use serde_json::json;
@@ -37,11 +37,12 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
     let coupler = node(h, "plcim", 4);
     for (n, address, manufacturer, number) in [(cpu, "192.168.0.10", "Acme", "CPU-15"), (coupler, "192.168.0.11", "Acme", "IM-2")] {
         set(h, n, "location", &place);
-        set(h, n, "plc.network", "Line 1");
-        set(h, n, "plc.network.address", address);
-        part(h, n, manufacturer, number);
+        let own = controller(h, n);
+        run(h, "networkconnection", json!({"device": own.hex(), "network": "profinet", "name": "Line 1", "address": address})).unwrap();
+        part(h, own, manufacturer, number);
     }
-    set(h, cpu, "plc.cpu.family", "S15");
+    let own = controller(h, cpu);
+    set(h, own, "plc.cpu.family", "S15");
     let di = slot(h, &cpu, "plcdi", 8);
     let dq = slot(h, &cpu, "plcdq", 4);
     let ai = slot(h, &cpu, "plcai", 4);
@@ -56,7 +57,7 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
         run(h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap();
         run(h, "wire", json!({"points": [[x, 220], [x, 65]]})).unwrap();
     }
-    run(h, "plcchannels", json!({"card": di.hex(), "from": [95, 150], "to": [145, 150]})).unwrap();
+    run(h, "plcchannels", json!({"slot": di.hex(), "from": [95, 150], "to": [145, 150]})).unwrap();
     for (c, i, text, tag) in [
         (di, 0, "Emergency stop released", "EStop_Released"),
         (di, 1, LONG, "Coolant_Pump_1_Running"),
@@ -71,19 +72,30 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
         (remote, 1, "Conveyor reverse", "Conveyor_Reverse"),
         (remote, 2, "Cabinet fan", "Cabinet_Fan"),
     ] {
-        run(h, "plcchannel", json!({"card": c.hex(), "channel": i, "text": text, "tag": tag})).unwrap();
+        run(h, "plcchannel", json!({"slot": c.hex(), "channel": i, "text": text, "plc_variable": tag})).unwrap();
     }
-    run(h, "plcchannel", json!({"card": remote.hex(), "channel": 2, "safe": "on"})).unwrap();
-    run(h, "plcchannels", json!({"card": ai.hex(), "rest": true, "at": [200, 150]})).unwrap();
+    run(h, "plcchannel", json!({"slot": remote.hex(), "channel": 2, "safe": "on"})).unwrap();
+    run(h, "plcchannels", json!({"slot": ai.hex(), "rest": true, "at": [200, 150]})).unwrap();
     Nodes { cpu, coupler, di, dq, ai, iol, remote, drawn }
 }
 
 /// The I/O list page, and the book's PDF of it when screenshots are asked for.
 pub(super) fn page_of(h: &mut H, pdf: &str) -> PageId {
-    let page = run(h, "newpage", json!({"generated": "iolist"})).unwrap()["page"].as_str().unwrap().to_string();
+    generated(h, "iolist", pdf)
+}
+
+/// The generated page of `kind`, and the book's PDF of it when screenshots are asked for.
+pub(super) fn generated(h: &mut H, kind: &str, pdf: &str) -> PageId {
+    let page = run(h, "newpage", json!({"generated": kind})).unwrap()["page"].as_str().unwrap().to_string();
     if let Some(dir) = crate::pages::project_panel::shots() {
         let page = PageId::parse(&page).unwrap();
-        let number = ecad_electrical::references::cables::page_number(&doc(h), page);
+        let first = ecad_electrical::references::cables::page_number(&doc(h), page);
+        let d = doc(h);
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        let sheets = p.read(&mut t.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports()))).unwrap();
+        let last = ecad_electrical::pages::generated::sheet_number(&first, sheets - 1);
+        let number = if sheets > 1 { format!("{first}-{last}") } else { first };
         let path = dir.join(pdf);
         run(h, "printbook", json!({"scope": {"pages": number}, "path": path.to_string_lossy()})).unwrap();
     }
@@ -141,14 +153,14 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let tags: BTreeMap<DeviceId, String> = [n.cpu, n.coupler, n.di, n.dq, n.ai, n.iol, n.remote].map(|d| (d, tag(&mut h, d))).into();
     let row = |c: DeviceId, i: usize| rows.iter().filter(|r| r["Slot tag"] == tags[&c]).nth(i).unwrap();
 
-    // Each node and each slot is headed by what it is and whose it is.
-    line(&page, &[&tags[&n.cpu], "CPU", &place, "Line 1", "192.168.0.10", "Acme"]);
-    line(&page, &[&tags[&n.coupler], "Coupler", &place, "Line 1", "192.168.0.11", "Acme"]);
+    // Each node is headed by where it is, each slot by what it is and whose it is.
+    line(&page, &[&tags[&n.cpu], &place, "PROFINET Line 1", "192.168.0.10"]);
+    line(&page, &[&tags[&n.coupler], &place, "PROFINET Line 1", "192.168.0.11"]);
     line(&page, &["Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24", "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
-    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "Line 1" && r["Node manufacturer"] == "Acme"));
+    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "PROFINET Line 1"));
     let r = row(n.remote, 0);
-    assert_eq!([&r["Node"], &r["Head"], &r["Network address"]], [&tags[&n.coupler], "Coupler", "192.168.0.11"]);
+    assert_eq!([&r["Node"], &r["Network address"]], [&tags[&n.coupler], "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);
     assert_eq!([&r["Used"], &r["Reserved"], &r["Spare"]], ["0", "3", "13"]);
 
@@ -190,7 +202,7 @@ fn a_channel_on_several_wires_says_which_terminal_each_wire_is_on_and_where_it_g
         run(&mut h, "setprop", json!({"device": lamp, "key": "tag", "value": format!("-P8{i}")})).unwrap();
         run(&mut h, "wire", json!({"points": [[x, 220], [x, y + 5]]})).unwrap();
     }
-    run(&mut h, "plcchannels", json!({"card": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
+    run(&mut h, "plcchannels", json!({"slot": ai.hex(), "from": [95, 150], "to": [135, 150]})).unwrap();
     // The third wire goes on to six more, more than one line of the list holds.
     for (i, x) in [180, 200, 220, 240, 260, 280].into_iter().enumerate() {
         let lamp = run(&mut h, "place", json!({"symbol": "lamp", "at": [x, 60]})).unwrap()["device"].as_str().unwrap().to_string();
@@ -259,7 +271,7 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
     let (before, _) = sheets(&mut h);
     for c in [n.di, n.remote] {
         for i in 0..8 {
-            run(&mut h, "plcchannel", json!({"card": c.hex(), "channel": i, "text": LONG})).unwrap();
+            run(&mut h, "plcchannel", json!({"slot": c.hex(), "channel": i, "text": LONG})).unwrap();
             let (kept, fresh) = sheets(&mut h);
             assert_eq!(kept, fresh, "channel {i}");
         }

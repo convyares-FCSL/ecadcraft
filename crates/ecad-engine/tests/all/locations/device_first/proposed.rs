@@ -192,7 +192,7 @@ fn a_connector_half_answers_half() {
     assert_eq!(loc(&d, y).as_deref(), Some("+CP1"));
 }
 
-/// The other place paths propose too: a level terminal (its strip), a PLC channel (its card) and a
+/// The other place paths propose too: a level terminal (its strip), a PLC channel (its slot) and a
 /// connector placed in a box take the box's location.
 #[test]
 fn levels_channels_and_connectors_propose_too() {
@@ -243,7 +243,7 @@ fn boxes(h: &mut H) {
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 70], [380, 250]]})).unwrap();
 }
 
-/// A coil, a terminal level (its strip), a PLC channel (its card), a connector pin (its connector)
+/// A coil, a terminal level (its strip), a PLC channel (its slot), a connector pin (its connector)
 /// and a **project symbol** placed inside both boxes take `=F1` and `+CP1` in the placement's own
 /// transaction, and one undo removes everything.
 #[test]

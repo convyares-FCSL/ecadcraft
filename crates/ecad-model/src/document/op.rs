@@ -1095,7 +1095,12 @@ impl Op {
                 if checked && current != before.as_ref() {
                     return Err(pre(format!("style {catalogue}/{id} ({}) differs from the recorded value", layer.word())));
                 }
-                crate::objects::styles::put(cats, *catalogue, id, after.as_ref());
+                if let Some(old) = crate::objects::styles::put(cats, *catalogue, id, after.as_ref()) {
+                    doc.index.style(*layer, id, &old, Delta::Remove);
+                }
+                if let Some(r) = after {
+                    doc.index.style(*layer, id, r, Delta::Add);
+                }
             }
             Op::SetStandard { before, after } => {
                 let current = doc.standard.as_ref().map(|s| &s.header);

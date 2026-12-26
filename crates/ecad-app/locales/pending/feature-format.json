@@ -1,7 +1,6 @@
 {
   "en": {
     "cmd.customtype": "Custom Type",
-    "inspector.wire_category": "Wire category",
     "settings.custom_type.save_as_type": "Save as type",
     "settings.custom_type.type_name": "Type name",
     "checks.list.ignored": "Ignored",
@@ -206,7 +205,6 @@
     "lists.import.hint_wires": "A .csv or .xlsx with one wire a row: its From and To, or its number. It changes the wires that are drawn and makes none."
   },
   "fr": {
-    "inspector.wire_category": "Catégorie de fil",
     "checks.list.ignored": "Ignorés",
     "checks.list.reason": "Motif",
     "checks.panel.ignore_this": "Ignorer « {row} » ?",
@@ -411,7 +409,6 @@
     "lists.import.hint_wires": "Un fichier .csv ou .xlsx avec un fil par ligne : son départ et son arrivée, ou son numéro. Il modifie les fils dessinés et n’en crée aucun."
   },
   "de": {
-    "inspector.wire_category": "Drahtkategorie",
     "checks.list.ignored": "Ignoriert",
     "checks.list.reason": "Grund",
     "checks.panel.ignore_this": "„{row}“ ignorieren?",

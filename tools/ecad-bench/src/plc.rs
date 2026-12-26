@@ -1,23 +1,23 @@
 //! PLC timings, through the app's project on a copy of the version 2
-//! file. The racks and cards are added on the copy here, not by the generator, so every earlier row
+//! file. The nodes and slots are added on the copy here, not by the generator, so every earlier row
 //! stays comparable with earlier baselines.
 //!
 //! # Semantics
-//! - The copy gains 10 racks (a `plccpu` each) with 12 cards each (DI, DQ, AI, RTD and IOL bodies in
-//!   turn) in slots 1–12, spread over its first 30 pages (fewer when it has fewer); it is saved and
+//! - The copy gains 10 nodes, each with its CPU (a `plccpu`) in slot 0 and 12 I/O slots (DI, DQ, AI, RTD and IOL
+//!   bodies in turn) in slots 1–12, spread over its first 30 pages (fewer when it has fewer); it is saved and
 //!   opened again, so the measured project starts clean.
 //! - **plcbuild**: the PLC model built from scratch (the report models already built), as on first
 //!   show. Target < 30 ms.
-//! - **slotmove**: a card moved from slot 2 to 20 (the cards after it change address), committed
+//! - **slotmove**: a slot moved from slot 2 to 20 (the slots after it change address), committed
 //!   and updated. Target < 16 ms.
-//! - **chfence**: Place Channels across 16 wires (a new DI card), committed and updated. < 16 ms.
-//! - **plcstyle**: one rack's address style changed (`plcaddress`), committed and updated. < 16 ms.
+//! - **chfence**: Place Channels across 16 wires (a new DI slot), committed and updated. < 16 ms.
+//! - **plcstyle**: one node's address style changed (`plcaddress`), committed and updated. < 16 ms.
 //! - **iolist**: every I/O row made (the models built). < 50 ms. **iolistupd**: one channel's
-//!   text set (`plcchannel`), committed, updated and its card's rows made again. < 5 ms.
+//!   text set (`plcchannel`), committed, updated and its slot's rows made again. < 5 ms.
 //!
 //! - The PLC tag import and export, without sync:
-//!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the channels, dry run
-//!   (< 60 ms); **plcexport**, every rack as generic CSV text (< 30 ms); **drives**, Drives of every
+//!   **plcimport**, a 5 000-tag generic CSV read, normalised and matched to the first CPU's channels, dry
+//!   run (< 60 ms); **plcexport**, every node as generic CSV text (< 30 ms); **drives**, Drives of every
 //!   channel from its rows (< 20 ms).
 //!
 //! Each edit is undone after it is measured.
@@ -33,8 +33,8 @@ use serde_json::json;
 use crate::measure::{median, path_text, remove};
 
 const OPEN_SEED: u64 = 0x0045_0000;
-const RACKS: usize = 10;
-const CARDS: usize = 12;
+const NODES: usize = 10;
+const SLOTS: usize = 12;
 const PAGES: usize = 30;
 const BODIES: [&str; 5] = ["plcdi", "plcdq", "plcai", "plcrtd", "plciol"];
 
@@ -42,25 +42,25 @@ const BODIES: [&str; 5] = ["plcdi", "plcdq", "plcai", "plcrtd", "plciol"];
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MeasuredPlc {
     pub plcbuild_ms: f64,
-    pub racks: usize,
-    pub cards: usize,
+    pub nodes: usize,
+    pub slots: usize,
     pub slotmove_ms: f64,
-    /// Place Channels across 16 wires (a new DI card), committed and updated.
+    /// Place Channels across 16 wires (a new DI slot), committed and updated.
     pub chfence_ms: f64,
-    /// One rack's address style changed, committed and updated.
+    /// One node's address style changed, committed and updated.
     pub plcstyle_ms: f64,
     /// Every I/O row made from scratch, and one channel text edited (committed,
-    /// updated, its card's rows made again).
+    /// updated, its slot's rows made again).
     pub iolist_ms: f64,
     pub iolistupd_ms: f64,
     pub rows: usize,
-    /// The card frames of the fenced page made (< 8 ms); one channel
-    /// text edited, committed, updated and the frames made again (< 4 ms); the first rack's tiles
-    /// made (< 10 ms); the `plcrack` sheet drawn (< 30 ms).
+    /// The slot frames of the fenced page made (< 8 ms); one channel
+    /// text edited, committed, updated and the frames made again (< 4 ms); the first node's tiles
+    /// made (< 10 ms); the `plcnodes` sheet drawn (< 30 ms).
     pub plcframe_ms: f64,
     pub plcframeupd_ms: f64,
     pub plcstrip_ms: f64,
-    pub plcrack_ms: f64,
+    pub plcnodes_ms: f64,
     /// Tag import, export and drives.
     pub plcimport_ms: f64,
     pub plcexport_ms: f64,
@@ -75,7 +75,7 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<serde_js
     s.execute(cmd, &params).map_err(|e| format!("{cmd} {params}: {e}"))
 }
 
-/// Add the racks and cards (one transaction per rack, straight on the ledger).
+/// Add the nodes and slots (one transaction per node, straight on the ledger).
 pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), String> {
     project
         .configure(s, |p| -> Result<(), String> {
@@ -92,7 +92,7 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
             let cpu = ecad_electrical::symbols::catalogue::by_key("plccpu").ok_or("no plccpu")?;
             // Tags from the project's history (the project's own counter is private to it).
             let mut high = ecad_electrical::devices::tags::TagHigh::default();
-            for r in 0..RACKS {
+            for r in 0..NODES {
                 let page = pages[(r * 3) % pages.len()];
                 let mut ops = Vec::new();
                 let at = |i: usize| Placement {
@@ -111,12 +111,14 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                     at(0),
                     ecad_electrical::devices::placing::Target::New(None),
                 )?;
-                let rack: DeviceId = plan.component;
                 ops.extend(plan.ops);
-                p.ledger.commit(Author::User, "bench rack", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
-                for i in 0..CARDS {
+                let tag = ecad_model::naming::tag::Given::new(format!("-N{:02}", r + 1), ecad_model::naming::tag::TagState::Automatic);
+                let node: DeviceId = ecad_electrical::plc::node::start(p.ledger.document(), &mut p.ids, &mut ops, &tag, plan.component, 0)
+                    .map_err(|e| e.to_string())?;
+                p.ledger.commit(Author::User, "bench node", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
+                for i in 0..SLOTS {
                     let page = pages[(r * 3 + i / 4) % pages.len()];
-                    let body = ecad_electrical::symbols::catalogue::by_key(BODIES[i % BODIES.len()]).ok_or("no card body")?;
+                    let body = ecad_electrical::symbols::catalogue::by_key(BODIES[i % BODIES.len()]).ok_or("no slot body")?;
                     let plan = ecad_electrical::devices::placing::plan_place(
                         &p.ledger,
                         &mut p.ids,
@@ -127,11 +129,11 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
                         at(i + 1),
                         ecad_electrical::devices::placing::Target::New(None),
                     )?;
-                    let card = plan.component;
+                    let slot = plan.component;
                     ops.extend(plan.ops);
-                    let slot = u32::try_from(i + 1).map_err(|e| e.to_string())?;
-                    ecad_electrical::plc::rack::put_new_card(p.ledger.document(), &mut ops, card, rack, slot);
-                    p.ledger.commit(Author::User, "bench card", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
+                    let slot_number = u32::try_from(i + 1).map_err(|e| e.to_string())?;
+                    ecad_electrical::plc::node::put_new_slot(p.ledger.document(), &mut ops, slot, node, slot_number);
+                    p.ledger.commit(Author::User, "bench slot", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
                 }
             }
             Ok(())
@@ -180,20 +182,20 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             );
         }
         out.plcbuild_ms = median(&mut build);
-        let (racks, cards, first) = project
+        let (nodes, slots, first) = project
             .read(&mut s, |p, _| {
                 let plc = &p.reports().plc;
-                let first = plc.racks_by_tag().first().and_then(|r| plc.cards_of(r.id).get(1).map(|c| c.id));
-                (plc.racks.len(), plc.cards.len(), first)
+                let first = plc.nodes_by_tag().first().and_then(|r| plc.slots_of(r.id).into_iter().find(|c| c.slot_number == Some(2)).map(|c| c.id));
+                (plc.nodes.len(), plc.slots.len(), first)
             })
             .map_err(|e| e.to_string())?;
-        (out.racks, out.cards) = (racks, cards);
-        let card = first.ok_or("no card was added")?;
-        // slotmove: a card from slot 2 to the free slot 20, committed and updated, then undone.
+        (out.nodes, out.slots) = (nodes, slots);
+        let slot = first.ok_or("no slot 2 was added")?;
+        // slotmove: a slot from slot 2 to the free slot 20, committed and updated, then undone.
         let mut moves = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
-            run(&mut s, "plcslot", json!({"card": card.hex(), "slot": 20}))?;
+            run(&mut s, "plcslot", json!({"slot": slot.hex(), "slot_number": 20}))?;
             moves.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
@@ -207,16 +209,16 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut fences = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
-            run(&mut s, "plcchannels", json!({"type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
+            run(&mut s, "plcchannels", json!({"plc_type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
             fences.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
         out.chfence_ms = median(&mut fences);
-        let rack = project.read(&mut s, |p, _| p.reports().plc.racks_by_tag().first().map(|r| r.id)).map_err(|e| e.to_string())?.ok_or("no rack")?;
+        let node = project.read(&mut s, |p, _| p.reports().plc.nodes_by_tag().first().map(|r| r.id)).map_err(|e| e.to_string())?.ok_or("no node")?;
         let mut styles = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
-            run(&mut s, "plcaddress", json!({"rack": rack.hex(), "style": "iec"}))?;
+            run(&mut s, "plcaddress", json!({"node": node.hex(), "style": "iec"}))?;
             styles.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
@@ -230,7 +232,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         let doc = p.ledger.document();
                         let o = p.reports();
                         let t = Instant::now();
-                        let n: usize = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
+                        let n: usize = ecad_electrical::plc::iolist::slots_in_order(&o.plc)
                             .into_iter()
                             .map(|c| ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c).len())
                             .sum();
@@ -245,13 +247,13 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut upd = Vec::new();
         for k in 0..runs {
             let t = Instant::now();
-            run(&mut s, "plcchannel", json!({"card": card.hex(), "channel": 0, "text": format!("Bench {k}")}))?;
+            run(&mut s, "plcchannel", json!({"slot": slot.hex(), "channel": 0, "text": format!("Bench {k}")}))?;
             project
                 .configure(&mut s, |p| {
                     p.reports();
                     let doc = p.ledger.document();
                     let o = p.reports();
-                    if let Some(cd) = o.plc.cards.get(&card) {
+                    if let Some(cd) = o.plc.slots.get(&slot) {
                         std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
                     }
                 })
@@ -260,8 +262,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             run(&mut s, "undo", json!({}))?;
         }
         out.iolistupd_ms = median(&mut upd);
-        measure_fenced_card_rows(&project, &mut s, runs, rack, &mut out)?;
-        measure_tag_table_rows(&project, &mut s, runs, &mut out)?;
+        measure_fenced_slot_rows(&project, &mut s, runs, node, &mut out)?;
+        measure_tag_table_rows(&project, &mut s, runs, node, &mut out)?;
         Ok(out)
     })();
     crate::measure::release_lock_file(&copy);
@@ -279,13 +281,13 @@ fn tag_table(n: u32) -> String {
     t
 }
 
-/// The tag import, export and drives rows, on the project as [`measure`] left it.
-fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize, out: &mut MeasuredPlc) -> Result<(), String> {
+/// The tag import (for the CPU `node`), export and drives rows, on the project as [`measure`] left it.
+fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize, node: DeviceId, out: &mut MeasuredPlc) -> Result<(), String> {
     let five = tag_table(5_000);
     let mut imports = Vec::new();
     for _ in 0..runs {
         let t = Instant::now();
-        run(s, "plcimport", json!({"text": five, "dry_run": true}))?;
+        run(s, "plcimport", json!({"text": five, "cpu": node.hex(), "dry_run": true}))?;
         imports.push(ms(t));
     }
     out.plcimport_ms = median(&mut imports);
@@ -305,7 +307,7 @@ fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize,
                     let doc = p.ledger.document();
                     let o = p.reports();
                     let t = Instant::now();
-                    for c in ecad_electrical::plc::iolist::cards_in_order(&o.plc) {
+                    for c in ecad_electrical::plc::iolist::slots_in_order(&o.plc) {
                         for r in ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c) {
                             std::hint::black_box(ecad_electrical::plc::signals::drives_words(&r.targets));
                         }
@@ -319,22 +321,22 @@ fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize,
     Ok(())
 }
 
-/// The fenced card rows, on the project as [`measure`] left it.
-fn measure_fenced_card_rows(
-    project: &ProjectHandle, s: &mut Session, runs: usize, rack: ecad_model::DeviceId, out: &mut MeasuredPlc,
+/// The fenced slot rows, on the project as [`measure`] left it.
+fn measure_fenced_slot_rows(
+    project: &ProjectHandle, s: &mut Session, runs: usize, node: ecad_model::DeviceId, out: &mut MeasuredPlc,
 ) -> Result<(), String> {
-    // A fenced card kept on the page shown (setup, not timed).
-    let v = run(s, "plcchannels", json!({"type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
-    let card = v.get("card").and_then(|c| c.as_str()).and_then(ecad_model::DeviceId::parse).ok_or("no fenced card")?;
+    // A fenced slot kept on the page shown (setup, not timed).
+    let v = run(s, "plcchannels", json!({"plc_type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
+    let slot = v.get("slot").and_then(|c| c.as_str()).and_then(ecad_model::DeviceId::parse).ok_or("no fenced slot")?;
     let page = project
-        .read(s, |p, _| p.ledger.document().representations_of(ecad_model::Subject::Device(card)).next().map(|(_, r)| r.page))
+        .read(s, |p, _| p.ledger.document().representations_of(ecad_model::Subject::Device(slot)).next().map(|(_, r)| r.page))
         .map_err(|e| e.to_string())?;
-    let page = page.ok_or("the fenced card is on no page")?;
+    let page = page.ok_or("the fenced slot is on no page")?;
     let frames = |project: &ProjectHandle, s: &mut Session| -> Result<f64, String> {
         project
             .read(s, |p, _| {
                 let t = Instant::now();
-                std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page));
+                std::hint::black_box(ecad_engine::plc::draw::slot::parts_on_page(p.ledger.document(), page));
                 ms(t)
             })
             .map_err(|e| e.to_string())
@@ -347,9 +349,9 @@ fn measure_fenced_card_rows(
     let mut upd = Vec::new();
     for k in 0..runs {
         let t = Instant::now();
-        run(s, "plcchannel", json!({"card": card.hex(), "channel": 1, "text": format!("Frame {k}")}))?;
+        run(s, "plcchannel", json!({"slot": slot.hex(), "channel": 1, "text": format!("Frame {k}")}))?;
         project
-            .read(s, |p, _| std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page)))
+            .read(s, |p, _| std::hint::black_box(ecad_engine::plc::draw::slot::parts_on_page(p.ledger.document(), page)))
             .map_err(|e| e.to_string())?;
         upd.push(ms(t));
         run(s, "undo", json!({}))?;
@@ -363,20 +365,20 @@ fn measure_fenced_card_rows(
                     p.reports();
                     let doc = p.ledger.document();
                     let o = p.reports();
-                    let Some(r) = o.plc.racks.get(&rack) else { return 0.0 };
+                    let Some(r) = o.plc.nodes.get(&node) else { return 0.0 };
                     let t = Instant::now();
-                    std::hint::black_box(ecad_electrical::plc::overview::rack_tiles(doc, &o.plc, r));
+                    std::hint::black_box(ecad_electrical::plc::overview::node_tiles(doc, &o.plc, r));
                     ms(t)
                 })
                 .map_err(|e| e.to_string())?,
         );
     }
     out.plcstrip_ms = median(&mut strip);
-    let sheet = run(s, "newpage", json!({"generated": "plcrack"}))?;
-    let sheet = sheet.get("page").and_then(|c| c.as_str()).and_then(ecad_model::PageId::parse).ok_or("no plcrack page")?;
-    let mut rack_sheet = Vec::new();
+    let sheet = run(s, "newpage", json!({"generated": "plcnodes"}))?;
+    let sheet = sheet.get("page").and_then(|c| c.as_str()).and_then(ecad_model::PageId::parse).ok_or("no plcnodes page")?;
+    let mut node_sheet = Vec::new();
     for _ in 0..runs {
-        rack_sheet.push(
+        node_sheet.push(
             project
                 .configure(s, |p| {
                     p.reports();
@@ -388,6 +390,6 @@ fn measure_fenced_card_rows(
                 .map_err(|e| e.to_string())?,
         );
     }
-    out.plcrack_ms = median(&mut rack_sheet);
+    out.plcnodes_ms = median(&mut node_sheet);
     Ok(())
 }

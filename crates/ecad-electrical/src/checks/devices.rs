@@ -36,6 +36,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
             });
         }
     }
+    crate::devices::network::checks(places, c, &mut out);
     // A sub-part whose device is gone or belongs to it in turn; a name its device uses twice.
     if let Some(p) = doc.devices().get(&c).and_then(|d| d.part_of.as_ref()) {
         let who = crate::devices::tags::tag_words(doc, c);

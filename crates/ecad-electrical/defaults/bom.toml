@@ -6,6 +6,8 @@
 
 [values]
 "bom.column.supplier_part_no" = "no"
+"bom.column.datasheet" = "no"
+"bom.column.link" = "no"
 "bom.column.part_type" = "no"
 "bom.column.rating" = "none"
 "bom.column.user" = "none"

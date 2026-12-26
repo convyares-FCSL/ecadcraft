@@ -4,7 +4,7 @@
 //! Each command is a thin shim: its params read the JSON, the rules in
 //! [`ecad_electrical::wires::commands::wires`] decide, and the shim commits the ops and answers with its typed
 //! reply. The wire commands that do not need the session (`nets`, `net`, `wirenumber`, `potential`,
-//! `wiresettings`, `renumberwires`, `checks`, `category`, `connect`, `disconnect`) are generic, in
+//! `wiresettings`, `renumberwires`, `checks`, `wiretype`, `connect`, `disconnect`) are generic, in
 //! [`ecad_electrical::wires::commands`].
 
 use ecad_canvas::Session;
@@ -120,9 +120,9 @@ pub struct WireParams {
     /// Join ends that meet other wires (default: the project's `wire.join`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<bool>,
-    /// The new wire's category, its ID or name ("auto" or none: the net's).
+    /// The new wire's type, its ID or name ("auto" or none: the net's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub category: Option<String>,
+    pub wire_type: Option<String>,
 }
 
 /// An end of the new line on a connection point.
@@ -202,7 +202,7 @@ impl Command for Wire {
         };
         let join = params.join;
         let points: Vec<Pt> = params.points.0.into_iter().map(|p| p.0).collect();
-        let category = not_auto(params.category);
+        let wire_type = not_auto(params.wire_type);
         in_project(s, |p, pg, page| {
             let style = plain_style(p);
             let quiet = quiet_ends(p, page);
@@ -217,7 +217,7 @@ impl Command for Wire {
                 quiet: &quiet,
                 max_points: MAX_WIRE_POINTS,
             };
-            let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, category.as_deref())?;
+            let mut plan = rules::wire(&mut p.ledger, &mut p.ids, input, wire_type.as_deref())?;
             let numbers = NumbersBefore::of(p.ledger.document(), &plan.ops);
             p.apply_edit(pg, "wire", "Wire", std::mem::take(&mut plan.ops))?;
             let doc = p.ledger.document();
@@ -269,7 +269,7 @@ impl Command for Potentialline {
             return Err(CmdError::refused("Name the potential to draw (24V)."));
         }
         let points = Bounded(vec![params.from, Point(ecad_electrical::wires::router::squared(params.from.0, params.to.0))]);
-        Wire::run(WireParams { points, potential: Some(name), join: None, category: None }, s)
+        Wire::run(WireParams { points, potential: Some(name), join: None, wire_type: None }, s)
     }
 }
 

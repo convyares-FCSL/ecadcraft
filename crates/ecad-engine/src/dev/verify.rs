@@ -24,6 +24,7 @@ use ecad_model::{CableId, Document, End, Form, ItemId, ItemKind, PageId, Pt, Sub
 
 use crate::convert::{ECAD_PREFIX, block_name, item_from, kind_for_primitive, marker_position};
 use crate::project::{HandleMap, Mapped, part_entity};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 
 /// What [`verify_page`] compared and what disagreed.
@@ -101,24 +102,23 @@ pub fn verify_page(doc: &Document, page: PageId, drawing: &Drawing, map: &Handle
 pub(crate) fn verify_page_with(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
 ) -> Verification {
-    verify_page_shown(doc, page, drawing, map, fan, tol, false, reports)
+    verify_page_shown(doc, page, drawing, map, fan, tol, Default::default(), reports)
 }
 
-/// [`verify_page_with`] for a page drawn with Show Hidden Text on or off:
-/// with it on, the hidden derived texts are expected too, dimmed.
+/// [`verify_page_with`] for a page that shows what `extras` says beside the drawing: hidden texts, dimmed, and wire order.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_page_shown(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras,
     reports: Option<&ReportModels>,
 ) -> Verification {
-    verify_page_pending(doc, page, drawing, map, fan, tol, hidden_text, false, 0, reports, &ecad_model::palette::sheet::PAPER)
+    verify_page_pending(doc, page, drawing, map, fan, tol, extras, AsOf::default(), 0, reports, &ecad_model::palette::sheet::PAPER)
 }
 
 /// [`verify_page_shown`] for a project whose title block marks a pending revision (the frame is
 /// expected with the project's pending flag) and whose generated page shows sheet `sheet`.
 #[allow(clippy::too_many_arguments)]
 pub fn verify_page_pending(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras, when: AsOf,
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
     let mut v = Verification::default();
@@ -128,12 +128,14 @@ pub fn verify_page_pending(
         crate::styles::draw::printable(drawing, &mut e);
         computed_key(&e)
     };
+    let lines = ecad_electrical::wires::routes::LineWires::new(doc);
     let (fans, hidden) =
-        ecad_electrical::cables::layout::cables_drawn(doc, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
+        ecad_electrical::cables::layout::cables_drawn(doc, &lines, page, fan, tol, &crate::cables::draw::font_width, &crate::styles::draw::LOOK);
     let mut fan_shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut fan_expected: BTreeMap<String, usize> = BTreeMap::new();
-    let mut tees_shown: Vec<(ecad_model::RouteId, Pt)> = Vec::new();
+    let mut dots_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
     let mut strokes_shown: Vec<(ecad_model::RouteId, Pt, Pt)> = Vec::new();
+    let mut covers_shown: Vec<(ecad_model::RouteId, EntityKind)> = Vec::new();
     let draw = crate::styles::draw::DrawStyles::new(doc, colours);
     for f in fans.values() {
         for part in &f.parts {
@@ -147,7 +149,7 @@ pub fn verify_page_pending(
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
-        if !t.shown && !hidden_text {
+        if !t.shown && !extras.hidden_text {
             continue;
         }
         let mut e = crate::devices::draw::text_entity(&draw, &t.text, Handle(0));
@@ -167,8 +169,8 @@ pub fn verify_page_pending(
             table_parts.entry(part.rep).or_default().push(part.index);
         }
     }
-    // PLC card frames, derived the same way.
-    for part in crate::plc::draw::card::parts_on_page(doc, page) {
+    // PLC slot frames, derived the same way.
+    for part in crate::plc::draw::slot::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // Level ticks, derived the same way.
@@ -206,9 +208,9 @@ pub fn verify_page_pending(
     for l in ecad_electrical::locations::labels_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::locations::draw::styled_label_entity(doc, &draw, &l, Handle(0)))).or_default() += 1;
     }
-    // Wire labels, derived the same way, with the wire categories read once.
+    // Wire labels, derived the same way, with the wire types read once.
     let draws = ecad_electrical::styles::wire::WireDraws::new(doc);
-    for l in crate::wires::draw::labels_on_page_with(doc, page, &hidden, &draws) {
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, None, &draws) {
         for part in 0..l.parts() {
             if let Some(e) = crate::wires::draw::label_part_entity(&draw, &l, part, Handle(0)) {
                 *fan_expected.entry(computed_key(&e)).or_default() += 1;
@@ -219,17 +221,22 @@ pub fn verify_page_pending(
     for (_, e) in crate::wires::draw::end_names(doc, page, map.quiet_ends(), &draw) {
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
     }
+    if extras.wire_order {
+        for (_, e) in crate::wires::draw::order_numbers(doc, page, &hidden, &draw, colours) {
+            *fan_expected.entry(computed_key(&e)).or_default() += 1;
+        }
+    }
     // The sheet frame, derived like the cable parts.
     // Generated pages and Total in sheets come from the same function.
     let frame_rgb = crate::pages::frame::line_colour(doc, page, colours);
-    for part in crate::pages::generated::shown_parts(doc, page, reports, pending, sheet) {
-        *fan_expected.entry(computed_key(&crate::pages::frame::styled_entity(&part, Handle(0), frame_rgb))).or_default() += 1;
+    for part in crate::pages::generated::shown_parts(doc, page, reports, when, sheet) {
+        *fan_expected.entry(computed_key(&crate::pages::frame::styled_entity(&part, Handle(0), frame_rgb, colours))).or_default() += 1;
     }
     let mut problems: Vec<String> = Vec::new();
     let entities: HashMap<Handle, &Entity> = drawing.model.iter().map(|e| (e.handle, e.as_ref())).collect();
     // A two-colour wire's dashes, derived from its route like the labels.
-    let budget = ecad_electrical::cables::words::dash_budget(doc, page, &draws);
-    for r in crate::cables::draw::coloured_routes(doc, page, Some(map), colours, &draws) {
+    let budget = ecad_electrical::cables::words::dash_budget(doc, &lines, page, &draws);
+    for r in crate::cables::draw::coloured_routes(doc, &lines, page, Some(map), colours, &draws) {
         if !budget.dashed.contains(&r.rep) {
             continue;
         }
@@ -269,7 +276,7 @@ pub fn verify_page_pending(
             e.common.color = own.common.color;
         }
         // A location box outline drawn in its location style reads back as its item;
-        // A wire route drawn in its category's line type and weight likewise.
+        // A wire route drawn in its wire type's line type and weight likewise.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && doc
                 .representation_of_item(id)
@@ -321,16 +328,21 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        // A T's dot: a ring at a point where its route ends on another route; and its strokes, one across a corner.
+        // A T's dot, where its route ends on another route; or its strokes, one across a corner, and what covers the end of
+        // its line.
         if let Some(Mapped::Tee(r)) = map.get(e.handle) {
             match &e.kind {
-                EntityKind::Circle(c) => tees_shown.push((r, Pt::new(c.center.x, c.center.y))),
                 EntityKind::Line(l) => strokes_shown.push((r, Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
-                _ => problems.push(format!("a T dot of {r} is not a circle")),
+                EntityKind::LwPolyline(p) if p.closed => dots_shown.push((r, e.kind.clone())),
+                EntityKind::LwPolyline(_) => covers_shown.push((r, e.kind.clone())),
+                _ => problems.push(format!("a part of the T of {r} is no dot, stroke or cover")),
             }
             continue;
         }
-        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_) | Mapped::EndName(_)) = map.get(e.handle) {
+        if let Some(
+            Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_) | Mapped::EndName(_) | Mapped::WireOrder(_),
+        ) = map.get(e.handle)
+        {
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
@@ -369,21 +381,29 @@ pub fn verify_page_pending(
         let missing = expected.iter().filter(|(k, n)| shown.get(*k) != Some(n)).count();
         problems.push(format!("drawn items differ from the document's items ({missing} kinds of item differ)"));
     }
-    // T dots: one dot of rings per route end on another route, where it lands.
-    let tees: Vec<(ecad_model::RouteId, Pt)> = ecad_electrical::wires::routes::tees_on_page(doc, page)
+    // T's: at each route end on another route, one dot, or its strokes and the cover of its line's end.
+    let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> = ecad_electrical::wires::tee_marks::strokes_on_page(doc, page)
+        .into_iter()
+        .filter(|s| ecad_electrical::wires::routes::route_item(doc, s.route).is_some_and(|(_, i, _)| !hidden.contains(&i)))
+        .collect();
+    let (turned, dots): (Vec<_>, Vec<_>) = ecad_electrical::wires::routes::tees_on_page(doc, page)
         .into_iter()
         .filter(|(r, _, _)| ecad_electrical::wires::routes::route_item(doc, *r).is_some_and(|(_, i, _)| !hidden.contains(&i)))
-        .map(|(r, _, at)| (r, at))
-        .collect();
-    let rings = ecad_electrical::wires::TEE_DOT_RADII.len();
-    if tees_shown.len() != tees.len() * rings || !tees_shown.iter().all(|(r, at)| tees.iter().any(|(x, p)| x == r && near(*p, *at))) {
+        .partition(|(r, end, _)| strokes.iter().any(|s| (s.route, s.end) == (*r, *end)));
+    let dots: Vec<_> = dots.iter().map(|(r, _, at)| (*r, crate::project::dot_kind(*at, ecad_electrical::wires::TEE_DOT_RADIUS))).collect();
+    if dots_shown.len() != dots.len() || !dots_shown.iter().all(|d| dots.contains(d)) {
         problems.push("the T dots drawn differ from the T's of the document".into());
     }
-    let strokes: Vec<ecad_electrical::wires::tee_marks::TeeStroke> =
-        ecad_electrical::wires::tee_marks::strokes_on_page(doc, page).into_iter().filter(|s| tees.iter().any(|(r, _)| *r == s.route)).collect();
     let as_worked_out = |(r, a, b): &(ecad_model::RouteId, Pt, Pt)| strokes.iter().any(|s| s.route == *r && near(s.from, *a) && near(s.to, *b));
     if strokes_shown.len() != strokes.len() || !strokes_shown.iter().all(as_worked_out) {
         problems.push("the strokes at the T's differ from the way the wires run".into());
+    }
+    let cover = |(r, end, at): &(ecad_model::RouteId, u8, Pt)| {
+        strokes.iter().find(|s| (s.route, s.end) == (*r, *end)).map(|s| (*r, crate::project::tee_cover(*at, s.from)))
+    };
+    let covers: Vec<_> = turned.iter().filter_map(cover).collect();
+    if covers_shown.len() != covers.len() || !covers_shown.iter().all(|c| covers.contains(c)) {
+        problems.push("the covers at the T's differ from the ends of the lines that turn there".into());
     }
     if fan_shown != fan_expected {
         problems.push("what the page works out (fans, texts, references, the frame, a panel) differs from what the document gives".into());

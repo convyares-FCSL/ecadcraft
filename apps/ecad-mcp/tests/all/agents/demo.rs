@@ -228,7 +228,7 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  2 terminal strips' terminals have no Manufacturer",
             "RequiredBlank  2 terminal strips' terminals have no Manufacturer Part No",
             "RequiredBlank  4 locations and functions have no Description",
-            "RatingNoData  19 protected wires and cables have no rating data",
+            "RatingNoData  22 wires and cables have no rating data",
             // -W01 is rated by its cable type, and its volt drop says what it lacks.
             "VoltdropMissing  Cables with no volt drop, no length: 1",
             "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",

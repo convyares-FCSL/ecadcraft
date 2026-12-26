@@ -706,6 +706,8 @@ const PREFIX_NAME_W: f32 = 200.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RevRow {
     pub fields: [String; 6],
+    /// When it was drawn, checked and approved.
+    pub signed: [String; 3],
     /// The values of the project's custom columns ([`Revisions::custom`] order).
     pub extra: Vec<String>,
     pub issued: bool,
@@ -751,6 +753,7 @@ impl Revisions {
             .iter()
             .map(|r| RevRow {
                 fields: ecad_electrical::releases::revisions::SIX.map(|f| r.field(f).unwrap_or_default().to_string()),
+                signed: ecad_electrical::releases::revisions::SIGNED.map(|(_, date)| r.field(date).unwrap_or_default().to_string()),
                 extra: custom.iter().map(|(f, _)| r.field(f).unwrap_or_default().to_string()).collect(),
                 issued: r.issued,
                 released: r.released.clone(),
@@ -809,9 +812,9 @@ impl Revisions {
         self.confirming = confirming;
     }
 
-    /// Whether Issue can be pressed: Rev, Description and Drawn are filled.
+    /// Whether Issue can be pressed: Rev and Description are filled.
     pub fn can_issue(&self) -> bool {
-        [0, 2, 3].iter().all(|i| self.pending.get(*i).is_some_and(|v| !v.trim().is_empty()))
+        [0, 2].iter().all(|i| self.pending.get(*i).is_some_and(|v| !v.trim().is_empty()))
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Out> {

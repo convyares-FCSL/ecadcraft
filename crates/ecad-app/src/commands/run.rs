@@ -5,6 +5,7 @@ use crate::AppError;
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
 use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
+use ecad_engine::pages::commands::duplicate::{Duplicatepage, DuplicatepageParams};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
@@ -693,6 +694,11 @@ impl App {
             }
             A::RunLine(line) => {
                 if let Some(e) = self.run_line(&line) {
+                    self.panel.note = Some(e);
+                }
+            }
+            A::DuplicatePage(page) => {
+                if let Some(e) = self.run_typed::<Duplicatepage>(&DuplicatepageParams { page: Some(page) }) {
                     self.panel.note = Some(e);
                 }
             }

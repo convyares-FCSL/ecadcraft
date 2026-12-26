@@ -449,7 +449,7 @@ impl Cable {
     /// The text `setprop`'s key `key` names on this cable: its tag, its description, else the
     /// property. (The fixed flag is not text: [`Cable::value`].)
     pub fn get(&self, key: &str) -> Option<&str> {
-        use crate::objects::devices::{MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
+        use crate::objects::devices::{DATASHEET_KEY, LINK_KEY, MANUFACTURER_KEY, MANUFACTURER_PART_NO_KEY, SUPPLIER_KEY, SUPPLIER_PART_NO_KEY};
         match key {
             crate::naming::tag::TAG_KEY => self.tag(),
             crate::objects::devices::DESCRIPTION_KEY => self.description(),
@@ -458,6 +458,8 @@ impl Cable {
             MANUFACTURER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.manufacturer_part_no()),
             SUPPLIER_KEY => self.part.as_ref().and_then(|p| p.supplier()),
             SUPPLIER_PART_NO_KEY => self.part.as_ref().and_then(|p| p.supplier_part_no()),
+            DATASHEET_KEY => self.part.as_ref().and_then(|p| p.datasheet()),
+            LINK_KEY => self.part.as_ref().and_then(|p| p.link()),
             // An end's gland, location and function are ids and its shield a tick: [`Cable::value`] gives them as text.
             k if end_key(k).is_some() => None,
             _ => self.properties.get(key).map(String::as_str),

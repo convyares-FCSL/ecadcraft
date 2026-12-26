@@ -148,6 +148,7 @@ impl ReportModels {
         let style = self.style;
         let mut t = Table {
             names: Vec::new(),
+            units: Vec::new(),
             headers: vec![
                 "Strip",
                 "Clamp 1 target",
@@ -253,6 +254,7 @@ impl ReportModels {
         let style = self.style;
         let mut t = Table {
             names: Vec::new(),
+            units: Vec::new(),
             headers: vec![
                 "Strip",
                 FieldId::DeviceLocation.label(),
@@ -366,6 +368,7 @@ impl ReportModels {
     pub fn cable_schedule_csv(&self) -> Table {
         let mut t = Table {
             names: Vec::new(),
+            units: Vec::new(),
             headers: vec![
                 "Cable",
                 FieldId::CableType.label(),
@@ -434,7 +437,7 @@ impl ReportModels {
     /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),
     /// in row order.
     pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {
-        let mut t = Table { names: Vec::new(), headers: CoreColumn::headers(), rows: Vec::new() };
+        let mut t = Table { names: Vec::new(), units: Vec::new(), headers: CoreColumn::headers(), rows: Vec::new() };
         let mut states = Vec::new();
         let Some(r) = self.cables.get(&k) else { return (t, states) };
         let style = self.style;

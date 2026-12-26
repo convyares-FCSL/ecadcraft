@@ -28,10 +28,10 @@ pub enum InputError {
     RenumberDigits,
     /// A text height outside 0.5 to 10 mm.
     TextHeight,
-    /// A PLC card's start address.
+    /// A PLC slot's start address.
     PlcStart,
-    /// A PLC card's slot.
-    PlcSlot,
+    /// A PLC slot's number.
+    PlcSlotNumber,
     /// A PLC channel's pins that are not `role:pin` pairs.
     PinPairs,
 }
@@ -47,7 +47,7 @@ impl fmt::Display for InputError {
             InputError::RenumberDigits => "Digits is a whole number from 1 to 6.",
             InputError::TextHeight => crate::styles::commands::text::BAD_HEIGHT,
             InputError::PlcStart => "The start is a byte number, such as 4 or %Q4.0.",
-            InputError::PlcSlot => "The slot is a whole number.",
+            InputError::PlcSlotNumber => "The slot is a whole number.",
             InputError::PinPairs => "Pins are role:pin pairs, such as +:1 -:5.",
         })
     }
@@ -135,7 +135,7 @@ pub fn tag_prefix_shown(text: &str) -> String {
     format!("-{}", tag_prefix(text))
 }
 
-/// A PLC card's start: the byte a typed address names (`%Q4.0`, `Q4`, `IW64`, `4`); empty unpins.
+/// A PLC slot's start: the byte a typed address names (`%Q4.0`, `Q4`, `IW64`, `4`); empty unpins.
 ///
 /// # Errors
 /// [`InputError::PlcStart`] when there is no byte number in it.
@@ -148,12 +148,12 @@ pub fn plc_start(text: &str) -> Result<Option<u32>, InputError> {
     digits.parse().map(Some).map_err(|_| InputError::PlcStart)
 }
 
-/// A PLC card's slot.
+/// A PLC slot's number.
 ///
 /// # Errors
-/// [`InputError::PlcSlot`] when it is not a whole number.
-pub fn plc_slot(text: &str) -> Result<u32, InputError> {
-    text.trim().parse().map_err(|_| InputError::PlcSlot)
+/// [`InputError::PlcSlotNumber`] when it is not a whole number.
+pub fn plc_slot_number(text: &str) -> Result<u32, InputError> {
+    text.trim().parse().map_err(|_| InputError::PlcSlotNumber)
 }
 
 /// The pins typed for a channel with several roles: `+:1 -:5`, each part `role:pin` for one of
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(plc_start("IW64"), Ok(Some(64)));
         assert_eq!(plc_start(""), Ok(None));
         assert_eq!(plc_start("Q"), Err(InputError::PlcStart));
-        assert_eq!(plc_slot("3"), Ok(3));
-        assert_eq!(plc_slot("x"), Err(InputError::PlcSlot));
+        assert_eq!(plc_slot_number("3"), Ok(3));
+        assert_eq!(plc_slot_number("x"), Err(InputError::PlcSlotNumber));
     }
 }

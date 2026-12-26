@@ -113,19 +113,20 @@ pub(crate) const MAX_COLOURED_ROUTES: usize = 20_000;
 /// not drawn (a cable in fan view hides its members) and plain black wires (ink already) are left
 /// out. `map`: the page's handles when it is projected (routes it does not draw are left out).
 /// Display and print only; nothing is stored.
-/// `draws`: the project's wire categories, read once for the page.
+/// `lines` and `draws`: the wires of the page's lines and the project's wire types, read once for the page.
 pub fn coloured_routes(
-    doc: &Document, page: PageId, map: Option<&crate::project::HandleMap>, sheet: &ecad_model::palette::Sheet,
-    draws: &ecad_electrical::styles::wire::WireDraws,
+    doc: &Document, lines: &ecad_electrical::wires::routes::LineWires<'_>, page: PageId, map: Option<&crate::project::HandleMap>,
+    sheet: &ecad_model::palette::Sheet, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<ColouredRoute> {
     let mut out = Vec::new();
+    let mut strokes = None;
     for (rep, r) in doc.representations_on(page) {
         let Subject::Route(x) = r.subject else { continue };
         if r.form != ecad_model::Form::Drawn {
             continue;
         }
         // A line is coloured as the wire it stands for.
-        let Some(c) = ecad_electrical::wires::routes::wire_of_route(doc, x) else { continue };
+        let Some(c) = lines.wire(x) else { continue };
         let Some(item) = r.items.first() else { continue };
         let handle = map.and_then(|m| m.item(*item));
         if map.is_some() && handle.is_none() {
@@ -140,6 +141,13 @@ pub fn coloured_routes(
         if colours.solid == sheet.ink && colours.dashes.is_none() {
             continue;
         }
+        // The dashes stop where the line turns at a T.
+        let points = if colours.dashes.is_some() {
+            let strokes = strokes.get_or_insert_with(|| ecad_electrical::wires::tee_marks::strokes_on_page(doc, page));
+            ecad_electrical::wires::tee_marks::cut_back(points, x, strokes)
+        } else {
+            points
+        };
         out.push(ColouredRoute { conductor: c, rep, handle, points, colours });
         if out.len() >= MAX_COLOURED_ROUTES {
             break;

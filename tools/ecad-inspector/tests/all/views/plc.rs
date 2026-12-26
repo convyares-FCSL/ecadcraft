@@ -1,10 +1,10 @@
-//! The inspector shows a PLC station's and module's
+//! The inspector shows a PLC node's and slot's
 //! fields, and a `ModifyDevice` changing them, in its Readable and Raw views.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, DigitalSignal, PlcModule, PlcRack, PlcType, Protocol, RackHead, Signal};
+use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, DigitalSignal, PlcNode, PlcSlot, PlcType, Signal};
 use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{Author, Device, DeviceId, DeviceType, IdAllocator, Op};
 
@@ -16,11 +16,8 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(72);
     let (r, c, cpu): (DeviceId, DeviceId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let station = Device {
-        device_type: DeviceType::PlcRack(PlcRack { head: RackHead::Coupler { protocol: Protocol::Ethercat, cpu: Some(cpu) }, ..PlcRack::default() }),
-        ..Device::default()
-    };
-    let mut m = PlcModule::new(PlcType::Mixed, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Pt100), 4)]);
+    let node = Device { device_type: DeviceType::PlcNode(PlcNode { cpu: Some(cpu), ..PlcNode::default() }), ..Device::default() };
+    let mut m = PlcSlot::new(PlcType::Mixed, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Pt100), 4)]);
     // A channel with a signal of its own, and one that is not used.
     m.edit_channel(1, |c| c.signal = Some(Signal::DigitalOut(DigitalSignal::Relay)));
     m.edit_channel(2, |c| c.not_used = true);
@@ -29,20 +26,37 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         c.range = SignalRange::parse("-50..150 °C").ok();
         c.safety = Some(ChannelSafety::Standard);
     });
-    m.rack = Some(r);
-    let before = Device { device_type: DeviceType::PlcModule(m.clone()), ..Device::default() };
+    m.node = Some(r);
+    let im: DeviceId = ids.fresh();
+    let mut head = PlcSlot::new(PlcType::Coupler, Vec::new());
+    head.node = Some(r);
+    let network = ecad_model::objects::network::NetworkConnection {
+        network: Some(ecad_model::objects::network::NetworkType::Ethercat),
+        address: ecad_model::objects::network::NetAddress::parse("1001"),
+        ..Default::default()
+    };
+    let coupler = Device { device_type: DeviceType::PlcSlot(head), network_connections: vec![network], ..Device::default() };
+    let before = Device { device_type: DeviceType::PlcSlot(m.clone()), ..Device::default() };
     m.attributes.intrinsically_safe = true;
-    m.slot = Some(3);
-    let after = Device { device_type: DeviceType::PlcModule(m), ..before.clone() };
-    l.commit(Author::User, "add", vec![Op::CreateDevice { id: r, device: station.clone() }, Op::CreateDevice { id: c, device: before.clone() }])
-        .unwrap();
+    m.slot_number = Some(3);
+    let after = Device { device_type: DeviceType::PlcSlot(m), ..before.clone() };
+    l.commit(
+        Author::User,
+        "add",
+        vec![
+            Op::CreateDevice { id: r, device: node.clone() },
+            Op::CreateDevice { id: im, device: coupler },
+            Op::CreateDevice { id: c, device: before.clone() },
+        ],
+    )
+    .unwrap();
     l.commit(Author::User, "slot", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
 
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
     for want in [
         "ModifyDevice",
-        "plc_module",
+        "plc_slot",
         "plc_type",
         "mixed",
         "analog_in",
@@ -54,9 +68,11 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         "celsius",
         "standard",
         "intrinsically_safe",
-        "plc_rack",
+        "plc_node",
         "coupler",
+        "network_connections",
         "ethercat",
+        "1001",
         &cpu.hex(),
     ] {
         assert!(log.contains(want), "{want} in the readable log: {log}");

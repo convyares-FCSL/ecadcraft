@@ -49,7 +49,7 @@ fn is_size(s: &str) -> bool {
     WireSize::parse(s).is_some()
 }
 
-static FIELDS: [Field; 23] = [
+static FIELDS: [Field; 25] = [
     Field {
         key: "size",
         label: "Size",
@@ -87,6 +87,8 @@ static FIELDS: [Field; 23] = [
     Field { key: "description", label: "Description", kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier", label: FieldId::TypeSupplier.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field { key: "supplier_part_no", label: FieldId::TypeOrderCode.label(), kind: TEXT64, slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    super::datasheet_field(),
+    super::link_field(),
     super::pack_field(),
     super::on_bom_field(),
     // The cable's defaults.
@@ -203,6 +205,22 @@ fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::Sty
 /// The cable type cable `k` names, when it names one that exists.
 pub fn of(doc: &Document, k: CableId) -> Option<StyleRef> {
     doc.cables().get(&k)?.cable_type.clone().filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id))
+}
+
+/// The cable type `text` names: by ID or name, else the one whose name differs only in case and spaces.
+///
+/// # Errors
+/// In words: no such type, or several have the name.
+pub fn named(doc: &Document, text: &str) -> Result<StyleRef, CmdError> {
+    super::find(doc, &CATALOGUE, text).or_else(|why| {
+        let plain = |name: &str| name.split_whitespace().collect::<String>().to_lowercase();
+        let want = plain(text);
+        let mut hits = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().filter(|r| plain(&r.name) == want);
+        match (hits.next(), hits.next()) {
+            (Some(one), None) => Ok(one.id),
+            _ => Err(why),
+        }
+    })
 }
 
 /// The text of cable type `id`'s field `key`, when set (empty counts as unset).

@@ -3,7 +3,7 @@
 ECAD works out its reports from the drawing: the bill of materials (BOM), the wire list, the cable
 list and the terminal plans. They are never stored, never edited by hand and stay live: there is no
 refresh button. A list or report page on screen follows your edits a moment after them; any other is worked out when you
-open it, and always before a print, an export or a release. A report can be exported as CSV, or added to the book as a report page that prints
+open it, and always before a print, an export or a release. A report can be exported as CSV or Excel, or added to the book as a report page that prints
 with the drawings.
 
 ## Where the reports are
@@ -12,11 +12,12 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 
 | Report | Where | Reads | Exports |
 | --- | --- | --- | --- |
-| Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV |
-| Terminal plans | Terminals | Terminals, cables | CSV |
-| Cable list | Wiring ▸ Cables | Cables, cores | CSV |
-| PLC node overview | PLC | PLC slots, channels | CSV |
-| Wire list, wire types | Wiring ▸ Wires | Wires | CSV |
+| Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
+| Terminal plans | Terminals | Terminals, cables | CSV, Excel |
+| Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
+| PLC node overview | PLC | PLC slots, channels | CSV, Excel |
+| Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
+| [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
 their counts, **BOM setup…** ([How it is bought](#how-it-is-bought)), and **Columns** (the Supplier Part No, rating columns, part lines under their device). **Columns ▸ Rating** offers
@@ -25,7 +26,7 @@ device's Properties, under Rating); **Part type** shows what each part is on its
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). The cable list has its own **Columns** for a cable's user fields. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
-(it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
+(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
 
 ## Missing values
@@ -71,7 +72,7 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
   ([Part lines](#part-lines)).
 - **Group** chooses **By location** (one block per location, the default) or **By part** (the
   whole project together).
-- **Columns ▾** adds **Supplier Part No**, **Rating ▸** (one column per rating field, such as Rated
+- **Columns ▾** adds **Supplier Part No**, **Datasheet** and **Link** ([web addresses](devices.md#datasheet-and-link)), **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
   `↳`). These choices are project defaults, also listed in Settings ▸ Standards.
 - A supplier part number or rating is shown only when every device in the row has the same one. When
@@ -219,9 +220,11 @@ stand together (`Consumables, +CP1` on the page).
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
 - **Ferrules** are there when a wire type names one (Settings ▸ Standards ▸ Wire types, the fields that start with **Ferrule**):
-  one for each end of every wire of the type, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
+  one for each end of every wire of the type and its size, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
   whole project's, at no location. They are listed whether or not the wire itself is on the BOM. A cable's core and a
-  busbar's run are not counted, nor is a line with a free end, which is no wire yet.
+  busbar's run are not counted, nor is a line with a free end, which is no wire yet. A ferrule goes by the wire's size,
+  whatever its colour. A wire of another size than its type's takes the ferrule of the wire type [it is bought by](#wires-and-cables-on-the-bom);
+  when no such type names one, its ferrules are counted in a row of their size with no part number (`Ferrule 0.75`).
 - **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (labels, cable
   ties, ferrules you count yourself), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
   connectors) or a gland type (Settings ▸ Standards). It is off until then.
@@ -287,6 +290,12 @@ whole project's, however the BOM is grouped.
   estimated`. With an estimate in it the Qty is rounded up to 0.5 m; without one it is the typed lengths as they are. A wire with neither is
   said (`2 without length`), and when no length is known at all the Qty is empty: an Order qty can still be typed there. A
   cable's core adds none: it is bought with its cable.
+- **A wire of another size or colour than its type's**, typed on it or raised to its potential's
+  [minimum](wires.md#the-smallest-size-of-a-potentials-wires), is not bought by its type's part, which is another wire. It
+  takes the part of the wire type, in the project or its standard, that has the wire's size and colour and the same insulation.
+  Several such types that name the same manufacturer and part number count as one. When there is no such type, or they name
+  different parts, the row stands by size and colour with its length and no part number: `Wire 0.5 RD (1 wire)`. The wire
+  types list and the CSV files go by the same rule.
 - **Cables** of one part are one row with their tags. **Supplied**, on the cable or its type, says how: **Premade** is counted in
   pieces, **From a reel** (what a cable is until somebody says) in metres of the typed lengths. The row says how many have none.
 
@@ -303,7 +312,7 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 - **Terminals** shows the terminal plan, per strip or all; see
   [terminal-strips.md](terminal-strips.md).
 
-## Export as CSV
+## Export as CSV or Excel
 
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
@@ -312,17 +321,25 @@ CSV has a `Function` column (the functions of the devices and items in the row),
 `length of 2 m`), a `Pack size` column (the sizes it is sold in; empty when none is known), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
-**Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
+**Save as Excel…** writes the same rows and columns as an `.xlsx` workbook. The headings stay in view when you scroll and
+each has a filter. A number is a number, with its unit in the heading (`Size (mm²)`), so it adds up and sorts; a value with
+another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
+is a formula. A cell marked `?` is written `?`.
+
+Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
+ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
+file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
+([Releases](releases.md)).
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["supplier_part_no","part_type","rating.current"]}`,
-`bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
+`bom {"path":"C:/tmp/bom.csv"}`, `bom {"path":"C:/tmp/bom.xlsx"}` (Excel, by the name), `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
 the window.
 
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list** and **I/O test sheet**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -392,7 +409,8 @@ its cable and core when it is a core.
   connect and are not listed.
 
 **Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
-type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths.
+type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
+is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 - **Estimate (m)** is what the BOM counts: the typed lengths, and the type's **allowance** for each wire with none, rounded up to

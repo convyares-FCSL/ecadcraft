@@ -167,7 +167,7 @@ fn scene(h: &mut H, by_prompts: bool) {
     // Wire: captured first point, two bends typed, a click 3 pixels from the coil's A1 finishes.
     if by_prompts {
         start(h, "wire");
-        assert_eq!(prompt(h), "Specify first point of wire or [Potential/Category/Join] <auto>:");
+        assert_eq!(prompt(h), "Specify first point of wire or [Potential/Wire type/Join] <auto>:");
         let p = px(h);
         click(h, Vec2::new(40.0 + 3.0 * p, 10.0 - 2.0 * p));
         assert_eq!(prompt(h), "Specify next point or [Potential/Undo/Join]:");
@@ -281,7 +281,7 @@ fn every_tool_names_its_first_prompt_and_refuses_off_an_ecad_page() {
         // No component on the page yet: the prompt promises no number.
         ("addconnectionpoint", "Specify point for a connection point on a component or [Name]:"),
         ("place", "Enter symbol or [List/Rotate/Mirror] <coil>:"),
-        ("wire", "Specify first point of wire or [Potential/Category/Join] <auto>:"),
+        ("wire", "Specify first point of wire or [Potential/Wire type/Join] <auto>:"),
         ("connect", "Select wire near the end to connect:"),
         ("disconnect", "Select wire near the end to disconnect:"),
     ];
@@ -393,13 +393,6 @@ fn rings(ents: &[ecad_canvas::doc::Entity], aci: u8) -> usize {
     ents.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_)) && e.common.color == CColor::Index(aci)).count()
 }
 
-fn label(ents: &[ecad_canvas::doc::Entity]) -> Option<String> {
-    ents.iter().find_map(|e| match &e.kind {
-        EntityKind::Text(t) => Some(t.value.clone()),
-        _ => None,
-    })
-}
-
 #[test]
 fn capture_is_within_the_aperture_only_and_the_preview_says_so_first() {
     for (pixels, attaches) in [(5.0, true), (20.0, false)] {
@@ -413,10 +406,7 @@ fn capture_is_within_the_aperture_only_and_the_preview_says_so_first() {
         let preview = h.s.preview(near);
         let ring = rings(&preview, 3) > 0;
         assert_eq!(ring, attaches, "{pixels} px: the attach ring shows only when the click will attach");
-        assert_eq!(label(&preview).is_some(), attaches);
-        if attaches {
-            assert_eq!(label(&preview).as_deref(), Some("-> A1"));
-        }
+        assert_eq!(h.s.says(near).map(|w| w.text).as_deref(), attaches.then_some("-> A1"));
         click(&mut h, near);
         if !attaches {
             typed(&mut h, "");

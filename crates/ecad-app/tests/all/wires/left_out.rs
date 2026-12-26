@@ -70,12 +70,34 @@ fn what_a_plc_output_gives_counts_in_what_feeds_the_slot() {
     run(&mut h, "place", json!({"symbol": "plcdq", "at": [150.0, 200.0], "tag": "A92"}));
     let a = lamp(&mut h, page, "H93", [100.0, 100.0], "4");
     run(&mut h, "wire", json!({"points": [a, [a[0], a[1] + 30.0]]}));
-    run(&mut h, "plcchannels", json!({"card": "-A92", "from": [a[0] - 10.0, a[1] + 20.0], "to": [a[0] + 10.0, a[1] + 20.0]}));
+    run(&mut h, "plcchannels", json!({"slot": "-A92", "from": [a[0] - 10.0, a[1] + 20.0], "to": [a[0] + 10.0, a[1] + 20.0]}));
     let plus = pin(&mut h, page, "A92", "L+");
     let feed = line(&mut h, &[out, [out[0], plus[1] + 10.0], [plus[0], plus[1] + 10.0], plus], None).unwrap();
     let q = source(&mut h, "-Q92");
     assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
     assert_eq!(amps(&mut h, feed), 4.0);
+}
+
+/// Where the slot's terminals say which supply feeds which output, the lamp counts in its own supply only.
+#[test]
+fn an_output_counts_in_the_supply_of_its_own_group() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    rated(&mut h, "Q92", Some("C13"));
+    run(&mut h, "place", json!({"symbol": "plcdq", "at": [150.0, 200.0], "tag": "A92"}));
+    let a = lamp(&mut h, page, "H93", [100.0, 100.0], "4");
+    run(&mut h, "wire", json!({"points": [a, [a[0], a[1] + 30.0]]}));
+    run(&mut h, "plcchannels", json!({"slot": "-A92", "from": [a[0] - 10.0, a[1] + 20.0], "to": [a[0] + 10.0, a[1] + 20.0]}));
+    let plus = pin(&mut h, page, "A92", "L+");
+    let feed = line(&mut h, &[out, [out[0], plus[1] + 10.0], [plus[0], plus[1] + 10.0], plus], None).unwrap();
+    let mut groups = |of_l: &str, of_b: &str| {
+        let rows = format!("1;signal;0\n2;signal;1\nL+;supply in;{of_l};A\nB1;supply in;{of_b};B");
+        run(&mut h, "plcterminals", json!({"slot": "-A92", "rows": rows}));
+        source(&mut h, "-Q92")["running"].as_f64()
+    };
+    assert_eq!(groups("0", "1"), Some(4.0), "the lamp's channel is fed by L+");
+    assert_ne!(groups("1", "0"), Some(4.0), "it is fed by B1");
+    assert_ne!(amps(&mut h, feed), 4.0);
 }
 
 /// The lamp -H93 is fed through a breaker that is fed from its load side.

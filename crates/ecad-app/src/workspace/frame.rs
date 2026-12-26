@@ -17,6 +17,7 @@ use ecad_widgets::prim;
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
+use crate::commands::ribbon::TableExport;
 use crate::shell::app::App;
 use crate::shell::{ListsView, in_rect};
 
@@ -163,8 +164,8 @@ impl App {
         let (head, body, _) = layout(main.with_min_x(grip.right() - space::L), self.shell.head_rows);
         let body = body.with_min_x(main.left());
         ui.painter().hline(main.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-        if std::mem::take(&mut self.shell.state.table_export) {
-            self.head_action(ui.ctx(), HeadAction::Export);
+        if let Some(to) = self.shell.state.table_export.take() {
+            self.head_action(ui.ctx(), HeadAction::Export(to));
         }
         // Properties is the only card beside a table: Layout and Checks open it instead.
         if self.shell.state.right_tab != crate::shell::RightTab::Agent {
@@ -350,8 +351,8 @@ impl App {
             return;
         }
         self.open_reports();
-        if std::mem::take(&mut self.shell.state.table_export) {
-            self.head_action(ui.ctx(), HeadAction::Export);
+        if let Some(to) = self.shell.state.table_export.take() {
+            self.head_action(ui.ctx(), HeadAction::Export(to));
         }
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.io_shown = false;
@@ -390,8 +391,8 @@ impl App {
             return;
         }
         self.open_reports();
-        if std::mem::take(&mut self.shell.state.table_export) {
-            self.head_action(ui.ctx(), HeadAction::Export);
+        if let Some(to) = self.shell.state.table_export.take() {
+            self.head_action(ui.ctx(), HeadAction::Export(to));
         }
         let Some(r) = self.dialogs.reports.as_mut() else { return };
         r.io.arrange(self.shell.state.plc_panels);
@@ -597,7 +598,12 @@ impl App {
                     r.cables.details = !r.cables.details;
                 }
             }
-            HeadAction::Export => {
+            HeadAction::Export(TableExport::Excel) => {
+                if let Some(grid) = self.project_grid() {
+                    crate::lists::excel_dialog::ask(ctx, grid);
+                }
+            }
+            HeadAction::Export(TableExport::Copy) => {
                 if let Some((csv, n)) = self.project_csv() {
                     ctx.copy_text(csv);
                     self.cad.session.echo(tr!("workspace.frame.copied_n_row_as_csv", n = n as u64));
@@ -626,6 +632,21 @@ impl App {
         };
         let k = n(&csv);
         Some((csv, k))
+    }
+
+    /// The shown tab's rows for a workbook.
+    fn project_grid(&self) -> Option<ecad_widgets::table::export::Grid> {
+        let r = self.dialogs.reports.as_ref();
+        match self.shell.lists {
+            ListsView::Devices => Some(self.panel.devices.table.grid(&self.panel.devices.source)),
+            ListsView::Checks | ListsView::Reports => None,
+            ListsView::TerminalBlocks => r.map(|r| r.connection_points.table.grid(&r.connection_points.source)),
+            ListsView::Plc if self.shell.state.tab() == crate::shell::Tab::Network => r.map(|r| r.io.net_table.grid(&r.io.net)),
+            ListsView::Plc => r.map(|r| r.io.table.grid(&r.io.source)),
+            ListsView::Wires => r.map(|r| r.wires.table.grid(&r.wires.source)),
+            ListsView::Cables => r.map(|r| r.cables.grid()),
+            ListsView::Power => r.map(|r| r.power.grid()),
+        }
     }
 
     /// What a list view asks for (Terminals and PLC).
@@ -657,9 +678,9 @@ impl App {
         use crate::workspace::ListAction;
         match a {
             ListAction::Say(t) => self.cad.session.echo(t),
-            ListAction::GoToCard(page, card) => {
-                // The card's first drawing on that page, else the page.
-                let at = match (self.project.clone(), card) {
+            ListAction::GoToSlot(page, slot) => {
+                // The slot's first drawing on that page, else the page.
+                let at = match (self.project.clone(), slot) {
                     (Some(p), Some(c)) => {
                         p.read(&mut self.cad.session, |p, _| ecad_electrical::plc::overview::at_on(p.ledger.document(), c, page)).ok().flatten()
                     }
@@ -673,7 +694,7 @@ impl App {
                 }
             }
             ListAction::ChecksOf(c) => {
-                // The card's checks: the Checks screen, filtered to it.
+                // The slot's checks: the Checks screen, filtered to it.
                 let tag = self
                     .project
                     .clone()
@@ -764,7 +785,7 @@ impl App {
 /// What the head asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HeadAction {
-    Export,
+    Export(TableExport),
     /// Open or close the selected cable's details.
     Details,
 }

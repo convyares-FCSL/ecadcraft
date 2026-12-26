@@ -205,7 +205,7 @@ pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accep
         row[4] = Cell::said(what);
         row.to_vec()
     }));
-    Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
+    Table { names: Vec::new(), units: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }
 
 /// The refusal for errors in `rows` without `accept: "errors"`, placed in `doc`.
@@ -313,8 +313,18 @@ fn cable_schedule(_: &Document, o: &crate::reports::kept::ReportModels) -> Optio
     (o.cable_count() > 0).then(|| o.cable_schedule_csv())
 }
 
+impl Slot {
+    /// What its list is called: its file's name after the revision, without the kind of file.
+    pub fn name(&self) -> &'static str {
+        self.suffix.trim_start().trim_end_matches(".csv")
+    }
+}
+
+/// The lists again as one Excel workbook, a sheet for each: its id, and what its name ends with ([`Slot::suffix`]).
+pub const WORKBOOK: (&str, &str) = ("lists-excel", " lists.xlsx");
+
 /// The generated lists, in folder order. The book, `checks` and the manifest are always written.
-pub const LISTS: [Slot; 8] = [
+pub const LISTS: [Slot; 9] = [
     Slot { id: "bom", suffix: " BOM.csv", build: bom, missing_why: "" },
     Slot { id: "wires", suffix: " wires.csv", build: wires, missing_why: "" },
     Slot { id: "wire-types", suffix: " wire types.csv", build: wire_types, missing_why: NO_WIRES },
@@ -322,19 +332,25 @@ pub const LISTS: [Slot; 8] = [
     Slot { id: "terminal-block-plan", suffix: " terminal plan.csv", build: terminal_block_plan, missing_why: NO_STRIPS },
     Slot { id: "cable-schedule", suffix: " cable schedule.csv", build: cable_schedule, missing_why: NO_CABLES },
     // ` IO list.csv` (a `/` cannot be in a file name).
-    // The rack overview, before the I/O list in the book.
-    Slot { id: "plc-racks", suffix: " PLC nodes.csv", build: plc_racks, missing_why: crate::plc::sheets::NO_RACKS },
-    Slot { id: "io-list", suffix: " IO list.csv", build: io_list, missing_why: crate::plc::iolist::NO_CARDS },
+    // The node overview, before the I/O list in the book.
+    Slot { id: "plc-nodes", suffix: " PLC nodes.csv", build: plc_nodes, missing_why: crate::plc::sheets::NO_NODES },
+    Slot { id: "io-list", suffix: " IO list.csv", build: io_list, missing_why: crate::plc::iolist::NO_SLOTS },
+    Slot { id: "io-test", suffix: " IO test sheet.csv", build: io_test, missing_why: crate::plc::iolist::NO_SLOTS },
 ];
 
-/// PLC racks list, when the project has a rack or a card.
-fn plc_racks(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    crate::plc::sheets::rack_csv(doc, &o.plc)
+/// PLC nodes list, when the project has a node or a slot.
+fn plc_nodes(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    crate::plc::sheets::node_csv(doc, &o.plc)
 }
 
-/// I/O list, when the project has a card with channels.
+/// I/O list, when the project has a slot with channels.
 fn io_list(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     crate::plc::iolist::csv_table(doc, &o.plc)
+}
+
+/// I/O test sheet, when it has a channel to test.
+fn io_test(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    crate::plc::testsheet::csv_table(doc, &o.plc)
 }
 
 /// Whether `slot` gives a list for `doc` (the check's Writes line, before anything is built):
@@ -344,8 +360,8 @@ pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
         "terminal-block-plan" => doc.devices().keys().any(|c| crate::terminal_strips::strip_of(doc, *c).is_some()),
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
-        "io-list" => doc.devices().keys().any(|c| crate::plc::rack::has_channels(doc, *c)),
-        "plc-racks" => doc.devices().keys().any(|c| crate::plc::card_type_of(doc, *c).is_some()),
+        "io-list" | "io-test" => doc.devices().keys().any(|c| crate::plc::node::has_channels(doc, *c)),
+        "plc-nodes" => doc.devices().values().any(crate::plc::is_plc),
         _ => slot.missing_why.is_empty(),
     }
 }

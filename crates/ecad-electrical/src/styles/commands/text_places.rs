@@ -749,7 +749,14 @@ fn another_place_op(
     let mut places = route.label_places();
     if places.is_empty() {
         let draws = crate::styles::wire::WireDraws::new(doc);
-        let shown = crate::wires::labels::labels_measured(doc, route.page, &std::collections::BTreeSet::new(), look, &draws);
+        let shown = crate::wires::labels::labels_measured(
+            doc,
+            &crate::wires::routes::LineWires::new(doc),
+            route.page,
+            &std::collections::BTreeSet::new(),
+            look,
+            &draws,
+        );
         places.extend(shown.iter().find(|l| l.rep == rep && !matches!(l.which, Which::End(_))).and_then(|l| route.along(l.at)).map(|(s, _)| s));
     }
     if places.iter().all(|s| (s - to).abs() > SAME_PLACE_MM) {

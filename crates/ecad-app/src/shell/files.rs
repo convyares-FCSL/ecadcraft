@@ -204,6 +204,8 @@ impl App {
         self.dialogs.preview = None;
         // Output files and folders belong to the project: Publish starts again from its defaults.
         self.dialogs.print_book = None;
+        self.dialogs.labels = None;
+        self.dialogs.excel = None;
         self.publish.dxf_folder.clear();
         self.publish.note = None;
         self.sync_keep_open();

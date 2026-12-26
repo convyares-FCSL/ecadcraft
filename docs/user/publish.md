@@ -23,7 +23,8 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
-  revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
+  revision, and the project's **Watermark** and **Print date** switches, [below](#watermark-and-print-date); **Revision
+  clouds** is greyed for now) and **File** (the
   **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
   ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
@@ -49,6 +50,21 @@ generated pages), where, and the file's size.
 - What is drawn only on screen never prints: the marks of connection points, the agent's last-write
   outline, a selected change's outline, and hidden texts shown dimmed.
 - Each PDF page holds only what lies on that page, so a book's file size grows with its sheets.
+
+## Bookmarks and links
+
+Every PDF has these; there is nothing to switch on.
+
+- **Bookmarks** follow the page tree: the folders, then each page by its number and title. A report's further sheets are
+  under its first. The page numbers a PDF reader shows are the project's own.
+- **Click a reference to go to the place it names**: a continuation arrow or a place written beside it, a contact's or a
+  coil's reference (`2/B1`), a row of a contact table, a cable's or a connector's reference. The page opens at the symbol
+  or arrow.
+- **In the reports**: a page number or title in Contents opens that sheet; a place on a terminal plan or strip, in the
+  I/O list and on the PLC nodes page opens at the symbol.
+- **A device's tag in a parts list opens its Datasheet**, where its part has one, in the browser. Only `http://` and
+  `https://` addresses are written.
+- A reference to a page that is not in the same file (left out of the print, or in another volume) is plain text.
 
 ## DXF
 
@@ -87,11 +103,29 @@ The version is DXF 2018 unless you choose another (2000 to 2013). Before 2007 a 
 one code page: a character outside it (`Ω`, for example) is written as a `\U+03A9` code, which
 CAD programs show as the character; a very old reader may show the code instead.
 
+## Watermark and print date
+
+- **Watermark**: off by default. Switch it on with **Watermark** under **On every page** in Publish, or in
+  **Settings ▸ Sheet and frame** (**Watermark on pages not released**, `print.draft`). A page that is not released then
+  has `DRAFT` across it, on screen, in print and in a DXF. It is light and lies under the drawing, so it never hides a
+  line, and in the PDF it is text. The pages are released when the project is as its newest issued revision holds it:
+  any change after that brings the watermark back on every page, until the next issue. A project with nothing issued has
+  it on every page. **Watermark text** (`print.draft_text`) changes its words.
+- **Print date**: off by default. On (**Print date in the footer**, `print.date`), each page's bottom margin says
+  `Printed 2026-12-26` at its right, as **Printed dates** writes dates; on screen it is today. The same project then
+  prints a different file on another day. `printbook {"date":"2026-12-26"}` prints with the day you give.
+
+Both are project settings, so a release prints them too: its pages are released, so they have no watermark.
+
 ## Paper and large books
 
 Each sheet is printed on the smallest ISO A paper it fits. A sheet that is not exactly that size is
-printed fitted, and the result says so. A book of more than 256 sheets is written as volumes:
-`name.pdf`, `name-2.pdf`, …, breaking between pages where possible.
+printed fitted, and the result says so.
+
+A book of any size is one PDF. To split it, set **Sheets in one PDF** in **Settings ▸ Sheet and frame**
+(`print.sheets_per_file`): a longer book is then written as volumes, `name.pdf`, `name-2.pdf`, …, breaking between pages
+where possible. A reference to a page in another volume is plain text; the page number it prints still tells you where
+to look.
 
 ## Typed
 
@@ -113,7 +147,7 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
   read it back as pages.
 - In a DXF, device tags are plain text, not block attributes; everything is in model space (no
   layouts); there is no DWG or binary DXF, and no choice to explode symbols into lines.
-- Revision clouds, a watermark, bookmarks and cross-reference links, and page numbering options are
-  greyed: they come later.
+- Revision clouds and page numbering options are greyed: they come later.
+- The page a title block or a panel detail names is not a link.
 - Pages print in book order only: reordering comes with output sets.
 - No A4 or portrait sheets.

@@ -52,7 +52,7 @@ pub struct SourceRow {
     pub capacity_at_most: bool,
     /// Its rated current, amperes, when derated.
     pub rated: Option<f64>,
-    /// What it runs, amperes: of a protective device, its most loaded line; of any other source, all its loads together.
+    /// What it runs, amperes: of a protective device or a three-phase transformer, its most loaded line; of any other source, all its loads together.
     pub running: f64,
     /// The line `running` is of, when another line carries less.
     pub line: Option<String>,

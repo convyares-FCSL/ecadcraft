@@ -1,5 +1,5 @@
 //! PLC visuals through MCP: `plcpage` and a fence
-//! record one transaction by `Author::Agent(<client>)` and are refused with writes off; `plcracks`
+//! record one transaction by `Author::Agent(<client>)` and are refused with writes off; `plcnodes`
 //! returns the tiles' data with writes off and records nothing.
 
 use ecad_engine::agent::policy;
@@ -38,27 +38,27 @@ fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
         let x = 100 + 20 * i;
         by_agent(&mut c, "wire", json!({"points": [[x, 250], [x, 150]]}));
     }
-    by_agent(&mut c, "plcchannels", json!({"card": di, "from": [95, 200], "to": [175, 200]}));
-    let v = by_agent(&mut c, "plcpage", json!({"card": ai}));
+    by_agent(&mut c, "plcchannels", json!({"slot": di, "from": [95, 200], "to": [175, 200]}));
+    let v = by_agent(&mut c, "plcpage", json!({"slot": ai}));
     assert_eq!(v["channels"], json!([0, 1, 2, 3]), "{v}");
     // The tiles' data, with no transaction.
     let n = c.log().len();
-    let r = c.exec("plcracks", json!({}));
+    let r = c.exec("plcnodes", json!({}));
     assert_eq!(c.log().len(), n);
-    let ai_row = &r["racks"][0]["cards"][1];
+    let ai_row = &r["nodes"][0]["slots"][2];
     assert_eq!(ai_row["pages"].as_array().map(Vec::len), Some(2), "{ai_row}");
     assert!(ai_row["range"]["inputs"].is_string(), "{ai_row}");
     assert_eq!(ai_row["checks"], 0);
 
-    refused_with_writes_off("plcpage", json!({"card": "-N01S02"}));
-    refused_with_writes_off("plcchannels", json!({"card": "-N01S01", "from": [0, 0], "to": [10, 0]}));
+    refused_with_writes_off("plcpage", json!({"slot": "-N01S02"}));
+    refused_with_writes_off("plcchannels", json!({"slot": "-N01S01", "from": [0, 0], "to": [10, 0]}));
 }
 
 #[test]
 fn plcracks_with_writes_off_records_nothing() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
-    let v = r.exec("plcracks", json!({}));
-    assert!(v["racks"].as_array().is_some_and(Vec::is_empty), "{v}");
+    let v = r.exec("plcnodes", json!({}));
+    assert!(v["nodes"].as_array().is_some_and(Vec::is_empty), "{v}");
     assert_eq!(r.log(), log);
 }

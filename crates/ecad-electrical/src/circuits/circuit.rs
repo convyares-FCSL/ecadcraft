@@ -270,7 +270,10 @@ pub struct Rating {
     pub factors: Vec<Factor>,
     /// Iz, unrounded.
     pub iz: Option<f64>,
+    /// What is upstream of it.
     pub device: Option<Device>,
+    /// The current it is sized for by that: all of its rating, but where [`super::upstream`] says less.
+    pub limit: Option<super::upstream::Limit>,
     pub load: Option<Load>,
     /// The net all of whose current the load counts, as which way the wire is fed is not known ([`Load::all_of`]): `L1-03`, or
     /// nothing for a net with no name.
@@ -300,7 +303,7 @@ impl Rating {
     /// The folded summary: `18.8 A ≥ 4 A`, `3.5 A < 4 A`, `no data`; a cable adds its
     /// volt drop.
     pub fn summary(&self) -> String {
-        let mut s = match (self.iz, self.device.as_ref().and_then(|d| d.amps)) {
+        let mut s = match (self.iz, self.sized_for()) {
             (Some(iz), Some(i)) => {
                 format!("{} A {} {} A", fmt_amps(iz, Some(i)), if iz >= i { "\u{2265}" } else { "<" }, crate::devices::ratings::dataset::fmt_num(i))
             }
@@ -314,6 +317,11 @@ impl Rating {
             }
         }
         s
+    }
+
+    /// The current it is sized for (A).
+    pub fn sized_for(&self) -> Option<f64> {
+        self.limit.as_ref().map(|l| l.amps)
     }
 
     /// What is missing for a volt drop and has no Checks row of this subject's own.
@@ -336,7 +344,7 @@ impl Rating {
         !matches!(&self.voltdrop, Err(why) if why.iter().any(|w| !w.is_missing()))
     }
 
-    /// Whether Iz is below In.
+    /// Whether Iz is below the current it is sized for.
     pub fn fails(&self) -> bool {
         self.issues.iter().any(|i| matches!(i, Issue::Under { .. } | Issue::TooHot { .. }))
     }
@@ -370,6 +378,10 @@ pub struct Context {
     loads: Loads,
     /// Which devices protect the wires of each net asked for.
     pub(crate) traces: trace::Traces,
+    /// What the power supplies asked for feed.
+    pub(super) walks: super::upstream::Walks,
+    pub(super) parallel: super::upstream::Parallel,
+    pub(super) strips: super::upstream::Strips,
 }
 
 impl Context {
@@ -429,7 +441,10 @@ impl Context {
             boxes: crate::locations::BoxCache::default(),
             table: None,
             loads: Loads::default(),
-            traces: trace::Traces::default(),
+            traces: trace::Traces::new(doc),
+            walks: Default::default(),
+            parallel: Default::default(),
+            strips: Default::default(),
         }
     }
 }
@@ -503,7 +518,7 @@ pub(crate) fn is_panel_wire(doc: &Document, c: WireId) -> bool {
     doc.cables_of(c).is_empty()
 }
 
-/// A wire category's or cable type's datasheet values: rated current, θref, θmax, class.
+/// A wire type's or cable type's datasheet values: rated current, θref, θmax, class.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sheet {
     pub rated: Option<f64>,
@@ -541,14 +556,14 @@ fn wire_has_rating(doc: &Document, ctx: &Context, c: WireId) -> bool {
     if !x.rating.is_empty() || x.load.is_some() || x.protected_by().is_some() {
         return true;
     }
-    let (cat, _) = ctx.draws.category(doc, c);
-    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+    let (wire_type, _) = ctx.draws.wire_type(doc, c);
+    sheet(doc, &crate::styles::wire::CATALOGUE, wire_type.as_ref()).rated.is_some()
 }
 
 /// Whether the type the wires of `net` take when they have none of their own gives them a rated current.
 pub(super) fn net_rates_wires(doc: &Document, ctx: &Context, net: &ecad_model::connectivity::NetData) -> bool {
-    let (cat, _) = ctx.draws.category_on(doc, Some(net));
-    sheet(doc, &crate::styles::wire::CATALOGUE, cat.as_ref()).rated.is_some()
+    let (wire_type, _) = ctx.draws.wire_type_on(doc, Some(net));
+    sheet(doc, &crate::styles::wire::CATALOGUE, wire_type.as_ref()).rated.is_some()
 }
 
 /// Whether cable `k` is a rated subject.
@@ -623,7 +638,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     let (sh, size, assumed) = match s {
         RatedSubject::Wire(c) => {
             let draw = ctx.draws.draw(doc, c);
-            let sh = sheet(doc, &crate::styles::wire::CATALOGUE, draw.category.as_ref());
+            let sh = sheet(doc, &crate::styles::wire::CATALOGUE, draw.wire_type.as_ref());
             (sh, draw.cross_section.as_ref().and_then(|(t, _)| crate::devices::ratings::parse::cross_section(t)), false)
         }
         RatedSubject::Cable(k) => {
@@ -648,7 +663,9 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     .is_some();
     // Device and In.
     let device = device_of(doc, s, found, &mut issues);
-    let i_n = device.as_ref().and_then(|d| d.amps);
+    let limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
+    // What limits the current; a transformer does not.
+    let guard = device.as_ref().filter(|d| d.of.protects());
     // Load.
     let load = ctx.loads.load(doc, s);
     // The temperature the conductor sits in.
@@ -871,17 +888,20 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         issues.retain(|i| !matches!(i, Issue::NoData));
     }
     // The overload checks, on unrounded values.
-    if let (Some(iz), Some(i)) = (iz, i_n)
-        && iz < i
+    if let (Some(iz), Some(limit)) = (iz, &limit)
+        && iz < limit.amps
         && !issues.iter().any(|x| matches!(x, Issue::TooHot { .. }))
     {
-        let larger = loaded.ok().filter(|_| basis == Basis::Table).and_then(|n| larger_size(ctx, size, method, sh.max, n, &factors, i));
+        // A larger one of several in parallel takes more of the current too.
+        let by_size = limit.share.is_some_and(|s| !s.taken_as_equal);
+        let larger = loaded.ok().filter(|_| basis == Basis::Table && !by_size);
+        let larger = larger.and_then(|n| larger_size(ctx, size, method, sh.max, n, &factors, limit.amps));
         issues.push(Issue::Under { larger });
     }
     let supply = super::supply::for_drop(doc, s, &inp, &cores, &ctx.loads.power.0);
     // A return's or an earth's own current says nothing of the load.
     let carries_load = !matches!(supply, Err(NoDrop::Return | NoDrop::Earth));
-    if let Some(i) = i_n {
+    if let Some(i) = guard.and_then(|d| d.amps) {
         match load.and_then(|l| RestsOn::of_loads(l.from, l.whole).finds(l.amps > i)) {
             Some(true) => issues.push(Issue::LoadOver),
             Some(false) => {}
@@ -893,11 +913,11 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     if let RatedSubject::Wire(c) = s
         && !wire_has_rating(doc, ctx, c)
     {
-        let protected = device.is_some();
+        let protected = guard.is_some();
         issues.retain(|i| protected && matches!(i, Issue::NoData));
     }
     let said = issues.len();
-    let voltdrop = volt_drop_of(doc, ctx, s, &inp, (&cores, supply), &sh, size, (load, device.as_ref()), &mut issues);
+    let voltdrop = volt_drop_of(doc, ctx, s, &inp, (&cores, supply), &sh, size, (load, guard), &mut issues);
     let drop_checked = super::supply::is_checked(doc, s);
     if !drop_checked {
         issues.truncate(said);
@@ -912,6 +932,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         factors,
         iz,
         device,
+        limit,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
         beside: ctx.loads.power.0.beside(doc, s).filter(|_| load.is_none_or(|l| l.from == LoadFrom::Power)),

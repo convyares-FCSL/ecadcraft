@@ -30,6 +30,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
+use ecad_model::naming::web::WebAddress;
 use ecad_model::{Document, Op, PageId, Pt};
 
 use crate::locations::designations::Aspect;
@@ -219,10 +220,13 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         // The cable lists count their lines: a long text wraps onto more of them (the cable list from its kept rows).
         Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
         Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
-        // Cards packed on sheets, from the kept row counts.
+        // Slots packed on sheets, from the kept row counts.
         Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
-        // Racks packed on sheets, from the kept slot counts.
-        Some(GenKind::PlcRack) => return reports.map_or(1, |o| crate::plc::sheets::rack_sheets(doc, page, &o.plc)),
+        Some(GenKind::IoTest) => {
+            return reports.map_or(1, |o| crate::plc::testsheet::pack(&o.plc, o.plc.test_groups(doc), per).len().max(1));
+        }
+        // Nodes packed on sheets, from the kept slot counts.
+        Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
         Some(GenKind::Fuses) => crate::reports::fuses::rows(doc).len(),
         Some(GenKind::Wires) => reports.map_or(1, |o| wires_listed(o).map(|r| wire_lines(doc, r).len()).sum()),
         Some(GenKind::WireTypes) => return Laid::of(doc, page, GenKind::WireTypes, reports).sheets.len().max(1),
@@ -359,9 +363,27 @@ pub struct TRow {
     pub marks: Marks,
 }
 
-/// What a terminal plan row draws beyond its text.
+/// Where a printed reference goes when it is clicked in a PDF.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Goes {
+    /// To sheet `sheet` (0-based) of `page`, and to the point `at` on it where that is known.
+    Page { page: PageId, sheet: usize, at: Option<Pt> },
+    /// To a web address.
+    Web(WebAddress),
+}
+
+impl Goes {
+    /// To the point `at` on `page`.
+    pub fn spot((page, at): (PageId, Pt)) -> Goes {
+        Goes::Page { page, sheet: 0, at: Some(at) }
+    }
+}
+
+/// What a row draws beyond its text, and where its cells go.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Marks {
+    /// The columns whose text goes somewhere when it is clicked in a PDF.
+    pub goes: Vec<(usize, Goes)>,
     /// Column of the terminal box (its label centred in a 6 × 4 mm box).
     pub terminal_block_box: Option<usize>,
     /// The cell that runs on over the next one, which is empty.
@@ -378,6 +400,13 @@ pub struct Marks {
     pub continues: bool,
     /// A terminal plan goes on to a new sheet at this row.
     pub new_sheet: bool,
+}
+
+impl Marks {
+    /// Where the text in column `c` goes.
+    pub fn goes_at(&self, c: usize) -> Option<&Goes> {
+        self.goes.iter().find(|(at, _)| *at == c).map(|(_, g)| g)
+    }
 }
 
 /// What a generated page shows: (columns with A3 widths, rows).
@@ -446,23 +475,13 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
             issued.reverse();
         }
         // Dates as the project prints them; a signature or its date not given reads `---`.
-        let dates = ["date", "checked_date", "approved_date"];
-        let signed = ["drawn", "checked", "approved", "checked_date", "approved_date"];
+        let signed = |f: &str| crate::releases::revisions::SIGNED.iter().any(|(name, date)| f == *name || f == *date);
         issued
             .iter()
             .map(|r| {
                 let mut c: Vec<String> = columns
                     .iter()
-                    .map(|col| {
-                        let v = r.get(&col.field);
-                        if v.is_empty() && signed.contains(&col.field.as_str()) {
-                            "---".to_string()
-                        } else if dates.contains(&col.field.as_str()) {
-                            crate::defaults::print::date_text(doc, v)
-                        } else {
-                            v.to_string()
-                        }
-                    })
+                    .map(|col| if r.get(&col.field).is_empty() && signed(&col.field) { "---".to_string() } else { r.printed(doc, &col.field) })
                     .collect();
                 c.push(issued_cell(lang, r));
                 row(c)
@@ -520,6 +539,15 @@ pub(crate) fn list_cut_lines(article: bool, r: &crate::reports::BomRow) -> Vec<S
 fn cut_lines(r: &crate::reports::BomRow, width: f64) -> Vec<String> {
     r.stock.as_ref().map(|s| wrap_list(&s.cuts_text(), chars_in(width))).unwrap_or_default()
 }
+
+/// Where the tags of BOM row `r` go: to its part's datasheet, when it has one.
+fn datasheet(r: &crate::reports::BomRow) -> Option<Goes> {
+    let [datasheet, _] = r.web_addresses();
+    datasheet.map(Goes::Web)
+}
+
+/// The BOM list's Tags column.
+const BOM_TAGS_COLUMN: usize = 1;
 
 /// The ruled BOM page: per group (`bom.page.group`) its heading, then a ruled table with its own header row; one row
 /// per part with every tag that uses it (`bom.page.tags` may consolidate runs), a long list of tags, or the cuts of a
@@ -600,15 +628,21 @@ fn ruled_bom(doc: &Document, o: &ReportModels, pv: crate::reports::bom::PageView
         let cuts = cut_lines(&r, said_width);
         // The lines under the row's own: the rest of its tags, and its cuts under its description.
         let under = lines.len().saturating_sub(1).max(cuts.len());
-        rows.push(ruled(cells, false, under > 0));
+        let goes: Vec<(usize, Goes)> = tag_at.into_iter().filter_map(|c| Some((c, datasheet(&r)?))).collect();
+        let line = |cells: Vec<String>, continues: bool| {
+            let mut row = ruled(cells, false, continues);
+            row.marks.goes.clone_from(&goes);
+            row
+        };
+        rows.push(line(cells, under > 0));
         for k in 0..under {
             let mut cells = vec![String::new(); names.len()];
-            for (at, line) in [(tag_at, lines.get(k + 1)), (said_at, cuts.get(k))] {
-                if let (Some(c), Some(line)) = (at.and_then(|i| cells.get_mut(i)), line) {
-                    c.clone_from(line);
+            for (at, text) in [(tag_at, lines.get(k + 1)), (said_at, cuts.get(k))] {
+                if let (Some(c), Some(text)) = (at.and_then(|i| cells.get_mut(i)), text) {
+                    c.clone_from(text);
                 }
             }
-            rows.push(ruled(cells, false, k + 1 < under));
+            rows.push(line(cells, k + 1 < under));
         }
     }
     let unbought = o.unbought(doc);
@@ -675,7 +709,12 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                     let title = doc.pages().get(p).map(|x| x.title.to_string()).unwrap_or_default();
                     let path = crate::releases::revisions::folder_path(doc, folder);
                     let (rev, date) = (rev.clone(), date.clone());
-                    sheet_numbers(doc, &b, *p, reports).into_iter().map(move |n| row(vec![n, rev.clone(), date.clone(), title.clone(), path.clone()]))
+                    sheet_numbers(doc, &b, *p, reports).into_iter().enumerate().map(move |(sheet, n)| {
+                        // Its number and its title both go to the sheet.
+                        let to = Goes::Page { page: *p, sheet, at: None };
+                        let marks = Marks { goes: vec![(0, to.clone()), (3, to)], ..Marks::default() };
+                        TRow { cells: vec![n, rev.clone(), date.clone(), title.clone(), path.clone()], heading: false, marks }
+                    })
                 })
                 .collect();
             (plain(&[("Page", 25.0), ("Rev", 15.0), ("Date", 30.0), ("Title", 190.0), ("Folder", 130.0)]), rows)
@@ -755,7 +794,8 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 if article {
                     cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
-                rows.push(row(cells));
+                let goes = datasheet(&r).map(|g| (BOM_TAGS_COLUMN, g)).into_iter().collect();
+                rows.push(TRow { cells, heading: false, marks: Marks { goes, ..Marks::default() } });
                 rows.extend(list_cut_lines(article, &r).into_iter().map(|line| row(vec![String::new(), String::new(), line])));
             }
             let unbought = o.unbought(doc);
@@ -771,7 +811,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         // Drawn by `terminal_block_rows`.
         GenKind::TerminalBlocks => (plain(&TERMINAL_BLOCK_COLUMNS), Vec::new()),
         // Drawn by `crate::plc::sheets`.
-        GenKind::PlcRack | GenKind::IoList => (Vec::new(), Vec::new()),
+        GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => (Vec::new(), Vec::new()),
         GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
@@ -1076,16 +1116,14 @@ fn wire_lines(doc: &Document, r: &crate::reports::WireRow) -> Vec<TRow> {
         let (i, core) = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(r.conductor))?;
         Some((*k, cable, i, core))
     });
-    let size =
-        r.cross_section.clone().or_else(|| core.and_then(|(_, cable, _, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string()));
-    let colour = r.colour.clone().or_else(|| core.and_then(|(k, _, i, m)| crate::cables::colour_of_core(doc, k, i, m)));
+    let (size, colour) = crate::reports::size_and_colour(doc, r, core);
     let cells = vec![
         r.wire_number.clone().unwrap_or_default(),
         end(&r.from),
         end(&r.to),
         size.unwrap_or_default(),
         colour.as_deref().map(|c| lang.said(&colour_words(&ecad_model::connectivity::wiring::colour_text(words, c)))).unwrap_or_default(),
-        r.category.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
+        r.wire_type.as_ref().map(|(id, name)| lang.said(&crate::language::wire_type(id, name))).unwrap_or_default(),
         length.unwrap_or_default(),
         // A strip's wire bridge says so where a core names its cable.
         if cores.is_empty() { r.cable.clone() } else { joined(cores.iter().map(|c| c.1.clone()).collect()) },
@@ -1314,6 +1352,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                     bridges: (i == 0 && !dots.is_empty()).then(|| (TERMINAL_COLUMN + 1, dots.clone())),
                     cables: CABLE_COLUMNS.into_iter().zip([mark1, mark2]).filter_map(|(c, starts)| Some((c, starts?))).collect(),
                     new_sheet: i == 0 && r.new_sheet,
+                    goes: r.go.map(|to| (TERMINAL_BLOCK_COLUMNS.len() - 1, Goes::spot(to))).into_iter().collect(),
                     ..Marks::default()
                 };
                 rows.push(TRow { cells, heading: false, marks });

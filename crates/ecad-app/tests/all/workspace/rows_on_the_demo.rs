@@ -1,7 +1,7 @@
 //! The ribbon's Rows and Go to on the demo: the same buttons, on the row picked in each list.
 
 use eframe::egui::{Event, Key, Modifiers};
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable as _};
 
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_model::{DeviceId, PageKind, Role, RouteEnd, Subject};
@@ -203,6 +203,32 @@ fn a_cable_is_duplicated_and_the_copy_deleted() {
     assert_eq!(doc(&mut h).cables(), before.cables(), "the copy was picked, and it alone went");
 }
 
+/// Every list's ribbon has room for its buttons that work. Only the Editors group (Split, Detach, New window), which every
+/// screen has, folds away where there is no room for it.
+#[test]
+fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
+    let (_tmp, mut h, _) = demo("rows-ribbons");
+    let mut missing = Vec::new();
+    for list in ListsView::ALL {
+        h.state_mut().show_project_tab(list);
+        h.run_steps(6);
+        let (workspace, tab) = list.home();
+        let groups = ecad_app::commands::ribbon::groups(workspace, tab, Default::default());
+        for b in groups
+            .iter()
+            .filter(|g| g.caption != "Editors")
+            .flat_map(|g| g.buttons)
+            .filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_)))
+        {
+            let named = |l: String| l.strip_prefix(b.label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
+            if !h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named)) {
+                missing.push((list, b.label));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "folded away: {missing:?}");
+}
+
 #[test]
 fn terminals_act_on_the_strip_or_the_terminal_last_picked() {
     let (_tmp, mut h, _) = demo("rows-strips");
@@ -270,30 +296,31 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     let node = plc::node(&mut h, "plccpu", 8);
     let slot = plc::slot(&mut h, &node, "plcdi", 16);
     plc::slot(&mut h, &node, "plcdq", 8);
-    plc::run(&mut h, "plcchannel", serde_json::json!({"card": slot.hex(), "channel": 2, "text": "Door closed", "tag": "Door_Closed"})).unwrap();
+    plc::run(&mut h, "plcchannel", serde_json::json!({"slot": slot.hex(), "channel": 2, "text": "Door closed", "plc_variable": "Door_Closed"}))
+        .unwrap();
     plc::pick(&mut h, node);
     let picked = |h: &H| plc::view(h).picked();
-    let tile = plc::view(&h).tiles.iter().position(|t| t.card() == Some(slot)).expect("the slot's tile");
+    let tile = plc::view(&h).tiles.iter().position(|t| t.slot() == Some(slot)).expect("the slot's tile");
     h.state_mut().dialogs.reports.as_mut().unwrap().io.handle(ecad_app::workspace::ListAction::Tile(tile));
     h.run_steps(6);
     assert_eq!(picked(&h), Some(slot));
     let d = doc(&mut h);
-    let module = |d: &ecad_model::Document, c: DeviceId| match &d.devices()[&c].device_type {
-        ecad_model::DeviceType::PlcModule(m) => m.clone(),
+    let data = |d: &ecad_model::Document, c: DeviceId| match &d.devices()[&c].device_type {
+        ecad_model::DeviceType::PlcSlot(m) => m.clone(),
         other => panic!("not a slot: {other:?}"),
     };
-    let was = module(&d, slot);
+    let was = data(&d, slot);
 
     let (before, at) = (devices(&mut h), head(&mut h));
     ribbon(&mut h, "Duplicate");
     assert_eq!(head(&mut h), at + 1, "one undo step");
     let copy = *devices(&mut h).iter().find(|c| !before.contains(c)).expect("a new slot");
-    let is = module(&doc(&mut h), copy);
-    assert_eq!((is.rack, &is.plc_type, is.channel_count()), (Some(node), &was.plc_type, was.channel_count()));
+    let is = data(&doc(&mut h), copy);
+    assert_eq!((is.node, &is.plc_type, is.channel_count()), (Some(node), &was.plc_type, was.channel_count()));
     let after = doc(&mut h);
-    let same = after.plc_modules(node).filter(|c| module(&after, *c).slot == is.slot).count();
+    let same = after.plc_slots(node).filter(|c| data(&after, *c).slot_number == is.slot_number).count();
     assert_eq!(same, 1, "it has a slot of its own");
-    assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.tag.is_none() && c.address.is_none()), "nothing is wired to it");
+    assert!(is.channels().iter().all(|(_, c)| c.text.is_none() && c.plc_variable.is_none() && c.address.is_none()), "nothing is wired to it");
     assert_eq!(picked(&h), Some(copy), "the copy is picked");
     assert!(ribbon_greyed(&h, "On panel"), "it is nowhere yet");
     key(&mut h, Key::Delete, Modifiers::NONE);
@@ -304,7 +331,7 @@ fn a_plc_slot_and_a_node_are_duplicated_and_deleted_from_the_ribbon() {
     // The node takes its slots with it.
     let slots = |h: &mut H, n: DeviceId| {
         let d = doc(h);
-        let mut v: Vec<_> = d.plc_modules(n).map(|c| (module(&d, c).slot, module(&d, c).plc_type)).collect();
+        let mut v: Vec<_> = d.plc_slots(n).map(|c| (data(&d, c).slot_number, data(&d, c).plc_type)).collect();
         v.sort_by_key(|(s, _)| *s);
         v
     };

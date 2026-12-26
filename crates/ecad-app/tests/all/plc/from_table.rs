@@ -3,7 +3,7 @@
 //! second node headed by a bus coupler.
 
 use ecad_app::shell::ListsView;
-use ecad_electrical::plc::rack::{RackRef, rack_ref};
+use ecad_electrical::plc::node::{NodeRef, node_ref};
 use ecad_model::{DeviceId, Subject};
 use egui_kittest::kittest::Queryable;
 use std::collections::BTreeSet;
@@ -20,8 +20,10 @@ fn adds(h: &mut H, label: &str, ty: &str) -> DeviceId {
     h.get_by_id(&format!("ecad.plc.add.{ty}")).click();
     h.run_steps(6);
     let new: Vec<DeviceId> = doc(h).devices().keys().copied().filter(|c| !before.contains(c)).collect();
-    assert_eq!(new.len(), 1, "{label} adds one device: {new:?}");
-    new[0]
+    let d = doc(h);
+    let slots: Vec<DeviceId> = new.iter().copied().filter(|c| ecad_electrical::plc::slot_kind_of(&d, *c).is_some()).collect();
+    assert_eq!((slots.len(), new.len()), (1, if label == "Add node" { 2 } else { 1 }), "{label} adds one slot, and its node: {new:?}");
+    slots[0]
 }
 
 #[test]
@@ -30,14 +32,14 @@ fn add_node_and_add_slot_make_devices_on_no_page() {
     h.state_mut().show_project_tab(ListsView::Plc);
     h.run_steps(6);
     let cpu = adds(&mut h, "Add node", "CPU");
-    assert!(ecad_electrical::plc::rack::racks(&doc(&mut h)).contains(&cpu), "a node");
+    let NodeRef::Node(first) = node_ref(&doc(&mut h), cpu) else { panic!("in the node it starts") };
+    assert_eq!(ecad_electrical::plc::node::nodes(&doc(&mut h)), [first]);
     assert_eq!(doc(&mut h).representations_of(Subject::Device(cpu)).count(), 0, "not on a page");
-    let card = adds(&mut h, "Add slot", "DI");
-    assert_eq!(rack_ref(&doc(&mut h), card), RackRef::Rack(cpu), "in the node shown");
-    assert_eq!(doc(&mut h).representations_of(Subject::Device(card)).count(), 0, "not on a page");
-    ok(&mut h, &format!(r#"plcpage {{"card": "{}"}}"#, card.hex()));
-    assert!(doc(&mut h).representations_of(Subject::Device(card)).count() > 0, "Make its page draws it");
+    let slot = adds(&mut h, "Add slot", "DI");
+    assert_eq!(node_ref(&doc(&mut h), slot), NodeRef::Node(first), "in the node shown");
+    assert_eq!(doc(&mut h).representations_of(Subject::Device(slot)).count(), 0, "not on a page");
+    ok(&mut h, &format!(r#"plcpage {{"slot": "{}"}}"#, slot.hex()));
+    assert!(doc(&mut h).representations_of(Subject::Device(slot)).count() > 0, "Make its page draws it");
     let coupler = adds(&mut h, "Add node", "IM");
-    assert_ne!(coupler, cpu);
-    assert!(ecad_electrical::plc::rack::racks(&doc(&mut h)).contains(&coupler), "a second node");
+    assert!(matches!(node_ref(&doc(&mut h), coupler), NodeRef::Node(n) if n != first), "a second node");
 }

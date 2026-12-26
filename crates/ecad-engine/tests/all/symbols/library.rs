@@ -61,7 +61,7 @@ fn embeds(ops: &[Op]) -> usize {
 
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
-    // PLC channel cells join cards (`plc_contracts`).
+    // PLC channel cells join slots (`plc_contracts`).
     STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
 }
 
@@ -72,7 +72,11 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
     for s in new_keys() {
         let mut h = new_h();
         let r = place(&mut h, s.key.word(), [0.0, 0.0]);
-        assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
+        // A CPU and a bus coupler start a node, and their name is its first slot's.
+        let starts_a_node = r["node"].is_string();
+        assert_eq!(starts_a_node, ["plccpu", "plcim"].contains(&s.key.word()), "{}", s.key);
+        let tag = if starts_a_node { "-N01S00".to_string() } else { format!("-{}01", s.prefix()) };
+        assert_eq!(r["tag"], json!(tag), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
         // No description is stored: a symbol's name is no typed data (each connector half's BOM description is
@@ -98,7 +102,7 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
         assert_eq!((o.library, o.definition), (STARTER_LIBRARY, s.id), "{}", s.key);
         // A second placement reuses the embedded definition and takes the next number.
         let again = place(&mut h, s.key.word(), [0.0, -60.0]);
-        assert_eq!(again["tag"], json!(format!("-{}02", s.prefix())), "{}", s.key);
+        assert_eq!(again["tag"], json!(tag.replace("01", "02")), "{}", s.key);
         assert_eq!(again["definition"], r["definition"], "{}", s.key);
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 0, "{}: reused by origin", s.key);
@@ -290,19 +294,19 @@ fn a_bulkhead_pin_is_one_net_from_both_sides_and_spare_pins_are_quiet() {
 }
 
 #[test]
-fn a_card_body_takes_its_channels_as_one_device() {
+fn a_slot_body_takes_its_channels_as_one_device() {
     let mut h = new_h();
-    let card = place(&mut h, "plcdi", [0.0, 0.0]);
-    assert_eq!((card["tag"].as_str(), labels(&card)), (Some("-A01"), vec!["L+".to_string(), "M".into()]));
-    let a: DeviceId = id(&card, "device");
+    let slot = place(&mut h, "plcdi", [0.0, 0.0]);
+    assert_eq!((slot["tag"].as_str(), labels(&slot)), (Some("-A01"), vec!["L+".to_string(), "M".into()]));
+    let a: DeviceId = id(&slot, "device");
     // Channels are labelled with pins.
     assert_eq!(labels(&join(&mut h, "di", a, [40.0, 0.0]).unwrap()), ["1"]);
     assert_eq!(labels(&join(&mut h, "di", a, [50.0, 0.0]).unwrap()), ["2"]);
     let doc = h.doc();
     let all: std::collections::BTreeSet<String> = ecad_electrical::devices::placing::labels_of(&doc, a);
     assert_eq!(all.into_iter().collect::<Vec<_>>(), ["1", "2", "L+", "M"]);
-    // A card's supply points are quiet; a CPU's are not.
-    assert!(ecad_electrical::checks::nets::connection_point_checks(&doc, connection_point(&card, "L+")).is_empty());
+    // A slot's supply points are quiet; a CPU's are not.
+    assert!(ecad_electrical::checks::nets::connection_point_checks(&doc, connection_point(&slot, "L+")).is_empty());
     let cpu = place(&mut h, "plccpu", [100.0, 0.0]);
     let doc = h.doc();
     assert!(
@@ -437,7 +441,7 @@ pub(crate) struct Sym {
     /// Points whose `Unconnected` check is not raised.
     pub quiet: Vec<String>,
     /// The ID block: 0x100 contacts and protection, 0x200 sensors and actuators, 0x300 connectors,
-    /// 0x400 PLC card bodies.
+    /// 0x400 PLC slot bodies.
     pub block: u128,
 }
 
@@ -462,7 +466,7 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
     Sym { key, prefix: "X", word, points, bx: None, quiet, block: 0x300 }
 }
 
-/// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
+/// Every symbol beyond the basic starters, the PLC slots, the connector pins and the multi-level
 /// terminal blocks, by stage (66 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
@@ -585,7 +589,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",
@@ -601,8 +605,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     v
 }
 
-/// The PLC card and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
+/// The PLC slot and channel starters, which [`catalogue`] does not list.
+pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
 
 /// The basic starters with their definition IDs and prefixes.
 const OLD: [(&str, u128, &str); 21] = [
@@ -793,14 +797,14 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
             !OLD.iter().any(|o| o.0 == k.word())
                 && !cat.iter().any(|e| e.key == k.word())
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(*k)
-                && !PLC_CARD_STARTERS.contains(&k.word())
+                && !PLC_SLOT_STARTERS.contains(&k.word())
         })
         // Connector pins and cable marks.
         .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp" | "twist" | "screen"))
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -866,9 +870,28 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             let defs = h.doc().definitions().len();
             let v = place_json(&mut h, &e.key, at);
             assert_eq!(h.head(), head + 1, "{}: one transaction", e.key);
-            let n = next.entry(e.prefix).or_insert(0);
+            // A CPU starts a node and is its first slot; the other PLC modules take the next slot of the node placed last.
+            // None of them takes a number of its prefix.
+            let in_a_node = e.key.starts_with("plc");
+            assert_eq!(v["node"].is_string(), in_a_node, "{}", e.key);
+            let starts_a_node = e.key == "plccpu";
+            let n = next
+                .entry(if starts_a_node {
+                    "N"
+                } else if in_a_node {
+                    "slot"
+                } else {
+                    e.prefix
+                })
+                .or_insert(0);
             *n += 1;
-            assert_eq!(v["tag"], json!(tag(*n, e.prefix)), "{} round {round}: {v}", e.key);
+            let n = *n;
+            let want = match (starts_a_node, in_a_node) {
+                (true, _) => format!("{}S00", tag(n, "N")),
+                (_, true) => format!("{}S{n:02}", tag(next["N"], "N")),
+                _ => tag(n, e.prefix),
+            };
+            assert_eq!(v["tag"], json!(want), "{} round {round}: {v}", e.key);
             assert_eq!(v["joined"], json!(false), "{}", e.key);
             let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
             assert_eq!(labels_json(&v), want, "{}: labels in definition order", e.key);
@@ -983,7 +1006,7 @@ fn after_the_ninth_contact_a_change_over_is_refused() {
 // Joining fixed and contact symbols
 
 /// SSR input + output is one `-K` device (A1, A2, 1, 2), a second output is refused; `power4` joins a
-/// coil (1…8) once; heads are exclusive; field contacts take the next sequence digit; a PLC card
+/// coil (1…8) once; heads are exclusive; field contacts take the next sequence digit; a PLC slot
 /// takes `di` channels.
 #[test]
 fn fixed_and_contact_symbols_join_into_one_device() {
@@ -1019,7 +1042,7 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     assert_eq!(labels_json(&join_json(&mut h, "rollernc", (80.0, 250.0), b1).unwrap()), ["21", "22"]);
     assert_eq!(labels_json(&join_json(&mut h, "interlocknc", (110.0, 250.0), b1).unwrap()), ["31", "32"]);
 
-    // A DI card takes two channels.
+    // A DI slot takes two channels.
     let a = place_json(&mut h, "plcdi", (250.0, 250.0));
     assert_eq!(a["tag"], json!("-A01"));
     let a1: DeviceId = id(&a, "device");
@@ -1158,8 +1181,8 @@ fn ratings_are_set_on_any_device_and_per_fuse_on_a_bank() {
 // ---------------------------------------------------------------------------------------------
 // Quiet spare points
 
-/// An unwired connector pin, a fuse bank's `M` and outputs and a card's supply points are not flagged
-/// `Unconnected`; a fuse bank's `L+`, a CPU's and a power card's points and every non-quiet point
+/// An unwired connector pin, a fuse bank's `M` and outputs and a slot's supply points are not flagged
+/// `Unconnected`; a fuse bank's `L+`, a CPU's and a power slot's points and every non-quiet point
 /// still are.
 #[test]
 #[ignore = "slow: places every quiet family in one project (about 4 s at opt-level 0); library_contracts covers quiet points fast"]
@@ -1201,7 +1224,10 @@ fn bom_one_row_per_device() {
     let mut h = fixture_all(0x7034_000e);
     buy_all(&mut h);
     let d = h.doc();
-    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(_, c)| c.tag().is_some_and(|t| !t.is_empty())).map(|(id, _)| *id).collect();
+    // A PLC node is not bought: its slots are.
+    let bought =
+        |id: DeviceId, c: &ecad_model::Device| c.tag().is_some_and(|t| !t.is_empty()) && ecad_electrical::plc::edit::node_of(&d, id).is_none();
+    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(id, c)| bought(**id, c)).map(|(id, _)| *id).collect();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -1247,7 +1273,7 @@ fn bom_one_row_per_device() {
 
 /// Every family on one page: `-K01` coil + co + no + co + power4; `-K02` ssrin + ssrout; RCBO,
 /// RCDs, fuse terminal, fuse bank with ratings, sensors (a limit switch with NO and NC), valves,
-/// thermocouple, heater, connector halves, bulkheads, a DI card with two channels, a CPU.
+/// thermocouple, heater, connector halves, bulkheads, a DI slot with two channels, a CPU.
 fn fixture_all(seed: u64) -> H {
     let mut h = H::new(seed);
     let k1: DeviceId = id(&place_json(&mut h, "coil", (20.0, 250.0)), "device");
@@ -1416,8 +1442,8 @@ fn old_starters_keep_their_content_hash() {
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
-        ("di", "b009a223fdd83baf31c361f73f8db24a4e9cd8071427f44eb29b4e765cce6005"),
-        ("do", "e7e11b85e67c5e94dac3aa35074c9526adce7503357fbd608ddcdd856e97e35e"),
+        ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),
+        ("do", "91a035785d36de6713a2f83ed3ea3b8b74451df61c5bd56d53d3a31d92cd08fb"),
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
@@ -1473,9 +1499,12 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
 }
 
 /// Every device given a part number of its own (a connector by the halves drawn), so each has its BOM row (a device with no
-/// part has none).
+/// part has none). A PLC node takes no part: its slots have theirs.
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        if ecad_electrical::plc::edit::node_of(&h.doc(), c).is_some() {
+            continue;
+        }
         if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
             h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": format!("PN-{}", c.hex())})).unwrap();
         } else {

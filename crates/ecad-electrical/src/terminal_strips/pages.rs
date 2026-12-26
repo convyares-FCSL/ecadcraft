@@ -384,15 +384,15 @@ pub fn shows_of(doc: &Document, page: PageId) -> Shows {
 
 /// Where wire `w`'s end at device `far` is drawn, as its place (`3/C1`): the first page in book order that draws
 /// that end. `None` when it is not drawn, or the page has no grid there. Worked out as a sheet is drawn, for the leads
-/// on it, so building the strips never pays for it.
-pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crate::reports::PageCx) -> Option<String> {
+/// on it, so building the strips never pays for it. With it, its page and point.
+pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crate::reports::PageCx) -> Option<(String, (PageId, ecad_model::Pt))> {
     let wire = doc.wires().get(&w)?;
     let ends = crate::reports::end_points(doc, w, cx);
     let (_, at) = wire.ends.iter().zip(ends).find(|(t, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(far))?;
     let (page, at) = at?;
     let grid = ecad_model::document::sheet::Grid::of(doc, page);
     let place = ecad_model::connectivity::derive::place_on(&grid, cx.number(page)?, at)?;
-    Some(place.text(doc.settings().reference_style()))
+    Some((place.text(doc.settings().reference_style()), (page, at)))
 }
 
 /// A far device's stored location as printed under a cable's arrow: its code and, when the location has one, its

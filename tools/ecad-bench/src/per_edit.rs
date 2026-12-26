@@ -1,11 +1,11 @@
 //! Per-edit cost as landed wires accumulate: the product path (release, verify off) of `setstyle`, `wire` and
-//! `category`, as a person drawing wires with their own wire types makes them.
+//! `wiretype`, as a person drawing wires with their own wire types makes them.
 //!
 //! # Semantics
 //! On a copy of a written project (or a new empty one), pages are added at the end and filled with landed
 //! wires, [`PER_PAGE`] to a page: per wire, two coils are placed (not timed), then a new wire type is made
 //! (`setstyle`), a wire drawn from the first coil's A1 to the second's (`wire`, it lands on both) and given
-//! that type (`category`). Each command is timed. At each count asked for, the mean of the last
+//! that type (`wiretype`). Each command is timed. At each count asked for, the mean of the last
 //! [`WINDOW`] edits of each command is reported, so a cost that grows with the wires already drawn shows as
 //! a growing row.
 
@@ -31,7 +31,7 @@ pub struct PerEdit {
     pub wires: usize,
     pub setstyle_ms: f64,
     pub wire_ms: f64,
-    pub category_ms: f64,
+    pub wire_type_ms: f64,
 }
 
 fn run(s: &mut Session, cmd: &str, params: &Value) -> Result<Value, String> {
@@ -116,7 +116,7 @@ pub fn measure_with(path: Option<&Path>, counts: &[usize], scratch: &Path, journ
         styles.push(t);
         let (t, w) = timed(&mut s, "wire", &json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]}))?;
         wires.push(t);
-        let (t, set) = timed(&mut s, "category", &json!({"wire": id_of(&w, "wire")?, "value": id_of(&style, "id")?}))?;
+        let (t, set) = timed(&mut s, "wiretype", &json!({"wire": id_of(&w, "wire")?, "value": id_of(&style, "id")?}))?;
         cats.push(t);
         if set.get("changed") != Some(&Value::Bool(true)) {
             return Err(format!("wire {i} did not take its type: {set}"));
@@ -126,7 +126,7 @@ pub fn measure_with(path: Option<&Path>, counts: &[usize], scratch: &Path, journ
                 let tail = &v[v.len().saturating_sub(WINDOW)..];
                 tail.iter().sum::<f64>() / tail.len().max(1) as f64
             };
-            out.push(PerEdit { wires: i + 1, setstyle_ms: mean(&styles), wire_ms: mean(&wires), category_ms: mean(&cats) });
+            out.push(PerEdit { wires: i + 1, setstyle_ms: mean(&styles), wire_ms: mean(&wires), wire_type_ms: mean(&cats) });
         }
     }
     drop(project);

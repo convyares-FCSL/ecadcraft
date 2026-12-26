@@ -20,6 +20,7 @@ use ecad_engine::export::printbook::{self, Sheet};
 use ecad_model::{DeviceId, Document, Op, PageId};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use {
     ecad_electrical::pages::generated::FLAGGED_ACI, ecad_electrical::pages::generated::FLAGGED_PRINT_ACI, ecad_electrical::pages::generated::LAYER,
     ecad_electrical::pages::generated::MISSING,
@@ -113,10 +114,16 @@ fn window(s: &Sheet) -> Bounds2 {
     Bounds2::new(Vec2::new(s.lo.x, s.lo.y), Vec2::new(s.hi.x, s.hi.y))
 }
 
+/// The PDF of `sheets` of the scratch drawing `d`.
+fn pdf_of(d: &Drawing, sheets: &[Sheet], look: pdf::Look) -> Vec<u8> {
+    let drawn = Rc::new(pdf::Drawn::new(d.clone(), sheets.to_vec()));
+    pdf::write(sheets, look, &mut |_, _| Ok(Rc::clone(&drawn))).unwrap()
+}
+
 /// The PDF of `sheets` of `d`, content streams uncompressed.
 fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     let sheets: Vec<Sheet> = sheets.iter().map(|s| (*s).clone()).collect();
-    pdf::write(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false }).unwrap()
+    pdf_of(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false })
 }
 
 // ------------------------------------------------------------------------------------ page windows and PDF size
@@ -189,7 +196,7 @@ fn pdf_bytes_grow_linearly_with_sheets() {
                 e.handle = d.new_handle();
                 store.push(e);
             }
-            let mut sh = s0.clone();
+            let mut sh = Sheet { index: i, ..s0.clone() };
             sh.lo.x += step * i as f64;
             sh.hi.x += step * i as f64;
             sheets.push(sh);
@@ -199,9 +206,56 @@ fn pdf_bytes_grow_linearly_with_sheets() {
     };
     let (d10, s10) = book(10);
     let (d20, s20) = book(20);
-    let b10 = printbook::plot(&d10, &s10, printbook::Options::default()).unwrap().len();
-    let b20 = printbook::plot(&d20, &s20, printbook::Options::default()).unwrap().len();
+    let look = pdf::Look { mono: true, lineweights: true, compress: true };
+    let b10 = pdf_of(&d10, &s10, look).len();
+    let b20 = pdf_of(&d20, &s20, look).len();
     assert!(b20 as f64 <= 2.2 * b10 as f64, "20 sheets {b20} bytes vs 10 sheets {b10}: not linear");
+}
+
+/// `pages` printed to memory: the sheets and the bytes of each file, and the sheets done at each step.
+fn printed(doc: &Document, pages: &[PageId]) -> (Vec<(usize, Vec<u8>)>, Vec<usize>) {
+    let reports = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
+    let (none, mut steps) = ((Default::default(), Default::default(), Default::default()), Vec::new());
+    let mut step = |done, _| {
+        steps.push(done);
+        true
+    };
+    let p = printbook::print(doc, pages, &none.0, &none.1, &none.2, 0.01, Some(&reports), Default::default(), None, &mut step).unwrap();
+    (p.files.into_iter().map(|(_, sheets, _, bytes)| (sheets, bytes.unwrap())).collect(), steps)
+}
+
+/// A book of any size is one file, each page drawn once; the project may set the most sheets a file holds.
+#[test]
+fn a_large_book_is_one_file_unless_the_project_sets_volumes() {
+    let mut h = H::new(0x33_12);
+    let two = [h.first_page(), light_page(&mut h, "Second")];
+    let book: Vec<PageId> = two.into_iter().cycle().take(300).collect();
+    let (files, steps) = printed(&h.doc(), &book);
+    assert_eq!(files.iter().map(|f| f.0).collect::<Vec<_>>(), [300]);
+    assert_eq!(steps, (1..=300).collect::<Vec<_>>());
+    h.run("setdefault", json!({"key": "print.sheets_per_file", "level": "project", "value": "120"})).unwrap();
+    let (files, steps) = printed(&h.doc(), &book);
+    assert_eq!(files.iter().map(|f| f.0).collect::<Vec<_>>(), [120, 120, 60]);
+    assert_eq!(steps, (1..=300).collect::<Vec<_>>());
+}
+
+/// Each sheet of a report holds its own rows, the same whether the report prints whole or in volumes.
+#[test]
+fn a_report_split_over_volumes_prints_every_sheet() {
+    let mut h = H::new(0x33_13);
+    let (page, n) = long_plan(&mut h, "400");
+    let whole = printed(&h.doc(), &[page]).0;
+    assert_eq!(whole.len(), 1);
+    h.run("setdefault", json!({"key": "print.sheets_per_file", "level": "project", "value": "1"})).unwrap();
+    let doc = h.doc();
+    let (each, _) = printed(&doc, &[page]);
+    assert_eq!(each.len(), n);
+    assert_eq!(each, printed(&doc, &[page]).0, "the same project prints the same bytes");
+    // Every sheet draws its own shapes, and no shape is on no sheet.
+    let (d, sheets) = scratch(&mut h, &[page]);
+    let page_of = |s: &Sheet| pdf_plain(&d, &[s]).len();
+    let blank = Drawing { model: EntityStore::new(), ..d.clone() };
+    assert!(sheets.iter().all(|s| page_of(s) > 2 * pdf_plain(&blank, &[s]).len()));
 }
 
 // ------------------------------------------------------------------------------------ missing values
@@ -475,6 +529,76 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
 fn issue(h: &mut H, desc: &str, date: &str) {
     h.run("revision", json!({"description": desc, "drawn": "T"})).unwrap();
     h.run("issuerevision", json!({"date": date})).unwrap();
+}
+
+/// The text `words` of `d`: where it stands in the drawing order, and its colour.
+fn text_in(d: &Drawing, words: &str) -> Option<(usize, Color)> {
+    let is = |e: &EntityKind| matches!(e, EntityKind::Text(t) if t.value == words);
+    d.model.iter().position(|e| is(&e.kind)).and_then(|i| Some((i, d.model.iter().nth(i)?.common.color)))
+}
+
+/// Once the project asks for it, a page that is not released carries the watermark, on screen as in print: the first thing drawn, so it is under
+/// every line, and light in a black print too. An issue takes it away and a change brings it back; the project turns it
+/// off or changes its words.
+#[test]
+fn a_page_not_released_carries_the_watermark_under_the_drawing() {
+    let mut h = H::new(0x33_20);
+    let page = light_page(&mut h, "P");
+    let on_screen = |h: &mut H, words: &str| frame_texts(h, page).iter().any(|t| t == words);
+    assert!(!on_screen(&mut h, "DRAFT"), "off until asked for");
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "yes"})).unwrap();
+    assert!(on_screen(&mut h, "DRAFT"), "nothing is issued yet");
+    let (d, sheets) = scratch(&mut h, &[page]);
+    let (first, colour) = text_in(&d, "DRAFT").unwrap();
+    assert_eq!(first, 0, "everything else is drawn over it");
+    let Color::True(c) = colour else { panic!("its own colour in a black print: {colour:?}") };
+    assert!(c.0 > 200 && c.1 > 200 && c.2 > 200, "light on paper: {c:?}");
+    let published = h.cfg(|p| ecad_engine::pages::preview::published_drawing(p, page, true).unwrap());
+    assert_eq!(text_in(&published, "DRAFT"), Some((0, colour)), "Publish shows it as it prints");
+    // In the PDF it is text, and light though the print is black.
+    let mut alone = d.clone();
+    alone.model = EntityStore::new();
+    alone.model.push((**d.model.iter().next().unwrap()).clone());
+    let pdf = pdf_of(&alone, &sheets, pdf::Look { mono: true, lineweights: true, compress: false });
+    let has = |what: &[u8]| pdf.windows(what.len()).any(|w| w == what);
+    assert!(has(b" Tf") && !has(b"\n0 0 0 rg") && !has(b"\n0 g"), "{}", String::from_utf8_lossy(&pdf));
+
+    issue(&mut h, "First issue", "2026-11-10");
+    assert!(!on_screen(&mut h, "DRAFT"), "released");
+    h.run("wire", json!({"points": pts(&[(100.0, 120.0), (200.0, 120.0)])})).unwrap();
+    assert!(on_screen(&mut h, "DRAFT"), "changed since");
+    h.cmdline("u");
+    assert!(!on_screen(&mut h, "DRAFT"), "as released again");
+    h.cmdline("redo");
+    h.run("setdefault", json!({"key": "print.draft_text", "level": "project", "value": "FOR COMMENT"})).unwrap();
+    assert!(on_screen(&mut h, "FOR COMMENT") && !on_screen(&mut h, "DRAFT"));
+    h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "no"})).unwrap();
+    assert!(!on_screen(&mut h, "FOR COMMENT"));
+}
+
+/// The foot says the day of the print only when the project asks for it; the day is a value of the print, so the same
+/// day gives the same bytes.
+#[test]
+fn a_print_date_is_off_until_asked_for_and_is_a_value_of_the_print() {
+    let mut h = H::new(0x33_21);
+    let page = light_page(&mut h, "P");
+    let book = |h: &mut H, day: &str| {
+        let v = h.run("printbook", json!({"scope": {"pages": "2"}, "date": day})).unwrap();
+        v["files"][0]["data"].as_str().unwrap().to_string()
+    };
+    assert_eq!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-03"), "no date is printed");
+    assert!(!frame_texts(&mut h, page).iter().any(|t| t.starts_with("Printed ")));
+    h.run("setdefault", json!({"key": "print.date", "level": "project", "value": "yes"})).unwrap();
+    assert_eq!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-02"), "the same day, the same bytes");
+    assert_ne!(book(&mut h, "2026-01-02"), book(&mut h, "2026-01-03"));
+    let shown = |h: &mut H| frame_texts(h, page).into_iter().find(|t| t.starts_with("Printed ")).unwrap();
+    let today = ecad_engine::pages::commands::sheets::today().unwrap();
+    assert_eq!(shown(&mut h), format!("Printed {today}"));
+    h.run("setdefault", json!({"key": "print.date_format", "level": "project", "value": "dmy"})).unwrap();
+    let (y, rest) = today.split_once('-').unwrap();
+    let (m, d) = rest.split_once('-').unwrap();
+    assert_eq!(shown(&mut h), format!("Printed {d}/{m}/{y}"));
+    assert!(h.run("printbook", json!({"date": "soon"})).is_err());
 }
 
 fn rev_box(h: &mut H, page: PageId) -> Vec<String> {

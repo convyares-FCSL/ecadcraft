@@ -105,6 +105,41 @@ fn every_rating_field_is_a_row_set_through_its_type() {
     }
 }
 
+/// Every symbol of the library offers only rating fields its device takes: `deviceprops` lists the ones Properties has a
+/// row for, and none of them is refused. Symbols whose devices are of the same type offer the same, so each type is
+/// filled in once, in a project of its own.
+#[test]
+fn every_library_symbol_offers_only_the_rating_fields_it_takes() {
+    let mut types = Vec::new();
+    let mut wrong = Vec::new();
+    // A continuation carries a wire and has no device.
+    for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(|s| !s.key.is_continuation()) {
+        let symbol = ecad_model::Word::word(s.key);
+        let mut h = H::new(0x00d4_0405);
+        let c = device(&mut h, symbol, (100.0, 100.0));
+        let device_type = h.doc().devices()[&c].device_type.clone();
+        if types.contains(&device_type) {
+            continue;
+        }
+        types.push(device_type);
+        let v = h.run("deviceprops", json!({"device": c.hex()})).unwrap();
+        let offered = v["rating_fields"].as_array().unwrap();
+        let shown: BTreeSet<_> = rows(&mut h, c).into_iter().map(|(k, _, _)| k).collect();
+        assert_eq!(offered.iter().map(|f| f["key"].as_str().unwrap().to_string()).collect::<BTreeSet<_>>(), shown, "{symbol}");
+        for f in offered {
+            let before = h.doc().devices()[&c].clone();
+            if let Err(e) = h.run("setprop", json!({"device": c.hex(), "key": f["key"], "value": f["example"]})) {
+                wrong.push(format!("{symbol} {}: {e}", f["key"]));
+            }
+            // Each on the device as placed: one example may not go with another's.
+            if h.doc().devices()[&c] != before {
+                h.run("u", json!({})).unwrap();
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A value out of the group's range is refused with the field's label; a field set by itself
 /// shows on the rating line in the template's place.
 #[test]
@@ -213,4 +248,24 @@ fn a_datasheet_field_is_kept_through_the_rating_and_drawn_when_the_template_adds
     assert!(e.starts_with("Rated current: ") && e.contains("out of range"), "{e}");
     let e = h.run("setprop", json!({"device": lamp.hex(), "key": "rating.ip_rating", "value": "IP75"})).unwrap_err();
     assert_eq!(e, "IP rating takes an IP code, such as IP65 or IPX4.");
+}
+
+/// A motor circuit breaker's plate gives its rated current, class, poles and voltage beside its setting range; a power
+/// supply's its input frequency. A list says the range the breaker is set in, and its rated current when it has no range.
+#[test]
+fn a_motor_circuit_breaker_and_a_power_supply_take_their_whole_plate() {
+    let mut h = H::new(0x00d4_0406);
+    let q = device(&mut h, "mpcb3", (100.0, 100.0));
+    let set = |h: &mut H, c: DeviceId, key: &str, v: &str| h.run("setprop", json!({"device": c.hex(), "key": key, "value": v})).unwrap();
+    let rating = |h: &mut H, c: DeviceId| h.doc().devices()[&c].device_type.rating().unwrap();
+    let listed = |h: &mut H| ecad_electrical::devices::ratings::rated_at(&h.doc(), q)[0].clone();
+    set(&mut h, q, "rating.current", "4 A");
+    assert_eq!((listed(&mut h).parts, listed(&mut h).amps), (vec![("current", "4 A".to_string())], Some(4.0)));
+    set(&mut h, q, "rating", "2.5-4A class 10 50kA 3P 690 V AC");
+    set(&mut h, q, "rating.current", "4 A");
+    assert_eq!(rating(&mut h, q), "4 A, 2.5–4 A, class 10, 50 kA, 3P, 690 V AC");
+    assert_eq!(listed(&mut h).parts, [("current_range", "2.5–4 A".to_string()), ("trip_class", "class 10".to_string())]);
+    let g = device(&mut h, "psu", (200.0, 100.0));
+    set(&mut h, g, "rating", "230 V AC / 24 V DC 5 A 50 Hz");
+    assert_eq!(rating(&mut h, g), "230 V AC / 24 V DC, 5 A, 50 Hz");
 }

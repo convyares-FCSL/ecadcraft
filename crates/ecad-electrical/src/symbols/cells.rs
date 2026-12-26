@@ -30,7 +30,7 @@ pub(crate) const FRAME_DEPTH: f64 = HEADER_BAND + MARK_BAND + NAME_BAND;
 const ROLE_H: f64 = 1.5;
 
 /// A cell's graphics: the role names under the pins of a multi-point cell and its mark at the centre of the mark
-/// band. The top edge through its points and the dividers are its card's frame's ([`crate::plc::draw`]), drawn as one
+/// band. The top edge through its points and the dividers are its slot's frame's ([`crate::plc::draw`]), drawn as one
 /// line end to end in the frame's weight whatever the cells' pitch; a cell outside any frame draws its own share as
 /// derived parts. Its box is still its cell width ([`super::Starter::size`]).
 pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {

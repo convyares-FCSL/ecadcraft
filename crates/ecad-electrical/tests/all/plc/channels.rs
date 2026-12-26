@@ -36,9 +36,9 @@ fn pin_layouts() {
 /// The points of every way a channel is wired read, and each has a cell drawing exactly its points, one point pitch
 /// apart.
 #[test]
-fn card_points_data_reads() {
+fn slot_points_data_reads() {
     use ecad_electrical::plc::points;
-    let data = points::read(points::DATA_TEXT).unwrap_or_else(|e| panic!("plc_cards.toml: {e}"));
+    let data = points::read(points::DATA_TEXT).unwrap_or_else(|e| panic!("plc_slots.toml: {e}"));
     assert_eq!(&data, points::table(), "the table is the data");
     for w in points::Wiring::ALL {
         let cell = w.cell();

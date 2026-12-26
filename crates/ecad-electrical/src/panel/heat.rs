@@ -195,8 +195,8 @@ pub fn scaling_of(ty: &DeviceType) -> Scaling {
         | DeviceType::Load(_)
         | DeviceType::Indicator(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcRack(_)
-        | DeviceType::PlcModule(_)
+        | DeviceType::PlcNode(_)
+        | DeviceType::PlcSlot(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => Scaling::Fixed,
     }

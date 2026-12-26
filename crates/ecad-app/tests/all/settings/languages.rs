@@ -405,6 +405,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Logo",
             "Code",
             "SolidCraft",
+            "Excel",
             "Browser",
             "Ortho",
             "Text",
@@ -420,6 +421,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "Excel",
             "Images",
             "Horizontal",
             "Vertical",
@@ -463,7 +465,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
 ];
 
 /// The project's own words on the demo: page titles, devices' descriptions, the generated pages' titles and the
-/// wires' category names.
+/// wires' type names.
 fn demo_data() -> Vec<String> {
     let tmp = tempfile::Builder::new().prefix("ecad-lang-demo-data-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
@@ -477,17 +479,17 @@ fn demo_data() -> Vec<String> {
     let pages = d.pages().values().map(|p| p.title.to_string());
     // The generated pages' titles and the demo's maker.
     let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
-    // The wires' categories, by name: styles the project names.
-    let categories: Vec<String> = d
+    // The wires' types, by name in brackets: styles the project names.
+    let in_brackets: Vec<String> = d
         .wires()
         .keys()
-        .filter_map(|w| ecad_electrical::styles::wire::wire_draw(&d, *w).category)
+        .filter_map(|w| ecad_electrical::styles::wire::wire_draw(&d, *w).wire_type)
         .map(|id| format!("({})", ecad_model::registry::styles::name(&d, &ecad_electrical::styles::wire::CATALOGUE, &id)))
         .collect();
     let descriptions = d.devices().values().filter_map(|x| x.description.as_ref().map(ToString::to_string));
     // A symbol's name is library data (the symbols are imported, not part of the interface), and a device takes it as its description.
     let symbols = ecad_electrical::symbols::catalogue::STARTERS.iter().map(|s| s.name.to_string());
-    // The wire types' names are styles the project names, like the categories.
+    // Every wire type's name on its own, as the legend gives it.
     let wire_types: Vec<String> =
         ecad_model::registry::styles::rows(&d, &ecad_electrical::styles::wire::CATALOGUE).into_iter().map(|r| r.name).collect();
     // The title block editor's field texts are the block's own words: what a dropped row writes on the block.
@@ -505,7 +507,7 @@ fn demo_data() -> Vec<String> {
         .chain(reports)
         .chain(built_in)
         .chain(descriptions)
-        .chain(categories)
+        .chain(in_brackets)
         .chain(symbols)
         .chain(wire_types)
         .chain(fields)

@@ -53,7 +53,8 @@ circuit breaker, "overload" the overload relay.
 
 A motor circuit breaker's or overload relay's auxiliary contacts are NO and NC contacts placed with the same tag
 (`-Q12`): each shows where the breaker is drawn, and the breaker's contact table lists them. The breaker is rated by
-its current setting range and breaking capacity (`2.5–4 A, 50 kA`), the overload relay by its range and trip class
+its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip class, breaking capacity, poles and rated voltage too
+(`4 A, 2.5–4 A, class 10, 50 kA, 3P, 690 V AC`); the overload relay by its range and trip class
 (`2.5–4 A, class 10`).
 
 ## Place a symbol

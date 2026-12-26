@@ -16,7 +16,7 @@ use crate::pages::project_panel::{doc, head};
 use crate::shell::on_the_demo::{H, demo};
 
 /// The demo in a window whose frames can be drawn as pictures.
-fn demo_drawn(deltas: &Deltas) -> (tempfile::TempDir, H) {
+pub(crate) fn demo_drawn(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let tmp = tempfile::tempdir().unwrap();
     let path = crate::checks::ui::demo_file(tmp.path());
     let mut h = crate::common::harness(crate::common::Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())));
