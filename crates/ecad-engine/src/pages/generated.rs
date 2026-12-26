@@ -364,10 +364,21 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
 
 /// The frame input of `page` with Total counting sheets, and that total.
 pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> (FrameInput, usize) {
-    let mut input = FrameInput::of(doc, page, &Book::of(doc));
     let total = book_sheets_of(doc, reports);
+    (input_in(doc, page, &Book::of(doc), total), total)
+}
+
+/// The frame input of `page` in `book`, which has `total` sheets.
+fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInput {
+    let mut input = FrameInput::of(doc, page, book);
     input.total = total.to_string();
-    (input, total)
+    input
+}
+
+/// [`parts_of_pending`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
+pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, pending: bool) -> Vec<Part> {
+    let input = input_in(doc, page, book, total).with_pending(doc, pending);
+    page_parts(doc, page, &input, reports, total)
 }
 
 /// Every frame and content part of `page`, the pages drawn from the report models with

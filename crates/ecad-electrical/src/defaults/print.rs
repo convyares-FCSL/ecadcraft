@@ -78,6 +78,16 @@ pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
 pub static CONTACT_TABLE_ROWS: Entry =
     entry("print.contact_table_rows", "Contact table rows", Kind::Choice(<ecad_model::objects::devices::TableRows as ecad_model::Word>::WORDS));
 
+/// The most sheets one file of a printed book holds; 0: the whole book is one file.
+pub static SHEETS_PER_FILE: Entry =
+    entry("print.sheets_per_file", "Sheets in one PDF, 0 for the whole book", Kind::Number { min: 0.0, max: 100_000.0 });
+
+/// The most sheets one file of a printed book of `doc` holds; none: the whole book is one file ([`SHEETS_PER_FILE`]).
+pub fn sheets_per_file(doc: &ecad_model::Document) -> Option<usize> {
+    let n = ecad_model::registry::resolve(doc, &SHEETS_PER_FILE, ecad_model::registry::Scope::project()).number();
+    (n >= 1.0).then_some(n as usize)
+}
+
 /// Tags are written with a leading `-`.
 pub static TAG_DASH: Entry = Entry {
     key: ecad_model::naming::tag::DASH_KEY,
@@ -380,4 +390,5 @@ pub static ENTRIES: &[&Entry] = &[
     &CONTACT_TABLE_DESCRIPTIONS,
     &CONTACT_TABLE_ROWS,
     &COLOUR,
+    &SHEETS_PER_FILE,
 ];

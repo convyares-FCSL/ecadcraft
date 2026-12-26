@@ -105,8 +105,12 @@ CAD programs show as the character; a very old reader may show the code instead.
 ## Paper and large books
 
 Each sheet is printed on the smallest ISO A paper it fits. A sheet that is not exactly that size is
-printed fitted, and the result says so. A book of more than 256 sheets is written as volumes:
-`name.pdf`, `name-2.pdf`, …, breaking between pages where possible.
+printed fitted, and the result says so.
+
+A book of any size is one PDF. To split it, set **Sheets in one PDF** in **Settings ▸ Sheet and frame**
+(`print.sheets_per_file`): a longer book is then written as volumes, `name.pdf`, `name-2.pdf`, …, breaking between pages
+where possible. A reference to a page in another volume is plain text; the page number it prints still tells you where
+to look.
 
 ## Typed
 
