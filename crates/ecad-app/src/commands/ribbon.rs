@@ -66,8 +66,8 @@ pub enum ShellRun {
     Calculations(Tab),
     /// Renumber the project's devices.
     Renumber,
-    /// The shown table's rows to the clipboard as CSV.
-    TableExport,
+    /// The shown table's rows, as CSV or Excel.
+    TableExport(TableExport),
     /// The Import a list dialog.
     ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
@@ -207,8 +207,17 @@ pub enum PartsRun {
     Group,
     /// Add an item that is on no page.
     Item,
-    /// Write the list as CSV.
-    Export,
+    /// Write the list to a file.
+    Export(TableExport),
+}
+
+/// What an Export button makes of the rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableExport {
+    /// CSV: on the clipboard, or the Parts list as a file.
+    Copy,
+    /// An Excel workbook.
+    Excel,
 }
 
 /// What a Publish \u{25b8} Revisions ribbon button does.
@@ -753,27 +762,14 @@ const SHOW: Group = g(
     &[b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)), b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))],
     &[],
 );
-const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]);
+/// The shown rows, as CSV and as Excel.
+const EXPORT: Button = b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport(TableExport::Copy)));
+const EXCEL: Button = b("Excel", Icon::Table, None, Run::Shell(ShellRun::TableExport(TableExport::Excel)));
+const DATA: Group = g("Data", 2, &[off("Import", Icon::Folder, WHY_IMPORT), EXPORT, EXCEL], &[]);
 /// An I/O list comes in here as well as going out.
-const IO_DATA: Group = g(
-    "Data",
-    2,
-    &[
-        b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))),
-        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-    ],
-    &[],
-);
+const IO_DATA: Group = g("Data", 2, &[b("Import I/O list", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Io))), EXPORT, EXCEL], &[]);
 /// A device list comes in here as well as going out.
-const DEVICE_DATA: Group = g(
-    "Data",
-    2,
-    &[
-        b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))),
-        b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-    ],
-    &[],
-);
+const DEVICE_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Devices))), EXPORT, EXCEL], &[]);
 /// Why the tables' Import is greyed.
 const WHY_IMPORT: &str = "Importing a list comes later.";
 const GO_TO: Group = g(
@@ -886,7 +882,15 @@ const PARTS_LIST: &[Group] = &[
         &[b("By part", Icon::Number, None, Run::Shell(ShellRun::Parts(PartsRun::Group))), off("On the sheet", Icon::NewPage, WHY_ON_SHEET)],
         &[],
     ),
-    g("Data", 2, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export)))], &[]),
+    g(
+        "Data",
+        2,
+        &[
+            b("Export", Icon::Share, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Copy)))),
+            b("Excel", Icon::Table, None, Run::Shell(ShellRun::Parts(PartsRun::Export(TableExport::Excel)))),
+        ],
+        &[],
+    ),
     REPORT_GROUP,
     EDITORS,
 ];
@@ -896,15 +900,7 @@ const WIRES: &[Group] = &[
     ROWS,
     g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
     g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g(
-        "Data",
-        2,
-        &[
-            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))),
-            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-        ],
-        &[],
-    ),
+    g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT, EXCEL], &[]),
     REPORT_GROUP,
     GO_TO,
     EDITORS,
@@ -927,15 +923,7 @@ const CABLES: &[Group] = &[
     ),
     g("Detail", 3, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g(
-        "Data",
-        1,
-        &[
-            b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))),
-            b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport)),
-        ],
-        &[],
-    ),
+    g("Data", 1, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))), EXPORT, EXCEL], &[]),
     REPORT_GROUP,
     GO_TO,
     EDITORS,
@@ -978,24 +966,14 @@ const POWER: &[Group] = &[
         &[b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))), off("In Panels", Icon::Rectangle, WHY_CALC_SOON)],
         &[],
     ),
-    g(
-        "Data",
-        2,
-        &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
-        &[],
-    ),
+    g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT, EXCEL], &[]),
     EDITORS,
 ];
 
 /// Calculations ▸ Heat: where to go, then the tables' own.
 const HEAT: &[Group] = &[
     g("Go", 3, &[b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::GoPanel)))], &[]),
-    g(
-        "Data",
-        2,
-        &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))],
-        &[],
-    ),
+    g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT, EXCEL], &[]),
     EDITORS,
 ];
 
@@ -1165,7 +1143,7 @@ const NETWORK: &[Group] = &[
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[b("Export", Icon::Share, None, Run::Shell(ShellRun::TableExport))], &[]),
+    g("Data", 1, &[EXPORT, EXCEL], &[]),
     EDITORS,
 ];
 

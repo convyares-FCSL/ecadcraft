@@ -9,6 +9,7 @@ use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
+use ecad_electrical::pages::generated::Goes;
 use ecad_electrical::plc::ChannelState;
 use ecad_electrical::plc::iolist::{self, IoColumn};
 use ecad_electrical::plc::kept::Plc;
@@ -64,9 +65,13 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         for r in iolist::rows_of(doc, plc, slot).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
             let mut high = 1;
-            for ((_, w), lines) in columns.iter().zip(iolist::printed(r, &own, lang)) {
+            for ((c, w), lines) in columns.iter().zip(iolist::printed(r, &own, lang)) {
+                let from = d.out.len();
                 for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
                     d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
+                }
+                if *c == IoColumn::Page {
+                    d.go(from, r.page.map(|page| Goes::Page { page, sheet: 0, at: r.at }).as_ref());
                 }
                 high = high.max(lines.len());
                 x += w;
@@ -184,7 +189,9 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     if !used.is_empty() {
         d.text((x + 1.5, foot_y + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
     }
+    let from = d.out.len();
     d.text((x + TILE_W - 1.5, foot_y + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
+    d.go(from, t.go.map(Goes::spot).as_ref());
 }
 
 /// Sheet `i` of the `plcnodes` page.

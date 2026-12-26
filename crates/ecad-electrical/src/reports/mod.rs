@@ -1053,6 +1053,9 @@ pub struct Table {
     /// shorter than `headers`, or `None`, where the column keeps its own header. Shown in place of the
     /// header by the app and the CSV ([`Table::heading`]); `headers` stays the column's identity.
     pub names: Vec<Option<String>>,
+    /// Per column, the unit its cells are numbers of ([`ReportColumn::unit`]); shorter than `headers`, or `None`, where
+    /// they are text.
+    pub units: Vec<Option<&'static str>>,
 }
 
 /// One cell: its text and, when flagged (`?`), why.
@@ -1133,6 +1136,28 @@ impl Table {
             headers: columns.iter().map(|c| c.header()).collect(),
             rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
             names: Vec::new(),
+            units: columns.iter().map(|c| c.unit()).collect(),
+        }
+    }
+
+    /// The table with the columns headed `counts` as numbers.
+    pub(crate) fn with_counts(mut self, counts: &[&str]) -> Table {
+        self.units = self.headers.iter().map(|h| counts.contains(h).then_some("")).collect();
+        self
+    }
+
+    /// The table as an Excel sheet called `name`.
+    pub fn sheet(&self, name: &str) -> crate::lists::xlsx::Sheet {
+        use crate::lists::xlsx::{Sheet, Value};
+        let value = |i: usize, c: &Cell| {
+            let unit = self.units.get(i).copied().flatten().filter(|_| c.text.starts_with(|c: char| c.is_ascii_digit()));
+            let number = unit.and_then(|u| Some((c.text.strip_suffix(u).unwrap_or(&c.text).trim_end().parse::<f64>().ok()?, u)));
+            number.map_or_else(|| Value::Text(c.text.clone()), |(n, u)| Value::Number(n, u))
+        };
+        Sheet {
+            name: name.to_string(),
+            headings: (0..self.headers.len()).map(|i| self.heading(i).to_string()).collect(),
+            rows: self.rows.iter().map(|r| r.iter().enumerate().map(|(i, c)| value(i, c)).collect()).collect(),
         }
     }
 }
@@ -1152,6 +1177,10 @@ pub trait ReportColumn: Copy {
     /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
     fn number(self) -> bool {
         false
+    }
+    /// The unit its cells are numbers of in a spreadsheet, empty for a count; `None` when they are text.
+    fn unit(self) -> Option<&'static str> {
+        self.number().then_some("")
     }
 }
 
@@ -1308,6 +1337,11 @@ pub fn left_out(doc: &Document, of: Owner) -> bool {
 /// which Excel also reads as formulas) gets a leading `'`.
 pub fn csv(t: &Table, excel_safe: bool) -> String {
     csv_guarding(t, |s| excel_safe && reads_as_formula(s))
+}
+
+/// Whether the file at `path` is an Excel workbook, by its name.
+pub fn is_excel(path: &str) -> bool {
+    std::path::Path::new(path.trim()).extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
 }
 
 /// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.

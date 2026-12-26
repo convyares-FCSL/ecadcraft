@@ -1,5 +1,5 @@
 //! The report lists: `bom`, `wirelist`, `wiretypes` and `cablelist`
-//! read the kept report models and answer a page of rows, or write the CSV. Their parameters, the
+//! read the kept report models and answer a page of rows, or write it as CSV or Excel. Their parameters, the
 //! paging, each row's ids and the replies sit here; each column's key is its column type's
 //! ([`crate::reports::kept::WireColumn`], [`crate::reports::kept::CableColumn`], [`crate::reports::kept::BomColumn`]); the commands are generic
 //! ([`crate::commands::run`]). Excludes the Print Book, which is the engine's.
@@ -247,14 +247,14 @@ pub(crate) fn cable_ids(doc: &ecad_model::Document, o: &ReportModels, include: b
 // ---------------------------------------------------------------------------------------------
 // The commands
 
-/// A report's answer: a page of its rows, or with `path` the CSV written.
+/// A report's answer: a page of its rows, or with `path` the file written.
 ///
 /// The two shapes keep the keys agents have always read (`rows` is the rows, or how many were written), so
 /// they are told apart by `path`, not by a tag: untagged.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum ReportReply<I> {
-    /// With `path`: the CSV written.
+    /// With `path`: the file written.
     Written {
         /// The file written.
         path: String,
@@ -281,22 +281,24 @@ pub enum ReportReply<I> {
 
 impl<I: Serialize + DeserializeOwned + JsonSchema + 'static> Reply for ReportReply<I> {}
 
-/// A report's result: the page of rows asked for, each cell under its column's key, or with `path` the CSV
+/// A report's result: the page of rows asked for, each cell under its column's key, or with `path` the file
 /// written, in the project's drawing language.
 ///
 /// # Errors
 /// `t` is not a table of `columns`, or `ids` not one per row ([`reports::rows`]).
 fn report_result<C: ReportColumn, I: 'static>(
-    doc: &Document, t: Table, columns: &[C], ids: Vec<I>, pg: Paging, what: &str,
+    doc: &Document, t: Table, columns: &[C], ids: Vec<I>, pg: Paging, what: &str, sheet: &str,
 ) -> Result<Outcome<ReportReply<I>>, CmdError> {
     let flagged = t.flagged();
     if let Some(path) = pg.path {
         let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
         let rows = t.rows.len();
         let message = format!("Wrote {rows} {what} rows to {path} ({marked}).");
-        let text = reports::csv(&Language::of(doc).table(t), pg.excel_safe);
+        let t = Language::of(doc).table(t);
+        let bytes =
+            if reports::is_excel(&path) { crate::lists::xlsx::write(&[t.sheet(sheet)])? } else { reports::csv(&t, pg.excel_safe).into_bytes() };
         let mut out = Outcome::answer(ReportReply::Written { path, rows, flagged, message });
-        out.writes.push(("path", text.into_bytes()));
+        out.writes.push(("path", bytes));
         return Ok(out);
     }
     let all = reports::rows(&t, columns, ids)?;
@@ -307,7 +309,7 @@ fn report_result<C: ReportColumn, I: 'static>(
 }
 
 /// The file a report writes.
-const CSV: Io = Io { reads: &[], writes: &["path"] };
+const FILE: Io = Io { reads: &[], writes: &["path"] };
 
 /// How `bom` lists a kit's lines.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq, Debug)]
@@ -319,7 +321,7 @@ pub enum Lines {
     Nested,
 }
 
-/// The bill of materials, a page at a time, or written to a CSV file. `columns` and `lines` override the
+/// The bill of materials, a page at a time, or written to a CSV or Excel file. `columns` and `lines` override the
 /// project's report settings for this call only. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -334,7 +336,7 @@ pub struct BomParams {
     /// "flat" or "nested" for this call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<Lines>,
-    /// Write the CSV to this file instead.
+    /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
@@ -360,7 +362,7 @@ impl Generic for Bom {
     const TITLE: &'static str = "Bill of Materials";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
-    const IO: Io = CSV;
+    const IO: Io = FILE;
 
     fn run(p: BomParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<BomRowIds>>, CmdError> {
         let group = p.group.unwrap_or_default();
@@ -390,15 +392,15 @@ impl Generic for Bom {
             }
         }
         let ids = bom_ids(o, group, nested);
-        report_result(cx.doc, t, &columns, ids, pg, "BOM")
+        report_result(cx.doc, t, &columns, ids, pg, "BOM", "BOM")
     }
 }
 
-/// The wire report, a page at a time, or written to a CSV file. Changes nothing in the project.
+/// The wire report, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WirelistParams {
-    /// Write the CSV to this file instead.
+    /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
@@ -424,21 +426,21 @@ impl Generic for Wirelist {
     const TITLE: &'static str = "Wire Report";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
-    const IO: Io = CSV;
+    const IO: Io = FILE;
 
     fn run(p: WirelistParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireRowIds>>, CmdError> {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let t = o.wire_table();
-        report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire")
+        report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire", "Wires")
     }
 }
 
-/// The wire types, a page at a time, or written to a CSV file. Changes nothing in the project.
+/// The wire types, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WiretypesParams {
-    /// Write the CSV to this file instead.
+    /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
@@ -471,7 +473,7 @@ impl Generic for Wiretypes {
     const TITLE: &'static str = "Wire Types";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
-    const IO: Io = CSV;
+    const IO: Io = FILE;
 
     fn run(p: WiretypesParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireTypeRowIds>>, CmdError> {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
@@ -479,15 +481,15 @@ impl Generic for Wiretypes {
         let rows = reports::wire_types::rows(cx.doc, o.wires());
         let t = o.wire_type_table(&rows);
         let ids = rows.into_iter().map(|r| WireTypeRowIds { wire_ids: r.wires }).collect();
-        report_result(cx.doc, t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type")
+        report_result(cx.doc, t, reports::wire_types::WireTypeColumn::ALL, ids, pg, "wire type", "Wire types")
     }
 }
 
-/// The cable report, a page at a time, or written to a CSV file. Changes nothing in the project.
+/// The cable report, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct CablelistParams {
-    /// Write the CSV to this file instead.
+    /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
@@ -516,7 +518,7 @@ impl Generic for Cablelist {
     const TITLE: &'static str = "Cable Report";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
-    const IO: Io = CSV;
+    const IO: Io = FILE;
 
     fn run(p: CablelistParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<CableRowIds>>, CmdError> {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
@@ -525,6 +527,6 @@ impl Generic for Cablelist {
         let o = cx.derived.reports(cx.doc);
         let t = o.cable_table_with(include);
         let ids = cable_ids(cx.doc, o, include);
-        report_result(cx.doc, t, &o.cable_columns(include), ids, pg, "cable")
+        report_result(cx.doc, t, &o.cable_columns(include), ids, pg, "cable", "Cables")
     }
 }

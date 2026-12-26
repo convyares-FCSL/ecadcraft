@@ -749,5 +749,5 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
             rows.push(cells.into_iter().map(Cell::ok).collect());
         }
     }
-    Some(Table { names, headers, rows })
+    Some(Table { names, headers, rows, units: Vec::new() }.with_counts(&["Slot", "Channel", "Used", "Reserved", "Spare", "Not used"]))
 }

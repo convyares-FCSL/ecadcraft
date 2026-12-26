@@ -50,13 +50,13 @@ impl Pen {
 
     pub fn line(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part { kind, weight: Some(weight), aci, layer: LAYER });
+        self.out.push(Part::new(kind, Some(weight), aci, LAYER));
     }
 
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
         let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
-        self.out.push(Part { kind, weight: Some(weight), aci, layer: LAYER });
+        self.out.push(Part::new(kind, Some(weight), aci, LAYER));
     }
 
     /// Text at `at`, aligned, fitted into `room` mm when given. Returns whether it was cut.
@@ -83,7 +83,7 @@ impl Pen {
             backwards: false,
             upside_down: false,
         });
-        self.out.push(Part { kind, weight: draw.weight, aci, layer: LAYER });
+        self.out.push(Part::new(kind, draw.weight, aci, LAYER));
         cut
     }
 
@@ -93,7 +93,7 @@ impl Pen {
             Primitive::Text { .. } => None,
             _ => Some(weight),
         };
-        self.out.push(Part { kind: kind_for_primitive(p), weight, aci: None, layer: LAYER });
+        self.out.push(Part::new(kind_for_primitive(p), weight, None, LAYER));
     }
 }
 

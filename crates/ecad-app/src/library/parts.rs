@@ -218,8 +218,8 @@ impl App {
                 ui.allocate_ui(egui::vec2(inside, h), |ui| {
                     ui.set_min_height(h);
                     for e in v.table.show(ui, &v.source) {
-                        if let TableEvent::Export(csv) = e {
-                            crate::workspace::copy_csv(ui, csv);
+                        if let TableEvent::Export(what) = e {
+                            crate::workspace::export(ui, what);
                         }
                     }
                 });

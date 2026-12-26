@@ -744,7 +744,7 @@ impl App {
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
             | ShellRun::Calculations(_)
-            | ShellRun::TableExport => need(open),
+            | ShellRun::TableExport(_) => need(open),
             ShellRun::ImportList(_) | ShellRun::Labels => need(open),
             ShellRun::TableAddPage => need(open && self.shell.lists != crate::shell::ListsView::Checks),
             ShellRun::TableColumns => need(open),
@@ -917,7 +917,7 @@ impl App {
                     let picked = self.dialogs.reports.as_ref().map(|r| r.wires.picked()).unwrap_or_default();
                     self.open_renumber_wires(&picked);
                 }
-                ShellRun::TableExport => self.shell.state.table_export = true,
+                ShellRun::TableExport(to) => self.shell.state.table_export = Some(to),
                 ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::Labels => self.open_labels(),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),

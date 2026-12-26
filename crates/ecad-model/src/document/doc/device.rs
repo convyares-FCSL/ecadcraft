@@ -327,7 +327,7 @@ impl Device {
 
 /// How many conductors a connection point accepts: 1 to
 /// [`Accepts::MAX`]; two unless its symbol says more (PE bars, earth studs). The wire order chains
-/// through a point that accepts two and fans out (a star) from one that accepts more; a point
+/// through a point that accepts two and fans out (a star) from an earth point that accepts more and has room for all; a point
 /// with more wires than it accepts is a Checks error. Any other number is a read error.
 ///
 /// # Example

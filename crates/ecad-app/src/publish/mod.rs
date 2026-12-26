@@ -10,7 +10,7 @@
 //!   its place is said on hover.
 //! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
 //!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
-//!   sheet); Printer is a placeholder, as are revision clouds, the watermark, bookmarks and
+//!   sheet); Printer is a placeholder, as are revision clouds, the watermark and
 //!   numbering. The selected page as it will print. Export PDF runs `printbook` and Export DXF
 //!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
@@ -886,11 +886,7 @@ impl App {
                                 .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
-                        for words in [
-                            tr!("publish.revision_clouds_since_the_last_release"),
-                            tr!("publish.watermark"),
-                            tr!("publish.bookmarks_and_cross_reference_links"),
-                        ] {
+                        for words in [tr!("publish.revision_clouds_since_the_last_release"), tr!("publish.watermark")] {
                             let mut off = false;
                             ecad_widgets::control::switch_row(ui, &mut off, words, false).on_disabled_hover_text(tr!("publish.comes_later"));
                         }

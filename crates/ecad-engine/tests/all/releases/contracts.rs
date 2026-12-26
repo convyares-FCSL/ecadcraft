@@ -244,6 +244,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
             "D-1001 Rev B cable schedule.csv",
             "D-1001 Rev B cables.csv",
             "D-1001 Rev B checks.csv",
+            "D-1001 Rev B lists.xlsx",
             "D-1001 Rev B wires.csv",
             "D-1001 Rev B.pdf",
             "release.json"
@@ -445,14 +446,14 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     assert!(before.iter().any(|(n, _)| n == "D-1001 Rev A.pdf"));
     // The same again: refused before anything is written, with the compare and the ways on.
     let e = f.h.run("release", json!({"rev": "A"})).unwrap_err();
-    assert!(e.contains("exists (6 files the same)"), "{e}");
+    assert!(e.contains("exists (7 files the same)"), "{e}");
     assert!(e.contains("Give existing: \"add-missing\", \"replace\""), "{e}");
     assert!(!release::partial_of(&a).exists());
     // Keep both: `Rev A (2)`, byte-equal (the PDF too: the writer embeds no time).
     let v = f.h.run("release", json!({"rev": "A", "existing": "keep-both"})).unwrap();
     let a2 = f.dir.join("release").join("Rev A (2)");
     assert_eq!(v["folder"], json!(a2.to_string_lossy()));
-    assert_eq!(v["compare"]["same"].as_array().unwrap().len(), 6, "{v}");
+    assert_eq!(v["compare"]["same"].as_array().unwrap().len(), 7, "{v}");
     for (n, bytes) in &before {
         assert_eq!(&std::fs::read(a2.join(n)).unwrap(), bytes, "{n}");
     }
@@ -861,6 +862,7 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
             "D-1001 Rev B cable schedule.csv",
             "D-1001 Rev B cables.csv",
             "D-1001 Rev B checks.csv",
+            "D-1001 Rev B lists.xlsx",
             "D-1001 Rev B wires.csv",
             "D-1001 Rev B.pdf",
             "release.json"

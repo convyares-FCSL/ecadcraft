@@ -1863,7 +1863,7 @@ impl IoView {
                         self.selected = Some(i);
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col: NOT_USED, .. } if self.source.writable => {
                     let line = self.source.row(key).and_then(|r| self.line_of(key, NOT_USED, if r.not_used { "no" } else { "yes" }));
                     if let Some(line) = line {

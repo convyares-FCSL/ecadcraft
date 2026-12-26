@@ -83,6 +83,8 @@ The folder holds:
   [CSV form](reports.md): a plain `Qty` with `Unit` and `Pack size`, each part's `Function`, and `Consumable`, `Stock length` and `Cut lengths`. The terminal plan has a line per terminal
   and conductor, with the cable and core on each clamp (`Clamp 1 cable`, `Clamp 1 core`, `Clamp 2 cable`, `Clamp 2 core`), and one
   per accessory, with its `Manufacturer` and `Manufacturer Part No` (its **Row** says which);
+- `… lists.xlsx`: those lists again as one Excel workbook, a sheet for each
+  ([Export as CSV or Excel](reports.md#export-as-csv-or-excel));
 - `… checks.csv`: every row of the check with its severity, group, kind, place and whether it was
   accepted; then the rows ignored, each with its reason, and a line for each check that is off;
 - `release.json`: the revision, its point in the history, the app, and each file's SHA-256.

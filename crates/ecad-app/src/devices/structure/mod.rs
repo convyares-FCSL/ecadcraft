@@ -627,7 +627,7 @@ fn rows(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo
                 todo.extend(v.lists[i].housing.get(&key).and_then(|h| h.page.as_ref()).map(|p| Todo::Page(p.0)));
             }
             TableEvent::Button { key, .. } => v.fold(i, key),
-            TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+            TableEvent::Export(what) => crate::workspace::export(ui, what),
         }
     }
     if let Some((id, onto)) = v.tables[i].take_dropped() {

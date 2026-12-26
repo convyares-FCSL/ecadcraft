@@ -28,7 +28,7 @@
 //! `orphan-reference` rows follow `crate::checks`'s map); nothing here runs on an ordinary
 //! commit.
 //!
-//! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF and XLSX outputs, a
+//! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF outputs, a
 //! folder per branch, page-by-page diffs.
 
 use crate::ProjectError;
@@ -54,7 +54,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
-    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
+    DEFAULT_ROWS, Group, LISTS, MAX_ROWS, NEEDS_FILE, WORKBOOK, checks_table, clean_stem, counts, folder_name, grouped, left_out_words, slot_gives,
 };
 use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
@@ -154,7 +154,7 @@ pub(crate) mod numbering_seam {
 pub(crate) fn slot_ids() -> Vec<&'static str> {
     let mut v = vec!["book"];
     v.extend(LISTS.iter().map(|s| s.id));
-    v.extend(["checks", "manifest"]);
+    v.extend([WORKBOOK.0, "checks", "manifest"]);
     v
 }
 
@@ -400,15 +400,19 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
         }
     }
     let lang = ecad_electrical::language::Language::of(b.doc);
+    let not_chosen = |id: &str| b.chosen.as_ref().is_some_and(|c| !c.contains(id));
+    let mut sheets = Vec::new();
     for slot in &LISTS {
-        if b.chosen.as_ref().is_some_and(|c| !c.contains(slot.id)) {
+        if not_chosen(slot.id) {
             st.not_included.push((slot.id.into(), "Not chosen.".into()));
             continue;
         }
         match (slot.build)(b.doc, b.reports) {
             Some(t) => {
                 let (rows, flagged) = (t.rows.len(), t.flagged());
-                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&lang.table(t), true).as_bytes(), &mut st.files)?;
+                let t = lang.table(t);
+                put(dir, slot.id, format!("{base}{}", slot.suffix), ecad_electrical::reports::csv(&t, true).as_bytes(), &mut st.files)?;
+                sheets.push(t.sheet(slot.name()));
                 if let Some(w) = st.files.last_mut() {
                     w.rows = Some(rows);
                     w.flagged = Some(flagged);
@@ -417,6 +421,12 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             }
             None => st.not_included.push((slot.id.into(), slot.missing_why.into())),
         }
+    }
+    if not_chosen(WORKBOOK.0) {
+        st.not_included.push((WORKBOOK.0.into(), "Not chosen.".into()));
+    } else if !sheets.is_empty() {
+        let book = ecad_electrical::lists::xlsx::write(&sheets)?;
+        put(dir, WORKBOOK.0, format!("{base}{}", WORKBOOK.1), &book, &mut st.files)?;
     }
     let t = checks_table(b.doc, b.rows, &b.rows.left_out(b.doc), b.accepted);
     let rows = t.rows.len();
@@ -914,6 +924,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             v.not_included.push((s.id.into(), s.missing_why.into()));
         }
     }
+    v.writes.push((WORKBOOK.0.into(), format!("{base}{}", WORKBOOK.1)));
     v.writes.push(("checks".into(), format!("{base} checks.csv")));
     v.writes.push(("manifest".into(), MANIFEST.into()));
     v.existing = v.folder.as_deref().filter(|f| disk::exists(f)).map(read_old);

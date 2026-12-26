@@ -154,7 +154,7 @@ fn a_screen_landing_on_another_line_lists_its_own_cables_two_ends() {
         run(&mut h, "undo", json!({}));
         assert_eq!(pairs(&mut h, &[x1, x2, x3]), plain, "{case}: as drawn again");
         // With no cable, a T keeps the pair the drawing gives it.
-        let near = if tee == 160 && !arrows { x2 } else { x1 };
+        let near = if tee == 160 { x2 } else { x1 };
         assert_eq!(plain, sorted(vec![[x1, x2], [near, x3]]), "{case}: a plain wire at a T");
     }
 }

@@ -262,7 +262,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 The ribbon's **PLC** tab has **Add node** and **Addresses** (of the picked node); **Add slot**; **Make its page** and
 **Go to its page** for the picked slot, or for the node when the node was picked last; **Duplicate**, **Delete** and **On
 panel** for the same one; **Make PLC variables**; **Import
-PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export** and **Add to project**.
+PLC variables** and **Export PLC variables**; **Columns**, **Import I/O list**, **Export**, **Excel** and **Add to project**.
 
 **Duplicate** (Ctrl+D) copies the slot to the next free slot of its node, with the next tag and on no page yet. The copy has
 the same PLC type, channels, signals and part; its channels' descriptions, addresses, ranges and PLC variables stay with the

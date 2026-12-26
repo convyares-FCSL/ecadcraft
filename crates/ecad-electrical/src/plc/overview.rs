@@ -82,6 +82,8 @@ pub struct Tile {
     pub checks: usize,
     /// Where its first drawing is, in the project's reference style (`108-B-2`).
     pub place: Option<String>,
+    /// That drawing's page and point.
+    pub go: Option<(PageId, ecad_model::Pt)>,
     /// Drawn: a slot with channels has a channel cell on a page; any other tile has a drawing.
     pub drawn: bool,
     /// The kind words at line 1's right (`16 outputs, relay`),
@@ -154,11 +156,14 @@ pub fn pages_of(doc: &Document, c: DeviceId) -> Vec<PageId> {
     doc.page_order().iter().filter(|p| pages.contains(p)).copied().collect()
 }
 
-/// The place of `c`'s first drawing in book order (its body or a cell), as `108-B-2`.
-pub(crate) fn first_place(doc: &Document, c: DeviceId) -> Option<String> {
-    let first = pages_of(doc, c).into_iter().next()?;
-    let r = doc.representations_of(Subject::Device(c)).map(|(_, r)| r).find(|r| r.page == first)?;
-    crate::plc::iolist::rep_place(doc, r).0
+/// The place of `c`'s first drawing in book order (its body or a cell), as `108-B-2`, and its page and point.
+pub(crate) fn first_place(doc: &Document, c: DeviceId) -> (Option<String>, Option<(PageId, ecad_model::Pt)>) {
+    let first = pages_of(doc, c).into_iter().next();
+    let Some(r) = first.and_then(|p| doc.representations_of(Subject::Device(c)).map(|(_, r)| r).find(|r| r.page == p)) else {
+        return (None, None);
+    };
+    let (place, at) = crate::plc::iolist::rep_place(doc, r);
+    (place, at.map(|at| (r.page, at)))
 }
 
 /// Where `c` is first drawn on `page` (a symbol's origin), for a go-to.
@@ -325,6 +330,7 @@ pub(crate) fn what_words(slot: &SlotData) -> String {
 /// The tile of slot `slot` at its number.
 pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Tile {
     let (checks, checked) = checks_of(plc, slot.id);
+    let (place, go) = first_place(doc, slot.id);
     Tile {
         kind: TileKind::Slot(slot.id),
         ty: Some(slot.ty),
@@ -338,7 +344,8 @@ pub fn slot_tile(doc: &Document, plc: &Plc, slot: &SlotData, head: String) -> Ti
         counts: slot.counts(),
         pages: pages_of(doc, slot.id),
         checks,
-        place: first_place(doc, slot.id),
+        place,
+        go,
         drawn: if slot.has_channels { slot.chans.values().any(|c| !c.cells.is_empty()) } else { !pages_of(doc, slot.id).is_empty() },
         kind_words: slot.kind.english(),
         kind_said: slot.kind.clone(),
@@ -372,6 +379,7 @@ fn free_tile(slot_number: u32) -> Tile {
         pages: Vec::new(),
         checks: 0,
         place: None,
+        go: None,
         drawn: false,
         kind_words: String::new(),
         kind_said: Sentence::none(),
@@ -429,6 +437,7 @@ pub(crate) fn tile_count(plc: &Plc, node: &NodeData) -> usize {
 
 /// The tiles of node `node` (module docs).
 pub fn node_tiles(doc: &Document, plc: &Plc, node: &NodeData) -> Vec<Tile> {
+    let (place, go) = first_place(doc, node.id);
     let mut out = vec![Tile {
         kind: TileKind::Node(node.id),
         ty: Some(node.ty),
@@ -442,7 +451,8 @@ pub fn node_tiles(doc: &Document, plc: &Plc, node: &NodeData) -> Vec<Tile> {
         counts: ChannelCounts::default(),
         pages: pages_of(doc, node.id),
         checks: plc.checks_naming(node.id).count(),
-        place: first_place(doc, node.id),
+        place,
+        go,
         drawn: !pages_of(doc, node.id).is_empty(),
         kind_words: if node.ty == SlotKind::Cpu { "CPU".into() } else { "bus coupler".into() },
         kind_said: Sentence::new(if node.ty == SlotKind::Cpu { "CPU" } else { "bus coupler" }),

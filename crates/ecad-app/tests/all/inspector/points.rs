@@ -89,12 +89,12 @@ fn how_many_wires_a_point_takes_is_set_in_properties() {
         let at = shown.find(|(p, _, _)| *p == t).unwrap().2;
         (at.x, at.y)
     };
-    let extra = crate::common::points_at(h.state_mut(), &[(x + 200.0, y), (x + 200.0, y + 10.0)]);
-    for e in &extra {
-        h.state_mut().cad.run("connectpoints", json!({"from": t.hex(), "to": e.hex()})).unwrap();
+    crate::common::points_at(h.state_mut(), &[(x + 200.0, y), (x + 200.0, y + 10.0)]);
+    for line in [json!([[x, y], [x + 200.0, y]]), json!([[x, y], [x, y + 10.0], [x + 200.0, y + 10.0]])] {
+        h.state_mut().cad.run("wire", json!({"points": line})).unwrap();
     }
     h.run_steps(3);
-    assert!(doc(&mut h).ends_at(t).len() > 2, "a point that takes four fans out");
+    assert!(doc(&mut h).ends_at(t).len() > 2, "a line of its own to each is a wire of its own");
     assert_eq!(over_count(&mut h), faults, "within what it takes");
     h.state_mut().cad.run("undo", json!({"count": 4})).unwrap();
     h.run_steps(4);

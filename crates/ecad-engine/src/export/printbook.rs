@@ -24,6 +24,7 @@ use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
 
+use super::links::{Link, References};
 use crate::project::{HandleMap, base_drawing, project_page_framed};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
@@ -174,6 +175,13 @@ pub struct Sheet {
     pub paper: &'static str,
     pub landscape: bool,
     pub exact: bool,
+    /// Its page number (a report's further sheet its own: `401`) and its page's title.
+    pub number: String,
+    pub title: String,
+    /// The folders it is in, the outermost first.
+    pub folders: Vec<(FolderId, String)>,
+    /// What is clickable on it.
+    pub links: Vec<Link>,
 }
 
 /// The scratch drawing of `pages` and its sheets, in book order.
@@ -224,10 +232,12 @@ fn build_with(
     crate::locations::draw::add_linetype(&mut scratch);
     let mut store = EntityStore::new();
     let mut sheets = Vec::new();
+    let book = Book::of(doc);
+    let mut references = References::new(doc);
     let mut x = 0.0;
     for page in pages {
         let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        let d = printed_page(doc, *page, images, fan, tol, &parts, reports, colour)?;
+        let (d, map) = printed_page(doc, *page, images, fan, tol, &parts, reports, colour)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -255,10 +265,34 @@ fn build_with(
             store.push(e);
         }
         let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, *page, reports);
+        let mut links: Vec<Vec<Link>> = vec![Vec::new(); windows.len()];
+        for l in references.on_page(&d, &map, &parts) {
+            // The windows stand side by side: the last that starts left of it is its sheet.
+            let i = windows.partition_point(|(lo, _)| lo.x <= (l.lo.x + l.hi.x) / 2.0).saturating_sub(1);
+            if let Some(on) = links.get_mut(i) {
+                on.push(Link { lo: Pt::new(l.lo.x + x, l.lo.y), hi: Pt::new(l.hi.x + x, l.hi.y), goes: l.goes });
+            }
+        }
+        let number = book.number(doc, *page);
+        let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
+        let named = |id: FolderId| Some((id, doc.folders().get(&id)?.name.to_string()));
+        let folders: Vec<_> = book::folder_path(doc, *page).into_iter().filter_map(named).collect();
         let mut right = x;
-        for (index, (lo, hi)) in windows.into_iter().enumerate() {
+        for (index, ((lo, hi), links)) in windows.into_iter().zip(links).enumerate() {
             let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
-            sheets.push(Sheet { page: *page, index, lo: Pt::new(lo.x + x, lo.y), hi: Pt::new(hi.x + x, hi.y), paper, landscape, exact });
+            sheets.push(Sheet {
+                page: *page,
+                index,
+                lo: Pt::new(lo.x + x, lo.y),
+                hi: Pt::new(hi.x + x, hi.y),
+                paper,
+                landscape,
+                exact,
+                number: ecad_electrical::pages::generated::sheet_number(&number, index),
+                title: title.clone(),
+                folders: folders.clone(),
+                links,
+            });
             right = right.max(hi.x + x);
         }
         x = right + GAP;
@@ -267,7 +301,7 @@ fn build_with(
     Ok((scratch, sheets))
 }
 
-/// `page` projected on its own drawing as it prints, with the sheet frame's `parts`: wire colours
+/// `page` projected on its own drawing as it prints, with what each of its objects is, with the sheet frame's `parts`: wire colours
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
 /// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
@@ -278,7 +312,7 @@ fn build_with(
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
     reports: Option<&ReportModels>, colour: bool,
-) -> Result<Drawing, ProjectError> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
     let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
@@ -302,7 +336,7 @@ pub(crate) fn printed_page(
         store.push(e);
     }
     d.model = store;
-    Ok(d)
+    Ok((d, map))
 }
 
 /// Volumes of at most [`MAX_SHEETS`] sheets, breaking between pages where possible.

@@ -187,6 +187,13 @@ impl ReportColumn for WireTypeColumn {
     fn number(self) -> bool {
         matches!(self, WireTypeColumn::Wires | WireTypeColumn::Estimate)
     }
+    fn unit(self) -> Option<&'static str> {
+        match self {
+            WireTypeColumn::Size => Some("mm\u{b2}"),
+            WireTypeColumn::Wires | WireTypeColumn::RunLength | WireTypeColumn::Estimate => Some(""),
+            _ => None,
+        }
+    }
 }
 
 /// `rows` as a table, for the window and the CSV.
