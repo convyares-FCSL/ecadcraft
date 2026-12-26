@@ -34,14 +34,14 @@ fn a_panel_wire_is_rated_at_the_temperature_heat_gives_where_it_is_higher() {
 
     // 800 × 1200 × 300 on a wall is 2.16 m² of 5.5 W/m²K: 11.88 W/K. 20 W make it 36.7 °C in 35 °C, below the 40 °C typed.
     run(h, "setstyle", json!({"catalogue": "heattransfer", "new": true, "name": "Made up", "fields": {"k": "5.5", "source": "made up"}}));
-    set(h, "K95", "dissipation", json!("20 W"));
+    set(h, "K95", "heat_loss", json!("20 W"));
     let enclosure = json!({"location": "+HOT", "size": "800x1200x300", "installation": "wall", "ambient": 35, "transfer": "Made up"});
     run(h, "enclosure", enclosure);
     assert_eq!(rated(h), typed);
     assert!(of(h, "rating-under", "-Q03 is 16 A").is_empty());
 
     // 178.2 W make it 50 °C.
-    set(h, "K95", "dissipation", json!("178.2 W"));
+    set(h, "K95", "heat_loss", json!("178.2 W"));
     assert_eq!(rated(h), (Some(14.2), json!("50 \u{b0}C"), "Heat, +HOT".into()));
     let under = of(h, "rating-under", "-Q03 is 16 A");
     assert!(matches!(under.as_slice(), [r] if r.ends_with("carries 14.2 A; -Q03 is 16 A")), "{under:?}");
