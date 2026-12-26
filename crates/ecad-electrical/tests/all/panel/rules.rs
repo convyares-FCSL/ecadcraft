@@ -190,6 +190,18 @@ fn overlaps_on_a_rail_off_it_and_over_a_run_are_named() {
     assert!(rows.contains(&Kind::OffFace), "a device past the plate's right edge: {rows:?}");
 }
 
+/// A maker's model is a few thousandths longer than its catalogue says; a device that far past the edge is on the plate.
+#[test]
+fn a_device_past_the_edge_by_less_than_half_a_millimetre_is_on_the_plate() {
+    let off = |past: f64| {
+        let mut doc = project();
+        device(&mut doc, DeviceId(1), Some(45.0));
+        place(&mut doc, DeviceId(1), RepresentationId(0x51), FacePt::new(22.5 - past, 300.0), None);
+        kinds(&doc).into_iter().any(|(k, _)| k == Kind::OffFace)
+    };
+    assert_eq!([0.0, 0.005, 0.4, 0.6].map(off), [false, false, false, true]);
+}
+
 #[test]
 fn a_footprint_of_a_device_at_another_location_is_named() {
     let mut doc = project();

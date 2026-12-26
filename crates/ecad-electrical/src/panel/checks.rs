@@ -13,6 +13,8 @@
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
 //!   or of a footprint and a run other than its own rail, is `footprint-overlap`. Two footprints from 3D of which one stands
 //!   clear before the other are no overlap.
+//! - A thing is off its face when it reaches past it by more than [`SAME_MM`]: a maker's model is some thousandths of a millimetre
+//!   longer than its catalogue says.
 //! - A row points at the footprint, run or face on the enclosure's page.
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
@@ -30,6 +32,7 @@ use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Sco
 use crate::devices::tags::tag_words;
 use crate::panel::geometry::{Rect, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
+use crate::panel::underlay::SAME_MM;
 use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use, to_place};
 use ecad_model::document::effect::Effect;
 
@@ -318,7 +321,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         };
         if let Some(r) = item_rect(&it.kind) {
             let past = r.past(face);
-            if past > 1e-6 {
+            if past > SAME_MM {
                 let what = match it.kind {
                     PanelItemKind::CutOut { .. } => Sentence::new("A cut-out"),
                     _ => name(*id),
@@ -418,7 +421,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         let here = at(f.place.face, r);
         if let Some(face) = enc.face(f.place.face) {
             let past = r.past(face);
-            if past > 1e-6 {
+            if past > SAME_MM {
                 row(
                     Kind::OffFace,
                     here,
