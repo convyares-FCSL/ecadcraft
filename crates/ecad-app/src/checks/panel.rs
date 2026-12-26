@@ -452,6 +452,7 @@ impl ChecksPanel {
             (Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..), _) => Action::CableFix(f, k),
             (Fix::ShowPower(c), _) => Action::ShowPower(c),
             (Fix::ShowHeat(e) | Fix::ChooseHeatTransfer(e), _) => Action::ShowHeat(e),
+            (Fix::UpdateFrom3d(e), _) => Action::UpdateFrom3d(e),
             (Fix::OpenPowerStandards, _) => Action::OpenStandards(ecad_model::StyleCatalogue::HeatTransfer),
             (Fix::OpenPotentials, _) => Action::OpenPotentials,
         })

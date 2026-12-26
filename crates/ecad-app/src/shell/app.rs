@@ -691,6 +691,7 @@ impl App {
         if self.files.opening.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.poll_from_3d(ctx);
         self.after_logic();
         self.autosave(ctx);
         self.go_on_leaving(ctx);
@@ -743,6 +744,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.from_3d_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.add_page_window(ui.ctx());

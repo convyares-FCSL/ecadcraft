@@ -1,7 +1,6 @@
 //! A drawing from 3D by clicks: Panels ▸ 3D's card makes and shows the exchange folder, its ribbon's **Export for 3D** writes
-//! `+CP1` into it and **Place drawing** places the drawing that comes back there on a page
-//! of its own (before the drawing is made it names the file and the steps that make it); a drawing of another program is
-//! chosen by hand on the card. There Properties' **Drawing from 3D** section shows its status as a pill and turns the crop off in
+//! `+CP1` into it, and the card's **Place this drawing** places a drawing chosen by hand on a page
+//! of its own (before the drawing is made it names the file and the steps that make it). There Properties' **Drawing from 3D** section shows its status as a pill and turns the crop off in
 //! one transaction. Each action says what it did.
 
 use crate::common::ById;
@@ -92,11 +91,14 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     let x: Value = serde_json::from_slice(&std::fs::read(&exchange).expect("the file is written")).unwrap();
 
     let dxf = exchange.with_file_name("+CP1.dxf");
-    // Before the 3D program has made the drawing, Place drawing names the file and the steps that make it.
-    click(&mut h, "Place drawing");
+    // Before the 3D program has made the drawing, placing it names the file and the steps that make it.
+    click(&mut h, "A drawing from another program");
+    h.run_steps(20);
+    type_into(&mut h, DRAWING_PATH, dxf.to_str().unwrap());
+    click(&mut h, "Place this drawing");
     h.run_steps(3);
     assert_eq!(head(&mut h), before, "nothing is placed");
-    let said = h.state().settings.underlay_tab.error.clone().expect("Place drawing says why");
+    let said = h.state().settings.underlay_tab.error.clone().expect("placing says why");
     assert!(said.contains(dxf.to_str().unwrap()) && said.contains("Export for 3D"), "{said}");
     assert!(h.query_all_by_label(&said).next().is_some(), "on the card");
     let drawing = format!(
@@ -113,7 +115,7 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
             {"id": format!("cmp-{device}"), "enclosure": x["enclosure"]["id"], "location": x["enclosure"]["location"], "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
     });
     std::fs::write(exchange.with_file_name("+CP1.map.json"), map.to_string()).unwrap();
-    click(&mut h, "Place drawing");
+    click(&mut h, "Place this drawing");
     h.run_steps(4);
     assert_eq!(head(&mut h), before + 1, "placing is one transaction");
     let d = doc(&mut h);
@@ -167,9 +169,10 @@ fn without_a_home_folder_the_card_and_the_buttons_say_so() {
     h.run_steps(3);
     let words = "ECAD cannot find your home folder, so there is no folder for the 3D link.";
     assert!(h.query_by_id(FOLDER_PATH).is_none() && h.query_by_label(words).is_some());
-    for button in ["Export for 3D", "Place drawing"] {
+    for button in ["Export for 3D", "Update from 3D"] {
         h.state_mut().settings.underlay_tab.error = None;
         click(&mut h, button);
+        assert!(h.state_mut().wait_from_3d(std::time::Duration::from_secs(20)));
         h.run_steps(3);
         assert_eq!(h.state().settings.underlay_tab.error.as_deref(), Some(words), "{button}");
     }

@@ -5,10 +5,10 @@ rail, trunking run and cut-out an ordinary panel item. There is no second page f
 notes, BOM refs and detail pages belong to ECAD.
 
 **Built:** the records below, with saving, opening, merging and rescuing them; comparing a drawing with the panel; the commands that update,
-detach and follow; the checks; and drawing the page with what an update brings. **Not built:** the window has no **Update from 3D**, no
-**Detach** and no **Device detail** control (the page's record has the setting). There a drawing from 3D still comes in as an underlay with
-its drawing map ([Panel layout in 3D](../user/panel-3d.md)). The open work is FIL-41 and PAN-31 to PAN-34 on the
-[roadmap](../roadmap.md).
+detach and follow; the checks; drawing the page with what an update brings; and the window's **Update from 3D**, **Detach** and **Device
+detail** ([Panel layout in 3D](../user/panel-3d.md#update-from-3d)). **Not built:** the older way is still there. An enclosure whose drawing
+came in as an underlay with its drawing map keeps that page and its buttons until the page is deleted. The open work is FIL-41 and PAN-31 to
+PAN-34 on the [roadmap](../roadmap.md).
 
 ## What is stored
 
@@ -169,6 +169,18 @@ part missing is refused by its number, and parts whose fingerprint does not come
   what is asked. `panelfrom3dinfo` works with writes off.
 - **A lost view** is put back by the same drawing too, when there is nothing else to take.
 
+## In the window
+
+- **One press.** With nothing to ask, the step is recorded at once. With something to ask, one dialog has every question with its preset chosen;
+  **Update** sends the answers with the drawing's fingerprint.
+- **Never on the window's thread.** Finding, reading and comparing run on a copy of the project (`Source`). The drawing read there is handed to
+  the command (`Handover`), so recording the step reads no file. While the state is shown, the folder is looked into every 2 s for the names,
+  times and lengths of the files; one is read only when these changed.
+- **Never an old list.** When the project changes or 3D sends again while the dialog is open, the list is made again and says why. An answer stays
+  where the question is the same. **Update** looks once more before it records.
+- **One way for each enclosure.** With a mapped drawing on a page of its own, the buttons are that page's and an update is refused. Without one,
+  nothing offers to place a drawing but the card's part for another program's, and that part goes when the panel follows 3D.
+
 ## Detach
 
 **Detach** ends the link: everything stays as it is, pictures included, and an update is refused with the reason. **Follow 3D again** changes
@@ -184,7 +196,8 @@ drawing has no link, and both are refused.
 | `picture-out-of-date` | A device whose front is no longer the size its picture is of (`fits`), so that a rectangle stands in for it |
 | `view-lost` | The things whose view the file does not hold, or holds damaged |
 
-They follow from the records, not from the file in the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
+The rows for a whole enclosure have the button **Update from 3D** while the panel follows 3D. They follow from the records, not from the file in
+the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
 for each enclosure ([the rules](../user/checks.md#panel-layout)). `footprint-overlap` leaves out two devices that both came from 3D and do not
 meet in depth: `front` and the depth say how far from the face each one reaches. An enclosure that took a drawing has none of the underlay's rows.
 

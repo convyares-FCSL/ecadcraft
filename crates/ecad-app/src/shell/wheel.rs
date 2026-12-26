@@ -731,6 +731,10 @@ impl crate::shell::app::App {
             App::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");
             }
+            App::Panels(run) => {
+                self.panels_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
+                self.panels_run(run);
+            }
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;

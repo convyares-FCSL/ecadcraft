@@ -1,12 +1,15 @@
-//! Panels ▸ 3D: the drawing that comes back from a 3D program. A panel is drawn one of two ways: in ECAD on its
-//! layout page (Panels ▸ Layout), or sent to a 3D program and its 2D drawing placed on a page of its own. That
-//! page is shown here, with the tools that annotate it (tags, dimensions, notes), not in Draw. An enclosure
-//! with no drawing yet shows a card that says the steps and the exchange folder they go through
-//! ([`ecad_engine::underlay::exchange_folder`]); the steps themselves are the ribbon's **Export for 3D** and **Place drawing**.
+//! Panels ▸ 3D: an enclosure's way to its 3D design and back. **Export for 3D** writes it for the 3D program, and **Update from 3D**
+//! lays it out on its layout page as it is there ([`super::update_from_3d`]). The card here says the steps, the state of the link and the
+//! exchange folder they go through ([`ecad_engine::underlay::exchange_folder`]).
+//!
+//! A drawing of a 3D program can be placed on a page of its own instead; that page is shown here, with the tools that annotate it, not
+//! in Draw.
 //!
 //! # Semantics
 //! - The enclosure meant is the one of the page shown (its layout page or its drawing); with neither, the one
 //!   picked in Panels ▸ Panels, else the first.
+//! - An enclosure goes one way: with a drawing placed on a page of its own it has that page's buttons and no **Update from 3D**; one that
+//!   took an update from 3D has the card, and no drawing can be placed for it here.
 //! - Choosing the 3D tab on a layout page opens the enclosure's drawing when it has one; choosing Layout on a
 //!   drawing opens the enclosure's layout page. A page opened any other way picks its own tab.
 //! - Nobody names a file: the export goes to the project's subfolder of the exchange folder, and the drawing is taken from
@@ -15,12 +18,15 @@
 //!   ([`crate::shell::app::Files::exchange`]); without one, the card and the two buttons say so.
 
 use ecad_engine::underlay::exchange_folder::Folder;
-use ecad_model::{EnclosureId, PageId, ProjectId};
+use ecad_model::objects::panel::in_3d::{LeftOut, LinkTo3d};
+use ecad_model::{Document, EnclosureId, PageId, ProjectId};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect};
 use serde_json::json;
 
+use super::questions_from_3d::left_out_words;
+use super::update_from_3d::State;
 use crate::commands::ribbon::PanelsRun;
 use crate::error::AppError;
 use crate::shell::app::App;
@@ -31,13 +37,18 @@ use crate::shell::{Tab, Workspace};
 pub const FOLDER_PATH: &str = "ecad.panels.3d.folder";
 pub const DRAWING_PATH: &str = "ecad.panels.3d.drawing_path";
 const DRAWING_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::DXF_FILE;
+/// The stable ids of the state of the link, and of the card's two buttons.
+pub const STATE: &str = "ecad.panels.3d.state";
+pub const UPDATE: &str = "ecad.panels.3d.update";
+pub const FOLLOW: &str = "ecad.panels.3d.follow";
+/// The most names of what was left out that the card and the form list; the rest are counted.
+const LEFT_OUT_NAMED: usize = 5;
 const CARD: &str = "ecad.panels.3d.card";
 const CARD_W: f32 = 640.0;
-/// The card's height with the part for another program's drawing closed, and what that part adds.
-const CARD_H: f32 = 470.0;
-const BY_HAND_H: f32 = 76.0;
+/// The card's height until it was drawn once.
+const CARD_H: f32 = 520.0;
 /// The room the Copy button takes beside the folder's path.
-const COPY_W: f32 = 80.0;
+const COPY_W: f32 = 90.0;
 
 /// What the page shown is to Panels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,6 +67,62 @@ pub(crate) struct Current {
     pub(crate) layout: Option<PageId>,
     pub(crate) drawing: Option<PageId>,
     pub(crate) on: On,
+    /// Whether it follows 3D; `None` when it never took an update.
+    pub(crate) link: Option<LinkTo3d>,
+    /// What its last update left out, and why.
+    pub(crate) left_out: Vec<LeftOut>,
+}
+
+impl Current {
+    /// Its drawing is placed on a page of its own, so it does not come onto its layout page from 3D.
+    fn is_placed(&self) -> bool {
+        self.link.is_none() && self.drawing.is_some()
+    }
+}
+
+/// Whether a drawing placed for `enclosure` is its way from 3D: it took no update from 3D.
+pub(crate) fn is_placed(doc: &Document, enclosure: Option<EnclosureId>) -> bool {
+    enclosure.and_then(|e| doc.enclosures().get(&e)).is_none_or(|e| e.in_3d.is_none())
+}
+
+/// The link to 3D as the enclosure's form in Properties says it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct OnForm {
+    state: State,
+    link: Option<LinkTo3d>,
+    left_out: Vec<String>,
+    said: Option<Result<String, String>>,
+}
+
+impl OnForm {
+    pub(crate) fn section(&self, e: EnclosureId) -> crate::workspace::detail::Section {
+        use crate::pages::project_panel::Action;
+        let update = (tr!("cmd.panelfrom3d"), Action::UpdateFrom3d(e));
+        let asks = match self.link {
+            None => vec![update],
+            Some(LinkTo3d::Follows) => vec![update, (tr!("cmd.paneldetach"), Action::LinkTo3d(e, LinkTo3d::Detached))],
+            Some(LinkTo3d::Detached) => vec![(tr!("panels.update_3d.follow"), Action::LinkTo3d(e, LinkTo3d::Follows))],
+        };
+        let mut texts = vec![self.state.words().1];
+        if let State::Unusable { why } = &self.state {
+            texts.push(why.clone());
+        }
+        if !self.left_out.is_empty() {
+            texts.push(tr!("panels.update_3d.left_out_last").to_string());
+            texts.extend(self.left_out.iter().cloned());
+        }
+        crate::workspace::detail::Section { title: tr!("panels.update_3d.section"), texts, asks, said: self.said.clone(), ..Default::default() }
+    }
+}
+
+/// What was left out, in words: the first [`LEFT_OUT_NAMED`] of them, then how many more.
+fn left_out_named(of: &[LeftOut]) -> Vec<String> {
+    let mut names: Vec<String> = of.iter().take(LEFT_OUT_NAMED).map(left_out_words).collect();
+    let more = of.len().saturating_sub(LEFT_OUT_NAMED);
+    if more > 0 {
+        names.push(tr!("panels.update_3d.n_more", n = more as u64));
+    }
+    names
 }
 
 /// Panels ▸ 3D's state.
@@ -65,6 +132,10 @@ pub(crate) struct ThreeD {
     pub(crate) drawing_path: String,
     /// Whether the card's part for it is open.
     pub(crate) by_hand: bool,
+    /// The card's height when it was last drawn.
+    height: Option<f32>,
+    /// The link as the enclosure's form shows it, on its layout page.
+    pub(crate) on_form: Option<OnForm>,
     seen: Option<(u64, Option<PageId>, Option<EnclosureId>)>,
     pub(crate) current: Current,
     /// The tab last seen, to tell a tab the person chose from one a page chose.
@@ -108,8 +179,11 @@ impl App {
                     enclosure,
                     code: enc.map(|(_, x)| panel::checks::code(doc, x)).unwrap_or_default(),
                     layout: enclosure.and_then(|e| panel::page_of(doc, e)),
+                    link: enc.and_then(|(_, x)| x.in_3d.as_ref()).map(|s| s.link),
+                    left_out: enc.and_then(|(_, x)| x.in_3d.as_ref()).map(|s| s.left_out.clone()).unwrap_or_default(),
                     drawing: match on {
                         On::Drawing => active,
+                        _ if enc.is_some_and(|(_, x)| x.in_3d.is_some()) => None,
                         _ => enclosure.and_then(|e| doc.underlays().values().find(|u| u.enclosure == Some(e)).map(|u| u.page)),
                     },
                     on,
@@ -119,6 +193,11 @@ impl App {
         let s = &mut self.shell.panels.three_d;
         if s.current.enclosure != current.enclosure {
             s.drawing_path.clear();
+            if s.current.enclosure.is_some() {
+                // What was said is of the other enclosure.
+                self.settings.underlay_tab.error = None;
+                self.settings.underlay_tab.result = None;
+            }
         }
         s.current = current;
         s.seen = Some(key);
@@ -245,6 +324,20 @@ impl App {
             PanelsRun::Export => Ok(()),
             PanelsRun::Place if cur.enclosure.is_none() => no_enclosure(),
             PanelsRun::Place | PanelsRun::Update if !self.writable() => read_only(),
+            PanelsRun::Place if cur.link.is_some() => Err(Greyed::from(tr!("panels.update_3d.laid_out_from_3d").to_string())),
+            PanelsRun::UpdateFrom3d | PanelsRun::Detach | PanelsRun::Follow if cur.enclosure.is_none() => no_enclosure(),
+            PanelsRun::UpdateFrom3d | PanelsRun::Detach | PanelsRun::Follow if !self.writable() => read_only(),
+            PanelsRun::UpdateFrom3d | PanelsRun::Detach | PanelsRun::Follow => {
+                let why = match (run, cur.link) {
+                    (PanelsRun::UpdateFrom3d, _) if cur.is_placed() => tr!("panels.update_3d.has_a_placed_drawing"),
+                    (PanelsRun::UpdateFrom3d, Some(LinkTo3d::Detached)) => tr!("panels.update_3d.is_detached"),
+                    (PanelsRun::Detach | PanelsRun::Follow, None) => tr!("panels.update_3d.never_updated"),
+                    (PanelsRun::Detach, Some(LinkTo3d::Detached)) => tr!("panels.update_3d.detached_already"),
+                    (PanelsRun::Follow, Some(LinkTo3d::Follows)) => tr!("panels.update_3d.follows_already"),
+                    _ => return Ok(()),
+                };
+                Err(Greyed::from(why.to_string()))
+            }
             PanelsRun::Place => Ok(()),
             PanelsRun::Update if cur.on != On::Drawing => Err(Greyed::from(tr!("panels.three_d.open_a_drawing_from_3d_first").to_string())),
             PanelsRun::Update => Ok(()),
@@ -288,6 +381,16 @@ impl App {
                 }
                 None
             }
+            PanelsRun::UpdateFrom3d | PanelsRun::Detach | PanelsRun::Follow => {
+                if let Some(e) = cur.enclosure {
+                    match run {
+                        PanelsRun::Detach => self.link_to_3d(e, &cur.code, LinkTo3d::Detached),
+                        PanelsRun::Follow => self.link_to_3d(e, &cur.code, LinkTo3d::Follows),
+                        _ => self.update_from_3d(e, &cur.code),
+                    }
+                }
+                None
+            }
             PanelsRun::Update => cur.drawing.map(|p| ("reloadunderlay", json!({"page": p.hex()}))),
         };
         if todo.is_some() {
@@ -295,7 +398,31 @@ impl App {
         }
     }
 
-    /// Panels ▸ 3D with no drawing to show: what the tab is for, the steps and the folder they go through.
+    /// The link to 3D for the enclosure's form on its layout page, read before the form is drawn: `None` for a panel that never took an
+    /// update and has no drawing waiting, or whose drawing is placed on a page of its own, and in Panels ▸ 3D, where the card says it.
+    pub(crate) fn sync_form_3d(&mut self) {
+        self.shell.panels.three_d.on_form = None;
+        // Panels ▸ 3D has the card for it.
+        if self.shell.state.tab() != Tab::Layout {
+            return;
+        }
+        let Some((id, code, page)) = self.panel_page_enclosure().map(|(id, v)| (id, v.code.clone(), v.page)) else { return };
+        self.three_d_read();
+        let cur = self.shell.panels.three_d.current.clone();
+        if cur.enclosure != Some(id) || cur.is_placed() {
+            return;
+        }
+        let state = self.state_from_3d(id, &code);
+        if cur.link.is_none() && !matches!(state, State::Waiting { .. } | State::Unusable { .. }) {
+            return;
+        }
+        let tab = &self.settings.underlay_tab;
+        let done = tab.result.clone().filter(|(p, _)| *p == page).map(|(_, r)| Ok(r));
+        let said = tab.error.clone().map(Err).or(done);
+        self.shell.panels.three_d.on_form = Some(OnForm { state, link: cur.link, left_out: left_out_named(&cur.left_out), said });
+    }
+
+    /// Panels ▸ 3D with no drawing to show: what the tab is for, the steps, the state of the link and the folder they go through.
     pub(crate) fn three_d_card(&mut self, ui: &mut egui::Ui, main: Rect) {
         let s = ecad_widgets::SHELL;
         crate::shell::fill(ui, main, s.backdrop);
@@ -304,13 +431,16 @@ impl App {
         let error = self.settings.underlay_tab.error.clone();
         let folder = self.files.exchange.as_ref().map(|f| f.root().display().to_string());
         let writable = self.writable();
+        let link = cur.enclosure.filter(|_| folder.is_some()).map(|e| self.state_from_3d(e, &cur.code));
+        let looking = self.shell.panels.from_3d.is_looking();
         let w = CARD_W.min(main.width() - 2.0 * space::XL).max(0.0);
         let state = &mut self.shell.panels.three_d;
-        let height = CARD_H + if state.by_hand { BY_HAND_H } else { 0.0 };
+        let height = state.height.unwrap_or(CARD_H);
         let card = Rect::from_center_size(main.center(), egui::vec2(w, height));
         let mut place = false;
+        let mut ask = None;
         crate::shell::in_rect(ui, card, CARD, |ui| {
-            crate::workspace::panels::Stack::frame().show(ui, |ui| {
+            let shown = crate::workspace::panels::Stack::frame().show(ui, |ui| {
                 ui.set_width(w - 2.0 * space::L);
                 let text = |ui: &mut egui::Ui, words: &str, style, ink| {
                     ui.add(
@@ -328,13 +458,45 @@ impl App {
                     text(ui, tr!("panels.three_d.no_enclosure_yet_give_a_location"), ui_type::BODY, s.text_2);
                     return;
                 }
-                text(ui, tr!("panels.three_d.a_panel_is_drawn_in_ecad"), ui_type::BODY, s.text_2);
+                text(ui, tr!("panels.update_3d.a_panel_is_laid_out"), ui_type::BODY, s.text_2);
                 ui.add_space(space::M);
-                for step in [tr!("panels.three_d.step_export"), tr!("panels.three_d.step_solidcraft"), tr!("panels.three_d.step_place")] {
+                for step in [tr!("panels.three_d.step_export"), tr!("panels.three_d.step_solidcraft"), tr!("panels.update_3d.step_update")] {
                     text(ui, step, ui_type::BODY_EMPHASIS, s.text);
                     ui.add_space(space::XS);
                 }
                 ui.add_space(space::S);
+                if let Some(link) = &link {
+                    let (tone, words) = link.words();
+                    ui.horizontal(|ui| {
+                        let pill = ecad_widgets::panel::status_pill(ui, tone, &words, &words);
+                        ecad_widgets::prim::author_id(&pill, STATE);
+                        let (label, id, run) = match link {
+                            State::Detached => (tr!("panels.update_3d.follow"), FOLLOW, PanelsRun::Follow),
+                            _ => (tr!("cmd.panelfrom3d"), UPDATE, PanelsRun::UpdateFrom3d),
+                        };
+                        let button = ecad_widgets::prim::Button::new(label).small();
+                        let button = match (writable, looking) {
+                            (false, _) => button.disabled(crate::text::label(crate::commands::actions::READ_ONLY)),
+                            (_, true) => button.disabled(tr!("panels.update_3d.state_looking")),
+                            _ if matches!(link, State::Waiting { .. }) => button.kind(ecad_widgets::prim::Kind::Primary),
+                            _ => button,
+                        };
+                        let r = ui.add(button);
+                        ecad_widgets::prim::author_id(&r, id);
+                        ask = r.clicked().then_some(run);
+                    });
+                    if let State::Unusable { why } = link {
+                        text(ui, why, ui_type::SMALL, s.error);
+                    }
+                    if !cur.left_out.is_empty() {
+                        ui.add_space(space::XS);
+                        text(ui, tr!("panels.update_3d.left_out_last"), ui_type::SMALL, s.text_2);
+                        for l in left_out_named(&cur.left_out) {
+                            text(ui, &l, ui_type::SMALL, s.text);
+                        }
+                    }
+                    ui.add_space(space::M);
+                }
                 match &folder {
                     Some(path) => {
                         text(ui, tr!("panels.three_d.folder"), ui_type::SMALL, s.text_2);
@@ -354,23 +516,23 @@ impl App {
                     None => text(ui, tr!("panels.three_d.no_home_folder"), ui_type::SMALL, s.error),
                 }
                 ui.add_space(space::M);
-                let part = egui::CollapsingHeader::new(
-                    egui::RichText::new(tr!("panels.three_d.another_program")).font(crate::shell::bar::font(ui, ui_type::SMALL)),
-                )
-                .id_salt("ecad.panels.3d.by_hand")
-                .show(ui, |ui| {
-                    let room = ui.available_width();
-                    crate::shell::pick::path_field(ui, &mut state.drawing_path, DRAWING_PATH, DRAWING_SPEC, Some(room));
-                    ui.add_space(space::XS);
-                    let button = ecad_widgets::prim::Button::new(tr!("panels.three_d.place_this")).small();
-                    let button = match (writable, state.drawing_path.trim().is_empty()) {
-                        (false, _) => button.disabled(crate::text::label(crate::commands::actions::READ_ONLY)),
-                        (_, true) => button.disabled(tr!("panels.three_d.choose_the_dxf_first")),
-                        _ => button,
-                    };
-                    place = ui.add(button).clicked();
+                let another = egui::RichText::new(tr!("panels.three_d.another_program")).font(crate::shell::bar::font(ui, ui_type::SMALL));
+                // A panel laid out from 3D has no drawing placed beside it.
+                let part = cur.link.is_none().then(|| {
+                    egui::CollapsingHeader::new(another).id_salt("ecad.panels.3d.by_hand").show(ui, |ui| {
+                        let room = ui.available_width();
+                        crate::shell::pick::path_field(ui, &mut state.drawing_path, DRAWING_PATH, DRAWING_SPEC, Some(room));
+                        ui.add_space(space::XS);
+                        let button = ecad_widgets::prim::Button::new(tr!("panels.three_d.place_this")).small();
+                        let button = match (writable, state.drawing_path.trim().is_empty()) {
+                            (false, _) => button.disabled(crate::text::label(crate::commands::actions::READ_ONLY)),
+                            (_, true) => button.disabled(tr!("panels.three_d.choose_the_dxf_first")),
+                            _ => button,
+                        };
+                        place = ui.add(button).clicked();
+                    })
                 });
-                state.by_hand = part.fully_open() || part.body_returned.is_some();
+                state.by_hand = part.is_some_and(|p| p.fully_open() || p.body_returned.is_some());
                 if let Some(r) = result.as_ref().filter(|_| error.is_none()) {
                     ecad_widgets::live::announce_new(ui.ctx(), "ecad.panels.3d", r);
                     ui.add_space(space::S);
@@ -382,7 +544,16 @@ impl App {
                     text(ui, e, ui_type::SMALL, s.error);
                 }
             });
+            // The card is as high as what it says; a line that comes or goes moves its edges on the next frame.
+            let drawn = shown.response.rect.height();
+            if state.height != Some(drawn) {
+                state.height = Some(drawn);
+                ui.ctx().request_repaint();
+            }
         });
+        if let Some(run) = ask {
+            self.panels_run(run);
+        }
         if place {
             let path = self.shell.panels.three_d.drawing_path.trim().to_string();
             self.place_file(&cur, &path);

@@ -29,6 +29,8 @@ use ecad_widgets::Icon;
 use ecad_engine::cables::commands::ViewParam;
 use ecad_engine::pointer::kind::Target;
 
+use crate::commands::ribbon::PanelsRun;
+
 /// A wheel slot, clockwise from the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slot {
@@ -276,6 +278,8 @@ pub enum IdOf {
 pub enum App {
     /// A command of Devices \u{25b8} Structure on the entry picked there.
     Structure(crate::commands::ribbon::StructureRun),
+    /// A Panels ribbon button, on the panel shown or picked.
+    Panels(crate::commands::ribbon::PanelsRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -1278,6 +1282,16 @@ pub const ACTIONS: &[Action] = &[
         enabled: ok,
     },
     search_only(
+        "panel.update3d",
+        "panelfrom3d",
+        Params::App(App::Panels(PanelsRun::UpdateFrom3d)),
+        "Update from 3D",
+        Icon::History,
+        &["update from 3d", "3d", "solidcraft"],
+    ),
+    search_only("panel.detach3d", "paneldetach", Params::App(App::Panels(PanelsRun::Detach)), "Detach from 3D", Icon::Disconnect, &["detach", "3d"]),
+    search_only("panel.follow3d", "panelfollow", Params::App(App::Panels(PanelsRun::Follow)), "Follow 3D again", Icon::Connect, &["follow", "3d"]),
+    search_only(
         "underlay.place",
         "underlay",
         Params::App(App::Template),
@@ -1344,9 +1358,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
     ("underlayinfo", "a read; the drawing's right panel shows it"),
     ("panelfrom3dinfo", "a read, for commands and agents"),
-    ("panelfrom3d", "None yet: commands and agents update a panel from 3D"),
-    ("paneldetach", "None yet: commands and agents detach a panel from its 3D design"),
-    ("panelfollow", "None yet: commands and agents let a detached panel follow 3D again"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),

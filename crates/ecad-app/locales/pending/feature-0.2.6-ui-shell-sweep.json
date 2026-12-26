@@ -52,7 +52,6 @@
     "panels.three_d.pick_an_enclosure_with_a_layout": "Pick an enclosure with a layout page first.",
     "panels.three_d.open_a_drawing_from_3d_first": "Open a drawing from 3D first.",
     "panels.three_d.no_enclosure_yet_give_a_location": "No enclosure yet. Give a location an enclosure in Panels ▸ Panels first.",
-    "panels.three_d.a_panel_is_drawn_in_ecad": "A panel is drawn in ECAD on its Layout page, or sent to a 3D program and its 2D drawing placed here. On either you add the tags, dimensions and notes.",
     "publish.revisions.issued": "issued",
     "publish.revisions.not_found": "not found",
     "publish.revisions.released_to": "Released to",
