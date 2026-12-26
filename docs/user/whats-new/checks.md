@@ -14,3 +14,4 @@
 - Panel wires are rated at the temperature inside the enclosure by Heat where that is above the panel temperature typed, and carry less there. The Rating section says `Heat, +CAB1` as where the temperature is from.
 - Five checks say only what is so: a device whose symbols are in no location has no row for the location typed; a PLC text that is too high is said to be too high, not too wide; a project whose **Address style** is `none` has no row for missing addresses; the row for styles past the limits names the limits that count; a mounting plate as large as its enclosure has a row.
 - Checks and Power keep their pace on a supply with hundreds of breakers, terminals or loads fed one from the next: the currents of 2000 breakers take under a tenth of a second.
+- A wire between two enclosures that is in no cable has a row: what runs between enclosures is a cable. A door or a mounting plate counts as its enclosure, and an end in no known enclosure is not judged.

@@ -200,6 +200,29 @@ that does branch, draw two cables with a box between them.
 
 **Settings.** The **Location** of the devices.
 
+## Wire between two enclosures in no cable
+
+**What it means.** What runs from one enclosure to another is a cable: it has a sheath, a type to buy, a length and a gland
+at each end. This wire is on no cable list, so nobody buys it, brings it in or labels it as one.
+
+**The rule.** Each end of a wire is in the enclosure its device is in: that of the device's location, or the nearest one
+above it that has an enclosure, as Heat finds it. A row comes when the two ends are in different enclosures and the wire is
+in no cable. A door or a mounting plate with a location of its own under the enclosure's is that enclosure.
+
+**What it leaves out.** An end that is in no enclosure ECAD knows: its device has no location, or neither the location nor
+any above it has an enclosure. Nothing is guessed there, so a wire to a motor in +FIELD has no row until +FIELD has an
+enclosure. A busbar and the wires on it. A wire on a connector, unless that half of it has a location of its own: a connector
+may be what joins two bays. A device with a part at another location.
+
+**Fine.** Wire 24V-05 from -X01:3 in +CP1 to -S01:13 in +CP1+DOOR: the door has no enclosure of its own, so both ends are in
++CP1. **Not fine.** Wire 24V-06 from -X01:4 in +CP1 to -K05:A1 in +CP2, each with an enclosure: `24V-06 runs from -X01:4 in
++CP1 to -K05:A1 in +CP2 and is in no cable: put it in a cable, or correct a location`.
+
+**To put it right.** Draw a cable's slash across the wire, or correct the location of the device that is in the wrong one.
+Wires that do pass straight through between bays bolted together: ignore the row, or turn the check off.
+
+**Settings.** The **Location** of the devices, and the locations that have an enclosure, in **Panel**.
+
 ## Cable end no gland type suits
 
 **What it means.** No gland you have takes this cable, so none is on the BOM and the fitter has no way in for it.

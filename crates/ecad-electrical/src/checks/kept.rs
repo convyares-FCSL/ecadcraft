@@ -4,6 +4,7 @@
 //! the rating results the project keeps in their own view ([`RatingView`]), the Power and Heat rows
 //! from the load tree it keeps in another ([`PowerView`]).
 
+use super::between_enclosures::{Enclosures, by_location, wires_moved};
 use super::cables::{cable_checks_in, reference_checks};
 use super::devices::{component_checks_in, motor_supply, no_poles};
 use super::grid::{Cell, Grid};
@@ -13,7 +14,7 @@ use super::reversed::reversed;
 use std::collections::BTreeSet;
 
 use ecad_model::naming::numbering::Places;
-use ecad_model::{Document, NetKey, PageId};
+use ecad_model::{Document, LocationId, NetKey, PageId};
 
 use crate::checks::choice::{Choice, IgnoredRow, tally};
 use crate::checks::*;
@@ -54,6 +55,8 @@ pub struct Checks {
     traced_by: BTreeMap<NetKey, BTreeSet<Key>>,
     /// What the project buys, for the rows about more than one object.
     pub(super) bought: super::bought::State,
+    /// The enclosure each location is in.
+    enclosures: BTreeMap<LocationId, LocationId>,
     /// The pages whose type has checks and references off.
     off: BTreeSet<PageId>,
     /// What changed since [`Checks::mark`], while the list is marked.
@@ -112,8 +115,10 @@ impl Checks {
             }
         }
         let draws = crate::styles::wire::WireDraws::new(doc);
+        ch.enclosures = by_location(doc);
+        let enclosures = Enclosures::default();
         for c in doc.wires().keys() {
-            let v = conductor_checks(doc, &draws, *c);
+            let v = conductor_checks(doc, &draws, &enclosures, *c);
             ch.set(Key::Wire(*c), v);
         }
         for r in doc.routes().keys() {
@@ -478,6 +483,10 @@ impl Checks {
         for n in numbers.iter().filter(|n| !exempt(n)) {
             nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
         }
+        if scope.enclosures {
+            let was = std::mem::replace(&mut self.enclosures, by_location(doc));
+            scope.wires.extend(wires_moved(doc, &was, &self.enclosures));
+        }
         let read_through = self.read_through(doc, &nets, &mut scope);
         // Geometry first: the grid must hold the new routes before any route is re-checked.
         let mut routes = scope.routes.clone();
@@ -507,8 +516,9 @@ impl Checks {
         }
         if !scope.wires.is_empty() {
             let draws = crate::styles::wire::WireDraws::new(doc);
+            let enclosures = Enclosures::default();
             for c in &scope.wires {
-                let v = conductor_checks(doc, &draws, *c);
+                let v = conductor_checks(doc, &draws, &enclosures, *c);
                 self.set(Key::Wire(*c), v);
             }
         }

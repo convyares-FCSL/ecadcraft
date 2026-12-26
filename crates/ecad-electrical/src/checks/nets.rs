@@ -315,7 +315,9 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 
 /// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
 /// wire types, read once by the caller's loop over conductors.
-pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
+pub(crate) fn conductor_checks(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, c: WireId,
+) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
@@ -333,6 +335,7 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
             fix: None,
         });
     }
+    out.extend(super::between_enclosures::wire_check(doc, enclosures, c));
     out
 }
 
