@@ -44,7 +44,7 @@ PanelView       + device_detail: Automatic | On | Off
   out of date. A picture is never stretched.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
 - **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on a side, the top or the bottom, on no
-  face, one device on two parts, not in the project, in another enclosure, too heavy to draw in detail, or an unknown rail
+  face, behind the door, one device on two parts, not in the project, in another enclosure, too heavy to draw in detail, or an unknown rail
   profile.
 - **Device detail** is the page's, not the device's: at a small scale a terminal strip's lines close up to a dark block, and
   the same strip is clear on a detail page. Automatic goes by the scale.

@@ -238,6 +238,8 @@ pub enum WhyLeftOut {
     OnFace(OtherFace),
     /// It stands on no face.
     OffFace,
+    /// All of it lies behind the door it is on, so nothing of it is seen.
+    BehindDoor,
     /// One device is on two parts: neither is placed.
     UsedTwice,
     /// Its device is not in the project any more.
@@ -258,6 +260,7 @@ impl WhyLeftOut {
             WhyLeftOut::OnFace(f @ (OtherFace::Left | OtherFace::Right)) => format!("on the {} side", f.word()),
             WhyLeftOut::OnFace(f) => format!("on the {}", f.word()),
             WhyLeftOut::OffFace => "on no face".into(),
+            WhyLeftOut::BehindDoor => "behind the door".into(),
             WhyLeftOut::UsedTwice => "one device on two parts".into(),
             WhyLeftOut::NotInProject => "not in the project".into(),
             WhyLeftOut::OtherEnclosure => "in another enclosure".into(),
