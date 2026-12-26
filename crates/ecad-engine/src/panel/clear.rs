@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use ecad_canvas::doc::{Corner, EntityKind, HAlign, Outline, VAlign, Wipeout};
 use ecad_canvas::geom::{Arc, Polyline, Vec2};
 use ecad_electrical::cables::layout::clip_outside;
-use ecad_electrical::panel::labels::{Box2, apart, around};
+use ecad_electrical::panel::labels::{Box2, apart, around, round_all};
 use ecad_electrical::panel::patch::Front;
 use ecad_electrical::wires::label_grid::{Grid, grown};
 use ecad_model::{Primitive, Pt};
@@ -218,11 +218,6 @@ pub(super) fn extent(part: &PanelPart) -> Option<(Pt, Pt)> {
     }
     let (c, r, ..) = round(part)?;
     Some((Pt::new(c.x - r, c.y - r), Pt::new(c.x + r, c.y + r)))
-}
-
-/// The box round all of `boxes`; `None` with none.
-fn round_all(boxes: impl Iterator<Item = Box2>) -> Option<Box2> {
-    boxes.reduce(|a, b| around(&[a.0, a.1, b.0, b.1]))
 }
 
 /// What is seen of a device by itself.

@@ -84,6 +84,18 @@ pub fn around(points: &[Pt]) -> Box2 {
     })
 }
 
+/// The box round all of `boxes`; `None` with none.
+pub fn round_all(boxes: impl Iterator<Item = Box2>) -> Option<Box2> {
+    boxes.reduce(|a, b| around(&[a.0, a.1, b.0, b.1]))
+}
+
+/// `boxes` by where they are.
+pub fn boxes_at(boxes: &[Box2]) -> Grid<Box2> {
+    let mut at = Grid::default();
+    boxes.iter().for_each(|b| at.insert(*b, *b));
+    at
+}
+
 /// Whether segments `a` and `b` meet.
 fn meet(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
     let side = |(p, q): (Pt, Pt), r: Pt| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
@@ -422,11 +434,11 @@ pub fn place(wanted: &[Wanted], around: &Around) -> Vec<Option<Placed>> {
 
 /// The part of the run `r` a leader goes to: along it, the first stretch with no device of `devices` on it that is
 /// longer than it is wide, else the longest; all of it when they cover it.
-pub fn free_stretch(r: Box2, devices: &[Box2]) -> Box2 {
+pub fn free_stretch(r: Box2, devices: &Grid<Box2>) -> Box2 {
     let level = r.1.x - r.0.x >= r.1.y - r.0.y;
     let along = |p: Pt| if level { p.x } else { p.y };
     let wide = if level { r.1.y - r.0.y } else { r.1.x - r.0.x };
-    let mut taken: Vec<(f64, f64)> = devices.iter().filter(|d| !apart(**d, r)).map(|d| (along(d.0), along(d.1))).collect();
+    let mut taken: Vec<(f64, f64)> = devices.near(&r).into_iter().filter(|d| !apart(**d, r)).map(|d| (along(d.0), along(d.1))).collect();
     taken.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut free = Vec::new();
     let mut from = along(r.0);

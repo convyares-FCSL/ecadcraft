@@ -459,7 +459,7 @@ pub(crate) fn drawn_on_page(
             device_front(doc, f, d.picture.is_some(), &mut pen);
             let over = over(i);
             if !over.is_empty() {
-                let over = boxes_at(&over);
+                let over = labels::boxes_at(&over);
                 let front = out.split_off(start);
                 out.extend(front.into_iter().filter(|p| clear::off_devices(p, &over, draw)));
             }
@@ -550,7 +550,7 @@ pub(crate) fn drawn_on_page(
     }
     out.append(&mut in_place);
     let devices: Vec<Box2> = boxes.iter().flatten().copied().collect();
-    let devices_at = boxes_at(&devices);
+    let devices_at = labels::boxes_at(&devices);
     // The BOM refs beside a busbar, rail or trunking run, and the enclosure's.
     let mut on_enclosure: Option<Words> = None;
     let items =
@@ -574,7 +574,7 @@ pub(crate) fn drawn_on_page(
             (LabelPlace::Auto, _, Labelled::Enclosure) => on_enclosure = l.window.is_none().then_some(words),
             // Its leader goes to its box, or to where the run is not under a device.
             (LabelPlace::Auto, _, _) if busbar => outside.push((words, busbar_on_page(doc, of, &l, draw).unwrap_or(to))),
-            (LabelPlace::Auto, _, _) => outside.push((words, free_stretch(to, &devices_at))),
+            (LabelPlace::Auto, _, _) => outside.push((words, labels::free_stretch(to, &devices_at))),
         }
     }
     // A device with no size is drawn dashed at the placeholder size, marked `size?`: a line under the plate's
@@ -638,18 +638,6 @@ pub(crate) fn drawn_on_page(
         beside(doc, enc, &l, draw, &devices, &drafted, &seen, wanted, &mut leaders, &mut out);
     }
     clear::off_texts(out, &seen, draw)
-}
-
-/// `boxes` by where they are.
-fn boxes_at(boxes: &[Box2]) -> Grid<Box2> {
-    let mut at = Grid::default();
-    boxes.iter().for_each(|b| at.insert(*b, *b));
-    at
-}
-
-/// The part of the run `r` a leader goes to, clear of `devices` where it can be ([`labels::free_stretch`]).
-fn free_stretch(r: Box2, devices: &Grid<Box2>) -> Box2 {
-    labels::free_stretch(r, &devices.near(&r).into_iter().copied().collect::<Vec<_>>())
 }
 
 /// Each face's outline, with the holes and, in detail, the lines 3D gave it, and, on a view that is not cropped (`whole`),
@@ -763,7 +751,7 @@ fn trunking_sizes(
                 ring: false,
                 rim: Vec::new(),
             };
-            outside.push((words, free_stretch(to, devices)));
+            outside.push((words, labels::free_stretch(to, devices)));
         }
     }
     clear::hatch_off(out, &edges, draw);
@@ -1206,7 +1194,7 @@ fn rail_names(
                     ring: false,
                     rim: Vec::new(),
                 };
-                outside.push((words, free_stretch(part, devices)));
+                outside.push((words, labels::free_stretch(part, devices)));
             }
         }
     }

@@ -102,7 +102,8 @@ fn twice_the_devices_is_about_twice_the_work() {
             assert!(!parts(&doc, &files).is_empty());
             ecad_electrical::dev::boxes_compared() - before
         };
-        let (one, two) = (work(8), work(16));
-        assert!(two < one * 5 / 2, "{scale:?}: {one} comparisons for 80 devices, {two} for 160");
+        // On a smaller panel most labels stand near an edge, with fewer places to try.
+        let (one, two) = (work(32), work(64));
+        assert!(two < one * 5 / 2, "{scale:?}: {one} comparisons for 320 devices, {two} for 640");
     }
 }
