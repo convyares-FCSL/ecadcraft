@@ -220,9 +220,10 @@ stand together (`Consumables, +CP1` on the page).
 - **DIN rail, trunking and busbar** are there by what they are. The tick **Consumable** under their part is on; clear it, and
   that run is listed with the devices.
 - **Ferrules** are there when a wire type names one (Settings ▸ Standards ▸ Wire types, the fields that start with **Ferrule**):
-  one for each end of every wire of the type, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
+  one for each end of every wire of the type and its size, so two for each wire, in the packs it is sold in. Types that name the same part add up in one row, which is the
   whole project's, at no location. They are listed whether or not the wire itself is on the BOM. A cable's core and a
-  busbar's run are not counted, nor is a line with a free end, which is no wire yet.
+  busbar's run are not counted, nor is a line with a free end, which is no wire yet. A wire of another size than its type's
+  takes the ferrule of the wire type [it is bought by](#wires-and-cables-on-the-bom), and with no such type none is counted.
 - **Anything else** is there when somebody ticks **Consumable**: on a device's part or part line, an item (labels, cable
   ties, ferrules you count yourself), an enclosure, a strip's accessories and terminal types (on the strip, or for every strip in Settings ▸ Terminals and
   connectors) or a gland type (Settings ▸ Standards). It is off until then.
@@ -288,6 +289,11 @@ whole project's, however the BOM is grouped.
   estimated`. With an estimate in it the Qty is rounded up to 0.5 m; without one it is the typed lengths as they are. A wire with neither is
   said (`2 without length`), and when no length is known at all the Qty is empty: an Order qty can still be typed there. A
   cable's core adds none: it is bought with its cable.
+- **A wire of another size than its type's**, typed on it or raised to its potential's
+  [minimum](wires.md#the-smallest-size-of-a-potentials-wires), is not bought by its type's part, which is of the wrong size. It
+  takes the part of the wire type, in the project or its standard, that has the wire's size and colour and the same insulation.
+  When there is no such type, or more than one, the row stands by size and colour with its length and no part number. The wire
+  types list and the CSV files go by the same rule.
 - **Cables** of one part are one row with their tags. **Supplied**, on the cable or its type, says how: **Premade** is counted in
   pieces, **From a reel** (what a cable is until somebody says) in metres of the typed lengths. The row says how many have none.
 
@@ -393,7 +399,8 @@ its cable and core when it is a core.
   connect and are not listed.
 
 **Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
-type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths.
+type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
+is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire type is of that size.
 
 - **Run length (m)** sums the lengths typed on its wires and says how many have none (`12.5 + 3 without length`).
 - **Estimate (m)** is what the BOM counts: the typed lengths, and the type's **allowance** for each wire with none, rounded up to

@@ -14,6 +14,10 @@
 //! potential). Its colours and size are its own when it has them ("overridden"), else the
 //! type's. A cable core takes no type colour: its core is its colour.
 //!
+//! # What a wire buys
+//! A type's part and ferrule are for wire of the type's size. [`WireDraws::bought_as`] says which type's count for a wire:
+//! every list of what is bought asks it.
+//!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
 use ecad_model::objects::fields::FieldId;
@@ -548,6 +552,30 @@ pub struct WireDraws {
     pub label_shows: crate::defaults::wires::LabelShows,
     /// The minimum size of each potential's wires.
     minimums: crate::wires::minimum::Minimums,
+    /// The wire types of the project and its standard by what their wire is, read when first asked for.
+    by_wire: std::cell::OnceCell<BTreeMap<WireOf, Vec<StyleRef>>>,
+}
+
+/// What tells one wire to buy from another: its size, colours and insulation, each as stored, blank when not set.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct WireOf {
+    size: String,
+    colours: String,
+    insulation: String,
+}
+
+impl WireOf {
+    /// What wire type `id`'s own wire is.
+    fn wire_type(doc: &Document, id: &StyleRef) -> WireOf {
+        let field = |key: &str| ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None).and_then(|r| text_of(&r)).unwrap_or_default();
+        let colours = Colours::parse(&field("colours")).map(|c| c.to_string()).unwrap_or_default();
+        WireOf { size: size_as_stored(&field("size")), colours, insulation: field("insulation") }
+    }
+}
+
+/// `size` as every size is written: `2.5`, `18 AWG`; blank when it is none.
+fn size_as_stored(size: &str) -> String {
+    WireSize::parse(size).map(|s| s.to_string()).unwrap_or_default()
 }
 
 impl WireDraws {
@@ -572,7 +600,13 @@ impl WireDraws {
                 twice.insert(p, ids);
             }
         }
-        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc), minimums: crate::wires::minimum::Minimums::new(doc) }
+        WireDraws {
+            by_potential,
+            twice,
+            label_shows: crate::defaults::wires::label_shows(doc),
+            minimums: crate::wires::minimum::Minimums::new(doc),
+            by_wire: Default::default(),
+        }
     }
 
     /// Every wire type that is a potential's default.
@@ -615,6 +649,31 @@ impl WireDraws {
         match StyleRef::parse(&r.text()).filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::wire::CATALOGUE, id)) {
             Some(id) => (Some(id), from),
             None => (None, WireTypeFrom::None),
+        }
+    }
+
+    /// The wire type that a wire drawn as `draw` is bought by: whose part and ferrule are its own. It is the wire's type
+    /// while the wire has that type's size. A wire typed or raised to another size is bought by the one type of the project
+    /// or its standard with that size, the wire's colour and its type's insulation; with none, or several, by no type.
+    pub fn bought_as(&self, doc: &Document, draw: &WireDraw) -> Option<StyleRef> {
+        let own = draw.wire_type.as_ref()?;
+        let size = draw.cross_section.as_ref().map(|(t, _)| size_as_stored(t)).unwrap_or_default();
+        let of_type = WireOf::wire_type(doc, own);
+        if size == of_type.size {
+            return Some(own.clone());
+        }
+        let by_wire = self.by_wire.get_or_init(|| {
+            let mut all: BTreeMap<WireOf, Vec<StyleRef>> = BTreeMap::new();
+            let rows = ecad_model::registry::styles::rows(doc, &CATALOGUE);
+            for row in rows.into_iter().filter(|r| r.overridden || r.layer != ecad_model::registry::styles::Layer::Builtin) {
+                all.entry(WireOf::wire_type(doc, &row.id)).or_default().push(row.id);
+            }
+            all
+        });
+        let colours = draw.colour.as_ref().map(|(c, _)| c.to_string()).unwrap_or_default();
+        match by_wire.get(&WireOf { size, colours, insulation: of_type.insulation }).map(Vec::as_slice) {
+            Some([one]) => Some(one.clone()),
+            _ => None,
         }
     }
 

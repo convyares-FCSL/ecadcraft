@@ -242,8 +242,8 @@ by** is fed by that device, not by the incoming supply.
   than one, the largest minimum counts.
 - Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
 
-A raised wire keeps its wire type, and so its type's part number in the BOM: check that the part is of the larger size, or
-choose a type that is.
+A raised wire keeps its wire type, but is not bought by that type's part number, which is of the smaller size
+([Wires and cables on the BOM](reports.md#wires-and-cables-on-the-bom)).
 
 A company sets them in its standard: **Minimum wire sizes** under **Wires**, by potential name, `24V = 0.75, L1 = 1.5`. The table shows
 them, and a size typed in a row comes before them.
