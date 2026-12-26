@@ -8,7 +8,7 @@
 //! - SolidCraft lets a plugin write at most 1 MiB to a file. A longer text is cut after every [`PART_BYTES`] bytes, and the parts put
 //!   one after the other are the text.
 //!
-//! Excludes: what stands in the file (`send`).
+//! Excludes: what stands in the file (`export`).
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

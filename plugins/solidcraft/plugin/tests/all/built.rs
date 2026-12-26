@@ -101,7 +101,7 @@ pub(crate) fn imported(text: &str) -> Stand {
 /// The cabinet of `text` with its panel imported and every part assigned by its name.
 pub(crate) fn assigned(text: &str) -> Stand {
     let mut h = imported(text);
-    let r: Value = serde_json::from_str(&ecad_solidcraft_plugin::execute(&mut h, "assign-by-name", "{}").unwrap()).unwrap();
+    let r: Value = serde_json::from_str(&ecad_solidcraft_plugin::execute(&mut h, "auto-assign", "{}").unwrap()).unwrap();
     assert_eq!(r["several"], json!([]));
     h
 }

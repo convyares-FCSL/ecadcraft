@@ -273,6 +273,9 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
             .noundo(),
+        CommandSpec::new("multiwire", "Multi-wire", crate::commands::input::typed::<crate::wires::multi::Multiwire>)
+            .interactive(crate::wires::multi::multiwire)
+            .noundo(),
         CommandSpec::new("potentialline", "Draw a Potential", crate::commands::input::typed::<crate::wires::commands::Potentialline>)
             .interactive(crate::wires::interact::potentialline)
             .noundo(),

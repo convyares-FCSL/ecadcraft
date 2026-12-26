@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, ecad_mcp, solidcraft_cli};
 use serde_json::{Value, json};
 
-use crate::send::ok;
+use crate::export::ok;
 
 pub(crate) fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
     ecad.tool("execute", json!({"command": command, "params": params})).unwrap_or_else(|e| panic!("{e}"))
@@ -121,5 +121,5 @@ pub(crate) fn draw_cabinet(sc: &mut SolidCraft, x: &Value) {
 /// Import the panel in `file` into the design open, which has the parts already, and assign them by name; what that did.
 pub(crate) fn import_and_assign(sc: &mut SolidCraft, file: &str) -> Value {
     ok(sc.plugin("import", json!({"file": file})));
-    ok(sc.plugin("assign-by-name", json!({})))
+    ok(sc.plugin("auto-assign", json!({})))
 }

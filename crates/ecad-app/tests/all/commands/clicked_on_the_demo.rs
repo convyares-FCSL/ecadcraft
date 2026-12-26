@@ -110,8 +110,9 @@ const CLICKED_ELSEWHERE: &[(&str, &str)] = &[
     ("plc.channel", "PLC > a channel's row"),
     ("plc.address", "PLC > Addresses"),
     ("panel.export3d", "Panels > 3D"),
-    ("underlay.place", "Panels > 3D"),
-    ("underlay.reload", "Panels > 3D"),
+    ("panel.update3d", "Panels > 3D"),
+    ("panel.detach3d", "Panels > 3D"),
+    ("panel.follow3d", "Panels > 3D"),
 ];
 
 /// Every action the search lists is on a ribbon, on a wheel or on a key, or is named in the list with where the person
@@ -411,6 +412,12 @@ fn a_button_used_now_and_then_never_folds_a_daily_one() {
         }
         if shown(&h, "Make busbar") {
             assert!(shown(&h, "Text"), "{w}: Annotate is open beside it");
+        }
+        // What goes for want of room goes from the group's end: Make busbar, then Potential, and Multi-wire stays by Wire.
+        assert!(!shown(&h, "Make busbar") || shown(&h, "Potential"), "{w}: Make busbar goes before Potential");
+        assert!(!shown(&h, "Wire") || shown(&h, "Multi-wire"), "{w}: Multi-wire is beside Wire");
+        if w == 1900 {
+            assert!(shown(&h, "Multi-wire"), "seen on a full screen");
         }
         seen.extend(["Link symbols", "Make busbar", "Copy number"].into_iter().filter(|b| shown(&h, b)));
     }

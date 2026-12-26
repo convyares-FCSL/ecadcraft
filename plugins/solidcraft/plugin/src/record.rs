@@ -30,7 +30,7 @@ pub(crate) enum Held {
 /// Why a design with an older record is not used, and what to do.
 pub(crate) const OLDER: &str = "this design was built by an earlier version of the ECAD plugin, which drew the panel itself: open the cabinet as it was before that import, or copy its parts into a new design, and import the panel there";
 
-/// Everything the plugin keeps in the design: `panel` and the views `send` drew.
+/// Everything the plugin keeps in the design: `panel` and the views `export` drew.
 ///
 /// # Errors
 /// Whatever the command refuses.
@@ -59,7 +59,7 @@ pub(crate) fn panel(document: &Value) -> Result<Value, Error> {
     match held(document) {
         Held::Panel(p) => Ok(p),
         Held::Older => Err(Error::Unsupported(OLDER.into())),
-        Held::Nothing => Err(Error::Unsupported("no panel is imported in this design: press Import first".into())),
+        Held::Nothing => Err(Error::Unsupported("no panel is imported in this design: press Import/Refresh first".into())),
     }
 }
 

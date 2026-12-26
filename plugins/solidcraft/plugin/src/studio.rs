@@ -10,7 +10,7 @@
 //! - A plugin cannot delete that file, so it always has the one name and is emptied at the end. After a run SolidCraft stopped by
 //!   itself it keeps the last part drawn until the next.
 //!
-//! Excludes: which bodies are drawn and whether a part needs drawing (`send`).
+//! Excludes: which bodies are drawn and whether a part needs drawing (`export`).
 
 use serde_json::{Value, json};
 

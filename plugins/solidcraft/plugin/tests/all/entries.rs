@@ -10,7 +10,7 @@ use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, fields,
 use serde_json::{Value, json};
 
 use crate::built::{assigned, build};
-use crate::common::{example_text, example_value, index_of, of_project, plate_device, with_devices};
+use crate::common::{example_text, example_value, index_of, of_project, plate_device, sealed, with_devices};
 
 /// The panel's files in the exchange folder.
 pub(crate) const FOLDER: &str = "Line 3 0a1b2c3d4e5f";
@@ -81,13 +81,20 @@ pub(crate) struct Stand {
     pub(crate) selection: Vec<Value>,
     /// The occurrences hidden, each by the way to it.
     pub(crate) hidden: Vec<Value>,
+    /// The notes of the design, by their ids, and the most it takes.
+    pub(crate) notes: BTreeMap<i64, Value>,
+    pub(crate) most_notes: Option<usize>,
     /// What the plugin keeps in its own settings of the user.
     pub(crate) kept: Option<Value>,
 }
 
-/// The status line does not wrap, and the count is short of itself.
-fn fits_a_narrow_panel(status: &str) {
-    assert!(status.ends_with(" assigned") || status.chars().count() <= 17, "too long for a narrow panel: {status}");
+/// No cell wraps. In SolidCraft's narrowest panel the line under the list has room for 26 characters, and a cell of the list for half as
+/// many. A device with no tag is named by its id, which is cut off.
+fn fits_a_narrow_panel(status: &str, rows: &[Row]) {
+    assert!(status.starts_with("cmp-") || (1..=26).contains(&status.chars().count()), "too long for a narrow panel: {status}");
+    for r in rows.iter().filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
+        assert!(r.cells()[0].chars().count() <= 17, "too long for a narrow panel: {r:?}");
+    }
 }
 
 impl Stand {
@@ -96,9 +103,16 @@ impl Stand {
         &self.shown.last().unwrap().0
     }
 
-    /// The rows of the list.
+    /// How many are assigned, as the first row of the list has it.
+    pub(crate) fn count(&self) -> String {
+        assert!(matches!(self.rows()[0], Row::Total { .. }), "{:?}", self.rows());
+        self.rows()[0].cells()[1].clone()
+    }
+
+    /// The rows of the list that say something.
     pub(crate) fn rows(&self) -> &[Row] {
-        &self.shown.last().unwrap().1
+        let all = &self.shown.last().unwrap().1;
+        &all[..all.iter().take_while(|r| !matches!(r, Row::Empty(_))).count()]
     }
 
     /// Nothing done yet, with these files from ECAD in the approved folder.
@@ -334,6 +348,34 @@ impl Host for Stand {
                 }
                 json!({"changed": paths.len()})
             }
+            "document.inspect" => {
+                let is_hidden = |path: &[i64]| (1..=path.len()).any(|n| self.hidden.contains(&json!(path[..n])));
+                let bodies: Vec<Value> = self.world().iter().map(|(name, _, path, _)| json!({"name": name, "visible": !is_hidden(path)})).collect();
+                json!({"bodies": bodies})
+            }
+            "note.list" => {
+                let of = |(id, n): (&i64, &Value)| json!({"id": id, "text": n["text"], "anchor": n["anchor"], "hidden": n["hidden"], "component": 0});
+                json!({"notes": self.notes.iter().map(of).collect::<Vec<_>>()})
+            }
+            "note.add" => {
+                if self.most_notes.is_some_and(|most| self.notes.len() >= most) {
+                    return Err(Error::Command { command: command.into(), reason: "a design has no more notes".into() });
+                }
+                let id = self.fresh();
+                self.notes.insert(id, json!({"text": args["text"], "anchor": args["anchor"], "hidden": args["hidden"] == true}));
+                json!({"note": id})
+            }
+            "note.update" => {
+                let note = self.notes.get_mut(&args["note"].as_i64().unwrap()).unwrap();
+                for (key, value) in args.as_object().unwrap().iter().filter(|(k, _)| *k != "note") {
+                    note[key] = value.clone();
+                }
+                json!({"note": args["note"]})
+            }
+            "note.delete" => {
+                assert!(self.notes.remove(&args["note"].as_i64().unwrap()).is_some(), "SolidCraft refuses a note that is not there");
+                json!({"deleted": args["note"]})
+            }
             "storage.get" => json!({"document": self.stored}),
             "storage.set" => {
                 self.stored = Some(args["document"].clone());
@@ -371,7 +413,8 @@ impl Host for Stand {
         self.said.push(message.into());
     }
     fn show(&mut self, status: &str, rows: &[Row]) {
-        fits_a_narrow_panel(status);
+        fits_a_narrow_panel(status, rows);
+        assert!(rows.len() >= 60, "{} rows leave the last message in the middle of a high panel", rows.len());
         self.shown.push((status.into(), rows.to_vec()));
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
@@ -444,7 +487,7 @@ fn in_3d(h: &Stand) -> (Vec<Whole>, BTreeMap<String, Corners>) {
 
 /// The commands that write, of those asked for since `from`.
 fn writes(h: &Stand, from: usize) -> Vec<&str> {
-    let reads = ["storage.get", "component.list", "component.metadata", "file.locks"];
+    let reads = ["storage.get", "component.list", "component.metadata", "file.locks", "inspect.measure", "document.inspect", "note.list"];
     h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c)).collect()
 }
 
@@ -500,15 +543,15 @@ fn the_same_export_again_does_not_write_to_the_design() {
 fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
     let mut h = assigned(&example_text());
     h.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("record");
-    let (stored, before) = (h.stored.clone(), in_3d(&h));
+    let (stored, before, notes) = (h.stored.clone(), in_3d(&h), h.notes.clone());
     for (entry, params) in
-        [("import-text", json!({"exchange": example_text()})), ("import-picked", json!({})), ("assign-by-name", json!({})), ("send", json!({}))]
+        [("import-text", json!({"exchange": example_text()})), ("import-refresh", json!({})), ("auto-assign", json!({})), ("export", json!({}))]
     {
         let r = run(&mut h, entry, params);
         assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("earlier version") && s.contains("new design")), "{entry}: {r:?}");
     }
     assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier version"));
-    assert_eq!((&h.stored, in_3d(&h)), (&stored, before));
+    assert_eq!((&h.stored, in_3d(&h), &h.notes), (&stored, before, &notes));
 }
 
 #[test]
@@ -549,9 +592,9 @@ fn each_run_shows_the_person_its_message() {
     let imported = h.import(&example_text())["message"].clone();
     let again = h.import(&example_text())["message"].clone();
     assert_eq!((h.said.len(), h.shown.len()), (2, 2));
-    for ((message, (status, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
+    for (((message, (status, _)), returned), brief) in h.said.iter().zip(&h.shown).zip([imported, again]).zip(["+CP1 imported", "Nothing new"]) {
         assert_eq!(*message, returned);
-        assert_eq!(status, "0 of 6 assigned");
+        assert_eq!(status, brief);
     }
     run(&mut h, "panels", json!({"messages": true})).unwrap();
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
@@ -562,7 +605,7 @@ fn each_run_shows_the_person_its_message() {
 fn a_word_longer_than_a_line_goes_on_in_the_next() {
     let tag = "=PUMPING-STATION-NORTH+CONTROL-ROOM-K1";
     let long = [tag; 4].concat();
-    let lines = message_lines(&format!("Select the part of {long} and press Assign."));
+    let lines = message_lines(&format!("Select the part of {long} and press Assign/Unassign."));
     assert!(lines.iter().all(|l| l.chars().count() <= LINE_CHARS) && lines.concat().contains(&long), "{lines:?}");
     assert_eq!(message_lines(""), Vec::<String>::new());
 }
@@ -614,17 +657,20 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
+    run(&mut h, "panels", json!({"tags": true})).unwrap();
+    h.shift("-K1", [1.0, 0.0, 0.0]);
+    run(&mut h, "refresh", json!({})).unwrap();
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
     run(&mut h, "goto", json!({"device": "door"})).unwrap();
-    for entry in ["unassign", "make-box", "detail", "refresh"] {
+    for entry in ["unassign", "make-box", "detail-outline", "refresh"] {
         press(&mut h, entry, "-K1").unwrap();
     }
     let at = h.at("-K1");
     h.selection = vec![json!({"kind": "body", "component": {"id": h.components[at].id}})];
     press(&mut h, "assign", "-K1").unwrap();
     run(&mut Stand::default(), "import", json!({})).unwrap_err();
-    // What `send` asks for, with a view drawn again, a part cut at the door and one that is turned.
-    let sent = crate::send::commands_of_a_full_run();
+    // What `export` asks for, with a view drawn again, a part cut at the door and one that is turned.
+    let sent = crate::export::commands_of_a_full_run();
     for c in h.calls.iter().map(|(c, _)| c).chain(&sent) {
         assert!(allowed.contains(&c.as_str()), "{c} is listed in the manifest");
     }
@@ -640,7 +686,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
-    let wanted = ["Panels", "Import", "Refresh", "Send to ECADCraft", "Assign", "Unassign", "Assign by name", "Make box", "Detail"];
+    let wanted = ["Import/Refresh", "Export", "Assign/Unassign", "Detail/Outline", "Auto assign", "Make box", "Panels"];
     assert_eq!(labels, wanted);
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
@@ -650,6 +696,36 @@ fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_f
     let ui = &manifest["runtime"]["ui"];
     assert_eq!(ui["workspaces"], json!([]));
     assert!(ui["panels"].as_array().unwrap().iter().all(|p| p["initially_visible"] == false));
+}
+
+/// SolidCraft shows its plug, and says so nowhere in its window, for an entry with no icon, one that is not in the package or one it refuses.
+#[test]
+fn every_entry_a_person_sees_has_an_icon_in_the_package_and_each_button_its_own() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../package");
+    let mut named = std::collections::BTreeSet::new();
+    for e in manifest["runtime"]["entries"].as_array().unwrap().iter().filter(|e| e["host_ui"] != false) {
+        let icon = e["input_schema"]["x-solidcraft-icon"].as_str().unwrap_or_else(|| panic!("{} names no icon", e["name"]));
+        let svg = std::fs::read_to_string(package.join(icon)).unwrap_or_else(|error| panic!("{icon}, of {}: {error}", e["name"]));
+        assert!(svg.contains(r#"viewBox="0 0 64 64""#), "{icon} is on SolidCraft's grid");
+        named.insert(icon.to_string());
+    }
+    let buttons = buttons(&manifest, "Assemble");
+    let on_buttons: std::collections::BTreeSet<&str> = buttons.iter().filter_map(|(e, _)| e["input_schema"]["x-solidcraft-icon"].as_str()).collect();
+    assert_eq!(on_buttons.len(), buttons.len(), "each button has an icon of its own");
+    // And no file is shipped that nothing shows.
+    let files = std::fs::read_dir(package.join("icons")).unwrap().map(|f| format!("icons/{}", f.unwrap().file_name().to_string_lossy()));
+    assert_eq!(files.collect::<std::collections::BTreeSet<_>>(), named);
+}
+
+/// The install screen lists each button by its title, which SolidCraft takes up to 80 characters of, on one line. It starts with the word on the button.
+#[test]
+fn every_button_has_a_title_that_starts_with_its_label() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    for (e, label) in buttons(&manifest, "Assemble") {
+        let title = e["title"].as_str().unwrap_or_else(|| panic!("{label} has no title"));
+        assert!(title.starts_with(&format!("{label}: ")) && title.chars().count() <= 80 && !title.contains('\n'), "{title}");
+    }
 }
 
 /// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.
@@ -668,7 +744,7 @@ fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones
         assert!(h.open.iter().eq(["devices"]));
         h.open.clear();
     }
-    assert_eq!((h.shown.len(), h.status(), h.said.len()), (shown + 2, "0 of 6 assigned", said), "the list is filled, and the last message stays");
+    assert_eq!((h.shown.len(), h.count().as_str(), h.said.len()), (shown + 2, "0 of 6", said), "the list is filled, and the last message stays");
     run(&mut h, "panels", json!({"devices": false, "messages": true})).unwrap();
     assert!(h.open.iter().eq(["messages"]) && h.messages.last() == h.said.last());
     assert_eq!((ticks(&mut h), h.shown.len()), ([false, true], shown + 2));
@@ -701,7 +777,7 @@ fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
     assert!(entries.iter().all(|e| e["description"].as_str().unwrap().chars().count() <= 240));
     let runs = |e: &Value| e["input_schema"]["x-solidcraft-dialog"] == false;
     let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false && !runs(e)).collect();
-    assert!(forms.iter().any(|e| e["name"] == "panels") && forms.iter().any(|e| e["name"] == "send-with"));
+    assert!(forms.iter().any(|e| e["name"] == "panels") && forms.iter().any(|e| e["name"] == "export-with"));
     for e in forms {
         let schema = &e["input_schema"];
         assert!(schema["title"].as_str().is_some_and(|t| t.contains("ECAD")), "{}", e["name"]);
@@ -730,7 +806,7 @@ fn an_agent_imports_the_content_without_a_file() {
 /// Press the ribbon's button `entry` with the row `row` clicked last, a row's id or a device's tag. What the click itself does is tested apart.
 pub(crate) fn press(h: &mut dyn Host, entry: &str, row: &str) -> Result<Value, Error> {
     let mut kept = h.remembered().unwrap().unwrap_or_else(|| json!({}));
-    (kept["row"], kept["is_done"]) = (json!(row), json!(false));
+    (kept["row"], kept["done"]) = (json!(row), json!([]));
     h.remember(&kept).unwrap();
     execute(h, entry, "{}").map(|r| serde_json::from_str(&r).unwrap())
 }
@@ -750,22 +826,105 @@ fn an_import_with_no_file_takes_the_newest_and_says_which_project_and_panel_it_w
     }
 }
 
-/// The ribbon's button asks nothing: one panel waiting is that one, of several the one clicked, and in a design that holds one its own.
+/// The ribbon's button asks nothing: one panel waiting is that one, of several the one clicked, after listing them, and in a design that holds one its own.
 #[test]
-fn the_import_button_takes_the_one_waiting_or_the_one_clicked_or_the_designs_own() {
+fn the_import_and_refresh_button_takes_the_one_waiting_or_the_one_clicked_or_the_designs_own() {
     let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, None));
     let both = [(ONE.0, &*one), (TWO.0, &*two)];
     let mut h = Stand::with_files(&[both[0], ("index.json", &index_of(&both[..1]))]);
-    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], ONE.0);
+    assert_eq!(run(&mut h, "import-refresh", json!({})).unwrap()["file"], ONE.0);
 
     let mut h = Stand::with_files(&[both[0], both[1], ("index.json", &index_of(&both))]);
-    let r = run(&mut h, "import-picked", json!({}));
-    assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("2 panels are waiting: click one")), "{r:?}");
-    run(&mut h, "refresh", json!({})).unwrap();
+    let r = run(&mut h, "import-refresh", json!({})).unwrap();
+    assert!(r["said"].as_str().unwrap().contains("2 panels are waiting. Click one"), "{r}");
+    assert_eq!((h.rows().len(), h.stored.is_none()), (2, true), "they are listed, and none is taken");
     let row = h.rows()[1].id();
     let clicked = run(&mut h, "goto", json!({"event": "select", "row": row})).unwrap();
-    assert!(clicked["said"].as_str().unwrap().contains("Press Import"));
-    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);
+    assert!(clicked["said"].as_str().unwrap().contains("Press Import/Refresh"));
+    assert_eq!(run(&mut h, "import-refresh", json!({})).unwrap()["file"], TWO.0);
     // The list is of devices now, and the other panel being newer changes nothing.
-    assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);
+    assert_eq!(run(&mut h, "import-refresh", json!({})).unwrap()["file"], TWO.0);
+}
+
+/// A stand whose design holds the panel of [`ONE`], imported from its file and with every part assigned.
+fn holding_one() -> Stand {
+    let text = of_project(ONE.1, Some("Pump"));
+    let mut h = Stand::with_files(&[(ONE.0, &text), ("index.json", &index_of(&[(ONE.0, &text)]))]);
+    build(&mut h, &text);
+    run(&mut h, "import-refresh", json!({})).unwrap();
+    run(&mut h, "auto-assign", json!({})).unwrap();
+    h
+}
+
+/// The one button brings in what is newer and always reads the list again; with nothing newer it writes nothing but the tags in 3D of what was deleted.
+#[test]
+fn import_and_refresh_takes_a_newer_export_and_reads_the_list_again_either_way() {
+    let mut h = holding_one();
+    let gone = h.components.iter().find(|c| c.properties["ecad.role"] == "device").unwrap().name.clone();
+    let before = h.count();
+    h.delete_component(&gone);
+    let from = h.calls.len();
+    let r = run(&mut h, "import-refresh", json!({})).unwrap();
+    assert_eq!((&r["changed"], writes(&h, from)), (&json!(false), vec!["note.delete", "storage.set"]));
+    let from = h.calls.len();
+    run(&mut h, "import-refresh", json!({})).unwrap();
+    assert_eq!(writes(&h, from), Vec::<&str>::new(), "no undo step");
+    assert!(r["message"].as_str().unwrap().contains("up to date"), "{r}");
+    assert!(h.count() != before && h.status() == "Nothing new", "the part deleted is missed: {} {}", h.count(), h.status());
+
+    let mut newer: Value = serde_json::from_str(&of_project(ONE.1, Some("Pump"))).unwrap();
+    newer["devices"].as_array_mut().unwrap().pop();
+    h.from_ecad.insert(ONE.0.into(), sealed(newer));
+    let (from, before) = (h.calls.len(), in_3d(&h));
+    let r = run(&mut h, "import-refresh", json!({})).unwrap();
+    assert_eq!((&r["changed"], writes(&h, from), in_3d(&h)), (&json!(true), vec!["storage.set", "note.delete", "storage.set"], before));
+}
+
+#[test]
+fn import_and_refresh_with_the_export_gone_or_unreadable_still_reads_the_list_and_says_so() {
+    let spoil: [fn(&mut Stand); 4] = [
+        |h| drop(h.from_ecad.remove(ONE.0)),
+        |h| drop(h.from_ecad.insert(ONE.0.into(), "{ no export".into())),
+        |h| h.files_refused = true,
+        // SolidCraft ends a run that asks for the folder's path without the `file` commands.
+        |h| (h.no_file_commands, _) = (true, h.from_ecad.remove(ONE.0)),
+    ];
+    for (n, spoil) in spoil.into_iter().enumerate() {
+        let mut h = holding_one();
+        spoil(&mut h);
+        h.components.retain(|c| c.properties["ecad.role"] != "device");
+        let panel = |h: &Stand| h.stored.as_ref().unwrap()["panel"].clone();
+        let stored = panel(&h);
+        let from = h.calls.len();
+        let r = run(&mut h, "import-refresh", json!({})).unwrap();
+        let words = r["message"].as_str().unwrap();
+        assert!(words.contains("The list was read again") && words.contains("was not found") && words.contains(ONE.0), "{n}: {words}");
+        assert_eq!((h.status(), panel(&h)), ("Export not found", stored), "{n}");
+        assert!(h.notes.is_empty(), "{n}: the tags go with the parts");
+        assert!(!h.calls[from..].iter().any(|(c, _)| c == "file.locks"), "{n}");
+        assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. })), "{n}: {:?}", h.rows());
+    }
+}
+
+/// A panel an agent gave as text has no file to look for.
+#[test]
+fn import_and_refresh_of_a_panel_given_as_text_reads_the_list_again() {
+    let mut h = Stand::default();
+    run(&mut h, "import-text", json!({"exchange": example_text()})).unwrap();
+    let from = h.calls.len();
+    let r = run(&mut h, "import-refresh", json!({})).unwrap();
+    assert!(r["message"].as_str().unwrap().contains("The list was read again"), "{r}");
+    assert_eq!((h.count().as_str(), h.status(), writes(&h, from)), ("0 of 6", "List read again", vec![]));
+}
+
+/// The entries behind a joined button are an agent's, each for one thing.
+#[test]
+fn what_a_joined_button_does_an_agent_has_apart() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    for name in ["refresh", "assign", "unassign", "draw-as", "import-text"] {
+        let e = entries.iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no {name}"));
+        assert!(e["host_ui"] == false && e["slots"].is_null() && e["description"].as_str().unwrap().starts_with("For agents"), "{name}");
+    }
+    assert!(entries.iter().any(|e| e["name"] == "import"));
 }
