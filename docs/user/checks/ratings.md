@@ -25,7 +25,8 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 
 **What it means.** The motor's plate does not fit what feeds it. At the wrong voltage or frequency it runs hot, slow or not at all.
 
-**The rule.** The motor is compared with the supply typed for the potential at its own terminals. A row comes when:
+**The rule.** The motor is compared with the supply typed for the potentials that feed it: those at its own terminals, else the
+nearest ones back through terminals, plugs, cables, contactors and other contacts, overload relays, breakers and fuses. A row comes when:
 
 - its rated voltage is further from the supply's than the tolerance, in percent of the supply's voltage. A three-phase motor goes by
   the voltage between lines; a single-phase one by the voltage to the neutral, or between lines when it is connected to two;
@@ -33,12 +34,21 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 - it is a three-phase motor on a single-phase supply, or any motor on a DC one;
 - the supply does not say the voltage it needs, such as the one to the neutral.
 
-**What it leaves out.** A motor with no potential named at its terminals, as is usual past a contactor: it has no row, right or
-wrong. Nor has one on two different supplies, or on a potential left out of the checks. A blank voltage or frequency is not
-compared. Only motors are checked.
+**What it leaves out.**
+
+- *A motor on a drive, a soft starter or an inverter.* What comes out of it is not the supply before it, so the way back ends there
+  and nothing is compared, also when a bypass contactor leads round it to the lines. Any device that ECAD does not know the
+  inside of counts as one when it is on the way, on a net that has no potential. Where such a device only takes its
+  supply, set the point's **Side** to the supply side in **Properties ▸ Symbol ▸ Connection points**, and it no longer does.
+- *The star of a star-delta starter.* The motor is compared with the lines before the contactors, at the voltage between them,
+  never with what a winding sees while it starts in star.
+- *What a transformer or a power supply gives,* unless the wires after it name a potential with a supply of its own.
+- A motor that nothing named feeds, or that two different supplies can feed, such as the mains and a generator of another voltage. A
+  potential left out of the checks. A blank voltage or frequency. Devices other than motors.
 
 **Fine.** 415 V on a 400 V supply: 15 V off, and 5 % of 400 V is 20 V. **Not fine.** 230 V on it: `-M1 is rated 230 V; its supply
-gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`.
+gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`. It says the same with a breaker, a contactor, an overload relay and a cable between
+the lines and the motor.
 
 **To put it right.** Correct the motor's rating or its connection (star or delta), or the supply in **Wiring ▸ Potentials**.
 

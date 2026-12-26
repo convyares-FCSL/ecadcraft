@@ -10,6 +10,7 @@ mod label_shows;
 mod left_out;
 mod looped_feed;
 mod minimum_size;
+mod motor_supply;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;
 pub(crate) mod power_lines;

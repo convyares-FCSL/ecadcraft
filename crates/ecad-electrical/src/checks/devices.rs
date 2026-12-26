@@ -91,16 +91,6 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         let said = Sentence::new("{tag} has no runs drawn").with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)));
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
-    // A motor's rating against the supply typed on its potentials.
-    if let Some(m) = crate::devices::supply::motor_of(doc, c)
-        && !crate::devices::supply::on_left_out(doc, c)
-        && let Some(fed) = crate::devices::supply::fed(doc, c)
-        && let Some(said) =
-            crate::devices::supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, crate::devices::supply::tolerance(doc))
-    {
-        let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
-        out.push(Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None });
-    }
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
@@ -271,4 +261,18 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
             fix: Some(Fix::MainSymbol(*first)),
         });
     }
+}
+
+/// The row of motor `c` when its rating does not suit the supply that feeds it, and the nets read to tell.
+pub(super) fn motor_supply(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use crate::devices::supply;
+    let Some(m) = supply::motor_of(doc, c) else { return Default::default() };
+    let traced = supply::traced(doc, c);
+    let fed = traced.fed.filter(|_| !traced.left_out);
+    let said = fed.and_then(|fed| supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, supply::tolerance(doc)));
+    let row = |said| {
+        let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
+        Check { kind: Kind::SupplyMismatch, page, at, object: Object::Device(c), said, fix: None }
+    };
+    (said.map(row).into_iter().collect(), traced.nets)
 }

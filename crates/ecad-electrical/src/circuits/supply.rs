@@ -272,13 +272,45 @@ fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
 /// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
 /// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
 pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
-    let mut stopped: BTreeSet<DeviceId> = BTreeSet::new();
-    let named = nets.iter().any(|n| !trace_back(doc, *n, Ways::Nearest, &mut |d| stopped.extend([d]), &mut BTreeSet::new()).is_empty());
-    let gives = |d: &DeviceId| {
-        let ty = doc.devices().get(d).map(|x| &x.device_type);
-        *d != c && matches!(ty, Some(ecad_model::DeviceType::PowerSupply(_) | ecad_model::DeviceType::PlcSlot(_) | ecad_model::DeviceType::General))
+    let mut stopped: BTreeSet<ConnectionPointId> = BTreeSet::new();
+    let named = nets.iter().any(|n| !trace_back(doc, *n, Ways::Nearest, &mut |t| stopped.extend([t]), &mut BTreeSet::new()).is_empty());
+    let other = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) != Some(c);
+    !named && !stopped.iter().any(|t| other(t) && may_supply(doc, *t))
+}
+
+/// Whether the device connection point `t` is on may give a supply of its own: a transformer, a power supply, a drive, or a
+/// device the drawing does not say the inside of.
+fn may_supply(doc: &Document, t: ConnectionPointId) -> bool {
+    use ecad_model::DeviceType;
+    let d = doc.connection_points().get(&t).and_then(ecad_model::ConnectionPoint::device).and_then(|c| doc.devices().get(&c));
+    matches!(d.map(|d| &d.device_type), Some(DeviceType::PowerSupply(_) | DeviceType::PlcSlot(_) | DeviceType::General))
+}
+
+/// The way back from a net to what feeds it.
+#[derive(Debug, Default)]
+pub(crate) struct WayBack {
+    /// The nearest named nets, by every way.
+    pub(crate) named: BTreeSet<NetKey>,
+    /// Every net read.
+    pub(crate) passed: BTreeSet<NetKey>,
+    /// A way comes to the output of something that gives a supply of its own ([`may_supply`]): the named nets are not what
+    /// feeds it, or not always.
+    pub(crate) made: bool,
+}
+
+/// Every way back from the nets `nets` to the named ones.
+pub(crate) fn ways_back(doc: &Document, nets: impl IntoIterator<Item = NetKey>) -> WayBack {
+    let mut back = WayBack::default();
+    let mut made = false;
+    // A point where a device takes its supply, or its earth, gives none.
+    let gives = |t: ConnectionPointId| {
+        doc.connection_points().get(&t).is_some_and(|x| !x.protective_earth && x.role != Some(ecad_model::PointRole::Supply)) && may_supply(doc, t)
     };
-    !named && !stopped.iter().any(gives)
+    for n in nets {
+        back.named.extend(trace_back(doc, n, Ways::Every, &mut |t| made |= gives(t), &mut back.passed));
+    }
+    back.made = made;
+    back
 }
 
 /// Whether connection point `t` is a contact's.
@@ -300,8 +332,8 @@ enum Ways {
     Every,
 }
 
-/// [`fed_from`], telling `stopped` each device the trace does not go through and adding the nets it reads to `passed`.
-fn trace_back(doc: &Document, n: NetKey, ways: Ways, stopped: &mut dyn FnMut(DeviceId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
+/// [`fed_from`], telling `stopped` each point of a device the trace does not go through and adding the nets it reads to `passed`.
+fn trace_back(doc: &Document, n: NetKey, ways: Ways, stopped: &mut dyn FnMut(ConnectionPointId), passed: &mut BTreeSet<NetKey>) -> Vec<NetKey> {
     use super::trace::{MAX_TRACE_NETS, Step, step};
     let conn = doc.connectivity();
     let mut seen = BTreeSet::from([n]);
@@ -336,9 +368,7 @@ fn trace_back(doc: &Document, n: NetKey, ways: Ways, stopped: &mut dyn FnMut(Dev
                 // A fuse or breaker is reached on its load side.
                 Step::Found(c, output) => super::load_tree::fed_at(doc, *t, c, output),
                 Step::Stop => {
-                    if let Some(d) = doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) {
-                        stopped(d);
-                    }
+                    stopped(*t);
                     Vec::new()
                 }
             };

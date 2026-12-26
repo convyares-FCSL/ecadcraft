@@ -716,8 +716,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
-            r.proposal = supply::motor_of(doc, c)
-                .and_then(|m| supply::fed(doc, c).and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words()))));
+            r.proposal = supply::motor_of(doc, c).and_then(|m| {
+                supply::traced(doc, c).fed.and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words())))
+            });
         }
         rows.push(r);
     }

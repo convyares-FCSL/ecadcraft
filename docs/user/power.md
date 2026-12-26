@@ -60,8 +60,9 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   `N2` its outputs, as are the numbers of a fuse bank and an electronic circuit protector. An auxiliary contact has none, whatever
   its number. A symbol of your own can say it for each point in the symbol builder ([Draw a new symbol](library.md#draw-a-new-symbol)),
   and then every copy starts with it. Change one in **Properties ▸ Symbol ▸ Connection points**, under **Side**, or with
-  `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Only the roles of these devices are read; a role on another
-  device is kept but changes nothing. A connector pin or a point added later has none. A power supply or a breaker with no role on
+  `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave `role` out to clear it). Power reads the roles of these devices only; on another
+  device a point set to the supply side says that it takes its supply there and gives none to a motor
+  ([Checks](checks/ratings.md#rating-differs-from-its-supply)). A connector pin or a point added later has none. A power supply or a breaker with no role on
   any of its points feeds nothing until you set them.
 - A contact round a fuse or a breaker leads back to the net that feeds it. What is on that net is fed there, not through the
   fuse, so neither the fuse nor the wire that feeds it counts it. A contact that leads back further up, past another contact
