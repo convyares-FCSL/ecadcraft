@@ -10,9 +10,10 @@ use ecad_model::objects::panel::{
 };
 use ecad_model::{
     Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
-    Representation, RepresentationId, Role, Subject,
+    ProjectId, Representation, RepresentationId, Role, Subject,
 };
 
+const PROJECT: ProjectId = ProjectId(0x01);
 const LOC: LocationId = LocationId(0x10);
 const DOOR: LocationId = LocationId(0x11);
 const ENC: EnclosureId = EnclosureId(0x20);
@@ -104,7 +105,7 @@ fn project() -> Document {
 }
 
 fn export(doc: &Document) -> PanelExchange {
-    exchange::export(doc, ENC).unwrap()
+    exchange::export(doc, PROJECT, ENC).unwrap()
 }
 
 #[test]
@@ -165,6 +166,9 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
         }
     });
     assert_ne!(before, exchange::fingerprint_now(&retagged, ENC).unwrap());
+    // Which project it is, by id or title, is written but not fingerprinted.
+    let other = exchange::export(&doc, ProjectId(0x02), ENC).unwrap();
+    assert_eq!((other.project.id.as_str(), &other.fingerprint), (format!("prj-{:032x}", 2).as_str(), &before));
     // Descriptions are written but not fingerprinted: a drawing does not show them.
     let mut renamed = doc.clone();
     renamed.edit_parts(|p| {
@@ -187,8 +191,9 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
     let text = String::from_utf8(bytes).unwrap();
     let cases: &[(String, &str)] = &[
         (text.replace("ecad.panel-exchange", "ecad.panel-other"), "its format is not ecad.panel-exchange"),
-        (text.replace("\"version\":2", "\"version\":3"), "only version 2 is read"),
-        (text.replace("\"version\":2", "\"version\":1"), "it is version 1 and only version 2 is read: export the panel again"),
+        (text.replace("\"version\":3", "\"version\":4"), "only version 3 is read"),
+        (text.replace("\"version\":3", "\"version\":2"), "it is version 2 and only version 3 is read: export the panel again"),
+        (text.replace("\"id\":\"prj-", "\"id\":\"prj-x"), "is not a project id"),
         (text.replace("\"id\":\"enc-", "\"id\":\"enc-1"), "is in enclosure"),
         (text.replace("\"loc-", "\"here-"), "is not a location's id and designation"),
         (text.replace("\"face\":\"door\"", "\"face\":\"back\""), "unknown variant `back`"),
@@ -208,7 +213,7 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
 
 #[test]
 fn an_enclosure_that_is_not_there_is_refused() {
-    assert_eq!(exchange::export(&project(), EnclosureId(0x99)).unwrap_err().to_string(), "No such enclosure.");
+    assert_eq!(exchange::export(&project(), PROJECT, EnclosureId(0x99)).unwrap_err().to_string(), "No such enclosure.");
 }
 
 #[test]

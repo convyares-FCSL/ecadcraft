@@ -49,9 +49,7 @@
     "title_blocks.inspector.y": "Y",
     "shell.table_editor.row_n": "Row {n}",
     "shell.table_editor.row_n_shown": "Row {n} shown",
-    "developer.debugger.last_reply": "Last reply",
-    "panels.three_d.export_path": "Export for 3D: file",
-    "panels.three_d.drawing_path": "Place drawing: file"
+    "developer.debugger.last_reply": "Last reply"
     },
   "fr": {
     "settings.appearance.settings_title": "Ouverture des paramètres",

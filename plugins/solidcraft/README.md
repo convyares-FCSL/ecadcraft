@@ -2,9 +2,10 @@
 
 A SolidCraft plugin that builds an ECAD enclosure in 3D and draws it back for ECAD. It is the SolidCraft side of
 the panel link: ECAD writes a **panel exchange file** (`+CP1.panel.json`, **Export for 3D** or `panelexport`);
-this plugin builds the panel from it; after the person has laid it out in 3D, the plugin makes the sheet and
-writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places as an underlay page
-(**Place drawing from 3D** or `underlay`). The steps a person follows are in the user guide
+this plugin lists the panels waiting and builds the one picked; after the person has laid it out in 3D, the plugin makes the sheet and
+writes its DXF and its **drawing map** (`+CP1.dxf`, `+CP1.map.json`) beside the exchange file, which ECAD places as an underlay page
+(**Place drawing** or `underlay`). All of it goes through one [exchange folder](../../docs/reference/panel-exchange.md#the-exchange-folder-and-its-list-ecadpanel-index-version-1)
+for every project. The steps a person follows are in the user guide
 [Panel layout in 3D](../../docs/user/panel-3d.md); both files are described in
 [Panel exchange file](../../docs/reference/panel-exchange.md).
 
@@ -23,10 +24,12 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 
 | Entry | Effect | What it does |
 | --- | --- | --- |
-| `import` | edit | Reads a panel exchange file by its name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. It ends by fitting the view (`view.fit`, which does nothing without a window). One run is one undo step. |
+| `refresh` | read | Lists the panels waiting, from the folder's `index.json`, in the plugin's panel, and returns them with the `file` each is imported by. The panel's **Refresh** button; SolidCraft also runs it when the workspace **ECAD** opens ([its budget](#run)). |
+| `import-selected` | edit | The panel's **Import selected** button, and a double-click on a row: `import` with the picked row's file. |
+| `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Its `message` names the project and the panel. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. It ends by fitting the view (`view.fit`, which does nothing without a window). One run is one undo step. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `open-import`, `open-drawing` | read | The two buttons of the workspace **ECAD**, and in no menu: each opens the form of the entry it is named for ([why](#run)). They need SolidCraft's window. |
-| `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as `<name>.dxf` with its map `<name>.map.json` into the approved folder and returns the map. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made; `name` defaults to the location (`+CP1`). For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
+| `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as a DXF with its map beside the exchange file the panel was imported from, under the same name, and returns the map. The design keeps that place, so nobody gives it. A design without one (imported as text, for example) is refused with files, in words. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made. For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
 
@@ -49,8 +52,10 @@ Cut-outs are not built in 3D; `import` says how many it left out.
   bodies as its outline; each device's cabinet and own location, on every entry; and `devices` = each device's place, size and part as exported and as they are in 3D now, so ECAD can
   name one changed on either side. `drawing_area` is the views and their titles with 2 mm round them, or all of the space inside
   the sheet's border once anything on the sheet is not the plugin's.
-- **Two files, together.** SolidCraft publishes what a plugin writes only when the run has succeeded, and what its own export writes
-  at once. So the DXF is always the first of the two to be replaced: one that cannot be replaced leaves the earlier pair. Two
+- **Two files, together.** SolidCraft puts each file a plugin writes in place whole, by renaming, once the run has succeeded, but one
+  after the other; what its own export writes is there at once. So no order makes the two one step, and the map, written last, names its
+  DXF by length and SHA-256: ECAD refuses a pair that does not agree. A plugin may read back at most 1 MiB, so for a larger DXF in full
+  detail the map gives the length only, and ECAD also wants the map to be no older than the DXF. The DXF is always the first of the two to be replaced: one that cannot be replaced leaves the earlier pair. Two
   cases leave the new DXF beside the old map, and in both the run fails: a map that cannot be replaced after its DXF was; and, in
   full detail, a run stopped after the export, by Cancel or a limit, while it puts the tags on the sheet. Draw again to have a pair.
 
@@ -163,8 +168,9 @@ solidcraft-cli plugin check <out-dir>/ecad-panel
 Install the `.zip` in SolidCraft (**Preferences › Plugins › Install plugin…**, or `plugin.install`). The install
 screen asks for:
 
-- **The folder `panel`**, read and write: where the plugin reads `*.panel.json` and writes `<name>.dxf` and
-  `<name>.map.json`. Approve only the folder you export to.
+- **The folder `panel`**, read and write: where the plugin reads `index.json` and `*.panel.json` and writes the drawings. Approve the
+  folder ECAD shows in **Panels ▸ 3D** (`ECADCraft/3D link` in the home folder), once for all projects. If that folder is deleted, every
+  entry fails with "permission denied" until ECAD makes it again in the same place.
 - **The `file` commands**, for full detail, where SolidCraft writes that DXF itself with `drawing.export` into the approved
   folder, and to name that folder when a file is not in it (`file.locks`, whose reply gives the folder's path). Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
   asks for is approved.
@@ -177,9 +183,9 @@ progress and a Cancel at the bottom right of the view, has no **Preview** box, a
 The plugin has no network access and touches no file outside the approved folder. A file refused because the
 folder was not approved is reported with the approval it needs.
 
-**A file that is not there.** SolidCraft gives a plugin no list of the files in its folder, so `import` needs the name. With none, or one
-that is not there, it is refused with the name asked for, the full path of the folder looked in (the one approved at the last install, which may be
-another project's) and what to do. Without the `file` commands SolidCraft refuses to give the path and ends the run in its own words, that
+**A file that is not there.** SolidCraft gives a plugin no list of the files in its folder, so the plugin goes by ECAD's `index.json`. With no panel
+waiting, or a file that is not there, `import` is refused with the name asked for, the full path of the folder looked in (the one approved at the
+last install) and what to do. Without the `file` commands SolidCraft refuses to give the path and ends the run in its own words, that
 `file.locks` is not granted; the name asked for is in the line it adds below.
 
 **Limits of one run.** The plugin itself makes at most 4000 commands a run: `import` handles a panel of up to about 1,300 devices and
@@ -193,12 +199,15 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 
 ## Run
 
-In a new design: **Import a panel from ECAD**, give the exchange file's name (`+CP1.panel.json`), lay the panel out, then **Send the
-drawing to ECAD**. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
+In a new design: open the workspace **ECAD**, pick a panel in the list, **Import selected**, lay the panel out, then **Send the
+drawing to ECAD**. **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
 **ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
-commands, SolidCraft's browser and a small panel that shows the last result and says what each does; the manifest declares it, and `guest.rs` returns the same
+commands, SolidCraft's browser and a panel with the list of panels waiting and the last result; the manifest declares it, and `guest.rs` returns the same
 declaration, as SolidCraft compares the two.
 
+- **The list.** SolidCraft's tables have no buttons in their rows, so a row is picked and imported with the button above the table, or
+  double-clicked. SolidCraft gives the run on opening the workspace one second and 1,000,000 fuel, of which the
+  plugin's own declaration takes about 400,000, so it reads a list of up to 4.5 KiB, about 14 panels; a longer one waits for **Refresh**. Every import and drawing fills the list again.
 - **Button names.** SolidCraft writes a button in a plugin's own workspace with its entry's title, which is also the heading of the entry's form, and cuts
   a long one off. So the workspace's buttons are entries of their own, titled **Import panel** and **Send drawing**, that open the forms with their full
   titles. SolidCraft labels the run button of a form opened this way **Apply**, and **Run** when it is opened from a menu or the Model tab.
@@ -215,16 +224,16 @@ hash, `entry: "import-text"` and `params: {"exchange": <the JSON ECAD's panelexp
 `entry: "drawing"` with `params: {"files": false, "include_dxf": true}`; it passes the reply's `dxf` and `map` to
 ECAD's `underlay`.
 
-Without the SolidCraft window, `ecad-solidcraft-draw <folder> <exchange file> <plugin .zip> [<name>]` (in the
+Without the SolidCraft window, `ecad-solidcraft-draw <folder> <exchange file> <plugin .zip>` (in the
 `e2e` crate) runs the SolidCraft step headless: it installs the plugin into `<folder>/plugins` with only
 `<folder>` granted (it copies the `.zip` there first, as SolidCraft reads only inside the folders it is allowed),
-imports the file, writes the DXF and map there and prints the import's and the drawing's messages. It leaves the
+imports the file (a path in the folder), writes the DXF and map beside it and prints the import's and the drawing's messages. It leaves the
 person's own SolidCraft, its plugins and approvals alone. It waits at most 120 s for each SolidCraft reply and
 then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder).
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, the kept drawing and the outline's component, and both entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, the kept drawing and the outline's component, and the list of panels waiting, and the entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws

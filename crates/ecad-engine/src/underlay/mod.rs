@@ -7,6 +7,7 @@
 //!   (an agent's form). It records nothing.
 //! - `underlay`, `reloadunderlay`, `modifyunderlay` and `deleteunderlay` place, read again, change and delete a
 //!   drawing from 3D; `underlayinfo` says its status and records nothing.
+//! - The app exports to and places from one folder per computer ([`exchange_folder`]); the commands only see its paths.
 //!
 //! This module excludes the exchange file's content and fingerprint (ecad-electrical's
 //! `panel::exchange`), the drawing map file (`panel::drawing_map`) and the underlay's rules (`panel::underlay`).
@@ -14,6 +15,7 @@
 pub mod cache;
 pub mod commands;
 pub mod draw;
+pub mod exchange_folder;
 pub mod export;
 
 use ecad_canvas::CommandSpec;

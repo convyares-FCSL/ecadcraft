@@ -32,7 +32,7 @@ fn a_file_changed_after_export_is_refused() {
 #[test]
 fn another_format_or_version_is_refused_before_its_shape() {
     let mut v = example_value();
-    v["version"] = json!(3);
+    v["version"] = json!(4);
     v["surprise"] = json!(1);
     assert!(refused(&v).contains("update the plugin"));
     v["version"] = json!(1);
@@ -63,6 +63,9 @@ fn a_bad_id_a_missing_rail_or_a_negative_size_is_refused_in_words() {
     let mut v = example_value();
     v["devices"][1]["id"] = json!("cmp-51");
     assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("cmp-51")));
+    let mut v = example_value();
+    v["project"]["id"] = json!("prj-1");
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("prj-1")));
     let mut v = example_value();
     v["enclosure"]["id"] = json!("box-00000000000000000000000000000020");
     assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("enc-")));

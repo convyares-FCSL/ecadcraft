@@ -1,4 +1,4 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 2): one enclosure written for a 3D program, with
+//! The panel exchange file (`ecad.panel-exchange`, version 3): one enclosure written for a 3D program, with
 //! its faces, rails, trunking and cut-outs and every device in it, by stable id.
 //!
 //! # Semantics
@@ -25,7 +25,7 @@
 use std::cmp::Ordering;
 
 use ecad_model::objects::panel::{Axis, CutOutShape, Face, MAX_MM, Mounting, PanelItemKind, RailProfile, TrunkingStyle};
-use ecad_model::{Device, DeviceId, Document, EnclosureId, LocationId, PanelItemId};
+use ecad_model::{Device, DeviceId, Document, EnclosureId, LocationId, PanelItemId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,7 +35,7 @@ use crate::locations::designations::Aspect;
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The only version this build writes and reads.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 /// Most devices one file holds.
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
@@ -83,9 +83,11 @@ impl Part {
 }
 
 /// The project the file came from.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExchangeProject {
+    /// `prj-` and its 32 hex digits: the same after the project is renamed.
+    pub id: String,
     /// The project's title, `null` when it has none.
     pub name: Option<String>,
 }
@@ -347,6 +349,11 @@ pub fn device_id(text: &str) -> Option<DeviceId> {
     text.strip_prefix("cmp-").and_then(DeviceId::parse)
 }
 
+/// The project id a file's `prj-…` names; `None` when it is not one.
+pub fn project_id(text: &str) -> Option<ProjectId> {
+    text.strip_prefix("prj-").and_then(ProjectId::parse)
+}
+
 /// The enclosure id a file's `enc-…` names; `None` when it is not one.
 pub fn enclosure_id(text: &str) -> Option<EnclosureId> {
     text.strip_prefix("enc-").and_then(EnclosureId::parse)
@@ -414,11 +421,11 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
     }
 }
 
-/// Enclosure `e` as a panel exchange file, with its fingerprint.
+/// Enclosure `e` of project `project` as a panel exchange file, with its fingerprint.
 ///
 /// # Errors
 /// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs or cut-outs (no partial file).
-pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
+pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<PanelExchange, CmdError> {
     let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
     let location = ExchangeLocation::of(doc, enc.location);
     let code = &location.designation;
@@ -484,7 +491,7 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
         format: FORMAT.into(),
         version: VERSION,
         fingerprint: Fingerprint(String::new()),
-        project: ExchangeProject { name: text_of(&doc.project().info.title) },
+        project: ExchangeProject { id: id_text("prj", &project.hex()), name: text_of(&doc.project().info.title) },
         enclosure: ExchangeEnclosure {
             id: enclosure,
             location,
@@ -508,7 +515,8 @@ pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError>
 /// # Errors
 /// As [`export`].
 pub fn fingerprint_now(doc: &Document, e: EnclosureId) -> Result<Fingerprint, CmdError> {
-    export(doc, e).map(|x| x.fingerprint)
+    // The project's id is not part of it.
+    export(doc, ProjectId(0), e).map(|x| x.fingerprint)
 }
 
 fn to_value(x: &PanelExchange) -> Result<Value, CmdError> {
@@ -528,7 +536,7 @@ fn sorted(v: Value) -> Value {
     }
 }
 
-/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's name, the
+/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's id and name, the
 /// enclosure's description and each device's `description` left out (a drawing does not show them).
 ///
 /// # Errors
@@ -579,6 +587,9 @@ fn bad(why: impl std::fmt::Display) -> CmdError {
 
 /// Why what the file says of enclosures and locations does not hold, if it does not.
 fn belonging_problem(x: &PanelExchange) -> Option<String> {
+    if project_id(&x.project.id).is_none() {
+        return Some(format!("`{}` is not a project id", x.project.id));
+    }
     let mut locations = std::iter::once(&x.enclosure.location).chain(x.devices.iter().map(|d| &d.location));
     if let Some(l) = locations.find(|l| !l.is_well_formed()) {
         return Some(format!("`{}` ({}) is not a location's id and designation", l.id, l.designation));
@@ -598,7 +609,7 @@ fn mm_ok(v: f64) -> bool {
 ///
 /// # Errors
 /// More than [`MAX_BYTES`]; not JSON of this shape (an unknown field included); another format or version;
-/// too many devices, runs or cut-outs; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a fingerprint
+/// too many devices, runs or cut-outs; a project id that is not one; a location that is not an id and a designation; an entry of another enclosure; a length that is not finite or not within ± [`MAX_MM`]; a fingerprint
 /// that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<PanelExchange, CmdError> {
     if bytes.len() > MAX_BYTES {

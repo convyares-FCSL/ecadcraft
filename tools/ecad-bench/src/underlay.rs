@@ -145,7 +145,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     }
     let x = run(&mut s, "panelexport", json!({"location": LOCATION}))?;
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 2,
+        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": std::fs::metadata(&big).map_err(|e| e.to_string())?.len()},
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +UL", "size": [420, 297]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [

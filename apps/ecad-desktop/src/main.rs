@@ -214,6 +214,7 @@ fn main() -> eframe::Result {
             let wake = cc.egui_ctx.clone();
             let animations = SystemReader::start(move || wake.request_repaint());
             let wake = cc.egui_ctx.clone();
+            ecad_desktop::host::install_exchange_folder(&mut app);
             let panels = ecad_desktop::host::install_pickers(&mut app, craft_host::Wake::new(move || wake.request_repaint()));
             Ok(Box::new(Desktop(app, timing, window::FirstFit::new(restoring), animations, panels)))
         }),

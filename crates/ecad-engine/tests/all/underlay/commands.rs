@@ -3,6 +3,7 @@
 //! its status follows the files on disk (current, changed, missing) and the project (out of date, also a Checks
 //! row).
 
+use super::mark;
 use crate::common::{H, id, place, tmp_dir};
 
 use ecad_engine::Mapped;
@@ -42,10 +43,10 @@ fn project() -> (H, Value, String) {
     (h, x, d)
 }
 
-/// The map for `x`, cropped to x 5..150 (so the frame's right side and its long lines fall outside).
-fn map(x: &Value, device: &str) -> String {
+/// The map for `x` and the DXF `drawing`, cropped to x 5..150 (so the frame's right side and its long lines fall outside).
+fn map(x: &Value, device: &str, drawing: &str) -> String {
     json!({
-        "format": "ecad.panel-drawing", "version": 2,
+        "format": "ecad.panel-drawing", "version": 3, "dxf": mark(drawing),
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [150, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [
@@ -74,7 +75,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     let dir = tmp_dir("underlay");
     let file = dir.join("+CP1.dxf");
     std::fs::write(&file, dxf("")).unwrap();
-    std::fs::write(dir.join("+CP1.map.json"), map(&x, &d)).unwrap();
+    std::fs::write(dir.join("+CP1.map.json"), map(&x, &d, &dxf(""))).unwrap();
 
     let before = log_len(&mut h);
     let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
@@ -111,11 +112,17 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     h.run("modifyunderlay", json!({"page": page, "crop": false})).unwrap();
     assert_eq!(drawn(&mut h, page).len(), 6, "uncropped: every shape and the tag");
 
-    // The 3D program writes the DXF again: changed, until it is reloaded.
-    std::fs::write(&file, dxf(&line("VISIBLE", (30.0, 30.0), (40.0, 40.0)))).unwrap();
+    // The 3D program writes the DXF again: changed, until it is reloaded. Until its map is written too the two do not belong
+    // together, and a reload says so.
+    let more = dxf(&line("VISIBLE", (30.0, 30.0), (40.0, 40.0)));
+    std::fs::write(&file, &more).unwrap();
     let s = status(&mut h, page);
     assert_eq!((s["status"].clone(), s["words"].clone()), (json!("changed"), json!("Changed in the 3D program")), "{s}");
     let before = log_len(&mut h);
+    let e = h.run("reloadunderlay", json!({"page": page})).unwrap_err();
+    assert!(e.contains("do not belong together") && e.contains("Send the drawing again"), "{e}");
+    assert_eq!(log_len(&mut h), before, "nothing recorded");
+    std::fs::write(dir.join("+CP1.map.json"), map(&x, &d, &more)).unwrap();
     assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(true));
     assert_eq!(log_len(&mut h), before + 1);
     assert_eq!(drawn(&mut h, page).len(), 7, "the new line is drawn");
@@ -144,7 +151,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
 #[test]
 fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_a_page_that_is_not_drawn_and_a_missing_file() {
     let (mut h, x, d) = project();
-    let other = map(&x, &d).replace(x["exchange"]["enclosure"]["id"].as_str().unwrap(), "enc-000000000000000000000000000000ff");
+    let other = map(&x, &d, &dxf("")).replace(x["exchange"]["enclosure"]["id"].as_str().unwrap(), "enc-000000000000000000000000000000ff");
     let before = log_len(&mut h);
     let e = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": other})).unwrap_err();
     assert!(e.contains("another enclosure"), "{e}");
@@ -169,7 +176,7 @@ fn a_missing_map_is_kept_a_changed_reload_undoes_and_deleting_the_page_takes_the
     let file = dir.join("+CP1.dxf");
     let map_file = dir.join("+CP1.map.json");
     std::fs::write(&file, dxf("")).unwrap();
-    std::fs::write(&map_file, map(&x, &d)).unwrap();
+    std::fs::write(&map_file, map(&x, &d, &dxf(""))).unwrap();
     let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
     let page: PageId = id(&v, "page");
     let underlay: UnderlayId = id(&v, "underlay");
@@ -220,7 +227,7 @@ fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_f
     std::fs::create_dir_all(dir.join("3d")).unwrap();
     let file = dir.join("3d").join("+CP1.dxf");
     std::fs::write(&file, dxf("")).unwrap();
-    std::fs::write(dir.join("3d").join("+CP1.map.json"), map(&x, &d)).unwrap();
+    std::fs::write(dir.join("3d").join("+CP1.map.json"), map(&x, &d, &dxf(""))).unwrap();
     let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
     let u = h.doc().underlays()[&id::<UnderlayId>(&v, "underlay")].clone();
     let kept = |p: &Option<ecad_model::objects::underlay::SourcePath>| p.as_ref().map(|p| p.as_str().to_string());
@@ -240,7 +247,7 @@ fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_f
 /// The map as a 3D program writes it without a drawing area: the whole A3 sheet, its frame included.
 fn whole_sheet_map(x: &Value, device: &str) -> String {
     json!({
-        "format": "ecad.panel-drawing", "version": 2,
+        "format": "ecad.panel-drawing", "version": 3, "dxf": mark(""),
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297]},
         "views": [{"name": "Plate", "looks_at": "plate", "devices": [
@@ -403,7 +410,7 @@ fn a_drawing_from_3d_is_there_after_a_crash_right_after_it_was_placed_or_read_ag
             p.display.view_settings = ecad_engine::cables::views::Settings::at(dir.join("settings"));
         });
         h.run("saveas", json!({"path": path})).unwrap();
-        let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": map(&x, &d)})).unwrap();
+        let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": map(&x, &d, &dxf(""))})).unwrap();
         let page: PageId = id(&v, "page");
         if reload {
             h.write().unwrap();

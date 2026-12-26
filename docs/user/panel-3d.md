@@ -11,10 +11,26 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 A panel is drawn one of two ways: in ECAD on its layout page, or sent to a 3D program and its 2D drawing placed
 on a page of its own. On either you add the tags, dimensions and notes. **Panels ▸ 3D** is where the second
-way lives. For an enclosure with no drawing yet it shows a card with the two steps and their two files: the
-file to write (`<project folder>/+CP1.panel.json` until changed) and the DXF to read (`+CP1.dxf`). The steps
-are in the ribbon: **Export for 3D** writes the first file, and its message shows on the card. The command does
-the same:
+way lives. For an enclosure with no drawing yet it shows a card with the steps and the **folder for the 3D link**. There is nothing
+to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and **Place drawing** reads the drawing back from it.
+
+### The folder for the 3D link
+
+There is one, for all your projects: `ECADCraft\3D link` in your home folder (`C:\Users\<you>\ECADCraft\3D link` on Windows).
+ECAD makes it when you first open **Panels ▸ 3D** and never deletes it.
+
+- **Approve it once in SolidCraft**, when you install the plugin. **Copy** on the card puts its path on the clipboard. A new
+  project needs no new approval.
+- Each project has a subfolder of its own, named for its title and part of its id (`Pump station 0a1b2c3d4e5f`). Two projects of the same
+  title never share one, and a renamed project keeps the one it has, under the old title. A copy of a project made with **Save As** is
+  the same project here and shares the subfolder: export again from the one you are working on.
+- You may delete a project's subfolder; the next export makes it again. A panel is in SolidCraft's list as long as its file is there.
+- **"Permission denied" on everything in SolidCraft** means that the approved folder itself has gone. Open **Panels ▸ 3D** or click
+  **Export for 3D**: ECAD makes the folder again in the same place, and the approval holds as before.
+
+### By command
+
+A command names the file to write:
 
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
@@ -36,26 +52,27 @@ files.
 Ctrl+K finds these as `export 3d`, `place drawing from 3d` and `reload drawing`: each opens the command line
 with the command and its fields to fill in (the page shown is filled in for Reload).
 
-Refusals: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
+Refusals of the command: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
 ## In SolidCraft
 
 ECAD ships a SolidCraft plugin, **ECAD Panel**, that builds the panel from the file and draws it back. Building
-and installing it is in its [README](../../plugins/solidcraft/README.md). At install, approve the folder you export
-to (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands. No SolidCraft setting has to be changed.
+and installing it is in its [README](../../plugins/solidcraft/README.md). At install, approve [the folder for the 3D link](#the-folder-for-the-3d-link)
+for reading and writing (the plugin reads and writes only there) and, for drawings in full detail, its **File** commands. No SolidCraft setting has to be changed.
 
 Its two commands, **Import a panel from ECAD** and **Send the drawing to ECAD**, are in SolidCraft's Plugins menu, in the Plugins group of
 the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside Design and Render. The buttons read **Import panel** and
-**Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel** shows what the last run did.
+**Send drawing**; in the workspace **ECAD** the form's button is **Apply**, elsewhere **Run**. The panel **ECAD Panel**, in that workspace, lists the panels waiting and shows what the last run did.
 
-1. In a new SolidCraft design, run **Import a panel from ECAD** and give the file's name in that
-   folder (`+CP1.panel.json`). It builds the enclosure, the mounting plate, the door, the rails and trunking, and
+1. In a new SolidCraft design, open the workspace **ECAD**. **ECAD Panel** lists the panels you exported, newest first: project, panel,
+   number of devices and when exported. Pick one and press **Import selected**, or double-click it. The list is read when the workspace
+   opens, if it holds no more than about 14 panels; otherwise, and after an export made since, press **Refresh**. An empty list says to run Export for 3D in ECAD. The import builds the enclosure, the mounting plate, the door, the rails and trunking, and
    one box per device at its footprint, named by tag (`-K01`), with the device's part number and its ECAD id
    (the property `ecad.device`). Each also carries its own location (`ecad.location`, `+CP1+DOOR`) and its cabinet, so
    you make and rename locations in ECAD only and never type one in SolidCraft:
 
-   `Built panel +CP1 with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
+   `Built panel +CP1 of project Pump station with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
 
    A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
    on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
@@ -63,23 +80,26 @@ the Model tab, and in a workspace of their own, **ECAD**, in the switcher beside
    them is refused in words. So is a file from an older ECAD, and a drawing of a panel imported from one: export the panel
    again and import it into a new design. The view is fitted to the panel when it is built.
 
-   The file must be in the folder you approved at install, the only one the plugin sees. SolidCraft gives it no list of the files there, so
-   type the name. When the name is empty or not there, the message gives the name and the full path of the folder looked in: export into
-   that folder, or install the plugin again and approve the one your file is in.
+   **Import a panel from ECAD** in the menus does the same without the list: with its one field empty it takes the panel exported last, and
+   says which project and panel that was. The field takes another panel's file from the folder (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`).
+   When there is none, the message gives the full path of the folder looked in: it should be the one ECAD's card shows; if not, install
+   the plugin again and approve that one.
 2. Lay the panel out in 3D: move, replace or reshape the boxes as needed. A device ECAD had not placed is laid out the
    same way: move it onto the plate or to the door. To put a maker's model in place of a box, activate the device's component
    (`-G1`), insert the model there and delete the box; the model is then `-G1`. While both are there, the drawing shows the
    model only. A maker's plate or door goes in the component `Mounting plate` or `Door` the same way; the walls can be
    replaced freely.
 3. Run **Send the drawing to ECAD**. The first time it makes the drawing `Panel +CP1` with the plate's front view and the door
-   seen from outside, at the largest standard scale that fits the sheet, and writes `+CP1.dxf` and `+CP1.map.json` into the
-   folder. Open the drawing in SolidCraft to see what ECAD gets: the DXF is that sheet. The form asks for:
+   seen from outside, at the largest standard scale that fits the sheet, and writes `+CP1.dxf` and `+CP1.map.json` to
+   the subfolder the panel came from, so it goes back to its own project whatever else is waiting. Open the drawing in SolidCraft to see what ECAD gets: the DXF is that sheet. The form asks for:
 
    | Field | What it does |
    | --- | --- |
    | **Detail** | **Outline** (the default) draws the plate, the door, each rail and trunking run and each device as one plain shape, whatever model is in it: light, readable at 1:5, and small. **Full detail** draws every line of the makers' models. Each has a drawing of its own (`Panel +CP1` and `Panel +CP1 in full detail`), so trying the other leaves the first as it is; both write the same two files, so ECAD shows the last one sent. |
    | **Paper size** | The sheet, A3 unless chosen. Used only when the drawing is first made. |
-   | **File name** | The two files' name, `+CP1` when empty. |
+
+   A design keeps no record of where its drawing goes when an agent imported its panel as text. It is refused, and so is any other design
+   without that record: export the panel again in ECAD and import it from the list into a new design.
 
    It says what it drew:
 
@@ -165,10 +185,13 @@ in ECAD:
 - the DXF can be replaced and the map cannot: SolidCraft says `publication failed`. Close what holds the map first;
 - a run in full detail is stopped, with Cancel or by a limit, after SolidCraft has written the DXF.
 
+ECAD notices: the map says which DXF it belongs to, so **Place drawing** and **Update drawing** refuse the two with
+`The drawing … and its map do not belong together`, and what ECAD shows stays as it was. Send the drawing again.
+
 **A plate or door that is gone.** When the plate or the door has no body in 3D any more and the drawing still has its view, the run
 is refused and nothing is written: put its model back in `Mounting plate` or `Door`, or delete that view from the drawing.
 
-Then place `+CP1.dxf` in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
+Then place the drawing in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's `import-text`, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
 reply's `dxf` and `map` to `underlay`.
 
@@ -177,7 +200,8 @@ reply's `dxf` and `map` to `underlay`.
 The 3D program (the plugin, above) writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
 (`<same name>.map.json`) that says where each device lies on the sheet.
 
-On the same card, type the DXF's path under step 2 and click **Place drawing** in the ribbon; or run
+Click **Place drawing** in the ribbon: it takes the drawing that came back for this enclosure. For a drawing of another program, open
+**A drawing from another program** on the card, choose the DXF and click **Place this drawing**; or run
 `underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
 project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted inside the page's
 frame and above its title block. The new page opens in Panels ▸ 3D (a drawing from 3D is never shown in Draw),
@@ -189,7 +213,8 @@ with this message under its **Drawing from 3D** section:
   `No drawing at <path> yet.` with the steps that make it.
 - `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
 - A file under the project's folder is kept by its path relative to that folder, so the project folder can be
-  moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.
+  moved or shared with its 3D files beside it. One in the folder for the 3D link is kept as `~/ECADCraft/3D link/…`, which names no
+  person. A file elsewhere is kept by its full path, as it was given, which may hold your user name.
 - `page` puts it on an empty drawn page instead of a new one; a page takes one drawing.
 - `scale` (paper mm per sheet mm) sets the scale instead of fitting; `crop: false` draws the whole sheet rather
   than the map's drawing area. A map without a drawing area cannot be cropped: the whole sheet, the 3D

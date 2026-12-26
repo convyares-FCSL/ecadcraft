@@ -50,7 +50,7 @@ fn map_of(x: &Value) -> Value {
         .map(|d| json!({"id": d["id"], "enclosure": d["enclosure"], "location": d["location"], "exported": {"size": d["size"]}}))
         .collect();
     json!({
-        "format": "ecad.panel-drawing", "version": 2, "built_from": x["fingerprint"], "enclosure": x["enclosure"]["id"],
+        "format": "ecad.panel-drawing", "version": 3, "dxf": super::mark(DXF), "built_from": x["fingerprint"], "enclosure": x["enclosure"]["id"],
         "sheet": {"name": "Panel", "size": [420, 297]},
         "views": [{"name": "Plate", "looks_at": "plate", "devices": outlines}], "devices": built
     })

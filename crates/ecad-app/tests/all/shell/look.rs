@@ -662,6 +662,7 @@ fn look_check_panels() {
     }
     h.run_steps(4);
     h.state_mut().choose_workspace(Workspace::Panels);
+    h.state_mut().files.exchange = Some(ecad_engine::underlay::exchange_folder::Folder::at(dir.join("ECADCraft").join("3D link")));
     for (tab, name) in [(Tab::PanelsManager, "panels"), (Tab::Layout, "layout"), (Tab::ThreeD, "3d")] {
         h.state_mut().shell.state.set_tab(tab);
         if tab == Tab::Layout {
@@ -692,7 +693,7 @@ fn look_check_panels() {
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 2,
+        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": dxf.len()},
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [240, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": devices}]

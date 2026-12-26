@@ -1,6 +1,7 @@
 //! The round trip, for real: ECAD (`ecad-mcp`, as an agent) builds a small panel and exports it; SolidCraft
 //! (`solidcraft-cli mcp --headless`) installs the plugin with one folder granted, imports the exchange file from
-//! that folder and draws the panel; ECAD places the DXF and map as an underlay. Checked by relations:
+//! a project's subfolder of it and draws the panel; ECAD places the DXF and map as an underlay. Checked by relations:
+//! - the drawing comes back beside the exchange file, and its map names it by length and SHA-256;
 //! - every device placed in ECAD is in the drawing map, on the view of its face, and the device not in panel
 //!   yet is in no view;
 //! - each plate device's outline lies inside the plate as the map's own scale puts it, and the DXF draws the
@@ -22,6 +23,7 @@
 //! (`ecad_solidcraft_e2e::e2e_dir`) and grants the plugin only that folder.
 
 use ecad_solidcraft_e2e::{Mcp, build_package, draw_in_solidcraft, dxf_segments, dxf_texts, e2e_dir, ecad_mcp, solidcraft_cli};
+use ecad_solidcraft_plugin::drawing_map::DxfMark;
 use serde_json::{Value, json};
 
 fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
@@ -81,7 +83,10 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     };
     let dir = e2e_dir();
     std::fs::create_dir_all(&dir).unwrap();
-    for f in ["round-trip.ecad", "round-trip.ecad.lock", "+CP1.panel.json", "+CP1.dxf", "+CP1.map.json"] {
+    let sub = "Round trip 0a1b2c3d4e5f";
+    std::fs::create_dir_all(dir.join(sub)).unwrap();
+    let [panel, dxf_file, map_file] = ["panel.json", "dxf", "map.json"].map(|e| format!("{sub}/+CP1.{e}"));
+    for f in ["round-trip.ecad", "round-trip.ecad.lock", &panel, &dxf_file, &map_file] {
         let _ = std::fs::remove_file(dir.join(f));
     }
     let zip = build_package(&dir.join("package")).unwrap_or_else(|e| panic!("{e}"));
@@ -106,15 +111,17 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
     let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
     let x = &export["exchange"];
-    std::fs::write(dir.join("+CP1.panel.json"), format!("{x}\n")).unwrap();
+    std::fs::write(dir.join(&panel), format!("{x}\n")).unwrap();
 
     // SolidCraft: install with the one folder granted, import from it, draw.
-    let drawn = draw_in_solidcraft(&solidcraft, &dir, &zip, "+CP1.panel.json", None).unwrap_or_else(|e| panic!("{e}"));
+    let drawn = draw_in_solidcraft(&solidcraft, &dir, &zip, &panel).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(drawn.imported["devices"], json!(5), "{:?}", drawn.imported);
-    assert!(drawn.drawing["files"].as_array().is_some_and(|f| f.len() == 2), "{:?}", drawn.drawing);
-    let dxf = std::fs::read_to_string(dir.join("+CP1.dxf")).unwrap();
-    let map_text = std::fs::read_to_string(dir.join("+CP1.map.json")).unwrap();
+    assert_eq!(drawn.drawing["files"], json!([dxf_file, map_file]), "{:?}", drawn.drawing);
+    let dxf = std::fs::read_to_string(dir.join(&dxf_file)).unwrap();
+    let map_text = std::fs::read_to_string(dir.join(&map_file)).unwrap();
     let map: Value = serde_json::from_str(&map_text).unwrap();
+    let mark = DxfMark::of(dxf.as_bytes());
+    assert_eq!(map["dxf"], json!({"bytes": mark.bytes, "sha256": mark.sha256}), "the map names the DXF beside it");
     assert_eq!(map["built_from"], x["fingerprint"]);
     assert_eq!(map["enclosure"], x["enclosure"]["id"]);
 
