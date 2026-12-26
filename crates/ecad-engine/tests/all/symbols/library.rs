@@ -870,9 +870,28 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             let defs = h.doc().definitions().len();
             let v = place_json(&mut h, &e.key, at);
             assert_eq!(h.head(), head + 1, "{}: one transaction", e.key);
-            let n = next.entry(e.prefix).or_insert(0);
+            // A CPU starts a node and is its first slot; the other PLC modules take the next slot of the node placed last.
+            // None of them takes a number of its prefix.
+            let in_a_node = e.key.starts_with("plc");
+            assert_eq!(v["node"].is_string(), in_a_node, "{}", e.key);
+            let starts_a_node = e.key == "plccpu";
+            let n = next
+                .entry(if starts_a_node {
+                    "N"
+                } else if in_a_node {
+                    "slot"
+                } else {
+                    e.prefix
+                })
+                .or_insert(0);
             *n += 1;
-            assert_eq!(v["tag"], json!(tag(*n, e.prefix)), "{} round {round}: {v}", e.key);
+            let n = *n;
+            let want = match (starts_a_node, in_a_node) {
+                (true, _) => format!("{}S00", tag(n, "N")),
+                (_, true) => format!("{}S{n:02}", tag(next["N"], "N")),
+                _ => tag(n, e.prefix),
+            };
+            assert_eq!(v["tag"], json!(want), "{} round {round}: {v}", e.key);
             assert_eq!(v["joined"], json!(false), "{}", e.key);
             let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
             assert_eq!(labels_json(&v), want, "{}: labels in definition order", e.key);
