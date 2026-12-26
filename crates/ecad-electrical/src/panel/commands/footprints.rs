@@ -185,6 +185,20 @@ fn rail_after(doc: &Document, e: EnclosureId, d: DeviceId, place: &PanelPlacemen
     }
 }
 
+/// Where footprint `place` stands after a move by `by` that leaves it on its rail: moved along it, and as far off the centre line as it
+/// was (a real device's middle is seldom on it). `None` when it is on no rail, or the move takes it off: past an end, or across by
+/// more than half the rail's width.
+fn along_its_rail(doc: &Document, place: &PanelPlacement, by: [f64; 2]) -> Option<FacePt> {
+    let it = doc.panel_items().get(&place.rail?).filter(|it| it.face == place.face)?;
+    let PanelItemKind::Rail { axis, profile, .. } = it.kind else { return None };
+    let (start, end) = item_rect(&it.kind)?.along(axis);
+    let (at, along, across) = match axis {
+        Axis::Horizontal => (FacePt::new(place.at.x.0 + by[0], place.at.y.0), place.at.x.0 + by[0], by[1]),
+        Axis::Vertical => (FacePt::new(place.at.x.0, place.at.y.0 + by[1]), place.at.y.0 + by[1], by[0]),
+    };
+    ((start..=end).contains(&along) && across.abs() <= profile.width().0 / 2.0).then_some(at)
+}
+
 /// Places a device's footprint on a panel layout page (`{device, page?, face?, at, turn?, rail?, location?}`).
 /// One transaction, with the device's location when it is proposed.
 ///
@@ -341,7 +355,7 @@ fn shifted(p: FacePt, by: [f64; 2]) -> FacePt {
 /// Moves a footprint or a panel item (`{device | item, by, face?, location?}`). One transaction.
 ///
 /// `by` is `[dx, dy]` in mm on the face; `face` moves it to the other face as well. A footprint stays on its
-/// rail while its centre is on it. A rail carries its footprints. A footprint moved proposes its enclosure's
+/// rail, and as far off its centre line as it was, while the move does not take it off. A rail carries its footprints. A footprint moved proposes its enclosure's
 /// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -423,9 +437,13 @@ impl Generic for PanelMoveCmd {
                 let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
                 let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place.clone() };
                 super::has_face(doc, e, place.face)?;
-                place.rail = rail_after(doc, e, f.device, &place);
-                if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
-                    place.at = on_centre_line(r, place.at);
+                if let Some(at) = along_its_rail(doc, &f.place, p.by).filter(|_| place.face == f.place.face) {
+                    place.at = at;
+                } else {
+                    place.rail = rail_after(doc, e, f.device, &place);
+                    if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
+                        place.at = on_centre_line(r, place.at);
+                    }
                 }
                 let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
                 let face = place.face;

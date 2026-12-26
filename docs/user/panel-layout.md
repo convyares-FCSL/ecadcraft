@@ -252,7 +252,8 @@ warning colour when the device has none. Click a row to start placing that devic
   (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
   `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
-  is refused, so a rail never leaves its devices behind. A footprint stays on its rail while its centre is on it; a rail
+  is refused, so a rail never leaves its devices behind. Moved along its rail, a footprint stays on it and as far off its
+  centre line as it was; moved off it, it lies on the rail then under its centre, if there is one. A rail
   carries the devices on it. A dimension follows what it measures and is not moved.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
