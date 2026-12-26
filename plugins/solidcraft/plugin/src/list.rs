@@ -11,6 +11,8 @@
 //!   wide in place of the hexagon.
 //! - A device is in the group of the letter code of its tag ([`code`]). The mounting plate, the door and the enclosure are the group
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
+//! - The rails are the group [`RAILS`]. They are no devices: their rows have neither sign, and the number in the heading is how many there
+//!   are.
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
 //!   already, and a click told late opens or closes what it said when it was clicked.
 //! - A short list is filled up with empty rows ([`filled`]). SolidCraft gives a table the height that is left over what follows it, but
@@ -25,10 +27,12 @@ use crate::role::Role;
 /// The groups that are no letter code.
 pub const CABINET: &str = "Cabinet";
 pub const STRAYS: &str = "Not in export";
+pub const RAILS: &str = "Rails";
 const NO_CODE: &str = "Other";
 /// What the ids of the rows start with that are no device's.
 pub(crate) const PART_ROW: &str = "component:";
 pub(crate) const PANEL_ROW: &str = "panel:";
+pub(crate) const RAIL_ROW: &str = "rail:";
 const OPEN_ROW: &str = "open:";
 const CLOSE_ROW: &str = "close:";
 const TOTAL_ROW: &str = "all:";
@@ -118,6 +122,10 @@ pub enum Row {
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device or a part of the cabinet, by its id in ECAD or its role's word.
     Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String },
+    /// The heading of the rails, whose rows follow it when it is open.
+    Rails { is_open: bool, all: usize },
+    /// A rail, by its id in the drawing file.
+    Rail { id: String, name: String, is_on_door: bool, size: String },
     /// A part of nothing in this export.
     Stray { component: i64, name: String },
     /// A panel waiting in the exchange folder.
@@ -131,7 +139,9 @@ impl Row {
     pub fn id(&self) -> String {
         match self {
             Row::Total { .. } => TOTAL_ROW.into(),
-            Row::Group { name, is_open, .. } => format!("{}{name}", if *is_open { CLOSE_ROW } else { OPEN_ROW }),
+            Row::Group { name, is_open, .. } => heading_id(name, *is_open),
+            Row::Rails { is_open, .. } => heading_id(RAILS, *is_open),
+            Row::Rail { id, .. } => format!("{RAIL_ROW}{id}"),
             Row::Item { id, .. } => id.clone(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
             Row::Waiting { file, .. } => format!("{PANEL_ROW}{file}"),
@@ -141,7 +151,7 @@ impl Row {
 
     /// How deep it stands under a heading.
     pub fn indent(&self) -> i64 {
-        i64::from(matches!(self, Row::Item { .. } | Row::Stray { .. }))
+        i64::from(matches!(self, Row::Item { .. } | Row::Rail { .. } | Row::Stray { .. }))
     }
 
     /// What is shown in each column.
@@ -149,9 +159,9 @@ impl Row {
         let of = |done: &usize, all: &usize| format!("{done} of {all}");
         match self {
             Row::Total { mark, done, all } => [format!("{} All devices", mark.sign()), of(done, all)],
-            Row::Group { name, is_open, mark, done, all } => {
-                [format!("{} {} {name}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign()), of(done, all)]
-            }
+            Row::Group { name, is_open, mark, done, all } => [format!("{} {} {name}", arrow(*is_open), mark.sign()), of(done, all)],
+            Row::Rails { is_open, all } => [format!("{} {RAILS}", arrow(*is_open)), all.to_string()],
+            Row::Rail { name, is_on_door, size, .. } => [if *is_on_door { format!("{name}, door") } else { name.clone() }, size.clone()],
             Row::Item { id, mark, drawn, name, part_number } => {
                 let sign = drawn.map_or(NO_HEXAGON.to_string(), |d| d.sign().to_string());
                 let is_plate = id == Role::Plate.word();
@@ -163,6 +173,16 @@ impl Row {
             Row::Empty(_) => Default::default(),
         }
     }
+}
+
+/// The id of a heading.
+fn heading_id(name: &str, is_open: bool) -> String {
+    format!("{}{name}", if is_open { CLOSE_ROW } else { OPEN_ROW })
+}
+
+/// The sign before a heading.
+fn arrow(is_open: bool) -> char {
+    if is_open { '\u{25be}' } else { '\u{25b8}' }
 }
 
 /// `rows` with empty ones after them up to [`FILLED`].

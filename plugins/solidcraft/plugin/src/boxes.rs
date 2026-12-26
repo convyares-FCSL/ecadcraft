@@ -39,6 +39,7 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let (subject, _) = links::picked(host, &l)?;
     let w = match subject {
         Subject::Wanted(w) if w.role == Role::Device => w,
+        Subject::Rail(r) => return Err(Error::invalid("device", format!("{} is a rail and no device: a box is made for a device only", r.name))),
         other => return Err(Error::invalid("device", format!("{} is no device: a box is made for a device only", other.name()))),
     };
     if let Some(p) = l.parts_of(w).first() {

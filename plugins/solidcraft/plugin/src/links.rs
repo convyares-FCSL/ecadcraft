@@ -6,6 +6,7 @@
 //!   whose order does not change with what is assigned. Each is **assigned**
 //!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
 //!   part that belongs to another cabinet or to a device the export does not hold.
+//! - The rails are in the list too, to go to. They are no devices, so they do not count and nothing is assigned to them (`rails`).
 //! - A part says itself what it is: `ecad.role`, the cabinet in `ecad.enclosure`, a device's id in `ecad.device`. Nothing else keeps a
 //!   link, so an undo, a copy and a deleted part are right at the next reading, whoever did it.
 //! - [`read`] takes one list of the components and asks each for its properties: SolidCraft has no one command for all of them
@@ -34,12 +35,13 @@ use serde_json::{Value, json};
 use crate::design::{placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation};
-use crate::list::{self, Drawn, Mark, PART_ROW, Row};
+use crate::list::{self, Drawn, Mark, PART_ROW, RAIL_ROW, Row};
 use crate::pick::{self, Pick};
+use crate::rails::{self, Rail};
 use crate::record::{self, Held};
 use crate::role::{Role, placed};
 use crate::waiting;
-use crate::{Error, Host, kept};
+use crate::{Error, Host, design, export, kept};
 
 /// Most components one run looks at.
 const MAX_COMPONENTS: usize = MAX_COMMANDS - 100;
@@ -119,6 +121,8 @@ pub(crate) struct Links {
     turns: BTreeMap<i64, Rotation>,
     /// Whose lines were too many to read at the last `export`.
     too_many_lines: BTreeSet<String>,
+    /// The rails, by their numbers.
+    pub(crate) rails: Vec<Rail>,
 }
 
 /// A text that is there and not empty.
@@ -196,7 +200,15 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
         })
     });
     let wanted = Role::CABINET.into_iter().map(Wanted::cabinet).chain(devices).collect();
-    Ok(Links { enclosure: text(&panel["enclosure"]).unwrap_or_default(), wanted, parts, turns, too_many_lines: kept::too_many_lines(document) })
+    let enclosure = text(&panel["enclosure"]).unwrap_or_default();
+    let mut rails = Vec::new();
+    // Nothing else of the list is measured.
+    if parts.values().any(|p| p.role.is_some_and(Role::is_runs)) {
+        let built = design::read(host, &enclosure)?.built;
+        let (plate, door) = export::sheets(&built);
+        rails = rails::rails(&enclosure, &built, &plate, &door);
+    }
+    Ok(Links { enclosure, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails })
 }
 
 /// The panel this design holds, with its devices and the parts they are now.
@@ -254,6 +266,11 @@ impl Links {
             && if w.role == Role::Device { p.device.as_deref() == Some(&w.id) } else { p.enclosure.as_deref() == Some(&self.enclosure) }
     }
 
+    /// What the device with the ECAD id `id` is called.
+    pub(crate) fn name_of(&self, id: Option<&str>) -> Option<&str> {
+        self.wanted.iter().find(|w| Some(w.id.as_str()) == id).map(Wanted::name)
+    }
+
     /// What `p` is, if it is anything of this panel.
     fn wanted_of(&self, p: &Part) -> Option<&Wanted> {
         self.wanted.iter().find(|w| self.is(p, w))
@@ -266,7 +283,8 @@ impl Links {
 
     /// Whether `p` is nothing of the panel, so that it can be given to a device.
     pub(crate) fn is_free(&self, p: &Part) -> bool {
-        p.role.is_none_or(|r| !r.is_runs()) && self.wanted_of(p).is_none()
+        let is_run = std::iter::once(p).chain(self.above(p)).any(|q| q.role.is_some_and(Role::is_runs));
+        !is_run && self.wanted_of(p).is_none()
     }
 
     /// Every placement of `part`, as the occurrences from the design down to it.
@@ -326,7 +344,7 @@ impl Links {
         }
     }
 
-    /// The list: how many are assigned, the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
+    /// The list: how many are assigned, the cabinet's own parts, the rails, the devices by the letter codes of their tags, and last the parts that are of
     /// nothing here. Only the groups in `open` show what is in them.
     fn rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<String, Vec<&Wanted>> = BTreeMap::new();
@@ -339,7 +357,7 @@ impl Links {
         let all: Vec<Standing> = self.wanted.iter().map(|w| self.standing(&self.parts_of(w))).collect();
         let marks: Vec<Mark> = all.iter().map(|s| s.mark()).collect();
         let mut rows = vec![Row::Total { mark: Mark::of_all(&marks), done: all.iter().filter(|s| s.is_assigned()).count(), all: all.len() }];
-        for (name, of) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices) {
+        for (at, (name, of)) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices).enumerate() {
             let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
             let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
             let (is_open, done) = (open.contains(&name), standing.iter().filter(|s| s.is_assigned()).count());
@@ -353,6 +371,11 @@ impl Links {
                     part_number: w.part_number.clone(),
                 };
                 rows.extend(of.iter().zip(marks).map(item));
+            }
+            if at == 0 && !self.rails.is_empty() {
+                let is_open = open.contains(list::RAILS);
+                rows.push(Row::Rails { is_open, all: self.rails.len() });
+                rows.extend(self.rails.iter().filter(|_| is_open).map(rail_row));
             }
         }
         let strays = self.strays();
@@ -391,6 +414,11 @@ impl Links {
         let done = of.iter().filter(|(_, s)| s.is_assigned()).count();
         State { count: format!("{done} of {} assigned", self.wanted.len()), wrong: wrong.join(" ") }
     }
+}
+
+fn rail_row(r: &Rail) -> Row {
+    let size = format!("{}, {}", r.profile(), r.length());
+    Row::Rail { id: r.run.id.clone(), name: r.name.clone(), is_on_door: r.is_on_door(), size }
 }
 
 /// How it stands with one thing of the panel.
@@ -493,10 +521,11 @@ impl Links {
         };
         let (cabinet, devices): (Vec<&Wanted>, Vec<&Wanted>) = self.wanted.iter().partition(|w| w.role != Role::Device);
         let strays: Vec<Value> = self.strays().iter().map(|p| json!({"component": p.id, "name": p.name, "device": p.device})).collect();
+        let rail = |r: &Rail| json!({"id": r.run.id, "name": r.name, "face": r.run.side.word(), "profile": r.run.word, "length": r.length(), "bodies": r.run.bodies});
         let State { count, wrong } = self.state();
         json!({
             "cabinet": cabinet.into_iter().map(row).collect::<Vec<_>>(), "devices": devices.into_iter().map(row).collect::<Vec<_>>(),
-            "not_in_export": strays, "wrong": wrong, "said": format!("{count}. {wrong}").trim_end()
+            "rails": self.rails.iter().map(rail).collect::<Vec<_>>(), "not_in_export": strays, "wrong": wrong, "said": format!("{count}. {wrong}").trim_end()
         })
     }
 }
@@ -513,6 +542,7 @@ pub(crate) enum Subject<'a> {
     Wanted(&'a Wanted),
     /// A part of nothing here, by its row.
     Stray(&'a Part),
+    Rail(&'a Rail),
 }
 
 impl<'a> Subject<'a> {
@@ -520,6 +550,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => w.name(),
             Subject::Stray(p) => &p.name,
+            Subject::Rail(r) => &r.name,
         }
     }
 
@@ -528,6 +559,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => w.group(),
             Subject::Stray(_) => list::STRAYS.into(),
+            Subject::Rail(_) => list::RAILS.into(),
         }
     }
 
@@ -552,7 +584,14 @@ impl<'a> Subject<'a> {
 
     /// What ECAD says of it, its part and how it is drawn, for the person who clicked it.
     pub(crate) fn about(&self, l: &Links) -> String {
-        let Subject::Wanted(w) = self else { return String::new() };
+        let w = match self {
+            Subject::Wanted(w) => w,
+            Subject::Stray(_) => return String::new(),
+            Subject::Rail(r) => {
+                let face = if r.is_on_door() { "the door" } else { "the mounting plate" };
+                return format!("{}: {} mm, {} mm long, on {face}.", r.name, r.profile(), r.length());
+            }
+        };
         let drawn = l.exported_as(w).map(|drawn| match drawn {
             Drawn::Detailed => "Exported in detail.".to_string(),
             Drawn::Outline if l.parts_of(w).first().is_some_and(|p| p.drawn_as() == Drawn::Detailed) => {
@@ -577,6 +616,7 @@ impl<'a> Subject<'a> {
         match self {
             Subject::Wanted(w) => l.parts_of(w),
             Subject::Stray(p) => vec![*p],
+            Subject::Rail(_) => Vec::new(),
         }
     }
 }
@@ -590,11 +630,26 @@ pub(crate) fn picked<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'
     Ok((named_by(l, &kept.row)?, kept))
 }
 
-/// What `named` is: a row's id, or a device's tag.
+/// The row picked, for a button that is for devices and the parts of the cabinet, or a refusal that ends in `why`.
+///
+/// # Errors
+/// `invalid-input` for a rail; as [`picked`].
+fn picked_part<'a>(host: &mut dyn Host, l: &'a Links, why: &str) -> Result<(Subject<'a>, Pick), Error> {
+    match picked(host, l)? {
+        (Subject::Rail(r), _) => Err(Error::invalid("device", format!("{} is a rail and no device, so {why}", r.name))),
+        of => Ok(of),
+    }
+}
+
+/// What `named` is: a row's id, a device's tag or a rail's name.
 ///
 /// # Errors
 /// `invalid-input` for one that is not there.
 pub(crate) fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Error> {
+    if let Some(id) = named.strip_prefix(RAIL_ROW) {
+        let rail = l.rails.iter().find(|r| r.run.id == id);
+        return rail.map(Subject::Rail).ok_or_else(|| Error::invalid("row", "that rail is no longer in the design: press Import/Refresh"));
+    }
     match named.strip_prefix(PART_ROW) {
         Some(id) => {
             let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.role.is_some_and(|r| !r.is_runs()));
@@ -602,7 +657,10 @@ pub(crate) fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Err
                 part.ok_or_else(|| Error::invalid("row", "that part is no longer in the design or is nothing of a panel now: press Import/Refresh"))?;
             Ok(l.wanted_of(part).map_or(Subject::Stray(part), Subject::Wanted))
         }
-        None => l.find(named).map(Subject::Wanted),
+        None => match (l.find(named), l.rails.iter().find(|r| r.name == named)) {
+            (Err(_), Some(r)) => Ok(Subject::Rail(r)),
+            (found, _) => found.map(Subject::Wanted),
+        },
     }
 }
 
@@ -721,6 +779,9 @@ fn check_chosen(subject: &Subject, pick: &Pick, chosen: &Selected) -> Result<(),
     Err(Error::invalid("device", format!("{name} was dealt with just now: click it again to change it, or the device that the part selected is")))
 }
 
+/// Why a rail has no part.
+const NOT_ASSIGNED: &str = "nothing is assigned to it: click the device in the list";
+
 /// `assign`: make the component selected in 3D the part of the row picked.
 ///
 /// # Errors
@@ -728,7 +789,7 @@ fn check_chosen(subject: &Subject, pick: &Pick, chosen: &Selected) -> Result<(),
 /// since its click; `unsupported` for a component that holds rails and trunking or is placed more than once; whatever a command refuses.
 pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
-    let (subject, kept) = picked(host, &l)?;
+    let (subject, kept) = picked_part(host, &l, NOT_ASSIGNED)?;
     let chosen = selected(host, &l)?;
     check_chosen(&subject, &kept, &chosen)?;
     assign_to(host, &l, &subject, chosen)
@@ -740,7 +801,7 @@ pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
 /// As [`assign`].
 pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
-    let (subject, kept) = picked(host, &l)?;
+    let (subject, kept) = picked_part(host, &l, NOT_ASSIGNED)?;
     let parts = subject.parts(&l);
     let mut chosen = selected(host, &l)?;
     check_chosen(&subject, &kept, &chosen)?;
@@ -784,7 +845,9 @@ pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
 fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected) -> Result<Value, Error> {
     let w = match subject {
         Subject::Wanted(w) => *w,
-        Subject::Stray(_) => return Err(Error::invalid("row", "this row is a part that is nothing of this export: click the device it should be")),
+        Subject::Stray(_) | Subject::Rail(_) => {
+            return Err(Error::invalid("row", "this row is a part that is nothing of this export: click the device it should be"));
+        }
     };
     let (part, top) = match chosen {
         Selected::One(p, top) => (p, top),
@@ -898,7 +961,7 @@ pub(crate) fn auto_assign(host: &mut dyn Host) -> Result<Value, Error> {
 /// `invalid-input` when none is picked; whatever a command refuses.
 pub(crate) fn unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
-    let (subject, _) = picked(host, &l)?;
+    let (subject, _) = picked_part(host, &l, NOT_ASSIGNED)?;
     unassign_from(host, &l, &subject)
 }
 
@@ -916,7 +979,7 @@ fn unassign_from(host: &mut dyn Host, l: &Links, subject: &Subject) -> Result<Va
         (Subject::Wanted(w), false) => {
             format!("{} unassigned. {} {} as it was in 3D.", w.name(), quoted(&parts), if parts.len() == 1 { "stays" } else { "stay" })
         }
-        (Subject::Stray(p), _) => format!("`{}` unassigned. It stays as it was in 3D.", p.name),
+        (other, _) => format!("`{}` unassigned. It stays as it was in 3D.", other.name()),
     };
     let status = format!("{} {}", subject.name(), if parts.is_empty() { "has no part" } else { "unassigned" });
     Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "status": status, "message": words}))
@@ -928,7 +991,7 @@ const TOO_MANY_LINES: &str =
 
 /// The row picked, if its part is one that is drawn.
 fn drawn_row<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'a>, &'a Part), Error> {
-    let (subject, _) = picked(host, l)?;
+    let (subject, _) = picked_part(host, l, "there is nothing to draw: a rail is exported by its place and size")?;
     if matches!(&subject, Subject::Wanted(w) if w.role == Role::Enclosure) {
         return Err(Error::invalid("device", "the enclosure is exported as its size alone, so there is nothing to draw"));
     }

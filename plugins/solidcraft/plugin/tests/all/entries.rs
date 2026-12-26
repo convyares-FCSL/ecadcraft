@@ -335,8 +335,12 @@ impl Host for Stand {
                 let last = |i: &Value| i["path"].as_array().and_then(|p| p.last().cloned()).unwrap();
                 let of = |occ: Value| self.components.iter().find(|c| c.placements.iter().any(|(id, _)| occ == *id)).unwrap();
                 let items = args["items"].as_array().unwrap();
-                self.selection =
-                    items.iter().map(|i| json!({"kind": "occurrence", "path": i["path"], "component": {"id": of(last(i)).id}})).collect();
+                let holder = |body: &Value| self.components.iter().find(|c| c.bodies.iter().any(|b| body == b)).unwrap();
+                let selected = |i: &Value| match i["type"].as_str() {
+                    Some("body") => json!({"kind": "body", "name": i["name"], "component": {"id": holder(&i["name"]).id}}),
+                    _ => json!({"kind": "occurrence", "path": i["path"], "component": {"id": of(last(i)).id}}),
+                };
+                self.selection = items.iter().map(selected).collect();
                 json!({"selected": self.selection.len()})
             }
             "browser.visibility" => {
@@ -902,7 +906,7 @@ fn import_and_refresh_with_the_export_gone_or_unreadable_still_reads_the_list_an
         assert_eq!((h.status(), panel(&h)), ("Export not found", stored), "{n}");
         assert!(h.notes.is_empty(), "{n}: the tags go with the parts");
         assert!(!h.calls[from..].iter().any(|(c, _)| c == "file.locks"), "{n}");
-        assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. })), "{n}: {:?}", h.rows());
+        assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. } | Row::Rails { .. })), "{n}: {:?}", h.rows());
     }
 }
 

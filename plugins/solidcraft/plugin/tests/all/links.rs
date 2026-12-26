@@ -101,13 +101,22 @@ fn words(h: &Stand) -> String {
 #[test]
 fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_button() {
     let mut h = imported(&panel());
-    assert_eq!((h.count().as_str(), table(&h)), ("0 of 6", vec!["▸ ○ Cabinet  0 of 3".to_string(), "▸ ○ -K  0 of 3".to_string()]));
+    assert_eq!((h.count().as_str(), table(&h)), ("0 of 6", ["▸ ○ Cabinet  0 of 3", "▸ Rails  1", "▸ ○ -K  0 of 3"].map(String::from).to_vec()));
     click_group(&mut h, "Cabinet");
     click_group(&mut h, "-K");
-    let rows =
-        ["▾ ○ Cabinet  0 of 3", "○ _ Plate  Mounting plate", "○ _ Door", "○ _ Enclosure", "▾ ○ -K  0 of 3", "○ _ -K1  LC1D09", "○ _ -K2", "○ _ -K10"];
+    let rows = [
+        "▾ ○ Cabinet  0 of 3",
+        "○ _ Plate  Mounting plate",
+        "○ _ Door",
+        "○ _ Enclosure",
+        "▸ Rails  1",
+        "▾ ○ -K  0 of 3",
+        "○ _ -K1  LC1D09",
+        "○ _ -K2",
+        "○ _ -K10",
+    ];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
-    let first = &h.rows()[6];
+    let first = &h.rows()[7];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
     for (n, (row, name)) in [("plate", "Mounting plate"), ("door", "Door"), (id(2).as_str(), "-K2")].into_iter().enumerate() {
         pick(&mut h, &[name]);
@@ -116,8 +125,17 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         said(&mut h, BUTTON, None);
         assert_eq!(h.count(), format!("{} of 6", n + 1));
     }
-    let rows =
-        ["▾ ◐ Cabinet  2 of 3", "● ⬡ Plate  Mounting plate", "● ⬡ Door", "○ _ Enclosure", "▾ ◐ -K  1 of 3", "○ _ -K1  LC1D09", "● ⬢ -K2", "○ _ -K10"];
+    let rows = [
+        "▾ ◐ Cabinet  2 of 3",
+        "● ⬡ Plate  Mounting plate",
+        "● ⬡ Door",
+        "○ _ Enclosure",
+        "▸ Rails  1",
+        "▾ ◐ -K  1 of 3",
+        "○ _ -K1  LC1D09",
+        "● ⬢ -K2",
+        "○ _ -K10",
+    ];
     assert_eq!(table(&h), rows, "each stays where it was, and the groups stay open");
 }
 
@@ -284,7 +302,7 @@ fn the_reply_says_the_same_as_the_list() {
     let mut h = three();
     h.delete_component("-K10");
     let reply = run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ ◐ -K  2 of 3"]);
+    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ Rails  1", "▸ ◐ -K  2 of 3"]);
     assert_eq!((h.count().as_str(), &reply["said"]), ("5 of 6", &json!("5 of 6 assigned.")));
     let of = |list: &str| reply[list].as_array().unwrap().iter().map(|d| (d["tag"].clone(), d["assigned"].clone())).collect::<Vec<_>>();
     assert_eq!(of("cabinet"), CABINET.map(|t| (json!(t), json!(true))));
@@ -403,11 +421,11 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     (copy.id, copy.name, copy.placements) = (9000, "-K1 (2)".into(), vec![(9001, [80.0, 0.0, 0.0])]);
     h.components.push(copy);
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h)[1], "▸ ◐ -K  2 of 3");
+    assert_eq!(table(&h)[2], "▸ ◐ -K  2 of 3");
     assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign/Unassign."), "{said_of}");
-    assert_eq!((words(&h).as_str(), table(&h)[2].as_str()), ("On 2 parts", "◐ _ -K1  LC1D09"));
+    assert_eq!((words(&h).as_str(), table(&h)[3].as_str()), ("On 2 parts", "◐ _ -K1  LC1D09"));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
@@ -423,7 +441,7 @@ fn a_part_placed_twice_is_not_assigned_and_cannot_be() {
     let at = h.at("-K1");
     h.components[at].placements.push((9001, [80.0, 0.0, 0.0]));
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!((h.count().as_str(), table(&h)[1].as_str()), ("5 of 6", "▸ ◐ -K  2 of 3"));
+    assert_eq!((h.count().as_str(), table(&h)[2].as_str()), ("5 of 6", "▸ ◐ -K  2 of 3"));
     assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times") && words(&h) == "Placed 2 times");
     assert!(
         {
@@ -568,21 +586,21 @@ fn a_click_on_a_heading_opens_or_closes_it_and_leaves_the_design_and_nothing_to_
     click(&mut h, &id(1));
     let (selected, calls, said) = (h.selection.clone(), h.calls.len(), h.said.len());
     click_group(&mut h, "Cabinet");
-    assert_eq!(h.rows().len(), 9, "both groups are open");
+    assert_eq!(h.rows().len(), 10, "both groups are open");
     // The second click of a double-click is told as another event.
     let closing = h.rows()[1].id();
     run(&mut h, "goto", json!({"event": "edit", "row": closing})).unwrap();
-    assert_eq!(h.rows().len(), 9);
+    assert_eq!(h.rows().len(), 10);
     click_group(&mut h, "Cabinet");
     click_group(&mut h, "-K");
-    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ ● -K  3 of 3"]);
+    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ Rails  1", "▸ ● -K  3 of 3"]);
     assert_eq!((h.selection.clone(), h.said.len()), (selected, said));
     let changing = ["select.set", "browser.visibility", "view.apply", "storage.set", "component.metadata", "drawing.close"];
     assert!(h.calls[calls..].iter().all(|(c, args)| !changing.contains(&c.as_str()) || c == "component.metadata" && args["properties"].is_null()));
     assert!(refused(&mut h, "assign", None).contains("no device is picked"));
     // An agent that names a device sees its row.
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
-    assert_eq!(h.rows().len(), 6);
+    assert_eq!(h.rows().len(), 7);
 }
 
 #[test]
@@ -616,17 +634,17 @@ fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
     };
     let devices = |n: u32| with_devices((1..=n).map(|n| plate_device(n, [100.0, 300.0], SIZE, 0, false)).collect());
     let mut h = imported(&devices(3));
-    filled(&h, 3);
+    filled(&h, 4);
     click_group(&mut h, "-K");
-    filled(&h, 6);
+    filled(&h, 7);
     // Neither is an empty row told to an agent.
     let told = run(&mut h, "refresh", json!({})).unwrap();
     assert!(told["devices"].as_array().unwrap().len() == 3 && !told.to_string().contains("empty:"), "{told}");
-    // One row for all, one for the cabinet and one for the code.
-    for n in [56, 57, 58] {
+    // One row for all, one for the cabinet, one for the rails and one for the code.
+    for n in [55, 56, 57] {
         let mut h = imported(&devices(n));
         click_group(&mut h, "-K");
-        filled(&h, n as usize + 3);
+        filled(&h, n as usize + 4);
     }
 }
 
@@ -653,13 +671,13 @@ fn a_cabinet_of_hundreds_of_devices_stays_within_what_a_panel_and_the_settings_h
         d
     });
     let mut h = imported(&with_devices(devices.collect()));
-    assert_eq!(h.rows().len(), 6, "closed, it is all, the cabinet and four codes");
+    assert_eq!(h.rows().len(), 7, "closed, it is all, the cabinet, the rails and four codes");
     for group in ["Cabinet", "-F", "-K", "-Q", "-X"] {
         click_group(&mut h, group);
     }
     let list = h.rows();
     let bytes: usize = list.iter().map(|r| r.id().len() + r.cells().concat().len() + 90).sum();
-    assert!(list.len() == 609 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
+    assert!(list.len() == 610 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
     assert!(h.kept.as_ref().unwrap().to_string().len() < 1 << 14);
 }
 

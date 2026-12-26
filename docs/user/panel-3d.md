@@ -117,6 +117,9 @@ the tag, and **Part** the part number. Both are always equally wide, so make the
 | ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
 | ● | Assigned | All assigned |
 
+**Rails** is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`). **Part** has
+profile and length, `35 × 7.5, 440`. Click one [to see it](#say-which-part-is-what). They are no devices: they do not count, have no circle, and **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
+
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
 
 SolidCraft's notice, top right, says in full what a button or a click did. The panel **Messages** keeps the last one. Drag a panel to the
@@ -149,7 +152,7 @@ export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
 hidden, and **Last message** says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
-other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
+other way to look inside. A click on a rail does the same, with all of the rail and the devices on it in view, and names those devices. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
 has its own part goes to that.
 
 **Press Import/Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the

@@ -29,9 +29,9 @@ for every project. The steps a person follows are in the user guide
 | `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
 | `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the list read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
-| `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
+| `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure), `rails` ([their names](#rails-in-the-list)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
 | `panels` | edit | The ribbon's **Panels**, a form with three ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, **Messages**, with all that the last run said, and [the tags in 3D](#tags-in-3d). One left out stays as it is. Returns all three. Only the tags change the design: one undo step when they do. |
-| `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
+| `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`, or a rail's name, `Rail 1`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
 | `assign-unassign` | edit | The person's button **Assign/Unassign**: does whichever of the two [fits what is selected](#the-one-button-for-both). One undo step. |
@@ -101,6 +101,13 @@ A design whose record is of another version was drawn by an earlier plugin, and 
 
 The data is replaced, and nothing in 3D is moved, made, deleted or renamed. The message names devices that are new, gone or have another tag. The export of
 another panel is refused. A part whose device is gone has a row of its own in the list, in the group **Not in export**.
+
+### Rails in the list
+
+The rails are what `export` writes as rails ([runs](#the-panel-drawing-file)). They are numbered as ECAD numbers them (`run_names` in `crates/ecad-electrical/src/panel/checks.rs`), so that `Rail 1` is
+the same in both: the plate's before the door's, then by the upper edge from the top, then by the left edge, then by id. The places compared are those of the file, rounded alike. A rail on neither face is not in
+the file and has no row; while the plate or the door is not assigned, the rails in its folder are listed all the same. They are no devices: they do not count, and the entries for devices refuse them. A click selects the rail's
+bodies, not the whole folder, and frames it with the devices on it.
 
 ### Assigning
 
@@ -232,7 +239,7 @@ the manifest. SolidCraft lets a plugin add a group to one of its tabs and no tab
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
 - **The list** is a table, as SolidCraft's trees are not drawn yet, with the columns **Device** and **Part**. Its first row, **All devices**, is the count, whatever was done last. Then come the groups,
-  Cabinet and one for each letter code, closed until they are clicked, each with its devices in the order of their tags. What a row says is made in one place, `Row::cells` in `list.rs`. In a
+  Cabinet, one for the rails and one for each letter code, closed until they are clicked, each with its devices in the order of their tags. What a row says is made in one place, `Row::cells` in `list.rs`. In a
   design with no panel the list has the panels waiting.
 - **The columns** are equally wide, and SolidCraft cuts off what is too long: the declaration has no width, and no divider can be dragged. In the narrowest panel, 240 points, a tag of seven
   characters fits. So the mounting plate is **Plate** in the first column, with its name in the second.

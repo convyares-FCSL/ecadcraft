@@ -24,7 +24,6 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::block::Block;
 use crate::design::{self, Body, Built, Design};
@@ -35,10 +34,11 @@ use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
 use crate::kept::{Found, Kept};
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
+use crate::rails::{self, Run, is_square, side_of};
 use crate::record;
 use crate::role::{PLATE_RUNS, Role};
 use crate::shape::{Counted, Same, Shape};
-use crate::standing::{self, REACH_MM, Sheet};
+use crate::standing::Sheet;
 use crate::stood::{self, Stood, left_off};
 use crate::studio::{Studio, Subject, Swing};
 use crate::waiting::Place;
@@ -59,9 +59,6 @@ const WALL_MM: f64 = 3.0;
 const CUT_ROOM_MM: f64 = 5.0;
 /// How far a hole's size, and one that was not moved, may be from the cut-out's.
 const HOLE_MM: f64 = 0.05;
-/// How far a rail's section may be from its profile's.
-const SECTION_MM: f64 = 1.0;
-
 /// What to do with a part that may have changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NotSure {
@@ -102,25 +99,11 @@ struct Part {
     detailed: bool,
 }
 
-/// One rail or trunking run.
-struct Run {
-    id: String,
-    side: Side,
-    flat: Flat,
-    horizontal: bool,
-    word: Option<String>,
-    is_rail: bool,
-}
-
 /// Why a component is not placed, as the file says it.
 struct LeftOut {
     name: String,
     why: &'static str,
     device: Option<String>,
-}
-
-fn is_square(r: &Rotation) -> bool {
-    r.iter().flatten().all(|v| v.abs() < 1e-6 || (v.abs() - 1.0).abs() < 1e-6)
 }
 
 pub(crate) fn sizes<const N: usize>(v: &Value) -> Option<[f64; N]> {
@@ -313,53 +296,6 @@ pub(crate) fn sheets(built: &[Built]) -> (Sheet, Sheet) {
     (Sheet::of("mounting plate", &role_blocks(built, Role::Plate)), door)
 }
 
-/// One rail or trunking run in 3D.
-struct RunIn3d<'a> {
-    id: String,
-    name: String,
-    block: Block,
-    /// The face its folder is for.
-    face: Face,
-    holder: &'a Built,
-}
-
-/// The rails and trunking of the enclosure `enclosure`: each body or component in the folders for them.
-fn runs_in<'a>(enclosure: &str, built: &'a [Built]) -> Vec<RunIn3d<'a>> {
-    let mut runs = Vec::new();
-    let id_from = |of: [&str; 2]| {
-        let hash = Sha256::digest([enclosure, of[0], of[1]].join("\n").as_bytes());
-        format!("pni-{}", hash.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
-    };
-    for c in built {
-        let Role::Runs(face) = c.role else { continue };
-        // A model placed here is one run whatever it is made of; a body drawn here is one by itself.
-        let mut groups: BTreeMap<String, (String, Vec<&Body>)> = BTreeMap::new();
-        for b in &c.bodies {
-            let key = b.path.get(c.path.len()).map_or_else(|| format!("body {}", b.name()), |o| format!("placement {o}"));
-            groups.entry(key).or_insert_with(|| (b.name().to_string(), Vec::new())).1.push(b);
-        }
-        let boxes: Vec<(String, String, Block)> = (groups.into_iter())
-            .filter_map(|(key, (name, of))| Some((key, name.clone(), Block::around(&name, of.iter().map(|b| &b.block))?)))
-            .collect();
-        let within = |a: &Block, b: &Block| (0..3).all(|k| a.min[k] >= b.min[k] - 0.02 && a.max[k] <= b.max[k] + 0.02);
-        for (i, (key, name, b)) in boxes.iter().enumerate() {
-            // A lid or a base inside another is a piece of that.
-            let piece = boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b)));
-            if !piece {
-                runs.push(RunIn3d { id: id_from([&json!(c.path).to_string(), key]), name: name.clone(), block: b.clone(), face, holder: c });
-            }
-        }
-    }
-    runs
-}
-
-fn side_of(face: Face) -> Side {
-    match face {
-        Face::Plate => Side::Plate,
-        Face::Door => Side::Door,
-    }
-}
-
 /// The wall of the enclosure that `b` is at: the nearest that it touches ([`WALL_MM`]), in front of whose face its middle lies.
 fn wall_of(b: &Block, enclosure: &Block) -> Option<Side> {
     let clear = |side: Side| {
@@ -454,29 +390,13 @@ impl Exporting<'_> {
         Ok(found)
     }
 
-    /// The rails and trunking ([`runs_in`]), each on its face or left out.
+    /// The rails and trunking (`rails`), each on its face or left out.
     fn find_runs(&mut self, found: &mut Placed, plate: &Sheet, door: &Sheet) {
         let enclosure = self.panel["enclosure"].as_str().unwrap_or_default();
-        let mut off = Vec::new();
-        for RunIn3d { id, name, block: b, face: folder, holder: c } in runs_in(enclosure, &self.design.built) {
-            let on = standing::faces_of(&b, plate, door);
-            let Some(face) = on.iter().find(|f| **f == folder).or(on.first()).filter(|_| is_square(&c.rotation)) else {
-                off.push(name);
-                continue;
-            };
-            let side = side_of(*face);
-            let flat = side.flat_box(&b);
-            let [w, h, depth] = flat.size();
-            let (width, horizontal) = if w >= h { (h, true) } else { (w, false) };
-            let near = |a: f64, b: f64| (a - b).abs() <= SECTION_MM;
-            let by_section = [("ts35x7.5", 35.0, 7.5), ("ts35x15", 35.0, 15.0), ("ts15", 15.0, 5.5)];
-            let section = by_section.iter().find(|(_, w, d)| near(width, *w) && near(depth, *d)).map(|(word, _, _)| (*word).to_string());
-            let is_rail = (near(width, 35.0) || near(width, 15.0)) && depth <= 16.0;
-            let word = section.filter(|_| is_rail);
-            found.runs.push(Run { id, side, flat, horizontal, word, is_rail });
-        }
-        for name in off {
-            self.leave(&name, "off_face", None);
+        let (on, off): (Vec<Run>, Vec<Run>) = rails::runs_in(enclosure, &self.design.built, plate, door).into_iter().partition(|r| r.is_on_face);
+        found.runs = on;
+        for r in off {
+            self.leave(&r.called, "off_face", None);
         }
     }
 
@@ -911,9 +831,9 @@ fn agreed(d: &Value) -> Option<Value> {
 
 /// One run as the file has it.
 fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) -> Value {
-    let [w, h, depth] = r.flat.size();
+    let [length, width, depth] = r.sizes();
     let [x, y] = r.flat.centre();
-    let (length, width, from) = if r.horizontal { (w, h, [r.flat.min[0], y]) } else { (h, w, [x, r.flat.min[1]]) };
+    let from = if r.horizontal { [r.flat.min[0], y] } else { [x, r.flat.min[1]] };
     let mut out = json!({
         "id": r.id,
         "enclosure": enclosure,
@@ -932,20 +852,9 @@ fn run_json(r: &Run, enclosure: &Value, at: &dyn Fn(Side, Mm) -> Option<Value>) 
     out
 }
 
-/// The rail the device stands on: one under its middle, with its back no further from it than the reach of a face; of several the one
-/// the export has it on, else the nearest.
+/// The rail the device stands on ([`Run::carries`]): of several the one the export has it on, else the nearest.
 fn rail_of(p: &Part, runs: &[Run], exported: Option<&str>) -> Option<String> {
-    let centre = p.pose.flat.centre();
-    let under = runs.iter().filter(|r| r.is_rail && r.side == p.pose.side).filter_map(|r| {
-        let (along, across) = if r.horizontal { (0, 1) } else { (1, 0) };
-        let line = r.flat.centre()[across];
-        let is_along = centre[along] >= r.flat.min[along] && centre[along] <= r.flat.max[along];
-        let covers = line >= p.pose.flat.min[across] && line <= p.pose.flat.max[across];
-        // On the door's inside a part stands out backwards.
-        let clear = (p.pose.flat.min[2] - r.flat.max[2]).max(r.flat.min[2] - p.pose.flat.max[2]);
-        (is_along && covers && clear <= REACH_MM).then_some((r, (line - centre[across]).abs()))
-    });
-    let under: Vec<(&Run, f64)> = under.collect();
+    let under: Vec<(&Run, f64)> = runs.iter().filter(|r| r.side == p.pose.side).filter_map(|r| Some((r, r.carries(&p.pose.flat)?))).collect();
     let own = under.iter().find(|(r, _)| Some(r.id.as_str()) == exported);
     own.or_else(|| under.iter().min_by(|a, b| a.1.total_cmp(&b.1))).map(|(r, _)| r.id.clone())
 }

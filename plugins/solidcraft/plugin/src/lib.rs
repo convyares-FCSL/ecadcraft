@@ -8,6 +8,7 @@
 //! - `assign`, `unassign` and `auto-assign` say which part the mounting plate, the door, the enclosure and each device is;
 //!   `detail-outline` and `draw-as` choose how `export` draws one (`links`). `goto` shows it (`go`). `assign-unassign` is the
 //!   ribbon's button, which does the one that fits what is selected.
+//! - The list also has the rails, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
 //! - `export` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`export`,
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
@@ -45,6 +46,7 @@ pub mod panels;
 pub mod part_view;
 mod pick;
 pub mod picture;
+mod rails;
 mod record;
 mod role;
 pub mod scan;

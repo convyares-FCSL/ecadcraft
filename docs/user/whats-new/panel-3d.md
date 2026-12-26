@@ -6,6 +6,7 @@
 - The plugin's buttons are the group **ECAD** in SolidCraft's tab **Assemble**, beside Move and Joint. There are seven, each with its own icon. **Panels** shows and hides its two panels.
 - Each device's tag stands at its part in SolidCraft's 3D view. The tags follow at the next **Import/Refresh**, and your own notes are left alone. The tick **Tags in 3D** under **Panels** turns them off.
 - The panel **Devices** in SolidCraft lists the mounting plate, the door, the enclosure and every device, grouped by letter code. Select a part, click its row, press **Assign/Unassign**; the same button takes a device off its part. **Auto assign** takes every part that is called as its device is, and **Make box** makes a box for a device with no model.
+- The rails are in that list too, `Rail 1`, `Rail 2`, by the names ECAD gives them, with profile and length. A click shows the whole rail and what is on it.
 - A click on a device shows its part from the front, with the door and the enclosure out of the way.
 - **Export** in SolidCraft writes every place, rail, trunking run and cut-out and one view of each part, and draws a part again only when its shape changed. It is the one way back: there is no DXF of the panel to place any more.
 - The commands are `panelfrom3d`, and `panelfrom3dinfo`, which says first what it would do, new pictures included. **Detach from 3D** (`paneldetach`) leaves the panel as it is, and **Follow 3D again** (`panelfollow`) takes updates again.
