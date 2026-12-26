@@ -40,3 +40,49 @@ fn report_models_of_a_state_the_project_left_are_dropped() {
     assert!(h.cfg(|p| p.pump_reports()));
     assert_eq!(h.p(|p| p.warm.dropped()), 1, "nothing more dropped");
 }
+
+/// Whenever the build of the list was started and whenever it is put in, it says what one built afterwards says: here the
+/// row of a motor on a supply of another voltage.
+#[test]
+fn a_list_put_in_between_any_two_edits_has_every_row() {
+    for (start, put_in) in (0..=4).flat_map(|i| (i..=4).map(move |j| (i, j))) {
+        let what = format!("started before edit {start}, put in before edit {put_in}");
+        let mut h = H::new(0x0051);
+        let before = |h: &mut H, step: usize| {
+            if step == start {
+                h.cfg(|p| p.pump_checks());
+                assert!(h.cfg(|p| p.warm.wait(WAIT)));
+            }
+            // An edit that builds the views again drops the build under way, and the next one starts here.
+            if step == put_in && !h.cfg(|p| p.pump_checks()) {
+                assert!(h.cfg(|p| p.warm.wait(WAIT)));
+                assert!(h.cfg(|p| p.pump_checks()), "{what}");
+            }
+        };
+        before(&mut h, 0);
+        let mut table = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+        for row in table.as_array_mut().unwrap() {
+            if row["name"] == json!("L1") {
+                row["supply"] = json!("400/230 V 3~ 50 Hz");
+            }
+        }
+        h.run("wiresettings", json!({"potentials": table})).unwrap();
+        before(&mut h, 1);
+        let m: ecad_model::DeviceId = crate::common::id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+        before(&mut h, 2);
+        let doc = h.doc();
+        let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
+            .into_iter()
+            .find(|(t, _, _)| doc.connection_points().get(t).is_some_and(|x| x.device() == Some(m) && !x.protective_earth))
+            .map(|(_, _, p)| p)
+            .unwrap();
+        h.points_at(&[(at.x, at.y + 40.0)]);
+        h.run("wire", json!({"points": [[at.x, at.y], [at.x, at.y + 40.0]], "potential": "L1"})).unwrap();
+        before(&mut h, 3);
+        h.run("setprop", json!({"device": m.hex(), "key": "rating.voltage", "value": "230 V"})).unwrap();
+        before(&mut h, 4);
+        let rows = h.run("checks", json!({"kinds": ["supply-mismatch"]})).unwrap()["total"].clone();
+        assert_eq!(rows, json!(1), "{what}");
+        h.checks_as_built(&what);
+    }
+}

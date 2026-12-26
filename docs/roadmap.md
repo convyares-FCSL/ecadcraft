@@ -238,8 +238,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 | DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
-| DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
-| DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
+| DEV-79 W | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | Mended: the test gives a logo, and two different ones are asked about | Found building PAN-21 |
+| DEV-81 W | The agent test of a supply and a rated voltage always finds its Checks row | Mended: the test wired the motor's first point, which is its earth in one run of four, and an earth has no supply. The list was right; a test puts it in between any two edits and finds every row | Found building AGT-2 |
 
 **Terminals**
 

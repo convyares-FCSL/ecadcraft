@@ -59,7 +59,8 @@
     "checks.which.wire_runs_between_two_enclosures": "{wire} runs from {a} in {from} to {b} in {to} and is in no cable: put it in a cable, or correct a location",
     "symbols.name.motordc": "Motor, DC",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} is a DC motor on an AC supply, {from}",
-    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} is rated {rated}; its supply gives {volts}, {from}"
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} is rated {rated}; its supply gives {volts}, {from}",
+    "panels.heat_load_percent": "Heat load (%)"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -121,7 +122,8 @@
     "checks.which.wire_runs_between_two_enclosures": "{wire} va de {a} dans {from} à {b} dans {to} et n'est dans aucun câble : mettez-le dans un câble, ou corrigez une localisation",
     "symbols.name.motordc": "Moteur à courant continu",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} est un moteur à courant continu sur une alimentation alternative, {from}",
-    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} est assigné à {rated} ; son alimentation donne {volts}, {from}"
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} est assigné à {rated} ; son alimentation donne {volts}, {from}",
+    "panels.heat_load_percent": "Charge thermique (%)"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -183,6 +185,7 @@
     "checks.which.wire_runs_between_two_enclosures": "{wire} führt von {a} in {from} zu {b} in {to} und ist in keinem Kabel: in ein Kabel legen oder einen Einbauort korrigieren",
     "symbols.name.motordc": "Motor, Gleichstrom",
     "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} ist ein Gleichstrommotor an einer Wechselspannungsversorgung, {from}",
-    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} ist für {rated} bemessen; seine Versorgung liefert {volts}, {from}"
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} ist für {rated} bemessen; seine Versorgung liefert {volts}, {from}",
+    "panels.heat_load_percent": "Wärmelast (%)"
   }
 }

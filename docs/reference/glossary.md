@@ -154,9 +154,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed current drawn. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
 | **rating** | — | The figure the manufacturer gives for a device, as typed: its rated current, power or voltage. What it gives in its place is worked out from it. |
-| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a source can give, or an enclosure can lose, for as long as it is asked: a source's rated current, derated where typed; an enclosure's W/K together times (inside limit − ambient). |
+| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a conductor can carry, or a source can give, for as long as it is asked: a wire's or a cable's, as its rating works it out; a source's rated current, derated where typed. Of an enclosure, the heat it can lose: its W/K together times (inside limit − ambient). |
 | **current drawn** (A; from a backplane in mA) | `current_drawn` | What a load takes when running. Of a source, a wire or a cable: what the loads on it take together, after diversity, in the most loaded line. |
-| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity. |
+| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity: **heat load (%)** in the Panels list. |
 | **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' together. |
 | **inrush** (A) | `inrush` | The short current at switch-on, the whole of it. Of a source: the current drawn while its largest load switches on, or all of them when the project says so. |
 | **boost** (A) | `PowerValues::boost` | What a source gives for a short time above its rating. |
