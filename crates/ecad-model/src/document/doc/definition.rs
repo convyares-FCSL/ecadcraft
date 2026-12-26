@@ -37,7 +37,7 @@ pub enum SlotText {
     SupplierPartNo,
     Function,
     Location,
-    /// The rating of the connection point labelled so.
+    /// The rating of the connection point keyed so in the symbol: of the label it has on the device.
     PointRating(String),
     /// A contact table row's nth label (1 to 3: a change-over's common, NC side and NO side), `contact_label.2`.
     ContactLabel(u8),
@@ -395,6 +395,12 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// Whether it says where the texts of a placed copy go, so that no tag block is drawn for it: any slot but the
+    /// ratings of its own connection points, which are drawn as well as the block.
+    pub fn places_own_texts(&self) -> bool {
+        self.texts.iter().any(|t| !matches!(t.text, SlotText::PointRating(_)))
+    }
+
     /// A definition named `name` with nothing in it yet: no origin, graphics, connection points,
     /// bridges, text slots or defaults; a general device; part role other.
     pub fn new(name: DefinitionName) -> Self {

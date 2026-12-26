@@ -53,8 +53,8 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             if let Some(labels) = crate::references::devices::table::offer_labels(doc, c, make, &used) {
                 return Ok(labels);
             }
-            // The digit rule lives in the catalogue (a fuse bank's outputs are not contacts).
-            symbols::rules::sequence_labels(&used, &symbols::rules::bank_outputs(doc, c), if make { &['3', '4'] } else { &['1', '2'] }, &who)
+            // The digit rule lives in the catalogue (a device's outputs are not contacts).
+            symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), if make { &['3', '4'] } else { &['1', '2'] }, &who)
         }
         Kind::TerminalBlock => {
             let highest = used.iter().filter_map(|l| l.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
@@ -68,7 +68,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             s.name.to_lowercase()
         ))),
         // The label rule lives in the catalogue.
-        Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::bank_outputs(doc, c), &['1', '2', '4'], &who),
+        Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), &['1', '2', '4'], &who),
         // A connector half joins by its own rules, through `place`.
         Kind::ConnectorHalf { .. } => Err(CmdError::refused(format!(
             "A {} joins a connector only: place it with Place ▸ Connector, or name a connector.",
@@ -88,6 +88,14 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
                 && offered.len() == labels.len()
             {
                 return Ok(offered);
+            }
+            // A channel drawn apart is its protector's next free one.
+            if s.key == K::Ecpchannel {
+                if symbols::rules::protector(doc, c).is_none() && doc.representations_of(Subject::Device(c)).next().is_some() {
+                    return Err(CmdError::refused(format!("{who} is not an electronic circuit protector; a channel is part of one.")));
+                }
+                let free = (1..=ecad_model::objects::devices::protection::MAX_OUTPUT).map(|n| n.to_string()).find(|l| !used.contains(l));
+                return free.map(|l| vec![l]).ok_or_else(|| CmdError::refused(format!("{who} has no free channel number.")));
             }
             // A device that lists no contacts gives poles drawn one or two at a time its next free numbers: 1/2, then 3/4.
             if matches!(s.key, K::Power1 | K::Power2) {
@@ -255,6 +263,18 @@ pub fn plan_place(
             let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
             ops.extend(first.iter().cloned());
+            // A channel drawn past a protector's last one is one more channel.
+            if s.key.protector_channels().is_some()
+                && let Some(p) = symbols::rules::protector(doc, c)
+                && let Some(last) = labels.iter().filter_map(|l| l.parse::<u8>().ok()).max().filter(|n| *n > p.channels)
+                && let Some(before) = doc.devices().get(&c)
+            {
+                let mut after = before.clone();
+                if let ecad_model::DeviceType::Protection(ecad_model::objects::devices::Protection::ElectronicProtector(p)) = &mut after.device_type {
+                    p.channels = last;
+                }
+                ops.push(Op::ModifyDevice { id: c, before: before.clone(), after });
+            }
             for (td, label) in pairs {
                 if let Some(tid) = have.get(label.as_str()) {
                     shared.push(label.to_string());

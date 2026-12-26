@@ -277,6 +277,28 @@ sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can ha
 Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
 `rating.range` and `rating.safety` the same way.
 
+### Electronic circuit protectors
+
+An electronic circuit protector takes one 24 V feed and gives several channels out, each with an electronic trip set to a
+current of its own. It is one device, `-F01`, and its channels are named as its terminals are: `-F01:3`.
+
+- **Place it** from the Protection symbols, with 2, 4 or 8 channels. For any other number, or to draw each channel on the
+  page where its load is, place its **feed**, then place a **channel** for that device for each one: it takes the next free
+  number. The feed lists its channels and where each is drawn, and a channel shows where its feed is, as a relay and its
+  contacts do. **Channels** is then as many as are drawn; type a higher number for spare ones.
+- **Set currents** is what each channel is set to, written beside it on the page: `1: 4 A; 2: 6 A`. A feed has the row once
+  it has channels. One channel:
+  `setprop {"device": "-F01", "key": "rating.3", "value": "4 A"}`. Everything past a channel is sized for that current, as
+  after a breaker, and [Power](power.md#current) counts the loads of each channel by themselves.
+- **Rating** is what its plate says: the range a channel can be set to, its poles and its voltage (`1–10 A, 1P, 24 V DC`).
+  Typing it leaves the set currents as they are.
+- Its **0 V** is the point `M` and its **reset input** a symbol of its own, `RST`, placed for the same device. A **signal
+  contact** is drawn as any NO, NC or change-over contact of the device, and listed under **Contacts offered**.
+
+A channel with a wire and no current set is not known: what is past it is not judged, and the wire from the supply to the
+protector is sized for all the supply can give
+([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)).
+
 ### Network connections
 
 A device that is on a network says so in **Network connections**: a drive, a valve block, a panel PC, a PLC slot. It has one

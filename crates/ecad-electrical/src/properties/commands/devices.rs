@@ -97,7 +97,7 @@ pub(crate) fn rating_value(doc: &Document, o: ObjectRef, key: &str, value: Optio
         Some(p) if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) => {
             crate::devices::ratings::with_position_rating(d, &who, &crate::terminal_strips::terminal_blocks::fuse_positions(doc, c), p, value)
         }
-        Some(n) => crate::devices::ratings::with_output_rating(d, &who, &crate::symbols::rules::bank_outputs(doc, c), n, value),
+        Some(n) => crate::devices::ratings::with_output_rating(d, &who, &crate::symbols::rules::outputs(doc, c), n, value),
         None => crate::devices::ratings::with_rating(d, &who, value),
     }?;
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))

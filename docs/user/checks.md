@@ -310,7 +310,7 @@ standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is n
 | Location boxes overlap without nesting | `boxes-overlap` | Note | |
 | Location box inside a box of another branch | `box-other-branch` | Note | The box round it is of a location that is neither above nor under its own (`+R2+CP4` in `+R1`). One row a box. Not said between locations that have none above or under them. |
 | More contacts than the part offers | `too-many-contacts` | Warning | |
-| Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
+| Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways, or a channel drawn past the **Channels** of an electronic circuit protector. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
 | Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
 | Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
@@ -416,6 +416,7 @@ first of these found from the wire counts, in full:
 | Upstream | The current that counts |
 | --- | --- |
 | A protective device: a breaker, a fuse, a fuse of a bank or a strip | Its In |
+| A channel of an [electronic circuit protector](devices.md#electronic-circuit-protectors) | The current it is set to |
 | A DC power supply, with no protective device between | Its **Output current** |
 | A transformer, with no protective device between | Its rated secondary current: **Output current** when typed, else its power over its secondary voltage, or for `3~` over 1.732 times that voltage |
 | The incoming supply, with no protective device drawn between | What it is **Protected at** ([Wires](wires.md#what-a-supply-is-protected-at)), when typed |
@@ -432,8 +433,9 @@ wires are not judged.
 
 - *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
   feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
-  - all that the wire feeds, through terminals and branches, is breakers, fuses or fuse banks, each with its rating typed. A
-    lamp, a contact or a plug on the way ends the exception. A fuse bank counts the fuses of all its outputs;
+  - all that the wire feeds, through terminals and branches, is breakers, fuses, fuse banks or electronic circuit protectors, each with its rating typed. A
+    lamp, a contact or a plug on the way ends the exception. A fuse bank counts the fuses of all its outputs, and an electronic circuit
+    protector what all its channels are set to. An output or a channel that has a wire but no current ends the exception;
   - it is a panel wire, not a core of a cable;
   - the supply has a location, and every terminal and breaker on the way is at that same location.
 
@@ -449,7 +451,8 @@ output points and no **Phases** typed gives no result. A load is not compared wi
 wires are.
 
 **Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
-counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A.
+counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A. An electronic circuit protector
+in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A.
 
 **Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
 2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to
@@ -724,7 +727,7 @@ supply's voltage falls, a transformer overheats.
 
 **The rule.** What the source runs is more than its capacity. A breaker or fuse, and a transformer typed as `3~`, run what their
 most loaded line does; a power supply and any other transformer run all their loads together. The capacity is the rated current,
-less its derating: a breaker's In, a power supply's **Output current**, a transformer's **Output current** when typed, else its
+less its derating: a breaker's In, what a channel of an electronic circuit protector is set to, a power supply's **Output current**, a transformer's **Output current** when typed, else its
 power over its secondary voltage, or for `3~` over 1.732 times that voltage. Blank phases count as one phase on a transformer
 with at most two output points.
 
@@ -732,7 +735,7 @@ with at most two output points.
 as nothing, and the row then says at least.
 
 **Fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A, and its lamp takes 8 A. **Not fine.** The same transformer typed
-as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it.
+as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it. Nor is a lamp of 5 A on a channel set to 4 A: `-F01:1 runs 5 A; it gives 4 A`.
 
 **To put it right.** Choose a larger supply, move loads to another one, or correct the current typed on a load.
 

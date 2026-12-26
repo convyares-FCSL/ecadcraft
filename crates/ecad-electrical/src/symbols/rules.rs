@@ -35,7 +35,7 @@ pub fn changeover_labels(used: &BTreeSet<String>, who: &str) -> Result<Vec<Strin
 /// # Semantics
 /// s = 1 + the highest digit among the labels of `used` of the form `[1-9][1-4]` that are not in
 /// `skip`, then the first digit from there whose labels `used` does not already hold. `skip` is a
-/// fuse bank's own outputs ([`bank_outputs`]): fuse `11` or `12` is not a contact, so a fault
+/// device's own outputs ([`outputs`]): fuse `11` or `12` is not a contact, so a fault
 /// contact on a 12-way bank is still `13`/`14`, and an NC skips to `21`/`22`.
 ///
 /// # Errors
@@ -58,10 +58,29 @@ pub fn sequence_labels(used: &BTreeSet<String>, skip: &BTreeSet<String>, suffixe
         .ok_or_else(|| CmdError::refused(format!("{who} already has 9 contacts.")))
 }
 
-/// The output labels of device `c`'s fuse bank, which are not contact labels; empty when it is
-/// not a fuse bank.
-pub(crate) fn bank_outputs(doc: &Document, c: ecad_model::DeviceId) -> BTreeSet<String> {
-    bank_labels(doc, c).into_iter().collect()
+/// The labels of device `c`'s outputs, a fuse bank's ways or an electronic circuit protector's channels, which are not
+/// contact labels; empty for any other device.
+pub(crate) fn outputs(doc: &Document, c: ecad_model::DeviceId) -> BTreeSet<String> {
+    match protector(doc, c) {
+        Some(p) => (1..=p.channels).map(|i| i.to_string()).collect(),
+        None => bank_labels(doc, c).into_iter().collect(),
+    }
+}
+
+/// Device `c` when it is an electronic circuit protector.
+pub(crate) fn protector(doc: &Document, c: ecad_model::DeviceId) -> Option<&ecad_model::objects::devices::ElectronicProtector> {
+    doc.devices().get(&c)?.device_type.as_protection()?.as_electronic()
+}
+
+/// The channels of electronic circuit protector `c`, and the highest number a drawn channel has, when that is past them.
+pub(crate) fn channels_past(doc: &Document, c: ecad_model::DeviceId) -> Option<(u8, u8)> {
+    let channels = protector(doc, c)?.channels;
+    let of = |r: &ecad_model::Representation| {
+        crate::devices::tags::rep_starter(doc, r).filter(|s| s.key.protector_channels().is_some_and(|n| n > 0))?;
+        r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref()?.parse::<u8>().ok()).max()
+    };
+    let drawn = doc.representations_of(Subject::Device(c)).filter_map(|(_, r)| of(r)).max()?;
+    (drawn > channels).then_some((channels, drawn))
 }
 
 /// The output labels of device `c` when it is a fuse bank (its typed `device_type`): `1` to its

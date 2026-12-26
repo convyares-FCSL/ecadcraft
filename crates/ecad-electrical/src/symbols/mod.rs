@@ -195,6 +195,12 @@ ecad_model::word_enum! {
         Mcb3,
         Mpcb3,
         Overload3,
+        Ecp2,
+        Ecp4,
+        Ecp8,
+        Ecpfeed,
+        Ecpchannel,
+        Ecpreset,
         Prox3,
         Floatno,
         Floatnc,
@@ -354,7 +360,13 @@ impl StarterKey {
             | K::Fusebank12
             | K::Mcb3
             | K::Mpcb3
-            | K::Overload3 => DeviceGroup::Protection,
+            | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset => DeviceGroup::Protection,
             K::Coil
             | K::No
             | K::Nc
@@ -498,6 +510,12 @@ impl StarterKey {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -630,6 +648,15 @@ impl StarterKey {
     }
 }
 
+impl StarterKey {
+    /// The channels a symbol of an electronic circuit protector draws (`ecp4` → 4, its feed and its reset input none);
+    /// `None` for any other key.
+    pub fn protector_channels(self) -> Option<u8> {
+        const DRAWN: &[(StarterKey, u8)] = &[(K::Ecp2, 2), (K::Ecp4, 4), (K::Ecp8, 8), (K::Ecpfeed, 0), (K::Ecpchannel, 1), (K::Ecpreset, 0)];
+        DRAWN.iter().find(|(k, _)| *k == self).map(|(_, n)| *n)
+    }
+}
+
 impl std::fmt::Display for StarterKey {
     /// Its word.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -748,6 +775,7 @@ impl Starter {
         let mut d = Definition {
             bridges,
             graphics,
+            texts: printed::texts(self.key, &connection_points),
             connection_points,
             device_type: self.device_type(),
             part_role: self.part_role(),
@@ -813,6 +841,12 @@ impl Starter {
                     ways,
                     ..Default::default()
                 }));
+            }
+            // An electronic circuit protector stores its channels in the same way.
+            if let Some(channels) = self.key.protector_channels() {
+                return DeviceType::Protection(ecad_model::objects::devices::Protection::ElectronicProtector(
+                    ecad_model::objects::devices::ElectronicProtector { channels, ..Default::default() },
+                ));
             }
             return DeviceType::Protection(kind.empty());
         }

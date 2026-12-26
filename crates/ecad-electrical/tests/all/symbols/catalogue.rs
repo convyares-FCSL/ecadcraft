@@ -67,6 +67,12 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("mcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0110),
     ("mpcb3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0111),
     ("overload3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0112),
+    ("ecp2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0115),
+    ("ecp4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0116),
+    ("ecp8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0117),
+    ("ecpfeed", 0x0000_ecad_0018_5ea1_0000_0000_0001_0118),
+    ("ecpchannel", 0x0000_ecad_0018_5ea1_0000_0000_0001_0119),
+    ("ecpreset", 0x0000_ecad_0018_5ea1_0000_0000_0001_011a),
     ("prox3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0201),
     ("floatno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0202),
     ("floatnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0203),
@@ -216,9 +222,9 @@ fn every_starter_is_valid_and_on_the_grid() {
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
     // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
-    // 20 + 21 + 27 + 8, the multi-level terminal blocks (31), connector pins (3), cable marks (2),
+    // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3) and channel cells (7).
-    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 31 + 3 + 2 + 3 + 7);
+    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -255,6 +261,12 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("mcb3", 12.75, 15.0, "1/2/3/4/5/6"),
     ("mpcb3", 13.5, 15.0, "1/2/3/4/5/6"),
     ("overload3", 14.0, 10.0, "1/2/3/4/5/6"),
+    ("ecp2", 32.5, 30.0, "L+/M/1/2"),
+    ("ecp4", 52.5, 30.0, "L+/M/1/2/3/4"),
+    ("ecp8", 92.5, 30.0, "L+/M/1/2/3/4/5/6/7/8"),
+    ("ecpfeed", 14.0, 30.0, "L+/M"),
+    ("ecpchannel", 15.0, 26.0, "1"),
+    ("ecpreset", 5.0, 7.5, "RST"),
     ("prox3", 20.0, 10.0, "1/3/4"),
     ("floatno", 4.75, 10.0, "13/14"),
     ("floatnc", 5.75, 10.0, "11/12"),
@@ -428,6 +440,7 @@ fn changeover_labels_follow_the_sequence_digit() {
 fn quiet_points_table() {
     let quiet = |key: &str| by_key(key).map(|s| s.labels().into_iter().filter(|l| is_quiet(s, l)).collect::<Vec<_>>()).unwrap_or_default();
     assert_eq!(quiet("fusebank4"), ["M", "1", "2", "3", "4"]);
+    assert_eq!(quiet("ecp2"), ["M", "1", "2"]);
     assert_eq!(quiet("rj45").len(), 9);
     assert!(quiet("co").is_empty());
     assert!(quiet("coil").is_empty());
@@ -473,7 +486,22 @@ fn search_table() {
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"]);
     assert_eq!(
         keys("fuse"),
-        ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]
+        [
+            "fuse",
+            "fuse_terminal_block",
+            "fusebank4",
+            "fusebank6",
+            "fusebank8",
+            "fusebank10",
+            "fusebank12",
+            "ecp2",
+            "ecp4",
+            "ecp8",
+            "ecpfeed",
+            "ecpchannel",
+            "ecpreset",
+            "terminal_block_fuse"
+        ]
     );
     assert_eq!(
         keys("protection"),
@@ -490,7 +518,13 @@ fn search_table() {
             "isolator3",
             "mcb3",
             "mpcb3",
-            "overload3"
+            "overload3",
+            "ecp2",
+            "ecp4",
+            "ecp8",
+            "ecpfeed",
+            "ecpchannel",
+            "ecpreset"
         ]
     );
     assert!(keys("xyz").is_empty());

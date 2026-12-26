@@ -9,8 +9,8 @@
 //!   through terminal blocks and branches, is the line side of protective devices with a known In; and every place on its
 //!   way, from the supply to those devices, is at the supply's own location. A supply with no location has no exception, as
 //!   it is not known what is inside. A contact, a plug or anything else past the wire ends it.
-//! - Each pole fed counts its In. A fuse bank counts the fuses of all its outputs that have one; an output with a wire and
-//!   no fuse rating is not known.
+//! - Each pole fed counts its In. A fuse bank counts the fuses of all its outputs that have one, an electronic circuit
+//!   protector what its channels are set to, at their + only; an output with a wire and no rated current is not known.
 //! - Wires in a ring feed all that hangs on the ring.
 //! - **In parallel** ([`Parallel`]): conductors that run between the same two places share the current, by their
 //!   resistance when the size and length of every one is known, else equally, and that is said. A place is a connection
@@ -24,7 +24,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, Polarity, PotentialId, WireId};
 
 use super::circuit::is_panel_wire;
@@ -408,14 +407,14 @@ fn fed_at(doc: &Document, supply: DeviceId, c: DeviceId, t: ConnectionPointId, s
     }
     let Some(point) = doc.connection_points().get(&t) else { return Feeds::Other };
     let label = point.label.as_deref().unwrap_or_default();
-    match trace::overcurrent_kind(doc, c) {
-        Some(kind) if kind.load_side(label) || point.protective_earth => Feeds::Other,
-        Some(ProtectionKind::FuseBank) if point.polarity == Some(Polarity::Minus) => Feeds::Other,
-        Some(ProtectionKind::FuseBank) => {
+    match trace::overcurrent(doc, c) {
+        Some(p) if p.load_side(label) || point.protective_earth => Feeds::Other,
+        Some(p) if p.kind().by_output() && !p.fed_at(point) => Feeds::Other,
+        Some(p) if p.kind().by_output() => {
             let mut amps = 0.0;
             for (out, x) in doc.connection_points_of(c) {
                 let label = x.label.as_deref().unwrap_or_default();
-                if !ProtectionKind::FuseBank.load_side(label) {
+                if !p.load_side(label) {
                     continue;
                 }
                 match trace::amps_of(doc, c, Some(label)) {

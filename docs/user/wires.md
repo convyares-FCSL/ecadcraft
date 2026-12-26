@@ -112,7 +112,7 @@ Some devices work one way round only: a power supply, a sensor, a coil with a di
   goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
 
 Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
-round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank, an electronic circuit protector and the supply points of
 PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
 +, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
 

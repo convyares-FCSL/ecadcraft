@@ -15,7 +15,14 @@
     "cmd.showwireorder": "Show Wire Order",
     "defaults.wires.tee_form": "T's drawn as",
     "commands.ribbon.dot_angle": "Dot / Angle",
-    "printed.ferrule_of_size": "Ferrule {size}"
+    "printed.ferrule_of_size": "Ferrule {size}",
+    "symbols.name.ecp2": "Electronic circuit protector, 2 channels",
+    "symbols.name.ecp4": "Electronic circuit protector, 4 channels",
+    "symbols.name.ecp8": "Electronic circuit protector, 8 channels",
+    "symbols.name.ecpfeed": "Electronic circuit protector, feed",
+    "symbols.name.ecpchannel": "Electronic circuit protector, channel",
+    "symbols.name.ecpreset": "Electronic circuit protector, reset input",
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} draws channel {drawn}; its Channels is {stored}"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -33,7 +40,14 @@
     "cmd.showwireorder": "Afficher l'ordre de câblage",
     "defaults.wires.tee_form": "T dessinés en",
     "commands.ribbon.dot_angle": "Point / Angle",
-    "printed.ferrule_of_size": "Embout {size}"
+    "printed.ferrule_of_size": "Embout {size}",
+    "symbols.name.ecp2": "Disjoncteur électronique, 2 voies",
+    "symbols.name.ecp4": "Disjoncteur électronique, 4 voies",
+    "symbols.name.ecp8": "Disjoncteur électronique, 8 voies",
+    "symbols.name.ecpfeed": "Disjoncteur électronique, alimentation",
+    "symbols.name.ecpchannel": "Disjoncteur électronique, voie",
+    "symbols.name.ecpreset": "Disjoncteur électronique, entrée de réarmement",
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} dessine la voie {drawn} ; ses voies sont au nombre de {stored}"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -51,6 +65,13 @@
     "cmd.showwireorder": "Verdrahtungsreihenfolge zeigen",
     "defaults.wires.tee_form": "T gezeichnet als",
     "commands.ribbon.dot_angle": "Punkt / Winkel",
-    "printed.ferrule_of_size": "Aderendhülse {size}"
+    "printed.ferrule_of_size": "Aderendhülse {size}",
+    "symbols.name.ecp2": "Elektronischer Schutzschalter, 2 Kanäle",
+    "symbols.name.ecp4": "Elektronischer Schutzschalter, 4 Kanäle",
+    "symbols.name.ecp8": "Elektronischer Schutzschalter, 8 Kanäle",
+    "symbols.name.ecpfeed": "Elektronischer Schutzschalter, Einspeisung",
+    "symbols.name.ecpchannel": "Elektronischer Schutzschalter, Kanal",
+    "symbols.name.ecpreset": "Elektronischer Schutzschalter, Rücksetzeingang",
+    "checks.which.who_draws_channel_drawn_its_channels_is_stored": "{who} zeichnet Kanal {drawn}; Kanäle ist {stored}"
   }
 }

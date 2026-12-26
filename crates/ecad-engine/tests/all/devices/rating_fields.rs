@@ -51,6 +51,7 @@ fn every_rating_field_is_a_row_set_through_its_type() {
         "coil",
         "prox3",
         "fusebank4",
+        "ecp4",
         "socket4",
         "plccpu",
         "plcdi",

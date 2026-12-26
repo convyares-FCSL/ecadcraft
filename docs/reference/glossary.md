@@ -42,6 +42,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **motor circuit breaker** | A breaker set to a motor's current within its range, which also trips on overload (`-Q12`, `2.5–4 A, 50 kA`). "MPCB" is acceptable where space is tight. |
 | **overload relay** | A thermal relay set to a motor's current; it opens its own NC contact, not the circuit (`-F10`, `2.5–4 A, class 10`). |
 | **fuse bank** | One device holding several fuses fed from one supply point, with a connection point and a rating per fuse: `-F01:L+`, `-F01:3`. |
+| **electronic circuit protector** | One device with one feed and several channels out, each an electronic trip set to a current of its own: `-F01:L+`, `-F01:3`. "ECP" is acceptable where space is tight. |
 | **fuse terminal block** | A fuse in a DIN-rail terminal housing, placed as a protection device of its own (protection type `FuseTerminalBlock`): `-F02`. A terminal strip can also hold fuse positions (terminal block type fuse), each with its own rating. |
 | **connector half** | The plug or the socket side of a connector, drawn as a body with one connection point per pin. Mated pins of the two halves are one net: `-X03:1`. |
 | **bulkhead** | A connector through a panel wall; each pin is one connection point that wires reach from both sides: `-X04:1`. |
@@ -148,7 +149,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 
 | Word | In code | Means |
 | --- | --- | --- |
-| **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
+| **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, one channel of an electronic circuit protector, a fuse position of a terminal strip, a power supply's output. |
 | **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed supply current. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
 | **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |

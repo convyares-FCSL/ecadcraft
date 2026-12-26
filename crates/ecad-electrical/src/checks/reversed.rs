@@ -13,7 +13,6 @@
 
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::PotentialKind;
-use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{DeviceType, Polarity};
 
 use super::miswired::{device_shorts, net_of};
@@ -37,10 +36,10 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
             Step::Found(..) | Step::Stop => Vec::new(),
         },
         Some(DeviceType::Protection(p)) if p.overcurrent() => {
-            if p.kind() == ProtectionKind::FuseBank {
-                // Every way of a bank is fed from its one + point.
+            if p.kind().by_output() {
+                // Every output is fed from its one + point.
                 let feeds = |y: &ecad_model::ConnectionPoint| y.polarity == Some(Polarity::Plus);
-                let way = label.parse::<u32>().is_ok();
+                let way = p.load_side(label);
                 doc.connection_points_of(c).filter(|(_, y)| way && feeds(y)).map(|(id, _)| id).collect()
             } else {
                 pair(label).map(|o| labelled(&o)).unwrap_or_default()

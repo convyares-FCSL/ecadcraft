@@ -1,7 +1,8 @@
 //! The load tree: each source and what it feeds, traced from the drawing.
 //!
 //! # Semantics
-//! - A **source** ([`SourceKey`]) is an overcurrent protective device (one per fuse-bank output), a
+//! - A **source** ([`SourceKey`]) is an overcurrent protective device (one per fuse-bank output or
+//!   protector channel), a
 //!   fuse position of a terminal strip, a power supply or transformer, or a PLC node's backplane.
 //!   An RCD is not one: it is crossed by pole.
 //! - Each source is walked breadth-first from its output points ([`outputs`]): a protective device's
@@ -33,15 +34,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::wiring::{self, PotentialKind};
-use ecad_model::objects::devices::{Operator, ProtectionKind};
+use ecad_model::objects::devices::{Operator, Protection, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
-use super::trace::{contact_points, crossed, pair};
+use super::trace::{contact_points, crossed, overcurrent, pair};
 
 /// Most nets one source's walk visits.
 pub const MAX_TREE_NETS: usize = 4096;
 
-/// A source: a device, and the output of a fuse bank or the position of a strip fuse.
+/// A source: a device, and the output of a fuse bank, the channel of a protector or the position of a strip fuse.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SourceKey {
     pub device: DeviceId,
@@ -64,6 +65,7 @@ pub enum SourceType {
     MotorBreaker,
     FuseTerminal,
     FuseBankOutput,
+    ProtectorChannel,
     StripFuse,
     PowerSupply,
     Transformer,
@@ -80,6 +82,7 @@ impl SourceType {
             SourceType::MotorBreaker => "Motor circuit breaker",
             SourceType::FuseTerminal => "Fuse terminal",
             SourceType::FuseBankOutput => "Fuse bank output",
+            SourceType::ProtectorChannel => "Protector channel",
             SourceType::StripFuse => "Strip fuse",
             SourceType::PowerSupply => "Power supply",
             SourceType::Transformer => "Transformer",
@@ -256,13 +259,6 @@ impl LoadTree {
     }
 }
 
-/// The kind of a protective device that is a source.
-fn protective_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
-    use crate::devices::traits::Protects;
-    let DeviceType::Protection(p) = &doc.devices().get(&c)?.device_type else { return None };
-    p.overcurrent().then(|| p.kind())
-}
-
 /// The connection point's label.
 fn label(doc: &Document, t: ConnectionPointId) -> String {
     doc.connection_points().get(&t).and_then(|x| x.label.as_ref()).map(ToString::to_string).unwrap_or_default()
@@ -285,19 +281,19 @@ pub fn sources(doc: &Document) -> Vec<(SourceKey, SourceType)> {
     doc.devices().keys().flat_map(|c| device_sources(doc, *c)).collect()
 }
 
-/// The sources device `c` is (several for a fuse bank or a strip with fuse positions).
+/// The sources device `c` is (several for a fuse bank, a protector or a strip with fuse positions).
 pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType)> {
     let mut out = Vec::new();
     let c = &c;
     if let Some(d) = doc.devices().get(c) {
         match &d.device_type {
-            DeviceType::Protection(_) => match protective_kind(doc, *c) {
-                Some(ProtectionKind::FuseBank) => {
-                    let mut outs: Vec<String> =
-                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| ProtectionKind::FuseBank.load_side(l)).collect();
+            DeviceType::Protection(p) => match overcurrent(doc, *c).map(Protection::kind) {
+                Some(kind @ (ProtectionKind::FuseBank | ProtectionKind::ElectronicProtector)) => {
+                    let ty = if kind == ProtectionKind::FuseBank { SourceType::FuseBankOutput } else { SourceType::ProtectorChannel };
+                    let mut outs: Vec<String> = doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| p.load_side(l)).collect();
                     outs.sort_by_key(|l| (l.parse::<u32>().unwrap_or(u32::MAX), l.clone()));
                     outs.dedup();
-                    out.extend(outs.into_iter().map(|o| (SourceKey { device: *c, output: Some(o) }, SourceType::FuseBankOutput)));
+                    out.extend(outs.into_iter().map(|o| (SourceKey { device: *c, output: Some(o) }, ty)));
                 }
                 Some(ProtectionKind::Fuse) => out.push((SourceKey::of(*c), SourceType::Fuse)),
                 Some(ProtectionKind::Mcb) => out.push((SourceKey::of(*c), SourceType::Mcb)),
@@ -341,10 +337,12 @@ pub(super) fn is_supplied(doc: &Document, t: ConnectionPointId) -> bool {
 pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
     let c = key.device;
     match ty {
-        SourceType::FuseBankOutput => doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect(),
+        SourceType::FuseBankOutput | SourceType::ProtectorChannel => {
+            doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect()
+        }
         SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::MotorBreaker | SourceType::FuseTerminal => {
-            let Some(kind) = protective_kind(doc, c) else { return Vec::new() };
-            doc.connection_points_of(c).filter(|(t, _)| kind.load_side(&label(doc, *t))).map(|(t, _)| t).collect()
+            let Some(p) = overcurrent(doc, c) else { return Vec::new() };
+            doc.connection_points_of(c).filter(|(t, _)| p.load_side(&label(doc, *t))).map(|(t, _)| t).collect()
         }
         SourceType::StripFuse => crate::terminal_strips::terminal_blocks::positions(doc, c)
             .into_iter()
@@ -359,7 +357,8 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
     }
 }
 
-/// The points a protective device or fuse position is fed at; a fuse bank at its own feed, not at its minus or its earth.
+/// The points a protective device or fuse position is fed at; one with outputs at its own feed, not at
+/// its minus or its earth.
 pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<ConnectionPointId> {
     if ty == SourceType::StripFuse {
         let position =
@@ -367,10 +366,8 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
         let points = position.into_iter().flat_map(|p| p.levels.into_values().flatten());
         return points.filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 < 2).collect();
     }
-    let Some(kind) = protective_kind(doc, key.device) else { return Vec::new() };
-    let feeds =
-        |x: &ecad_model::ConnectionPoint| ty != SourceType::FuseBankOutput || !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus);
-    let points = doc.connection_points_of(key.device).filter(|(t, x)| !kind.load_side(&label(doc, *t)) && feeds(x));
+    let Some(p) = overcurrent(doc, key.device) else { return Vec::new() };
+    let points = doc.connection_points_of(key.device).filter(|(t, x)| !p.load_side(&label(doc, *t)) && (!p.kind().by_output() || p.fed_at(x)));
     points.map(|(t, _)| t).collect()
 }
 
@@ -378,8 +375,11 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
 /// point of its pole.
 pub(crate) fn fed_at(doc: &Document, t: ConnectionPointId, device: DeviceId, output: Option<String>) -> Vec<ConnectionPointId> {
     if output.is_some() {
-        let strip = matches!(doc.devices().get(&device).map(|d| &d.device_type), Some(DeviceType::TerminalStrip(_)));
-        let ty = if strip { SourceType::StripFuse } else { SourceType::FuseBankOutput };
+        let ty = match doc.devices().get(&device).map(|d| &d.device_type) {
+            Some(DeviceType::TerminalStrip(_)) => SourceType::StripFuse,
+            Some(DeviceType::Protection(Protection::ElectronicProtector(_))) => SourceType::ProtectorChannel,
+            _ => SourceType::FuseBankOutput,
+        };
         return supply_side(doc, &SourceKey { device, output }, ty);
     }
     let Some(other) = pair(&label(doc, t)) else { return Vec::new() };
@@ -542,8 +542,9 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
         let drawn = crate::connectors::drawn(doc, c);
         return Reach::Cross(drawn.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default());
     }
-    if let Some(kind) = protective_kind(doc, c) {
-        if kind.load_side(&l) {
+    if let Some(p) = overcurrent(doc, c) {
+        let other = p.as_electronic().is_some() && doc.connection_points().get(&t).is_some_and(|x| !p.fed_at(x));
+        if p.load_side(&l) || other {
             return Reach::Stop;
         }
         let keys = device_sources(doc, c).into_iter().map(|(k, _)| k).collect();
@@ -636,7 +637,7 @@ fn fed_on(
     let net = |p: &ConnectionPointId| conn.net_of(&Node::ConnectionPoint(*p));
     // A fuse of a strip or of a bank is fed at the points of its position, or of the bank, that are no output.
     let common: Vec<ConnectionPointId> = match ty {
-        SourceType::StripFuse | SourceType::FuseBankOutput => supply_side(doc, key, ty),
+        SourceType::StripFuse | SourceType::FuseBankOutput | SourceType::ProtectorChannel => supply_side(doc, key, ty),
         _ => Vec::new(),
     };
     let mut on: BTreeMap<NetKey, BTreeSet<Option<NetKey>>> = BTreeMap::new();

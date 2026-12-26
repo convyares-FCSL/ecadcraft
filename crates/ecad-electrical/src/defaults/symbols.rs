@@ -102,6 +102,12 @@ prefixes! {
     MCB3 = Mcb3 "mcb3", "MCB 3-pole";
     MPCB3 = Mpcb3 "mpcb3", "Motor circuit breaker, 3-pole";
     OVERLOAD3 = Overload3 "overload3", "Overload relay, 3-pole";
+    ECP2 = Ecp2 "ecp2", "Electronic circuit protector, 2 channels";
+    ECP4 = Ecp4 "ecp4", "Electronic circuit protector, 4 channels";
+    ECP8 = Ecp8 "ecp8", "Electronic circuit protector, 8 channels";
+    ECPFEED = Ecpfeed "ecpfeed", "Electronic circuit protector, feed";
+    ECPCHANNEL = Ecpchannel "ecpchannel", "Electronic circuit protector, channel";
+    ECPRESET = Ecpreset "ecpreset", "Electronic circuit protector, reset input";
     PROX3 = Prox3 "prox3", "Proximity switch, 3-wire PNP";
     FLOATNO = Floatno "floatno", "Float switch, NO";
     FLOATNC = Floatnc "floatnc", "Float switch, NC";

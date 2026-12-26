@@ -59,6 +59,10 @@ pub enum FieldType {
     Control,
     /// A fuse bank's fuses by output (`1: 4 A; 2: 6.3 A, T`).
     FuseOutputs,
+    /// How many channels a device has (`4`).
+    Count,
+    /// The current each channel of a protector is set to (`1: 4 A; 2: 6 A`).
+    ChannelCurrents,
     /// A current setting range (`2.5–4 A`).
     CurrentRange,
     /// What a sensor senses: one of the listed, or one of the person's own.
@@ -88,6 +92,8 @@ impl FieldType {
             FieldType::SupplyVoltages => "supply_voltages",
             FieldType::Control => "control",
             FieldType::FuseOutputs => "fuse_outputs",
+            FieldType::Count => "count",
+            FieldType::ChannelCurrents => "channel_currents",
             FieldType::CurrentRange => "current_range",
             FieldType::Sensing => "sensing",
             FieldType::Signal => "signal",
@@ -114,6 +120,8 @@ impl FieldType {
             | FieldType::SupplyVoltages
             | FieldType::Control
             | FieldType::FuseOutputs
+            | FieldType::Count
+            | FieldType::ChannelCurrents
             | FieldType::Sensing
             | FieldType::Signal
             | FieldType::MeasuringRange => "",
@@ -140,6 +148,8 @@ impl FieldType {
             FieldType::SupplyVoltages => "230 V AC / 24 V AC",
             FieldType::Control => "coil 24 V DC, 3 W",
             FieldType::FuseOutputs => "1: 4 A; 2: 6.3 A, T",
+            FieldType::Count => "6",
+            FieldType::ChannelCurrents => "1: 4 A",
             FieldType::CurrentRange => "2.5–4 A",
             FieldType::Sensing => "pressure sensor",
             FieldType::Signal => "4..20 mA",
@@ -172,6 +182,8 @@ impl FieldType {
             | FieldType::SupplyVoltages
             | FieldType::Control
             | FieldType::FuseOutputs
+            | FieldType::Count
+            | FieldType::ChannelCurrents
             | FieldType::CurrentRange
             | FieldType::MeasuringRange => &[],
             FieldType::Sensing => Sensing::LABELS,

@@ -207,7 +207,7 @@ impl DeviceGroup {
 pub enum DeviceType {
     /// G and T: power supplies, batteries, transformers.
     PowerSupply(PowerSupply),
-    /// F, and Q's protective switches: fuses, MCBs, RCDs, RCBOs, fuse banks.
+    /// F, and Q's protective switches: fuses, MCBs, RCDs, RCBOs, fuse banks, electronic circuit protectors.
     Protection(Protection),
     /// K and S: relays, contactors, SSRs, timers, push buttons, selectors, switch-disconnectors.
     Switching(Switching),
@@ -484,8 +484,8 @@ pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, Contact
 pub use power_supply::{PowerSupply, Psu, Transformer};
 
 pub use protection::{
-    Breaker, CurrentRange, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType,
-    SingleFuse, TripClass, TripCurve,
+    Breaker, CurrentRange, ElectronicProtector, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo,
+    Rcd, ResidualType, SingleFuse, TripClass, TripCurve,
 };
 
 pub use switching::{Control, Operator, OperatorKind, Switching};

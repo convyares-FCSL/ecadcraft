@@ -463,7 +463,9 @@ breaks a rule here is a read error, naming the field.
   `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
-  designation, at most 16 characters) by output number. `motor_breaker` has a `rated_current`,
+  designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
+  current each channel is set to, in amperes, by channel number), a `current_range`, `poles`, a `rated_voltage` and signal
+  `contacts`. `motor_breaker` has a `rated_current`,
   a `current_range` (`{low, high}` in amperes), a `trip_class`, a `breaking` capacity, `poles`, a `rated_voltage` and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
   `class30`) and auxiliary `contacts`.
 - **Rated frequency.** `psu`, `transformer` and `motor` have a `rated_frequency` in hertz, a supply's of its input: a number (`50.0`), a list of

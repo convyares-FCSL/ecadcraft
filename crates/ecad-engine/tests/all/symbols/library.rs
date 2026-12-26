@@ -542,6 +542,17 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("mpcb3", "Q", "motor circuit breaker", BREAKER, Some((13.5, 15.0)), &[], S1),
         sym("overload3", "F", "overload", SIX, Some((14.0, 10.0)), &[], S1),
     ]);
+    // Electronic circuit protectors: the feed at the origin, channel i at x = 10i, the outputs 30 mm below the feed.
+    for (key, n, width) in [("ecp2", 2, 32.5), ("ecp4", 4, 52.5), ("ecp8", 8, 92.5), ("ecpfeed", 0, 14.0)] {
+        let mut points = vec![("L+".to_string(), 0.0, 15.0), ("M".to_string(), 0.0, -15.0)];
+        points.extend((1..=n).map(|i| (i.to_string(), 10.0 * f64::from(i), -15.0)));
+        let quiet = points.iter().skip(1).map(|p| p.0.clone()).collect();
+        v.push(Sym { key: key.into(), prefix: "F", word: "electronic circuit protector", points, bx: Some((width, 30.0)), quiet, block: S1 });
+    }
+    v.extend([
+        sym("ecpchannel", "F", "channel", &[("1", 0.0, -15.0)], Some((15.0, 26.0)), &["1"], S1),
+        sym("ecpreset", "F", "reset", &[("RST", 0.0, 5.0)], Some((5.0, 7.5)), &["RST"], S1),
+    ]);
     // Stage 2.
     v.extend([
         sym("prox3", "B", "proximity", &[("1", -5.0, 5.0), ("3", -5.0, -5.0), ("4", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
@@ -746,7 +757,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 76, "the test table");
+    assert_eq!(cat.len(), 82, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));

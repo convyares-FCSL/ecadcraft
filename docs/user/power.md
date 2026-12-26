@@ -43,7 +43,7 @@ A PLC slot's heat loss is its dissipation, like every other device's.
 
 ## Current
 
-Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, a fuse position of a
+Each **source** (a fuse, MCB, RCBO or motor circuit breaker, each output of a fuse bank, each channel of an electronic circuit protector, a fuse position of a
 terminal strip, a power supply, a transformer, a PLC node's backplane) is traced from the drawing to what it feeds:
 
 - From its outputs, through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload
