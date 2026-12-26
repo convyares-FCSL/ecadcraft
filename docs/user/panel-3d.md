@@ -240,7 +240,7 @@ plugin enough time to follow those by itself.
 | `On 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign/Unassign: the other loses it |
 | `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
 | `Not in export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
-| `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign/Unassign |
+| `-K1: select its part`, `2 parts are selected` | Nothing was changed. Select one part, then press Assign/Unassign |
 | `-K1 was dealt with just now` | You selected another part and pressed Assign/Unassign without clicking its row first |
 | `… is the part of -K1 and still selected from before` | Select the part that the row you clicked is |
 | `the body selected is in no component of its own` | SolidCraft keeps a tag on a component: make one of the body first |

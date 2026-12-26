@@ -138,10 +138,15 @@ bodies, not the whole component, and frames it with the devices on it.
 
 | Selected in 3D | The row has a part | The row has none |
 | --- | --- | --- |
-| Its own part, as a click on the row leaves it, or nothing | Unassigns it | Says to select its part |
+| Its own part, as a click on the row leaves it | Unassigns it | |
+| Nothing | Unassigns it | Does nothing and says to select its part |
 | Another part | Assigns that in place of the one it had | Assigns it |
 
 For the rows of the rails and the trunking it takes those selected off when all of them are the row's, and else assigns those that are not.
+With nothing selected it does nothing there too.
+
+A press that does nothing for want of a selection is a run that succeeds, as SolidCraft shows one that fails in a red banner. What to do is in **Last message** and
+**Messages**, and an agent gets `"done": false` with the `reason`. It makes no step to undo. `assign`, which an agent runs, refuses instead.
 
 A row on several parts keeps the one of them that is selected. Three things guard against a press that means something else:
 

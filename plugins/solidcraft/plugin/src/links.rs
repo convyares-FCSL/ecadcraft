@@ -984,6 +984,24 @@ enum Press {
     Either,
 }
 
+/// What to do with nothing selected in 3D, for a row that one component is.
+fn select_one(w: &Wanted) -> String {
+    format!("nothing is selected in 3D: select the part that is {}, click {0} in its list and press Assign/Unassign", w.name())
+}
+
+/// As [`select_one`], for a row that several can be.
+fn select_each(role: Role) -> String {
+    let (name, word) = (role.name(), role.word());
+    format!("nothing is selected in 3D: select each component that holds {word}, click {name} in the list Cabinet and press Assign/Unassign")
+}
+
+/// The reply to the person's button that did nothing, as `why` says. The run succeeds, as SolidCraft shows one that fails as a fault, in a red
+/// banner. An agent goes by `done`.
+fn not_done(name: &str, why: &str) -> Value {
+    let message = format!("{}.", why.replacen('n', "N", 1));
+    json!({"done": false, "changed": false, "reason": why, "status": format!("{name}: select its part"), "message": message})
+}
+
 /// Assign the components selected in 3D as `role`, one that several can have, or take them off.
 ///
 /// # Errors
@@ -996,15 +1014,8 @@ fn press_runs(host: &mut dyn Host, l: &Links, role: Role, press: Press) -> Resul
     let of: Vec<&Part> = match (is_off, chosen.is_empty()) {
         (true, true) => l.runs_of(role),
         (true, false) => chosen.iter().map(|(p, _)| *p).filter(|p| is_in(p)).collect(),
-        (false, true) => {
-            return Err(Error::invalid(
-                "component",
-                format!(
-                    "nothing is selected in 3D: select each component that holds {}, click {name} in the list Cabinet and press Assign/Unassign",
-                    role.word()
-                ),
-            ));
-        }
+        (false, true) if press == Press::Either => return Ok(not_done(name, &select_each(role))),
+        (false, true) => return Err(Error::invalid("component", select_each(role))),
         (false, false) => chosen.iter().map(|(p, _)| *p).filter(|p| !is_in(p)).collect(),
     };
     if !is_off {
@@ -1147,6 +1158,7 @@ pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
 }
 
 /// `assign-unassign`: take the row picked off its part when that is what is selected or nothing is, else assign the part selected to it.
+/// With nothing selected for a row that has no part it does nothing and says so ([`not_done`]).
 ///
 /// # Errors
 /// As [`assign`].
@@ -1177,6 +1189,9 @@ pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
     {
         chosen = Selected::One(p, None);
     }
+    if let (Selected::Nothing, Subject::Wanted(w)) = (&chosen, &subject) {
+        return Ok(not_done(w.name(), &select_one(w)));
+    }
     if let Selected::One(p, _) = &chosen
         && let Some(other) = l.wanted_of(p)
         && parts.is_empty()
@@ -1205,12 +1220,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
     };
     let (part, top) = match chosen {
         Selected::One(p, top) => (p, top),
-        Selected::Nothing => {
-            return Err(Error::invalid(
-                "component",
-                format!("nothing is selected in 3D: select the part that is {}, click {0} in its list and press Assign/Unassign", w.name()),
-            ));
-        }
+        Selected::Nothing => return Err(Error::invalid("component", select_one(w))),
         Selected::Unfit(why) => return Err(Error::invalid("component", why)),
     };
     if let Some(run) = l.run_with(part) {

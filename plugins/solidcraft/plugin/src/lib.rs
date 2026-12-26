@@ -282,7 +282,9 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     };
     // A click that opens a group of the list says nothing and leaves 3D alone.
     let is_group = entry == "goto" && reply["said"].is_null();
-    let tags = if RIGHTS_TAGS.contains(&entry) && !is_group { tags::put_right(host)? } else { tags::Done::default() };
+    // Nor does a button that did nothing change the design.
+    let is_idle = is_group || reply["done"] == false;
+    let tags = if RIGHTS_TAGS.contains(&entry) && !is_idle { tags::put_right(host)? } else { tags::Done::default() };
     // Else the person would not know what there is to undo.
     let is_news = tags.is_changed && matches!(entry, "import-refresh" | "refresh");
     let about_tags =

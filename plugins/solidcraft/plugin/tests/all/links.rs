@@ -173,7 +173,17 @@ fn the_one_button_with_nothing_to_go_by_says_what_to_do() {
     assert!(refused(&mut h, BUTTON, None).contains("click one in the list first"));
     assert!(click(&mut h, &id(1)).contains("Select the part in 3D, click -K1 and press Assign/Unassign"));
     assert_eq!(words(&h), "-K1: select its part");
-    assert!(refused(&mut h, BUTTON, None).contains("nothing is selected in 3D: select the part that is -K1"));
+    let before: Vec<Value> = h.components.iter().map(|c| c.properties.clone()).collect();
+    let reply = button(&mut h, BUTTON, None).unwrap();
+    assert_eq!((&reply["done"], &reply["changed"]), (&json!(false), &json!(false)));
+    assert!(reply["reason"].as_str().unwrap().contains("nothing is selected in 3D: select the part that is -K1"), "{reply}");
+    assert!(reply["message"].as_str().unwrap().starts_with("Nothing is selected in 3D"));
+    assert_eq!(words(&h), "-K1: select its part");
+    click(&mut h, "rails");
+    let reply = button(&mut h, BUTTON, None).unwrap();
+    assert!(reply["done"] == false && reply["reason"].as_str().unwrap().contains("select each component that holds rails"), "{reply}");
+    assert_eq!(before, h.components.iter().map(|c| c.properties.clone()).collect::<Vec<_>>());
+    click(&mut h, &id(1));
     pick(&mut h, &["-K1", "-K2"]);
     assert!(refused(&mut h, BUTTON, None).contains("2 parts are selected"));
     // The refusals are no use of the row: with its part selected the button still means it.

@@ -132,6 +132,12 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     ok(sc.plugin("goto", json!({"device": s1})));
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("unassign", json!({}))))), 1);
     assert!(tags(&mut sc).iter().all(|(text, ..)| *text != s1));
+    // The one button with nothing selected succeeds, says so and is no step to undo.
+    ok(sc.plugin("goto", json!({"device": s1})));
+    ok(sc.command("select.set", json!({"items": []})));
+    let mut idle = Value::Null;
+    assert_eq!(made(&mut sc, |sc| idle = ok(sc.plugin("assign-unassign", json!({})))), 0, "{idle}");
+    assert!(idle["done"] == false && idle["reason"].as_str().unwrap().starts_with("nothing is selected in 3D"), "{idle}");
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("auto-assign", json!({}))))), 1);
     is_right(&mut sc, &[&s1]);
     // The one button, pressed twice with no click between.
