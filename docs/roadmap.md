@@ -748,6 +748,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
+| REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
 
 **Checks**
 
