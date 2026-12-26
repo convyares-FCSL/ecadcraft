@@ -27,7 +27,6 @@ use crate::shell::{Tab, Workspace, bar};
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
 pub const SEARCH: &str = "Search commands";
-pub const ADD_TAB: &str = "Add a tab";
 
 /// The ribbon's inset from the window's edges and between its cards.
 const INSET: f32 = 4.0;
@@ -52,6 +51,7 @@ const LIST_W: f32 = 14.0;
 
 /// Terminals' button that opens a menu.
 const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
+const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
 enum Ask {
@@ -72,7 +72,9 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
-    /// The name typed there for an accessory of one's own.
+    /// View ▸ Panels' list is open.
+    pub panels: bool,
+    /// The name typed in Accessory's menu for one of one's own.
     pub accessory_name: String,
     /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
     pub paste: bool,
@@ -302,11 +304,7 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
         }
         x = r.right() + space::XXS;
     }
-    // "+" adds a tab of one's own: not built.
-    let plus = Rect::from_center_size(pos2(x + size::CONTROL_SMALL / 2.0, y), vec2(size::CONTROL_SMALL, size::CONTROL_SMALL));
-    bar::icon_button(ui, plus, Icon::Plus, crate::text::label(ADD_TAB), space::L, false)
-        .on_disabled_hover_text(crate::shell::title_bar::not_in_release(tr!("shell.ribbon.add_tab_why")));
-    plus.right() + space::M
+    x + space::M
 }
 
 /// A tab's name: Draw's first tab is the page type's.
@@ -409,17 +407,23 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             if g.buttons.iter().any(|b| b.run == ACCESSORY) {
                 t.accessory_popup(ui, r);
             }
+            if g.buttons.iter().any(|b| b.run == SIDE_PANELS) {
+                t.panels_popup(ui, r);
+            }
         } else {
             let mut bx = area.left() + space::S;
             for b in g.buttons {
                 let bw = button_width(ui, b, one_row);
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
-                let was_open = t.ribbon.accessories;
+                let was_open = (b.run == ACCESSORY && t.ribbon.accessories) || (b.run == SIDE_PANELS && t.ribbon.panels);
                 if b.run == ACCESSORY {
                     t.accessory_popup(ui, r);
                 }
-                // A click on Accessory while its menu is open only closes the menu.
-                if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|run| *run != ACCESSORY || !was_open) {
+                if b.run == SIDE_PANELS {
+                    t.panels_popup(ui, r);
+                }
+                // A click on Accessory or Panels while its menu is open only closes the menu.
+                if let Some(run) = tool_button(t, ui, r, b, one_row).filter(|_| !was_open) {
                     asks.push(Ask::Run(run));
                 }
                 if let Run::Shell(ShellRun::Mode(m)) = b.run
@@ -498,6 +502,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
+        Run::Shell(ShellRun::SidePanels) => t.ribbon.panels,
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => {
             t.card_is_open(crate::shell::cards::Card::Device) && t.shell.state.right_tab == crate::shell::RightTab::Device
@@ -766,7 +771,7 @@ impl App {
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
-            ShellRun::Mode(_) | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
+            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks | ShellRun::Split => Ok(()),
             ShellRun::PageChecks => need(open && self.panel.active.is_some()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
@@ -942,6 +947,7 @@ impl App {
                 }
             }
             Run::Shell(s) => match s {
+                ShellRun::SidePanels => self.ribbon.panels = true,
                 ShellRun::Panel(tab) => self.toggle_panel(tab),
                 ShellRun::Mode(m) => {
                     let settings = self.cad.session.drafting_settings();

@@ -298,7 +298,8 @@ and Release ▸ Checks (`checks/`).
   Symbol; anything true of the sheet is Page; the checks about all three are Checks.
 - **Say it once, where it belongs.** A value, a control or a check appears in one card only. A card may link
   to another (Device lists its symbols; a click goes there), never copy it.
-- **Every card is always there.** A card with nothing selected for it shows one line: `No device selected`,
+- **Every card that is on is always there.** View ▸ Panels turns a card off; only something that asks for it by
+  name turns it on again, never a selection. A card with nothing selected for it shows one line: `No device selected`,
   `No symbol selected`. The cards never move up or down when the selection changes, so the eye knows where
   to look.
 - **Checks in one place.** The Checks card shows the checks about what is selected, grouped Page, Device and

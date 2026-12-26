@@ -1,6 +1,6 @@
 //! The shell's keys, each read by its binding id from [`crate::shell::keymap`] (the defaults and the person's own
-//! chords; Settings lists them): the tool group keys (only some groups keep a key), `]` (collapse or expand the
-//! inspector), the workspaces, search, the Commands panel, page stepping, back and forward, the next and previous check and fit; and, from the
+//! chords; Settings lists them): the tool group keys (only some groups keep a key), `[` and `]` (fold or
+//! open the panels on that side), the workspaces, search, the Commands panel, page stepping, back and forward, the next and previous check and fit; and, from the
 //! action table ([`crate::commands::actions`]), delete, edit tag, rotate, mirror, copy, paste, duplicate, undo and
 //! redo. Esc is fixed. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
 //! The page view would step its drawings with them, and the page window shows only the page picked.
@@ -21,6 +21,7 @@ const WORKSPACE_KEYS: [&str; 9] =
     ["workspace.1", "workspace.2", "workspace.3", "workspace.4", "workspace.5", "workspace.6", "workspace.7", "workspace.8", "workspace.9"];
 
 use crate::shell::app::App;
+use crate::shell::cards::Column;
 use crate::shell::{Slots, Workspace};
 
 pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
@@ -184,9 +185,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.group_key(bind);
             }
         }
-        if let Some(c) = keymap::take_chord(ctx, "properties") {
-            drop_chord(ctx, c);
-            t.toggle_selection_cards();
+        for (id, side) in [("panels_left", Column::Left), ("panels_right", Column::Right)] {
+            if let Some(c) = keymap::take_chord(ctx, id) {
+                drop_chord(ctx, c);
+                t.toggle_side(side);
+            }
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (the page view's command
         // line hears no idle keys in the shell).

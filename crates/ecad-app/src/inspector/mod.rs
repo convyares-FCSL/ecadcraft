@@ -1,6 +1,6 @@
 //! The selection cards: what is selected, and only that (`docs/developer/architecture.md`, Panels). They are four
 //! of the floating cards ([`crate::shell::cards`]), in the right column by default, open, in this order; each
-//! header opens and closes its card, `]` closes or opens all four:
+//! header opens and closes its card:
 //! - **Page** (the open page): its own fields, the defaults that apply to it, a generated page's blocks
 //!   ([`page`]), a panel layout page's enclosure and items ([`panel_page`]) or a page drawn from 3D
 //!   ([`underlay_page`]). It folds itself while something is selected, unless pinned.
@@ -89,6 +89,7 @@ impl App {
     /// card: only a person opening a card by its header folds its neighbours.
     pub fn open_inspector(&mut self, tab: RightTab) {
         self.shell.state.right_tab = tab;
+        self.shell.state.card_open.set_on(Card::Device, true);
         self.shell.state.card_open.open[Card::Device.index()] = true;
     }
 
@@ -98,14 +99,6 @@ impl App {
             self.close_card(Card::Device);
         } else {
             self.open_inspector(tab);
-        }
-    }
-
-    /// `]`: close every selection card while any is open, else open all four.
-    pub fn toggle_selection_cards(&mut self) {
-        let any = Card::SELECTION.iter().any(|c| self.card_is_open(*c));
-        for c in Card::SELECTION {
-            self.shell.state.card_open.open[c.index()] = !any;
         }
     }
 
@@ -166,12 +159,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     for card in Card::SELECTION {
         let body = slots.bodies[card.index()];
         let (name, summary) = match card {
-            Card::Page => (tr!("cables.detail.page").to_string(), page_summary.as_str()),
+            Card::Page => (card.name().to_string(), page_summary.as_str()),
             Card::Device if t.shell.state.right_tab == RightTab::Agent => (crate::text::label(crate::agent::panel::TITLE).to_string(), ""),
             Card::Device if !t.shell.state.workspace.shows_page(t.shell.state.tab()) => (shows_word(t).to_string(), ""),
-            Card::Device => (tr!("inspector.levels.device").to_string(), device_summary.as_str()),
-            Card::Symbol => (tr!("inspector.levels.symbol").to_string(), symbol_summary.as_str()),
-            _ => (tr!("cables.list.checks").to_string(), ""),
+            Card::Device => (card.name().to_string(), device_summary.as_str()),
+            Card::Symbol => (card.name().to_string(), symbol_summary.as_str()),
+            _ => (card.name().to_string(), ""),
         };
         let head = crate::shell::left::SlotHead { card, name: &name, summary, label: None, items: Vec::new() };
         if crate::shell::left::card_layer(t, ui, slots, head, body, |t, ui, rect| body_of(t, ui, rect, card)) {

@@ -57,9 +57,7 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.state_mut().dialogs.reports.as_mut().unwrap().power.table.selection.set([q03]);
     h.run_steps(4);
     assert!(h.state().card_is_open(ecad_app::shell::cards::Card::Device), "the panel opened");
-    for title in ["Load", "Feeds"] {
-        assert!(h.query_all_by_label(title).next().is_some(), "{title} in the panel");
-    }
+    assert!(h.query_all_by_label("Load").next().is_some(), "Load in the panel");
     assert!(h.query_all_by_label_contains("Boost").next().is_some(), "the Capacity section's typed boost");
     // Peak off drops its column.
     h.state_mut().dialogs.reports.as_mut().unwrap().power.peak = false;

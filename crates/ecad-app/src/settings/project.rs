@@ -235,8 +235,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 |ui| {
                     row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheet_and_frame"))));
                     row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
-                    later_row(ui, tr!("settings.appearance.language"), tr!("languages.english"));
-                    later_row(ui, tr!("settings.project.units"), "mm");
                 },
             );
         });

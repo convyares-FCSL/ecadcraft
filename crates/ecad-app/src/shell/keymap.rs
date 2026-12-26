@@ -16,6 +16,7 @@
 //! The current keymap is held per thread (the window's thread draws and reads it): the key caps drawn in
 //! tables that have no access to the app read it with [`words`].
 
+use ecad_text_macros::tr;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -199,7 +200,8 @@ pub const TABLE: &[Entry] = &[
     e("settings", Group::Window, &["Ctrl+,"]),
     e("search", Group::Window, &["Ctrl+Space"]),
     e("commands_panel", Group::Window, &["Ctrl+/"]),
-    e("properties", Group::Window, &["]"]),
+    e("panels_left", Group::Window, &["["]),
+    e("panels_right", Group::Window, &["]"]),
     e("page_prev", Group::Window, &["PgUp"]),
     e("page_next", Group::Window, &["PgDn"]),
     e("back", Group::Window, &["Alt+Left"]),
@@ -324,26 +326,26 @@ impl Keymap {
         let mut km = Keymap::default();
         let mut said = Vec::new();
         let Ok(Value::Object(top)) = serde_json::from_str::<Value>(text) else {
-            return (km, vec!["keys.json could not be read; the default keys are used".into()]);
+            return (km, vec![tr!("keys.file.unreadable").to_string()]);
         };
         if top.get("format").and_then(Value::as_str) != Some(FORMAT) {
-            return (km, vec!["keys.json has another format; the default keys are used".into()]);
+            return (km, vec![tr!("keys.file.other_format").to_string()]);
         }
         let Some(Value::Object(keys)) = top.get("keys") else { return (km, said) };
         for (id, v) in keys {
             let Some(en) = entry(id).filter(|x| x.rebindable) else {
-                said.push(format!("keys.json: {id} is not a key that can be changed"));
+                said.push(tr!("keys.file.fixed", id = id.clone()));
                 continue;
             };
             let Some(list) = v.as_array() else {
-                said.push(format!("keys.json: {id} is not a list"));
+                said.push(tr!("keys.file.not_a_list", id = id.clone()));
                 continue;
             };
             let mut chords = Vec::new();
             for w in list.iter().filter_map(Value::as_str) {
                 match Chord::parse(w) {
                     Some(c) => chords.push(c),
-                    None => said.push(format!("keys.json: {id}: {w:?} is not a key")),
+                    None => said.push(tr!("keys.file.not_a_key", id = id.clone(), typed = format!("{w:?}"))),
                 }
             }
             if chords.is_empty() && !list.is_empty() {

@@ -70,7 +70,7 @@ impl App {
         let acts = crate::shell::in_rect(ui, main, browser::BROWSER, |ui| browser::show(ui, main, &mut self.library.browser, &listing, sheet));
         self.library.listing = listing;
         // A symbol picked opens Properties on it.
-        if self.library.browser.selected.is_some() && self.library.browser.selected != was {
+        if self.library.browser.selected.is_some() && self.library.browser.selected != was && self.device_card_on() {
             self.open_inspector(crate::shell::RightTab::Device);
         }
         self.browser_acts(acts);

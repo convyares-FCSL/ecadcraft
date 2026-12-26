@@ -180,7 +180,7 @@ pub fn of_run(run: Run) -> Vec<Reach> {
 pub const fn of_shell(s: ShellRun) -> Reach {
     use Reach::{Command, Window};
     match s {
-        ShellRun::Panel(_) => Window(VIEW),
+        ShellRun::SidePanels | ShellRun::Panel(_) => Window(VIEW),
         ShellRun::Mode(m) => match m.as_bytes() {
             b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
             b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),

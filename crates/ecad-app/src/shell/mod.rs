@@ -13,8 +13,8 @@
 //!   tables, symbol search and Release / Print Book; it splits for a companion view ([`mod@layout`]).
 //!   The page decides the workspace: a panel layout page shows in Panels ▸ Layout, any other page in
 //!   Draw;
-//! - the four floating cards ([`cards`]): Browser, Devices and History, and Properties ([`crate::inspector`]),
-//!   with the Text panel over Properties (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
+//! - the eight floating cards ([`cards`]): Browser, Devices, Symbol library and History, and the four about what is
+//!   selected ([`crate::inspector`]), with the Text panel over Device (Ctrl+/; [`text_panel`]); the Agent panel ([`crate::agent::panel`])
 //!   opens in the Properties card while agent access is on or a finished session's record is kept, drawn
 //!   over Library's and Publish's right column there;
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);

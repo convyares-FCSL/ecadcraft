@@ -36,11 +36,13 @@ pub enum Run {
 /// What the window does for a [`Run::Shell`] button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellRun {
+    /// Open the list of the side panels, each ticked while it is on.
+    SidePanels,
     /// Open or close a left panel.
     Panel(LeftTab),
     /// Flip one of the page view's drawing modes: `snap`, `grid` or `ortho`.
     Mode(&'static str),
-    /// Open or close the Device card (the Edit and Properties buttons).
+    /// Open or close the Device card (the Edit buttons).
     Properties,
     /// The Checks list, every check in the project.
     Checks,
@@ -516,8 +518,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
-pub const WHY_PRESETS: &str = "Layout presets come later.";
-pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
 pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
 pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
 pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
@@ -599,16 +599,7 @@ const SCHEMATIC: &[Group] = &[
 
 /// Draw ▸ Single-line: drawn like a schematic page until single-line comes.
 const SINGLE_LINE: &[Group] = &[
-    g(
-        "Place",
-        5,
-        &[
-            b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device)),
-            off("From schematic", Icon::Connect, WHY_SINGLE_LINE),
-            off("Busbar", Icon::Line, WHY_SINGLE_LINE),
-        ],
-        &[ToolGroup::Device],
-    ),
+    g("Place", 5, &[b("Device", Icon::Pin, Some("tool.device"), Run::Group(ToolGroup::Device))], &[ToolGroup::Device]),
     g(
         "Connect",
         4,
@@ -628,7 +619,6 @@ const SINGLE_LINE: &[Group] = &[
         &[ToolGroup::Text, ToolGroup::Location],
     ),
     MODIFY,
-    g("Representation", 0, &[off("To schematic", Icon::GoTo, WHY_SINGLE_LINE), off("Its row", Icon::Table, WHY_SINGLE_LINE)], &[]),
 ];
 
 /// Draw ▸ Report: a generated page; nothing draws.
@@ -648,7 +638,7 @@ const REPORT: &[Group] = &[
         &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
         &[],
     ),
-    g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks)), off("Insert in book", Icon::Plus, WHY_GENERATED)], &[]),
+    g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks))], &[]),
     g(
         "Data",
         1,
@@ -800,6 +790,9 @@ const CHECK: &[Group] = &[
     ),
 ];
 
+/// View's button for the list of the side panels.
+pub(crate) const SIDE_PANELS: &str = "Panels";
+
 /// Every workspace's View tab.
 const VIEW: &[Group] = &[
     g(
@@ -817,11 +810,7 @@ const VIEW: &[Group] = &[
         "Panels",
         3,
         &[
-            b("Browser", Icon::Book, None, Run::Shell(ShellRun::Panel(LeftTab::Pages))),
-            b("Devices", Icon::DeviceGrid, None, Run::Shell(ShellRun::Panel(LeftTab::Devices))),
-            b("Symbol library", Icon::Place, None, Run::Shell(ShellRun::Panel(LeftTab::SymbolLibrary))),
-            b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
-            b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
+            b(SIDE_PANELS, Icon::Properties, None, Run::Shell(ShellRun::SidePanels)),
             b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
             b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters)),
         ],
@@ -837,18 +826,6 @@ const VIEW: &[Group] = &[
         &[],
     ),
     EDITORS,
-    g(
-        "Layout",
-        0,
-        &[
-            off("Drawing", Icon::Pencil, WHY_PRESETS),
-            off("Data", Icon::Table, WHY_PRESETS),
-            off("Panel", Icon::Rectangle, WHY_PRESETS),
-            off("Check", Icon::Checks, WHY_PRESETS),
-            off("Issue", Icon::Share, WHY_PRESETS),
-        ],
-        &[],
-    ),
 ];
 
 const ADD_ROW: Button = b("Add", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add)));
@@ -974,9 +951,6 @@ const TERMINALS: &[Group] = &[
     EDITORS,
 ];
 
-/// Why comparing with the PLC project is greyed.
-pub const WHY_PLC_SYNC: &str = "Nothing is kept of the PLC project yet, so there is nothing to compare with.";
-
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
 const PARTS_LIST: &[Group] = &[
     g("Rows", 4, &[b("Item", Icon::Plus, None, Run::Shell(ShellRun::Parts(PartsRun::Item)))], &[]),
@@ -1039,12 +1013,8 @@ const POTENTIALS: &[Group] = &[
     EDITORS,
 ];
 
-/// Why a Calculations button is greyed.
-const WHY_CALC_SOON: &str = "This comes with the next Calculations step of this release.";
-
-/// Calculations ▸ Power: the sources, what the table counts and shows, where to go, then the tables' own.
+/// Calculations ▸ Power: what the table counts and shows, where to go, then the tables' own.
 const POWER: &[Group] = &[
-    g("Sources", 0, &[off("Supply", Icon::Power, WHY_CALC_SOON), off("Feeds", Icon::CableBundle, WHY_CALC_SOON)], &[]),
     g(
         "Show",
         4,
@@ -1052,7 +1022,6 @@ const POWER: &[Group] = &[
             b("Peak", Icon::Eye, None, Run::Shell(ShellRun::Calc(CalcRun::Peak))),
             b("Diversity", Icon::Number, None, Run::Shell(ShellRun::Calc(CalcRun::Diversity))),
             b("Above warn", Icon::Filter, None, Run::Shell(ShellRun::Calc(CalcRun::AboveWarn))),
-            off("By panel", Icon::Rectangle, WHY_CALC_SOON),
         ],
         &[],
     ),
@@ -1123,7 +1092,6 @@ const PLC: &[Group] = &[
         &[
             b("Import PLC variables", Icon::Folder, None, Run::Shell(ShellRun::Plc(PlcRun::ImportIo))),
             b("Export PLC variables", Icon::Share, None, Run::Shell(ShellRun::Plc(PlcRun::ExportVariables))),
-            off("Compare", Icon::History, WHY_PLC_SYNC),
         ],
         &[],
     ),

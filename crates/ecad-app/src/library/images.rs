@@ -455,8 +455,8 @@ impl App {
                 TableEvent::Commit { key, col: NAME, value } => self.image_rename(key, value),
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => self.image_go(key, 0),
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
-                TableEvent::Selected(_) => self.open_inspector(crate::shell::RightTab::Device),
-                TableEvent::Commit { .. } | TableEvent::Button { .. } => {}
+                TableEvent::Selected(_) if self.device_card_on() => self.open_inspector(crate::shell::RightTab::Device),
+                TableEvent::Selected(_) | TableEvent::Commit { .. } | TableEvent::Button { .. } => {}
             }
         }
     }

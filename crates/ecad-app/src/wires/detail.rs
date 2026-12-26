@@ -75,10 +75,7 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
             rating_section(v.source.rating(k), &v.source.rating),
             Section {
                 title: tr!("cables.editor.ends"),
-                props: vec![
-                    read(tr!("wires.detail.ferrules"), nonempty(v.source.ferrules.get(k).and_then(Option::as_deref).unwrap_or_default())),
-                    later(tr!("wires.detail.marker"), crate::text::label(CABLE_MANAGER_COMES)),
-                ],
+                props: vec![read(tr!("wires.detail.ferrules"), nonempty(v.source.ferrules.get(k).and_then(Option::as_deref).unwrap_or_default()))],
                 ..Section::default()
             },
         ],

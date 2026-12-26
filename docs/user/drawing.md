@@ -194,7 +194,7 @@ next, as drawing the lines there would.
 | F3, F4 | The [previous or next check](checks.md), in every workspace |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
-| ] | Fold or open the inspector |
+| ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
 | Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
