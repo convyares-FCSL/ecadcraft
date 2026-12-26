@@ -51,6 +51,9 @@ const CHECK_PAGES: &[(CheckGroup, &str)] = &[
     (CheckGroup::Faults, "checks/wiring"),
     (CheckGroup::Wires, "checks/nets"),
     (CheckGroup::Ratings, "checks/ratings"),
+    (CheckGroup::TerminalStrips, "checks/terminals"),
+    (CheckGroup::Cables, "checks/cables"),
+    (CheckGroup::Connectors, "checks/connectors"),
     (CheckGroup::Power, "checks/power"),
 ];
 
@@ -78,6 +81,9 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Checks", "Wiring that can't work", "checks/wiring"),
     guide!("Checks", "Wires, nets and numbers", "checks/nets"),
     guide!("Checks", "Ratings", "checks/ratings"),
+    guide!("Checks", "Terminal strips", "checks/terminals"),
+    guide!("Checks", "Cables", "checks/cables"),
+    guide!("Checks", "Connectors", "checks/connectors"),
     guide!("Checks", "Power and heat", "checks/power"),
     guide!("Panels", "Panel layout", "panel-layout"),
     guide!("Panels", "Panel layout in 3D", "panel-3d"),
