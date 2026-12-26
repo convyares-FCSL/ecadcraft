@@ -19,6 +19,9 @@ pub(crate) const CANVAS_COMMANDS: &[(&str, Offered)] = &[
     ("loops", Offered::Read),
     ("drawing.inspect", Offered::Read),
     ("getvar", Offered::Read),
+    // Measuring, in the plate's own millimetres on a panel layout.
+    ("dist", Offered::Read),
+    ("area", Offered::Read),
     // Showing another open page of the project; records nothing.
     ("document.switch", Offered::Read),
     // Plain drawing, for a device drawn and then converted (`convertcomponent`).
@@ -87,11 +90,9 @@ mod tests {
         "grip.option",
         // More ways to draw and change plain shapes than an agent needs.
         "align",
-        "area",
         "break",
         "breakatpoint",
         "chamfer",
-        "dist",
         "divide",
         "fillet",
         "find",
@@ -100,7 +101,7 @@ mod tests {
         "offset",
         "pedit",
         "polygon",
-        // A page keeps no fill yet.
+        // An agent fills shapes with `modifyshapes`.
         "fill",
     ];
 
