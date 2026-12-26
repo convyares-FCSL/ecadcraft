@@ -67,7 +67,7 @@ fn a_list_makes_a_node_from_a_row_that_says_it_is_one() {
     let doc = h.doc();
     assert_eq!(device(&doc, "-A05").description.as_ref().unwrap().to_string(), "Pump PLC");
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("Level"));
-    assert_eq!(doc.devices().len(), 4, "the node, its slot and both devices");
+    assert_eq!(doc.devices().len(), 5, "the node, its CPU, its slot and both devices");
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn a_list_changes_no_slots_type_and_gives_no_channel_twice() {
     assert_eq!(channel(&doc, 1, 0, "text").as_deref(), Some("One"));
     assert_eq!(channel(&doc, 1, 2, "kind").as_deref(), Some("DI"));
     assert_eq!(channel(&doc, 1, 2, "text").as_deref(), Some("Two"), "the rest of the row goes in");
-    assert_eq!(doc.devices().len(), 2, "no slot is made from rows that do not agree");
+    assert_eq!(doc.devices().len(), 3, "no slot is made from rows that do not agree");
 }
 
 #[test]

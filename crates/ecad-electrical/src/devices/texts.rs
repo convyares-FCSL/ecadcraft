@@ -510,7 +510,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         let half = crate::connectors::rep_side(doc, r);
         let tag_text = match half {
             Some(side) => Some(crate::connectors::half_tag(doc, c, side)),
-            None => crate::devices::tags::tag_shown_of(doc, c),
+            None => crate::devices::tags::tag_printed_of(doc, c),
         };
         if let Some(t) = tag_text.map(|t| crate::locations::shown_tag(doc, c, r, &t, &mut boxes)) {
             lines.push((
@@ -747,7 +747,7 @@ fn slot_texts(
     for (i, slot) in def.texts.iter().enumerate().take(usize::from(u8::MAX)) {
         let (of, kind, value, aci) = match &slot.text {
             SlotText::Tag => {
-                let t = crate::devices::tags::tag_shown_of(doc, c).map(|t| crate::locations::shown_tag(doc, c, r, &t, boxes));
+                let t = crate::devices::tags::tag_printed_of(doc, c).map(|t| crate::locations::shown_tag(doc, c, r, &t, boxes));
                 let prov = doc.devices().get(&c).is_some_and(ecad_model::Device::is_provisional);
                 (TextOf::Tag, TextKind::Tag, t, prov.then_some(PROVISIONAL_ACI))
             }

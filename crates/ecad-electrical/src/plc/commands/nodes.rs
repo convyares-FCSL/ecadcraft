@@ -94,37 +94,36 @@ impl Generic for Plcslot {
     }
 }
 
-/// Adds a PLC node, by its CPU or bus coupler, or a slot, by its PLC type, on no page: it is listed under "Not on a page
-/// yet", and Make its page (`plcpage`) draws it. Give `plc_type` or `symbol`. A slot goes in `node` at `slot_number`; absent, the next free slot of the node of the last slot
-/// placed, else of the only node; `node: null` puts it in no node. One transaction.
+/// Adds a PLC slot, by its PLC type, on no page: it is listed under "Not on a page yet", and Make its page (`plcpage`)
+/// draws it. Give `plc_type` or `symbol`. It goes in `node` at `slot_number`; `node: null` puts it in no node. With no
+/// `node`, a CPU or a bus coupler starts a new node, and any other slot goes in the only node. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcaddParams {
-    /// What it is: `CPU` or `IM` (a bus coupler) adds a node, any other a slot of that type, `custom:` and a name one of
-    /// your own.
+    /// What it is, or `custom:` and a name of your own.
     #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "plc_type_code")]
-    pub plc_type: Option<Said<PlcType>>,
+    pub plc_type: Option<Said<SlotType>>,
     /// The PLC symbol it is made from instead: a CPU, a bus coupler or a slot (see `symbols`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol: Option<String>,
-    /// A slot's node: an ID or a tag; null for no node. Not for a node.
+    /// Its node: an ID or a tag; null for no node.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub node: Option<Option<String>>,
-    /// A slot's number, 0–999 (absent: the next free one). Not for a node.
+    /// Its number, 0–999 (absent: the next free one; a CPU or a bus coupler from 0 on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot_number: Option<TextOrNumber>,
     /// A slot's channels, 1–256: how many (`16`), or how many of each kind (`4 DI, 2 DQ, 2 AI`) (absent: the project's
-    /// `plc.<type>.channels`). Not for a node.
+    /// `plc.<type>.channels`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<TextOrNumber>,
     /// The signal a slot's channels carry, of its type, by its word or its exact name (`pt100`, `4..20 mA`), or `custom:` and
-    /// a name of your own. Not for a node.
+    /// a name of your own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal: Option<String>,
 }
 
 /// A PLC type written as its code, which reads back as the same type.
-fn plc_type_code<S: Serializer>(ty: &Option<Said<PlcType>>, s: S) -> Result<S::Ok, S::Error> {
+fn plc_type_code<S: Serializer>(ty: &Option<Said<SlotType>>, s: S) -> Result<S::Ok, S::Error> {
     match ty {
         Some(t) => s.serialize_str(&t.0.text()),
         None => s.serialize_none(),
@@ -138,16 +137,16 @@ pub struct PlcaddReply {
     pub device: DeviceId,
     /// Its tag.
     pub tag: String,
-    /// A slot's node (none: a node, or in no node).
+    /// Its node (none: in no node).
     pub node: Option<DeviceId>,
-    /// A slot's number.
+    /// Its number there.
     pub slot_number: Option<u32>,
     /// What to tell the person.
     pub message: String,
 }
 impl Reply for PlcaddReply {}
 
-/// `plcadd`: a PLC node or slot on no page.
+/// `plcadd`: a PLC slot on no page, with its node when it starts one.
 pub enum Plcadd {}
 impl Request for Plcadd {
     const ID: &'static str = "plcadd";
@@ -156,15 +155,12 @@ impl Request for Plcadd {
 }
 
 impl Generic for Plcadd {
-    const TITLE: &'static str = "Add PLC Node or Slot";
+    const TITLE: &'static str = "Add PLC Slot";
 
     fn run(p: PlcaddParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcaddReply>, CmdError> {
         let (starter, ty) = match (&p.plc_type, &p.symbol) {
             (Some(t), None) => {
-                let ty = match &t.0 {
-                    PlcType::Head(t) => *t,
-                    PlcType::Slot(t) => SlotKind::of_stated(&t.0),
-                };
+                let ty = SlotKind::of_stated(&t.0.0);
                 (ty.drawn_as().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No symbol for that type."))?, ty)
             }
             (None, Some(symbol)) => {
@@ -176,31 +172,25 @@ impl Generic for Plcadd {
             }
             _ => return Err(CmdError::input("say what to add with `plc_type` (such as \"CPU\" or \"DQ\") or with `symbol`, one of them")),
         };
-        if ty.is_head() && (p.node.is_some() || p.slot_number.is_some() || p.channels.is_some() || p.signal.is_some()) {
-            return Err(CmdError::input(
-                "a node goes in no other node and has no channels: leave out `node`, `slot_number`, `channels` and `signal`",
-            ));
-        }
         let (device, tag, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
-        let stated = match p.plc_type {
-            Some(Said(PlcType::Slot(t))) => Some(t.0),
-            _ => None,
-        };
+        let stated = p.plc_type.map(|t| t.0.0);
         let noun = stated.as_ref().filter(|_| matches!(ty, SlotKind::Drive | SlotKind::Custom)).map(stated_name);
         let noun = noun.unwrap_or_else(|| ty.noun().to_string());
         let channels = p.channels.map(|n| crate::plc::types::ChannelsSaid::read(&n.text())).transpose()?;
         crate::plc::types::shape_new_slot(cx.doc, &mut ops, device, crate::plc::types::NewSlot { plc_type: stated, channels, signal: p.signal })?;
-        let at = if ty.is_head() {
-            None
+        let at = if ty.starts_node() && p.node.is_none() {
+            let given = cx.tag_high.given(cx.ledger, None, &prefix(cx.doc))?;
+            let slot_number = p.slot_number.map(|t| read_slot_number(&t.text())).transpose()?.unwrap_or(0);
+            Some((start(cx.doc, cx.ids, &mut ops, &given, device, slot_number)?, slot_number))
         } else {
             let slot_number = p.slot_number.map(|t| t.text());
-            let at = place_target(cx.doc, p.node.as_ref().map(Option::as_deref), slot_number.as_deref(), None)?;
+            let at = place_target(cx.doc, Some(ty), p.node.as_ref().map(Option::as_deref), slot_number.as_deref(), None)?;
             if let Some((r, s)) = at {
                 put_new_slot(cx.doc, &mut ops, device, r, s);
             }
             at
         };
-        let label = if ty.is_head() { "Add PLC node" } else { "Add PLC slot" };
+        let label = "Add PLC slot";
         // Its tag is read once it is in its slot, which may name it.
         Ok(Outcome::edit_then(label, ops, move |doc| {
             let tag = crate::devices::tags::tag_shown_of(doc, device).unwrap_or(tag);
@@ -240,10 +230,6 @@ pub struct NodePlan {
     pub node: DeviceId,
     /// Its tag.
     pub tag: String,
-    /// Its body's word, when it has one.
-    pub body: Option<String>,
-    /// Its PLC type's code.
-    pub plc_type: String,
     /// Its first slot.
     pub first: u32,
     /// How many slots it has.

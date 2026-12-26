@@ -194,8 +194,9 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 
 | Word | Means |
 | --- | --- |
-| **node** | A collection of slots headed by a CPU or a bus coupler, or one device on a fieldbus or Ethernet network, which may have no slots: `N01`. Not "rack" or "station". |
+| **node** | A collection of slots with a tag, a location and a function, and nothing else: `N01`. Not "rack" or "station". |
 | **slot** | One collection of terminals in a node, normally one part and one type: a "16x DI", a "2x AI", a CPU, a supply. It carries the tag: `N01S05`. Not "card" or "module". |
+| **network connection** | One place a device, a slot included, joins a network: the network, its name, an address and ports. A device has none, one or several. |
 | **slot body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
 | **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |
@@ -204,7 +205,6 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
-| **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
 | **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
 
 ## Connectors

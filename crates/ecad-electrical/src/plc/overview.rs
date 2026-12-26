@@ -2,7 +2,7 @@
 //! by Lists ▸ PLC (screen m of the UI spec) and the generated `plcnodes` sheet.
 //!
 //! # Semantics
-//! - [`node_tiles`]: the node tile first, then one tile per slot from the node's first slot to the
+//! - [`node_tiles`]: one tile per slot from the node's first slot (or its CPU or coupler, when that stands before it) to the
 //!   highest occupied one (gaps as free tiles), then one free tile for the next free slot unless the
 //!   node is full. Never one tile per slot of a 999-slot node.
 //! - [`no_node_tiles`]: one tile per slot in no node, by tag.
@@ -24,9 +24,6 @@ use crate::plc::{ChannelCounts, ChannelState, NodeData, PlcFix, SlotData, kept::
 /// bounded here.
 pub const MAX_TILES: usize = 1_001;
 
-/// What the place of a node's head is called, on screen, on the page and in the CSV.
-pub const HEAD: &str = "Head";
-
 /// One channel square.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Square {
@@ -46,8 +43,6 @@ impl Square {
 /// What a tile stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TileKind {
-    /// The node itself (its body).
-    Node(DeviceId),
     /// A slot in a node (or in no node).
     Slot(DeviceId),
     /// A free slot.
@@ -62,15 +57,15 @@ pub struct Tile {
     pub ty: Option<SlotKind>,
     /// That type as a person reads it, one of their own by its name.
     pub type_name: String,
-    /// Its slot (none for the node tile and a slot in no node).
+    /// Its slot (none for a slot in no node).
     pub slot_number: Option<u32>,
-    /// `Slot 2`, [`HEAD`], `No node`.
+    /// `Slot 2`, `No node`.
     pub head: String,
     /// The tag, or `Free`.
     pub tag: String,
-    /// `DQ 16`, or the slot's description; the node's type.
+    /// `DQ 16`, or the slot's description.
     pub what: String,
-    /// `Q0.0–Q1.7`; `—` without addresses; the node's `32 slots, 6 used`.
+    /// `Q0.0–Q1.7`; `—` without addresses.
     pub range: String,
     /// One per channel, in channel order.
     pub squares: Vec<Square>,
@@ -106,18 +101,12 @@ impl Tile {
     /// The tile as `lang` prints it: ECAD's words translated, a tag and a description as they were typed.
     pub fn printed(self, plc: &Plc, lang: Language) -> Tile {
         let described = match self.kind {
-            TileKind::Node(r) => plc.nodes.get(&r).is_some_and(|r| r.description.is_some()),
             TileKind::Slot(c) => plc.slots.get(&c).is_some_and(|c| c.description.is_some() || c.ty == SlotKind::Custom),
             TileKind::Free => false,
-        };
-        let range = match self.kind {
-            TileKind::Node(r) => plc.nodes.get(&r).map(|r| lang.said(&plc.slot_count(r).words())),
-            _ => None,
         };
         Tile {
             head: self.slot_number.map_or_else(|| lang.say(&self.head).to_string(), |s| lang.said(&slot_number_words(s))),
             tag: if self.kind == TileKind::Free { lang.say(&self.tag).to_string() } else { self.tag },
-            range: range.unwrap_or(self.range),
             kind_words: lang.said(&self.kind_said),
             title: if described { self.title } else { lang.say(&self.title).to_string() },
             ..self
@@ -126,11 +115,10 @@ impl Tile {
 }
 
 impl Tile {
-    /// The element name's part for this tile: `node`, the slot, `free.<slot>`,
+    /// The element name's part for this tile: the slot, `free.<slot>`,
     /// `norack.<tag>`.
     pub fn element(&self) -> String {
         match (self.kind, self.slot_number) {
-            (TileKind::Node(_), _) => "node".into(),
             (TileKind::Free, Some(s)) => format!("free.{s}"),
             (TileKind::Free, None) => "free".into(),
             (TileKind::Slot(_), Some(s)) => s.to_string(),
@@ -142,7 +130,7 @@ impl Tile {
     pub fn slot(&self) -> Option<DeviceId> {
         match self.kind {
             TileKind::Slot(c) => Some(c),
-            _ => None,
+            TileKind::Free => None,
         }
     }
 }
@@ -235,14 +223,20 @@ pub(crate) fn kind_sentence(doc: &Document, c: DeviceId, ty: SlotKind) -> Senten
         }
     };
     let Some(m) = crate::plc::edit::slot_of(doc, c) else { return base.unwrap_or_else(|| Sentence::new("slot")) };
-    if let (Some(base), ecad_model::objects::plc::PlcType::Communication(link)) = (&base, &m.plc_type) {
-        let with = |t| Sentence::new(t).with("base", base.clone()).with("protocol", link.protocol.label().to_string());
-        return match link.ports.len() {
-            0 => with("{base}, {protocol}"),
-            1 => with("{base}, {protocol}, 1 port"),
-            n => with("{base}, {protocol}, {n} ports").with("n", n),
-        };
-    }
+    // What it is on, for the slots that are there for a network.
+    let base = base.map(|base| {
+        let own = crate::devices::network::connections(doc, c);
+        let networks: Vec<String> = own.iter().map(|x| x.network_words()).filter(|w| !w.is_empty()).collect();
+        if networks.is_empty() || !matches!(ty, SlotKind::Im | SlotKind::Cm) {
+            return base;
+        }
+        let with = |t| Sentence::new(t).with("base", base.clone()).with("network", networks.join(", "));
+        match own.iter().map(|x| x.ports.len()).sum::<usize>() {
+            0 => with("{base}, {network}"),
+            1 => with("{base}, {network}, 1 port"),
+            n => with("{base}, {network}, {n} ports").with("n", n),
+        }
+    });
     let signals = || (0..m.channel_count()).filter_map(|i| m.signal_of(i));
     let mut counts = crate::plc::signals::kind_counts(signals());
     let carried: std::collections::BTreeSet<&Signal> = signals().collect();
@@ -312,7 +306,7 @@ pub fn type_name(t: SlotKind) -> &'static str {
     }
 }
 
-/// Node head or slot `c`'s own description (not the name of a built-in slot body, which a placement writes), if any.
+/// Node or slot `c`'s own description (not the name of a built-in slot body, which a placement writes), if any.
 pub(crate) fn description(doc: &Document, c: DeviceId) -> Option<String> {
     use crate::symbols::{StarterKey, catalogue::starter};
     let is_body = |v: &str| SlotKind::ALL.into_iter().filter_map(SlotKind::body).chain([StarterKey::Plcrtd]).any(|k| starter(k).name == v);
@@ -387,21 +381,21 @@ fn free_tile(slot_number: u32) -> Tile {
     }
 }
 
-/// The tiles after a node's own, as (head, slot number, slot): slots from the first to the highest
+/// The tiles of a node, as (title, slot number, slot): slots from the first to the highest
 /// occupied (gaps free), the next free slot unless the node is full, then slots outside the range
-/// or in no slot. At most [`MAX_TILES`] − 1.
+/// or in no slot. At most [`MAX_TILES`].
 pub fn layout(plc: &Plc, node: &NodeData) -> Vec<(String, Option<u32>, Option<DeviceId>)> {
     let mut out = Vec::new();
     let slots = plc.slots_of(node.id);
     let last = node.last();
-    let in_range = |c: &&&SlotData| c.slot_number.is_some_and(|s| node.has_slot(s));
+    let in_range = |c: &&&SlotData| node.has_slot(c);
     let highest = slots.iter().filter(in_range).filter_map(|c| c.slot_number).max();
-    let cap = MAX_TILES - 1;
     if let Some(h) = highest {
         // `slots` is in slot order: one walk.
         let mut it = slots.iter().filter(in_range).peekable();
-        for s in node.first..=h {
-            if out.len() >= cap {
+        let lowest = slots.iter().filter(in_range).filter_map(|c| c.slot_number).min().unwrap_or(node.first);
+        for s in lowest.min(node.first)..=h {
+            if out.len() >= MAX_TILES {
                 break;
             }
             let mut any = false;
@@ -409,19 +403,19 @@ pub fn layout(plc: &Plc, node: &NodeData) -> Vec<(String, Option<u32>, Option<De
                 any = true;
                 out.push((format!("Slot {s}"), Some(s), Some(c.id)));
             }
-            if !any {
+            if !any && s >= node.first {
                 out.push((format!("Slot {s}"), Some(s), None));
             }
         }
     }
-    let next = highest.map_or(Some(node.first), |h| h.checked_add(1).filter(|n| *n <= last));
+    let next = highest.map_or(Some(node.first), |h| h.checked_add(1).map(|n| n.max(node.first)).filter(|n| *n <= last));
     if let Some(n) = next
-        && out.len() < cap
+        && out.len() < MAX_TILES
     {
         out.push((format!("Slot {n}"), Some(n), None));
     }
     for c in slots.iter().filter(|c| !in_range(c)) {
-        if out.len() >= cap {
+        if out.len() >= MAX_TILES {
             break;
         }
         let head = c.slot_number.map_or_else(|| "No slot".to_string(), |s| format!("Slot {s}"));
@@ -430,34 +424,14 @@ pub fn layout(plc: &Plc, node: &NodeData) -> Vec<(String, Option<u32>, Option<De
     out
 }
 
-/// How many tiles node `node` shows (its own included), without making them.
+/// How many tiles node `node` shows, without making them.
 pub(crate) fn tile_count(plc: &Plc, node: &NodeData) -> usize {
-    1 + layout(plc, node).len()
+    layout(plc, node).len()
 }
 
 /// The tiles of node `node` (module docs).
 pub fn node_tiles(doc: &Document, plc: &Plc, node: &NodeData) -> Vec<Tile> {
-    let (place, go) = first_place(doc, node.id);
-    let mut out = vec![Tile {
-        kind: TileKind::Node(node.id),
-        ty: Some(node.ty),
-        type_name: node.ty.shown().to_string(),
-        slot_number: None,
-        head: HEAD.into(),
-        tag: node.tag.clone(),
-        what: node.ty.shown().to_string(),
-        range: plc.slot_count(node).words().english(),
-        squares: Vec::new(),
-        counts: ChannelCounts::default(),
-        pages: pages_of(doc, node.id),
-        checks: plc.checks_naming(node.id).count(),
-        place,
-        go,
-        drawn: !pages_of(doc, node.id).is_empty(),
-        kind_words: if node.ty == SlotKind::Cpu { "CPU".into() } else { "bus coupler".into() },
-        kind_said: Sentence::new(if node.ty == SlotKind::Cpu { "CPU" } else { "bus coupler" }),
-        title: node.description.clone().unwrap_or_else(|| type_name(node.ty).to_string()),
-    }];
+    let mut out = Vec::new();
     for (head, slot_number, slot) in layout(plc, node) {
         match slot.and_then(|c| plc.slots.get(&c)) {
             Some(c) => out.push(slot_tile(doc, plc, c, head)),
@@ -498,7 +472,12 @@ impl Chip {
     }
 }
 
-/// What the slots of a node draw from its backplane and what its head supplies to it, in mA.
+/// What the slots of node `node` that supply its backplane give it together, in mA; `None` when none says.
+pub(crate) fn backplane_supplied(doc: &Document, node: DeviceId) -> Option<f64> {
+    doc.plc_slots(node).filter_map(|c| super::edit::slot_of(doc, c)?.backplane_budget).map(|a| a.0).reduce(|a, b| a + b)
+}
+
+/// What the slots of a node draw from its backplane and what others of them supply to it, in mA.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Backplane {
     pub supplied: Option<f64>,
@@ -510,9 +489,10 @@ pub struct Backplane {
 
 impl Backplane {
     pub fn of(doc: &Document, plc: &Plc, node: DeviceId) -> Backplane {
-        let mut b = Backplane { supplied: super::edit::node_of(doc, node).and_then(|s| s.backplane_budget).map(|a| a.0), ..Backplane::default() };
-        for c in plc.slots_of(node) {
-            match super::edit::slot_of(doc, c.id).and_then(|m| m.backplane_current) {
+        let mut b = Backplane { supplied: backplane_supplied(doc, node), ..Backplane::default() };
+        let of_node = plc.slots_of(node).into_iter().filter_map(|c| super::edit::slot_of(doc, c.id));
+        for m in of_node.filter(|m| !m.feeds_backplane()) {
+            match m.backplane_current {
                 Some(a) => b.draw += a.0,
                 None => b.unknown += 1,
             }
@@ -540,9 +520,14 @@ impl Backplane {
     }
 }
 
+/// `-N01 CPU`: a node by its tag and what controls it.
+fn joined_words(tag: &str, controller: Option<SlotKind>) -> String {
+    controller.map_or_else(|| tag.to_string(), |t| format!("{tag} {}", t.shown()))
+}
+
 /// The node chips: one per node by tag, then `No node n` when slots are in no node.
 pub fn chips(plc: &Plc) -> Vec<Chip> {
-    let mut out: Vec<Chip> = plc.nodes_by_tag().into_iter().map(|r| Chip::Node(r.id, format!("{} {}", r.tag, r.ty.shown()))).collect();
+    let mut out: Vec<Chip> = plc.nodes_by_tag().into_iter().map(|r| Chip::Node(r.id, joined_words(&r.tag, r.controller))).collect();
     let n = plc.no_node_by_tag().len();
     if n > 0 {
         out.push(Chip::NoNode(n));

@@ -441,11 +441,12 @@ pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
-/// input, a PLC node, or any device with a typed supply current.
+/// input, a CPU or bus coupler, a PLC slot with a typed power, or any device with a typed supply current.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {
     let Some(d) = doc.devices().get(&c) else { return false };
     match &d.device_type {
-        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcNode(_) => true,
+        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) => true,
+        DeviceType::PlcSlot(m) => m.feeds_backplane() || m.power.is_some() || d.datasheet.power.usable().supply_current.is_some(),
         DeviceType::Switching(s) => {
             matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
         }
@@ -453,7 +454,7 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcSlot(_)
+        | DeviceType::PlcNode(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
     }
@@ -782,7 +783,8 @@ fn cross_to(
 pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
     let mut walk = Walk::default();
     if ty == SourceType::PlcBackplane {
-        for c in doc.plc_slots(key.device) {
+        let feeds = |c: &DeviceId| crate::plc::edit::slot_of(doc, *c).is_some_and(ecad_model::objects::plc::PlcSlot::feeds_backplane);
+        for c in doc.plc_slots(key.device).filter(|c| !feeds(c)) {
             walk.loads.insert(c, BTreeSet::new());
         }
     } else {

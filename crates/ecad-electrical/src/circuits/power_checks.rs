@@ -183,7 +183,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     let words = |k: &SourceKey| -> Fill {
         let tag = source_words(k);
         match tree.sources.get(k) {
-            // Its head is a load of its own supply as well, so which of the two is said.
+            // The node's name alone does not say that its backplane is meant.
             Some((SourceType::PlcBackplane, _)) => Sentence::new("{node}'s backplane").with("node", tag).into(),
             _ => tag.into(),
         }

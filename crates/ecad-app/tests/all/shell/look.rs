@@ -333,10 +333,10 @@ fn look_check_plc() {
     h.run_steps(8);
     let _ = shot(&h, &deltas, &out.join("look-plc-channel.png"));
     // Network: the node on a network with an address, drawn by its network over the table of nodes.
-    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01").ok().map(|c| c.hex());
+    let a01 = ecad_electrical::devices::tags::device_named(&doc(&mut h), "-N01S00").ok().map(|c| c.hex());
     if let Some(c) = a01 {
-        crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network","value":"PROFINET"}}"#));
-        crate::canvas::mouse::ok(&mut h, &format!(r#"setprop {{"device":"{c}","key":"plc.network.address","value":"192.168.1.10"}}"#));
+        let line = format!(r#"networkconnection {{"device":"{c}","network":"profinet","address":"192.168.1.10"}}"#);
+        crate::canvas::mouse::ok(&mut h, &line);
     }
     h.state_mut().shell.state.set_tab(ecad_app::shell::Tab::Network);
     if let Some(r) = h.state_mut().dialogs.reports.as_mut() {

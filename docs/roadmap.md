@@ -385,7 +385,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-1 | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | One network on a node | Owner |
+| PLC-1 W | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | Built | Owner |
 | PLC-3 ✓ | A channel marked not used, with a default text, that quiets its checks | Built | Owner |
 | PLC-17 ✓ | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Built | Owner |
 | PLC-18 W | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Built | Owner |
@@ -395,7 +395,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-19 ✓ | Safe state shown as its word (Off, On, Hold), and what the part fixes not changeable; Safety never a false empty tick: blank, or the slot's own value | Built | Review |
 | PLC-23 ✓ | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Built | Review |
 | PLC-24 ✓ | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | Built | Review |
-| PLC-25 | A CPU or a coupler is a slot like any other: its PLC type says what it is, and it has its own number, part, terminals and channels. A node is only the collection: tag, location, function and slots. A slot prints its full tag (`N01S00`); a setting leaves the first slot's number off the drawing, never out of the file | The CPU is part of the node; every other slot is an object of its own | Owner |
+| PLC-25 W | A CPU or a coupler is a slot like any other: its PLC type says what it is, and it has its own number, part, terminals and channels. A node is only the collection: tag, location, function and slots. A slot prints its full tag (`N01S00`); a setting leaves the first slot's number off the drawing, never out of the file | Built | Owner |
 | PLC-26 | A slot's terminals, commons and supply groups from its library entry, printed on the slot and in the I/O list, undrawn channels too | Pins counted from the channel number, wrong on some parts (Beckhoff EL1918); no commons | Review |
 | PLC-27 ✓ | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | Built | Review |
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |

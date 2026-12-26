@@ -32,7 +32,7 @@ fn node_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4571);
     let cpu = by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 200]}));
     let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "node": "-N01", "slot_number": 3}));
-    assert_eq!((v["node"].clone(), v["slot_number"].clone()), (cpu["device"].clone(), json!(3)), "{v}");
+    assert_eq!((v["node"].clone(), v["slot_number"].clone()), (cpu["node"].clone(), json!(3)), "{v}");
     let slot = v["device"].as_str().unwrap().to_string();
     by_agent(&mut c, "plcslot", json!({"slot": slot, "slot_number": 5}));
     by_agent(&mut c, "setprop", json!({"device": slot, "key": "plc.channels", "value": "32"}));

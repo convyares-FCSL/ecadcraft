@@ -69,7 +69,7 @@ pub enum PlcFix {
     Rename(u32),
 }
 
-/// The type of device `c` as a PLC slot or node, read from its stored type.
+/// The PLC type of device `c`, if it is a slot, read from its stored type.
 pub fn slot_kind_of(doc: &Document, c: DeviceId) -> Option<SlotKind> {
     SlotKind::of_type(&doc.devices().get(&c)?.device_type)
 }
@@ -244,7 +244,7 @@ impl std::iter::Sum for ChannelCounts {
     }
 }
 
-/// How many places of a node have a slot in them, of those it has beside its head.
+/// How many places of a node have a slot in them, of those it has beside its CPU or coupler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SlotCount {
     pub used: u32,
@@ -267,17 +267,13 @@ pub struct NodeData {
     /// The node whose CPU its channels belong to: the one it names, else itself.
     pub cpu: DeviceId,
     pub tag: String,
-    pub ty: SlotKind,
+    /// The type of its CPU, else of its coupler, when it has either.
+    pub controller: Option<SlotKind>,
     /// Its first slot and how many slots.
     pub first: u32,
     pub slots: u32,
-    /// The page of its body (go-to).
-    pub page: Option<PageId>,
-    /// Its own description, and its part's number and manufacturer.
     pub description: Option<String>,
-    pub manufacturer_part_no: Option<String>,
-    pub manufacturer: Option<String>,
-    /// Where it is, its network and its address there.
+    /// Where it is, the networks its slots are on and their addresses there, by slot.
     pub location: Option<String>,
     pub network: Option<String>,
     pub address: Option<String>,
@@ -289,13 +285,14 @@ impl NodeData {
         self.first.saturating_add(self.slots).saturating_sub(1)
     }
 
-    /// Whether `slot_number` is one of its places.
-    pub fn has_slot(&self, slot_number: u32) -> bool {
-        (self.first..=self.last()).contains(&slot_number)
+    /// Whether slot `slot` has a number that is one of its places: a CPU or a coupler can stand before the first.
+    pub fn has_slot(&self, slot: &SlotData) -> bool {
+        let first = if slot.ty.starts_node() { 0 } else { self.first };
+        slot.slot_number.is_some_and(|s| (first..=self.last()).contains(&s))
     }
 }
 
-/// A slot in the kept model (a device with a slot body that is not a node), as [`NodeData`] is a node.
+/// A slot in the kept model, as [`NodeData`] is a node.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotData {
     pub id: DeviceId,
@@ -450,7 +447,7 @@ pub fn pages_touched(doc: &Document, kept: Option<&kept::Plc>, c: DeviceId, key:
 
 /// Whether `d` is a PLC node or slot.
 pub(crate) fn is_plc(d: &ecad_model::Device) -> bool {
-    SlotKind::of_type(&d.device_type).is_some()
+    matches!(d.device_type, ecad_model::DeviceType::PlcNode(_) | ecad_model::DeviceType::PlcSlot(_))
 }
 
 /// The extra pages a `ModifyDevice` of node or slot `c` redraws (the update
@@ -482,7 +479,7 @@ pub(crate) fn pages_modified(
         return Vec::new();
     }
     let cpu_of = |d: &ecad_model::Device| match &d.device_type {
-        ecad_model::DeviceType::PlcNode(s) => s.head.cpu(),
+        ecad_model::DeviceType::PlcNode(s) => s.cpu,
         _ => None,
     };
     // Every node of the CPU each belongs to, before and after: their slots' addresses follow one another.
@@ -516,6 +513,18 @@ pub fn slot_tag_at(doc: &Document, r: DeviceId, slot_number: u32) -> Option<Stri
     Some(format!("{node_tag}{name}"))
 }
 
+/// The tag slot `c` prints with when it is the first of its node and the project leaves that slot's number off the drawing:
+/// its node's. `None` for any other.
+pub(crate) fn first_slot_tag(doc: &Document, c: DeviceId) -> Option<String> {
+    let node::NodeRef::Node(r) = node::node_ref(doc, c) else { return None };
+    let shown = ecad_model::registry::resolve(doc, &crate::defaults::plc::SLOT_FIRST_SHOW, ecad_model::registry::Scope::project()).flag();
+    if shown || doc.plc_slots(r).next() != Some(c) {
+        return None;
+    }
+    slot_tag(doc, c)?;
+    doc.devices().get(&r)?.tag_shown()
+}
+
 /// Slot `c`'s caption and whether it is shown: the registry pattern with the
 /// node's tag and the slot, when the slot is in a node; `None` otherwise. `plc.text.caption.show`
 /// is read at the slot's level.
@@ -538,10 +547,7 @@ pub fn caption_text(
     m: &dyn ecad_model::look::Look,
 ) -> Option<crate::devices::texts::PageText> {
     let s = crate::devices::tags::rep_starter(doc, r)?;
-    let ty = SlotKind::of_symbol(s)?;
-    if ty.is_head() {
-        return None;
-    }
+    SlotKind::of_symbol(s)?;
     // A slot named by its slot number already says it on its name block.
     if slot_tag(doc, c).is_some() {
         return None;
@@ -580,7 +586,6 @@ pub fn caption_text(
 /// never the ID), Slot and Channels; a node's Slots and First slot (its own typed fields, faint when
 /// they follow the project's).
 pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::properties::Row>) {
-    let Some(ty) = slot_kind_of(doc, c) else { return };
     let row = |key: &str, label: &str, value: String, inherited: bool, choices: Vec<String>| crate::properties::Row {
         kind: crate::properties::RowKind::Value,
         key: key.into(),
@@ -596,22 +601,18 @@ pub(crate) fn props_rows(doc: &Document, c: DeviceId, rows: &mut Vec<crate::prop
         place: crate::properties::DevicePlace::Notes,
         says: Vec::new(),
     };
-    if ty.is_head() {
+    if let Some(own) = edit::node_of(doc, c) {
         let (first, n) = node::slot_range(doc, c);
-        let own = edit::node_of(doc, c);
-        if ty == SlotKind::Im {
+        if !node::has_cpu(doc, c) {
             let mut choices: Vec<String> = node::cpus(doc).into_iter().take(64).map(|r| crate::devices::tags::tag_words(doc, r)).collect();
             choices.push("None".into());
             rows.push(row(node::CPU_KEY, "CPU", cpu_words(doc, c), false, choices));
         }
-        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own.is_none_or(|s| s.slots.is_none()), Vec::new()));
-        rows.push(row(
-            crate::defaults::plc::SLOT_FIRST.key,
-            "First slot",
-            first.to_string(),
-            own.is_none_or(|s| s.first_slot.is_none()),
-            vec!["0".into(), "1".into()],
-        ));
+        rows.push(row(crate::defaults::plc::SLOTS.key, "Slots", n.to_string(), own.slots.is_none(), Vec::new()));
+        rows.push(row(crate::defaults::plc::SLOT_FIRST.key, "First slot", first.to_string(), own.first_slot.is_none(), vec!["0".into(), "1".into()]));
+        return;
+    }
+    if edit::slot_of(doc, c).is_none() {
         return;
     }
     let mut choices: Vec<String> = node::nodes(doc).into_iter().take(64).map(|r| crate::devices::tags::tag_words(doc, r)).collect();
@@ -641,7 +642,7 @@ pub fn cpu_words(doc: &Document, c: DeviceId) -> String {
 pub fn props_deps(doc: &Document, c: DeviceId) -> Option<ObjectRef> {
     match node::node_ref(doc, c) {
         NodeRef::Node(r) | NodeRef::Missing(r) => Some(ObjectRef::Device(r)),
-        NodeRef::None => edit::node_of(doc, c).and_then(|s| s.head.cpu()).map(ObjectRef::Device),
+        NodeRef::None => edit::node_of(doc, c).and_then(|s| s.cpu).map(ObjectRef::Device),
     }
 }
 

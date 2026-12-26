@@ -20,7 +20,8 @@ fn at(d: &mut Drawn, c: DeviceId, label: &str) -> [f64; 2] {
 fn a_slot_on_its_own_supply_and_its_nodes_backplane_has_one_supply() {
     let mut d = Drawn::new("slot-supply");
     let id = |v: serde_json::Value| DeviceId::parse(v["device"].as_str().unwrap()).unwrap();
-    let node = id(d.place("plccpu", "N90", [40.0, 120.0]));
+    let cpu = d.place("plccpu", "N90", [40.0, 120.0]);
+    let node = DeviceId::parse(cpu["node"].as_str().unwrap()).unwrap();
     let slot = id(d.place("plcdq", "A91", [140.0, 120.0]));
     d.run("plcslot", json!({"slot": slot.hex(), "node": node.hex(), "slot_number": 3}));
     for (k, v) in [("rating.backplane_current", "120 mA"), ("supply_current", "2 A")] {

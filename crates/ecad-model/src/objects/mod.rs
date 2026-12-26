@@ -8,6 +8,7 @@ pub mod devices;
 pub mod fields;
 pub mod image;
 pub mod loose_part;
+pub mod network;
 pub mod panel;
 pub mod panel_labels;
 pub mod parts;

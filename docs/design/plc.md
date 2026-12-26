@@ -9,7 +9,7 @@ command, check and the file follow them. What the app does not do yet is on the 
 | Thing | What it is | Belongs to | Holds |
 | --- | --- | --- | --- |
 | **Node** | A collection of slots | The project | Tag (`N01`), location, function, the CPU that controls it, slots, accessories |
-| **Network connection** | One place a device joins a network | Any device, a slot included | Network, address, ports |
+| **Network connection** | One place a device joins a network | Any device, a slot included | Network, its name, address, ports |
 | **Slot** | One collection of terminals: what "16x DI" or "2x AI" names | A node | Tag (`N01S05`), number, PLC type, main part, accessories, terminals, channels, network connections, input start and output start |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety and so on | A slot | One stated value |
 | **Channel** | One signal, or one IO-Link port | A slot | Number, direction, signal, range (values), description, PLC variable, address, safety, safe state (outputs) |
@@ -22,10 +22,10 @@ command, check and the file follow them. What the app does not do yet is on the 
   and channels, and can be the only slot of its node.
 - **A slot prints its full tag** (`N01S00`). A setting leaves the first slot's number off the drawing; the tag kept is always the
   full one.
-- **One CPU controls a whole node.** A node headed by a CPU is controlled by it; any other node names its CPU, and is on its own
+- **One CPU controls a whole node.** A node with a CPU slot is controlled by it; any other node names its CPU, and is on its own
   while it names none. One slot cannot name a different one. The nodes of one CPU share one range of addresses and one
   list of PLC variables.
-- **An extension rack is a node**, headed by its bus coupler.
+- **An extension rack is a node**, with its bus coupler as a slot.
 - **A drive or a valve block is a device, not a node.** What puts it on a network is its network connection, as for any device.
 - **A networked box you wire field devices to** (a remote I/O box, an IO-Link master) is a node with one slot.
 - **An IO-Link port is a channel** of its slot, and is not split further. An IO-Link device or hub on the port
@@ -51,7 +51,7 @@ command, check and the file follow them. What the app does not do yet is on the 
 - **Safety says nothing about how well the function is made.** The safety level reached (SIL, PL), which two channels
   watch one device and which output pulses test an input belong to the safety function, not to one channel, and are not held.
 - **A safe state the part fixes cannot be changed**, as on a safety channel that is a digital output.
-- **The slot number is stored, never worked out** from the order: makers start at 0 or 1, and some number the head and
+- **The slot number is stored, never worked out** from the order: makers start at 0 or 1, and some number the CPU and
   some do not.
 - **Terminal texts come from the part.** They are not counted from the channel number: on some parts input 2 is not
   beside input 1.
@@ -62,7 +62,7 @@ command, check and the file follow them. What the app does not do yet is on the 
 One rule for each count, on screen, on the page, in the CSV and in what a command answers.
 
 - **Slots used** is the number of different places in the node with a slot in them, of the number the node has. The
-  limit is of the places beside the head, as a maker's limit on a node's I/O is, so the head is never counted: a full
+  limit is of the places beside the CPU or coupler, as a maker's limit on a node's I/O is, so that slot is never counted: a full
   node reads 32 / 32. Two slots in one place count once, and one outside the node's range is not counted; each has its
   check.
 - **A channel is used** when a wire joins any of its terminals to something else; **reserved** when none does but it has
@@ -72,7 +72,7 @@ One rule for each count, on screen, on the page, in the CSV and in what a comman
   counts on it for a later signal.
 - **Only the channels the slot has are counted**, so used, reserved, spare and not used always add up to them. One drawn beyond
   the slot's channels has its check.
-- **The head's place is called Head**, on screen, on the page and in the CSV. It has no slot number.
+- **A CPU or a coupler has a slot number like any other slot**, on screen, on the page and in the CSV.
 
 ## Addresses a slot proposes
 

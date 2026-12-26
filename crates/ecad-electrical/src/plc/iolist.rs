@@ -696,11 +696,9 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     let lang = Language::of(doc);
     let mut headers = vec![
         "Node",
-        "Head",
         "Location",
         "Network",
         "Network address",
-        "Node manufacturer",
         "Slot",
         "Slot tag",
         "PLC type",
@@ -725,10 +723,8 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         let counts = slot.counts();
         // The node's and the slot's cells, on every row.
         let mut heads: Vec<String> = match node {
-            Some(n) => {
-                vec![n.tag.clone(), lang.say(n.ty.shown()).to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.manufacturer)]
-            }
-            None => vec![String::new(); 6],
+            Some(n) => vec![n.tag.clone(), own(&n.location), own(&n.network), own(&n.address)],
+            None => vec![String::new(); 4],
         };
         heads.extend([
             slot.slot_number.filter(|_| node.is_some()).map(|s| s.to_string()).unwrap_or_default(),

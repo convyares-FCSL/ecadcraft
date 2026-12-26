@@ -23,6 +23,7 @@ pub mod hover;
 pub mod json;
 pub mod kinds;
 pub mod merge;
+pub mod network;
 pub mod next_symbol;
 pub mod placing;
 pub mod polarity;

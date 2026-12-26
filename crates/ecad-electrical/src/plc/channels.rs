@@ -293,10 +293,17 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
     let cell = cell_type(s).ok_or(CmdError::refused("That symbol is not a PLC channel."))?;
     let ct = match slot_kind_of(doc, c) {
         Some(ct) => ct,
+        None if crate::plc::edit::node_of(doc, c).is_some() => {
+            return Err(CmdError::refused(format!("{who} is a PLC node; channels go on its slots. Pick a slot, or add one first.")));
+        }
         None => return Err(CmdError::refused(format!("{who} is not a PLC slot; pick a slot, or place the channel on its own for a new slot."))),
     };
     if !crate::plc::node::has_channels(doc, c) {
-        return Err(CmdError::refused(format!("{who} is a {}; channels go on its slots. Pick a slot, or add one first.", ct.noun())));
+        return Err(CmdError::refused(if ct.keeps_channels() {
+            format!("{who} is a {} with no channels yet: say how many it has first, or pick another slot.", ct.noun())
+        } else {
+            format!("{who} is a {}, which has no channels: pick another slot.", ct.noun())
+        }));
     }
     // A cell draws a channel that has its points: a compact input stands for a `chdi` cell.
     let fits = |i: u32| wiring_of(doc, c, i) == Some(cell);

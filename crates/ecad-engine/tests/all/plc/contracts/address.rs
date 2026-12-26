@@ -249,7 +249,7 @@ fn address_twice_within_a_node_only() {
     // A second node: its own I0.0 does not clash with -N01's.
     p.h.activate(p.cpu_page);
     let im = p.h.run("place", json!({"symbol": "plcim", "at": [600, 200]})).unwrap();
-    let slot = place_slot(&mut p.h, "plcdi", 640.0, json!({"node": im["device"].clone(), "slot_number": 1}));
+    let slot = place_slot(&mut p.h, "plcdi", 640.0, json!({"node": im["node"].clone(), "slot_number": 1}));
     p.h.run("plcchannels", json!({"slot": slot["device"].clone(), "rest": true, "at": [600, 50]})).unwrap();
     assert!(checks_of(&mut p.h, "address-twice").is_empty(), "nodes are separate nodes");
 }

@@ -95,7 +95,7 @@
 "symbol.pinpair.prefix" = "X"
 "symbol.pins.prefix" = "X"
 "symbol.pinp.prefix" = "X"
-"symbol.plccpu.prefix" = "N"
+"symbol.plccpu.prefix" = "A"
 "symbol.plcps.prefix" = "A"
 "symbol.plcdi.prefix" = "A"
 "symbol.plcdq.prefix" = "A"

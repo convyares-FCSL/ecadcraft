@@ -31,10 +31,8 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     let body = doc
         .representations_of(ecad_model::Subject::Device(c))
         .find_map(|(_, r)| ecad_electrical::devices::tags::rep_starter(doc, r).and_then(ecad_electrical::plc::node::SlotKind::of_symbol));
-    match body {
-        Some(t) if t.is_head() => return Some(DeviceGroup::PlcNode),
-        Some(_) => return Some(DeviceGroup::PlcSlot),
-        None => {}
+    if body.is_some() {
+        return Some(DeviceGroup::PlcSlot);
     }
     None
 }

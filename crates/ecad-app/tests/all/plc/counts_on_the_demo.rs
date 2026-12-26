@@ -33,11 +33,17 @@ fn device(v: &Value) -> DeviceId {
     DeviceId::parse(v["device"].as_str().unwrap()).unwrap()
 }
 
-/// A node on no page, with room for `slots` slots.
+/// A node on no page started by a CPU or a bus coupler, with places for `slots` slots.
 pub(crate) fn node(h: &mut H, symbol: &str, slots: u32) -> DeviceId {
-    let n = device(&run(h, "plcadd", json!({"symbol": symbol})).unwrap());
+    let v = run(h, "plcadd", json!({"symbol": symbol})).unwrap();
+    let n = DeviceId::parse(v["node"].as_str().unwrap()).unwrap();
     run(h, "setprop", json!({"device": n.hex(), "key": "plc.slots", "value": slots.to_string()})).unwrap();
     n
+}
+
+/// The CPU or bus coupler of `node`: its first slot.
+pub(crate) fn controller(h: &mut H, node: DeviceId) -> DeviceId {
+    doc(h).plc_slots(node).next().unwrap()
 }
 
 /// A slot in the next free place of `node`.
@@ -95,11 +101,11 @@ pub(crate) fn pick(h: &mut H, n: DeviceId) {
 }
 
 #[test]
-fn a_full_node_is_full_everywhere_and_its_head_has_one_name_of_its_own() {
+fn a_full_node_is_full_everywhere_and_its_cpu_has_one_place_of_its_own() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas.clone());
-    let n = node(&mut h, "plccpu", 3);
-    // Numbered from 0, as some makers do: the head is still not a second slot 0.
+    let n = node(&mut h, "plccpu", 4);
+    // Numbered from 0, as some makers do: the CPU has one of the four places.
     run(&mut h, "setprop", json!({"device": n.hex(), "key": "plc.slot.first", "value": "0"})).unwrap();
     for (symbol, channels) in [("plcdi", 16), ("plcdq", 16), ("plcdq", 8)] {
         slot(&mut h, &n, symbol, channels);
@@ -108,7 +114,7 @@ fn a_full_node_is_full_everywhere_and_its_head_has_one_name_of_its_own() {
     take(&h, &deltas, "counts-full.png");
 
     let v = view(&h);
-    assert!(v.slots_line.contains("03 / 3"), "three of three, the head not one of them: {}", v.slots_line);
+    assert!(v.slots_line.contains("03 / 3"), "three of three beside the CPU: {}", v.slots_line);
     let row = v.net.rows.iter().find(|r| r.slots.ends_with("/ 3")).unwrap();
     assert_eq!(row.slots, "03 / 3", "the Network tab");
     let heads: Vec<String> = v.strip.iter().map(|t| t.head.clone()).collect();
@@ -116,10 +122,11 @@ fn a_full_node_is_full_everywhere_and_its_head_has_one_name_of_its_own() {
 
     let page = printed(&mut h, "plcnodes");
     assert!(page.iter().any(|t| t.ends_with("3 slots, 3 used")), "{page:?}");
-    assert!(page.contains(&heads[0]), "the page calls the head's place what the screen does: {page:?}");
-    let t = tag(&mut h, n);
+    assert!(page.contains(&heads[0]), "the page calls the CPU's place what the screen does: {page:?}");
+    let cpu = controller(&mut h, n);
+    let t = tag(&mut h, cpu);
     let row = listed(&mut h, &t);
-    assert_eq!((row["Slot"].as_str(), row["Addresses"].as_str()), (heads[0].as_str(), "3 slots, 3 used"), "and so does the CSV");
+    assert_eq!((row["Slot"].as_str(), row["PLC type"].as_str()), ("0", "CPU"), "and the CSV has its number");
 }
 
 #[test]
@@ -163,10 +170,11 @@ fn the_slots_csv_has_the_plc_type_and_the_description_each_in_its_own_column() {
     let (_tmp, mut h) = demo(std::sync::Arc::default());
     let n = node(&mut h, "plccpu", 4);
     let (plain, named) = (slot(&mut h, &n, "plcdq", 8), slot(&mut h, &n, "plcdq", 8));
-    for (d, words) in [(n, "Main PLC"), (named, "Pump outputs")] {
+    let cpu = controller(&mut h, n);
+    for (d, words) in [(cpu, "Main PLC"), (named, "Pump outputs")] {
         run(&mut h, "setprop", json!({"device": d.hex(), "key": "description", "value": words})).unwrap();
     }
-    for (d, ty, words) in [(n, "CPU", "Main PLC"), (plain, "DQ", ""), (named, "DQ", "Pump outputs")] {
+    for (d, ty, words) in [(cpu, "CPU", "Main PLC"), (plain, "DQ", ""), (named, "DQ", "Pump outputs")] {
         let t = tag(&mut h, d);
         let row = listed(&mut h, &t);
         assert_eq!((row["PLC type"].as_str(), row["Description"].as_str()), (ty, words), "{t}");
@@ -216,7 +224,8 @@ fn the_printed_node_has_each_slots_tag_under_it() {
     }
     h.run_steps(4);
     take(&h, &deltas, "printed-node.png");
-    let tags: Vec<String> = [n].into_iter().chain(slots).map(|c| tag(&mut h, c)).collect();
+    let cpu = controller(&mut h, n);
+    let tags: Vec<String> = [cpu].into_iter().chain(slots).map(|c| tag(&mut h, c)).collect();
     let d = h.state().cad.session.doc().unwrap();
     let texts: Vec<(String, f64, f64)> = d
         .model
@@ -233,7 +242,7 @@ fn the_printed_node_has_each_slots_tag_under_it() {
         .map(|v| v.iter().fold([f64::MAX, f64::MIN, f64::MAX, f64::MIN], |b, (x, y)| [b[0].min(*x), b[1].max(*x), b[2].min(*y), b[3].max(*y)]))
         .collect();
     let within = |b: &[f64; 4], x: f64, y: f64| b[0] < x && x < b[1] && b[2] < y && y < b[3];
-    for (tag, head) in tags.iter().zip(["Head", "Slot 1", "Slot 2", "Slot 3"]) {
+    for (tag, head) in tags.iter().zip(["Slot 0", "Slot 1", "Slot 2", "Slot 3"]) {
         let at = |w: &str| texts.iter().find(|(t, ..)| t == w).map(|(_, x, y)| (*x, *y)).unwrap_or_else(|| panic!("{w} in {texts:?}"));
         let ((hx, hy), (tx, ty)) = (at(head), at(tag));
         // The smallest outline round `Slot 1`: the sheet's frame is round them all.

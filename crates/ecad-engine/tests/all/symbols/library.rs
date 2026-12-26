@@ -72,7 +72,11 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
     for s in new_keys() {
         let mut h = new_h();
         let r = place(&mut h, s.key.word(), [0.0, 0.0]);
-        assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
+        // A CPU and a bus coupler start a node, and their name is its first slot's.
+        let starts_a_node = r["node"].is_string();
+        assert_eq!(starts_a_node, ["plccpu", "plcim"].contains(&s.key.word()), "{}", s.key);
+        let tag = if starts_a_node { "-N01S00".to_string() } else { format!("-{}01", s.prefix()) };
+        assert_eq!(r["tag"], json!(tag), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
         // No description is stored: a symbol's name is no typed data (each connector half's BOM description is
@@ -98,7 +102,7 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
         assert_eq!((o.library, o.definition), (STARTER_LIBRARY, s.id), "{}", s.key);
         // A second placement reuses the embedded definition and takes the next number.
         let again = place(&mut h, s.key.word(), [0.0, -60.0]);
-        assert_eq!(again["tag"], json!(format!("-{}02", s.prefix())), "{}", s.key);
+        assert_eq!(again["tag"], json!(tag.replace("01", "02")), "{}", s.key);
         assert_eq!(again["definition"], r["definition"], "{}", s.key);
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 0, "{}: reused by origin", s.key);
@@ -585,7 +589,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",

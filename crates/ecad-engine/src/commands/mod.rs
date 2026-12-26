@@ -201,6 +201,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Symbols>(),
     Entry::of::<device::Devices>(),
     Entry::of::<device::Tagsettings>(),
+    Entry::of::<ecad_electrical::devices::commands::network_connection::Networkconnection>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
