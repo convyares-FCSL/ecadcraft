@@ -23,7 +23,7 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
-  revision; **Revision clouds**, **Watermark** and **Bookmarks** are greyed for now) and **File** (the
+  revision; **Revision clouds** and **Watermark** are greyed for now) and **File** (the
   **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
   ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
@@ -49,6 +49,21 @@ generated pages), where, and the file's size.
 - What is drawn only on screen never prints: the marks of connection points, the agent's last-write
   outline, a selected change's outline, and hidden texts shown dimmed.
 - Each PDF page holds only what lies on that page, so a book's file size grows with its sheets.
+
+## Bookmarks and links
+
+Every PDF has these; there is nothing to switch on.
+
+- **Bookmarks** follow the page tree: the folders, then each page by its number and title. A report's further sheets are
+  under its first. The page numbers a PDF reader shows are the project's own.
+- **Click a reference to go to the place it names**: a continuation arrow or a place written beside it, a contact's or a
+  coil's reference (`2/B1`), a row of a contact table, a cable's or a connector's reference. The page opens at the symbol
+  or arrow.
+- **In the reports**: a page number or title in Contents opens that sheet; a place on a terminal plan or strip, in the
+  I/O list and on the PLC nodes page opens at the symbol.
+- **A device's tag in a parts list opens its Datasheet**, where its part has one, in the browser. Only `http://` and
+  `https://` addresses are written.
+- A reference to a page that is not in the same file (left out of the print, or in another volume) is plain text.
 
 ## DXF
 
@@ -113,7 +128,7 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
   read it back as pages.
 - In a DXF, device tags are plain text, not block attributes; everything is in model space (no
   layouts); there is no DWG or binary DXF, and no choice to explode symbols into lines.
-- Revision clouds, a watermark, bookmarks and cross-reference links, and page numbering options are
-  greyed: they come later.
+- Revision clouds, a watermark and page numbering options are greyed: they come later.
+- The page a title block or a panel detail names is not a link.
 - Pages print in book order only: reordering comes with output sets.
 - No A4 or portrait sheets.

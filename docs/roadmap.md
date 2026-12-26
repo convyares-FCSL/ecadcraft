@@ -236,6 +236,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
 | DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
+| DEV-77 | The labels file's heading Quantity against the field name Qty: `no_message_has_a_second_word_for_a_parts_field` fails on `reports.labels.column.quantity` | Fails | Found building REP-8 |
 
 **Terminals**
 
@@ -515,7 +516,7 @@ What a small team does with a finished drawing.
 | REP-3 | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Text fields | Owner |
 | REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
 | REP-6 | Output sets (workshop, customer, site), each keeping its pages and settings | Greyed | Design |
-| REP-8 | PDF bookmarks, and references you can click | Greyed | Design |
+| REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 | DRAFT watermark, page overlays and a print date | Greyed | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
 | REP-12 | Export lists to Excel | CSV only | Design |
@@ -525,6 +526,7 @@ What a small team does with a finished drawing.
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
+| REP-28 | A whole book of 500 full pages prints in one go, as its volumes | Refused: "The pages hold more than one PDF can" | Found building REP-8 |
 
 ## Release 0.2.14: the window, settings and first impression
 

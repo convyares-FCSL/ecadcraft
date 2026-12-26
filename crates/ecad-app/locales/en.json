@@ -1569,7 +1569,6 @@
   "publish.black": "Black",
   "publish.book": "Book",
   "publish.book_order": "Book order",
-  "publish.bookmarks_and_cross_reference_links": "Bookmarks and cross-reference links",
   "publish.changed_since_the_last_release": "Changed since the last release",
   "publish.click_any_page_in_the_grid": "Click any page in the grid to preview it here.",
   "publish.click_to_preview_it_at_the": "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",

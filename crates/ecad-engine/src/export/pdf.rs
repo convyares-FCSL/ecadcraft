@@ -9,6 +9,10 @@
 //!   through. It keeps its colours in black too, and lies under everything else.
 //! - Each drawing layer is a PDF layer a reader can switch off.
 //! - `mono` prints everything else in black.
+//! - Bookmarks follow the page tree: folders, then pages by number and title, a report's further sheets under its first.
+//!   A reader's page numbers are the project's.
+//! - A reference is a link to its page, and to the place on it where that is known ([`super::links`]); one to a page that
+//!   is not in this file is plain text. A web address opens in the browser.
 //!
 //! Excluded: which sheets a book has and how it is split into files ([`super::printbook`]).
 
@@ -21,14 +25,21 @@ use ecad_canvas::doc::{Drawing, Picture};
 use ecad_canvas::fonts::{Face, SubsetEmbedding};
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_canvas::render::{DisplayList, Kind, Options as Draw, PlotText, build};
-use kr::geom::{PathBuilder, Point, Size, Transform};
+use kr::annotation::{Annotation, LinkAnnotation, Target};
+use kr::destination::XyzDestination;
+use kr::geom::{PathBuilder, Point, Rect, Size, Transform};
 use kr::image::Image;
 use kr::optional_content::OcgId;
-use kr::page::PageSettings;
+use kr::outline::{Outline, OutlineNode};
+use kr::page::{PageLabel, PageSettings};
 use kr::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use kr::surface::Surface;
 use kr::text::{Font, GlyphId, KrillaGlyph};
 
+use ecad_electrical::pages::generated::Goes;
+use ecad_model::PageId;
+
+use super::links::Link;
 use super::printbook::{Sheet, paper_mm};
 use crate::ProjectError;
 
@@ -40,6 +51,8 @@ const CHORD_MM: f64 = 0.05;
 const MARGIN_PT: f64 = 2.0;
 /// The smallest dot drawn, in points.
 const DOT_PT: f64 = 0.5;
+/// How much of a page shows left of and above the place a link goes to, in points.
+const BEFORE_PT: f64 = 60.0 * PT;
 /// Most fonts embedded in one file; text in further ones is drawn as outlines.
 const MAX_FONTS: usize = 64;
 const PAPER: Rgb = Rgb(255, 255, 255);
@@ -112,6 +125,7 @@ fn file(d: &Drawing, sheets: &[Sheet], look: Look, text: bool) -> Result<Vec<u8>
         };
         let mut w = Writer::new(settings, meta);
         let mut shared = Shared { fonts: Fonts { on: text, by_data: HashMap::new() }, layers: BTreeMap::new(), images: HashMap::new() };
+        let numbers = by_page(sheets);
         // Sheets of one scale and height are drawn from the same marks.
         let mut drawn: Option<(View, DisplayList)> = None;
         for s in sheets {
@@ -120,14 +134,82 @@ fn file(d: &Drawing, sheets: &[Sheet], look: Look, text: bool) -> Result<Vec<u8>
                 Some((v, list)) if v.same_marks(&view) => list,
                 _ => marks(d, &view, look)?,
             };
-            page(&mut w, d, &view, &list, &mut shared)?;
+            let links = s.links.iter().filter_map(|l| link(l, &view, sheets, &numbers)).collect();
+            page(&mut w, d, &view, &list, &mut shared, &s.number, links)?;
             drawn = Some((view, list));
         }
+        let mut outline = Outline::new();
+        for node in bookmarks(&sheets.iter().enumerate().collect::<Vec<_>>(), 0) {
+            outline.push_child(node);
+        }
+        w.document_mut().set_outline(outline);
         if sheets.len() == 1 && !shared.layers.is_empty() {
             w.document_mut().set_optional_content_page_mode(true);
         }
         Ok(w.finish()?)
     })
+}
+
+/// Each sheet's place in the file.
+type ByPage = BTreeMap<(PageId, usize), usize>;
+
+fn by_page(sheets: &[Sheet]) -> ByPage {
+    let mut out = ByPage::new();
+    for (i, s) in sheets.iter().enumerate() {
+        out.entry((s.page, s.index)).or_insert(i);
+    }
+    out
+}
+
+/// The bookmarks of `sheets`, each with its place in the file: those deeper than `depth` folders under their folder.
+fn bookmarks(sheets: &[(usize, &Sheet)], depth: usize) -> Vec<OutlineNode> {
+    let folder = |s: &Sheet| s.folders.get(depth).map(|(id, _)| *id);
+    let mut out = Vec::new();
+    for run in sheets.chunk_by(|(_, a), (_, b)| folder(a) == folder(b) && (folder(a).is_some() || a.page == b.page)) {
+        let Some(((i, first), rest)) = run.split_first() else { continue };
+        let top = |i: usize| XyzDestination::new(i, Point::from_xy(0.0, 0.0));
+        let titled = |i: usize, s: &Sheet| OutlineNode::new(format!("{} {}", s.number, s.title).trim_end().to_string(), top(i));
+        out.push(match first.folders.get(depth) {
+            Some((_, name)) => {
+                let mut node = OutlineNode::new(name.clone(), top(*i));
+                for n in bookmarks(run, depth + 1) {
+                    node.push_child(n);
+                }
+                node
+            }
+            None => {
+                let mut node = titled(*i, first);
+                for (i, s) in rest {
+                    node.push_child(titled(*i, s));
+                }
+                node
+            }
+        });
+    }
+    out
+}
+
+/// Link `l` of a sheet seen as `view`; none when it goes to a page that is not among `sheets`.
+fn link(l: &Link, view: &View, sheets: &[Sheet], numbers: &ByPage) -> Option<Annotation> {
+    let target = match &l.goes {
+        Goes::Web(a) => craft_pdf::write::uri_target(a.as_str())?,
+        Goes::Page { page, sheet, at } => {
+            let i = *numbers.get(&(*page, *sheet))?;
+            let s = sheets.get(i)?;
+            let point = match at {
+                Some(at) => {
+                    let to = View::of(s).ok()?;
+                    let p = to.at(Vec2::new(s.lo.x + at.x, s.lo.y + at.y));
+                    Point::from_xy((p.x - BEFORE_PT).max(0.0) as f32, (to.paper.y - p.y - BEFORE_PT).max(0.0) as f32)
+                }
+                None => Point::from_xy(0.0, 0.0),
+            };
+            Target::Destination(XyzDestination::new(i, point).into())
+        }
+    };
+    let (lo, hi) = (view.at(Vec2::new(l.lo.x, l.lo.y)), view.at(Vec2::new(l.hi.x, l.hi.y)));
+    let area = Rect::from_ltrb(lo.x as f32, (view.paper.y - hi.y) as f32, hi.x as f32, (view.paper.y - lo.y) as f32)?;
+    Some(Annotation::new_link(LinkAnnotation::new(area, target), None))
 }
 
 /// Where a sheet of the drawing lies on its paper.
@@ -275,7 +357,9 @@ struct Ink {
     width: f32,
 }
 
-fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &mut Shared) -> Result<(), Failure> {
+fn page(
+    w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &mut Shared, number: &str, links: Vec<Annotation>,
+) -> Result<(), Failure> {
     let doc = w.document_mut();
     // A PDF's layers are added before the page that uses them.
     for l in list.marks.iter().filter_map(|m| m.layer) {
@@ -287,6 +371,7 @@ fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &m
     }
     let (width, height) = (view.paper.x as f32, view.paper.y as f32);
     let settings = PageSettings::from_wh(width, height).ok_or_else(|| refused("A sheet has no size, so it cannot be printed."))?;
+    let settings = settings.with_page_label(PageLabel::new(None, Some(number.to_string()), None));
     let mut page = doc.start_page_with(settings);
     let mut surface = page.surface();
     // Up is up, as in the drawing.
@@ -295,6 +380,9 @@ fn page(w: &mut Writer, d: &Drawing, view: &View, list: &DisplayList, shared: &m
     let drawn = draw(&mut pen, view, list, shared);
     surface.pop();
     surface.finish();
+    for l in links {
+        page.add_annotation(l);
+    }
     page.finish();
     drawn
 }

@@ -11,6 +11,7 @@ pub(crate) mod orders;
 pub(crate) mod pages;
 pub(crate) mod part_lines;
 mod part_types;
+mod pdf_links;
 pub(crate) mod printed;
 pub(crate) mod ui;
 mod web_addresses;
