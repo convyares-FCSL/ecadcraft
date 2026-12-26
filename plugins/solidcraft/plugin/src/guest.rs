@@ -7,8 +7,8 @@ use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure,
 use crate::bindings::craft::plugin::ui::{self, Column, Declarations, DockZone, Layout, Node, PanelSpec, SelectionMode, TableSpec, UiEvent, Widget};
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{dialog_provider, entry, ui_provider};
-use crate::list::Row;
-use crate::panels::{self, MESSAGES, PANEL, Shown, UI, Zone};
+use crate::list::{Lists, Pane, Row};
+use crate::panels::{self, DEVICES, MESSAGES, Shown, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -18,11 +18,11 @@ struct Guest;
 
 /// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
-/// Where the panel reads the one row of the table under its list.
+/// Where the devices' panel reads the one row of the table under its list.
 const STATUS: &str = "/status/0";
 /// The keys of what is kept in the plugin's settings: for the design that is open, for the window, and for every design.
 const KEPT: &str = "pick";
-const SHOWN: &str = "panels";
+const SHOWN: &str = "shown";
 const SEATS: &str = "seats";
 
 /// SolidCraft's own id of the design that is open.
@@ -42,15 +42,14 @@ fn cell(path: String, text: &str) -> Datum {
     Datum { path, value: Cell::Text(text.to_string()) }
 }
 
-fn cells_of(rows: &[Row]) -> Vec<Datum> {
-    let cells = rows.iter().enumerate();
-    cells
-        .flat_map(|(i, r)| {
-            let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
-            let [device, part] = r.cells();
-            [cell(format!("{ROWS}/{i}/id"), &r.id()), cell(format!("{ROWS}/{i}/device"), &device), cell(format!("{ROWS}/{i}/part"), &part), indent]
-        })
-        .collect()
+fn cells_of(lists: &Lists, pane: Pane) -> Vec<Datum> {
+    let row = |(i, r): (usize, &Row)| {
+        let id = cell(format!("{ROWS}/{i}/id"), &lists.id(pane, r));
+        let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
+        let shown = panels::columns(pane).iter().zip(r.cells());
+        shown.map(|(c, text)| cell(format!("{ROWS}/{i}/{}", c.key), &text)).chain([id, indent]).collect::<Vec<_>>()
+    };
+    lists.of(pane).iter().enumerate().flat_map(row).collect()
 }
 
 fn status_cells(status: &str) -> [Datum; 2] {
@@ -131,15 +130,19 @@ impl Host for Guest {
         put_messages(message);
     }
 
-    fn show(&mut self, status: &str, rows: &[Row]) {
-        let mut cells = cells_of(rows);
-        cells.extend(status_cells(status));
-        fill(PANEL, &cells);
+    fn show(&mut self, status: &str, lists: &Lists) {
+        for pane in Pane::ALL {
+            let mut cells = cells_of(lists, pane);
+            if pane == Pane::Devices {
+                cells.extend(status_cells(status));
+            }
+            fill(pane.panel(), &cells);
+        }
     }
 
     fn show_status(&mut self, status: &str) {
         // As in `fill`.
-        let _ = ui::set_data(PANEL, &status_cells(status));
+        let _ = ui::set_data(DEVICES, &status_cells(status));
     }
 
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {

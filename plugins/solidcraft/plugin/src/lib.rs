@@ -11,18 +11,19 @@
 //! - `location` sets where a device, rails or trunking are located (`locate`, `location`), which `export` writes as their face.
 //!   `auto-locate` measures them, and `auto-locate-with` is the same with the plate, the door and the enclosure picked first.
 //! - `show-inside-outside` changes over between the inside and the outside of the cabinet, of which one is seen at a time (`seen`).
-//! - The list also has the rails, by the names ECADCraft gives them (`rails`), to go to.
+//! - The rails have a list of their own, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
 //! - `put-on-rail` seats a device on a rail with a sliding joint (`put_on_rail`), by the faces it remembers for its part number (`seats`).
 //! - `export` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`export`,
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! `panels` also puts the tag of each device at its part in the 3D view, or takes them away; the entries that change what is assigned, or read the
-//! list again, keep them right (`tags`).
+//! `devices`, `messages` and `tags` are buttons that show or hide the three lists, the panel Messages and the tag of each device at its part in
+//! the 3D view, and `show-or-hide` sets any of them for an agent (`panels`). The entries that change what is assigned, or read the lists
+//! again, keep the tags right (`tags`).
 //!
 //! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
-//! well as returned. That panel is closed until `panels` shows it, and the line under the list has it in a few words.
+//! well as returned. That panel is closed until `messages` shows it, and the line under the devices has it in a few words.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -139,9 +140,9 @@ pub trait Host {
     fn progress(&mut self, fraction: f32, message: &str);
     /// Show the person what a run did, in its finish message and in the panel Messages, open or not.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's list, with `status`, what was done last, under it.
-    fn show(&mut self, status: &str, rows: &[list::Row]);
-    /// Put `status` under the plugin's list and leave the list as it is.
+    /// Fill the plugin's three lists, with `status`, what was done last, under the devices.
+    fn show(&mut self, status: &str, lists: &list::Lists);
+    /// Put `status` under the devices and leave the lists as they are.
     fn show_status(&mut self, status: &str);
     /// Show the panel `panel`, also when the person closed it, or hide it.
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error>;
@@ -212,7 +213,6 @@ fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
 pub fn fields(host: &mut dyn Host, entry: &str, values: &str) -> Result<String, Error> {
     let values = &serde_json::from_str(values).unwrap_or_default();
     let patches = match entry {
-        "panels" => panels::ticks(host)?,
         "location" => locate::now(host)?,
         "auto-locate-with" => locate::asked(host)?,
         "put-on-rail" => put_on_rail::present(host, values)?,
@@ -253,7 +253,8 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
         "import-refresh" => entries::import_or_refresh(host)?,
-        "panels" => panels::show(host, &params)?,
+        "devices" | "messages" | "tags" => panels::change_over(host, entry)?,
+        "show-or-hide" => panels::set(host, &params)?,
         "refresh" => links::show(host, Some("List read again".into()))?,
         "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host)?,
@@ -274,7 +275,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, location, auto-locate, auto-locate-with, make-box, put-on-rail, goto, show-inside-outside, draw-as, export and export-with"
+                    "there is no entry `{entry}`; for agents these are show-or-hide, import, import-text, refresh, assign, unassign, auto-assign, location, auto-locate, auto-locate-with, make-box, put-on-rail, goto, show-inside-outside, draw-as, export and export-with"
                 ),
             ));
         }

@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
-use ecad_solidcraft_plugin::list::Row;
-use ecad_solidcraft_plugin::panels::{Shown, UI};
-use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, fields, message_lines};
+use ecad_solidcraft_plugin::list::{Lists, Pane, Row};
+use ecad_solidcraft_plugin::panels::{Shown, UI, columns};
+use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, message_lines};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::built::{assigned, build};
 use crate::common::{example_text, example_value, index_of, of_project, plate_device, sealed, with_devices};
@@ -63,9 +64,11 @@ pub(crate) struct Stand {
     pub(crate) disk: BTreeMap<String, Vec<u8>>,
     pub(crate) staged: Vec<(String, Vec<u8>)>,
     no_file_commands: bool,
-    /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
+    /// What the person was shown, in the finish message and in the plugin's panels, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
-    pub(crate) shown: Vec<(String, Vec<Row>)>,
+    pub(crate) shown: Vec<(String, Lists)>,
+    /// In each list that has had a click, the id of the row SolidCraft keeps blue, whether or not there is such a row now.
+    pub(crate) blue: BTreeMap<Pane, String>,
     /// The panels that are open, and which were chosen to be.
     open: BTreeSet<String>,
     panels: Shown,
@@ -105,30 +108,56 @@ pub(crate) struct Stand {
     pub(crate) no_bill: BTreeSet<i64>,
 }
 
-/// No cell wraps. In SolidCraft's narrowest panel the line under the list has room for 26 characters, and a cell of the list for half as
-/// many. A device with no tag is named by its id, which is cut off.
-fn fits_a_narrow_panel(status: &str, rows: &[Row]) {
+/// No cell wraps. In SolidCraft's narrowest panel the line under the devices has room for 26 characters, and in one 360 points wide the first
+/// cell of a list for 17. A device with no tag is named by its id, which is cut off.
+fn fits_its_panel(status: &str, lists: &Lists) {
     assert!(status.starts_with("cmp-") || (1..=26).contains(&status.chars().count()), "too long for a narrow panel: {status}");
-    for r in rows.iter().filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
-        assert!(r.cells()[0].chars().count() <= 17, "too long for a narrow panel: {r:?}");
+    let rows = Pane::ALL.into_iter().flat_map(|p| lists.of(p));
+    for r in rows.filter(|r| !matches!(r, Row::Item { .. } | Row::Stray { .. })) {
+        assert!(r.cells()[0].chars().count() <= 17, "too long for its column: {r:?}");
     }
+    assert!(lists.cabinet.iter().all(|r| r.cells()[2].is_empty()), "the cabinet has two columns");
 }
 
 impl Stand {
-    /// What stands under the list.
+    /// What stands under the devices.
     pub(crate) fn status(&self) -> &str {
         &self.shown.last().unwrap().0
     }
 
-    /// How many are assigned, as the first row of the list has it.
+    /// The three lists as they were filled last.
+    pub(crate) fn lists(&self) -> &Lists {
+        &self.shown.last().unwrap().1
+    }
+
+    /// A click on the row whose own id is `row` in the list `pane`, as SolidCraft tells it, and what is said.
+    pub(crate) fn click(&mut self, pane: Pane, row: &str) -> Value {
+        let lists = self.lists();
+        let id = lists.of(pane).iter().find(|r| r.id() == row).map_or(row.to_string(), |r| lists.id(pane, r));
+        self.blue.insert(pane, id.clone());
+        let event = json!({"panel": pane.panel(), "event": "select", "path": "/rows", "row": id});
+        serde_json::from_str::<Value>(&execute(self, "goto", &event.to_string()).unwrap()).unwrap()["said"].take()
+    }
+
+    /// The rows that are blue: each list and what the first cell says.
+    pub(crate) fn blue_rows(&self) -> Vec<(Pane, String)> {
+        let lists = self.lists();
+        let row = |(pane, id): (&Pane, &String)| {
+            let row = lists.of(*pane).iter().find(|r| lists.id(*pane, r) == *id)?;
+            Some((*pane, row.cells()[0].clone()))
+        };
+        self.blue.iter().filter_map(row).collect()
+    }
+
+    /// How many devices are assigned, as the first row of their list has it.
     pub(crate) fn count(&self) -> String {
         assert!(matches!(self.rows()[0], Row::Total { .. }), "{:?}", self.rows());
         self.rows()[0].cells()[1].clone()
     }
 
-    /// The rows of the list that say something.
+    /// The rows of the devices that say something.
     pub(crate) fn rows(&self) -> &[Row] {
-        let all = &self.shown.last().unwrap().1;
+        let all = &self.lists().devices;
         &all[..all.iter().take_while(|r| !matches!(r, Row::Empty(_))).count()]
     }
 
@@ -507,14 +536,14 @@ impl Host for Stand {
     fn say(&mut self, message: &str) {
         self.said.push(message.into());
     }
-    fn show(&mut self, status: &str, rows: &[Row]) {
-        fits_a_narrow_panel(status, rows);
-        assert!(rows.len() >= 60, "{} rows leave the last message in the middle of a high panel", rows.len());
-        self.shown.push((status.into(), rows.to_vec()));
+    fn show(&mut self, status: &str, lists: &Lists) {
+        fits_its_panel(status, lists);
+        assert!(lists.devices.len() >= 60, "{} rows leave the last message in the middle of a high panel", lists.devices.len());
+        self.shown.push((status.into(), lists.clone()));
     }
     fn show_status(&mut self, status: &str) {
-        let rows = self.shown.last().unwrap().1.clone();
-        self.show(status, &rows);
+        let lists = self.lists().clone();
+        self.show(status, &lists);
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
         if is_shown {
@@ -702,7 +731,7 @@ fn each_run_shows_the_person_its_message() {
         assert_eq!(*message, returned);
         assert_eq!(status, brief);
     }
-    run(&mut h, "panels", json!({"messages": true})).unwrap();
+    run(&mut h, "messages", json!({})).unwrap();
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
 }
 
@@ -734,7 +763,7 @@ fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
 fn every_button_but_those_with_a_form_runs_on_the_click() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let all = ["Assemble", "View", "Insert"].into_iter().flat_map(|tab| buttons(&manifest, tab));
-    for (e, label) in all.filter(|(_, l)| !["Panels", "Put on rail", "Location"].contains(&l.as_str())) {
+    for (e, label) in all.filter(|(_, l)| !["Put on rail", "Location"].contains(&l.as_str())) {
         let schema = &e["input_schema"];
         assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
         assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
@@ -765,7 +794,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert_eq!(short.map(|e| &e["name"]).collect::<Vec<_>>(), ["put-on-rail"]);
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
-    run(&mut h, "panels", json!({"tags": true})).unwrap();
+    run(&mut h, "show-or-hide", json!({"tags": true})).unwrap();
     h.shift("-K1", [1.0, 0.0, 0.0]);
     run(&mut h, "refresh", json!({})).unwrap();
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
@@ -801,7 +830,7 @@ fn the_buttons_are_in_these_tabs_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels = |tab: &str| buttons(&manifest, tab).into_iter().map(|(_, l)| l).collect::<Vec<_>>();
     let assemble = ["Import/Refresh", "Export", "Assign/Unassign", "Location", "Detail/Outline", "Put on rail", "Auto assign", "Auto locate"];
-    let (view, insert) = (["Show inside/outside", "Panels"], ["Make box"]);
+    let (view, insert) = (["Show inside/outside", "Devices", "Messages", "Tags"], ["Make box"]);
     assert_eq!(
         (labels("Assemble"), labels("View"), labels("Insert")),
         (assemble.map(String::from).to_vec(), view.map(String::from).to_vec(), insert.map(String::from).to_vec())
@@ -840,36 +869,79 @@ fn every_entry_a_person_sees_has_an_icon_in_the_package_and_each_button_its_own(
 #[test]
 fn every_button_has_a_title_that_starts_with_its_label() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    for (e, label) in buttons(&manifest, "Assemble") {
+    for (e, label) in ["Assemble", "View", "Insert"].into_iter().flat_map(|tab| buttons(&manifest, tab)) {
         let title = e["title"].as_str().unwrap_or_else(|| panic!("{label} has no title"));
         assert!(title.starts_with(&format!("{label}: ")) && title.chars().count() <= 80 && !title.contains('\n'), "{title}");
     }
 }
 
-/// SolidCraft tells the plugin nothing when a panel is closed with its ×, so each run does what its ticks say, whatever is open.
+/// The panels of the three lists, as [`Stand::open`] orders them.
+const LISTS: [&str; 3] = ["cabinet-items", "devices", "rails"];
+
 #[test]
-fn panels_shows_and_hides_each_by_its_tick_and_the_form_opens_with_the_last_ones() {
-    let ticks = |h: &mut Stand| {
-        let of: Value = serde_json::from_str(&fields(h, "panels", "{}").unwrap()).unwrap();
-        ["devices", "messages"].map(|k| of[k]["default"].as_bool().unwrap())
-    };
+fn each_button_turns_its_panels_on_and_off_and_leaves_the_others() {
     let mut h = Stand::default();
     h.import(&example_text());
-    assert_eq!(ticks(&mut h), [true, false]);
     let (shown, said) = (h.shown.len(), h.said.len());
-    for _ in 0..2 {
-        run(&mut h, "panels", json!({"devices": true, "messages": false})).unwrap();
-        assert!(h.open.iter().eq(["devices"]));
-        h.open.clear();
+    assert!(h.open.is_empty());
+    let on = run(&mut h, "devices", json!({})).unwrap();
+    assert_eq!((&on["devices"], &on["messages"]), (&json!(true), &json!(false)));
+    assert!(h.open.iter().eq(LISTS), "{:?}", h.open);
+    assert_eq!((h.shown.len(), h.count().as_str(), h.said.len()), (shown + 1, "0 of 3", said), "the lists are filled, and the last message stays");
+    run(&mut h, "messages", json!({})).unwrap();
+    assert!(h.open.len() == 4 && h.messages.last() == h.said.last());
+    assert_eq!(run(&mut h, "devices", json!({})).unwrap()["devices"], false);
+    assert!(h.open.iter().eq(["messages"]) && h.shown.len() == shown + 1);
+    run(&mut h, "messages", json!({})).unwrap();
+    assert!(h.open.is_empty() && h.said.len() == said);
+}
+
+/// SolidCraft tells the plugin nothing when a panel is closed with its ×, so a button goes by what was chosen last.
+#[test]
+fn panels_closed_by_hand_are_back_after_two_presses_at_the_most() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    for closed in [vec!["devices"], vec!["cabinet-items", "rails"], LISTS.to_vec()] {
+        run(&mut h, "show-or-hide", json!({"devices": true})).unwrap();
+        closed.iter().for_each(|p| assert!(h.open.remove(*p)));
+        for _ in 0..2 {
+            run(&mut h, "devices", json!({})).unwrap();
+        }
+        assert!(h.open.iter().eq(LISTS), "{closed:?}: {:?}", h.open);
     }
-    assert_eq!((h.shown.len(), h.count().as_str(), h.said.len()), (shown + 2, "0 of 6", said), "the list is filled, and the last message stays");
-    run(&mut h, "panels", json!({"devices": false, "messages": true})).unwrap();
-    assert!(h.open.iter().eq(["messages"]) && h.messages.last() == h.said.last());
-    assert_eq!((ticks(&mut h), h.shown.len()), ([false, true], shown + 2));
-    // An agent that names one leaves the other.
-    run(&mut h, "panels", json!({"messages": false})).unwrap();
-    assert!(h.open.is_empty() && ticks(&mut h) == [false, false]);
-    assert_eq!(fields(&mut h, "import", "{}").unwrap(), "{}");
+}
+
+#[test]
+fn an_agent_sets_each_whatever_it_was_and_one_left_out_stays() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    for _ in 0..2 {
+        let r = run(&mut h, "show-or-hide", json!({"devices": true, "messages": true})).unwrap();
+        assert_eq!((&r["devices"], &r["messages"], &r["tags"], h.open.len()), (&json!(true), &json!(true), &json!(true), 4));
+    }
+    let r = run(&mut h, "show-or-hide", json!({"messages": false})).unwrap();
+    assert!(r["devices"] == true && r["messages"] == false && h.open.iter().eq(LISTS));
+    run(&mut h, "show-or-hide", json!({"devices": false})).unwrap();
+    assert!(h.open.is_empty());
+}
+
+/// SolidCraft opens the panels asked for in one run in the order of a hash of the plugin's id, the panel's and its zones, each directly under the
+/// panel that is first in the column. So the one opened last is on top.
+#[test]
+fn the_panels_open_from_the_bottom_up() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    // Base 32 with the letters before the digits, which sort before them.
+    let sorted_as = |byte_of_five: u8| if byte_of_five < 26 { byte_of_five + 6 } else { byte_of_five - 26 };
+    let place = |pane: Pane| {
+        let panel = UI.panels.iter().find(|p| p.id == pane.panel()).unwrap();
+        assert_eq!(serde_json::to_value(panel.zones).unwrap(), json!(["right", "left"]));
+        let hash = Sha256::digest([manifest["id"].as_str().unwrap().as_bytes(), &[0], panel.id.as_bytes(), &[0, 1, 0]].concat());
+        let bits: Vec<u8> = hash.iter().flat_map(|b| (0..8).rev().map(move |k| b >> k & 1)).collect();
+        bits.chunks(5).map(|c| sorted_as((0..5).fold(0, |v, k| v << 1 | c.get(k).unwrap_or(&0)))).collect::<Vec<u8>>()
+    };
+    let mut opened = Pane::ALL;
+    opened.sort_by_key(|p| place(*p));
+    assert_eq!(opened, [Pane::Devices, Pane::Rails, Pane::Cabinet]);
 }
 
 /// SolidCraft compares what the plugin declares with the manifest, and each row must name an entry there is.
@@ -879,11 +951,45 @@ fn the_plugin_declares_the_manifests_panels() {
     assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
     let ui = &manifest["runtime"]["ui"];
     assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
-    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
-    let rows: Vec<&Value> = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
-    assert_eq!(rows, ["goto", "goto"]);
     assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == "goto"));
-    assert_eq!([&ui["panels"][0]["id"], &ui["panels"][1]["id"]], ["devices", "messages"]);
+    let panels = ui["panels"].as_array().unwrap();
+    assert_eq!(panels.iter().map(|p| p["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Cabinet", "Rails", "Devices", "Messages"]);
+    for (pane, panel) in Pane::ALL.into_iter().zip(panels) {
+        assert_eq!(panel["id"], pane.panel());
+        let nodes = panel["layout"]["nodes"].as_array().unwrap();
+        let tables: Vec<&Value> = nodes.iter().map(|n| &n["widget"]["table"]).filter(|t| t["bind"] == "/rows").collect();
+        let [table] = tables[..] else { panic!("{pane:?} has one list") };
+        assert_eq!((&table["on_select"], &table["on_edit"]), (&json!("goto"), &json!("goto")));
+        let labels = |of: &[ecad_solidcraft_plugin::panels::Column]| of.iter().map(|c| c.label).collect::<Vec<_>>();
+        let of_table: Vec<&str> = table["columns"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
+        assert_eq!(of_table, labels(columns(pane)));
+        let wanted: &[&str] = match pane {
+            Pane::Cabinet => &["Part", "Assigned"],
+            Pane::Rails => &["Rail", "Size", "Location"],
+            Pane::Devices => &["Device", "Part", "Location"],
+        };
+        assert_eq!(of_table, wanted);
+    }
+}
+
+/// In points: SolidCraft's title bar, the edges of a table, its headings and one row of it.
+const TITLE: f64 = 32.0;
+const EDGES: f64 = 26.0;
+const HEADINGS: f64 = 34.0;
+const ROW: f64 = 36.0;
+
+/// SolidCraft opens a panel at the height the manifest names, whatever is in it, and the devices get what the two above leave.
+#[test]
+fn the_cabinet_and_the_rails_open_as_high_as_their_rows() {
+    let mut h = Stand::default();
+    h.import(&example_text());
+    let high = |rows: usize| TITLE + EDGES + HEADINGS + ROW * rows as f64;
+    let opens = |pane: Pane| f64::from(UI.panels.iter().find(|p| p.id == pane.panel()).unwrap().default_height);
+    let spare = opens(Pane::Cabinet) - high(h.lists().cabinet.len());
+    assert!((0.0..ROW / 2.0).contains(&spare), "{spare}");
+    let spare = opens(Pane::Rails) - high(3);
+    assert!((0.0..ROW / 2.0).contains(&spare), "{spare}");
+    assert!(opens(Pane::Devices) > 1000.0);
 }
 
 /// SolidCraft keeps Run off for a form with a field it cannot draw, and heads the dialog with the schema's own title.
@@ -895,7 +1001,7 @@ fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
     assert!(entries.iter().all(|e| e["description"].as_str().unwrap().chars().count() <= 240));
     let runs = |e: &Value| e["input_schema"]["x-solidcraft-dialog"] == false;
     let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false && !runs(e)).collect();
-    assert!(forms.iter().any(|e| e["name"] == "panels") && forms.iter().any(|e| e["name"] == "export-with"));
+    assert!(forms.iter().any(|e| e["name"] == "location") && forms.iter().any(|e| e["name"] == "export-with"));
     for e in forms {
         let schema = &e["input_schema"];
         assert!(schema["title"].as_str().is_some_and(|t| t.contains("ECAD")), "{}", e["name"]);
@@ -1032,7 +1138,7 @@ fn import_and_refresh_of_a_panel_given_as_text_reads_the_list_again() {
     let from = h.calls.len();
     let r = run(&mut h, "import-refresh", json!({})).unwrap();
     assert!(r["message"].as_str().unwrap().contains("The list was read again"), "{r}");
-    assert_eq!((h.count().as_str(), h.status(), writes(&h, from)), ("0 of 6", "List read again", vec![]));
+    assert_eq!((h.count().as_str(), h.status(), writes(&h, from)), ("0 of 3", "List read again", vec![]));
 }
 
 /// The entries behind a joined button are an agent's, each for one thing.

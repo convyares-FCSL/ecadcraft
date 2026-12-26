@@ -28,10 +28,11 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
+    assert!(h.lists().cabinet.is_empty() && h.lists().rails.is_empty());
     let list = h.rows();
     assert_eq!(
         [h.status().into(), list[0].id(), list[0].cells().join(" | ")],
-        ["Ready to import".into(), format!("panel:{FILE}"), "+CP1 | Pump, 3 devices".into()]
+        ["Ready to import".into(), format!("panel:{FILE}"), "+CP1 | Pump | 3 devices".into()]
     );
 }
 

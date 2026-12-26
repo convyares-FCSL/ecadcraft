@@ -2,13 +2,14 @@
 //! name.
 //!
 //! # Semantics
-//! - The list holds the mounting plate, the door and the enclosure and then the devices of the record (`record`), in groups (`list`)
-//!   whose order does not change with what is assigned. Each is **assigned**
+//! - The lists (`list`) hold the mounting plate, the door and the enclosure, and the devices of the record (`record`) in groups whose order
+//!   does not change with what is assigned. Each is **assigned**
 //!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
 //!   part that belongs to another cabinet or to a device the export does not hold.
+//! - How many are assigned is counted of the devices alone. Of the cabinet's own parts, those with none are named.
 //! - **Rails** and **Trunking** are rows that any number of components can be, several in one press. What they hold is one rail or one piece
-//!   of trunking per body (`rails`). They are not counted, and auto-assign leaves them alone.
-//! - Each rail is in the list too, to go to. It is no device, so it does not count and nothing is assigned to it.
+//!   of trunking per body (`rails`). Auto-assign leaves them alone.
+//! - Each rail has a row too, to go to. Nothing is assigned to it.
 //! - A part says itself what it is: `ecad.role`, the cabinet in `ecad.enclosure`, a device's id in `ecad.device`. Nothing else keeps a
 //!   link, so an undo, a copy and a deleted part are right at the next reading, whoever did it.
 //! - [`read`] takes one list of the components and asks each for its properties: SolidCraft has no one command for all of them
@@ -38,7 +39,7 @@ use serde_json::{Value, json};
 use crate::design::{Built, Design, Place, Said, placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation, Side};
-use crate::list::{self, Drawn, Mark, PART_ROW, RAIL_ROW, Row};
+use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row};
 use crate::location::{self, Location, Locations};
 use crate::pick::{self, Located, Pick};
 use crate::rails::{self, Rail};
@@ -107,9 +108,14 @@ impl Wanted {
         self.tag.as_deref().unwrap_or(&self.id)
     }
 
-    /// The group of its row.
-    fn group(&self) -> String {
-        if self.role == Role::Device { list::code(self.tag.as_deref().unwrap_or_default()) } else { list::CABINET.into() }
+    /// What it is called where there is little room.
+    fn short(&self) -> &str {
+        if self.role == Role::Plate { list::PLATE } else { self.name() }
+    }
+
+    /// The group of its row, for a device.
+    fn group(&self) -> Option<String> {
+        (self.role == Role::Device).then(|| list::code(self.tag.as_deref().unwrap_or_default()))
     }
 
     /// What the list has no room for, as a sentence, or nothing.
@@ -485,44 +491,59 @@ impl Links {
         }
     }
 
-    /// The list: how many are assigned, the cabinet's own parts, the rails, the devices by the letter codes of their tags, and last the parts that are of
-    /// nothing here. Only the groups in `open` show what is in them.
-    fn rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
+    /// How many of `of` are assigned, the marks of each, and the one of them all.
+    fn counted(&self, of: &[&Wanted]) -> (usize, Vec<Mark>, Mark) {
+        let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
+        let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
+        let all = Mark::of_all(&marks);
+        (standing.iter().filter(|s| s.is_assigned()).count(), marks, all)
+    }
+
+    /// The three lists. Only the groups in `open` show the devices in them.
+    fn lists(&self, open: &BTreeSet<String>) -> Lists {
+        Lists { cabinet: self.cabinet_rows(), rails: self.rail_rows(), devices: list::filled(self.device_rows(open)), renamed: BTreeSet::new() }
+    }
+
+    /// The cabinet's own parts, and what is assigned as rails and as trunking.
+    fn cabinet_rows(&self) -> Vec<Row> {
+        let part = |w: &Wanted| {
+            let parts = self.parts_of(w);
+            let (name, mark) = (if w.role == Role::Plate { list::PLATE } else { w.role.name() }, self.standing(&parts).mark());
+            Row::Part { id: w.role.word(), mark, drawn: self.exported_as(w), name, parts: parts.iter().map(|p| p.name.clone()).collect() }
+        };
+        let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
+        let own = self.wanted.iter().filter(|w| w.role != Role::Device).map(part);
+        own.chain(Role::RUNS.into_iter().zip(self.pieces).map(runs)).collect()
+    }
+
+    fn rail_rows(&self) -> Vec<Row> {
+        if self.rails.is_empty() { vec![Row::NoRails] } else { self.rails.iter().map(rail_row).collect() }
+    }
+
+    /// How many devices are assigned, the devices by the letter codes of their tags, and last the parts that are of nothing here.
+    fn device_rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<String, Vec<&Wanted>> = BTreeMap::new();
         for w in &self.wanted {
-            groups.entry(w.group()).or_default().push(w);
+            if let Some(group) = w.group() {
+                groups.entry(group).or_default().push(w);
+            }
         }
-        let cabinet = groups.remove(list::CABINET).unwrap_or_default();
-        let mut devices: Vec<(String, Vec<&Wanted>)> = groups.into_iter().collect();
-        devices.iter_mut().for_each(|(_, of)| of.sort_by(|a, b| in_order(a.name(), b.name())));
-        let all: Vec<Standing> = self.wanted.iter().map(|w| self.standing(&self.parts_of(w))).collect();
-        let marks: Vec<Mark> = all.iter().map(|s| s.mark()).collect();
-        let mut rows = vec![Row::Total { mark: Mark::of_all(&marks), done: all.iter().filter(|s| s.is_assigned()).count(), all: all.len() }];
-        for (at, (name, of)) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices).enumerate() {
-            let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
-            let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
-            let (is_open, done) = (open.contains(&name), standing.iter().filter(|s| s.is_assigned()).count());
-            rows.push(Row::Group { name, is_open, mark: Mark::of_all(&marks), done, all: of.len() });
-            if is_open {
-                let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
-                    id: w.id.clone(),
-                    mark,
-                    drawn: self.exported_as(w),
-                    name: w.name().into(),
-                    location: self.location_of(w).map(|l| l.side),
-                    part_number: w.part_number.clone(),
-                };
-                rows.extend(of.iter().zip(marks).map(item));
-            }
-            if is_open && at == 0 {
-                let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
-                rows.extend(Role::RUNS.into_iter().zip(self.pieces).map(runs));
-            }
-            if at == 0 && !self.rails.is_empty() {
-                let is_open = open.contains(list::RAILS);
-                rows.push(Row::Rails { is_open, all: self.rails.len() });
-                rows.extend(self.rails.iter().filter(|_| is_open).map(rail_row));
-            }
+        let devices: Vec<&Wanted> = groups.values().flatten().copied().collect();
+        let (done, _, mark) = self.counted(&devices);
+        let mut rows = vec![Row::Total { mark, done, all: devices.len() }];
+        for (name, mut of) in groups {
+            of.sort_by(|a, b| in_order(a.name(), b.name()));
+            let (is_open, (done, marks, mark)) = (open.contains(&name), self.counted(&of));
+            rows.push(Row::Group { name, is_open, mark, done, all: of.len() });
+            let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
+                id: w.id.clone(),
+                mark,
+                drawn: self.exported_as(w),
+                name: w.name().into(),
+                part_number: w.part_number.clone(),
+                side: self.location_of(w).map_or(Side::Plate, |l| l.side),
+            };
+            rows.extend(of.iter().zip(marks).filter(|_| is_open).map(item));
         }
         let strays = self.strays();
         if !strays.is_empty() {
@@ -540,7 +561,7 @@ impl Links {
         Some(if self.too_many_lines.contains(&w.id) { Drawn::Outline } else { one.drawn_as() })
     }
 
-    /// How many are assigned, and what is wrong, if anything.
+    /// How it stands with the devices and the cabinet, and what is wrong, if anything.
     fn state(&self) -> State {
         let of: Vec<(&Wanted, Standing)> = self.wanted.iter().map(|w| (w, self.standing(&self.parts_of(w)))).collect();
         let mut wrong: Vec<String> = Vec::new();
@@ -557,14 +578,19 @@ impl Links {
             let (noun, verb) = if strays.len() == 1 { ("part", "is") } else { ("parts", "are") };
             wrong.push(format!("{} {noun} {verb} assigned to nothing of this export: assign or unassign {}.", strays.len(), quoted(&strays)));
         }
-        let done = of.iter().filter(|(_, s)| s.is_assigned()).count();
-        State { count: format!("{done} of {} assigned", self.wanted.len()), wrong: wrong.join(" ") }
+        let devices: Vec<&Wanted> = self.wanted.iter().filter(|w| w.role == Role::Device).collect();
+        let mut count = format!("{} of {} devices assigned.", self.counted(&devices).0, devices.len());
+        let missing: Vec<&str> = self.missing().map(Role::name).collect();
+        if !missing.is_empty() {
+            count = format!("{count} Not assigned of the cabinet: {}.", missing.join(", "));
+        }
+        State { count, wrong: wrong.join(" ") }
     }
 }
 
 fn rail_row(r: &Rail) -> Row {
     let size = format!("{}, {}", r.profile(), r.length());
-    Row::Rail { id: r.run.id.clone(), name: r.name.clone(), side: r.run.side, size }
+    Row::Rail { id: r.run.id.clone(), name: r.name.clone(), size, side: r.run.side }
 }
 
 /// How it stands with one thing of the panel.
@@ -614,7 +640,7 @@ impl Part {
     }
 }
 
-/// Fill the panel with the list, and under it `status`, which is kept, or else what stood there last.
+/// Fill the three panels with their lists, and under the devices `status`, which is kept, or else what stood there last.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
@@ -627,11 +653,12 @@ pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Re
     let missing = l.missing().map(|r| r.word().to_string()).collect();
     pick::change(host, |k| (k.located, k.missing) = (located, missing))?;
     let kept = pick::kept(host)?;
-    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &list::filled(l.rows(&kept.open)));
+    let lists = Lists { renamed: kept.renamed, ..l.lists(&kept.open) };
+    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &lists);
     Ok(())
 }
 
-/// Fill the panel from the design as it is now: the devices, as [`fill`] does, or, while no panel is imported, the panels waiting.
+/// Fill the panels from the design as it is now, as [`fill`] does, or, while no panel is imported, the devices' with the panels waiting.
 ///
 /// # Errors
 /// As [`read`].
@@ -645,7 +672,7 @@ pub(crate) fn show(host: &mut dyn Host, status: Option<String>) -> Result<Value,
         }
         Held::Older => {
             let said = format!("{}.", capital(record::OLDER));
-            host.show("Older version", &list::filled(Vec::new()));
+            host.show("Older version", &Lists::of_devices(Vec::new()));
             Ok(json!({"said": said}))
         }
         Held::Nothing => waiting::show(host),
@@ -682,13 +709,14 @@ impl Links {
         json!({
             "runs": Role::RUNS.map(runs),
             "cabinet": cabinet.into_iter().map(row).collect::<Vec<_>>(), "devices": devices.into_iter().map(row).collect::<Vec<_>>(),
-            "rails": self.rails.iter().map(rail).collect::<Vec<_>>(), "not_in_export": strays, "wrong": wrong, "said": format!("{count}. {wrong}").trim_end()
+            "rails": self.rails.iter().map(rail).collect::<Vec<_>>(), "not_in_export": strays, "wrong": wrong, "said": format!("{count} {wrong}").trim_end()
         })
     }
 }
 
 /// What the notice says of it as a whole.
 struct State {
+    /// How many devices are assigned and what of the cabinet is not, in whole sentences.
     count: String,
     /// What is wrong, in whole sentences, or nothing.
     wrong: String,
@@ -714,13 +742,17 @@ impl<'a> Subject<'a> {
         }
     }
 
-    /// The group of its row.
-    pub(crate) fn group(&self) -> String {
+    /// What it is called under the devices.
+    pub(crate) fn short(&self) -> &'a str {
+        if let Subject::Wanted(w) = self { w.short() } else { self.name() }
+    }
+
+    /// The group its row is in, if it is in one.
+    pub(crate) fn group(&self) -> Option<String> {
         match self {
             Subject::Wanted(w) => w.group(),
-            Subject::Stray(_) => list::STRAYS.into(),
-            Subject::Runs(_) => list::CABINET.into(),
-            Subject::Rail(_) => list::RAILS.into(),
+            Subject::Stray(_) => Some(list::STRAYS.into()),
+            Subject::Runs(_) | Subject::Rail(_) => None,
         }
     }
 
@@ -742,13 +774,13 @@ impl<'a> Subject<'a> {
         match l.standing(&parts) {
             Standing::Several => Some(Trouble {
                 words: format!("It is on {} parts, {}: select the right one and press Assign/Unassign.", parts.len(), quoted(&parts)),
-                brief: format!("On {} parts", parts.len()),
+                brief: format!("on {} parts", parts.len()),
             }),
             Standing::Placed(n) => Some(Trouble {
                 words: format!("`{}` is in the design {n} times: delete the others, or make this one independent (Paste New).", one.name),
-                brief: format!("Placed {n} times"),
+                brief: format!("placed {n} times"),
             }),
-            Standing::NoBody => Some(Trouble { words: String::new(), brief: "No body yet".into() }),
+            Standing::NoBody => Some(Trouble { words: String::new(), brief: "no body yet".into() }),
             Standing::Nothing | Standing::Good => None,
         }
     }
@@ -968,7 +1000,7 @@ fn press_runs(host: &mut dyn Host, l: &Links, role: Role, press: Press) -> Resul
             return Err(Error::invalid(
                 "component",
                 format!(
-                    "nothing is selected in 3D: select each component that holds {}, click {name} in the list and press Assign/Unassign",
+                    "nothing is selected in 3D: select each component that holds {}, click {name} in the list Cabinet and press Assign/Unassign",
                     role.word()
                 ),
             ));
@@ -1176,7 +1208,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
         Selected::Nothing => {
             return Err(Error::invalid(
                 "component",
-                format!("nothing is selected in 3D: select the part that is {}, click {0} in the list and press Assign/Unassign", w.name()),
+                format!("nothing is selected in 3D: select the part that is {}, click {0} in its list and press Assign/Unassign", w.name()),
             ));
         }
         Selected::Unfit(why) => return Err(Error::invalid("component", why)),
@@ -1184,7 +1216,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
     if let Some(run) = l.run_with(part) {
         let row = run.role.map_or("", Role::name);
         return Err(Error::Unsupported(format!(
-            "`{}` is or lies in `{}`, which is assigned as {row}: click {row} in the list and press Assign/Unassign to take it off there first",
+            "`{}` is or lies in `{}`, which is assigned as {row}: click {row} in its list and press Assign/Unassign to take it off there first",
             part.name, run.name
         )));
     }

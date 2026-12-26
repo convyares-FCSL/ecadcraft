@@ -4,7 +4,7 @@
 //! # Semantics
 //! - The list is read, never the folder: SolidCraft gives a plugin no list of a folder's files.
 //! - It is newest first, so the first entry is what an import with no file name takes.
-//! - While the design holds no panel, the plugin's own list shows the panels waiting instead of the devices.
+//! - While the design holds no panel, the plugin's list of devices shows the panels waiting instead, and its other two lists are empty.
 //! - A list that is not there or holds no panel names the folder looked in, as it may not be the one ECADCraft writes to.
 //!
 //! Excludes: the panel exchange files themselves (`exchange`).
@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::entries::{GRANT, granted};
-use crate::list::{self, PANEL_ROW, Row};
+use crate::list::{Lists, PANEL_ROW, Row};
 use crate::{Error, Host};
 
 /// The list, in the root of the exchange folder.
@@ -196,7 +196,7 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
         project: project_word(p.project.title.as_deref()).to_string(),
         devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
     });
-    host.show(&status, &list::filled(waiting.collect()));
+    host.show(&status, &Lists::of_devices(waiting.collect()));
     let waiting: Vec<Value> = panels
         .iter()
         .map(|p| json!({"project": project_word(p.project.title.as_deref()), "panel": p.designation, "devices": p.devices, "exported": p.exported_at(), "file": p.file}))

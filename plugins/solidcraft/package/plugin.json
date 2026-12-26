@@ -49,10 +49,10 @@
     "entries": [
       {
         "name": "import-refresh",
-        "title": "Import/Refresh: bring the panel and the list up to date",
+        "title": "Import/Refresh: bring the panel and the lists up to date",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Import/Refresh"}],
-        "description": "Brings in the panel's devices from ECADCraft, or what is newer in them, and reads the list again from the design. Changes nothing in 3D. If several panels are waiting, click one first. An agent runs import and refresh.",
+        "description": "Brings in the panel's devices from ECADCraft, or what is newer in them, and reads the lists again from the design. Changes nothing in 3D. If several panels are waiting, click one first. An agent runs import and refresh.",
         "effect": "edit",
         "job": true,
         "input_schema": {
@@ -215,24 +215,51 @@
         }
       },
       {
-        "name": "panels",
-        "title": "Panels: show or hide the list, the messages and the tags",
+        "name": "devices",
+        "title": "Devices: show or hide the three lists",
         "model_group": false,
-        "slots": [{"kind": "ribbon", "name": "View", "label": "Panels"}],
-        "description": "Shows or hides the list of devices, which you assign from, the messages of the last button, and in the 3D view the tag of each device at its part. Tick the ones you want, then press Run. For an agent: one left out stays as it is.",
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Devices"}],
+        "description": "Turns the three lists on or off: Cabinet, Rails and Devices, which you go to a part and assign from. If you closed one with its own ×, press once or twice and all three are back. An agent runs show-or-hide.",
         "effect": "edit",
         "job": true,
-        "dialog_hook": true,
         "input_schema": {
           "type": "object",
-          "title": "ECAD panels",
-          "x-solidcraft-icon": "icons/panels.svg",
-          "x-solidcraft-field-order": "declared",
-          "properties": {
-            "devices": {"type": "boolean", "title": "Devices", "default": true},
-            "messages": {"type": "boolean", "title": "Messages", "default": false},
-            "tags": {"type": "boolean", "title": "Tags in 3D", "default": true}
-          }
+          "title": "Devices",
+          "x-solidcraft-icon": "icons/devices.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "messages",
+        "title": "Messages: show or hide what the last button said",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Messages"}],
+        "description": "Turns the panel Messages on or off, which has what the last button said in full. If you closed it with its own ×, press once or twice and it is back. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Messages",
+          "x-solidcraft-icon": "icons/messages.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "tags",
+        "title": "Tags: show or hide the tag of each device in 3D",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Tags"}],
+        "description": "Turns the tag of each device at its part in the 3D view on or off. They are on at first. An agent runs show-or-hide.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Tags",
+          "x-solidcraft-icon": "icons/tags.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
         }
       },
       {
@@ -262,6 +289,22 @@
           "title": "Refresh",
           "properties": {},
           "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "show-or-hide",
+        "description": "For agents: shows or hides the three lists Cabinet, Rails and Devices, the panel Messages, and the tag of each device in 3D. true shows, false hides, one left out stays as it is.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Show or hide",
+          "properties": {
+            "devices": {"type": "boolean", "title": "The three lists"},
+            "messages": {"type": "boolean", "title": "Messages"},
+            "tags": {"type": "boolean", "title": "Tags in 3D"}
+          }
         }
       },
       {
@@ -402,6 +445,46 @@
       "ui_version": 1,
       "panels": [
         {
+          "id": "cabinet-items",
+          "title": "Cabinet",
+          "zones": ["right", "left"],
+          "default_height": 274,
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"table": {
+                "bind": "/rows",
+                "row_id": "id",
+                "columns": [{"key": "part", "label": "Part", "unit": null}, {"key": "assigned", "label": "Assigned", "unit": null}],
+                "select": "single",
+                "on_select": "goto",
+                "on_edit": "goto"
+              }}}
+            ]
+          }
+        },
+        {
+          "id": "rails",
+          "title": "Rails",
+          "zones": ["right", "left"],
+          "default_height": 202,
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"table": {
+                "bind": "/rows",
+                "row_id": "id",
+                "columns": [{"key": "rail", "label": "Rail", "unit": null}, {"key": "size", "label": "Size", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
+                "select": "single",
+                "on_select": "goto",
+                "on_edit": "goto"
+              }}}
+            ]
+          }
+        },
+        {
           "id": "devices",
           "title": "Devices",
           "zones": ["right", "left"],
@@ -414,7 +497,7 @@
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
-                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Location, part", "unit": null}],
+                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Part", "unit": null}, {"key": "location", "label": "Location", "unit": null}],
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"

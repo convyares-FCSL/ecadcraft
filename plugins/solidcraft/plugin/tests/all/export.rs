@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_solidcraft_plugin::list::Row;
+use ecad_solidcraft_plugin::list::Lists;
 use ecad_solidcraft_plugin::panels::Shown;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
@@ -344,8 +344,8 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, status: &str, rows: &[Row]) {
-        self.stand.show(status, rows);
+    fn show(&mut self, status: &str, lists: &Lists) {
+        self.stand.show(status, lists);
     }
     fn show_status(&mut self, _status: &str) {}
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {
@@ -483,10 +483,10 @@ fn an_unchanged_design_exports_the_same_bytes_and_draws_nothing() {
 #[test]
 fn the_tags_in_3d_are_not_in_what_goes_to_ecad() {
     let mut c = cabinet();
-    execute(&mut c.stand, "panels", &json!({"tags": false}).to_string()).unwrap();
+    execute(&mut c.stand, "show-or-hide", &json!({"tags": false}).to_string()).unwrap();
     c.export();
     let first = c.text();
-    execute(&mut c.stand, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut c.stand, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     assert!(!c.stand.notes.is_empty());
     let sent = c.export();
     assert_eq!((c.text(), &sent["views_drawn_now"]), (first, &json!(0)));
@@ -739,7 +739,7 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     let mut c = cabinet();
     press(&mut c, "unassign", "plate").unwrap();
     let r = c.export_with(json!({}));
-    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in the list and press Assign/Unassign")), "{r:?}");
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Plate in the list Cabinet and press Assign/Unassign")), "{r:?}");
 }
 
 /// A cut-out of ECAD's is written as one, and any other hole belongs to the face's own view.

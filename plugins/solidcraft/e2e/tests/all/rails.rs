@@ -100,7 +100,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     let bodies: Vec<String> = rails.as_array().unwrap().iter().map(|r| r["bodies"][0].as_str().unwrap().to_string()).collect();
     let heights: Vec<f64> = bodies.iter().map(|b| middle(corners(&mut sc, b))[2]).collect();
     assert!(bodies.len() == 3 && heights[0] > heights[1] && bodies[2] == "Door rail", "{rails}");
-    let went = ok(sc.plugin("goto", json!({"device": "Rail 1"})));
+    let went = ok(sc.plugin("goto", json!({"panel": "rails", "event": "select", "row": format!("rail:{}", rails[0]["id"].as_str().unwrap())})));
     assert!(went["said"].as_str().unwrap().contains(&t1), "{went}");
     let selected = ok(sc.command("selection.get", json!({})));
     let items = selected["items"].as_array().unwrap_or_else(|| panic!("{selected}"));

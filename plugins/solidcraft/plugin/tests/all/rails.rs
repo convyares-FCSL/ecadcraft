@@ -1,6 +1,6 @@
 //! The rails in the list, against the stand-in SolidCraft: which is Rail 1, what a click shows, and what the buttons for devices say.
 
-use ecad_solidcraft_plugin::list::Row;
+use ecad_solidcraft_plugin::list::{Pane, Row};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
@@ -52,16 +52,12 @@ pub(crate) const DOOR: &str = "rails of the door";
 const DUCT: &str = "trunking 50 x 50";
 
 fn go(h: &mut Stand, row: &str) -> String {
-    let r: Value =
-        serde_json::from_str(&execute(h, "goto", &json!({"panel": "devices", "event": "select", "row": row}).to_string()).unwrap()).unwrap();
-    r["said"].as_str().unwrap().to_string()
+    h.click(Pane::Rails, row).as_str().unwrap().to_string()
 }
 
-/// Open the group of the rails and give each row's cells.
-fn listed(h: &mut Stand) -> Vec<[String; 2]> {
-    let heading = h.rows().iter().find(|r| matches!(r, Row::Rails { .. })).unwrap().id();
-    execute(h, "goto", &json!({"row": heading}).to_string()).unwrap();
-    h.rows().iter().filter(|r| matches!(r, Row::Rail { .. })).map(Row::cells).collect()
+/// The cells of each rail's row.
+fn listed(h: &Stand) -> Vec<[String; 3]> {
+    h.lists().rails.iter().map(Row::cells).collect()
 }
 
 /// The bodies of the rails in the order of their names.
@@ -86,17 +82,26 @@ fn rails_are_numbered_from_top_to_bottom_then_left_to_right_and_the_doors_last()
         (DUCT, "a duct", across(20.0, 240.0, 440.0)),
     ]);
     assert_eq!(bodies(&mut h), ["upright", "left", "right", "low", "door"]);
-    let rows = listed(&mut h);
     let wanted = [
-        ["Rail 1", "35 × 7.5, 550"],
-        ["Rail 2", "35 × 7.5, 200"],
-        ["Rail 3", "35 × 7.5, 200"],
-        ["Rail 4", "35 × 7.5, 440"],
-        ["Rail 5, door", "35 × 7.5, 200"],
+        ["Rail 1", "35 × 7.5, 550", "Inside"],
+        ["Rail 2", "35 × 7.5, 200", "Inside"],
+        ["Rail 3", "35 × 7.5, 200", "Inside"],
+        ["Rail 4", "35 × 7.5, 440", "Inside"],
+        ["Rail 5", "35 × 7.5, 200", "Door"],
     ];
-    assert_eq!(rows, wanted.map(|r| r.map(String::from)));
-    let heading = h.rows().iter().find(|r| matches!(r, Row::Rails { .. })).unwrap().cells();
-    assert_eq!((heading, h.count().as_str()), (["▾ Rails".to_string(), "5".to_string()], "5 of 5"), "they are no devices");
+    assert_eq!(listed(&h), wanted.map(|r| r.map(String::from)));
+    assert_eq!((h.lists().cabinet.len(), h.count().as_str()), (5, "2 of 2"), "they are no devices");
+}
+
+/// The one row says so, and a click on it is none.
+#[test]
+fn with_no_rails_the_list_says_so() {
+    let mut h = cabinet(&[]);
+    assert_eq!(listed(&h), [["None assigned", "", ""].map(String::from)]);
+    h.click(Pane::Devices, "-K1");
+    let (row, calls) = (h.lists().rails[0].id(), h.calls.len());
+    assert!(h.click(Pane::Rails, &row).is_null() && h.calls.len() == calls);
+    assert_eq!(h.status(), "-K1: outside hidden");
 }
 
 /// ECADCraft names the runs of the file, and leaves out what stands at an angle as the file does. One that stands off the face it is located at
@@ -124,8 +129,8 @@ fn the_rails_have_their_ids_in_the_file_and_one_at_an_angle_has_no_name() {
     let mut runs: Vec<(f64, &str)> =
         (file["runs"].as_array().unwrap().iter()).map(|r| (-r["from"][1].as_f64().unwrap(), r["id"].as_str().unwrap())).collect();
     runs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    listed(&mut h);
-    let ids: Vec<String> = h.rows().iter().filter(|r| matches!(r, Row::Rail { .. })).map(Row::id).collect();
+    execute(&mut h, "refresh", "{}").unwrap();
+    let ids: Vec<String> = h.lists().rails.iter().map(Row::id).collect();
     assert_eq!(ids, runs.iter().map(|(_, id)| format!("rail:{id}")).collect::<Vec<_>>());
 }
 
@@ -140,13 +145,12 @@ fn rails_are_listed_before_anything_else_is_assigned() {
 #[test]
 fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     let mut h = cabinet(&[(PLATE, "one", across(20.0, 300.0, 440.0)), (PLATE, "two", across(20.0, 100.0, 440.0))]);
-    let row = |h: &Stand, n: usize| h.rows().iter().filter(|r| matches!(r, Row::Rail { .. })).nth(n).unwrap().id();
-    listed(&mut h);
+    let row = |h: &Stand, n: usize| h.lists().rails[n].id();
     let one = row(&h, 0);
     let words = go(&mut h, &one);
     assert!(words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. The outside of the cabinet is hidden"), "{words}");
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
-    assert_eq!(h.status(), "Outside hidden");
+    assert_eq!(h.status(), "Rail 1: outside hidden");
     let camera = h.calls.iter().rfind(|(c, _)| c == "view.apply").unwrap().1["camera"].clone();
     let seen = |k: usize| camera["target"][k].as_f64().unwrap();
     let half = camera["distance"].as_f64().unwrap() * 0.4;
@@ -192,7 +196,7 @@ fn the_rails_of_a_wall_are_numbered_after_the_doors_and_say_where_they_are() {
     let at = h.at("side rails");
     h.components[at].properties["ecad.location"] = json!("left");
     assert_eq!(bodies(&mut h), ["one", "door", "on the side"]);
-    assert_eq!(listed(&mut h)[2], ["Rail 3, left".to_string(), "35 × 7.5, 100".to_string()]);
+    assert_eq!(listed(&h)[2], ["Rail 3", "35 × 7.5, 100", "Left"].map(String::from));
     let mut c = Cabinet::holding(h);
     let sent = c.export();
     assert!(!sent["message"].as_str().unwrap().contains("well off"), "{sent}");

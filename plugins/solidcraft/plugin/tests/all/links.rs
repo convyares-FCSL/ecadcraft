@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_solidcraft_plugin::list::{NO_HEXAGON, Row, code};
+use ecad_solidcraft_plugin::list::{NO_HEXAGON, Pane, Row, code};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
 
@@ -67,21 +67,27 @@ fn pick(h: &mut Stand, names: &[&str]) {
     h.selection = names.iter().map(|n| json!({"kind": "face", "component": {"id": h.components[h.at(n)].id}})).collect();
 }
 
-/// A click on the row `row` of the list, as SolidCraft tells it.
+/// A click on the row `row`, in the list that has it.
 fn click(h: &mut Stand, row: &str) -> String {
-    run(h, "goto", json!({"panel": "devices", "event": "select", "row": row})).unwrap()["said"].as_str().unwrap().to_string()
+    let is_cabinets = ["plate", "door", "enclosure", "rails", "trunking"].contains(&row);
+    h.click(if is_cabinets { Pane::Cabinet } else { Pane::Devices }, row).as_str().unwrap().to_string()
 }
 
-/// The rows of the list under the first, as they are shown, with `_` for the space in place of a hexagon.
+/// `rows` as they are shown, with `_` for the space in place of a hexagon and `|` between the columns.
+fn as_shown(rows: &[Row]) -> Vec<String> {
+    rows.iter().map(|r| r.cells().join(" | ").replace(NO_HEXAGON, "_").trim_end_matches([' ', '|']).to_string()).collect()
+}
+
+/// The rows of the devices under the first.
 fn table(h: &Stand) -> Vec<String> {
-    h.rows()[1..].iter().map(|r| r.cells().join("  ").replace(NO_HEXAGON, "_").trim_end().to_string()).collect()
+    as_shown(&h.rows()[1..])
 }
 
 /// A click on the heading of the group `name`.
 fn click_group(h: &mut Stand, name: &str) {
     let is_it = |r: &&Row| matches!(r, Row::Group { name: n, .. } if n == name);
     let row = h.rows().iter().find(is_it).unwrap_or_else(|| panic!("no group {name}")).id();
-    run(h, "goto", json!({"panel": "devices", "event": "select", "row": row})).unwrap();
+    h.click(Pane::Devices, &row);
 }
 
 /// The names of the parts `tag` has, as Refresh returns them.
@@ -101,44 +107,24 @@ fn words(h: &Stand) -> String {
 #[test]
 fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_button() {
     let mut h = imported(&panel());
-    assert_eq!((h.count().as_str(), table(&h)), ("0 of 6", ["▸ ○ Cabinet  0 of 3", "▸ ○ -K  0 of 3"].map(String::from).to_vec()));
-    click_group(&mut h, "Cabinet");
+    assert_eq!((h.count().as_str(), table(&h)), ("0 of 3", vec!["▸ ○ -K | 0 of 3".to_string()]));
+    assert_eq!(as_shown(&h.lists().cabinet), ["○ _ Plate", "○ _ Door", "○ _ Enclosure", "○ _ Rails", "○ _ Trunking"]);
     click_group(&mut h, "-K");
-    let rows = [
-        "▾ ○ Cabinet  0 of 3",
-        "○ _ Plate  Mounting plate",
-        "○ _ Door",
-        "○ _ Enclosure",
-        "○ _ Rails",
-        "○ _ Trunking",
-        "▾ ○ -K  0 of 3",
-        "○ _ -K1  Inside, LC1D09",
-        "○ _ -K2  Inside",
-        "○ _ -K10  Inside",
-    ];
+    let rows = ["▾ ○ -K | 0 of 3", "○ _ -K1 | LC1D09 | Inside", "○ _ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
-    let first = &h.rows()[8];
+    let first = &h.rows()[2];
     assert_eq!((first.id(), first.indent()), (id(1), 1));
     for (n, (row, name)) in [("plate", "Mounting plate"), ("door", "Door"), (id(2).as_str(), "-K2")].into_iter().enumerate() {
         pick(&mut h, &[name]);
         click(&mut h, row);
         // The ribbon's button is given no row.
         said(&mut h, BUTTON, None);
-        assert_eq!(h.count(), format!("{} of 6", n + 1));
+        assert_eq!(h.count(), format!("{} of 3", n / 2), "of the cabinet none counts");
     }
-    let rows = [
-        "▾ ◐ Cabinet  2 of 3",
-        "● ⬡ Plate  Mounting plate",
-        "● ⬡ Door",
-        "○ _ Enclosure",
-        "○ _ Rails",
-        "○ _ Trunking",
-        "▾ ◐ -K  1 of 3",
-        "○ _ -K1  Inside, LC1D09",
-        "● ⬢ -K2  Inside",
-        "○ _ -K10  Inside",
-    ];
-    assert_eq!(table(&h), rows, "each stays where it was, and the groups stay open");
+    let rows = ["▾ ◐ -K | 1 of 3", "○ _ -K1 | LC1D09 | Inside", "● ⬢ -K2 |  | Inside", "○ _ -K10 |  | Inside"];
+    assert_eq!(table(&h), rows, "each stays where it was, and the group stays open");
+    let cabinet = ["● ⬡ Plate | Mounting plate", "● ⬡ Door | Door", "○ _ Enclosure", "○ _ Rails", "○ _ Trunking"];
+    assert_eq!(as_shown(&h.lists().cabinet), cabinet);
 }
 
 /// The next part selected and the button pressed with no click between must not take the last device from its part.
@@ -166,7 +152,7 @@ fn the_one_button_unassigns_the_rows_own_part_and_assigns_any_other() {
     let relay = h.corners("My relay");
     click(&mut h, &id(1));
     assert_eq!(said(&mut h, BUTTON, None), "-K1 unassigned. `-K1` stays as it was in 3D.");
-    assert_eq!((parts(&mut h, "-K1"), h.count()), (vec![], "5 of 6".to_string()));
+    assert_eq!((parts(&mut h, "-K1"), h.count()), (vec![], "2 of 3".to_string()));
     // With nothing selected in 3D.
     click(&mut h, &id(2));
     h.selection.clear();
@@ -186,7 +172,7 @@ fn the_one_button_with_nothing_to_go_by_says_what_to_do() {
     let mut h = imported(&panel());
     assert!(refused(&mut h, BUTTON, None).contains("click one in the list first"));
     assert!(click(&mut h, &id(1)).contains("Select the part in 3D, click -K1 and press Assign/Unassign"));
-    assert_eq!(words(&h), "Select its part");
+    assert_eq!(words(&h), "-K1: select its part");
     assert!(refused(&mut h, BUTTON, None).contains("nothing is selected in 3D: select the part that is -K1"));
     pick(&mut h, &["-K1", "-K2"]);
     assert!(refused(&mut h, BUTTON, None).contains("2 parts are selected"));
@@ -304,16 +290,16 @@ fn the_reply_says_the_same_as_the_list() {
     let mut h = three();
     h.delete_component("-K10");
     let reply = run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ Rails  1", "▸ ◐ -K  2 of 3"]);
-    assert_eq!((h.count().as_str(), &reply["said"]), ("5 of 6", &json!("5 of 6 assigned.")));
+    assert_eq!(table(&h), ["▸ ◐ -K | 2 of 3"]);
+    assert_eq!((h.count().as_str(), &reply["said"]), ("2 of 3", &json!("2 of 3 devices assigned.")));
     let of = |list: &str| reply[list].as_array().unwrap().iter().map(|d| (d["tag"].clone(), d["assigned"].clone())).collect::<Vec<_>>();
     assert_eq!(of("cabinet"), CABINET.map(|t| (json!(t), json!(true))));
     assert_eq!(of("devices"), [("-K1", true), ("-K2", true), ("-K10", false)].map(|(t, a)| (json!(t), json!(a))));
     // A part with nothing in it is still the device's, and said to be empty.
     h.delete_bodies("-K2");
     click_group(&mut h, "-K");
-    assert!(table(&h).contains(&"◐ ⬢ -K2  Inside".to_string()) && h.count() == "5 of 6", "{:?}", table(&h));
-    assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "No body yet");
+    assert!(table(&h).contains(&"◐ ⬢ -K2 |  | Inside".to_string()) && h.count() == "2 of 3", "{:?}", table(&h));
+    assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "-K2: no body yet");
 }
 
 #[test]
@@ -398,7 +384,7 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     click(&mut h, &id(1));
     assert_eq!(said(&mut h, "unassign", None), "-K1 unassigned. `-K1` stays as it was in 3D.");
     assert_eq!((h.corners("-K1"), &h.components[at].properties), (before, &json!({})));
-    assert!(table(&h).contains(&"○ _ -K1  Inside, LC1D09".to_string()), "a click opens the group: {:?}", table(&h));
+    assert!(table(&h).contains(&"○ _ -K1 | LC1D09 | Inside".to_string()), "a click opens the group: {:?}", table(&h));
     assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
@@ -423,18 +409,18 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     (copy.id, copy.name, copy.placements) = (9000, "-K1 (2)".into(), vec![(9001, [80.0, 0.0, 0.0])]);
     h.components.push(copy);
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h)[2], "▸ ◐ -K  2 of 3");
-    assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
+    assert_eq!(table(&h)[0], "▸ ◐ -K | 2 of 3");
+    assert!(h.said.last().unwrap().starts_with("2 of 3 devices assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign/Unassign."), "{said_of}");
-    assert_eq!((words(&h).as_str(), table(&h)[3].as_str()), ("On 2 parts", "◐ _ -K1  Inside, LC1D09"));
+    assert_eq!((words(&h).as_str(), table(&h)[1].as_str()), ("-K1: on 2 parts", "◐ _ -K1 | LC1D09 | Inside"));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
     click(&mut h, &id(1));
     assert_eq!(h.selection.len(), 1);
     said(&mut h, "assign", None);
-    assert_eq!((h.count().as_str(), parts(&mut h, "-K1")), ("6 of 6", vec!["-K1 (2)".to_string()]));
+    assert_eq!((h.count().as_str(), parts(&mut h, "-K1")), ("3 of 3", vec!["-K1 (2)".to_string()]));
 }
 
 #[test]
@@ -443,8 +429,8 @@ fn a_part_placed_twice_is_not_assigned_and_cannot_be() {
     let at = h.at("-K1");
     h.components[at].placements.push((9001, [80.0, 0.0, 0.0]));
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!((h.count().as_str(), table(&h)[2].as_str()), ("5 of 6", "▸ ◐ -K  2 of 3"));
-    assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times") && words(&h) == "Placed 2 times");
+    assert_eq!((h.count().as_str(), table(&h)[0].as_str()), ("2 of 3", "▸ ◐ -K | 2 of 3"));
+    assert!(click(&mut h, &id(1)).contains("`-K1` is in the design 2 times") && words(&h) == "-K1: placed 2 times");
     assert!(
         {
             pick(&mut h, &["-K1"]);
@@ -461,7 +447,7 @@ fn a_part_that_is_nothing_of_this_export_has_a_row_and_can_be_unassigned_there()
     h.components[device].properties["ecad.device"] = json!(id(77));
     h.components[plate].properties["ecad.enclosure"] = json!("enc-00000000000000000000000000000099");
     run(&mut h, "refresh", json!({})).unwrap();
-    assert_eq!(table(&h).last().unwrap(), "▸ ◐ Not in export  0 of 2");
+    assert_eq!(table(&h).last().unwrap(), "▸ ◐ Not in export | 0 of 2");
     click_group(&mut h, "Not in export");
     let row_of = |h: &Stand, part: &str| h.rows().iter().find(|r| matches!(r, Row::Stray { name, .. } if name == part)).map(Row::id);
     assert!(h.said.last().unwrap().contains("2 parts are assigned to nothing of this export"), "{:?}", h.said);
@@ -543,7 +529,7 @@ fn a_device_with_no_tag_is_found_by_its_id() {
     untagged["tag"] = Value::Null;
     let mut h = assigned(&with_devices(vec![untagged]));
     click_group(&mut h, "Other");
-    assert!(table(&h).contains(&format!("● ⬢ {}  Door", id(5))), "{:?}", table(&h));
+    assert!(table(&h).contains(&format!("● ⬢ {} |  | Door", id(5))), "{:?}", table(&h));
     assert!(said(&mut h, "unassign", Some(&id(5))).starts_with(&format!("{} unassigned.", id(5))));
 }
 
@@ -560,11 +546,11 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
     click(&mut h, &id(1));
     assert!(said(&mut h, "detail-outline", None).contains("draws -K1 as an outline"));
     assert_eq!(words(&h), "As an outline");
-    assert!(table(&h).contains(&"● ⬡ -K1  Inside, LC1D09".to_string()), "{:?}", table(&h));
+    assert!(table(&h).contains(&"● ⬡ -K1 | LC1D09 | Inside".to_string()), "{:?}", table(&h));
     assert!(click(&mut h, &id(1)).contains("Exported as an outline."));
     click(&mut h, "plate");
     said(&mut h, "detail-outline", None);
-    assert_eq!((words(&h).as_str(), table(&h)[1].as_str()), ("In detail", "● ⬢ Plate  Mounting plate"));
+    assert_eq!((words(&h).as_str(), as_shown(&h.lists().cabinet)[0].as_str()), ("In detail", "● ⬢ Plate | Mounting plate"));
     assert_eq!(drawn(&mut h), ["detailed", "outline", "-", "outline", "detailed", "detailed"]);
     // An agent says which, and saying it twice changes nothing more.
     for _ in 0..2 {
@@ -589,22 +575,21 @@ fn a_click_on_a_heading_opens_or_closes_it_and_leaves_the_design_and_nothing_to_
     pick(&mut h, &["My relay"]);
     click(&mut h, &id(1));
     let (selected, calls, said) = (h.selection.clone(), h.calls.len(), h.said.len());
-    click_group(&mut h, "Cabinet");
-    assert_eq!(h.rows().len(), 12, "both groups are open");
+    assert_eq!(h.rows().len(), 5, "the group is open");
     // The second click of a double-click is told as another event.
     let closing = h.rows()[1].id();
     run(&mut h, "goto", json!({"event": "edit", "row": closing})).unwrap();
-    assert_eq!(h.rows().len(), 12);
-    click_group(&mut h, "Cabinet");
+    assert_eq!(h.rows().len(), 5);
     click_group(&mut h, "-K");
-    assert_eq!(table(&h), ["▸ ● Cabinet  3 of 3", "▸ Rails  1", "▸ ● -K  3 of 3"]);
+    assert_eq!(table(&h), ["▸ ● -K | 3 of 3"]);
+    assert_eq!(words(&h), "Click a device", "it names what is picked no more");
     assert_eq!((h.selection.clone(), h.said.len()), (selected, said));
     let changing = ["select.set", "browser.visibility", "view.apply", "storage.set", "component.metadata", "drawing.close"];
     assert!(h.calls[calls..].iter().all(|(c, args)| !changing.contains(&c.as_str()) || c == "component.metadata" && args["properties"].is_null()));
     assert!(refused(&mut h, "assign", None).contains("no device is picked"));
     // An agent that names a device sees its row.
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
-    assert_eq!(h.rows().len(), 7);
+    assert_eq!(h.rows().len(), 5);
 }
 
 #[test]
@@ -628,7 +613,7 @@ fn a_device_is_grouped_by_the_letter_code_of_its_tag() {
 /// SolidCraft gives the list the height that the last message leaves only when its rows need it, so a short list is filled up.
 #[test]
 fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
-    let listed = |h: &Stand| h.shown.last().unwrap().1.clone();
+    let listed = |h: &Stand| h.lists().devices.clone();
     let filled = |h: &Stand, own: usize| {
         let all = listed(h);
         assert_eq!((h.rows().len(), all.len()), (own, own.max(60)));
@@ -638,17 +623,18 @@ fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
     };
     let devices = |n: u32| with_devices((1..=n).map(|n| plate_device(n, [100.0, 300.0], SIZE, 0, false)).collect());
     let mut h = imported(&devices(3));
-    filled(&h, 3);
+    filled(&h, 2);
     click_group(&mut h, "-K");
-    filled(&h, 6);
+    filled(&h, 5);
+    assert!(h.lists().cabinet.len() == 5 && h.lists().rails.len() == 1, "the other two are as high as their rows");
     // Neither is an empty row told to an agent.
     let told = run(&mut h, "refresh", json!({})).unwrap();
     assert!(told["devices"].as_array().unwrap().len() == 3 && !told.to_string().contains("empty:"), "{told}");
-    // One row for all, one for the cabinet and one for the code.
-    for n in [56, 57, 58] {
+    // One row for all and one for the code.
+    for n in [57, 58, 59] {
         let mut h = imported(&devices(n));
         click_group(&mut h, "-K");
-        filled(&h, n as usize + 3);
+        filled(&h, n as usize + 2);
     }
 }
 
@@ -657,7 +643,7 @@ fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
 fn a_click_on_an_empty_row_does_nothing() {
     let mut h = three();
     click(&mut h, &id(1));
-    let empty = h.shown.last().unwrap().1.last().unwrap().id();
+    let empty = h.lists().devices.last().unwrap().id();
     let (calls, shown, notices, kept, selected) = (h.calls.len(), h.shown.len(), h.said.len(), h.kept.clone(), h.selection.clone());
     for event in ["select", "edit"] {
         assert_eq!(run(&mut h, "goto", json!({"panel": "devices", "event": event, "row": empty})).unwrap(), json!({}));
@@ -675,36 +661,97 @@ fn a_cabinet_of_hundreds_of_devices_stays_within_what_a_panel_and_the_settings_h
         d
     });
     let mut h = imported(&with_devices(devices.collect()));
-    assert_eq!(h.rows().len(), 6, "closed, it is all, the cabinet and four codes");
-    for group in ["Cabinet", "-F", "-K", "-Q", "-X"] {
+    assert_eq!(h.rows().len(), 5, "closed, it is all and four codes");
+    for group in ["-F", "-K", "-Q", "-X"] {
         click_group(&mut h, group);
     }
     let list = h.rows();
     let bytes: usize = list.iter().map(|r| r.id().len() + r.cells().concat().len() + 90).sum();
-    assert!(list.len() == 611 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
+    assert!(list.len() == 605 && bytes < 1 << 17, "{} rows, {bytes} bytes", list.len());
     assert!(h.kept.as_ref().unwrap().to_string().len() < 1 << 14);
 }
 
-/// What was done last never takes the place of the count, and stays when a group is opened or a click asks nothing.
+/// What was done last never takes the place of the count, and goes when what it names is picked no more.
 #[test]
 fn the_count_is_always_the_first_row_and_the_last_message_stands_under_the_list() {
     let mut h = three();
     let shows = |h: &Stand, count: &str, last: &str| assert_eq!((h.rows()[0].cells()[1].as_str(), h.status()), (count, last));
     click(&mut h, &id(2));
-    shows(&h, "6 of 6", "Outside hidden");
+    shows(&h, "3 of 3", "-K2: outside hidden");
     said(&mut h, BUTTON, None);
-    shows(&h, "5 of 6", "-K2 unassigned");
-    click_group(&mut h, "Cabinet");
-    shows(&h, "5 of 6", "-K2 unassigned");
-    run(&mut h, "panels", json!({"devices": true, "messages": false})).unwrap();
-    shows(&h, "5 of 6", "-K2 unassigned");
+    shows(&h, "2 of 3", "-K2 unassigned");
+    run(&mut h, "devices", json!({})).unwrap();
+    shows(&h, "2 of 3", "-K2 unassigned");
     click(&mut h, &id(2));
-    shows(&h, "5 of 6", "Ready to assign");
+    shows(&h, "2 of 3", "-K2: ready to assign");
     // The first row is no device, so the buttons have none after a click on it.
     let first = h.rows()[0].id();
-    run(&mut h, "goto", json!({"panel": "devices", "event": "select", "row": first})).unwrap();
-    shows(&h, "5 of 6", "Ready to assign");
+    h.click(Pane::Devices, &first);
+    shows(&h, "2 of 3", "Click a device");
     refused(&mut h, BUTTON, None);
+    said(&mut h, BUTTON, Some("-K2"));
+    click_group(&mut h, "-K");
+    shows(&h, "3 of 3", "Click a device");
+}
+
+/// Of the cabinet each row names the component it is, and only the devices are counted.
+#[test]
+fn the_cabinet_has_a_list_of_its_own_that_counts_for_nothing() {
+    let mut h = three();
+    let rows = [
+        "● ⬡ Plate | Mounting plate",
+        "● ⬡ Door | Door",
+        "● _ Enclosure | Enclosure",
+        "● _ Rails | 1 part, 1 rail",
+        "● _ Trunking | 1 part, 1 piece",
+    ];
+    assert_eq!(as_shown(&h.lists().cabinet), rows);
+    let mut copy = h.components[h.at("Door")].clone();
+    (copy.id, copy.name, copy.placements) = (9000, "Door (2)".into(), vec![(9001, [80.0, 0.0, 0.0])]);
+    h.components.push(copy);
+    h.delete_component("Mounting plate");
+    let reply = run(&mut h, "refresh", json!({})).unwrap();
+    assert_eq!(as_shown(&h.lists().cabinet)[..2], ["○ _ Plate", "◐ _ Door | 2 parts"]);
+    assert_eq!(h.count(), "3 of 3");
+    let words = reply["said"].as_str().unwrap();
+    assert!(words.starts_with("3 of 3 devices assigned. Not assigned of the cabinet: Mounting plate. Door is in 3D more than once"), "{words}");
+}
+
+/// Each table of SolidCraft's keeps its own blue row. The last click counts for the buttons, whichever list it was in, and the line under the devices
+/// names it.
+#[test]
+fn after_clicks_in_two_lists_the_last_one_counts_and_is_the_only_blue_row() {
+    let mut h = three();
+    let rail = h.lists().rails[0].id();
+    let device = id(1);
+    let clicks = [
+        (Pane::Devices, device.as_str(), "● ⬢ -K1", "-K1: outside hidden"),
+        (Pane::Cabinet, "door", "● ⬡ Door", "Door: inside hidden"),
+        (Pane::Rails, rail.as_str(), "Rail 1", "Rail 1: outside hidden"),
+        (Pane::Devices, device.as_str(), "● ⬢ -K1", "-K1: outside hidden"),
+        (Pane::Cabinet, "plate", "● ⬡ Plate", "Plate: outside hidden"),
+        (Pane::Cabinet, "trunking", "● \u{2002}\u{2005} Trunking", "Trunking: outside hidden"),
+        (Pane::Devices, device.as_str(), "● ⬢ -K1", "-K1: outside hidden"),
+    ];
+    for (pane, row, cell, status) in clicks {
+        h.click(pane, row);
+        assert_eq!((h.blue_rows(), h.status()), (vec![(pane, cell.to_string())], status));
+    }
+    // A click on an empty row is none, and its blue goes with the next.
+    let empty = h.lists().devices.last().unwrap().id();
+    h.click(Pane::Cabinet, "door");
+    h.click(Pane::Devices, &empty);
+    assert_eq!((h.blue_rows().len(), h.status()), (2, "Door: inside hidden"));
+    h.click(Pane::Rails, &rail);
+    assert_eq!(h.blue_rows(), [(Pane::Rails, "Rail 1".to_string())]);
+    // An agent clicks nowhere.
+    run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
+    assert_eq!((h.blue_rows(), h.status()), (vec![], "-K1: outside hidden"));
+
+    h.click(Pane::Devices, &device);
+    h.click(Pane::Cabinet, "door");
+    assert!(said(&mut h, BUTTON, None).starts_with("Door unassigned."));
+    assert!(h.count() == "3 of 3" && parts(&mut h, "Door").is_empty());
 }
 
 /// A cabinet as a person draws it: all in one component, the rails in two components and the trunking in two, nothing assigned as either.
@@ -727,13 +774,12 @@ fn with_two_of_each() -> Stand {
     let all = h.add(0, "cabinet");
     h.components.iter_mut().filter(|c| c.parent == 0 && c.id != all).for_each(|c| c.parent = all);
     run(&mut h, "refresh", json!({})).unwrap();
-    click_group(&mut h, "Cabinet");
     h
 }
 
 /// The rows of the rails and of the trunking.
 fn runs(h: &Stand) -> Vec<String> {
-    table(h).into_iter().filter(|r| r.contains(" _ Rails") || r.contains(" _ Trunking")).collect()
+    as_shown(&h.lists().cabinet[3..])
 }
 
 #[test]
@@ -748,13 +794,13 @@ fn several_components_become_rails_or_trunking_in_one_press_and_the_rows_say_how
     assert!(words.starts_with("`Rail A`, `Rail B` are assigned as Rails: each body in them is a rail."), "{words}");
     pick(&mut h, &["Duct A"]);
     said(&mut h, BUTTON, Some("trunking"));
-    assert_eq!(runs(&h), ["● _ Rails  2 parts, 3 rails", "● _ Trunking  1 part, 1 piece"]);
+    assert_eq!(runs(&h), ["● _ Rails | 2 parts, 3 rails", "● _ Trunking | 1 part, 1 piece"]);
     assert_eq!(h.count(), count, "no number of them is the right one");
     // One more, with one that is assigned already.
     pick(&mut h, &["Duct A", "Duct B"]);
     assert!(said(&mut h, BUTTON, Some("trunking")).starts_with("`Duct B` is assigned as Trunking"));
-    assert_eq!(runs(&h)[1], "● _ Trunking  2 parts, 2 pieces");
-    assert!(table(&h).contains(&"▸ Rails  3".into()), "{:?}", table(&h));
+    assert_eq!(runs(&h)[1], "● _ Trunking | 2 parts, 2 pieces");
+    assert_eq!(h.lists().rails.len(), 3);
 }
 
 /// A click on the row selects what it has, so the next press takes that off; one of them selected alone goes alone.
@@ -765,7 +811,7 @@ fn rails_are_taken_off_by_the_same_button() {
     said(&mut h, BUTTON, Some("rails"));
     pick(&mut h, &["Rail B"]);
     assert!(said(&mut h, BUTTON, Some("rails")).starts_with("`Rail B` is not assigned as Rails any more."));
-    assert_eq!(runs(&h)[0], "● _ Rails  1 part, 2 rails");
+    assert_eq!(runs(&h)[0], "● _ Rails | 1 part, 2 rails");
     said(&mut h, BUTTON, None);
     // What a press took off is no choice for the next click.
     said(&mut h, BUTTON, None);

@@ -417,7 +417,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     let (l, design) = links::links_within(host, if is_preview { Some(&choose) } else { None })?;
     let Some(design) = design.filter(|_| !l.rails.is_empty()) else {
         return Err(Error::Unsupported(
-            "no rail is assigned: select the component that holds the rails, click Rails in the list and press Assign/Unassign".into(),
+            "no rail is assigned: select the component that holds the rails, click Rails in the list Cabinet and press Assign/Unassign".into(),
         ));
     };
     let (mut seat, mut rail) = (seat.first(), rail.first());

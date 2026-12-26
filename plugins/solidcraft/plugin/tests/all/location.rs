@@ -28,10 +28,10 @@ fn set(h: &mut Stand, row: &str, side: &str) -> String {
     run(h, "location", json!({"location": side})).unwrap()["message"].as_str().unwrap().to_string()
 }
 
-/// The second cell of the row called `name`.
+/// What the column Location says of the device `name`.
 fn cell(h: &Stand, name: &str) -> String {
     let row = h.rows().iter().map(Row::cells).find(|c| c[0].ends_with(name)).unwrap_or_else(|| panic!("no {name}"));
-    row[1].clone()
+    row[2].clone()
 }
 
 #[test]

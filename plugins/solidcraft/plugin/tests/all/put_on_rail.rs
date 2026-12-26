@@ -217,7 +217,7 @@ fn the_form_shows_the_offsets_the_device_has() {
 #[test]
 fn a_preview_moves_the_device_and_its_tag_and_remembers_nothing() {
     let mut h = two_rails();
-    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
     let kept = |h: &Stand| (h.seats.clone(), h.kept.clone(), h.said.len(), h.shown.len(), h.opened.len());
     let before = kept(&h);
@@ -237,7 +237,7 @@ fn tag(h: &Stand) -> [f64; 3] {
 #[test]
 fn with_keep_open_the_form_opens_again_and_the_tag_goes_along_each_time() {
     let mut h = two_rails();
-    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     let mut seat = face(&h, "-K1", BACK);
     seat["point"] = json!([100.0, -9.5, 301.0]);
     put!(h, json!({"seat": [seat], "rail": rail("one"), "depth": 1.0, "keep_open": true})).unwrap();
@@ -256,7 +256,7 @@ fn with_keep_open_the_form_opens_again_and_the_tag_goes_along_each_time() {
 #[test]
 fn a_preview_measures_only_what_it_needs_and_shows_the_same_as_the_run() {
     let mut h = two_rails();
-    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
     put!(h, json!({"seat": [face(&h, "-K1", BACK)]})).unwrap();
     second(&mut h, "K", 300.0, 301.0, -9.5);
@@ -319,7 +319,7 @@ fn a_preview_works_with_a_body_that_has_no_box() {
 #[test]
 fn it_makes_no_more_commands_than_a_form_may_however_many_devices_there_are() {
     let mut h = two_rails();
-    execute(&mut h, "panels", &json!({"tags": true}).to_string()).unwrap();
+    execute(&mut h, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     let count = |h: &mut Stand| {
         let before = h.calls.len();
         let seat = face(h, "-K1", BACK);

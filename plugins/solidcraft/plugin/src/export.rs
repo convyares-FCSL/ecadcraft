@@ -333,7 +333,7 @@ impl Exporting<'_> {
                 "the part assigned as Mounting plate does not lie flat across the front, and every place is measured from it: assign the right part"
                     .into()
             } else {
-                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Mounting plate in the list and press Assign/Unassign".into()
+                "the mounting plate is not assigned, and every place is measured from it: select it in 3D, click Plate in the list Cabinet and press Assign/Unassign".into()
             }));
         }
         if let Sheet::Unknown(why) = &self.sheets.door {
@@ -355,7 +355,7 @@ impl Exporting<'_> {
         self.find_devices(&mut found);
         self.name_well_off(&found);
         if found.runs.is_empty() {
-            self.notes.push("no rails or trunking are assigned: to export them, select their components, click Rails or Trunking in the list and press Assign/Unassign".into());
+            self.notes.push("no rails or trunking are assigned: to export them, select their components, click Rails or Trunking in the list Cabinet and press Assign/Unassign".into());
         }
         for name in std::mem::take(&mut self.design.loose) {
             self.leave(&name, "no_device", None, None);
