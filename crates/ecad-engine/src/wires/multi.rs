@@ -165,7 +165,7 @@ impl Command for Multiwire {
             }
             let look = Look { wires: potentials.len(), potentials: &potentials, spacing, tolerance: p.tolerance, quiet: &quiet };
             let drawn = along(&Draft::new(doc, page, look), &params);
-            if drawn.wires.len() != potentials.len() {
+            if !drawn.sound || drawn.wires.len() != potentials.len() {
                 return Err(CmdError::refused("There is no room for the wires to turn there. Nothing was drawn."));
             }
             let given = plan::given(doc, &potentials, [&drawn.start, &drawn.end]);

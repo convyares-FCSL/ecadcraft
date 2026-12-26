@@ -41,14 +41,15 @@ impl Set<'_> {
     /// # Semantics
     /// Points at both ends that are not in line are joined with a step to the side, in the middle of the run or as near it
     /// as is clear. A wire from a point that has one leaving it the same way starts on that one, where they part.
-    /// The cross pieces of a step are as far apart as the wires, or half as far where there is less room.
+    /// The cross pieces of a step are as far apart as the wires, or half or a quarter as far, down to [`STEP_MM`], where there is less room.
     pub fn settle(&self, path: Way<'_>) -> (Laid, bool) {
         self.settle_at(path, &self.gaps())
     }
 
     fn gaps(&self) -> Vec<f64> {
         let wide = self.ends().gap();
-        [wide, wide / 2.0].into_iter().filter(|g| *g == wide || *g >= self.step - EPS).collect()
+        let closer = std::iter::successors(Some(wide / 2.0), |g| Some(g / 2.0)).take_while(|g| *g >= self.step - EPS);
+        std::iter::once(wide).chain(closer).collect()
     }
 
     fn settle_at(&self, path: Way<'_>, gaps: &[f64]) -> (Laid, bool) {
@@ -208,6 +209,8 @@ pub struct Drawn {
     pub start: Hold,
     pub end: Hold,
     pub wires: Vec<Vec<Pt>>,
+    /// Every wire turns and ends as it should: false where there is no room for them.
+    pub sound: bool,
     /// How far the second wire is from the first.
     pub spacing: f64,
 }
@@ -252,6 +255,6 @@ impl<'a> Draft<'a> {
         }
         let (laid, _) = set.settle(Way { points: &path, turns: &turns });
         let spacing = set.ends().gap();
-        Drawn { path, turns, wires: laid.wires, spacing, start, end }
+        Drawn { path, turns, wires: laid.wires, sound: laid.sound, spacing, start, end }
     }
 }

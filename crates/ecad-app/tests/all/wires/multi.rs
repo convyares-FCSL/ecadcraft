@@ -5,7 +5,7 @@ use ecad_electrical::wires::multi::{Turn, Wires};
 use ecad_engine::wires::multi::Choice;
 use ecad_model::{PageId, Pt, RouteId};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
 use crate::canvas::mouse::{Deltas, head, screen};
@@ -290,6 +290,20 @@ fn channels_land_on_the_strip_in_order_in_one_step() {
     assert_eq!(one, numbers(&v));
 }
 
+/// Where the strip is too near for the channels to turn to it, nothing is drawn and it says so.
+#[test]
+fn a_set_with_no_room_to_turn_is_refused() {
+    let (_t, mut h, _) = demo("multi-room");
+    let page = new_page(&mut h, "No room");
+    let q = run(&mut h, "place", json!({"symbol": "mcb3", "at": [100.0, 180.0]}))["device"].as_str().unwrap().to_string();
+    let low = points(&mut h, page, &q).into_iter().map(|p| p.1).min_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap()).unwrap();
+    let at = head(&mut h);
+    let to = json!([[low.x, low.y], [low.x + 60.0, low.y]]);
+    let no = h.state_mut().cad.run("multiwire", json!({"points": to, "wires": 3})).unwrap_err().to_string();
+    assert!(no.contains("no room"), "{no}");
+    assert_eq!(head(&mut h), at);
+}
+
 /// The incoming set across the top of a page, and three wires teed off it onto a breaker: they take the poles' spacing
 /// from the start, so none has a step, and each is on its own phase.
 #[test]
@@ -322,7 +336,7 @@ fn three_phases_teed_off_the_incoming_set_reach_the_poles_straight() {
 }
 
 /// A turn like lanes crosses nowhere and keeps its spacing; one with the first wire staying on the left or on top
-/// crosses every pair once.
+/// crosses every pair once where the inside of the corner is not its own.
 #[test]
 fn a_set_turns_like_lanes_or_with_the_first_wire_first() {
     let (_t, mut h, _) = demo("multi-turn");
@@ -334,7 +348,8 @@ fn a_set_turns_like_lanes_or_with_the_first_wire_first() {
         lines(&v)
     };
     for way in [-70.0, 70.0] {
-        for (turn, crossed) in [("lanes", 0), ("first_stays", 6)] {
+        // Turning up to the right the first wire is on the inside already: the two turns are one.
+        for (turn, crossed) in [("lanes", 0), ("first_stays", if way < 0.0 { 6 } else { 0 })] {
             let set = draw(30.0, way, turn);
             assert_eq!(crossings(&set), crossed, "{turn} {way}");
             assert!(set.iter().zip(&set[1..]).all(|(a, b)| a[0].y - b[0].y == 5.0), "the first on top");
