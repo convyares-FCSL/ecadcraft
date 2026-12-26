@@ -20,7 +20,7 @@ use ecad_model::objects::underlay::{Asset, AssetHash};
 pub struct Freed {
     /// How many files.
     pub count: usize,
-    /// Their bytes together.
+    /// Their size in the file together, which is less than the files' own when they are stored packed.
     pub bytes: u64,
     /// How many are left.
     pub left: usize,

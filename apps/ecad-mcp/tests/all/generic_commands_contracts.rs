@@ -149,6 +149,25 @@ fn place_coil(c: &mut Client, f: &Fx) {
     c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [100, 400]}));
 }
 
+/// `+CP1`'s enclosure as an update from 3D leaves it: it follows a drawing.
+fn from_3d(c: &mut Client) {
+    use ecad_model::objects::panel::in_3d::{DrawingFingerprint, EnclosureIn3d, LinkTo3d, SheetIn3d};
+    use ecad_model::objects::underlay::AssetHash;
+    enclosure(c);
+    let (id, before) = c.doc().enclosures().iter().next().map(|(id, e)| (*id, e.clone())).unwrap();
+    let mut after = before.clone();
+    after.in_3d = Some(Box::new(EnclosureIn3d {
+        link: LinkTo3d::Follows,
+        taken: DrawingFingerprint(AssetHash([1; 32])),
+        size: before.size,
+        plate: SheetIn3d { size: before.plate, view: AssetHash([2; 32]) },
+        door: None,
+        left_out: Vec::new(),
+    }));
+    let ops = vec![ecad_model::Op::ModifyEnclosure { id, before, after }];
+    c.s.with_session(|s, p| p.configure(s, |p| p.ledger.commit(ecad_model::Author::User, "from 3D", ops).unwrap()).unwrap()).unwrap();
+}
+
 type Params = fn(&mut Client, &Fx) -> Value;
 
 // One row per generic command that may edit: parameters that change the fixture. A row may first
@@ -445,6 +464,15 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         let page = panel_page(c);
         json!({"page": page, "labels": "both"})
     }),
+    ("paneldetach", |c, _| {
+        from_3d(c);
+        json!({"location": "+CP1"})
+    }),
+    ("panelfollow", |c, _| {
+        from_3d(c);
+        c.exec("paneldetach", json!({"location": "+CP1"}));
+        json!({"location": "+CP1"})
+    }),
     ("panelbusbar", |c, f| {
         let page = panel_page(c);
         c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
@@ -513,6 +541,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
     ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.supplier_part_no", "name": "Article No"})),
+    ("requirenofields", |_, _| json!({})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.supplier_part_no", "required": "yes"}));
         json!({})

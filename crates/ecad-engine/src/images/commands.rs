@@ -129,7 +129,7 @@ impl Command for Addimage {
                 return Err(CmdError::refused(format!("The image cannot be added: {why}.")));
             }
             p.apply_edit(pg, Addimage::ID, &format!("Add image {name}"), vec![Op::CreateImage { id, image: Box::new(image) }])?;
-            mend(p, pg, hash, &asset);
+            mend(p, pg, &[(hash, asset)]);
             p.write_bytes_now(pg);
             let mut message = format!("Added image {name}: {} \u{d7} {} pixels, {}", px[0], px[1], size_words(bytes));
             if let Some(b) = before.filter(|b| b.bytes > bytes) {
@@ -151,15 +151,15 @@ impl Command for Addimage {
     }
 }
 
-/// Put `asset` back in the file when the copy there is lost.
-fn mend(p: &mut Project, pg: &mut Pages<'_>, hash: AssetHash, asset: &Asset) {
-    if !p.derived.inputs().lost_images.contains_key(&hash) {
-        return;
+/// Put each of `assets` back in the file when the copy there is lost.
+pub(crate) fn mend(p: &mut Project, pg: &mut Pages<'_>, assets: &[(AssetHash, Asset)]) {
+    let mut lost = ecad_electrical::checks::images::LostImages::clone(&p.derived.inputs().lost_images);
+    for (hash, asset) in assets {
+        if lost.contains_key(hash) && p.file_mut(pg).is_none_or(|f| f.mend_asset(asset).is_ok()) {
+            lost.remove(hash);
+        }
     }
-    let mended = p.file_mut(pg).is_none_or(|f| f.mend_asset(asset).is_ok());
-    if mended {
-        let mut lost = ecad_electrical::checks::images::LostImages::clone(&p.derived.inputs().lost_images);
-        lost.remove(&hash);
+    if lost != *p.derived.inputs().lost_images {
         p.set_lost_images(lost);
         // The pages that drew a frame in its place show it again.
         p.refresh_pages(pg, None);
@@ -237,7 +237,7 @@ impl Command for Replaceimage {
                 p.apply_edit(pg, Replaceimage::ID, &format!("Replace the picture of image {name}"), ops)?;
                 message = format!("Image {name} has the new picture: {} \u{d7} {} pixels, {}.", px[0], px[1], size_words(bytes));
             }
-            mend(p, pg, hash, &asset);
+            mend(p, pg, &[(hash, asset)]);
             p.write_bytes_now(pg);
             pg.echo(message.clone());
             Ok(ReplaceimageReply {
@@ -255,7 +255,7 @@ impl Command for Replaceimage {
 // ---------------------------------------------------------------------------------------------
 // cleanupimages
 
-/// Removes from the project's file the pictures (and drawings from 3D) that nothing needs any more, and says how much
+/// Removes from the project's file the pictures (and background drawings) that nothing needs any more, and says how much
 /// that freed. One is needed while a page, a device, a step that undo or History can show, a branch or an issued
 /// revision has it. It is not a step and cannot be undone.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]

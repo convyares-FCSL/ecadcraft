@@ -147,10 +147,11 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripnew",
     "stripposition",
     "setdefault",
-    // Required fields (Settings ▸ Checks has no screen yet).
+    // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",
     "applyfielddefaults",
+    "requirenofields",
     // Checks turned off (Settings ▸ Checks) and rows ignored (the Checks screen).
     "checkrules",
     "checkrule",
@@ -270,10 +271,13 @@ const ECAD_COMMANDS: &[&str] = &[
     // The link to a 3D program.
     "panelexport",
     "underlay",
-    "reloadunderlay",
     "modifyunderlay",
     "deleteunderlay",
     "underlayinfo",
+    "panelfrom3dinfo",
+    "panelfrom3d",
+    "paneldetach",
+    "panelfollow",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {
@@ -381,7 +385,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
         names,
         [
             vec!["Select"],
-            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image"],
+            vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image", "Background"],
             vec!["Text", "Find and replace", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
@@ -451,7 +455,7 @@ fn place_connector_action_row() {
 
 #[test]
 fn ctrl_k_finds_the_3d_link_by_its_words() {
-    for (words, command) in [("export 3d", "panelexport"), ("place drawing from 3d", "underlay"), ("reload drawing", "reloadunderlay")] {
+    for (words, command) in [("export 3d", "panelexport"), ("update from 3d", "panelfrom3d"), ("background", "underlay")] {
         let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.command).collect();
         assert!(found.contains(&command), "{words}: {found:?}");
     }

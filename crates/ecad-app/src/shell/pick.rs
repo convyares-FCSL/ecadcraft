@@ -1,4 +1,4 @@
-//! The system's own file pickers: Open, Save As, and every path a person gives (exports, Place drawing, imports).
+//! The system's own file pickers: Open, Save As, and every path a person gives (exports, a page's background, imports).
 //!
 //! The program installs a picker service ([`crate::shell::app::Files::picker`]; the desktop installs the native
 //! panels, which never block the window). A pick is asked for with what its answer is for ([`PickFor`]) and
@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use craft_host::{PickRequest, Picked};
 use ecad_text_macros::tr;
+use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
 use crate::shell::app::{App, DialogKind};
@@ -38,6 +39,8 @@ pub enum PickFor {
     PdfFile,
     /// A picture to add to the project, or to put in place of this image.
     Image(Option<ecad_model::ImageId>),
+    /// The DXF to put on the page shown as its background.
+    Background,
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -110,7 +113,6 @@ const TYPED: &str = "ecad.pick.typed";
 const ASKED: &str = "ecad.pick.asked";
 
 /// The room **Choose…** takes beside the entry, and the narrowest entry.
-const CHOOSE_W: f32 = 96.0;
 const MIN_W: f32 = 120.0;
 
 fn answer_id(id: &str) -> egui::Id {
@@ -142,10 +144,16 @@ pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec
     let can = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(CAN))).unwrap_or(false);
     ui.horizontal(|ui| {
         // The entry leaves room for **Choose…** in the width it is given (by default the row's).
-        let w = width.unwrap_or_else(|| ui.available_width()) - CHOOSE_W;
+        let choose = crate::shell::bar::text_width(ui, tr!("publish.choose"), ui_type::BODY_EMPHASIS) + 2.0 * space::L;
+        let all = width.unwrap_or_else(|| ui.available_width());
+        let end = ui.cursor().left() + all;
+        let w = all - choose.ceil() - space::M;
         let entry = ecad_widgets::control::TextEntry::new(path, tr!("shell.pick.path")).author_id(id).read_only(!typed).width(w.max(MIN_W));
         let r = entry.show(ui);
-        if choose_button(ui, can) {
+        // At the right end of the width, where the boxes of the other rows end.
+        let rest = egui::vec2((end - ui.cursor().left()).max(choose), ecad_widgets::tokens::size::CONTROL);
+        let left = egui::Layout::right_to_left(egui::Align::Center);
+        if ui.allocate_ui_with_layout(rest, left, |ui| choose_button(ui, can)).inner {
             ask_path(ui.ctx(), id, spec, path);
         }
         r
@@ -270,6 +278,7 @@ impl App {
             PickFor::Image(_) => {
                 start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
+            PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
             // A field's request is made by the field ([`ask_path`]).
             PickFor::Field(_) => return None,
         })
@@ -334,6 +343,7 @@ impl App {
                 }
             }
             PickFor::Image(replace) => self.image_file(replace, text),
+            PickFor::Background => self.background_file(&text),
             PickFor::Field(field) => {
                 ctx.data_mut(|d| d.insert_temp(answer_id(&field), text));
             }

@@ -872,11 +872,13 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         // Long lists: Pages shows the rows that fit and a page bar under them; Scroll one scrolling column.
         let paging = crate::paging::LongLists::shown(ui.ctx()) == crate::paging::LongLists::Pages;
         let all_rows = self.view.rows().len();
+        // A page is the rows that fit whichever they are: a group's line is the taller.
+        let row_h = if self.view.group_by().is_some() { size::ROW_GROUP.max(size::ROW_TABLE) } else { size::ROW_TABLE };
         let head_guess = if self.bands.is_empty() { size::ROW_TABLE } else { 2.0 * size::ROW_TABLE - space::M };
         let jump = self.scroll_to.take().and_then(|k| self.view.row_of(k));
         let mut pager = crate::paging::Pager::new(
             all_rows,
-            crate::paging::rows_that_fit(ui.available_height() - head_guess, size::ROW_TABLE),
+            crate::paging::rows_that_fit(ui.available_height() - head_guess, row_h),
             crate::paging::page(ui.ctx(), self.id),
         );
         if paging {
@@ -891,7 +893,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             crate::paging::set_page(ui.ctx(), self.id, pager.page);
         }
         // Pages: the table has the room of its rows and the page bar keeps its place under it, whatever the last page holds.
-        let room = paging.then(|| Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), head_guess + pager.per as f32 * size::ROW_TABLE)));
+        let room = paging.then(|| Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), head_guess + pager.per as f32 * row_h)));
         let mut child = room.map(|r| {
             let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
             c.set_clip_rect(r.intersect(ui.clip_rect()));
@@ -1055,6 +1057,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let rect = ui.max_rect();
                                 ui.painter().rect_filled(rect, 0.0, color(s.raised));
                                 let x0 = *start.get_or_insert(rect.left());
+                                // The line ends where the table does, though its columns may run past it.
+                                let total = total.min((body_clip.right() - x0).max(0.0));
                                 let full = Rect::from_min_size(pos2(x0, rect.top()), vec2(total, rect.height()));
                                 let icon = Rect::from_center_size(
                                     pos2(full.left() + space::M + size::ICON / 2.0 + *depth as f32 * space::L, rect.center().y),

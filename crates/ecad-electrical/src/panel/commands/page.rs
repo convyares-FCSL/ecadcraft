@@ -116,7 +116,7 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         kind: PageKind::PanelLayout {
             enclosure,
             scale: DETAIL_SCALE,
-            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
+            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() },
         },
         page_type,
         title: title_in(doc, &shown, Some(name)),
@@ -147,7 +147,7 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         Face::Plate => ViewFaces::Plate,
         Face::Door => ViewFaces::Door,
     };
-    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden };
+    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() };
     if let Some(why) = view.problem() {
         return Err(CmdError::refused(format!("That is not a view a page can show: {why}.")));
     }
@@ -258,6 +258,9 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
         }
         // Last first, so each index is the page's place when its op runs.
         for (index, p) in order.iter().enumerate().rev().filter(|(_, p)| pages.contains(p)) {
+            if let Some((id, u)) = doc.underlay_on(*p) {
+                ops.push(Op::DeleteUnderlay { id, underlay: Box::new(u.clone()) });
+            }
             for (id, x) in doc.placed_images().iter().filter(|(_, x)| x.page == *p) {
                 ops.push(Op::DeletePlacedImage { id: *id, placed: Box::new(x.clone()) });
             }
@@ -265,11 +268,6 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
                 ops.push(Op::RemovePage { id: *p, page: x.clone(), index });
             }
         }
-    }
-    // A drawing from 3D of this enclosure stays on its page, no longer tied to it.
-    for (id, u) in doc.underlays().iter().filter(|(_, u)| u.enclosure == Some(e)) {
-        let after = ecad_model::Underlay { enclosure: None, ..u.clone() };
-        ops.push(Op::ModifyUnderlay { id: *id, before: Box::new(u.clone()), after: Box::new(after) });
     }
     ops.push(Op::DeleteEnclosure { id: e, enclosure });
     let with = match pages.len() {

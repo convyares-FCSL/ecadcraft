@@ -1,5 +1,6 @@
 //! `fieldrules` (read), `fieldrule` (set one field's rule at a level) and `applyfielddefaults` (take the
-//! company's values again: every project rule removed, one transaction).
+//! company's values again: every project rule removed, one transaction) and `requirenofields` (no field required, one
+//! transaction).
 
 use ecad_model::Op;
 use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, Object, RuleLevel};
@@ -78,7 +79,7 @@ pub(crate) fn level_of(word: Option<&str>) -> Result<RuleLevel, CmdError> {
 #[serde(deny_unknown_fields)]
 pub struct FieldrulesParams {
     /// Only this object type: device, part, item, panel_part, wire, cable, cable_type, strip, connector, plc, page,
-    /// designation.
+    /// designation, project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object: Option<String>,
 }
@@ -264,5 +265,48 @@ impl Generic for Applyfielddefaults {
         let ops =
             rules.iter().map(|(f, r)| Op::SetFieldRule { at: RuleLevel::Project, field: **f, before: Some((*r).clone()), after: None }).collect();
         Ok(Outcome::edit_if_any("Apply company defaults", ops, ApplyfielddefaultsReply { cleared }))
+    }
+}
+
+/// No field is required: every field the project still requires is set as not required, at the project's level. The names
+/// the fields are shown by stay. One transaction.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("properties" = {}))]
+pub struct RequirenofieldsParams {}
+
+/// What `requirenofields` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RequirenofieldsReply {
+    /// The fields that were required.
+    pub cleared: Vec<String>,
+}
+
+impl Reply for RequirenofieldsReply {}
+
+/// `requirenofields`: no field required.
+pub enum Requirenofields {}
+impl Request for Requirenofields {
+    const ID: &'static str = "requirenofields";
+    type Params = RequirenofieldsParams;
+    type Reply = RequirenofieldsReply;
+}
+
+impl Generic for Requirenofields {
+    const TITLE: &'static str = "Require No Fields";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(_: RequirenofieldsParams, cx: &mut Cx<'_>) -> Result<Outcome<RequirenofieldsReply>, CmdError> {
+        let on: Vec<FieldId> = FieldId::ALL.into_iter().filter(|f| required(cx.doc, *f).0).collect();
+        let ops = on
+            .iter()
+            .map(|f| {
+                let before = cx.doc.settings().fields.get(f).cloned();
+                let after = FieldRule { required: Some(false), ..before.clone().unwrap_or_default() };
+                Op::SetFieldRule { at: RuleLevel::Project, field: *f, before, after: Some(after) }
+            })
+            .collect();
+        let cleared = on.iter().map(|f| f.word().to_string()).collect();
+        Ok(Outcome::edit_if_any("Require no fields", ops, RequirenofieldsReply { cleared }))
     }
 }

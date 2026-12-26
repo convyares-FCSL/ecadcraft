@@ -8,6 +8,10 @@
 - The panels follow a change of language at once.
 - **View ▸ Panels** lists all eight panels with a tick each: untick one and it is gone from the screen, tick it and it is back as it was. A panel's "…" menu has **Turn off**.
 - `]` folds the panels that stand on the right and `[` those on the left, whichever you have dragged there; pressed again, each opens the ones that were open.
+- On a panel layout page a device, a rail, a trunking run or a cut-out is one thing: a click anywhere inside its outline takes all of it, and a second click on its tag takes the tag. **Delete** takes a tag off.
+- **M** or Move in the ribbon moves a device. The distance is typed in millimetres of the panel (`3`, Tab, `0`, Enter). An edit that does nothing there says why.
+- The outline shown during a move stands where the device will land: on its rail. The tip of a device names it, without its internal id.
+- ECAD closed while minimised opens again at the size and place it had, and one closed while maximised on the screen it was on.
 - **Symbol library** (left column): every symbol grouped by type with counts, a search, Built-in and Project chips (the project's own symbols, under their type or Other), and tiles two to a row; a click or Enter starts placing the symbol. The Place picker stays as it was.
 
 ## Drawing as the pack does

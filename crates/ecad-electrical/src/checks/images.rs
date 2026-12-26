@@ -20,7 +20,7 @@ pub enum Lost {
     Damaged,
 }
 
-/// The lost pictures known of, by the hash of their bytes.
+/// The lost pictures known of, by the hash of their bytes: those of images, and the part views of panels from 3D.
 pub type LostImages = BTreeMap<AssetHash, Lost>;
 
 /// One row for each image of `doc` whose picture is lost, at the first page it is on.

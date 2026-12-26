@@ -40,7 +40,7 @@ Eight panels float over the page as cards. **Browser** (Book), **Devices**, **Sy
 column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
 header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
-remembered. See [The panels](panels.md).
+remembered. Drag the inner edge of a side's cards to make them wider or narrower. See [The panels](panels.md).
 
 - **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
@@ -66,7 +66,7 @@ remembered. See [The panels](panels.md).
   ([History](history.md)).
 
 An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
-another. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
+another. One too short for its list and the buttons at its foot keeps the list: New page is on the ribbon too. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
 at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
@@ -165,16 +165,19 @@ drawing round a small thing; it is greyed while nothing is.
 
 ## What is remembered
 
-Where each panel sits, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
+Where each panel sits, how wide each side is, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are
 kept in the program's own settings on this computer, not in the `.ecad` file. At the start the right panel is
 closed but for its pinned panels, however it was left; the left panels are as you left them. A setting that
 cannot be read starts with the default. A project always opens on **Draw**, whichever workspace was shown last.
+
+The window opens at the size and place it had, also when it was closed while minimised, and maximised on the screen it was maximised on. A saved size smaller than the
+window can be is not used: it then opens in the middle of the screen, as at the first start.
 
 ## Limits
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
 - **Report a bug** and accounts are not built yet.
-- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
+- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a background.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already
   saved shows **Saved** with no time until it is saved again.

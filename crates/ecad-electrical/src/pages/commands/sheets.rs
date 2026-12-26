@@ -18,7 +18,7 @@ use ecad_model::{
 use crate::defaults::strip_pages;
 use crate::error::{CmdError, msg};
 use crate::locations::designations::{self, Aspect, Pending};
-use crate::pages::frames::{CUSTOMER, DRAWING_NUMBER, STATUS, TITLE};
+use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, PROJECT_NUMBER, SITE, STATUS, TITLE};
 use crate::pages::page_types::MAX_NUMBER_CHARS;
 use crate::releases::revisions::{self, FIELDS, Revision};
 use crate::reports::kept::ReportModels;
@@ -28,7 +28,7 @@ use ecad_model::GenKind;
 /// Most characters in a page title.
 pub const MAX_PAGE_TITLE: usize = ecad_model::document::page::MAX_PAGE_TITLE;
 /// The project property keys the dialog and the title block use, in order.
-pub const PROJECT_KEYS: [&str; 6] = [TITLE, DRAWING_NUMBER, CUSTOMER, STATUS, FUNCTION_KEY, LOCATION_KEY];
+pub const PROJECT_KEYS: [&str; 9] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, STATUS, FUNCTION_KEY, LOCATION_KEY];
 /// Most characters of a free property key.
 pub const MAX_KEY_CHARS: usize = 40;
 /// The page-number step's range.
@@ -808,7 +808,7 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
             (None, _) => value(doc, k, v.as_deref())?,
         };
         let Some(a) = aspect else {
-            // The title, drawing number, customer and status are the project's info.
+            // The rest are the project's info.
             let f =
                 <ecad_model::InfoField as ecad_model::Word>::parse(k).ok_or_else(|| CmdError::refused(format!("\"{k}\" is not a project field.")))?;
             let before = pending.project(doc).clone();
@@ -838,7 +838,7 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
     for (k, v) in &change.props {
         check_free_key(doc, k)?;
         let v = free_value(doc, k, v.as_deref())?;
-        // The site and the cover's notes are the project's info.
+        // The cover's notes are the project's info.
         if let Some(f) = <ecad_model::InfoField as ecad_model::Word>::parse(k) {
             let before = pending.project(doc).clone();
             let now = crate::pages::frames::with_info(&before, f, v.as_deref())?;
@@ -1277,6 +1277,9 @@ pub struct PageReply {
     /// A panel layout page's cable-entry list: shown or hidden.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// How a panel layout page draws the devices that have a picture from 3D: automatic, on or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// Its user fields that have a name or a value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_fields: Vec<crate::user_fields::UserField>,
@@ -1320,6 +1323,10 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
         cable_entry: match pg.map(|x| x.kind) {
             Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.cable_entry),
+            _ => None,
+        },
+        device_detail: match pg.map(|x| x.kind) {
+            Some(ecad_model::PageKind::PanelLayout { view, .. }) => Some(view.device_detail),
             _ => None,
         },
         user_fields: pg.map(|x| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Page, &x.user)).unwrap_or_default(),
@@ -1462,7 +1469,10 @@ impl ProjectReply {
         match name {
             TITLE => self.title.as_deref(),
             DRAWING_NUMBER => self.drawing_number.as_deref(),
+            PROJECT_NUMBER => self.project_number.as_deref(),
             CUSTOMER => self.customer.as_deref(),
+            SITE => self.site.as_deref(),
+            COMPANY => self.company.as_deref(),
             STATUS => self.status.as_deref(),
             FUNCTION_KEY => self.function.as_deref(),
             LOCATION_KEY => self.location.as_deref(),
@@ -1478,15 +1488,21 @@ pub struct ProjectReply {
     pub title: Option<String>,
     /// The drawing number.
     pub drawing_number: Option<String>,
+    /// The project number.
+    pub project_number: Option<String>,
     /// The customer.
     pub customer: Option<String>,
+    /// The site.
+    pub site: Option<String>,
+    /// The company that makes the drawing.
+    pub company: Option<String>,
     /// The status.
     pub status: Option<String>,
     /// The project's function, as a code.
     pub function: Option<String>,
     /// The project's location, as a code.
     pub location: Option<String>,
-    /// Free properties (the site and the cover's notes among them), by key.
+    /// Free properties (the cover's notes among them), by key.
     pub props: BTreeMap<String, String>,
     /// The sheet.
     pub sheet: String,
@@ -1545,10 +1561,9 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         Some(a) => crate::locations::designations::default_key(doc.project(), a).map(|v| crate::locations::designations::display(doc, k, &v)),
         None => crate::pages::frames::project_text(doc, k),
     };
-    // The site and the cover's notes are written as free properties and stored as the project's
-    // info: reported with the free ones.
-    let written_free = [ecad_model::InfoField::Site, ecad_model::InfoField::Notes];
-    let info = written_free.into_iter().filter_map(|f| doc.project().info.get(f).map(|v| (ecad_model::Word::word(f).to_string(), v.to_string())));
+    // The cover's notes are written as a free property and stored as the project's info: reported with the free ones.
+    let notes = ecad_model::InfoField::Notes;
+    let info = doc.project().info.get(notes).map(|v| (ecad_model::Word::word(notes).to_string(), v.to_string()));
     let props = doc
         .display()
         .iter()
@@ -1567,7 +1582,10 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
     ProjectReply {
         title: field(TITLE),
         drawing_number: field(DRAWING_NUMBER),
+        project_number: field(PROJECT_NUMBER),
         customer: field(CUSTOMER),
+        site: field(SITE),
+        company: field(COMPANY),
         status: field(STATUS),
         function: field(FUNCTION_KEY),
         location: field(LOCATION_KEY),

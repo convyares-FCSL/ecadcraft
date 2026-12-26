@@ -25,6 +25,8 @@ eframe = { version = "0.37", default-features = false, features = ["clipboard", 
 # Reads eframe's app.ron to tell whether a window state was saved (`window::saved_window`); the
 # version eframe uses, so nothing is built twice.
 ron = "0.12"
+# The window state in it, as eframe writes it.
+serde = { workspace = true }
 # Waits for the graphics adapter asked which sample counts it offers (`samples`); the version eframe uses.
 pollster = "1"
 # The multisampling choice is logged once, as the canvas logs its target.

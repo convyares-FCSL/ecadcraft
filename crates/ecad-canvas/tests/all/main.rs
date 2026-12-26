@@ -1,5 +1,6 @@
 //! Integration tests of the canvas. What it did when it was last looked at is in `tests/recorded` (see [`record`]).
 
+mod blank;
 mod commands;
 mod pick;
 mod picture;

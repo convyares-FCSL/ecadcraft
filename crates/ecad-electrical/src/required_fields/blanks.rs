@@ -279,10 +279,13 @@ pub(crate) fn of_page(p: &ecad_model::Page) -> Blank {
     c
 }
 
-/// The blank fields of the project's lists of locations and functions.
-pub(crate) fn of_designations(doc: &Document) -> Blank {
+/// The blank fields of the project's details, and of its lists of locations and functions.
+pub(crate) fn of_project(doc: &Document) -> Blank {
     let mut c = Blank::new();
     let p = doc.project();
+    for f in FieldId::of(Object::Project) {
+        add(&mut c, f, f.info().is_some_and(|i| p.info.get(i).is_none()));
+    }
     let entries = p.locations.iter().map(|e| e.descriptions.is_empty());
     for no_description in entries.chain(p.functions.iter().map(|e| e.descriptions.is_empty())) {
         add(&mut c, FieldId::DesignationDescription, no_description);
@@ -419,6 +422,7 @@ impl Blanks {
                 (Object::Plc, false) if CHANNEL_FIELDS.contains(f) => Sentence::new("{n} PLC channels have no {field}"),
                 (Object::Plc, true) => Sentence::new("1 PLC slot has no {field}"),
                 (Object::Plc, false) => Sentence::new("{n} PLC slots have no {field}"),
+                (Object::Project, _) => Sentence::new("The project has no {field}"),
                 (Object::Designation, true) => Sentence::new("1 location or function has no {field}"),
                 (Object::Designation, false) => Sentence::new("{n} locations and functions have no {field}"),
             };

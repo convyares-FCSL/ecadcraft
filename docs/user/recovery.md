@@ -5,7 +5,8 @@ A crash, a power cut or a killed program does not lose your work. You do nothing
 ## After a crash
 
 Open the project again as usual. What was not yet in the file is put back, change by change, with who made it and
-with its undo history. The command line says how many changes there were. If you do not want them, undo them.
+with its undo history. A message over the page says how many changes were put back,
+and goes by itself. If you do not want them, undo them.
 
 **A project that had no file yet** opens again by itself at the next start of `ecad-desktop` (with no project
 named). It gets a file in the folder for new projects, `Untitled.ecad` or the next free name, and a message says where.

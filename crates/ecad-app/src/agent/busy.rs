@@ -33,6 +33,8 @@ pub enum Dialog {
     PageName,
     IssueRevision,
     UndoAgentSession,
+    /// The questions of an update from 3D.
+    UpdateFrom3d,
 }
 
 impl Dialog {
@@ -50,6 +52,7 @@ impl Dialog {
             Dialog::PageName => "Page name",
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
+            Dialog::UpdateFrom3d => "Update from 3D",
         }
     }
 }

@@ -9,7 +9,7 @@ What each check on parts and the BOM means, in the order of the [list](../checks
 with a gap.
 
 **The rule.** For each field set as **Required**, the objects that leave it blank are counted. One row for each field, with the number:
-`3 devices have no Location`.
+`3 devices have no Location`. For the project's own details: `The project has no Site`.
 
 **Exceptions.** A cable with no length has [a row of its own](cables.md#cable-with-no-length). Some objects are counted in a way of their
 own: [Required fields](../checks.md#required-fields) says which.
@@ -20,7 +20,7 @@ own: [Required fields](../checks.md#required-fields) says which.
 field shown as Article No: `7 part lines have no Article No`.
 
 **To put it right.** **Show** opens the list where the objects are. Fill the field in, or clear its **Required** switch if the project
-does not need it.
+does not need it. **Require none** clears them all.
 
 **Settings.** **Settings ▸ Checks ▸ Required fields**: the **Required** switch and the name each field is shown by.
 

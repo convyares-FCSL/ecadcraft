@@ -12,10 +12,6 @@
     "shell.home.standard_from_project": "A copy of another project's",
     "shell.home.standard_project": "From project",
     "shell.home.whats_new_in": "What's new in {release}",
-    "shell.home.nothing_new_yet": "Nothing is listed for this release yet.",
-    "shell.home.all_n_changes": {
-      "one": "The {n} change",
-      "other": "All {n} changes"
-    }
+    "shell.home.nothing_new_yet": "Nothing is listed for this release yet."
   }
 }
