@@ -509,7 +509,8 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-32 | The return (0 V, N) of a supply is sized as its line is | Not sized | Found writing the Help topics |
 | CHK-33 | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | The typed temperature counts | Found writing the Help topics |
 | CHK-34 | A DC motor is a type of its own | Any motor on DC gets a warning | Found writing the Help topics |
-| CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
+| CHK-35 W | Three checks say what is right: two DC lines of one voltage are a warning whether a bar, a wire or an arrow joins them; a - point belongs on a line whose supply is typed as negative; the row for a colour that can't be drawn says why. A motor's figures take no voltage from before a soft starter | Built | Found writing the Help topics |
+| CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply, whose DC voltage may be negative (`-15 V DC`); two lines of one DC voltage joined are a warning, of two an error | Owner |
 
 ## Release 0.2.13: reports, issue and share
 

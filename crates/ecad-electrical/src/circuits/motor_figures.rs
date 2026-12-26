@@ -4,20 +4,21 @@
 //! - `P = k × U × I × cos φ × η`, `P` at the shaft, `k` √3 for a three-phase motor and 1 for a single-phase one. With four
 //!   of the five known the fifth is worked out, whichever it is; with fewer, nothing is: no power factor and no
 //!   efficiency is assumed. What is typed is never changed.
-//! - The voltage, when it is not typed, is the one the motor is fed at: that of the potentials its wires come from, traced
-//!   back through terminals, plugs, contacts and breakers ([`super::supply`]); for a motor that nothing says what feeds,
-//!   the project's incoming supply. Behind a transformer, a power supply or a drive with no potential named after it, and on a
-//!   potential whose supply is not typed or does not suit the motor, it is not known.
+//! - The voltage, when it is not typed, is the one the motor is fed at, as its rating is compared with it
+//!   ([`crate::devices::supply::traced`]); for a motor that nothing says what feeds, the project's incoming supply. Behind a
+//!   transformer, a power supply, a drive or a soft starter, with a bypass or not, and on a potential whose supply is not
+//!   typed or does not suit the motor, it is not known.
 //! - A figure worked out has three digits, as a nameplate has. One that no motor can have (a power factor over 1) is
 //!   left out: what is typed does not agree.
 //!
 //! This module computes; it stores nothing.
 
-use ecad_model::connectivity::supply::Supply;
 use ecad_model::geometry::units::{Amps, Percent, Volts, Watts};
 use ecad_model::objects::devices::motor::{MAX_CURRENT_AMPS, MAX_POWER_WATTS, MAX_VOLTAGE_VOLTS};
 use ecad_model::objects::devices::{Motor, Phases};
-use ecad_model::{DeviceId, DeviceType, Document, NetKey, Node};
+use ecad_model::{DeviceId, DeviceType, Document};
+
+use crate::devices::supply::{self, Fed};
 
 /// `v` to three digits, when it is above 0 and at most `max`.
 fn figure(v: f64, max: f64) -> Option<f64> {
@@ -52,32 +53,11 @@ pub(crate) fn filled(m: &Motor, fed: Option<Volts>) -> Motor {
 
 /// The voltage motor `c` is fed at, by what its wires come from, else by the project's incoming supply.
 fn fed_at(doc: &Document, c: DeviceId, m: &Motor) -> Option<Volts> {
-    let conn = doc.connectivity();
-    let points = doc.connection_points_of(c).filter(|(_, p)| !p.protective_earth);
-    let nets: Vec<NetKey> = points.filter_map(|(t, _)| conn.net_of(&Node::ConnectionPoint(t))).collect();
-    let traced = match m.phases {
-        Phases::Three => super::supply::one_supply_of(doc, &nets).filter(|s| matches!(s, Supply::Ac3 { .. })).and_then(|s| line_to_line(&s)),
-        Phases::Single => super::supply::of_load(doc, nets.iter().copied()).filter(|g| g.system == "ac1").and_then(|g| g.volts.ok()).map(Volts),
-    };
-    if traced.is_some() || !super::supply::from_nowhere(doc, c, &nets) {
-        return traced;
-    }
-    let incoming = crate::wires::incoming::chosen(doc).0?;
-    match m.phases {
-        Phases::Three => line_to_line(&incoming),
-        Phases::Single => match incoming {
-            Supply::Ac3 { line_to_neutral, .. } => line_to_neutral,
-            Supply::Ac1 { line_to_neutral, .. } => Some(line_to_neutral),
-            Supply::Dc { .. } => None,
-        },
-    }
-}
-
-/// The voltage between two lines of a three-phase supply.
-fn line_to_line(s: &Supply) -> Option<Volts> {
-    match s {
-        Supply::Ac3 { line_to_line, .. } => Some(*line_to_line),
-        Supply::Ac1 { .. } | Supply::Dc { .. } => None,
+    let from = supply::traced(doc, c);
+    match from.fed {
+        Some(fed) => supply::voltage(m.phases, &fed),
+        None if from.nowhere => supply::voltage(m.phases, &Fed::by(crate::wires::incoming::chosen(doc).0?)),
+        None => None,
     }
 }
 

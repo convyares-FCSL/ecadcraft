@@ -1,5 +1,7 @@
 {
   "en": {
+    "checks.which.potentials_joined_by_an_arrow_short": "{potentials} are joined by an arrow: a short circuit",
+    "checks.which.potentials_joined_by_an_arrow_check": "{potentials} are joined by an arrow: check that it is meant",
     "checks.which.point_takes_takes_conductors_wired_are": "{point} takes {takes} conductors; {wired} are connected: {wires}",
     "inspector.wire_order.title": "Wire order",
     "inspector.wire_order.automatic": "Automatic",
@@ -42,6 +44,8 @@
     "checks.which.tag_has_no_poles_marked": "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points"
   },
   "fr": {
+    "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
+    "checks.which.potentials_joined_by_an_arrow_check": "{potentials} sont reliés par un renvoi : vérifiez que c'est voulu",
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
     "inspector.wire_order.title": "Ordre de câblage",
     "inspector.wire_order.automatic": "Automatique",
@@ -84,6 +88,8 @@
     "checks.which.tag_has_no_poles_marked": "{tag} n'a pas de pôle indiqué : ECAD ne peut pas dire ce qu'il protège. Réglez le côté de ses points dans Propriétés, Symbole, Points de connexion"
   },
   "de": {
+    "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
+    "checks.which.potentials_joined_by_an_arrow_check": "{potentials} sind durch einen Pfeil verbunden: Bitte prüfen, ob das gewollt ist",
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
     "inspector.wire_order.title": "Verdrahtungsreihenfolge",
     "inspector.wire_order.automatic": "Automatisch",

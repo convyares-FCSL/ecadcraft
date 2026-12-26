@@ -239,7 +239,7 @@ fn volts_of(doc: &Document, c: DeviceId, supply: &Supply) -> Option<f64> {
         return between.ok();
     }
     match *supply {
-        Supply::Dc { nominal } => Some(nominal.0),
+        Supply::Dc { nominal } => Some(nominal.0.abs()),
         Supply::Ac1 { line_to_neutral, .. } => Some(line_to_neutral.0),
         Supply::Ac3 { line_to_neutral, .. } => line_to_neutral.map(|v| v.0),
     }

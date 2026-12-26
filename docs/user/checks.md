@@ -190,7 +190,7 @@ right**: each topic says what it does not see.
 | [Unnumbered nets](checks/nets.md#unnumbered-nets) | `unnumbered` | Note, count |
 | [Continuation name not a potential](checks/nets.md#continuation-name-not-a-potential) | `unknown-name` | Warning |
 | [Wire numbers provisional](checks/nets.md#wire-numbers-provisional) | `provisional-wires` | Warning, count |
-| [Colour code not defined (drawn in ink); define it in Standards](checks/nets.md#colour-code-not-defined-drawn-in-ink-define-it-in-standards) | `unknown-colour` | Note |
+| [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
 | [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
 | [Two wire types are the default for one potential](checks/nets.md#two-wire-types-are-the-default-for-one-potential) | `wire-type-potential-twice` | Warning |

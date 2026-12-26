@@ -165,6 +165,34 @@ fn two_lines_that_may_be_one_supply_are_a_warning() {
     }
 }
 
+/// What joins two DC lines makes no difference to what is said: a bar, a wire or an arrow's name.
+#[test]
+fn two_dc_lines_are_judged_alike_however_they_are_joined() {
+    for (volts, want) in [(24.0, (0, 1)), (48.0, (1, 0)), (-24.0, (1, 0))] {
+        for by in ["bar", "wire", "arrow"] {
+            let mut d = Drawn::new(&format!("joined-{by}"));
+            let dc = |v: f64| json!({"system": "dc", "nominal": v});
+            potentials(
+                &mut d,
+                json!([{"name": "P1", "prefix": "P1-", "kind": "line", "supply": dc(24.0)}, {"name": "P2", "prefix": "P2-", "kind": "line", "supply": dc(volts)}]),
+            );
+            let x = strip(&mut d, &[Some("P1"), Some("P2")]);
+            let before = said(&mut d);
+            match by {
+                "bar" => drop(d.run("jumperbar", json!({"strip": x, "positions": "1-2"}))),
+                "wire" => drop(d.wire(&[[100.0, 220.0], [130.0, 220.0]])),
+                _ => {
+                    d.run("place", json!({"symbol": "continuation", "at": [170.0, 220.0], "name": "P1"}));
+                    d.wire(&[[130.0, 220.0], [170.0, 220.0]]);
+                }
+            }
+            let after = said(&mut d);
+            let more = (after.errors.len() - before.errors.len(), after.warnings.len() - before.warnings.len());
+            assert_eq!((more, after.notes), (want, before.notes), "24 V and {volts} V by {by}: {after:?}");
+        }
+    }
+}
+
 /// Two outputs of one line, each behind a breaker of its own: joining them bypasses the breakers and shorts nothing. The
 /// same bar with the breakers on two phases is a short circuit.
 #[test]

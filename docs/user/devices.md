@@ -255,7 +255,8 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
 - No power factor and no efficiency is assumed. With two figures missing nothing is worked out.
 - The voltage need not be typed. It is that of the potentials the motor's wires come from, through terminals, plugs,
   contactors and breakers, and is shown as `400 V (its supply)`. A motor that is not wired up takes the project's incoming
-  supply. Behind a transformer or a drive, name the potential after it and give it a supply, or type the voltage.
+  supply. Behind a transformer, a drive or a soft starter
+  (with a bypass or not), name the potential after it and give it a supply, or type the voltage.
 - Figures that cannot go together (a power factor over 1) give nothing.
 
 ### A sensor's signal and range

@@ -27,8 +27,8 @@ On a terminal strip there is one row for each bar (bars that meet count as one),
 that joins its own levels, at the terminal. A joint made by wires has one row, and **Go to** shows a wire of the
 potential that does not belong there.
 
-Arrows join too. A net whose arrows name a potential, and that has another one by an arrow or a wire, has this row,
-unless all of them are returns and earths.
+Arrows join too. Two lines, or a line and a return, joined by an arrow's name are said as they are by a wire. Where one of
+them has no kind and no supply, this row says it.
 
 **Exceptions.** A bar straight across a fuse, a breaker or a contact is said once, as [Contact with both sides on one
 net](wiring.md#contact-with-both-sides-on-one-net).
@@ -49,9 +49,10 @@ bar is placed and the row says so.
 
 **What it means.** Two potentials are joined, and the drawing gives a reason why that may be right. Look at it once.
 
-**The rule.** A bar, a bridge, a terminal's joined levels or a wire joins two lines, and one of these holds:
+**The rule.** A bar, a bridge, a terminal's joined levels, a wire or an arrow's name joins two lines, and one of these
+holds:
 
-- both are DC of one voltage in the potentials table: two supplies in parallel, or two parts of one;
+- both are DC of one voltage in the potentials table (15 V and -15 V are two): two supplies in parallel, or two parts of one;
 - both come from one line through fuses, breakers, contacts, terminals or plugs: the joint goes round the fuse;
 - each is behind a relay or a contactor of its own, as on the motor side of a reversing starter: a short circuit only if
   both close together.
@@ -59,8 +60,7 @@ bar is placed and the row says so.
 On a terminal strip, a potential with no kind and no supply joined to any other has this row too: ECAD can't tell.
 
 **What it leaves out.** Whether two contactors lock each other out. Which of two supplies in parallel feeds what. Two DC
-lines of one voltage are [an error](#net-joins-two-potentials) until both have their supply typed, and also when an
-arrow's name is what joins them.
+lines of one voltage are [an error](#net-joins-two-potentials) until both have their supply typed.
 
 **Fine.** 24V-1 and 24V-2, each `24 V DC` in the table, on two strips. **Not fine.** A bar joins them on -X1
 and nobody has looked at it: `-X1: a jumper bar joins 1 (24V-1) to 2 (24V-2): check that it is meant`.
@@ -349,10 +349,10 @@ prefix, no colour and no supply.
 
 **Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**.
 
-## Colour code not defined (drawn in ink); define it in Standards
+## Wire colour of more than two colours (drawn in ink)
 
-**What it means.** A wire's colour can't be drawn, so its line is black on the page. Labels and lists still give the
-colour as it is.
+**What it means.** ECAD draws a line in one colour or two. This wire's colour has more, so its line is black on the page.
+Labels and lists still give the colour as it is.
 
 **The rule.** The colour a wire's line is drawn in, its own or its wire type's, has more than two colours.
 

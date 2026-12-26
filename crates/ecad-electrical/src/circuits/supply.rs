@@ -274,15 +274,6 @@ fn fed_from(doc: &Document, n: NetKey) -> Vec<NetKey> {
     trace_back(doc, n, Ways::Nearest, &mut |_| (), &mut BTreeSet::new())
 }
 
-/// Whether nothing drawn says what feeds device `c` by its `nets`: the trace back from them comes to no named potential, and
-/// to nothing that gives a supply of its own (a transformer, a power supply, a drive).
-pub(crate) fn from_nowhere(doc: &Document, c: DeviceId, nets: &[NetKey]) -> bool {
-    let mut stopped: BTreeSet<ConnectionPointId> = BTreeSet::new();
-    let named = nets.iter().any(|n| !trace_back(doc, *n, Ways::Nearest, &mut |t| stopped.extend([t]), &mut BTreeSet::new()).is_empty());
-    let other = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(ecad_model::ConnectionPoint::device) != Some(c);
-    !named && !stopped.iter().any(|t| other(t) && may_supply(doc, *t))
-}
-
 /// Whether the device connection point `t` is on may give a supply of its own: a transformer, a power supply, a drive, or a
 /// device the drawing does not say the inside of.
 fn may_supply(doc: &Document, t: ConnectionPointId) -> bool {
@@ -450,7 +441,7 @@ pub(crate) fn above(doc: &Document, k: CableId, rated: CableVoltage, typed: Opti
     let covers = |s: &Supply| match *s {
         Supply::Ac3 { line_to_line, line_to_neutral, .. } => rated.covers(line_to_line, line_to_neutral),
         Supply::Ac1 { line_to_neutral, line_to_line, .. } => rated.covers(line_to_line.unwrap_or(line_to_neutral), Some(line_to_neutral)),
-        Supply::Dc { nominal } => rated.covers(nominal, None),
+        Supply::Dc { nominal } => rated.covers(ecad_model::geometry::units::Volts(nominal.0.abs()), None),
     };
     let (_, over) = on.lines.iter().find(|(name, s)| checked(name) && !covers(s))?;
     let names = on.lines.iter().filter(|(name, s)| s == over && checked(name)).map(|(name, _)| name.clone()).collect();
@@ -538,7 +529,7 @@ impl Lines {
             // Two such lines feed loads to the neutral, or between them (split phase): the loads say which.
             Supply::Ac1 { line_to_neutral, .. } if n == 1 => Some(Given::new(Ok(line_to_neutral.0), "ac1", words)),
             Supply::Ac1 { .. } => None,
-            Supply::Dc { nominal } => Some(Given::new(Ok(nominal.0), "dc", words)),
+            Supply::Dc { nominal } => Some(Given::new(Ok(nominal.0.abs()), "dc", words)),
         };
         Cores { given, mixed: Vec::new(), supply: Some(*s) }
     }

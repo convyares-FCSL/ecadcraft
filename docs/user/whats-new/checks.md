@@ -8,3 +8,4 @@
 - Checks shows its Show menu once, and page references fit on one line.
 - **A stored value ECAD cannot use is a row** that names it and says what is used instead, where it was replaced without a word before.
 - A motor's rated voltage, frequency and phases are held against the lines that feed it through its contactor, overload relay, terminals and cable, no longer only against a potential at its own terminals. A motor on a drive or a soft starter is not compared.
+- A line below 0 V is typed with its minus (`-15 V DC`), and a supply or a device with its - point on it is right. Two DC lines of one voltage are a warning however they are joined: by a jumper bar, a wire or an arrow.
