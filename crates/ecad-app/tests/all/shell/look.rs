@@ -1,5 +1,5 @@
-//! Look checks: the shell on the demo project in both themes, at 1920 × 1080 and
-//! 1536 × 864, and in German, with the workspace switcher and a group's list open. Written to
+//! Look checks: the shell on the demo project in both themes, at 1920 × 1080, 1920 × 1000 (one row), 1536 × 864 and
+//! 1366 × 768, and in German, with the workspace switcher and a group's list open. Written to
 //! `$ECAD_TESTER_SHOTS` when it names a folder and a wgpu adapter exists; nothing is asserted about the
 //! pictures.
 
@@ -39,7 +39,7 @@ fn look_check_title_bar_tile_and_ribbon() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let path = crate::checks::ui::demo_file(&dir);
-    for (w, hgt) in [(1920.0, 1080.0), (1536.0, 864.0)] {
+    for (w, hgt) in [(1920.0, 1080.0), (1920.0, 1000.0), (1536.0, 864.0), (1366.0, 768.0)] {
         for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
             let deltas: Deltas = std::sync::Arc::default();
             let mut h = window(w, hgt, deltas.clone());

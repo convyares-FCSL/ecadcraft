@@ -11,7 +11,7 @@
 //! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
 //!   lists, with their keys.
 //! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
-//!   order (in Draw: Modify first, then Number, then Annotate), never cut.
+//!   order (in Draw: Wire order first, then Number, then Modify), never cut.
 //! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
 //!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
 
@@ -652,7 +652,7 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
@@ -669,13 +669,13 @@ fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Ve
         egui::Frame::popup(ui.style()).fill(ecad_widgets::color(s.panel)).show(ui, |ui| {
             ui.set_min_width(size::DIALOG_S / 2.0);
             ui.label(egui::RichText::new(crate::text::label(g.caption)).font(bar::font(ui, ui_type::CAPTION)).color(ecad_widgets::color(s.text_3)));
-            for (b, can) in &rows {
+            for (b, can, on) in &rows {
                 let text = crate::text::label(b.label);
                 let button = match key_text(b) {
                     Some(k) => egui::Button::new(text).shortcut_text(k),
                     None => egui::Button::new(text),
                 };
-                let resp = ui.add_enabled(can.is_ok(), button);
+                let resp = ui.add_enabled(can.is_ok(), button.selected(*on));
                 let resp = if let Err(why) = can { resp.on_disabled_hover_text(why.0.as_str()) } else { resp };
                 if resp.clicked() {
                     asks.push(Ask::Run(b.run));
