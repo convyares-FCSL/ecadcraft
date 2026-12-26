@@ -200,7 +200,8 @@ drawing has no link, and both are refused.
 The rows for a whole enclosure have the button **Update from 3D** while the panel follows 3D. They follow from the records, not from the file in
 the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
 for each enclosure ([the rules](../user/checks.md#panel-layout)). `footprint-overlap` leaves out two devices that both came from 3D and do not
-meet in depth: `front` and the depth say how far from the face each one reaches. An enclosure that took a drawing has none of the underlay's rows.
+meet in depth: `front` and the depth say how far from the face each one reaches. Devices butted in 3D are as wide as their models there and as
+their datasheets say here, so an overlap of up to 1 mm is none; a deeper one is a row. An enclosure that took a drawing has none of the underlay's rows.
 
 ## On the page
 

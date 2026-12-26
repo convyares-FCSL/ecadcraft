@@ -11,7 +11,8 @@
 //!   place among the enclosure's runs of their kind, from 1, as they lie: the plate's before the door's, then
 //!   top to bottom (by their top edge), then left to right.
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
-//!   or of a footprint and a run other than its own rail, is `footprint-overlap`. Two footprints from 3D of which one stands
+//!   or of a footprint and a run other than its own rail, is `footprint-overlap`. Reaching into each other by up to
+//!   [`BUTTED_MM`](crate::panel::geometry::BUTTED_MM) is standing side by side. Two footprints from 3D of which one stands
 //!   clear before the other are no overlap.
 //! - A thing is off its face when it reaches past it by more than [`SAME_MM`]: a maker's model is some thousandths of a millimetre
 //!   longer than its catalogue says.
