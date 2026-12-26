@@ -106,12 +106,12 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                     let mut i = if edit.own {
                         0
                     } else {
-                        PRESETS.iter().position(|p| p.1 == edit.spec.width && p.2 == edit.spec.height).map_or(5, |i| i + 1)
+                        PRESETS.iter().position(|p| p.1 == edit.spec.width && p.2 == edit.spec.height).map_or(PRESETS.len() + 1, |i| i + 1)
                     };
-                    let r =
-                        ecad_widgets::prim::segmented(ui, &mut i, &[tr!("title_blocks.frame_popover.page_s_own"), "A3", "A2", "A1", "A0", "W × H"]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("inspector.page.sheet")));
-                    ecad_widgets::prim::author_id(&r, SHEET);
+                    let names: Vec<String> = PRESETS.iter().map(|p| crate::settings::sheets::size_words(p.0)).collect();
+                    let sizes = names.iter().map(String::as_str);
+                    let choices: Vec<&str> = [tr!("title_blocks.frame_popover.page_s_own")].into_iter().chain(sizes).chain(["W × H"]).collect();
+                    ecad_widgets::control::Select::new(&mut i, &choices, tr!("inspector.page.sheet")).author_id(SHEET).show(ui);
                     edit.own = i == 0;
                     if let Some(p) = PRESETS.get(i.wrapping_sub(1)).filter(|p| (p.1, p.2) != (edit.spec.width, edit.spec.height))
                         && let Some(spec) = SheetSpec::preset(p.0)
@@ -132,7 +132,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                                 .range(ecad_model::document::sheet::MIN_HEIGHT_MM..=ecad_model::document::sheet::MAX_HEIGHT_MM)
                                 .suffix(" mm"),
                         );
-                        grey(ui, "landscape");
+                        grey(ui, if edit.spec.is_portrait() { tr!("settings.sheets.portrait") } else { tr!("settings.sheets.landscape") });
                     });
                 }
                 ui.horizontal(|ui| {

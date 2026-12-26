@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_electrical::ErrorKind;
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
@@ -105,6 +106,7 @@ impl DocumentOwner for Project {
         if let Some(m) = self.view_refusal() {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
             return Verdict::Refuse(m);
         }
         // Nothing is drawn on a generated page.
@@ -311,6 +313,18 @@ impl DocumentOwner for Project {
         crate::pointer::marks::overlay_marks(self, uid)
     }
 
+    /// A panel page reads in true size, whatever its scale.
+    fn read_in(&self, uid: u64) -> ecad_canvas::ReadIn {
+        let doc = self.ledger.document();
+        let kind = self.page_of(uid).and_then(|page| doc.pages().get(&page)).map(|p| &p.kind);
+        let scale = if let Some(ecad_model::PageKind::PanelLayout { scale, .. }) = kind { scale.n() } else { 1.0 };
+        let unit = match doc.settings().length_unit {
+            ecad_model::LengthUnit::Millimetre => "mm",
+            ecad_model::LengthUnit::Inch => "in",
+        };
+        ecad_canvas::ReadIn { unit, scale }
+    }
+
     fn recover(&mut self, s: &mut Session) {
         let pg = &mut Pages(s);
         // Rebuild every open page from the authoritative document with fresh maps.
@@ -350,6 +364,7 @@ impl Project {
         let command = if undo { "undo" } else { "redo" };
         // An undo or redo is a write: none while a past state is shown read-only.
         if let Some(m) = self.view_refusal() {
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
         self.oops.stale();

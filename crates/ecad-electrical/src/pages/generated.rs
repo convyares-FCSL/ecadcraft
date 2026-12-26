@@ -200,10 +200,28 @@ fn ruled_rows(per: usize) -> usize {
     per.saturating_sub(1).max(2)
 }
 
+/// Whether generated page `page` is a table of rows, one line for each or more.
+fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
+    match kind {
+        GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::CableTypes | GenKind::Fuses | GenKind::Wires | GenKind::WireTypes => {
+            true
+        }
+        GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
+    }
+}
+
 /// How many sheets `page` prints on.
 pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> usize {
     let per = rows_per_sheet(doc, page);
-    let rows = match kind_of(doc, page) {
+    let kind = kind_of(doc, page);
+    // A table narrower than on A3 has lines of its own.
+    if let Some(kind) = kind.filter(|k| is_table(doc, page, *k))
+        && narrow(doc, page) < 1.0
+    {
+        return Laid::of(doc, page, kind, reports).sheets.len().max(1);
+    }
+    let rows = match kind {
         None | Some(GenKind::Cover) => return 1,
         Some(GenKind::Contents) => return contents_sheets(doc, page, reports, per),
         Some(GenKind::Revisions) => crate::releases::revisions::issued(doc).len(),
@@ -221,9 +239,15 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
         Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
         // Slots packed on sheets, from the kept row counts.
-        Some(GenKind::IoList) => return reports.map_or(1, |o| o.plc.iolist_sheets(per)),
+        Some(GenKind::IoList) => {
+            let sheets = |o: &ReportModels| match o.plc.io_fitted(doc, narrow(doc, page)) {
+                Some(f) => crate::plc::sheets::io_pack(&o.plc, per, Some(&f)).len().max(1),
+                None => o.plc.iolist_sheets(per),
+            };
+            return reports.map_or(1, sheets);
+        }
         Some(GenKind::IoTest) => {
-            return reports.map_or(1, |o| crate::plc::testsheet::pack(&o.plc, o.plc.test_groups(doc), per).len().max(1));
+            return reports.map_or(1, |o| crate::plc::testsheet::pack(&o.plc, &o.plc.test_groups(doc, narrow(doc, page)), per).len().max(1));
         }
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),
         // Nodes packed on sheets, from the kept slot counts.
@@ -1368,6 +1392,84 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
     rows
 }
 
+/// The width of `page`'s drawing area against A3's when it is narrower, else 1.
+pub fn narrow(doc: &Document, page: PageId) -> f64 {
+    use ecad_model::document::sheet;
+    let width = sheet::frame_width(&sheet::sheet_of(doc, page), &sheet::margins_of(doc, page)) - 10.0;
+    (width / A3_AREA).clamp(0.1, 1.0)
+}
+
+/// `needs` fitted into `width`: a column that needs less than an equal share gets what it needs, the others share the
+/// rest. What is left when all have what they need is shared out.
+pub(crate) fn fitted_widths(needs: &[f64], width: f64) -> Vec<f64> {
+    let total: f64 = needs.iter().sum();
+    if total <= width {
+        return needs.iter().map(|n| n * width / total.max(1.0)).collect();
+    }
+    let mut order: Vec<f64> = needs.to_vec();
+    order.sort_by(f64::total_cmp);
+    let (mut left, mut columns) = (width, order.len());
+    for n in order {
+        if n > left / columns as f64 {
+            break;
+        }
+        left -= n;
+        columns -= 1;
+    }
+    let share = left / columns.max(1) as f64;
+    needs.iter().map(|n| n.min(share)).collect()
+}
+
+/// The width a column of a table needs for `chars` characters on a line, with a gap to the next.
+pub(crate) fn width_for(chars: usize) -> f64 {
+    chars as f64 * TABLE_CHAR_MM + 3.0
+}
+
+/// Gives the columns the widths their texts need on a drawing area `scale` as wide as A3's.
+fn fit(cols: &mut [(String, f64)], rows: &[TRow], scale: f64) {
+    let mut longest: Vec<usize> = cols.iter().map(|(name, _)| name.chars().count()).collect();
+    for row in rows.iter().filter(|r| !r.heading) {
+        for (c, (n, cell)) in longest.iter_mut().zip(&row.cells).enumerate() {
+            if row.marks.spans != Some(c) {
+                *n = (*n).max(cell.chars().count());
+            }
+        }
+    }
+    let needs: Vec<f64> = longest.into_iter().map(width_for).collect();
+    for ((_, w), fitted) in cols.iter_mut().zip(fitted_widths(&needs, A3_AREA * scale)) {
+        *w = fitted / scale;
+    }
+}
+
+/// `rows` with each text too long for its column gone on in the lines below.
+fn folded(cols: &[(String, f64)], rows: Vec<TRow>, scale: f64) -> Vec<TRow> {
+    let width = |c: usize| cols.get(c).map_or(0.0, |(_, w)| w * scale);
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        if row.heading || row.marks.header {
+            out.push(row);
+            continue;
+        }
+        let lines: Vec<Vec<String>> = (0..)
+            .zip(&row.cells)
+            .map(|(c, cell)| {
+                let room = width(c) + if row.marks.spans == Some(c) { width(c + 1) } else { 0.0 };
+                if row.marks.terminal_block_box == Some(c) { vec![cell.clone()] } else { whole_lines(cell, room) }
+            })
+            .collect();
+        let n = lines.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let more = row.marks.continues;
+        let carried = Marks { ruled: row.marks.ruled, cables: row.marks.cables.iter().map(|(c, _)| (*c, false)).collect(), ..Marks::default() };
+        let mut marks = Some(row.marks);
+        for i in 0..n {
+            let mut m = marks.take().unwrap_or_else(|| carried.clone());
+            m.continues = more || i + 1 < n;
+            out.push(TRow { cells: lines.iter().map(|l| l.get(i).cloned().unwrap_or_default()).collect(), heading: false, marks: m });
+        }
+    }
+    out
+}
+
 /// A table page laid out: its columns (A3 widths), rows, and sheets as [`paginate_with`] makes
 /// them.
 pub struct Laid {
@@ -1378,11 +1480,19 @@ pub struct Laid {
 
 impl Laid {
     pub fn of(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportModels>) -> Laid {
-        let (cols, mut rows) = table(doc, kind, reports);
+        let (mut cols, mut rows) = table(doc, kind, reports);
         if kind == GenKind::TerminalBlocks
             && let Some(o) = reports
         {
             rows = terminal_block_rows(doc, page, o);
+        }
+        let scale = narrow(doc, page);
+        if scale < 1.0 {
+            fit(&mut cols, &rows, scale);
+            // A line for each page of the book, so the sheets can be counted without it.
+            if kind != GenKind::Contents {
+                rows = folded(&cols, rows, scale);
+            }
         }
         let heads: Vec<Option<String>> = rows.iter().map(|r| r.heading.then(|| r.cells.first().cloned().unwrap_or_default())).collect();
         // A ruled table carried onto a sheet repeats its header row there: one row fewer per sheet.

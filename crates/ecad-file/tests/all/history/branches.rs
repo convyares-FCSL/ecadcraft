@@ -23,7 +23,7 @@ fn open(path: &std::path::Path) -> ecad_file::Opened {
 /// One line on the fixture's page.
 fn line(l: &mut Ledger, ids: &mut IdAllocator, page: PageId, layer: LayerId, x: f64) {
     let id: ItemId = ids.fresh();
-    let item = Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) }) };
+    let item = Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 9.0) }));
     l.commit(Author::User, "LINE", vec![Op::AddItem { id, item }]).unwrap();
 }
 

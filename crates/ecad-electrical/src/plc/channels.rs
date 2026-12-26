@@ -439,7 +439,7 @@ pub fn plan_cell(
             connection_point: ConnectionPoint {
                 owner: slot.into(),
                 label: Some(crate::devices::point_label(pin)?),
-                key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
+                key: Some(key(j.index, *role).ok_or(CmdError::not_found("connection point", "That channel has no such point."))?),
                 accepts: Default::default(),
                 polarity: role.polarity(),
                 protective_earth: false,
@@ -451,7 +451,7 @@ pub fn plan_cell(
         connection_points.push((*role, t, pin.clone(), at));
     }
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def_id, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement })) });
     ops.push(Op::LinkRepresentation {
         id: representation,
         rep: Representation {

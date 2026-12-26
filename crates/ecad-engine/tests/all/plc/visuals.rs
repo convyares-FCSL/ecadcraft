@@ -502,6 +502,19 @@ fn a_large_address_style_raises_plc_text_wide() {
     assert!(rows_of(&mut h, "plc-text-wide").is_empty());
 }
 
+/// A text that is too high for its band is said to be, and not to be wider than its cell.
+#[test]
+fn a_text_too_high_is_not_called_too_wide() {
+    let F { mut h, .. } = fixture(5142);
+    h.run("setstyle", json!({"catalogue": "text", "id": "point_label", "fields": {"height": 5}})).unwrap();
+    let rows = rows_of(&mut h, "plc-text-wide");
+    assert!(!rows.is_empty());
+    for r in &rows {
+        let which = r["which"].as_str().unwrap_or_default();
+        assert!(which.contains("point labels at 5 mm are too high for their band") && !which.contains("wide"), "{which}");
+    }
+}
+
 /// O: the PLC nodes list in the release, and its missing reason without PLC slots.
 #[test]
 fn the_release_lists_the_nodes_or_says_why_not() {

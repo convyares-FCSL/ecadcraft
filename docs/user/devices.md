@@ -356,7 +356,7 @@ Only a click opens an address: no command does, so an agent cannot. It can read 
   **Type**, and **Not on a page yet** first. A click goes to the device's first symbol, or places a device that has none
   ([Place a device from the Devices list](#place-a-device-from-the-devices-list)).
 - **Devices ▸ Devices**: one row per device with Tag, Description, Function, Location, Manufacturer, Manufacturer Part
-  number, Parts, Rating, Current drawn, Loss (its heat at rated load), Panel (Placed, To place, or a dash
+  number, Parts, Rating, Current drawn, Heat loss (in W, at rated load), Panel (Placed, To place, or a dash
   when its location has no enclosure), Symbol (those drawn, or the one a device on no page has), On page ("not yet" for a device on no page) and To draw (what **Place** draws next). The chips
   over the table each say how many rows they hold: **All**, **Provisional**, **Not on a page yet**, **No
   part**, **Not in panel**. **Group** in the ribbon groups by the next groupable column in turn. Many

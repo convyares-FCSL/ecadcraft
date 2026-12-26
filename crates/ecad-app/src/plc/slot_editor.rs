@@ -202,8 +202,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             count: slot.has_channels.then_some(slot.channels),
             by_place: data.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcSlot::is_by_place),
             undrawn: symbols.is_empty(),
-            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
-            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_budget.map(|a| a.0))),
+            backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current_drawn).map(|a| a.0)),
+            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_capacity.map(|a| a.0))),
             subtitle: match (&node, slot.slot_number) {
                 (Some(node), Some(n)) => {
                     tr!("plc.slot_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot_number = n.to_string())
@@ -300,8 +300,8 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
-        "backplane" => setprop("rating.backplane_current"),
-        "supplies" => setprop("rating.backplane_budget"),
+        "backplane" => setprop("rating.backplane_current_drawn"),
+        "supplies" => setprop("rating.backplane_capacity"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => {
@@ -543,8 +543,8 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
     }
     address_style(ui, info, st, writable, lines, c);
     match info.supplies {
-        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_supplied"), "", ""),
-        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", ""),
+        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_capacity"), "", ""),
+        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current_drawn"), "", ""),
     }
     terminals(ui, info, st, writable, lines, c);
 }

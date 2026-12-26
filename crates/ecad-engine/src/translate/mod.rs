@@ -703,8 +703,12 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     for (h, new) in &changed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
-                let item = item_from(cx.ledger.document(), cx.page, new)?;
                 let old = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
+                let item = item_from(cx.ledger.document(), cx.page, new, old.order)?;
+                if item.fill != old.fill {
+                    // Whether a fill covers what is behind it goes by the item's order.
+                    t.amended.insert(*h);
+                }
                 if std::mem::discriminant(&item.kind) != std::mem::discriminant(&old.kind) {
                     return Err(ProjectError::refused("an object changed kind; this is not supported on ECAD pages yet"));
                 }
@@ -827,7 +831,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 if e.common.layer == MARKER_LAYER {
                     return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
                 }
-                let item = item_from(cx.ledger.document(), cx.page, e)?;
+                let item = item_from(cx.ledger.document(), cx.page, e, 0)?;
                 if matches!(item.kind, ItemKind::Symbol(_)) {
                     return Err(ProjectError::refused("symbols are placed with PLACE, not inserted as blocks"));
                 }
@@ -953,12 +957,18 @@ pub(crate) struct ClipPage {
     definitions: BTreeMap<DefinitionId, Definition>,
     routes: BTreeMap<RouteId, Route>,
     images: BTreeMap<PlacedImageId, PlacedImage>,
+    /// The items that are in front of the drawing or behind it ([`Item::order`]).
+    orders: BTreeMap<ItemId, i32>,
 }
 
 impl ClipPage {
     /// The objects of `page` in `doc` a paste reads.
     pub(crate) fn of(doc: &Document, page: PageId) -> ClipPage {
-        let mut c = ClipPage { images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(), ..ClipPage::default() };
+        let mut c = ClipPage {
+            images: ecad_electrical::images::on_page(doc, page).map(|(id, p)| (id, p.clone())).collect(),
+            orders: doc.items_on(page).filter(|(_, i)| i.order != 0).map(|(id, i)| (id, i.order)).collect(),
+            ..ClipPage::default()
+        };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Device(d) => {
@@ -1034,6 +1044,14 @@ impl<'a> CopyFrom<'a> {
         match self {
             CopyFrom::Live(d) => d.routes().get(&id),
             CopyFrom::Clip(c) => c.routes.get(&id),
+        }
+    }
+
+    /// Where an item lies from back to front: its copy lies there too.
+    fn order(self, id: ItemId) -> i32 {
+        match self {
+            CopyFrom::Live(d) => d.items().get(&id).map_or(0, |i| i.order),
+            CopyFrom::Clip(c) => c.orders.get(&id).copied().unwrap_or_default(),
         }
     }
 }
@@ -1127,10 +1145,9 @@ fn copy_batch(
         let new_rep: RepresentationId = cx.ids.fresh();
         let mut items = Vec::new();
         for (src_item, sh) in r.items.iter().zip(&item_handles) {
-            let _ = src_item;
             let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
             let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
-            let item = item_from(cx.ledger.document(), cx.page, e)?;
+            let item = item_from(cx.ledger.document(), cx.page, e, sdoc.order(*src_item))?;
             let id: ItemId = cx.ids.fresh();
             t.ops.push(Op::AddItem { id, item });
             t.new_items.push((id, nh));
@@ -1200,7 +1217,7 @@ fn copy_batch(
         for sh in &handles {
             let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
             let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
-            let item = item_from(cx.ledger.document(), cx.page, e)?;
+            let item = item_from(cx.ledger.document(), cx.page, e, 0)?;
             if points.is_none() {
                 points = Some(match &item.kind {
                     ItemKind::Primitive(p) => path_vertices(p).ok_or(ProjectError::refused(ROUTE_SHAPE))?,
@@ -1269,7 +1286,8 @@ fn copy_batch(
             counts[0] += 1;
             continue;
         }
-        let item = item_from(cx.ledger.document(), cx.page, e)?;
+        let order = if let Some(Mapped::Item(id)) = smap.get(sh) { sdoc.order(id) } else { 0 };
+        let item = item_from(cx.ledger.document(), cx.page, e, order)?;
         if matches!(item.kind, ItemKind::Symbol(_)) {
             return Err(ProjectError::refused("a symbol copied without its component; this is not supported yet"));
         }

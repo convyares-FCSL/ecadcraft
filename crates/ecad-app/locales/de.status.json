@@ -6915,10 +6915,6 @@
     "en": "{n} landscape",
     "status": "draft"
   },
-  "settings.pages.name_landscape": {
-    "en": "{name} landscape",
-    "status": "draft"
-  },
   "settings.pages.off_pages_of_this_type_get": {
     "en": "Off: pages of this type get no electrical checks, no cross-references and no device or wire numbering. Plain uses it for imported drawings and notes.",
     "status": "draft"
@@ -6981,10 +6977,6 @@
   },
   "settings.pages.type_a_size_in_the_right": {
     "en": "Type a size in the right panel",
-    "status": "draft"
-  },
-  "settings.pages.width_height_landscape": {
-    "en": "{width}×{height} landscape",
     "status": "draft"
   },
   "settings.pages.zones": {
@@ -7325,10 +7317,6 @@
   },
   "settings.sheets.value": {
     "en": "Value",
-    "status": "draft"
-  },
-  "settings.sheets.width_420_to_2400_mm_height": {
-    "en": "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.",
     "status": "draft"
   },
   "settings.sheets.wire_numbers": {
@@ -8951,10 +8939,6 @@
     "en": "on page {page}",
     "status": "draft"
   },
-  "title_blocks.sheet_landscape": {
-    "en": "{sheet} landscape",
-    "status": "draft"
-  },
   "title_blocks.sheet_text_zones_used": {
     "en": "{sheet_text} · zones · {used}",
     "status": "draft"
@@ -9237,10 +9221,6 @@
   },
   "wires.rating.input_computed": {
     "en": "{input} · computed",
-    "status": "draft"
-  },
-  "wires.rating.load": {
-    "en": "Load",
     "status": "draft"
   },
   "wires.rating.manual": {

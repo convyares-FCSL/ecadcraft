@@ -76,7 +76,7 @@ impl OnIt {
     /// Its load against each source, and the worst of their checks. A source of whose loads none is known has no figure.
     fn load(&self) -> Option<(String, ecad_widgets::prim::Tone)> {
         use ecad_widgets::prim::Tone;
-        let all: Vec<String> = self.sources.iter().filter(|s| !(s.at_least && s.running == 0.0)).map(crate::power::list::load_words).collect();
+        let all: Vec<String> = self.sources.iter().filter(|s| !(s.at_least && s.current_drawn == 0.0)).map(crate::power::list::load_words).collect();
         let tones: Vec<Tone> = self.sources.iter().map(|s| crate::power::list::tone_of(&s.check)).collect();
         let worst = [Tone::Error, Tone::Warning].into_iter().find(|t| tones.contains(t)).unwrap_or(Tone::Neutral);
         (!all.is_empty()).then(|| (all.join(" \u{b7} "), worst))
@@ -328,7 +328,7 @@ fn columns() -> Vec<Column> {
         Column::choice(FROM.0, en!("settings.potentials.supply_from"), Width::Initial(120.0), FROMS),
         Column::set(PROTECTED_AT.0, en!("settings.potentials.protected_at"), Width::Initial(100.0)).retyped(),
         Column::read(CHECK.0, en!("settings.checks.check"), Width::Initial(70.0)),
-        Column::read(LOAD.0, en!("wires.rating.load"), Width::Initial(160.0)),
+        Column::read(LOAD.0, en!("devices.list.current_drawn"), Width::Initial(160.0)),
         Column::read(WIRE_TYPE.0, en!("settings.potentials.wire_type"), Width::Initial(110.0)),
         Column::read(COLOUR.0, en!("cables.list.colour"), Width::Initial(100.0)),
         Column::read(SIZE.0, en!("checks.which.field_size"), Width::Initial(70.0)),
@@ -839,7 +839,7 @@ impl App {
                         read(tr!("cables.list.colour"), nonempty(&on.colour)).swatch(&on.colour),
                         read(tr!("checks.which.field_size"), nonempty(&on.size)).unit(crate::workspace::detail::MM2),
                         read(tr!("settings.potentials.line_drawn"), nonempty(line_words(on.line))),
-                        read(tr!("wires.rating.load"), nonempty(&on.load().map(|(t, _)| t).unwrap_or_default())),
+                        read(tr!("devices.list.current_drawn"), nonempty(&on.load().map(|(t, _)| t).unwrap_or_default())),
                         read(tr!("settings.potentials.fed_by"), nonempty(r.fed_by.as_deref().unwrap_or_default())),
                     ],
                     ..Section::default()

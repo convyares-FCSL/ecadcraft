@@ -75,10 +75,20 @@ A3 landscape, with a frame whose columns are numbered `1`–`8` and rows lettere
 four sides. The zones run over the whole frame, title block included. References name these zones (see
 [References](references.md)).
 
-Sheets: A3, A2, A1 and A0 (each with its own grid: A2 is 12 × 8) or a custom size in millimetres, each
+Sheets: A4 to A0, and the US sizes Letter (ANSI A), Legal, Tabloid (ANSI B) and ANSI C to E, each landscape or portrait
+with its own grid (A2 is 12 × 8, A2 portrait 8 × 12), or a custom size of 210 to 2400 mm a side, each
 with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Sheet and frame**, a type's in **Settings ▸ Page
 types**, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
+
+A project may mix sizes: each page of a PDF is the size of its sheet, and a printer gets each on its own paper.
+Generated pages lay out to the sheet they are on. On a sheet narrower than A3 a table's columns are as wide as
+their texts need, a long text goes on in the next line, and the table takes more sheets. As commands:
+
+```
+pageprops {"sheet": "A4 portrait"}
+projectprops {"sheet": "Letter"}
+```
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
 
@@ -87,12 +97,13 @@ The frame and title block are derived: a click on a frame line selects nothing a
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
 the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
 the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
-properties; nothing is drawn by hand.
+properties; nothing is drawn by hand. On A4, Letter and Legal portrait there is no room for the revision table: the
+block has the rest, **Rev** included, and a Revision history page lists the revisions.
 
 **Library ▸ Title blocks** is the editor:
 
 - The built-in block is read only; **Title block** in the ribbon makes your own, from the built-in or
-  blank, for A3 to A0. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
+  blank, for any sheet size. **Import DXF** imports a block from a DXF at 1:1. Both open their form in the
   **Title blocks** card at the left.
 - Drag fields from the **Fields** card onto the block (project, page and revision fields, **Project
   field…** for a project property of your own, **Logo**). A field's **Filled from** (Properties) also offers

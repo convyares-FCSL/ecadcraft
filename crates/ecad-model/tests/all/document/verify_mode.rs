@@ -18,11 +18,11 @@ fn invalid_checkpoint() -> Document {
     doc.edit_parts(|parts| {
         parts.items.insert(
             ItemId(2),
-            Item {
-                page: PageId(0xfeed),
-                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
-                kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
-            },
+            Item::new(
+                PageId(0xfeed),
+                Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
+                ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
+            ),
         )
     });
     doc

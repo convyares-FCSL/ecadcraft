@@ -676,15 +676,14 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, m: &dyn Loo
     }
 }
 
-/// `plc-text-wide` rows of slot `c`: one per run whose addresses are wider than
-/// its cells, or whose header or mark band texts are deeper than the band, at the project's text
-/// styles. Nothing is shrunk: the style is the user's.
+/// `plc-text-wide` rows of slot `c`: for each run, one when its addresses are wider than
+/// its cells and one for each text style too high for its band: the point labels' and the addresses'. Nothing is shrunk: the style is the user's.
 pub(crate) fn wide_checks(
     doc: &Document, c: DeviceId, tag: &str, address: impl Fn(u32) -> Option<String>, m: &dyn Look, out: &mut Vec<crate::checks::Check>,
 ) {
     let pin = m.text_style(doc, TextKind::PointLabel).height;
     let addr_h = m.text_style(doc, TextKind::Address).height;
-    let deep = 1.0 + pin + 1.0 + pin > HEADER_BAND || 1.0 + addr_h + 2.0 + 3.0 > MARK_BAND;
+    let (pin_high, address_high) = (1.0 + pin + 1.0 + pin > HEADER_BAND, 1.0 + addr_h + 2.0 + 3.0 > MARK_BAND);
     for page in crate::plc::overview::pages_of(doc, c) {
         for run in runs_of_slot(doc, c, page) {
             let (Some(first), Some(last)) = (run.first, run.last) else { continue };
@@ -696,22 +695,41 @@ pub(crate) fn wide_checks(
                 continue;
             };
             let wide = (first..=last).take(256).any(|i| address(i).is_some_and(|a| m.text_width(doc, TextKind::Address, &a) > cell_w - 2.0));
-            if !(wide || deep) {
-                continue;
+            let height = crate::checks::Fill::number;
+            let mut said = Vec::new();
+            if wide {
+                said.push(
+                    crate::checks::Sentence::new(
+                        "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                    )
+                    .with("cell", crate::checks::Fill::digits((cell_w * 10.0).round() / 10.0, 1))
+                    .with("height", height(addr_h)),
+                );
             }
-            out.push(crate::checks::Check {
+            if pin_high {
+                said.push(
+                    crate::checks::Sentence::new(
+                        "{tag}: point labels at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} connection point label)",
+                    )
+                    .with("height", height(pin)),
+                );
+            }
+            if address_high {
+                said.push(
+                    crate::checks::Sentence::new(
+                        "{tag}: addresses at {height} mm are too high for their band (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
+                    )
+                    .with("height", height(addr_h)),
+                );
+            }
+            out.extend(said.into_iter().map(|said| crate::checks::Check {
                 kind: crate::checks::Kind::PlcTextWide,
                 page: Some(page),
                 at: Some(Pt::new(run.left, run.top)),
                 object: crate::checks::Object::Device(c),
-                said: crate::checks::Sentence::new(
-                    "{tag}: addresses are wider than the {cell} mm cells at {height} mm (Settings \u{25b8} Standards \u{25b8} Text styles \u{25b8} address)",
-                )
-                .with("tag", Fill::own(tag.to_string()))
-                .with("cell", crate::checks::Fill::digits((cell_w * 10.0).round() / 10.0, 1))
-                .with("height", crate::checks::Fill::number(addr_h)),
+                said: said.with("tag", Fill::own(tag.to_string())),
                 fix: None,
-            });
+            }));
         }
     }
 }

@@ -203,7 +203,7 @@ pub fn preview_drawing_of(
     doc: &ecad_model::Document, page: PageId, images: PictureFiles, tol: f64, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<Drawing, ProjectError> {
     if !doc.pages().contains_key(&page) {
-        return Err(ProjectError::refused("That page is not in this revision."));
+        return Err(ProjectError::not_found("page", "That page is not in this revision."));
     }
     let reports = crate::project::engine_views().report_models(doc);
     let base = Drawing { picture_files: images, ..base_drawing() };

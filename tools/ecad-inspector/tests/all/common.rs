@@ -46,7 +46,7 @@ pub(crate) fn history() -> Ledger {
         let page = if i % 2 == 0 { p1 } else { p2 };
         let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(0.0, i as f64) });
-        l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page, style, kind } }]).unwrap();
+        l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item::new(page, style, kind) }]).unwrap();
         if i == 10 {
             let at = l.head();
             l.commit(Author::User, "Name", vec![Op::NameVersion { name: ecad_model::PointName::version("Ten").unwrap(), at, description: None }])
@@ -155,7 +155,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         let id: ItemId = ids.fresh();
         let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(0.0, i as f64) });
-        l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page: p1, style, kind } }]).unwrap();
+        l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item::new(p1, style, kind) }]).unwrap();
     }
     let at = l.head();
     l.commit(
@@ -191,7 +191,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         let id: ItemId = ids.fresh();
         let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0 + i as f64, 0.0), b: Pt::new(0.0, 1.0) });
-        bl.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page: p2, style, kind } }]).unwrap();
+        bl.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item::new(p2, style, kind) }]).unwrap();
     }
     proj.save(&mut bl).unwrap();
     let _ = proj.switch_to(&bl, main, 13).unwrap();

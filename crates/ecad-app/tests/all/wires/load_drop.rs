@@ -38,7 +38,7 @@ fn feeder(h: &mut H, page: PageId, n: usize, x: f64) -> [CableId; 3] {
         run(h, "setprop", json!({"cable": k.hex(), "key": "cable_type", "value": "H07RN-F 3G1.5"}));
         k
     });
-    run(h, "rating", json!({"cable": cables[0].hex(), "load": "2", "voltage": "230", "system": "ac1"}));
+    run(h, "rating", json!({"cable": cables[0].hex(), "current_drawn": "2", "voltage": "230", "system": "ac1"}));
     cables
 }
 

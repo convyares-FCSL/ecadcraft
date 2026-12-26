@@ -335,7 +335,7 @@ impl Circuit {
                 let (n, definition) = (1 + i as u128, DefinitionId(1 + u128::from(*kind == Kind::Fuse)));
                 d.definitions.insert(definition, starter(key).definition().unwrap().clone());
                 let kind = ItemKind::Symbol(SymbolInstance { definition, placement: Default::default() });
-                d.items.insert(ItemId(n), Item { page, style: style.clone(), kind });
+                d.items.insert(ItemId(n), Item::new(page, style.clone(), kind));
                 let shows = [*a, *b].map(|t| (point(t), Default::default()));
                 let r = Representation {
                     subject: Subject::Device(strip),
@@ -772,15 +772,15 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
         let all: BTreeSet<usize> = (0..c.points.len()).filter(|t| matches!(c.points[*t].1, Is::Load(a) if a > 0.0)).collect();
         let all = c.sum(&all);
         if b.loops.is_empty() && !itself {
-            assert!((runs.running - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.running);
+            assert!((runs.current_drawn - all).abs() < 1e-9, "case {case}: the breaker runs {}, not {all}: {c:#?}", runs.current_drawn);
             let nets = c.nets;
             let double = (0..nets).any(|n| feeds.iter().filter(|on| on.contains(&n)).count() > 1);
             count(if double { "a breaker above two fuses side by side" } else { "a breaker read exactly" });
         } else {
             assert!(
-                runs.partial || runs.running >= all - 1e-9,
+                runs.partial || runs.current_drawn >= all - 1e-9,
                 "case {case}: the breaker runs {} of {all}, and does not say so: {c:#?}",
-                runs.running
+                runs.current_drawn
             );
         }
     }
@@ -807,7 +807,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
 /// The drop from the supply to every point, when each wire drops 1 %.
 fn one_percent_each(doc: &Document, tree: &LoadTree) -> FromSupply {
     let all = tree.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
-    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, at_rating: false, there_and_back: true })
+    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, at_rating: false, there_and_back: true, volts: 230.0 })
 }
 
 /// Contacts one after the other, two side by side each time: twice as many are twice the work.

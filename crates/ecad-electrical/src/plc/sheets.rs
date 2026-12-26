@@ -114,10 +114,15 @@ pub fn heads_node(slots: &[&SlotData], i: usize, first: bool) -> bool {
     first || i.checked_sub(1).is_none_or(|before| node(before) != node(i))
 }
 
-/// The I/O list's sheets from the kept line counts, at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`] of its page).
-pub fn io_pack(plc: &Plc, per: usize) -> Vec<Vec<Seg>> {
+/// The I/O list's sheets from the kept line counts (those of `fitted` on a sheet narrower than A3), at `per` lines a sheet
+/// ([`crate::pages::generated::rows_per_sheet`] of its page).
+pub fn io_pack(plc: &Plc, per: usize, fitted: Option<&std::collections::BTreeMap<ecad_model::DeviceId, iolist::Fitted>>) -> Vec<Vec<Seg>> {
     let slots = iolist::slots_in_order(plc);
-    let rows: Vec<Vec<f64>> = slots.iter().map(|c| plc.lines.get(&c.id).into_iter().flatten().map(|n| iolist::row_height(*n)).collect()).collect();
+    let lines = |c: &SlotData| match fitted {
+        Some(f) => f.get(&c.id).map(|f| &f.lines),
+        None => plc.lines.get(&c.id),
+    };
+    let rows: Vec<Vec<f64>> = slots.iter().map(|c| lines(c).into_iter().flatten().map(|n| iolist::row_height(*n)).collect()).collect();
     // The node's line, the slot's and the header row; one empty row between slots.
     let head = |g: usize, first: bool| if heads_node(&slots, g, first) { 3.0 } else { 2.0 };
     pack_rows(&rows, head, 1.0, per.max(4) as f64)

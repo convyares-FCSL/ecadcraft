@@ -22,7 +22,7 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     let mut after = made.clone();
     after.shield = Some(Shield::OverallAndPairs);
     after.rating.basis = Some(ecad_model::objects::wire::Basis::Manual);
-    after.load = Some(ecad_model::geometry::units::Amps(4.0));
+    after.current_drawn = Some(ecad_model::geometry::units::Amps(4.0));
     after.cores.push(Core { purpose: Purpose::Spare, ..Core::unplaced(CoreLabel::new("GNYE").ok()) });
     after.offer = Some(CoreOffer::Grouped { groups: 2, per_group: 2, size: WireSize::parse("0.25") });
     after.cores.push(Core { size: WireSize::parse("0.5"), group: Some(2), ..Core::unplaced(CoreLabel::new("2a").ok()) });
@@ -47,7 +47,7 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
         "unplaced",
         "rating",
         "manual",
-        "load",
+        "current_drawn",
         "offer",
         "grouped",
         "per_group",

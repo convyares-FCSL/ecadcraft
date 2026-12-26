@@ -795,6 +795,9 @@ impl Document {
         if !self.layers.contains_key(&item.style.layer) {
             return bad(format!("item {id} uses a missing layer"));
         }
+        if !item.fill_fits() {
+            return bad(format!("item {id} has a fill it cannot have"));
+        }
         match &item.kind {
             ItemKind::Primitive(p) if !p.is_finite() => bad(format!("item {id} has non-finite geometry")),
             ItemKind::Primitive(p) if !p.bulges_fit() => bad(format!("item {id} has a bulge on a segment its polyline does not have")),

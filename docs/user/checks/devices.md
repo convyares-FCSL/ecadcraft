@@ -84,7 +84,8 @@ enclosure's location, and counts as a symbol.
 **Exceptions.** One symbol at the device's location is enough: a contactor's coil in the panel and its contact drawn on another page is
 right.
 
-**What it leaves out.** A device with no location, and one drawn nowhere. A sub-part that takes its device's location.
+**What it leaves out.** A device whose symbols are all in no location: nothing drawn says it is elsewhere. A device with no location, and one
+drawn nowhere. A sub-part that takes its device's location.
 
 **Fine.** -K01 is +CP1, its coil in the +CP1 box and a contact in none. **Not fine.** -K01 is +CP2 and both are in the +CP1 box: `-K01 is
 +CP2, but none of its symbols is in +CP2 (all of them are in +CP1)`.
@@ -100,7 +101,8 @@ its **Location**, or draw the box where it belongs.
 wrong place.
 
 **The rule.** As for [the location](#location-used-by-none-of-its-symbols), with functions: the innermost function box round each
-symbol, else the page's function, else the project's. None of them is the device's own.
+symbol, else the page's function, else the project's. None of them is the device's own; a
+symbol under no function at all counts as one that is not.
 
 **Exceptions.** One symbol under the device's function is enough.
 

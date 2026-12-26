@@ -215,7 +215,7 @@ impl Request for Replaceimage {
 impl Command for Replaceimage {
     fn run(params: ReplaceimageParams, s: &mut Session) -> Result<ReplaceimageReply, CmdError> {
         in_any_page(s, |p, pg| {
-            let missing = || CmdError::refused("That image is not in the project; `images` lists them.");
+            let missing = || CmdError::not_found("image", "That image is not in the project; `images` lists them.");
             let old = p.ledger.document().images().get(&params.image).ok_or_else(missing)?.clone();
             let bytes = given(p, params.path.as_deref(), params.data.as_deref())?;
             let r = ready(&bytes, keep(params.keep_original))?;

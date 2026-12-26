@@ -214,12 +214,14 @@ channels gets one.
 **The rule.** The used channels of the slots in nodes that have neither a typed address nor an automatic one are counted. One row with the
 number.
 
-**What it leaves out.** Slots in no node, which have [a row of their own](#plc-slots-in-no-node). Spare and reserved channels.
+**What it leaves out.** A project that gives no addresses: with its **Address style** at `none`, a slot at `none` is not counted. Slots in
+no node, which have [a row of their own](#plc-slots-in-no-node). Spare and reserved channels.
 
-**Fine.** The address style is `byte.bit`, and every channel has one. **Not fine.** The style is `none`, no address is typed and 12 channels are used: `12
-used channels have no address`.
+**Fine.** The address style is `byte.bit`, and every channel has one. **Not fine.** The project gives addresses, one
+node is set to `none`, no address is typed and 12 of its channels are used: `12 used channels have no address`.
 
-**To put it right.** **Set address style** picks one for the node. If this project gives no addresses on purpose, turn the check off.
+**To put it right.** **Set address style** picks one for the node. If this project gives no addresses, set its own **Address
+style** to `none`.
 
 **Settings.** **Address style**, for the project in **Settings ▸ Standards ▸ PLC**, for a node or a slot in its Properties.
 
@@ -239,17 +241,18 @@ through -N01S01 channel 2 to -X1:4`.
 
 **Settings.** None of its own.
 
-## PLC texts wider than their cells
+## PLC texts too large for their cells
 
-**What it means.** The addresses on the page run into their neighbours and cannot be read.
+**What it means.** The texts on the page run into their neighbours, or into what is above and below them, and cannot be read.
 
-**The rule.** An address, at the size set for it, is wider than its channel's cell less 2 mm. Or the pins or addresses are set so
-large that they are higher than the band they are in. One row for each box on a page.
+**The rule.** An address, at the size set for it, is wider than its channel's cell less 2 mm. Or the point labels are higher than 4 mm, or
+the addresses higher than 9 mm, which is more than the band of the box they are in has room for. One row for each of the three and for each
+box on a page.
 
 **What it leaves out.** The channel descriptions, which run upwards. Nothing is made smaller for you: the size is yours.
 
 **Fine.** `I2.3` in a cell of 20 mm. **Not fine.** `%IX1023.15` at a height of 5 mm in it: the row gives the width of the cells and the height
-of the text.
+of the text. Nor point labels of 5 mm: `-N01S01: point labels at 5 mm are too high for their band`.
 
 **To put it right.** Make the text smaller, choose a shorter **Address style**, or draw the cells further apart.
 

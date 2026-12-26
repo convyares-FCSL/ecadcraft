@@ -483,17 +483,6 @@ fn a_note_of_several_lines_is_kept_as_one_text_and_goes_with_one_undo() {
     assert_eq!(h.s.doc().unwrap().model.len(), before);
 }
 
-#[test]
-fn a_fill_is_refused_on_a_page_and_changes_nothing() {
-    let mut h = fixture();
-    h.run("circle", json!({"center": [50, 80], "radius": 5})).unwrap();
-    let circle = h.s.doc().unwrap().model.iter().find(|e| matches!(e.kind, EntityKind::Circle(_))).unwrap().handle;
-    let refused = h.run("fill", json!({"handles": [circle.hex()], "fill": "solid"})).unwrap_err();
-    assert!(refused.to_string().contains("Fills can't be kept"), "{refused}");
-    assert!(h.s.doc().unwrap().model.iter().all(|e| e.kind.fill().is_none()));
-    consistent(&mut h).unwrap();
-}
-
 /// Mirror by direction swaps the two sides of a coil, its terminal and their wire where they stand: the wire stays on both
 /// connection points, a text still reads from the left, the points stay on the symbols' grid, and a second one puts it back.
 #[test]

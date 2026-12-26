@@ -497,7 +497,7 @@ impl Action {
 }
 
 /// Commands that change nothing in the project (reads, views and go-tos).
-const READS: &[&str] = &["cableview", "refgoto", "cablegoto", "net", "contacts", "symbols", "stripplan"];
+const READS: &[&str] = &["dist", "area", "cableview", "refgoto", "cablegoto", "net", "contacts", "symbols", "stripplan"];
 
 /// The project is read only.
 pub const READ_ONLY: &str = "The project is read only.";
@@ -780,6 +780,8 @@ pub const ACTIONS: &[Action] = &[
             &["search text", "notes", "replace words"],
         )
     },
+    Action { enabled: ok, ..search_only("measure.distance", "dist", Params::Start, "Distance", Icon::Polyline, &["measure", "length", "how far"]) },
+    Action { enabled: ok, ..search_only("measure.area", "area", Params::Start, "Area", Icon::Rectangle, &["measure", "size", "perimeter"]) },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),
@@ -1443,6 +1445,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("removeimage", "Library ▸ Images: Remove"),
     ("cleanupimages", "Library ▸ Images: Clean up"),
     ("modifytext", "The Device card on a picked text; by hand a double click, its grips and Move"),
+    ("modifyshapes", "The Device card on picked shapes: Fill, Bring to front, Send to back"),
     ("findtext", "a read; Find and replace lists the texts"),
     ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
     ("deleteplacedimage", "Delete on a picked image"),

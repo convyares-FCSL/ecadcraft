@@ -52,7 +52,7 @@ fn filled(pattern: FillPattern) -> Drawing {
     let mut d = Drawing::new_metric();
     d.add(Common::default(), EntityKind::Line(Line { a: Vec3::default(), b: Vec3::new(10.0, 10.0, 0.0) }));
     let vertices = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| PolyVertex::new(Vec2::new(x, y))).to_vec();
-    let fill = Some(Fill { pattern, color: Color::True(Rgb(200, 200, 200)) });
+    let fill = Some(Fill { pattern, color: Color::True(Rgb(200, 200, 200)), in_place: false });
     d.add(Common::default(), EntityKind::LwPolyline(LwPolyline { vertices, closed: true, const_width: 0.0, fill }));
     d
 }
@@ -71,6 +71,23 @@ fn a_fill_lies_under_what_was_drawn_before_its_shape() {
 }
 
 #[test]
+fn a_fill_in_place_covers_what_was_drawn_before_its_shape() {
+    let mut d = filled(FillPattern::Solid);
+    let [line, square] = d.model.iter().map(|e| e.handle).collect::<Vec<_>>()[..] else { panic!("two shapes") };
+    d.modify_entity(square, |e| {
+        let fill = e.kind.fill().map(|f| Fill { in_place: true, ..f });
+        e.kind.set_fill(fill);
+    })
+    .unwrap();
+    let list = build(&d, &Options::default());
+    let kinds: Vec<_> = list.marks.iter().map(|m| (m.handle, m.kind)).collect();
+    assert_eq!(kinds.first().unwrap().0, line, "the line is under the fill: {kinds:?}");
+    let at = kinds.iter().position(|k| *k == (square, Kind::Tris)).unwrap();
+    assert!(kinds[at..].iter().all(|k| k.0 == square) && at + 1 < kinds.len(), "the outline is over its own fill: {kinds:?}");
+    assert_eq!(kinds.iter().filter(|k| **k == (square, Kind::Tris)).count(), 1, "filled once");
+}
+
+#[test]
 fn a_solid_fill_printed_black_keeps_its_grey_and_a_coloured_one_becomes_grey() {
     let fill_of = |d: &Drawing| build(d, &Options { mono: true, printing: true, ..Options::default() }).marks.first().unwrap().color;
     let mut d = filled(FillPattern::Solid);
@@ -78,7 +95,7 @@ fn a_solid_fill_printed_black_keeps_its_grey_and_a_coloured_one_becomes_grey() {
     assert!(r == g && g == b && r > 150);
     let square = d.model.iter().last().unwrap().handle;
     d.modify_entity(square, |e| {
-        e.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::Index(3) }));
+        e.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::Index(3), in_place: false }));
     })
     .unwrap();
     let Rgb(r, g, b) = fill_of(&d);

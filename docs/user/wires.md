@@ -234,8 +234,8 @@ nets are numbered, and, when typed:
 
 The table also reads, from the drawing and from [Power](power.md):
 
-- **Load**: what the potential's source runs against what it may give (`-G01: 6.2 A of 10 A`), one after the other when
-  it has several. A source fed from another of the same potential is part of that one's load. Of a breaker on several
+- **Current drawn**: what the loads of the potential's source draw, against its capacity (`-G01: 6.2 A of 10 A`), one after the other when
+  it has several. A source fed from another of the same potential is part of what that one's loads draw. Of a breaker on several
   lines it is the most loaded one, which it names. It says `at least` when some loads have no known current, and `over`
   or `above 80 %` as Power does; a dash when no source is drawn
   or none of its loads has a known current.
@@ -296,7 +296,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with

@@ -179,7 +179,7 @@ pub(crate) fn scope(doc: &Document, input: &RenumberInput, max_objects: usize) -
                 let mut set = BTreeSet::new();
                 for p in a.iter().take(MAX_PAGES) {
                     if !doc.pages().contains_key(p) {
-                        return Err(CmdError::refused(format!("No page {}.", p.hex())));
+                        return Err(CmdError::not_found("page", format!("No page {}.", p.hex())));
                     }
                     set.insert(*p);
                 }

@@ -146,7 +146,7 @@ pub(crate) fn partline_targets(
     }
     for DeviceOrHalf { device: c, .. } in &cs {
         if !doc.devices().contains_key(c) {
-            return Err(CmdError::refused(format!("No component {}.", c.hex())));
+            return Err(CmdError::not_found("component", format!("No component {}.", c.hex())));
         }
         if !takes_lines(doc, *c) {
             return Err(CmdError::refused(PARTLINE_FOR_DEVICES));
@@ -479,7 +479,7 @@ pub(crate) fn plan_article(
     let after = plain(SUPPLIER_PART_NO_KEY, supplier_part_no, MAX_ARTICLE_CHARS)?;
     let targets = article_targets(keyed, pn, manufacturer);
     if targets.is_empty() {
-        return Err(CmdError::refused(format!("No part {pn} in this project.")));
+        return Err(CmdError::not_found("part", format!("No part {pn} in this project.")));
     }
     if targets.len() > MAX_COMPONENTS * 4 {
         return Err(CmdError::refused(format!("{pn} is used {} times; at most {} per call.", targets.len(), MAX_COMPONENTS * 4)));
@@ -1187,7 +1187,8 @@ impl Generic for Bomorder {
             let ops = before.map(|b| Op::SetBomOrder { row: Box::new(p.row), before: Some(b), after: None });
             return Ok(echoed(Outcome::edit_if_any("Clear order quantity", ops.into_iter().collect(), reply)));
         };
-        let mut row = found.ok_or_else(|| CmdError::refused("The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
+        let mut row =
+            found.ok_or_else(|| CmdError::not_found("BOM row", "The BOM has no such row now. Take `row` from the row as `bom` gives it."))?;
         let order = row
             .order_said(&text)
             .ok_or_else(|| CmdError::refused(format!("The Order qty is more than 0, or one line of at most {MAX_ORDER} characters.")))?;

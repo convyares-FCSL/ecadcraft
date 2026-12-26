@@ -112,14 +112,14 @@ impl Fixture {
             },
             Op::AddItem {
                 id: item,
-                item: Item {
-                    page: self.page,
-                    style: style(self.layer),
-                    kind: ItemKind::Symbol(SymbolInstance {
+                item: Item::new(
+                    self.page,
+                    style(self.layer),
+                    ItemKind::Symbol(SymbolInstance {
                         definition: def,
                         placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(rotation), mirror: false, scale: 1.0 },
                     }),
-                },
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -184,11 +184,11 @@ pub(crate) fn fixture() -> Fixture {
         "LINE",
         vec![Op::AddItem {
             id: line,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
-            },
+                Style { color: Color::Rgb(0xFF8800), lineweight: 25, ..style(layer) },
+                ItemKind::Primitive(Primitive::Line { a: Pt::new(0.1, -0.0), b: Pt::new(1e-7, 123456.789) }),
+            ),
         }],
     );
     let text: ItemId = f.ids.fresh();
@@ -196,10 +196,10 @@ pub(crate) fn fixture() -> Fixture {
         "TEXT",
         vec![Op::AddItem {
             id: text,
-            item: Item {
+            item: Item::new(
                 page,
-                style: Style { color: Color::Index(3), ..style(layer) },
-                kind: ItemKind::Primitive(Primitive::Text {
+                Style { color: Color::Index(3), ..style(layer) },
+                ItemKind::Primitive(Primitive::Text {
                     at: Pt::new(-2.5, 1e21),
                     height: 2.5,
                     rotation: ecad_model::geometry::units::Radians(std::f64::consts::FRAC_PI_2),
@@ -208,7 +208,7 @@ pub(crate) fn fixture() -> Fixture {
                     valign: Default::default(),
                     width: None,
                 }),
-            },
+            ),
         }],
     );
     let embedded = from_library(coil(3.0), DefinitionId(0x77), 7);
@@ -243,11 +243,11 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::AddItem {
                 id: item,
-                item: Item {
+                item: Item::new(
                     page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
-                },
+                    style(layer),
+                    ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }),
+                ),
             },
             Op::LinkRepresentation {
                 id: rep,
@@ -320,11 +320,7 @@ pub(crate) fn fixture() -> Fixture {
             },
             Op::AddItem {
                 id: slash,
-                item: Item {
-                    page,
-                    style: style(layer),
-                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) }),
-                },
+                item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(104.0, -3.0), b: Pt::new(106.0, 3.0) })),
             },
             Op::LinkRepresentation {
                 id: slash_rep,
@@ -615,7 +611,7 @@ pub(crate) fn fixture() -> Fixture {
         "REVCLOUD",
         vec![Op::AddItem {
             id: cloud,
-            item: Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges }) },
+            item: Item::new(page, style(layer), ItemKind::Primitive(Primitive::Polyline { vertices: outline, closed: true, bulges })),
         }],
     );
     // An analogue input slot's channel 0, with the voltage input, its return and the sensor supply.
@@ -816,7 +812,7 @@ pub(crate) fn fixture() -> Fixture {
             "Cable mark",
             vec![
                 Op::EmbedDefinition { id: def, definition: twist },
-                Op::AddItem { id: item, item: Item { page: r.page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } },
+                Op::AddItem { id: item, item: Item::new(r.page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) },
                 Op::LinkRepresentation {
                     id: rep,
                     rep: Representation {
@@ -985,8 +981,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 power: Some(Watts(12.0)),
-                backplane_budget: Some(MilliAmps(1500.0)),
-                backplane_current: None,
+                backplane_capacity: Some(MilliAmps(1500.0)),
+                backplane_current_drawn: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
@@ -1008,7 +1004,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 PlcType::Mixed,
                 vec![ChannelGroup::new(Signal::DigitalIn(DigitalSignal::Dc24v), 2), ChannelGroup::new(Signal::DigitalOut(DigitalSignal::Relay), 1)],
             );
-            m.backplane_current = Some(MilliAmps(0.0));
+            m.backplane_current_drawn = Some(MilliAmps(0.0));
             m.edit_channel(1, |c| {
                 c.signal = Some(Signal::AnalogIn(AnalogSignal::ThermocoupleK));
                 c.range = SignalRange::parse("-50..1200 °C").ok();
@@ -1492,8 +1488,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             pitch: None,
             power: ecad_model::objects::power::PowerValues {
-                dissipation: Some(Watts(12.0)),
-                peak_current: Some(Amps(1.2)),
+                heat_loss: Some(Watts(12.0)),
+                inrush: Some(Amps(1.2)),
                 derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
                 climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
                 diversity_group: Some("Valves".parse().unwrap()),
@@ -1502,7 +1498,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         }),
         ..device.clone()
     };
-    // A second device with a heater, a supply current and a peak limit; a group counted by a factor; a
+    // A second device with a heater, a current drawn and a boost; a group counted by a factor; a
     // heat-transfer entry the enclosure then uses, with its inside limit and a free-standing installation:
     // the power shapes the first ops leave out.
     let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
@@ -1511,8 +1507,8 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // A part of it set apart at +CP1.
     other_after.part_locations.insert(ecad_model::PartPlace::Role(ecad_model::PartRole::Contact), loc);
     other_after.datasheet.power = ecad_model::objects::power::PowerValues {
-        supply_current: Some(Amps(0.2)),
-        peak_limit: Some(Amps(3.0)),
+        current_drawn: Some(Amps(0.2)),
+        boost: Some(Amps(3.0)),
         climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
         ..Default::default()
     };

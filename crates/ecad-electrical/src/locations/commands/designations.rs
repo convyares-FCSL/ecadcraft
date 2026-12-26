@@ -27,7 +27,8 @@ pub(crate) fn required_aspect(aspect: Option<Aspect>) -> Result<Aspect, CmdError
 /// The entry `text` (a key or a code) names; `field` is the parameter it came from.
 fn named(doc: &Document, a: Aspect, text: Option<&str>, field: &str) -> Result<Entry, CmdError> {
     let t = text.ok_or_else(|| CmdError::input(format!("`{field}` (a key or a code such as {}) is required", designations::example(a))))?;
-    designations::lookup(doc, a, t)?.ok_or_else(|| CmdError::refused(format!("{} is not in the project's list of {}.", t.trim(), a.plural())))
+    designations::lookup(doc, a, t)?
+        .ok_or_else(|| CmdError::not_found("designation", format!("{} is not in the project's list of {}.", t.trim(), a.plural())))
 }
 
 /// The entry `key`, else `code`, names.

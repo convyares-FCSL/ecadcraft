@@ -28,6 +28,7 @@ mod grip_values;
 mod grips;
 pub mod i18n;
 mod list;
+pub mod measured;
 mod outline;
 mod paint;
 mod pictures;

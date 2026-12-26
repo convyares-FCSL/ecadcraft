@@ -64,7 +64,7 @@ pub fn wire_named(doc: &Document, text: &str) -> Result<WireId, CmdError> {
             found.iter().map(|w| (wire_ends(doc, *w), w.hex())),
         ));
     }
-    found.pop_first().ok_or_else(|| CmdError::refused(format!("No wire is numbered {shown}.")))
+    found.pop_first().ok_or_else(|| CmdError::not_found("wire", format!("No wire is numbered {shown}.")))
 }
 
 /// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.

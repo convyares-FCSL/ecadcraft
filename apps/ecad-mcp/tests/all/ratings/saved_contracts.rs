@@ -54,7 +54,7 @@ fn rating_writes_by_the_agent_then_refused_with_writes_off() {
         let id = ["id", "style"].iter().filter_map(|k| t[*k].as_str()).next().unwrap_or_default().to_string();
         c.exec("setdefault", json!({"key": "rating.table", "level": "project", "value": id}));
         let n = c.log().len();
-        c.exec("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "ambient": 37, "grouped": 3, "load": "3 A"}));
+        c.exec("rating", json!({"cable": "-W01", "basis": "table", "method": "E", "ambient": 37, "grouped": 3, "current_drawn": "3 A"}));
         let ops = assert_one_by_agent(&mut c, n, "rating cable").ops;
         // A cable's rating inputs are its fields, written whole.
         assert!(matches!(ops.as_slice(), [Op::ModifyCable { .. }]), "one ModifyCable: {ops:?}");
@@ -100,7 +100,7 @@ fn hostile_rating_params_are_refused_and_record_nothing() {
     for (cmd, p) in [
         ("rating", json!({"wire": w, "manual": "1e400"})),
         ("rating", json!({"wire": w, "manual": "NaN"})),
-        ("rating", json!({"wire": w, "load": -1})),
+        ("rating", json!({"wire": w, "current_drawn": -1})),
         ("rating", json!({"wire": w, "bundling": "x".repeat(10_000)})),
         ("rating", json!({"wire": "not a wire"})),
         ("rating", json!({"cable": "-W01", "ambient": 1e308})),

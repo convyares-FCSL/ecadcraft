@@ -1,7 +1,7 @@
 //! A subject's results as Checks rows.
 
 use super::kept::*;
-use super::upstream::{Breakers, Limit, Upstream};
+use super::upstream::{Breakers, Limit, Most, ReturnOf, Share, Upstream};
 use super::*;
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
@@ -56,6 +56,36 @@ fn upstream_fill(d: &Device) -> Fill {
     }
 }
 
+/// That a conductor carries `iz` and is the return of circuits that make more, `amps`.
+fn under_as_return(limit: &Limit, back: &ReturnOf) -> Sentence {
+    let circuits = Fill::names(back.first.iter().map(|(c, _)| About::Device(*c)), back.words());
+    if let Some(share) = limit.share {
+        let of = Sentence::new("the {whole} A of the return of {circuits}").with("whole", fmt_amps(limit.whole, None)).with("circuits", circuits);
+        return share_said(share).with("of", of);
+    }
+    match back.most {
+        Most::Enough if back.alone() => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A"),
+        Most::Enough if back.one_line => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together on one line"),
+        Most::Enough => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together"),
+        Most::Device(_) => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, whose supply gives {amps} A at most"),
+        Most::Incoming => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, whose supply is protected at {amps} A"),
+        Most::NotKnown => {
+            Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together; what their supply can give is not known")
+        }
+    }
+    .with("circuits", circuits)
+}
+
+/// That a conductor carries less than its share `amps` of `of`.
+fn share_said(share: Share) -> Sentence {
+    if share.taken_as_equal {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, {n} in parallel taken as equal: a size or a length is not known")
+    } else {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, by the size and length of {n} in parallel")
+    }
+    .with("n", share.among)
+}
+
 /// That a conductor carries `iz` and is sized for more, `amps`: by `limit`, with `d` upstream.
 fn under(d: &Device, limit: &Limit) -> Sentence {
     let whole = || fmt_amps(limit.whole, None);
@@ -75,13 +105,7 @@ fn under(d: &Device, limit: &Limit) -> Sentence {
         None if !d.together.is_empty() => Sentence::new("the {whole} A of {device} together").with("device", upstream_fill(d)),
         None => Sentence::new("{device}'s {whole} A").with("device", upstream_fill(d)),
     };
-    if share.taken_as_equal {
-        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, {n} in parallel taken as equal: a size or a length is not known")
-    } else {
-        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, by the size and length of {n} in parallel")
-    }
-    .with("of", of.with("whole", whole()))
-    .with("n", share.among)
+    share_said(share).with("of", of.with("whole", whole()))
 }
 
 /// Where a subject's rows point.
@@ -112,7 +136,12 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     for i in &r.issues {
         match i {
             Issue::Under { larger } => {
-                let (Some(iz), Some(d), Some(limit)) = (r.iz, dev, &r.limit) else { continue };
+                let (Some(iz), Some(limit)) = (r.iz, &r.limit) else { continue };
+                let said = match (&limit.back, dev) {
+                    (Some(back), _) => under_as_return(limit, back),
+                    (None, Some(d)) => under(d, limit),
+                    (None, None) => continue,
+                };
                 let fix = match (larger, s) {
                     (Some(sz), RatedSubject::Wire(c)) => Some(Fix::UseSize(c, *sz)),
                     (Some(sz), RatedSubject::Cable(k)) => Some(Fix::PickCableType(k, *sz)),
@@ -120,7 +149,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 };
                 row(
                     CheckKind::RatingUnder,
-                    under(d, limit).with("who", who.clone()).with("iz", fmt_amps(iz, Some(limit.amps))).with(
+                    said.with("who", who.clone()).with("iz", fmt_amps(iz, Some(limit.amps))).with(
                         "amps",
                         // In is shown as typed, a share of it rounded.
                         limit.share.map_or_else(|| crate::devices::ratings::dataset::fmt_num(limit.amps), |_| fmt_amps(limit.amps, Some(iz))),
@@ -142,18 +171,18 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 row(
                     CheckKind::RatingLoadOver,
                     match (l.whole, d.together.is_empty()) {
-                        (true, true) => Sentence::new("{who} load {load} A is above {device}'s {amps} A"),
-                        (true, false) => Sentence::new("{who} load {load} A is above the {amps} A of {device} together"),
+                        (true, true) => Sentence::new("{who}: current drawn {drawn} A, above {device}'s {amps} A"),
+                        (true, false) => Sentence::new("{who}: current drawn {drawn} A, above the {amps} A of {device} together"),
                         (false, true) => {
-                            Sentence::new("{who} load is at least {load} A, the loads whose current is known; above {device}'s {amps} A")
+                            Sentence::new("{who}: current drawn at least {drawn} A, by the loads whose current is known; above {device}'s {amps} A")
                         }
                         (false, false) => Sentence::new(
-                            "{who} load is at least {load} A, the loads whose current is known; above the {amps} A of {device} together",
+                            "{who}: current drawn at least {drawn} A, by the loads whose current is known; above the {amps} A of {device} together",
                         ),
                     }
                     .also(if l.whole { "" } else { KNOWN_LOADS_ONLY })
                     .with("who", who.clone())
-                    .with("load", crate::devices::ratings::dataset::fmt_num(l.amps))
+                    .with("drawn", crate::devices::ratings::dataset::fmt_num(l.amps))
                     .with("device", upstream_fill(d))
                     .with("amps", crate::devices::ratings::dataset::fmt_num(a)),
                     show,
@@ -169,15 +198,15 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                         "{who} drops at least {percent} % at {amps} A, the loads whose current is known; limit {limit} %",
                     ),
                     (RestsOn::Device(d), None) => {
-                        Sentence::new("{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} %")
+                        Sentence::new("{who} would drop {percent} % at {amps} A, the rating of {device} (current drawn not known); limit {limit} %")
                             .with("device", protects(d))
                     }
                     (RestsOn::Device(d), Some(Larger::NotWorkedOut)) => Sentence::new(
-                        "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
+                        "{who} would drop {percent} % at {amps} A, the rating of {device} (current drawn not known); limit {limit} % (no size up to 16 mm\u{b2} is within it; larger ones are not worked out)",
                     )
                     .with("device", protects(d)),
                     (RestsOn::Device(d), Some(Larger::Within { size: sz, percent: p })) => Sentence::new(
-                        "{who} would drop {percent} % at {amps} A, the rating of {device} (load current not known); limit {limit} % ({size} mm\u{b2} would drop {then} %)",
+                        "{who} would drop {percent} % at {amps} A, the rating of {device} (current drawn not known); limit {limit} % ({size} mm\u{b2} would drop {then} %)",
                     )
                     .with("device", protects(d))
                     .with("size", crate::devices::ratings::dataset::fmt_num(sz))
@@ -330,7 +359,7 @@ fn no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
     use super::circuit::NoDrop;
     Some(match why {
         NoDrop::Length => (Sentence::new("Wires with no volt drop, no length: {n}"), Fix::ShowRatedWires),
-        NoDrop::Current => (Sentence::new("Wires with no volt drop, current not known: {n}"), Fix::ShowRatedWires),
+        NoDrop::Current => (Sentence::new("Wires with no volt drop, current drawn not known: {n}"), Fix::ShowRatedWires),
         NoDrop::Size => (Sentence::new("Wires with no volt drop, no wire size: {n}"), Fix::ShowRatedWires),
         NoDrop::Table => (Sentence::new("Wires with no volt drop, no rating table chosen: {n}"), Fix::ChooseRatingTable),
         NoDrop::Resistance => (
@@ -353,7 +382,7 @@ fn cables_no_drop_said(why: super::circuit::NoDrop) -> Option<(Sentence, Fix)> {
     use super::circuit::NoDrop;
     Some(match why {
         NoDrop::Length => (Sentence::new("Cables with no volt drop, no length: {n}"), Fix::ShowCables),
-        NoDrop::Current => (Sentence::new("Cables with no volt drop, load current not known: {n}"), Fix::ShowCables),
+        NoDrop::Current => (Sentence::new("Cables with no volt drop, current drawn not known: {n}"), Fix::ShowCables),
         NoDrop::Size => (Sentence::new("Cables with no volt drop, no core size: {n}"), Fix::ShowCables),
         NoDrop::Table => (Sentence::new("Cables with no volt drop, no rating table chosen: {n}"), Fix::ChooseRatingTable),
         NoDrop::Resistance => (
@@ -413,9 +442,9 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
     }
     if t.no_current > 0 {
         let said = if t.no_current == 1 {
-            Sentence::new("1 cable has no load and no device; no volt drop")
+            Sentence::new("1 cable has no known current and no device; no volt drop")
         } else {
-            Sentence::new("{n} cables have no load and no device; no volt drop").with("n", t.no_current)
+            Sentence::new("{n} cables have no known current and no device; no volt drop").with("n", t.no_current)
         };
         row(CheckKind::RatingNoCurrent, said, None);
     }
@@ -443,9 +472,10 @@ pub(crate) fn summary_rows(doc: &Document, k: &Kept) -> Vec<Check> {
         let (page, at) =
             ecad_model::naming::numbering::rep_anchor(doc, ecad_model::Subject::Device(c)).map_or((None, None), |(p, a)| (Some(p), Some(a)));
         let said = if n == 1 {
-            Sentence::new("{device}: the load of 1 wire or cable is not checked against its rating, load current not known")
+            Sentence::new("{device}: the current drawn through 1 wire or cable is not checked against its rating, as not all of it is known")
         } else {
-            Sentence::new("{device}: the load of {n} wires and cables is not checked against its rating, load current not known").with("n", n)
+            Sentence::new("{device}: the current drawn through {n} wires and cables is not checked against its rating, as not all of it is known")
+                .with("n", n)
         };
         // One fuse or output is told from another of the same device by its name.
         let part = tag.strip_prefix(super::trace::device_words(doc, c, None).as_str()).unwrap_or_default().to_string();

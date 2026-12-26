@@ -237,7 +237,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
-| DEV-78 | The test that places every starter symbol knows that a PLC slot's terminal is placed for a slot: `a_bridge_to_an_unknown_key_is_refused` names one | Today: the test fails, as `place` rightly asks for the slot | Found building REP-6 |
+| DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
+| DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
+| DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
 
 **Terminals**
 
@@ -446,10 +448,10 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
 | DRW-5 W | Notes and text with several lines, and find and replace in them | Built; the lines wrap at a width if one is set, and are aligned left, centre or right | Owner |
-| DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
+| DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Built for shapes drawn on a page (rectangle, closed polyline, circle): fill, colour, spacing, Bring to front and Send to back, the same on screen, in PDF, print and DXF. Missing: trunking and cut-outs, which wait for the panel work; a symbol made from filled shapes has no fill | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
-| DRW-9 | Measure a distance or an area | Not built | Owner |
+| DRW-9 W | Measure a distance or an area | Built: View ▸ Distance (Q) and Area (Shift+Q), read out beside the pointer and in the bottom bar, true size on a panel layout; areas can be added up and taken off; nothing is recorded | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 ✓ | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
 | DRW-13 W | Selection filters, and zoom to what is selected | Built; symbols, wires, texts, shapes and cables, in the bottom bar; Shift+F zooms to the selection | Design |
@@ -462,7 +464,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
 | DRW-23 W | Three-pole symbols that line up | Built: symbols with as many poles have them at the same places, 5 mm apart, so a breaker, a contactor, an overload relay and a motor placed at one x are joined by straight wires | Review |
 | DRW-26 W | PNG and JPEG logos | Built: the project's logo, chosen in Settings ▸ Project info, is on the cover and in every empty logo box; a title block can have a logo of its own. Fitted with its shape kept, and in the file and the PDF once | Owner |
-| DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
+| DRW-27 W | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | Built: every size either way up, in the settings, page types and title blocks, and mixed in one PDF with each page at its own size. Generated pages lay out to their sheet. On A4, Letter and Legal portrait the title block has no revision table, only the Rev box; on A4 and Letter landscape a graphic strip page leaves out the text of a cable's far end | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
 | DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
@@ -499,7 +501,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
-| PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
+| PAN-21 W | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
@@ -512,11 +514,13 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-29 W | The volt drop from the supply to the load, all wires and cables on the way added up, is held against a limit of its own | Built: one row for each load above 5 %, or the limit in Defaults, with the total and the wire or cable that drops the most; **at least** where a length or a load is missing | Found writing the Help topics |
 | CHK-30 W | A wire that two protective devices feed at once is sized for both added up | Built: what breakers, fuses or supplies feed together, in parallel or joined at a terminal, is sized for the sum, and the row names them all. Devices on different potentials are not added up. Ways that are never closed together count as if they were | Found writing the Help topics |
 | CHK-31 W | A motor past a contactor, an overload relay or terminals is compared with the supply that feeds it | Built: its supply is traced back through terminals, plugs, cables, contacts, overload relays, breakers and fuses. A drive, a soft starter with or without a bypass, and an inverter end the way back and nothing is compared | Found writing the Help topics |
-| CHK-32 | The return (0 V, N) of a supply is sized as its line is | Not sized | Found writing the Help topics |
-| CHK-33 | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | The typed temperature counts | Found writing the Help topics |
+| CHK-32 W | The return (0 V, N) of a supply is sized as its line is | Built: for the protective device of its circuit, or for all that share it, never more than the supply gives; on three phases for its largest line. The volt drop to a load counts the way back by its own size and length where all of it has them | Found writing the Help topics |
+| CHK-33 W | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | Built: at the temperature Heat gives the enclosure either end is in, where its heat transfer is given; the Rating section and the location box say so | Found writing the Help topics |
 | CHK-34 | A DC motor is a type of its own | Any motor on DC gets a warning | Found writing the Help topics |
+| CHK-37 | A wire between two cabinets that is in no cable is listed in Checks: what runs between cabinets is a cable. A door or a mounting plate counts as its cabinet | Not checked | Owner |
 | CHK-35 W | Three checks say what is right: two DC lines of one voltage are a warning whether a bar, a wire or an arrow joins them; a - point belongs on a line whose supply is typed as negative; the row for a colour that can't be drawn says why. A motor's figures take no voltage from before a soft starter | Built | Found writing the Help topics |
-| CHK-36 | Five checks say only what is so: a location used by symbols that are in none is not called unused; a PLC text that is too high is not called too wide; no row for a missing address where the project gives none on purpose; the style limits row names no limit that nothing counts; a mounting plate as large as its enclosure gets a row | Each says something that is not right, or nothing | Found writing CHK-25 |
+| CHK-36 W | Five checks say only what is so: a location used by symbols that are in none is not called unused; a PLC text that is too high is not called too wide; no row for a missing address where the project gives none on purpose; the style limits row names no limit that nothing counts; a mounting plate as large as its enclosure gets a row | Built, each with its Help topic | Found writing CHK-25 |
+| CHK-38 | The currents of many breakers fed one from the next on one supply are worked out in a time that grows with their number, not faster | 0.11 s for 500, 0.5 s for 1000, 2.2 s for 2000 | Found building CHK-32 |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply, whose DC voltage may be negative (`-15 V DC`); two lines of one DC voltage joined are a warning, of two an error | Owner |
 
 ## Release 0.2.13: reports, issue and share
@@ -592,7 +596,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Both can edit; undo is the way back | Owner |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
+| AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 | AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
 

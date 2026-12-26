@@ -243,7 +243,7 @@ pub fn enclosure_of(doc: &Document, location: Option<&str>, enclosure: Option<En
                 .ok_or_else(|| CmdError::refused(format!("{} has no enclosure; add its panel layout page first.", code.trim())))
         }
         (None, Some(e)) if doc.enclosures().contains_key(&e) => Ok(e),
-        (None, Some(_)) => Err(CmdError::refused("No such enclosure.")),
+        (None, Some(_)) => Err(CmdError::not_found("enclosure", "No such enclosure.")),
         _ => Err(CmdError::Input("Give `location` or `enclosure`.".into())),
     }
 }
@@ -323,7 +323,7 @@ fn exchange_device(doc: &Document, id: DeviceId, d: &Device) -> ExchangeDevice {
 /// # Errors
 /// No such enclosure; more than [`MAX_DEVICES`] devices or [`MAX_RUNS`] runs or cut-outs (no partial file).
 pub fn export(doc: &Document, e: EnclosureId) -> Result<PanelExchange, CmdError> {
-    let enc = doc.enclosures().get(&e).ok_or(CmdError::refused("No such enclosure."))?;
+    let enc = doc.enclosures().get(&e).ok_or(CmdError::not_found("enclosure", "No such enclosure."))?;
     let code = doc.project().location_designation(enc.location).unwrap_or_else(|| "?".to_string());
     let mut ids: Vec<(DeviceId, Option<String>)> = crate::panel::devices_of(doc, e)
         .into_iter()

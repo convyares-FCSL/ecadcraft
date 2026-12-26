@@ -12,11 +12,11 @@ use super::volt_drop::{demo, device, draws, run};
 use crate::cables::worst_line::{board, lamps, pin, wire};
 use crate::canvas::mouse::Deltas;
 
-/// What `power` answers of the breaker: running, peak, the line and the check.
+/// What `power` answers of the breaker: current drawn, inrush, the line and the check.
 fn runs(h: &mut H, tag: &str) -> (f64, f64, Option<String>, String) {
     let r = source(h, tag);
     let n = |k: &str| r[k].as_f64().unwrap_or_else(|| panic!("{k}: {r}"));
-    (n("running"), n("peak"), r["line"].as_str().map(str::to_string), r["check"].as_str().unwrap_or_default().to_string())
+    (n("current_drawn"), n("inrush"), r["line"].as_str().map(str::to_string), r["check"].as_str().unwrap_or_default().to_string())
 }
 
 /// Whether the window shows `words`.
@@ -39,9 +39,9 @@ fn a_breaker_is_checked_on_its_most_loaded_line() {
     // L1 4 A, L2 10 A, L3 1 A: 15 A together, but no pole carries more than 10 A, within 13 A.
     lamps(&mut h, ["4", "10", "1"]);
     for tag in ["-Q90", "-Q91"] {
-        let (running, peak, line, check) = runs(&mut h, tag);
-        close(running, 10.0);
-        close(peak, 10.0);
+        let (current_drawn, inrush, line, check) = runs(&mut h, tag);
+        close(current_drawn, 10.0);
+        close(inrush, 10.0);
         assert_eq!((line.as_deref(), check.as_str()), (Some("L2"), "ok"), "{tag}");
         assert!(of(&mut h, "power-over", tag).is_empty(), "{tag}");
     }
@@ -58,7 +58,7 @@ fn a_breaker_is_checked_on_its_most_loaded_line() {
     // 14 A on L1 is over 13 A on its own.
     lamps(&mut h, ["14", "10", "1"]);
     let over = of(&mut h, "power-over", "-Q90");
-    assert!(matches!(over.as_slice(), [r] if r.contains("runs 14 A") && r.contains("gives 13 A")), "{over:?}");
+    assert!(matches!(over.as_slice(), [r] if r.contains("draw 14 A") && r.contains("capacity is 13 A")), "{over:?}");
 
     // The same in every line is each line's, and no line is named.
     lamps(&mut h, ["6", "6", "6"]);

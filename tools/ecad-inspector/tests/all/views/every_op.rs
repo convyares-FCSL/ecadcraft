@@ -64,7 +64,7 @@ fn style(layer: LayerId) -> Style {
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
-    Item { page, style: style(layer), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }) }
+    Item::new(page, style(layer), ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 10.0) }))
 }
 
 /// A valid project holding one of everything, then one transaction per op kind: the op and its
@@ -119,7 +119,7 @@ fn every_op_ledger() -> Ledger {
         role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
-    let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
+    let sym_v = Item::new(page, style(layer), ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }));
     let item: ecad_model::ItemId = ids.fresh();
     let item_v = line(page, layer, 5.0);
     let rep_sym: ecad_model::RepresentationId = ids.fresh();

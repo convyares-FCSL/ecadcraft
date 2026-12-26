@@ -59,7 +59,7 @@ pub fn route_vertices(doc: &Document, r: RouteId) -> Option<(ItemId, Item, Vec<P
 
 /// The polyline item drawing a route through `points` on `page`.
 pub fn route_drawing(page: PageId, style: Style, points: Vec<Pt>) -> Item {
-    Item { page, style, kind: ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }) }
+    Item::new(page, style, ItemKind::Primitive(Primitive::Polyline { vertices: points, closed: false, bulges: ecad_model::Bulges::STRAIGHT }))
 }
 
 /// The ops that draw a new route on `page` through `points` with `ends`: the

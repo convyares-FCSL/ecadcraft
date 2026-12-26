@@ -43,10 +43,10 @@ fn a_wires_values_set_through_mcp_record_one_modify_wire() {
     let (_, after) = last_modified(&mut c);
     assert_eq!(after.colours.map(|c| c.to_string()).as_deref(), Some("GN/YE"));
 
-    c.exec("rating", json!({"wire": w, "basis": "manual", "manual": "16 A", "load": "4 A"}));
+    c.exec("rating", json!({"wire": w, "basis": "manual", "manual": "16 A", "current_drawn": "4 A"}));
     let (author, after) = last_modified(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));
-    assert_eq!((after.rating.basis, after.rating.manual, after.load), (Some(Basis::Manual), Some(Amps(16.0)), Some(Amps(4.0))));
+    assert_eq!((after.rating.basis, after.rating.manual, after.current_drawn), (Some(Basis::Manual), Some(Amps(16.0)), Some(Amps(4.0))));
 
     let before = c.log().len();
     for (key, value, words) in [("size", "thick", "wire size"), ("colours", "tartan", "colour list"), ("tag", "W1", "no property")] {
@@ -223,8 +223,8 @@ fn a_cables_values_set_through_mcp_record_one_modify_cable() {
     assert!(after.cores.iter().any(|m| m.label_str() == Some("GNYE") && m.purpose == Purpose::Spare), "{:?}", after.cores);
     let after = step(&mut c, "setprop", json!({"cable": k, "key": "shield", "value": "overall"}));
     assert!(after.shield.is_some() && !after.properties.contains_key("shield"));
-    let after = step(&mut c, "setprop", json!({"cable": k, "key": "load", "value": "4 A"}));
-    assert_eq!((after.load, after.properties.contains_key("load")), (Some(Amps(4.0)), false));
+    let after = step(&mut c, "setprop", json!({"cable": k, "key": "current_drawn", "value": "4 A"}));
+    assert_eq!((after.current_drawn, after.properties.contains_key("current_drawn")), (Some(Amps(4.0)), false));
     let after = step(&mut c, "rating", json!({"cable": k, "basis": "manual", "manual": "20 A"}));
     assert_eq!((after.rating.basis, after.rating.manual), (Some(Basis::Manual), Some(Amps(20.0))));
     let after = step(&mut c, "setprop", json!({"cable": k, "key": "tag", "value": "-W50"}));

@@ -444,7 +444,7 @@ impl Command for Cablefan {
                     let (item, rid): (ItemId, RepresentationId) = (p.ids.fresh(), p.ids.fresh());
                     let style = plain_style(p);
                     vec![
-                        Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: j }) } },
+                        Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: j })) },
                         Op::LinkRepresentation {
                             id: rid,
                             rep: Representation {

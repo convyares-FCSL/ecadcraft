@@ -33,7 +33,9 @@ The app has its own `App::call::<C>(params)`, which runs the command through the
 echoed) and refreshes the app after. The refusal keeps its kind across the session, which says it as text: the engine keeps
 the last `CmdError` on the project, and `commands::take_refusal` hands it back, so `call`, `App::call` and
 `App::run_line_refusal` answer the variant (`TagTaken`, `FolderExists`, `Provisional`, `NotFound`…). Code that
-acts on a refusal matches the variant, never its words. MCP's `describe_command` shows a command's params schema and its reply
+acts on a refusal matches the variant, never its words. `CmdError::kind()` gives the `ErrorKind` an agent reads: a new
+refusal of something that is not there is `CmdError::not_found("page", …)`, of a name that is taken `CmdError::in_use(by, …)`,
+and `CmdError::refused(…)`, a sentence alone, reads as `not_allowed`. MCP's `describe_command` shows a command's params schema and its reply
 schema.
 
 Every command has this shape: there is no untyped form. `ecadinspect`'s reply, `InspectSnapshot`, wraps the

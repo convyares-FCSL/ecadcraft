@@ -36,6 +36,14 @@ refusal, a cap or a roll-back that behaved differently live would be a second po
 - `save` is allowed with writes on, to the project's own file only. Save As and a never-saved project stay
   with the person.
 
+## A refusal has a kind
+
+A failed call answers its sentence and an `ErrorKind`: a closed list of eight, with what each holds beside it. Why: an agent
+has to tell a name it got wrong from a rule, and both from a project that is busy, and prose is a poor thing to match on.
+The kind is worked out at the edge (`ProjectError::kind`, `CmdError::kind`): most rules have only a sentence, which reads as
+`not_allowed`, and a rule says more only where it knows more. What each kind means is in
+[../agents/mcp.md](../agents/mcp.md#the-kind-of-a-refusal).
+
 ## The author is set for one call only
 
 For each agent call the gate records `Author::Agent(<name>)`, runs the call, and restores the person as the

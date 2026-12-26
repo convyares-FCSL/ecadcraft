@@ -292,6 +292,9 @@ pub fn verify_page_pending(
         e
     };
 
+    // Where it lies from back to front is not on the entity.
+    let order_of = |h| if let Some(Mapped::Item(id)) = map.get(h) { doc.items().get(&id).map_or(0, |i| i.order) } else { 0 };
+
     // 1. Content: the drawing's entities, decoded, are exactly the page's items (as a multiset).
     let mut shown: BTreeMap<String, usize> = BTreeMap::new();
     let mut markers_shown = Vec::new();
@@ -369,7 +372,7 @@ pub fn verify_page_pending(
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
-        match item_from(doc, page, &plain(e)) {
+        match item_from(doc, page, &plain(e), order_of(e.handle)) {
             Ok(item) => *shown.entry(serde_json::to_string(&item).unwrap_or_default()).or_default() += 1,
             Err(m) => problems.push(format!("an entity cannot be read back as an item: {m}")),
         }
@@ -421,7 +424,7 @@ pub fn verify_page_pending(
     }
     for (id, item) in doc.items().iter().filter(|(id, i)| i.page == page && !hidden.contains(id)) {
         match map.item(*id).and_then(|h| entities.get(&h)) {
-            Some(e) if item_from(doc, page, &plain(e)).is_ok_and(|x| x == *item) => {}
+            Some(e) if item_from(doc, page, &plain(e), item.order).is_ok_and(|x| x == *item) => {}
             Some(_) => problems.push(format!("item {id} is mapped to an entity that shows something else")),
             None => problems.push(format!("item {id} is not drawn")),
         }
@@ -539,7 +542,7 @@ pub fn verify_page_pending(
             continue;
         };
         let Some(e) = map.item(item).and_then(|h| entities.get(&h)) else { continue };
-        let Some(path) = item_from(doc, page, &plain(e)).ok().and_then(|i| match i.kind {
+        let Some(path) = item_from(doc, page, &plain(e), order_of(e.handle)).ok().and_then(|i| match i.kind {
             ItemKind::Primitive(p) => p.path_ends(),
             ItemKind::Symbol(_) => None,
         }) else {

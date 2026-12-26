@@ -378,7 +378,7 @@ fn panel_records_are_read_strictly() {
     assert_eq!(text, format!(r#"{{"panel_layout":{{"enclosure":"{}","scale":"1:2.5"}}}}"#, e.hex()));
     assert!(serde_json::from_str::<PageKind>(&text.replace("1:2.5", "1:3")).is_err());
     assert!(serde_json::from_str::<Datasheet>(r#"{"mounting":"wall"}"#).is_err());
-    assert!(serde_json::from_str::<Datasheet>(r#"{"dissipation":3.0}"#).is_err());
+    assert!(serde_json::from_str::<Datasheet>(r#"{"heat_loss":3.0}"#).is_err());
     assert_eq!(serde_json::to_string(&Role::Footprint).unwrap(), r#""footprint""#);
 }
 

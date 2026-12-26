@@ -52,7 +52,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     after.colours = Colours::parse("GNYE");
     after.rating.basis = Some(Basis::Manual);
     after.rating.manual = Some(Amps(16.0));
-    after.load = Some(Amps(4.0));
+    after.current_drawn = Some(Amps(4.0));
     after.wire_type = ecad_model::StyleRef::parse("dc24");
     // Its number unfixed: written from 24V's sequence, the kind kept with it.
     after.number =
@@ -88,7 +88,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     };
     // The ModifyWire record (the last) and the CreateWire record (the one before it).
     for (back, wants) in [
-        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "load", "wire_type", "dc24"][..]),
+        (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "current_drawn", "wire_type", "dc24"][..]),
         (1, &["CreateWire", "net", "conductor", "net_order", "order_from", "ends", &net.hex(), &conductor.hex(), &a.hex(), &b.hex()][..]),
     ] {
         let key = key_of(back);
@@ -321,7 +321,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
         "cablecontinue",
         vec![
             Op::CreateCable { id: k, cable: Cable { cores: vec![core], ..Cable::default() } },
-            Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) }) } },
+            Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Primitive(Primitive::Point { at: Pt::new(65.0, 5.0) })) },
             Op::LinkRepresentation {
                 id: rep,
                 rep: Representation {
@@ -395,7 +395,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
     let arrow = || ecad_model::Aid::Continuation { name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()), caption: None };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,
-        item: Item { page, style: style.clone(), kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) }) },
+        item: Item::new(page, style.clone(), ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0, -5.0), b: Pt::new(50.0, 5.0) })),
     };
     let link = |id: RepresentationId, page: PageId, item: ItemId| Op::LinkRepresentation {
         id,

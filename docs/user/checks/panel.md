@@ -173,13 +173,13 @@ the sheet, the scale and the first scale that fits.
 
 **Settings.** The scale a new panel page takes, 1:4, in **Settings ▸ Page types**.
 
-## Mounting plate bigger than its enclosure
+## Mounting plate too large for its enclosure
 
 **What it means.** The plate cannot go into the enclosure. One of the two sizes is wrong.
 
-**The rule.** The plate is wider or higher than the enclosure.
+**The rule.** The plate is as wide or as high as the enclosure, or more.
 
-**What it leaves out.** How much smaller it has to be: a plate of the same size as its enclosure has no row, and does not fit either.
+**What it leaves out.** How much smaller it has to be: the thickness of the walls is not known, so a plate 1 mm smaller has no row.
 
 **Fine.** An enclosure of 600 × 800 with a plate of 530 × 730. **Not fine.** With a plate of 630 × 730: `+CP1's mounting plate 630 × 730 is bigger than
 the enclosure 600 × 800`.

@@ -117,6 +117,9 @@ impl App {
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
         self.take_core_apart();
+        if let Some(words) = ecad_canvas::view::measured::words(&self.cad) {
+            crate::shell::status_bar::read_out(ui.ctx(), &words);
+        }
         let now = ui.ctx().input(|i| i.time);
         if let Some(left) = self.shell.tools.intent.expire(now) {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));

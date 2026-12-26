@@ -267,7 +267,7 @@ pub fn check_number(doc: &Document, book: &Book, page: Option<PageId>, number: &
     for p in &book.order {
         if Some(*p) != page && book.number(doc, *p).eq_ignore_ascii_case(number) {
             let title = doc.pages().get(p).map(|x| x.title.as_str()).unwrap_or_default();
-            return Err(CmdError::refused(format!("Page {number} already exists (\"{title}\").")));
+            return Err(CmdError::in_use(title.to_string(), format!("Page {number} already exists (\"{title}\").")));
         }
     }
     if let Some((owner, i)) = crate::pages::generated::continuation_of(doc, book, number, reports)
@@ -963,7 +963,7 @@ pub(crate) fn revision_ops(doc: &Document, f: &RevisionFields) -> Result<Vec<Op>
         if m != n {
             return Err(match revisions::list(doc).into_iter().find(|r| r.n == m) {
                 Some(r) if r.issued => issued_row(&r),
-                _ => CmdError::refused(format!("There is no pending revision row {m}.")),
+                _ => CmdError::not_found("revision", format!("There is no pending revision row {m}.")),
             });
         }
     }

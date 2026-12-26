@@ -44,7 +44,7 @@ const JOINED: [(K, K, K); 3] = [
 ];
 
 fn by_key(k: K) -> Result<&'static BlockType, CmdError> {
-    tt::by_key(k).ok_or(CmdError::refused("No such terminal type."))
+    tt::by_key(k).ok_or(CmdError::not_found("terminal type", "No such terminal type."))
 }
 
 /// Whether level `level` of a terminal of type `ty` can be a terminal of its own.

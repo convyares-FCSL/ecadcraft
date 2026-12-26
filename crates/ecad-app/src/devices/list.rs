@@ -43,7 +43,7 @@ pub const MANUFACTURER: ColumnId = ColumnId(9);
 pub const INCLUDE: ColumnId = ColumnId(10);
 
 /// The heat the device gives off at its rated load, the current it draws, and whether it is in its panel.
-pub const LOSS: ColumnId = ColumnId(11);
+pub const HEAT_LOSS: ColumnId = ColumnId(11);
 pub const DRAWN: ColumnId = ColumnId(12);
 pub const PANEL: ColumnId = ColumnId(13);
 /// What the device has still to draw, which Place places.
@@ -104,7 +104,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(RATING.0, en!("devices.rating"), Width::Initial(120.0)).align(ecad_widgets::table::Align::Right),
         Column::read(DRAWN.0, en!("devices.list.current_drawn"), Width::Initial(150.0)).align(ecad_widgets::table::Align::Right),
         Column::read(INCLUDE.0, en!("workspace.detail.include_in_bom"), Width::Initial(120.0)),
-        Column::read(LOSS.0, en!("devices.list.loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(80.0)).align(ecad_widgets::table::Align::Right),
         Column::read(PANEL.0, en!("wires.rating.panel"), Width::Initial(90.0)).groupable(),
         Column::read(SYMBOL.0, en!("commands.actions.symbol"), Width::Initial(160.0)).groupable(),
         Column::read(PAGES.0, en!("devices.list.on_page"), Width::Initial(130.0)),
@@ -149,8 +149,8 @@ pub struct DeviceRow {
     pub parts: usize,
     /// Whether the BOM lists its main part.
     pub on_bom: bool,
-    /// Its datasheet's dissipation, watts.
-    pub loss: Option<f64>,
+    /// Its datasheet's heat loss, watts.
+    pub heat_loss: Option<f64>,
     /// The current it draws, as Project ▸ Power has it.
     pub drawn: Drawn,
     /// What it is rated or set at.
@@ -221,7 +221,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         function_path: path_of(doc, Aspect::Function, ecad_electrical::locations::resolve_function(doc, e.id)),
         parts: if set > 0 { set } else { usize::from(main) },
         on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
-        loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
+        heat_loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.heat_loss).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
         user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
         rated: rated_at(doc, e.id),
@@ -262,7 +262,7 @@ fn drawn_tip(d: &Drawn) -> Option<String> {
             CurrentFrom::Motor { watts, volts } => tr!("devices.list.worked_out_from_shaft", watts = n(*watts), volts = n(*volts)),
             CurrentFrom::SupplyInput { share } => tr!("devices.list.worked_out_from_input", percent = n((share * 100.0).round())),
             CurrentFrom::Backplane => tr!("devices.list.from_the_backplane").into(),
-            CurrentFrom::Typed | CurrentFrom::SupplyCurrent | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,
+            CurrentFrom::Typed | CurrentFrom::Datasheet | CurrentFrom::Branch | CurrentFrom::MotorNoCurrent | CurrentFrom::NoData => return None,
         },
         Drawn::NotKnown(NotKnown::MotorCurrent) => tr!("devices.list.no_motor_current").into(),
         Drawn::NotKnown(NotKnown::Voltage) => tr!("devices.list.no_voltage").into(),
@@ -380,7 +380,7 @@ impl TableSource for DevicesSource {
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             DATASHEET | LINK => Cell::read(r.web[usize::from(col == LINK)].as_ref().map(ToString::to_string).unwrap_or_default()),
-            LOSS => r.loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
+            HEAT_LOSS => r.heat_loss.map_or_else(|| Cell::read(crate::reports::report::DASH), |w| Cell::Number(w, "W")),
             RATING if r.rated.is_empty() => Cell::read(crate::reports::report::DASH),
             RATING => match r.rated.iter().filter_map(|x| x.amps).max_by(f64::total_cmp) {
                 Some(value) => Cell::Quantity { value, text: rated_text(&r.rated) },

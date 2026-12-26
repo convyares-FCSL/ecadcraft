@@ -511,16 +511,23 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
+        // Heat gives an enclosure another temperature.
+        let mut warmer = false;
         if let Some(power) = power
             && *power != *self.power
         {
             let conn = doc.connectivity();
+            for w in power.returns().changed(self.power.returns()) {
+                loaded.insert(RatedSubject::Wire(w));
+                loaded.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
+            }
             for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
                 }
             }
+            warmer = power.inside() != self.power.inside();
             self.power = power;
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
@@ -560,6 +567,16 @@ impl Kept {
         for c in touch.devices.iter().chain(&supplies) {
             if let Some(set) = self.protects.get(c) {
                 results.extend(set.iter().copied());
+            }
+        }
+        if warmer {
+            for (s, r) in self.results.range(RatedSubject::Wire(WireId(0))..=RatedSubject::Wire(WireId(u128::MAX))) {
+                if let RatedSubject::Wire(w) = s
+                    && !r.locations.is_empty()
+                    && super::circuit::panel_temperature(doc, &mut ctx, *w).0 != r.around
+                {
+                    results.insert(*s);
+                }
             }
         }
         // Subjects that name a device by hand.
@@ -634,6 +651,21 @@ impl Kept {
         self.epoch += 1;
         self.last = changed.clone();
         changed
+    }
+
+    /// The currents from Power these results are of.
+    pub(super) fn power(&self) -> &NetLoads {
+        &self.power
+    }
+
+    /// The wires the last update rated again, and the cores of its cables.
+    pub(super) fn wires_rated_again(&self, doc: &Document) -> BTreeSet<WireId> {
+        let cores = |k: &CableId| doc.cables().get(k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect::<Vec<_>>();
+        let of = |s: &RatedSubject| match s {
+            RatedSubject::Wire(w) => vec![*w],
+            RatedSubject::Cable(k) => cores(k),
+        };
+        self.last.iter().flat_map(of).collect()
     }
 
     pub fn tally_now(&self) -> &Tally {

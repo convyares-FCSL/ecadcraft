@@ -649,7 +649,7 @@ pub fn symbol_ops(
         cps.insert(t, td.at);
         shown.push(Shown { side, name: name.clone(), connection_point: t, local: td.at });
     }
-    ops.push(Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition: def, placement }) } });
+    ops.push(Op::AddItem { id: item, item: Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def, placement })) });
     ops.push(Op::LinkRepresentation {
         id: rep,
         rep: Representation {

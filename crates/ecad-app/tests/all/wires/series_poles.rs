@@ -52,7 +52,7 @@ fn lamp_from(h: &mut H, page: PageId, from: [f64; 2], tag: &str, at: [f64; 2], a
 
 fn runs(h: &mut H, tag: &str) -> (Option<f64>, String) {
     let s = source(h, tag);
-    (s["running"].as_f64(), s["check"].as_str().unwrap_or_default().to_string())
+    (s["current_drawn"].as_f64(), s["check"].as_str().unwrap_or_default().to_string())
 }
 
 /// A lamp of 1 A before the device, one of 2 A between its first two poles, one of 4 A after the last.

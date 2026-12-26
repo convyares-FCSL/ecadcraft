@@ -36,11 +36,11 @@ fn edit(ledger: &mut Ledger, rng: &mut Rng, n: u64, version: bool) {
     for i in 0..n {
         let id = ItemId(u128::from(rng.next_u64()) << 64 | u128::from(rng.next_u64()));
         let x = (rng.below(1000) as f64) / 10.0;
-        let item = Item {
+        let item = Item::new(
             page,
-            style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
-            kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 5.0 + i as f64) }),
-        };
+            Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
+            ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 5.0 + i as f64) }),
+        );
         ledger.commit(Author::User, "LINE", vec![Op::AddItem { id, item }]).unwrap();
         if rng.below(10) == 0 {
             ledger.undo(Author::User).unwrap();

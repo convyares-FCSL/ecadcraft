@@ -1,5 +1,5 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! DIST and AREA: lengths, angles and areas read off the drawing. They change nothing.
+//! DIST and AREA: distances and areas read off the drawing. They change nothing.
 
 use serde_json::{Value, json};
 
@@ -8,21 +8,21 @@ use super::pline::poly;
 use super::then::line;
 use crate::own::doc::{EntityKind, Handle};
 use crate::own::geom::{PI, PolyVertex, Polyline, TAU, Vec2};
-use crate::own::session::{Accept, CommandSpec, Input, Interactive, Prompt, Result, Session, Step, to_degrees};
+use crate::own::session::{Accept, CommandSpec, Input, Interactive, Measured, Prompt, Result, Session, Step};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("dist", "Distance", run_distance)
             .menu(&["Tools", "Inquiry", "Distance"])
             .alias(&["di"])
-            .params("{p1, p2} → {distance, angle, dx, dy, message}")
+            .params("{p1, p2} → {distance, horizontal, vertical, unit}")
             .noundo()
             .transparent()
-            .interactive(|_| Ok(Box::new(DistanceM { points: Vec::new(), more: false }))),
+            .interactive(|_| Ok(Box::new(DistanceM { points: Vec::new(), more: false, finished: false }))),
         CommandSpec::new("area", "Area", run_area)
             .menu(&["Tools", "Inquiry", "Area"])
             .alias(&["aa"])
-            .params("{points: [[x,y],...]} | {handle} → {area, perimeter, message}")
+            .params("{points: [[x,y],...]} | {handle} → {area, perimeter, unit}")
             .noundo()
             .interactive(|_| Ok(Box::new(AreaM::default()))),
     ]
@@ -32,30 +32,29 @@ fn length(points: &[Vec2]) -> f64 {
     points.iter().zip(points.iter().skip(1)).map(|(a, b)| a.dist(*b)).sum()
 }
 
-fn distance_text(a: Vec2, b: Vec2) -> String {
+fn distance(a: Vec2, b: Vec2) -> Measured {
     let d = b - a;
-    format!("Distance = {:.4},  Angle = {:.0}\nDelta X = {:.4},  Delta Y = {:.4}", d.len(), to_degrees(d.angle()), d.x, d.y)
+    Measured::Distance { length: d.len(), horizontal: d.x.abs(), vertical: d.y.abs() }
 }
 
-fn run_distance(_s: &mut Session, p: &Value) -> Result<Value> {
+fn run_distance(s: &mut Session, p: &Value) -> Result<Value> {
     let (a, b) = (point_req("dist", p, "p1")?, point_req("dist", p, "p2")?);
-    let d = b - a;
-    if !d.len().is_finite() {
-        return Err(bad("dist", "the distance is too large"));
+    let r = s.read_in();
+    match distance(a, b).read_in(r) {
+        Measured::Distance { length, horizontal, vertical } if length.is_finite() => {
+            Ok(json!({ "distance": length, "horizontal": horizontal, "vertical": vertical, "unit": r.unit }))
+        }
+        _ => Err(bad("dist", "the distance is too large")),
     }
-    Ok(json!({ "distance": d.len(), "angle": to_degrees(d.angle()), "dx": d.x, "dy": d.y, "message": distance_text(a, b) }))
 }
 
+/// Measures one distance after another until it is ended; the last one stays shown until the next begins.
 struct DistanceM {
     points: Vec<Vec2>,
     /// More than two points are given, and the lengths between them added.
     more: bool,
-}
-
-impl DistanceM {
-    fn total(&self, s: &mut Session) {
-        s.echo(format!("Distance = {:.4}", length(&self.points)));
-    }
+    /// The points are a finished measure: the next point begins another.
+    finished: bool,
 }
 
 impl Interactive for DistanceM {
@@ -65,99 +64,114 @@ impl Interactive for DistanceM {
     fn prompt(&self, _s: &Session) -> Prompt {
         let point = |m: &str| Prompt::new(m, Accept::POINT);
         match (&self.points[..], self.more) {
+            _ if self.finished => point("Specify first point"),
             ([], _) => point("Specify first point"),
             ([a], false) => point("Specify second point").kw(&["Multiple points"]).base(*a),
             ([a], true) => point("Specify second point").base(*a),
             ([.., a], _) => point("Specify next point").kw(&["Undo", "Total"]).default("Total").base(*a),
         }
     }
-    fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
+    fn input(&mut self, _s: &mut Session, i: Input) -> Result<Step> {
         match i {
             Input::Point(p) => {
-                self.points.push(p);
-                match self.points[..] {
-                    [a, b] if !self.more => {
-                        distance_text(a, b).lines().for_each(|l| s.echo(l));
-                        return Ok(Step::Done);
-                    }
-                    [_, _, ..] => self.total(s),
-                    _ => {}
+                if std::mem::take(&mut self.finished) {
+                    self.points.clear();
+                    self.more = false;
                 }
+                self.points.push(p);
+                self.finished = !self.more && self.points.len() > 1;
             }
             Input::Keyword(k) if k == "Multiple points" => self.more = true,
             Input::Keyword(k) if k == "Undo" => drop(self.points.pop()),
-            _ => {
-                if self.more {
-                    self.total(s);
-                }
-                return Ok(Step::Done);
-            }
+            _ if self.finished || self.points.len() < 2 => return Ok(Step::Done),
+            _ => self.finished = true,
         }
         Ok(Step::Continue)
     }
     fn preview(&self, _s: &Session, c: Vec2) -> Vec<EntityKind> {
-        let ends = self.points.iter().zip(self.points.iter().skip(1).chain([&c]));
+        let c = (!self.finished).then_some(c);
+        let ends = self.points.iter().zip(self.points.iter().skip(1).chain(&c));
         ends.map(|(a, b)| line(*a, *b)).collect()
+    }
+    fn measured(&self, _s: &Session, c: Vec2) -> Option<Measured> {
+        let mut points = self.points.clone();
+        points.extend((!self.finished).then_some(c));
+        match points[..] {
+            [] | [_] => None,
+            [a, b] => Some(distance(a, b)),
+            _ => Some(Measured::Path { length: length(&points) }),
+        }
     }
 }
 
 /// An area and the length round it.
 #[derive(Clone, Copy)]
-struct Measured {
+struct Outlined {
     area: f64,
     round: f64,
 }
 
-impl Measured {
-    fn of_points(points: &[Vec2]) -> Measured {
+impl Outlined {
+    fn of_points(points: &[Vec2]) -> Outlined {
         let outline = Polyline { vertices: points.iter().copied().map(PolyVertex::new).collect(), closed: true };
-        Measured { area: outline.area().abs(), round: outline.len() }
+        Outlined { area: outline.area().abs(), round: outline.len() }
     }
     /// An open polyline has the area it would have closed, and its own length.
-    fn of_shape(s: &Session, h: Handle) -> Result<Measured> {
+    fn of_shape(s: &Session, h: Handle) -> Result<Outlined> {
         match &s.doc()?.entity(h).ok_or_else(|| say("no such object"))?.kind {
-            EntityKind::Circle(c) => Ok(Measured { area: PI * c.radius * c.radius, round: TAU * c.radius }),
+            EntityKind::Circle(c) => Ok(Outlined { area: PI * c.radius * c.radius, round: TAU * c.radius }),
             EntityKind::LwPolyline(p) => {
                 let outline = p.outline();
                 let round = outline.len();
-                Ok(Measured { area: Polyline { closed: true, ..outline }.area().abs(), round })
+                Ok(Outlined { area: Polyline { closed: true, ..outline }.area().abs(), round })
             }
             _ => Err(say("The selected object has no area.")),
         }
     }
-    fn text(self) -> String {
-        format!("Area = {:.4}, Perimeter = {:.4}", self.area, self.round)
+    fn measured(self) -> Measured {
+        Measured::Area { area: self.area, perimeter: self.round }
     }
 }
 
 fn run_area(s: &mut Session, p: &Value) -> Result<Value> {
-    let measured = match points_param(p, "points") {
+    let outlined = match points_param(p, "points") {
         Some(points) if points.len() < 3 => return Err(bad("area", "at least 3 points are needed")),
-        Some(points) => Measured::of_points(&points),
-        None => Measured::of_shape(s, targets(s, p)?.first().copied().ok_or_else(|| bad("area", "`points` or `handle` is required"))?)?,
+        Some(points) => Outlined::of_points(&points),
+        None => Outlined::of_shape(s, targets(s, p)?.first().copied().ok_or_else(|| bad("area", "`points` or `handle` is required"))?)?,
     };
-    if !(measured.area.is_finite() && measured.round.is_finite()) {
-        return Err(bad("area", "the area is too large"));
+    let r = s.read_in();
+    match outlined.measured().read_in(r) {
+        Measured::Area { area, perimeter } if area.is_finite() && perimeter.is_finite() => {
+            Ok(json!({ "area": area, "perimeter": perimeter, "unit": r.unit }))
+        }
+        _ => Err(bad("area", "the area is too large")),
     }
-    Ok(json!({ "area": measured.area, "perimeter": measured.round, "message": measured.text() }))
 }
 
+/// Measures one area after another until it is ended, by its corners or by the shapes clicked; they may be added up and taken
+/// off. The last one stays shown until the next begins.
 #[derive(Default)]
 struct AreaM {
     points: Vec<Vec2>,
     /// Shapes are picked instead of corners given.
     shapes: bool,
-    /// The areas so far added up, and whether the next is taken off; `None`: only one is measured.
+    /// The areas so far added up, and whether the next is taken off; `None`: each is measured on its own.
     total: Option<(f64, bool)>,
+    /// The last one measured, or the total with it.
+    read: Option<Measured>,
+    /// The corners are a finished measure: the next point begins another.
+    finished: bool,
 }
 
 impl AreaM {
-    fn measured(&mut self, s: &mut Session, m: Measured) -> Step {
-        s.echo(m.text());
-        let Some((total, off)) = &mut self.total else { return Step::Done };
-        *total += if *off { -m.area } else { m.area };
-        s.echo(format!("Total area = {total:.4}"));
-        Step::Continue
+    fn take(&mut self, m: Outlined) {
+        self.read = Some(match &mut self.total {
+            None => m.measured(),
+            Some((total, off)) => {
+                *total += if *off { -m.area } else { m.area };
+                Measured::TotalArea { area: *total }
+            }
+        });
     }
 }
 
@@ -172,11 +186,13 @@ impl Interactive for AreaM {
             Some((_, true)) => "(SUBTRACT mode) ",
         };
         let point = |m: &str| Prompt::new(format!("{mode}{m}"), Accept::POINT);
-        match self.points[..] {
+        let points = if self.finished { &[] } else { &self.points[..] };
+        match *points {
             _ if self.shapes => Prompt::new(format!("{mode}Select objects"), Accept::SELECT),
             [] => {
                 let first = point("Specify first corner point");
                 match self.total {
+                    None if self.finished => first.kw(&["Object", "Add area", "Subtract area"]),
                     None => first.kw(&["Object", "Add area", "Subtract area"]).default("Object"),
                     Some((_, off)) => first.kw(&["Object", if off { "Add area" } else { "Subtract area" }]),
                 }
@@ -187,12 +203,14 @@ impl Interactive for AreaM {
     }
     fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
         let sum = self.total.map_or(0.0, |(sum, _)| sum);
+        if !matches!(i, Input::Enter) && std::mem::take(&mut self.finished) {
+            self.points.clear();
+        }
         match i {
             Input::Pick(shapes) => {
                 for h in shapes {
-                    match Measured::of_shape(s, h) {
-                        Ok(m) if self.measured(s, m) == Step::Done => return Ok(Step::Done),
-                        Ok(_) => {}
+                    match Outlined::of_shape(s, h) {
+                        Ok(m) => self.take(m),
                         Err(e) => s.echo(e.to_string()),
                     }
                 }
@@ -202,6 +220,7 @@ impl Interactive for AreaM {
             Input::Keyword(k) if k == "Add area" => self.total = Some((sum, false)),
             Input::Keyword(k) if k == "Subtract area" => self.total = Some((sum, true)),
             Input::Keyword(k) if k == "Undo" => drop(self.points.pop()),
+            Input::Enter if self.finished => return Ok(Step::Done),
             Input::Enter if self.shapes => {
                 self.shapes = false;
                 return Ok(if self.total.is_some() { Step::Continue } else { Step::Done });
@@ -211,11 +230,15 @@ impl Interactive for AreaM {
                 return Ok(if self.shapes { Step::Continue } else { Step::Done });
             }
             Input::Enter | Input::Keyword(_) => {
-                let points = std::mem::take(&mut self.points);
-                if points.len() > 2 {
-                    return Ok(self.measured(s, Measured::of_points(&points)));
+                if self.points.len() > 2 {
+                    self.take(Outlined::of_points(&self.points));
+                    self.finished = self.total.is_none();
+                } else if self.total.is_none() {
+                    return Ok(Step::Done);
                 }
-                return Ok(if self.total.is_some() { Step::Continue } else { Step::Done });
+                if !self.finished {
+                    self.points.clear();
+                }
             }
             _ => s.echo("*Invalid selection*"),
         }
@@ -225,6 +248,18 @@ impl Interactive for AreaM {
         if self.points.is_empty() || self.shapes {
             return Vec::new();
         }
-        vec![poly(self.points.iter().copied().chain([c]).map(PolyVertex::new).collect(), true, 0.0)]
+        let c = (!self.finished).then_some(c);
+        vec![poly(self.points.iter().copied().chain(c).map(PolyVertex::new).collect(), true, 0.0)]
+    }
+    fn measured(&self, _s: &Session, c: Vec2) -> Option<Measured> {
+        match self.points[..] {
+            _ if self.shapes || self.finished => self.read,
+            [] => self.read,
+            [a] => Some(distance(a, c)),
+            _ => {
+                let points: Vec<Vec2> = self.points.iter().copied().chain([c]).collect();
+                Some(Outlined::of_points(&points).measured())
+            }
+        }
     }
 }

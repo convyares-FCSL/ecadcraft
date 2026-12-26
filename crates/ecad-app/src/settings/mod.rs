@@ -292,6 +292,8 @@ pub struct Settings {
     /// The Device card on an image picked on the page.
     pub images_tab: crate::inspector::images::ImagesTab,
     pub text_tab: crate::inspector::texts::TextTab,
+    /// The Device card on picked shapes.
+    pub shape_tab: crate::inspector::shapes::ShapeTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,

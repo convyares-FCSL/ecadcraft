@@ -157,7 +157,10 @@ pub fn transfer_named(doc: &Document, text: &str) -> Result<HeatTransfer, CmdErr
     }
     match ecad_model::registry::styles::called(doc, cat, t).as_slice() {
         [id] => Ok(HeatTransfer::Entry(id.clone())),
-        [] => Err(CmdError::refused(format!("No heat-transfer entry {t:?}. Add it in Standards ▸ Power, or give W/K (11.9 W/K)."))),
+        [] => Err(CmdError::not_found(
+            "heat-transfer entry",
+            format!("No heat-transfer entry {t:?}. Add it in Standards ▸ Power, or give W/K (11.9 W/K)."),
+        )),
         _ => Err(CmdError::refused(format!("More than one heat-transfer entry is called {t:?}: give its ID."))),
     }
 }
@@ -228,7 +231,7 @@ pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdErr
     lookup(doc, Aspect::Location, code)?
         .and_then(|e| raw(&e.key))
         .map(LocationId)
-        .ok_or_else(|| CmdError::refused(format!("{code} is not in the project's location list.")))
+        .ok_or_else(|| CmdError::not_found("location", format!("{code} is not in the project's location list.")))
 }
 
 /// The plate of an enclosure of outer size `size` with no plate of its own: the plate margin smaller each side.

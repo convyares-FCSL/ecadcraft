@@ -20,7 +20,7 @@ fn current(h: &mut H, d: DeviceId, v: &str) {
 }
 
 fn load(h: &mut H, c: WireId) -> Value {
-    h.run("ratings", json!({"wire": c.hex()})).unwrap()["ratings"][0]["load"].clone()
+    h.run("ratings", json!({"wire": c.hex()})).unwrap()["ratings"][0]["current_drawn"].clone()
 }
 
 fn amps(v: &Value) -> f64 {
@@ -72,7 +72,7 @@ fn a_wires_load_comes_from_the_loads_reached_through_its_net() {
     assert!((amps(&load(&mut h, feed)) - 4.0).abs() < 1e-9);
 
     // A typed load wins.
-    h.run("rating", json!({"wire": feed.hex(), "load": "7"})).unwrap();
+    h.run("rating", json!({"wire": feed.hex(), "current_drawn": "7"})).unwrap();
     let l = load(&mut h, feed);
     assert_eq!((l["from"].clone(), amps(&l)), (json!("typed"), 7.0), "{l}");
 }

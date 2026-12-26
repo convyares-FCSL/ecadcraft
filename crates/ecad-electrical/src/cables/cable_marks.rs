@@ -92,7 +92,7 @@ pub enum Takes {
 /// No such cable; no core of it near `at`; fewer than two of its cores across the cores there; a grouped core whose
 /// partner is not under the mark.
 pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64>, takes: Takes, tol: f64) -> Result<Fit, CmdError> {
-    let c = doc.cables().get(&k).ok_or(CmdError::refused("No such cable."))?;
+    let c = doc.cables().get(&k).ok_or(CmdError::not_found("cable", "No such cable."))?;
     let tag = crate::cables::slash::cable_name(doc, k);
     let idx = PageIndex::new(doc, page);
     let reach = REACH * crate::cables::marks::scale(doc);
@@ -101,7 +101,8 @@ pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64
             let (s, co) = Radians::from(ecad_model::geometry::units::Degrees(d)).sin_cos();
             Pt::new(-s, co)
         }
-        None => nearest_direction(c, &idx, at, reach).ok_or_else(|| CmdError::refused(format!("No core of {tag} is drawn near that place.")))?,
+        None => nearest_direction(c, &idx, at, reach)
+            .ok_or_else(|| CmdError::not_found("cable core", format!("No core of {tag} is drawn near that place.")))?,
     };
     let across = Pt::new(along.y, -along.x);
     let (from, to) = (Pt::new(at.x - across.x * reach, at.y - across.y * reach), Pt::new(at.x + across.x * reach, at.y + across.y * reach));
@@ -110,7 +111,7 @@ pub fn fit(doc: &Document, page: PageId, k: CableId, at: Pt, degrees: Option<f64
     hits.sort_by(|a, b| a.1.dist(at).total_cmp(&b.1.dist(at)));
     hits.dedup_by(|a, b| key(a.0) == key(b.0));
     let Some(&(first, p1)) = hits.first() else {
-        return Err(CmdError::refused(format!("No core of {tag} is drawn across that place.")));
+        return Err(CmdError::not_found("cable core", format!("No core of {tag} is drawn across that place.")));
     };
     let group_of = |w: CorePosition| c.cores.iter().find(|m| key(m.position) == key(w)).and_then(|m| m.group);
     let second = match group_of(first) {
@@ -557,7 +558,8 @@ impl Generic for Cablemark {
         }
         let k = match p.cable.as_deref() {
             Some(t) => crate::cables::commands::cables::cable_named(cx.doc, t)?,
-            None => cable_near(cx.doc, page, p.at.0).ok_or(CmdError::refused("No cable core is drawn there. Click between two cores of a cable."))?,
+            None => cable_near(cx.doc, page, p.at.0)
+                .ok_or(CmdError::not_found("cable core", "No cable core is drawn there. Click between two cores of a cable."))?,
         };
         let takes = match (p.symbol, p.all) {
             (MarkSymbol::Screen, true) => Takes::All,
@@ -577,7 +579,7 @@ impl Generic for Cablemark {
         let (item, rep): (ItemId, RepresentationId) = (cx.ids.fresh(), cx.ids.fresh());
         ops.push(Op::AddItem {
             id: item,
-            item: Item { page, style: cx.plain.clone(), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: f.placement }) },
+            item: Item::new(page, cx.plain.clone(), ItemKind::Symbol(SymbolInstance { definition: def, placement: f.placement })),
         });
         ops.push(Op::LinkRepresentation {
             id: rep,

@@ -19,7 +19,7 @@ use std::sync::{Arc as Shared, Mutex, MutexGuard, TryLockError};
 
 use serde_json::Value;
 
-use super::prompt::Drag;
+use super::prompt::{Drag, ReadIn};
 use super::{EngineError, Result, Session};
 use crate::own::doc::color::Rgb;
 use crate::own::doc::{Drawing, EntityKind, Handle};
@@ -136,6 +136,10 @@ pub trait DocumentOwner: Send {
     /// The marks over drawing `uid`. Asked for every frame, so it must be quick and only look.
     fn overlay(&self, _s: &Session, _uid: u64) -> Vec<Mark> {
         Vec::new()
+    }
+    /// What lengths measured on drawing `uid` are read in.
+    fn read_in(&self, _uid: u64) -> ReadIn {
+        ReadIn::default()
     }
     /// The owner panicked: it puts its drawings back in order.
     fn recover(&mut self, s: &mut Session);
@@ -338,6 +342,11 @@ impl Session {
     /// What the owner adds to `drag`.
     pub(super) fn owner_drag(&self, drag: &Drag) -> Vec<EntityKind> {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.drag_extra(self, uid, drag))).unwrap_or_default()
+    }
+
+    /// What lengths measured on the drawing in front are read in.
+    pub(in crate::own) fn read_in(&self) -> ReadIn {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
     }
 
     /// The marks over the drawing in front, without any that can't be drawn.
