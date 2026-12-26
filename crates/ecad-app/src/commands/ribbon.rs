@@ -462,7 +462,7 @@ pub enum PlcRun {
 /// One button.
 #[derive(Debug, Clone, Copy)]
 pub struct Button {
-    /// Its label, English (looked up where it is drawn).
+    /// Its label, English or a message id (looked up where it is drawn).
     pub label: &'static str,
     pub icon: Icon,
     /// The id of its key in [`crate::shell::keymap`], if it has one: its key cap shows the key bound now, and a key that
@@ -790,8 +790,9 @@ const CHECK: &[Group] = &[
     ),
 ];
 
-/// View's button for the list of the side panels.
-pub(crate) const SIDE_PANELS: &str = "Panels";
+/// The panels at the side of the window, by message id: in English they share **Panels** with the cabinets, in French and
+/// German they do not.
+pub(crate) const SIDE_PANELS: &str = "shell.ribbon.side_panels";
 
 /// Every workspace's View tab.
 const VIEW: &[Group] = &[
@@ -807,7 +808,7 @@ const VIEW: &[Group] = &[
         &[],
     ),
     g(
-        "Panels",
+        SIDE_PANELS,
         3,
         &[
             b(SIDE_PANELS, Icon::Properties, None, Run::Shell(ShellRun::SidePanels)),

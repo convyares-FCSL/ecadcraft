@@ -1261,6 +1261,7 @@
   "Panel": "wires.rating.panel",
   "Panel device group": "shell.tool_strip.panel_device_group",
   "Panel layout pages come with the panel layout page.": "shell.new_page.panel_layout_pages_come_with_the",
+  "Panels": "shell.workspace.panels",
   "Paper": "publish.paper",
   "Part": "cables.editor.part",
   "Part of a device": "library.details.part_of_a_device",
