@@ -111,6 +111,11 @@ fn row_of(doc: &Document, n: NetKey) -> Option<Option<&PotentialDef>> {
     Some(doc.settings().wiring.potential(&name))
 }
 
+/// Whether net `n` has a potential of its own.
+pub(crate) fn is_named(doc: &Document, n: NetKey) -> bool {
+    row_of(doc, n).is_some()
+}
+
 /// Whether net `n` is on a line potential, with its supply typed or not.
 pub(crate) fn is_line(doc: &Document, n: NetKey) -> bool {
     row_of(doc, n).flatten().is_some_and(|p| match p.kind {

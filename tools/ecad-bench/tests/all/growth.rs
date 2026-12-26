@@ -61,7 +61,7 @@ impl Bench {
     fn work(&mut self) -> u64 {
         self.read(|p| {
             let w = p.derived().work();
-            w.checks + w.wires + w.rated + w.traced + w.walked + w.slots + p.counts.projections
+            w.checks + w.wires + w.rated + w.traced + w.walked + w.slots + w.fed + p.counts.projections
         })
     }
 
@@ -81,9 +81,19 @@ impl Bench {
     }
 }
 
-/// What each edit went through, by name.
-fn edits(tier: Tier) -> Vec<(&'static str, u64)> {
+/// A minimum size on the potentials a generated project has, larger than its wires.
+fn minimums(b: &mut Bench) {
+    let names: Vec<String> = b.read(|p| p.ledger.document().settings().wiring.potentials.iter().map(|p| format!("{} = 6", p.name)).collect());
+    b.call("setdefault", json!({"key": "wiring.minimum_sizes", "level": "project", "value": names.join(", ")}), true);
+    b.read(|p| p.catch_up());
+}
+
+/// What each edit went through, by name; `minimum`: with a minimum size on every potential.
+fn edits(tier: Tier, minimum: bool) -> Vec<(&'static str, u64)> {
     let mut b = Bench::new(tier);
+    if minimum {
+        minimums(&mut b);
+    }
     let (device, line) = b.drawn();
     // As many new devices as the project has: with it, this step is four times as large too.
     let list: String = std::iter::once("Tag,Description\n".into()).chain((0..tier.devices).map(|i| format!("G{},Pump\n", 5000 + i))).collect();
@@ -109,7 +119,12 @@ fn edits(tier: Tier) -> Vec<(&'static str, u64)> {
 
 #[test]
 fn an_edit_goes_through_no_more_than_the_project_grew() {
-    let (small, large) = (edits(SMALL), edits(larger(SMALL)));
+    for minimum in [false, true] {
+        no_faster_than_the_project(edits(SMALL, minimum), edits(larger(SMALL), minimum));
+    }
+}
+
+fn no_faster_than_the_project(small: Vec<(&'static str, u64)>, large: Vec<(&'static str, u64)>) {
     println!("{small:?}\n{large:?}");
     for ((name, few), (_, many)) in small.into_iter().zip(large) {
         // A handful is allowed where the small project had nothing to go through.
@@ -118,6 +133,36 @@ fn an_edit_goes_through_no_more_than_the_project_grew() {
             assert_eq!((few, many), (0, 0), "a refused command changed nothing, so nothing is gone through for it");
         }
     }
+}
+
+/// With a minimum size on every potential, one wire more redraws its own page and looks for the minimum of as few nets
+/// whatever the size of the project.
+#[test]
+fn a_wire_redraws_its_own_page_alone_with_a_minimum_size_set() {
+    let drawn = |tier: Tier| {
+        let mut b = Bench::new(tier);
+        minimums(&mut b);
+        for at in [[600, 40], [600, 60], [620, 40], [620, 60]] {
+            b.call("place", json!({"symbol": "terminal_block", "at": at}), true);
+        }
+        let mut fed = Vec::new();
+        for (command, params) in [
+            ("wire", json!({"points": [[600, 40], [600, 60]], "potential": "24V"})),
+            ("wire", json!({"points": [[620, 40], [620, 60]]})),
+            ("u", json!({})),
+            ("u", json!({})),
+        ] {
+            let (n, before) = b.read(|p| (p.change_count(), p.derived().work().fed));
+            b.call(command, params, true);
+            let (front, pages, now) = b.read(|p| (p.active_page().unwrap(), p.changes_since(n), p.derived().work().fed));
+            assert_eq!(pages, Some([front].into()), "{command}: its own page alone");
+            fed.push(now - before);
+        }
+        fed
+    };
+    let (few, many) = (drawn(SMALL), drawn(larger(SMALL)));
+    assert_eq!(few, many);
+    assert!(few.iter().all(|n| (1..=5).contains(n)), "{few:?}");
 }
 
 #[test]

@@ -652,6 +652,12 @@ impl WireDraws {
         }
     }
 
+    /// The size of conductor `c`'s wire type, as the type has it.
+    pub(crate) fn type_size(&self, doc: &Document, c: WireId) -> Option<String> {
+        let id = self.wire_type(doc, c).0?;
+        ecad_model::registry::styles::field_of(doc, &CATALOGUE, &id, "size", None).and_then(|r| text_of(&r))
+    }
+
     /// The wire type that a wire drawn as `draw` is bought by: whose part and ferrule are its own. It is the wire's type
     /// while the wire has that type's size. A wire typed or raised to another size is bought by the one type of the project
     /// or its standard with that size, the wire's colour and its type's insulation; with none, or several, by no type.

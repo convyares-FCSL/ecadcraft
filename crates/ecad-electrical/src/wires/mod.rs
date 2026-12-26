@@ -47,6 +47,7 @@ pub mod label_rule;
 pub mod labels;
 pub mod minimum;
 pub mod placing;
+pub(crate) mod raised;
 pub mod router;
 pub mod routes;
 pub mod tee_marks;

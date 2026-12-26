@@ -354,6 +354,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-77 W | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | Built | Owner |
 | WIR-78 | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Each line of a net is checked against each screen on it (12 ms for 200 terminals, a fifth of them screens); the texts are worked out twice where a page shows wire labels | Found building WIR-72 |
 | WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
+| WIR-80 | A wire whose colour is typed, and is not its wire type's, is not bought by the type's part, which is of another colour | Its size is right, so it keeps the type's part number | Found building WIR-79 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -526,7 +527,6 @@ What a small team does with a finished drawing.
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
-| REP-28 W | The label lists' **Qty** column is named by `docs/reference/fields.md`, as every other list's | Built | Found building WIR-77 |
 
 ## Release 0.2.14: the window, settings and first impression
 

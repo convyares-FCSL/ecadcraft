@@ -1,6 +1,8 @@
 //! A potential's Minimum size, on a page added to the demo: its panel wires are no smaller unless a size is typed, past a
 //! contact too (docs/user/wires.md, "The smallest size of a potential's wires").
 
+use std::collections::BTreeSet;
+
 use ecad_model::{PageId, WireId};
 use serde_json::{Value, json};
 
@@ -121,6 +123,68 @@ fn a_wire_past_a_contact_follows_what_feeds_it() {
     run(h, "cableslash", json!({"from": [x - 2.0, y], "to": [x + 2.0, y], "tag": "-W95"}));
     assert!(!doc(h).cables_of(past).is_empty());
     assert!(found(h, [fed, past]).is_empty());
+}
+
+/// The pages the last change could redraw.
+fn redrawn<R>(h: &mut H, change: impl FnOnce(&mut H) -> R) -> Option<BTreeSet<PageId>> {
+    let of = |h: &mut H, n: u64| {
+        let t = h.state_mut();
+        let p = t.project().unwrap().clone();
+        p.configure(&mut t.cad.session, |p| (p.change_count(), p.changes_since(n))).unwrap()
+    };
+    let n = of(h, 0).0;
+    change(h);
+    of(h, n).1
+}
+
+/// The wire past a contact goes on to another page: that page is redrawn when what feeds the wire changes its size, and only
+/// then.
+#[test]
+fn only_pages_where_a_size_changed_are_redrawn() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let feed: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Feed"}))["page"].clone()).unwrap();
+    let load: PageId = serde_json::from_value(run(h, "newpage", json!({"title": "Load"}))["page"].clone()).unwrap();
+    // The wire past the contact goes on to the lamp of the other page.
+    run(h, "openpage", json!({"page": load.hex()}));
+    run(h, "place", json!({"symbol": "continuation", "at": [70.0, 200.0], "name": "SIZES"}));
+    let x1 = lamp(h, load, "H95", [70.0, 140.0], "1");
+    line(h, &[[70.0, 200.0], x1], None);
+    run(h, "openpage", json!({"page": feed.hex()}));
+    let up = [70.0, 250.0];
+    run(h, "place", json!({"symbol": "terminal_block", "at": up}));
+    let k = contact(h, feed, "K95", [70.0, 200.0]);
+    run(h, "place", json!({"symbol": "continuation", "at": [70.0, 150.0], "name": "SIZES"}));
+    let fed = line(h, &[up, k[0]], Some("24V")).unwrap();
+    let past = line(h, &[k[1], [70.0, 150.0]], None).unwrap();
+    assert_eq!(ecad_electrical::wires::routes::wire_pages(&doc(h), past), [feed, load].into());
+    run(h, "wiretype", json!({"wire": past.hex(), "value": "Signal"}));
+    run(h, "setdefault", json!({"key": "wiring.minimum_sizes", "level": "project", "value": "24V = 0.75, L1 = 0.75, N = 1.5"}));
+    assert_eq!(size(h, past), "0.75");
+
+    // One wire more on the potential that feeds it: its own page.
+    let more = |h: &mut H, y: f64, potential: &str| {
+        for x in [120.0, 160.0] {
+            run(h, "place", json!({"symbol": "terminal_block", "at": [x, y]}));
+        }
+        let line = json!({"points": [[120.0, y], [160.0, y]], "potential": potential});
+        redrawn(h, |h| run(h, "wire", line))
+    };
+    assert_eq!(more(h, 250.0, "24V"), Some([feed].into()));
+    let from_it = json!({"points": [[70.0, 250.0], [70.0, 270.0], [120.0, 270.0]]});
+    assert_eq!(redrawn(h, |h| run(h, "wire", from_it)), Some([feed].into()), "on the very net that feeds it");
+
+    // A feed with another minimum reaches the page past the contact; its undo too.
+    let to = |h: &mut H, p: &str| run(h, "potential", json!({"wire": fed.hex(), "value": p}));
+    assert!(redrawn(h, |h| to(h, "N")).is_some_and(|p| p.contains(&load) && p.len() == 2));
+    assert_eq!(size(h, past), "1.5");
+    assert!(redrawn(h, |h| run(h, "u", json!({}))).is_some_and(|p| p.contains(&load) && p.len() == 2));
+    assert_eq!(size(h, past), "0.75");
+    // Its own size typed, no minimum reaches it.
+    typed(h, past, json!("1"));
+    let v = json!({"wire": fed.hex(), "value": "N"});
+    run(h, "potential", v);
+    assert_eq!(size(h, past), "1");
 }
 
 /// The company's minimum counts until the row has one of its own.
