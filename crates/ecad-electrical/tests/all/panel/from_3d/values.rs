@@ -180,3 +180,15 @@ fn the_enclosures_sizes_are_asked_and_a_door_it_lacks_is_added() {
     let e = ecad.enclosure();
     assert_eq!((e.size, e.plate, e.door), (Size3::new(600.0, 800.0, 300.0), Size2::new(530.0, 730.0), Some(Size2::new(598.0, 798.0))));
 }
+
+#[test]
+fn a_size_that_lacks_only_its_depth_gets_3ds_preset() {
+    let mut ecad = Ecad::new(project());
+    ecad.device(K01, |d| d.datasheet.size = Some(DeviceSize::new(45.0, 90.0, None)));
+    let mut design = Design::import(ecad.doc());
+    design.resize(K01, [45.0, 90.0, 75.0]);
+    let p = ecad.plan(&design.send());
+    assert_eq!((asked(&p).len(), asked(&p)[0].preset), (1, Answer::In3d));
+    ecad.update(&design.send(), &[]);
+    assert_eq!(size(&ecad, K01), Some(DeviceSize::new(45.0, 90.0, Some(75.0))));
+}

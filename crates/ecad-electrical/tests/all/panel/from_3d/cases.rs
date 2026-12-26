@@ -342,3 +342,85 @@ fn an_answer_to_what_is_not_asked_is_refused() {
     let e = step(ecad.doc(), &mut IdAllocator::seeded(9), PROJECT, ENC, &design.send(), &answers, None).unwrap_err();
     assert_eq!(e.to_string(), "An answer is to a question this update does not ask. Look at the update again.");
 }
+
+/// A dimension from the rail and to -K03, a busbar on the rail, and a detail page of it.
+fn with_what_refers_to_the_rail() -> (Document, [PanelItemId; 2], ecad_model::PageId) {
+    use ecad_model::objects::panel::{Anchor, Axis, Crop, ItemPoint, PanelView, ViewFaces};
+    let (dimension, busbar, detail) = (PanelItemId(0x91), PanelItemId(0x92), ecad_model::PageId(0x93));
+    let mut doc = project();
+    let to = footprint_of(&doc, K03).unwrap().rep;
+    let page = ecad_electrical::panel::page_of(&doc, ENC).unwrap();
+    doc.edit_parts(|p| {
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
+        let (a, b) = (Anchor::Item { item: RAIL, point: ItemPoint::Start }, Anchor::Footprint { rep: to, point: ItemPoint::Centre });
+        p.panel_items
+            .insert(dimension, item(PanelItemKind::Dimension { a, b, axis: Axis::Horizontal, offset: ecad_model::geometry::units::Mm(30.0) }));
+        p.panel_items.insert(busbar, item(PanelItemKind::Busbar { rail: RAIL, from: K01, to: K02, part: Default::default() }));
+        let mut g = p.pages[&page].clone();
+        if let PageKind::PanelLayout { view, .. } = &mut g.kind {
+            *view = PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(RAIL), ..*view };
+        }
+        p.pages.insert(detail, g);
+        p.page_order.push(detail);
+    });
+    (doc, [dimension, busbar], detail)
+}
+
+#[test]
+fn a_replaced_rail_takes_along_its_busbar_its_dimension_and_its_detail_page() {
+    use ecad_model::objects::panel::{Anchor, Crop};
+    let (doc, [dimension, busbar], detail) = with_what_refers_to_the_rail();
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    design.remove_run(RAIL);
+    design.add_rail(THEIRS.0, [40.0, 600.0], 450.0);
+    ecad.update(&design.send(), &[]);
+    let kind = |i| &ecad.doc().panel_items()[&i].kind;
+    assert!(matches!(kind(dimension), PanelItemKind::Dimension { a: Anchor::Item { item: THEIRS, .. }, .. }));
+    assert!(matches!(kind(busbar), PanelItemKind::Busbar { rail: THEIRS, .. }));
+    assert!(matches!(ecad.doc().pages()[&detail].kind, PageKind::PanelLayout { view, .. } if view.crop == Crop::Rail(THEIRS)));
+}
+
+/// Its busbar goes with it, as when the rail is deleted by hand; one undo brings all of it back.
+#[test]
+fn a_rail_and_a_device_taken_off_leave_what_referred_to_them_as_a_deletion_by_hand_does() {
+    let (doc, [dimension, busbar], detail) = with_what_refers_to_the_rail();
+    let mut ecad = Ecad::new(doc);
+    let mut design = Design::import(ecad.doc());
+    ecad.update(&design.send(), &[]);
+    design.remove(K03);
+    design.remove_run(RAIL);
+    let before = ecad.doc().clone();
+    ecad.update(&design.send(), &[]);
+    assert!(!ecad.doc().panel_items().contains_key(&busbar));
+    assert!(ecad.doc().panel_items().contains_key(&dimension) && ecad.doc().pages().contains_key(&detail));
+    ecad.0.undo(Author::User).unwrap();
+    assert_eq!((ecad.doc().panel_items(), ecad.doc().representations()), (before.panel_items(), before.representations()));
+}
+
+#[test]
+fn a_device_given_another_location_in_the_enclosure_keeps_it_and_is_noted() {
+    let (mut ecad, design) = linked();
+    let door = LocationId(0x11);
+    ecad.device(K03, |d| d.location = ecad_model::document::book::Place::Manual(door));
+    let f = design.send();
+    let notes: Vec<_> = ecad.plan(&f).notes.iter().map(|l| l.said.english()).collect();
+    assert_eq!(notes, ["-K03: location +CP1 \u{2192} +CP1+DOOR"]);
+    ecad.update(&f, &[]);
+    assert_eq!(ecad.doc().devices()[&K03].location, ecad_model::document::book::Place::Manual(door));
+}
+
+#[test]
+fn a_door_taken_off_in_ecad_stays_off() {
+    let mut ecad = Ecad::new(project());
+    let mut design = Design::import(ecad.doc());
+    design.remove(S01);
+    design.0["enclosure"]["door"] = json!({"size": [598.0, 798.0], "view": ""});
+    ecad.update(&design.send(), &[(Thing::Device(S01), What::Removal, Answer::In3d)]);
+    let before = ecad.enclosure().clone();
+    assert!(before.door.is_some());
+    ecad.commit(vec![Op::ModifyEnclosure { id: ENC, after: Enclosure { door: None, ..before.clone() }, before }]);
+    design.move_to(K03, 250.0, 600.0);
+    ecad.update(&design.send(), &[]);
+    assert_eq!((ecad.enclosure().door, ecad.at(K03)), (None, Some([250.0, 600.0])));
+}
