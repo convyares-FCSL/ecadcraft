@@ -82,8 +82,6 @@ pub enum ProjectPageKind {
     BomLocation,
     /// A terminal plan.
     TerminalBlocks,
-    /// The cable schedule.
-    Cables,
     /// The PLC nodes.
     #[serde(rename = "plcnodes")]
     PlcNodes,
@@ -116,7 +114,6 @@ impl ProjectPageKind {
                 GenKind::Revisions => ProjectPageKind::Revisions,
                 GenKind::BomLocation => ProjectPageKind::BomLocation,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
-                GenKind::Cables => ProjectPageKind::Cables,
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,

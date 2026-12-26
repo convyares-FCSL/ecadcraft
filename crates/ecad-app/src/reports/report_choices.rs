@@ -5,8 +5,8 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
-    self, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, FuseColumn, GroupLine, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, SortLine,
-    Test, WireColumn, WireTypeColumn,
+    self, CableColumn, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, FuseColumn, GroupLine, Lists, MAX_SORT, Place, ReportColumn,
+    ReportHeading, SortLine, Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{Document, PageId};
 use ecad_text_macros::tr;
@@ -64,6 +64,7 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
     let r = report::report(doc, doc.pages().get(&page)?.kind.report()?)?;
     let names = match r.lists {
         Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
+        Lists::Cables(_) => ColumnNames::of::<CableColumn>(names),
         Lists::CableTypes(_) => ColumnNames::of::<CableTypeColumn>(names),
         Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
         Lists::Fuses(_) => ColumnNames::of::<FuseColumn>(names),

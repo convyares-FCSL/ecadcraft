@@ -310,6 +310,6 @@ fn the_demo_locations_reports_and_generated_pages() {
     let kinds: Vec<_> = doc.page_order().iter().filter_map(|p| ecad_electrical::pages::generated::kind_of(&doc, *p)).collect();
     assert_eq!(
         kinds,
-        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Cables, ecad_model::GenKind::Revisions, ecad_model::GenKind::BomLocation]
+        [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Report, ecad_model::GenKind::Revisions, ecad_model::GenKind::BomLocation]
     );
 }

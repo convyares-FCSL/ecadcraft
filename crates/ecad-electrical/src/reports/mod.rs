@@ -41,6 +41,7 @@ use crate::reports::bom::Qty;
 
 pub mod accessories;
 pub mod bom;
+pub mod cable_list;
 pub mod cable_types;
 pub mod commands;
 pub mod cuts;

@@ -21,15 +21,9 @@ fn types_page(h: &mut H) -> PageId {
     PageId::parse(run(h, "newpage", json!({"report": "Cable types"}))["page"].as_str().unwrap()).unwrap()
 }
 
-/// The demo's page of kind `kind`, made when it has none.
-fn page(h: &mut H, kind: GenKind, word: &str) -> PageId {
-    let d = doc(h);
-    if let Some(p) = d.page_order().iter().find(|p| ecad_electrical::pages::generated::kind_of(&d, **p) == Some(kind)) {
-        return *p;
-    }
-    let v = run(h, "newpage", json!({"generated": word}));
-    let s = v["page"].as_str().unwrap();
-    PageId(u128::from_str_radix(s.rsplit('-').next().unwrap_or(s), 16).unwrap())
+/// A new page of the ready-made cable list.
+fn cables_page(h: &mut H) -> PageId {
+    PageId::parse(run(h, "newpage", json!({"report": "Cable schedule"}))["page"].as_str().unwrap()).unwrap()
 }
 
 /// The page's column names, laid rows, and (printed sheets, laid sheets).
@@ -63,26 +57,24 @@ fn checks(h: &mut H) -> Vec<ecad_electrical::checks::Check> {
 #[test]
 fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     let (_tmp, mut h, _) = demo("cable-list-columns");
-    let cables = page(&mut h, GenKind::Cables, "cables");
-    run(
-        &mut h,
-        "setdefault",
-        json!({"key": "bom.cables.columns", "value": "tag, description, from_location, to_location, manufacturer, manufacturer_part_no, length"}),
-    );
-    let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
+    let cables = cables_page(&mut h);
+    let columns = ["tag", "description", "from_location", "to_location", "manufacturer", "manufacturer_part_no", "length"];
+    let columns: Vec<Value> = columns.iter().map(|c| json!({"field": c})).collect();
+    run(&mut h, "report", json!({"report": "Cable schedule", "columns": columns}));
+    let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     assert_eq!(cols, ["Tag", "Description", "From location", "To location", "Manufacturer", "Manufacturer Part No", "Length (m)"]);
     assert!(rows.iter().all(|r| r.cells.len() <= cols.len()), "no cell beyond the columns");
     // A location prints as its code and its description.
     run(&mut h, "designationedit", json!({"aspect": "location", "code": "+CP1", "description": "Control panel"}));
     run(&mut h, "designationedit", json!({"aspect": "location", "code": "+JB1", "description": "Junction box"}));
-    let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
+    let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     let w01 = &rows[row_of(&rows, "-W01")];
     let mut ends = [w01.cells[col(&cols, "From location")].clone(), w01.cells[col(&cols, "To location")].clone()];
     ends.sort();
     assert_eq!(ends, ["+CP1 - Control panel", "+JB1 - Junction box"]);
     // A cable not drawn yet names its planned locations the same way.
     run(&mut h, "cablenew", json!({"tag": "-W44", "from": {"location": "+CP1"}, "to": {"location": "+JB1"}}));
-    let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
+    let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     let w44 = &rows[row_of(&rows, "-W44")];
     assert_eq!(w44.cells[col(&cols, "From location")], "+CP1 - Control panel");
     assert_eq!(w44.cells[col(&cols, "To location")], "+JB1 - Junction box");
@@ -94,8 +86,8 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     run(&mut h, "report", json!({"report": "Cable types", "columns": columns}));
     let (cols, _, _) = laid(&mut h, types, GenKind::Report);
     assert_eq!(cols, ["Description", "Manufacturer", "Manufacturer Part No", "Used length (m)", "Cables"]);
-    let e = h.state_mut().cad.run("setdefault", json!({"key": "bom.cables.columns", "value": "tag, colour"})).unwrap_err().to_string();
-    assert!(e.contains("tag, colour") || e.contains("bom.cables.columns"), "{e}");
+    let e = h.state_mut().cad.run("report", json!({"report": "Cable schedule", "columns": [{"field": "colour"}]})).unwrap_err().to_string();
+    assert!(e.contains("`colour`") && e.contains("from_location"), "it says which columns there are: {e}");
     let e = h.state_mut().cad.run("report", json!({"report": "Cable types", "columns": [{"field": "from"}]})).unwrap_err().to_string();
     assert!(e.contains("`from`") && e.contains("used_length"), "it says which columns there are: {e}");
 }
@@ -105,8 +97,8 @@ fn spare_is_the_cores_not_used_and_blank_when_the_count_is_unknown() {
     let (_tmp, mut h, _) = demo("cable-list-spare");
     run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G"}));
     run(&mut h, "cablenew", json!({"tag": "-W41"}));
-    let cables = page(&mut h, GenKind::Cables, "cables");
-    let (cols, rows, _) = laid(&mut h, cables, GenKind::Cables);
+    let cables = cables_page(&mut h);
+    let (cols, rows, _) = laid(&mut h, cables, GenKind::Report);
     let cell = |tag: &str, name: &str| rows[row_of(&rows, tag)].cells[col(&cols, name)].clone();
     // Four cores, none used: four spare.
     assert_eq!(cell("-W40", "Spare"), "4");
@@ -121,12 +113,13 @@ fn spare_is_the_cores_not_used_and_blank_when_the_count_is_unknown() {
 fn a_long_description_wraps_in_its_column_instead_of_being_cut() {
     let (_tmp, mut h, _) = demo("cable-list-wrap");
     // As long as a description may be (64 characters), wider than the column beside a supplier's two.
-    let columns = "tag, type, description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, cores, used, spare, from, to, length";
-    run(&mut h, "setdefault", json!({"key": "bom.cables.columns", "value": columns}));
+    let part = ["tag", "type", "description", "manufacturer", "manufacturer_part_no", "supplier", "supplier_part_no"];
+    let columns: Vec<Value> = part.iter().chain(&["cores", "used", "spare", "from", "to", "length"]).map(|c| json!({"field": c})).collect();
+    run(&mut h, "report", json!({"report": "Cable schedule", "columns": columns}));
     let long = "Mains power cable, 3 cores with earth, 1.5 mm², 450/750 V, grey";
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"description": long}}));
-    let cables = page(&mut h, GenKind::Cables, "cables");
-    let (cols, rows, (printed, laid_on)) = laid(&mut h, cables, GenKind::Cables);
+    let cables = cables_page(&mut h);
+    let (cols, rows, (printed, laid_on)) = laid(&mut h, cables, GenKind::Report);
     let d = col(&cols, "Description");
     let at = row_of(&rows, "-W01");
     // The cable's row and the rows that carry it on hold the whole text, a line each, in its column only.
@@ -203,4 +196,57 @@ fn the_cable_types_of_a_place_are_of_the_cables_with_an_end_in_it() {
     // The wires between cabinets are of a wire list alone.
     let refused = h.state_mut().cad.run("report", json!({"page": page, "where": "between_cabinets"}));
     assert!(refused.unwrap_err().to_string().contains("Only a list of wires"));
+}
+
+/// A cable between two cabinets is on the list of both. The page, its export, the file a release writes and `cablelist` are one
+/// list, with a length sorted as a number.
+#[test]
+fn a_cable_between_two_places_is_on_the_list_of_both() {
+    use ecad_electrical::releases::release;
+    let (_tmp, mut h, _) = demo("cable-list-place");
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": "Pump house"}));
+    for (tag, length, from, to) in [("-W50", 9, "+CP1", "+CP8"), ("-W51", 70, "+CP8", "+CP8"), ("-W52", 8, "+CP1", "+CP1")] {
+        run(&mut h, "cablenew", json!({"tag": tag, "length": length, "from": {"location": from}, "to": {"location": to}}));
+    }
+    let tags = |h: &mut H, page| {
+        let (cols, rows, _) = laid(h, page, GenKind::Report);
+        rows.iter().filter(|r| !r.marks.header).map(|r| r.cells[col(&cols, "Tag")].clone()).collect::<Vec<_>>()
+    };
+    let made = |h: &mut H, place: &str| {
+        let sort = json!([{"field": "length", "descending": true}]);
+        let new = json!({"new_report": {"copy": "Cable schedule", "where": {"location": place}, "sort": sort}});
+        PageId::parse(run(h, "newpage", new)["page"].as_str().unwrap()).unwrap()
+    };
+    let (cp1, cp8) = (made(&mut h, "+CP1"), made(&mut h, "+CP8"));
+    // -W01 is drawn, with an end in +CP1; it has no length, so it is last.
+    assert_eq!(tags(&mut h, cp1), ["-W50", "-W52", "-W01"]);
+    assert_eq!(tags(&mut h, cp8), ["-W51", "-W50"]);
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let covers = ecad_electrical::pages::generated::covers(&d, cp8, Some(&o)).unwrap();
+    assert_eq!(covers, "+CP8 and all in it. 2 of 4 cables");
+    let (name, exported) = release::page_table(&d, cp8, &o).unwrap();
+    assert_eq!((name.as_ref(), exported.rows.len()), ("Cable schedule +CP8", 2));
+    let listed = run(&mut h, "cablelist", json!({"report": "Cable schedule +CP8"}));
+    let listed: Vec<&str> = listed["rows"].as_array().unwrap().iter().map(|r| r["tag"].as_str().unwrap()).collect();
+    assert_eq!(listed, ["-W51", "-W50"]);
+    // The file of a release is the ready-made list.
+    let released = release::LISTS.iter().find(|s| s.id == "cables").and_then(|s| (s.build)(&d, &o)).unwrap();
+    assert_eq!(released, o.listed(&d, ecad_model::objects::report::CABLE_LIST).unwrap().table);
+    assert_eq!(released.rows.len(), 4);
+}
+
+/// A user field is a column by the name the project gives it, and none while it has no name.
+#[test]
+fn a_cables_user_field_is_a_column_once_it_has_a_name() {
+    let (_tmp, mut h, _) = demo("cable-list-user");
+    run(&mut h, "setprop", json!({"cable": "-W01", "key": "user.2", "value": "Drum 7"}));
+    run(&mut h, "report", json!({"report": "Cable schedule", "columns": [{"field": "tag"}, {"field": "cable.user_2"}]}));
+    let page = cables_page(&mut h);
+    let (cols, _, _) = laid(&mut h, page, GenKind::Report);
+    assert_eq!(cols, ["Tag"]);
+    run(&mut h, "fieldrule", json!({"field": "cable.user_2", "name": "Drum"}));
+    let (cols, rows, _) = laid(&mut h, page, GenKind::Report);
+    assert_eq!(cols, ["Tag", "Drum"]);
+    assert_eq!(rows[row_of(&rows, "-W01")].cells[1], "Drum 7");
 }

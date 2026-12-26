@@ -39,8 +39,6 @@ crate::word_enum! {
         BomLocation,
         /// The terminal plan of every strip (one strip's is [`PageKind::TerminalStrip`]).
         TerminalBlocks,
-        /// The cable schedule.
-        Cables,
         /// The node overview, before the I/O list.
         #[strum(serialize = "plcnodes")]
         PlcNodes,
@@ -63,7 +61,6 @@ impl GenKind {
         match self {
             GenKind::BomLocation
             | GenKind::TerminalBlocks
-            | GenKind::Cables
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
@@ -80,7 +77,6 @@ impl GenKind {
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => true,
             GenKind::BomLocation
             | GenKind::TerminalBlocks
-            | GenKind::Cables
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
@@ -98,7 +94,6 @@ impl GenKind {
             GenKind::Revisions => "Revision history",
             GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
-            GenKind::Cables => "Cable schedule",
             GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",

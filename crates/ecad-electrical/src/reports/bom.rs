@@ -1085,11 +1085,6 @@ pub(crate) fn user_columns(doc: &Document) -> Vec<FieldId> {
     out
 }
 
-/// The cable report's user field columns (`bom.column.cable_user`): the fields ticked that have a name.
-pub(crate) fn cable_user_columns(doc: &Document) -> Vec<FieldId> {
-    shown_user_columns(doc, &defaults::bom::CABLE_COLUMN_USER)
-}
-
 fn shown_user_columns(doc: &Document, key: &'static ecad_model::registry::Entry) -> Vec<FieldId> {
     let ticked = user_column_words(&ecad_model::registry::resolve(doc, key, Scope::project()).text()).unwrap_or_default();
     ticked.into_iter().filter(|f| crate::required_fields::name_of(doc, *f).is_some()).collect()

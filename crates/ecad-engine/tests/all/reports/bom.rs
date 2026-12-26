@@ -758,7 +758,6 @@ fn user_fields_are_columns_of_the_bom_and_the_cable_report() {
     assert!(h.run("bom", json!({"columns": ["user.Cost centre"]})).is_err());
 
     h.run("setdefault", json!({"key": "bom.column.user", "level": "project", "value": "device.user_1, item.user_3"})).unwrap();
-    h.run("setdefault", json!({"key": "bom.column.cable_user", "level": "project", "value": "cable.user_2"})).unwrap();
     h.run("fieldrule", json!({"field": "device.user_1", "name": "Cost centre"})).unwrap();
     h.run("fieldrule", json!({"field": "item.user_3", "name": "Cost centre"})).unwrap();
     let headings = |t: &ecad_electrical::reports::Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();

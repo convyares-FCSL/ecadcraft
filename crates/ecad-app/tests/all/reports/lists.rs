@@ -358,8 +358,8 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
 fn the_cable_list_names_the_type_the_part_and_the_planned_ends_of_an_undrawn_cable() {
     let (_tmp, mut h, _) = demo("lists-cable-list");
     run(&mut h, "cablenew", json!({"tag": "-W40", "cores": "4G", "cable_type": "YSLY-JZ 7G1.5", "manufacturer": "Maker", "manufacturer_part_no": "REF-9", "description": "Control cable", "from": {"location": "+CAB1"}, "to": {"location": "+FIELD"}})).unwrap();
-    let p = page(&mut h, json!({"generated": "cables"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::Cables);
+    let p = page(&mut h, json!({"report": "Cable schedule"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "-W40", "Cable type"), "YSLY-JZ 7G1.5", "the cable type is the Cable type");
     assert_eq!(cell(&cols, &rows, "-W40", "Description"), "Control cable");
     assert_eq!(cell(&cols, &rows, "-W40", "Manufacturer"), "Maker");

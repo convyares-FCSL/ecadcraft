@@ -1,10 +1,8 @@
 ## Reports
 
-- The cable schedule prints the columns the project chooses, in its order: **Cable list columns** (`bom.cables.columns`), as
-  the BOM page does. They replace **Cable list ends**: a location end is now a column of its own, **From location** and
-  **To location**, printed as the location's code and description (`+CP1 - Control panel`). The cable
-  lists take `supplier` and `supplier_part_no` as columns. See
-  [Cable list columns](../reports.md#cable-list-columns).
+- The cable schedule prints the columns the project chooses, in its order. A location end is a column of its own, **From
+  location** and **To location**, printed as the location's code and description (`+CP1 - Control panel`), and **Supplier** and
+  **Supplier Part No** can be added. See [Change what a report lists](../reports.md#change-what-a-report-lists).
 - **Spare** on the cable schedule is the cable's cores less the used ones, blank when its core count is unknown
   (no more `?` on every cable).
 - A long description or end wraps onto more lines in its column instead of being shrunk and cut.

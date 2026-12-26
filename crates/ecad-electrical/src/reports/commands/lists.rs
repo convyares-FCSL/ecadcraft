@@ -527,7 +527,11 @@ pub struct CablelistParams {
     /// Skip this many rows (the `next` a previous call gave).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<u64>,
-    /// Also the cables not drawn (default true).
+    /// List this report, by its id or name, as its page and a release list it (default: every cable, as Wiring ▸ Cables has
+    /// them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// Also the cables not drawn (default true). A report has its own rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_not_drawn: Option<bool>,
 }
@@ -551,6 +555,16 @@ impl Generic for Cablelist {
         // The cables not drawn are listed unless this run says not.
         let include = p.include_not_drawn.unwrap_or(true);
         let o = cx.derived.reports(cx.doc);
+        if let Some(said) = &p.report {
+            let (id, r) = super::report::find(cx.doc, said)?;
+            let l = o.listed(cx.doc, id).ok_or(CmdError::refused("The report is no longer in the project."))?;
+            let RowsOf::Cables(columns, cables) = &l.of else {
+                return Err(CmdError::input(format!("Report {} is no cable list.", r.name)));
+            };
+            let mut ids: std::collections::BTreeMap<CableId, CableRowIds> = cable_ids(cx.doc, o, true).into_iter().map(|r| (r.cable, r)).collect();
+            let ids = cables.iter().filter_map(|k| ids.remove(k)).collect();
+            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "cable", r.name.as_str());
+        }
         let t = o.cable_table_with(include);
         let ids = cable_ids(cx.doc, o, include);
         report_result(cx.doc, t, &o.cable_columns(include), ids, pg, "cable", "Cables")

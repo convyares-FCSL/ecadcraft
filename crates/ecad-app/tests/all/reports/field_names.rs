@@ -110,7 +110,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::pages::generated::Laid;
     use ecad_electrical::reports::kept::ReportModels;
     use ecad_electrical::reports::{BomView, Group, ReportColumn, Table};
-    use ecad_model::objects::report::{CableTypeColumn, FuseColumn, WireColumn, WireTypeColumn};
+    use ecad_model::objects::report::{CableColumn, CableTypeColumn, FuseColumn, WireColumn, WireTypeColumn};
     use ecad_model::{GenKind, Word};
     let (_tmp, mut h, _) = demo("list-headings");
     run(&mut h, "setdefault", json!({"key": "bom.column.supplier_part_no", "value": "on"}));
@@ -136,6 +136,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
             C::ALL.iter().map(|c| c.header().to_string()).collect()
         }
         heads.push(("a wire list".into(), headed::<WireColumn>()));
+        heads.push(("a cable list".into(), headed::<CableColumn>().into_iter().filter(|h| !h.starts_with("cable.user_")).collect()));
         heads.push(("a cable type list".into(), headed::<CableTypeColumn>()));
         heads.push(("a wire type list".into(), headed::<WireTypeColumn>()));
         heads.push(("a fuse list".into(), headed::<FuseColumn>()));

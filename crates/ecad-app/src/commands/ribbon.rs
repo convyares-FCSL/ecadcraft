@@ -1023,28 +1023,27 @@ const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Sh
 /// [`WIRES`] once a page shows the wire list.
 pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
+/// [`CABLES`] once a page shows the cable list.
+pub const CABLES_ON_PAGE: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
+
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
-const CABLES: &[Group] = &[
-    g(
-        "Cable",
-        4,
-        &[
-            b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add))),
-            DUPLICATE_ROW,
-            b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
-            b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
-            b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete))),
-            b("Mark spare", Icon::Minus, None, Run::Shell(ShellRun::Cable(CableRun::Spare))),
-        ],
-        &[],
-    ),
-    g("Detail", 2, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]),
-    g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 1, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))), EXPORT], &[]),
-    REPORT_GROUP,
-    GO_TO,
-    EDITORS,
-];
+const CABLES: &[Group] = &[CABLE, CABLES_DETAIL, CABLES_SHOW, CABLES_DATA, REPORT_GROUP, GO_TO, EDITORS];
+const CABLE: Group = g(
+    "Cable",
+    4,
+    &[
+        b("Add cable", Icon::Plus, None, Run::Shell(ShellRun::Row(RowRun::Add))),
+        DUPLICATE_ROW,
+        b("Assign", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Assign))),
+        b("Add core", Icon::Plus, None, Run::Shell(ShellRun::Cable(CableRun::AddCore))),
+        b("Remove", Icon::Delete, Some("action.delete"), Run::Shell(ShellRun::Row(RowRun::Delete))),
+        b("Mark spare", Icon::Minus, None, Run::Shell(ShellRun::Cable(CableRun::Spare))),
+    ],
+    &[],
+);
+const CABLES_DETAIL: Group = g("Detail", 2, &[b("Swap ends", Icon::Mirror, None, Run::Shell(ShellRun::Cable(CableRun::Swap)))], &[]);
+const CABLES_SHOW: Group = g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
+const CABLES_DATA: Group = g("Data", 1, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Cables))), EXPORT], &[]);
 
 /// Wiring ▸ Potentials: add and remove; its cells are typed in the table.
 const POTENTIALS: &[Group] = &[

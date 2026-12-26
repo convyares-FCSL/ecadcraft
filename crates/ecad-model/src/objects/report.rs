@@ -174,6 +174,14 @@ impl ListColumn for FuseColumn {
     }
 }
 
+impl ListColumn for CableColumn {
+    const READY_MADE: ReportId = CABLE_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::Cables(c) = lists { Some(c) } else { None }
+    }
+}
+
 impl ListColumn for CableTypeColumn {
     const READY_MADE: ReportId = CABLE_TYPES;
 
@@ -237,6 +245,97 @@ crate::word_enum! {
         Supplier,
         SupplierPartNo,
         Location,
+    }
+}
+
+crate::word_enum! {
+    /// A column of the cable list, by what it shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CableColumn {
+        Tag,
+        /// Its cable type's name, else its type as typed.
+        Type,
+        /// Its own words, else its part line's.
+        Description,
+        Cores,
+        /// The location of its From end.
+        FromLocation,
+        ToLocation,
+        /// How many of its cores are used.
+        Used,
+        /// Its cores less the used ones.
+        Spare,
+        /// Its From end: the location and the devices there.
+        From,
+        To,
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        /// Its length, in metres.
+        Length,
+        /// Each end's gland size.
+        Glands,
+        Shield,
+        /// Where each end is planned to go.
+        PlannedFrom,
+        PlannedTo,
+        /// Whether it is on a page.
+        Drawn,
+        #[strum(serialize = "cable.user_1")]
+        User1,
+        #[strum(serialize = "cable.user_2")]
+        User2,
+        #[strum(serialize = "cable.user_3")]
+        User3,
+        #[strum(serialize = "cable.user_4")]
+        User4,
+        #[strum(serialize = "cable.user_5")]
+        User5,
+    }
+}
+
+impl CableColumn {
+    /// The column's header.
+    pub fn header(self) -> &'static str {
+        match self {
+            CableColumn::Tag => "Tag",
+            CableColumn::Type => FieldId::CableType.label(),
+            CableColumn::Description => FieldId::CableDescription.label(),
+            CableColumn::Cores => "Cores",
+            CableColumn::FromLocation => "From location",
+            CableColumn::ToLocation => "To location",
+            CableColumn::Used => "Used",
+            CableColumn::Spare => "Spare",
+            CableColumn::From => "From",
+            CableColumn::To => "To",
+            CableColumn::Manufacturer => FieldId::CableMaker.label(),
+            CableColumn::ManufacturerPartNo => FieldId::CableNumber.label(),
+            CableColumn::Supplier => FieldId::CableSupplier.label(),
+            CableColumn::SupplierPartNo => FieldId::CableOrderCode.label(),
+            CableColumn::Length => "Length (m)",
+            CableColumn::Glands => "Glands",
+            CableColumn::Shield => "Shield",
+            CableColumn::PlannedFrom => "Planned from",
+            CableColumn::PlannedTo => "Planned to",
+            CableColumn::Drawn => "Drawn",
+            // Shown only with a name of its own, which heads it.
+            CableColumn::User1 | CableColumn::User2 | CableColumn::User3 | CableColumn::User4 | CableColumn::User5 => {
+                self.user_field().map_or("", FieldId::word)
+            }
+        }
+    }
+
+    /// The user field the column shows, if it is one.
+    pub fn user_field(self) -> Option<FieldId> {
+        match self {
+            CableColumn::User1 => Some(FieldId::CableUser1),
+            CableColumn::User2 => Some(FieldId::CableUser2),
+            CableColumn::User3 => Some(FieldId::CableUser3),
+            CableColumn::User4 => Some(FieldId::CableUser4),
+            CableColumn::User5 => Some(FieldId::CableUser5),
+            _ => None,
+        }
     }
 }
 
@@ -368,6 +467,8 @@ pub enum Lists {
     WireTypes(Choices<WireTypeColumn>),
     /// Every fuse, a fuse bank's outputs one by one.
     Fuses(Choices<FuseColumn>),
+    /// The cables, drawn or not.
+    Cables(Choices<CableColumn>),
 }
 
 impl Lists {
@@ -378,6 +479,7 @@ impl Lists {
             Lists::CableTypes(c) => c.words(),
             Lists::WireTypes(c) => c.words(),
             Lists::Fuses(c) => c.words(),
+            Lists::Cables(c) => c.words(),
         }
     }
 
@@ -391,6 +493,7 @@ impl Lists {
             Lists::CableTypes(_) => Lists::CableTypes(Choices::read(said)?),
             Lists::WireTypes(_) => Lists::WireTypes(Choices::read(said)?),
             Lists::Fuses(_) => Lists::Fuses(Choices::read(said)?),
+            Lists::Cables(_) => Lists::Cables(Choices::read(said)?),
         })
     }
 }
@@ -439,6 +542,8 @@ pub type Reports = BTreeMap<ReportId, Report>;
 pub const WIRE_LIST: ReportId = ReportId(1);
 /// The ready-made list of the wires between two cabinets that are in no cable.
 pub const BETWEEN_CABINETS: ReportId = ReportId(2);
+/// The ready-made cable list: every cable, drawn or not.
+pub const CABLE_LIST: ReportId = ReportId(3);
 /// The ready-made list of the cable types to order.
 pub const CABLE_TYPES: ReportId = ReportId(4);
 /// The ready-made list of the wire types to order.
@@ -446,11 +551,12 @@ pub const WIRE_TYPES: ReportId = ReportId(5);
 /// The ready-made fuse list.
 pub const FUSES: ReportId = ReportId(6);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 5] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
+pub const READY_MADE: [ReportId; 6] = [CABLE_LIST, CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
     match id {
+        CABLE_LIST => Some("Cable schedule"),
         CABLE_TYPES => Some("Cable types"),
         WIRE_LIST => Some("Wire list"),
         BETWEEN_CABINETS => Some("Wires between cabinets"),
@@ -473,6 +579,12 @@ fn plain<C: Copy>(columns: &[C], sort: &[C]) -> Choices<C> {
 /// The ready-made report `id` as it is shipped.
 pub fn ready_made(id: ReportId) -> Option<Report> {
     let (place, lists) = match id {
+        CABLE_LIST => {
+            use CableColumn as C;
+            let part = [C::Tag, C::Type, C::Description, C::Manufacturer, C::ManufacturerPartNo];
+            let columns = [&part[..], &[C::Cores, C::Used, C::Spare, C::From, C::To, C::Length]].concat();
+            (Place::Project, Lists::Cables(plain(&columns, &[])))
+        }
         CABLE_TYPES => {
             use CableTypeColumn as C;
             (

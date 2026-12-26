@@ -75,7 +75,7 @@ pub enum PlaceParam {
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
     /// The report to change, by its id or name (default: a new report). `Wire list`, `Wires between cabinets`,
-    /// `Cable types`, `Wire types` and `Fuses` are there in every project.
+    /// `Cable schedule`, `Cable types`, `Wire types` and `Fuses` are there in every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows

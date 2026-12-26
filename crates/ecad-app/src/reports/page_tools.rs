@@ -59,7 +59,6 @@ impl App {
             }
             GenKind::BomLocation => self.show_list(ListsView::Reports),
             GenKind::TerminalBlocks => self.show_plan(strip),
-            GenKind::Cables => self.show_list(ListsView::Cables),
             GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
             GenKind::Network => {
                 self.show_list(ListsView::Plc);
@@ -79,7 +78,7 @@ impl App {
             let id = doc.pages().get(&page?)?.kind.report()?;
             report::report(doc, id).map(|r| match r.lists {
                 Lists::Wires(_) | Lists::WireTypes(_) => ListsView::Wires,
-                Lists::CableTypes(_) => ListsView::Cables,
+                Lists::Cables(_) | Lists::CableTypes(_) => ListsView::Cables,
                 Lists::Fuses(_) => ListsView::Devices,
             })
         });

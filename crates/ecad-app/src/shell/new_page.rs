@@ -16,7 +16,7 @@ use ecad_electrical::styles::page::{self as ptype};
 use ecad_model::GenKind;
 use ecad_model::document::book::Book;
 use ecad_model::objects::styles::page::Holds;
-use ecad_model::{FolderId, PageId, StyleRef};
+use ecad_model::{FolderId, PageId, ReportId, StyleRef};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Sense, pos2, vec2};
@@ -39,6 +39,8 @@ pub const ROW_H: f32 = 28.0;
 pub enum KindOf {
     /// A generated kind (Front sheet, Report): the `generated` value.
     Generated(GenKind),
+    /// A page of this report.
+    Report(ReportId),
     /// A location's panel layout page, by its code (`+CP1`).
     Location(String),
     /// Panel layout's **New location…**: Settings ▸ Project info, its location row open.
@@ -64,6 +66,7 @@ impl KindRow {
         match (&self.kind, self.style) {
             (KindOf::Generated(k), Some(s)) => format!("ecad.newpage.kind.{}-{s}", ecad_model::Word::word(*k)),
             (KindOf::Generated(k), None) => format!("ecad.newpage.kind.{}", ecad_model::Word::word(*k)),
+            (KindOf::Report(id), _) => format!("ecad.newpage.report.{}", id.hex()),
             (KindOf::Location(code), _) => format!("ecad.newpage.location.{code}"),
             (KindOf::NewLocation, _) => "ecad.newpage.location.new".to_string(),
         }
@@ -119,7 +122,8 @@ pub struct Picker {
     frames: u32,
 }
 
-fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
+/// The second list of a type that `holds` pages ECAD makes: each kind, and each of `reports` after the terminal strips.
+fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book, reports: &[(ReportId, String)]) -> Vec<KindRow> {
     let mut out = Vec::new();
     for k in ptype::kinds(holds) {
         let in_book = |style: Option<&str>| -> Vec<String> {
@@ -143,6 +147,11 @@ fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book) -> Vec<KindR
                 style: Some(g),
                 in_book: in_book(Some(g)),
             });
+            for (id, name) in reports {
+                let shows = |p: &&PageId| doc.pages().get(p).and_then(|p| p.kind.report()) == Some(*id);
+                let in_book = book.order.iter().filter(shows).map(|p| book.number(doc, *p)).collect();
+                out.push(KindRow { label: name.clone(), kind: KindOf::Report(*id), style: None, in_book });
+            }
         }
     }
     out
@@ -159,12 +168,13 @@ impl App {
             let folder = folder.filter(|f| doc.folders().contains_key(f));
             let (f, _, place) = ecad_electrical::pages::commands::sheets::new_page_at(doc, &book, folder, after).ok()?;
             let number = ecad_electrical::pages::commands::sheets::next_number(doc, &book, f, place, p.derived().page_reports(doc));
+            let reports = p.derived().reports(doc).offered(doc);
             let rows: Vec<TypeRow> = ptype::ordered(doc)
                 .into_iter()
                 .map(|r| {
                     let holds = ptype::draw_of(doc, &r.id).holds;
                     let panel = r.id == StyleRef::Builtin(ptype::PANEL.into());
-                    let kinds = if panel { location_rows(doc, &book) } else { kind_rows(holds, doc, &book) };
+                    let kinds = if panel { location_rows(doc, &book) } else { kind_rows(holds, doc, &book, &reports) };
                     TypeRow { kinds, enabled: true, name: r.name, holds, id: r.id }
                 })
                 .collect();
@@ -212,6 +222,7 @@ impl App {
                     v["style"] = json!(s);
                 }
             }
+            Some((KindOf::Report(id), _)) => v["report"] = json!(id.hex()),
             Some((KindOf::Location(code), _)) => {
                 v["location"] = json!(code);
                 location = true;
@@ -444,7 +455,9 @@ impl App {
                         (KindOf::NewLocation, _) => String::new(),
                         (_, true) => pk.number.clone(),
                         (KindOf::Location(_), false) => tr!("shell.new_page.on_page", page = kr.in_book.join(", ").to_string()),
-                        (KindOf::Generated(_), false) => tr!("shell.new_page.in_the_book_in_book", in_book = kr.in_book.join(", ").to_string()),
+                        (KindOf::Generated(_) | KindOf::Report(_), false) => {
+                            tr!("shell.new_page.in_the_book_in_book", in_book = kr.in_book.join(", ").to_string())
+                        }
                     };
                     p.text(
                         pos2(r.right() - space::S, r.center().y),

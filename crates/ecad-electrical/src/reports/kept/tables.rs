@@ -1,5 +1,6 @@
 //! The report tables: the BOM, the wire and cable lists, the terminal block plan and the core table.
 
+use super::columns::OnScreen as _;
 use super::*;
 use crate::terminal_strips::checks::gap_pe;
 use ecad_model::Word;
@@ -117,11 +118,11 @@ impl ReportModels {
 
     /// The columns of the cable report, in order: the nine every report has, then `Manufacturer` and `Length`
     /// when any listed cable has them, then `Glands`, `Shield`, `Planned from` and `Planned to`
-    /// when any has them, `Drawn` when one is not drawn, and the user fields ticked for it.
+    /// when any has them, `Drawn` when one is not drawn, and the user fields that have a name and are filled in on any.
     pub fn cable_columns(&self, include_not_drawn: bool) -> Vec<CableColumn> {
         let rows = self.cables_listed(include_not_drawn);
-        let ticked = |c: &CableColumn| c.user_field().is_none_or(|f| self.cable_user.contains(&f));
-        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && ticked(c)).collect()
+        let named = |c: &CableColumn| c.user_field().is_none_or(|f| self.field_names.contains_key(&f));
+        CableColumn::ALL.iter().copied().filter(|c| c.shown(&rows) && named(c)).collect()
     }
 
     /// The cables the report lists: with or without the cables not drawn yet.
@@ -137,7 +138,7 @@ impl ReportModels {
     /// generated), in its columns [`ReportModels::cable_columns`].
     pub fn cable_table_with(&self, include_not_drawn: bool) -> Table {
         let columns = self.cable_columns(include_not_drawn);
-        Table::of_columns(&columns, self.cables_listed(include_not_drawn), |c, r| c.cell(r)).with_names(&columns, &self.field_names)
+        Table::of_columns(&columns, self.cables_listed(include_not_drawn), |c, r| c.on_screen(r)).with_names(&columns, &self.field_names)
     }
 }
 

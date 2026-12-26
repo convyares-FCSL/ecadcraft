@@ -51,9 +51,6 @@ pub(crate) static COLUMN_RATING: Entry =
 /// (`device.user_1`), or `none` (built in). A column takes the field of that name of every type of object.
 pub(crate) static COLUMN_USER: Entry = entry("bom.column.user", "User field columns", USER_COLUMNS);
 
-/// `bom.column.cable_user`: the user field columns of the cable report and its CSV, the same way.
-pub(crate) static CABLE_COLUMN_USER: Entry = entry("bom.column.cable_user", "User field columns of the cable report", USER_COLUMNS);
-
 const USER_COLUMNS: Kind = Kind::Parsed { max_chars: 400, parse: |s| crate::reports::bom::user_column_words(s).is_some() };
 
 /// `bom.lines`: part lines merged with equal parts (`flat`) or listed under their device
@@ -244,133 +241,21 @@ impl PageColumn {
 /// assert_eq!(page_columns_words("tag, description, tag"), None, "each once");
 /// ```
 pub fn page_columns_words(text: &str) -> Option<Vec<PageColumn>> {
-    columns_words(text, PageColumn::Description)
+    let mut out: Vec<PageColumn> = Vec::new();
+    for w in text.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+        let c = <PageColumn as ecad_model::Word>::parse(w)?;
+        if out.contains(&c) {
+            return None;
+        }
+        out.push(c);
+    }
+    out.contains(&PageColumn::Description).then_some(out)
 }
 
 /// `bom.page.columns`: the ruled BOM page's columns, as words in order (`item, tag, description, manufacturer, manufacturer_part_no,
 /// supplier, article, qty, order, unit` built in; `part_type`, `location` and `function` can be added).
 pub(crate) static PAGE_COLUMNS: Entry =
     entry("bom.page.columns", "BOM page columns", Kind::Parsed { max_chars: 200, parse: |s| page_columns_words(s).is_some() });
-
-ecad_model::word_enum! {
-    /// A column of the cable list page ([`CABLES_COLUMNS`]), named by its word.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum CableListColumn {
-        Tag,
-        /// Its cable type's name, else its type as typed.
-        Type,
-        /// Its own words, else its part line's.
-        Description,
-        Manufacturer,
-        ManufacturerPartNo,
-        Supplier,
-        /// The supplier's number for it.
-        SupplierPartNo,
-        Cores,
-        Used,
-        /// Its cores less the used ones; blank when its core count is unknown.
-        Spare,
-        /// Each end as its location and the devices there.
-        From,
-        To,
-        /// Each end's location as its code and description.
-        FromLocation,
-        ToLocation,
-        Length,
-    }
-}
-
-impl CableListColumn {
-    /// Its heading, in English (the key the translation system and a renamed field take it by).
-    pub fn heading(self) -> &'static str {
-        match self {
-            CableListColumn::Tag => "Tag",
-            CableListColumn::Type => FieldId::CableType.label(),
-            CableListColumn::Description => FieldId::CableDescription.label(),
-            CableListColumn::Manufacturer => FieldId::CableMaker.label(),
-            CableListColumn::ManufacturerPartNo => FieldId::CableNumber.label(),
-            CableListColumn::Supplier => FieldId::CableSupplier.label(),
-            CableListColumn::SupplierPartNo => FieldId::CableOrderCode.label(),
-            CableListColumn::Cores => "Cores",
-            CableListColumn::Used => "Used",
-            CableListColumn::Spare => "Spare",
-            CableListColumn::From => "From",
-            CableListColumn::To => "To",
-            CableListColumn::FromLocation => "From location",
-            CableListColumn::ToLocation => "To location",
-            CableListColumn::Length => "Length (m)",
-        }
-    }
-
-    /// The cable's field it shows, whose display name (Settings ▸ Checks) heads it when one is given.
-    pub fn field(self) -> Option<FieldId> {
-        match self {
-            CableListColumn::Type => Some(FieldId::CableType),
-            CableListColumn::Description => Some(FieldId::CableDescription),
-            CableListColumn::Manufacturer => Some(FieldId::CableMaker),
-            CableListColumn::ManufacturerPartNo => Some(FieldId::CableNumber),
-            CableListColumn::Supplier => Some(FieldId::CableSupplier),
-            CableListColumn::SupplierPartNo => Some(FieldId::CableOrderCode),
-            CableListColumn::Cores => Some(FieldId::CableCores),
-            CableListColumn::Length => Some(FieldId::CableLength),
-            _ => None,
-        }
-    }
-
-    /// Its width on A3 in millimetres; Description takes what is left.
-    pub fn width(self) -> Option<f64> {
-        match self {
-            CableListColumn::Tag => Some(20.0),
-            CableListColumn::Type => Some(35.0),
-            CableListColumn::Description => None,
-            CableListColumn::ManufacturerPartNo => Some(35.0),
-            CableListColumn::Manufacturer | CableListColumn::Supplier | CableListColumn::SupplierPartNo => Some(30.0),
-            CableListColumn::Cores | CableListColumn::Used => Some(12.0),
-            CableListColumn::Spare => Some(14.0),
-            CableListColumn::From | CableListColumn::To | CableListColumn::FromLocation | CableListColumn::ToLocation => Some(55.0),
-            CableListColumn::Length => Some(18.0),
-        }
-    }
-
-    /// Whether its text wraps onto more lines when it is wider than the column (a number never does).
-    pub fn wraps(self) -> bool {
-        !matches!(self, CableListColumn::Cores | CableListColumn::Used | CableListColumn::Spare | CableListColumn::Length)
-    }
-}
-
-/// A list page's column list as typed: words separated by commas, in order, each once, `required` among them;
-/// `None` when it does not read. The BOM page's and the cable list's read alike.
-///
-/// # Example
-/// ```
-/// use ecad_electrical::defaults::bom::{CableListColumn as C, columns_words};
-/// assert_eq!(columns_words("description, cores", C::Description), Some(vec![C::Description, C::Cores]));
-/// assert_eq!(columns_words("type, cores", C::Description), None, "Description is one of them");
-/// ```
-pub fn columns_words<C: ecad_model::Word + Copy + PartialEq>(text: &str, required: C) -> Option<Vec<C>> {
-    let mut out: Vec<C> = Vec::new();
-    for w in text.split(',').map(str::trim).filter(|w| !w.is_empty()) {
-        let c = C::parse(w)?;
-        if out.contains(&c) {
-            return None;
-        }
-        out.push(c);
-    }
-    out.contains(&required).then_some(out)
-}
-
-/// `bom.cables.columns`: the cable list page's columns, as words in order.
-pub(crate) static CABLES_COLUMNS: Entry = entry(
-    "bom.cables.columns",
-    "Cable list columns",
-    Kind::Parsed { max_chars: 300, parse: |s| columns_words(s, CableListColumn::Description).is_some() },
-);
-
-/// The project's cable list columns ([`CABLES_COLUMNS`]).
-pub fn cable_list_columns(doc: &ecad_model::Document) -> Vec<CableListColumn> {
-    let v = ecad_model::registry::resolve(doc, &CABLES_COLUMNS, ecad_model::registry::Scope::project());
-    columns_words(&v.text(), CableListColumn::Description).unwrap_or_default()
-}
 
 /// The BOM entries, in Standards order.
 pub(crate) static ENTRIES: &[&Entry] = &[
@@ -380,7 +265,6 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &COLUMN_PART_TYPE,
     &COLUMN_RATING,
     &COLUMN_USER,
-    &CABLE_COLUMN_USER,
     &LINES,
     &ITEM_UNIT,
     &SAW_CUT,
@@ -391,5 +275,4 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &PAGE_GROUP,
     &PAGE_TAGS,
     &PAGE_COLUMNS,
-    &CABLES_COLUMNS,
 ];

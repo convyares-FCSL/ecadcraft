@@ -13,7 +13,7 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
-use ecad_model::objects::report::WIRE_LIST;
+use ecad_model::objects::report::{CABLE_LIST, WIRE_LIST};
 use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -60,9 +60,8 @@ pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
     let page = |kind| Offer { kind, graphic: false, report: None };
     let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
     out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
-    out.push(page(GenKind::Cables));
     out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
-    out.extend([ GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
+    out.extend([GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
     out
 }
 
@@ -276,9 +275,9 @@ pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
     let kind = match tab {
         ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
-        ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
         ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
+        ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     (kind, None)

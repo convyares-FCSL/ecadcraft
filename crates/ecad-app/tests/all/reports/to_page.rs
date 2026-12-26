@@ -2,13 +2,14 @@
 //! chosen on the list goes on the page when it is put there, and never by itself. Pictures are written when
 //! `ECAD_TESTER_SHOTS` names a folder.
 
+use ecad_app::cables::list as cables;
 use ecad_app::reports::report_choices as choices;
 use ecad_app::reports::to_page::{Aspect, CANCEL, GO, NOTE, PUSH};
 use ecad_app::shell::{ListsView, Workspace};
 use ecad_app::wires::list as wires;
 use ecad_electrical::reports::kept::{ReportModels, RowsOf};
-use ecad_model::objects::report::{Lists, Place, Test, WIRE_LIST, WireColumn};
-use ecad_model::{Document, GenKind, PageId, WireId};
+use ecad_model::objects::report::{CABLE_LIST, CableColumn, Lists, Place, Test, WIRE_LIST, WireColumn, report};
+use ecad_model::{Document, PageId, WireId};
 use ecad_widgets::table::{ColumnId, Dir};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
@@ -29,6 +30,32 @@ fn wires_list(dir: &std::path::Path, deltas: &Deltas) -> H {
     h.run_steps(3);
     show(&mut h, ListsView::Wires);
     h
+}
+
+/// The demo with the Cables list shown, and three more cables: two of them with a length, and one from +CP1 to +CP8.
+fn cables_list(dir: &std::path::Path, deltas: &Deltas) -> H {
+    let mut h = wires_list(dir, deltas);
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": "Pump house"}));
+    for (tag, maker, length, to) in
+        [("-W50", "Copperline", Some(9), "+CP8"), ("-W51", "Copperline", Some(70), "+CP1"), ("-W52", "Fieldbus Co", None, "+CP1")]
+    {
+        run(&mut h, "cablenew", json!({"tag": tag, "manufacturer": maker, "from": {"location": "+CP1"}, "to": {"location": to}}));
+        if let Some(m) = length {
+            run(&mut h, "cableedit", json!({"cable": tag, "set": {"length": m}}));
+        }
+    }
+    // The demo has a page of the cable schedule: without it, to start with none.
+    let d = doc(&mut h);
+    for p in d.page_order().iter().filter(|p| d.pages()[p].kind.report().is_some()) {
+        run(&mut h, "deletepage", json!({"page": p.hex()}));
+    }
+    show(&mut h, ListsView::Cables);
+    h.run_steps(4);
+    h
+}
+
+fn cables_view(h: &mut H) -> &mut cables::CablesView {
+    &mut h.state_mut().dialogs.reports.as_mut().unwrap().cables
 }
 
 fn run(h: &mut H, id: &str, params: Value) -> Value {
@@ -84,8 +111,10 @@ fn on_page(d: &Document, page: PageId) -> Vec<WireId> {
     wires
 }
 
+/// The pages of the book that show a wire list.
 fn list_pages(d: &Document) -> Vec<PageId> {
-    d.page_order().iter().copied().filter(|p| d.pages()[p].kind.generated_kind() == Some(GenKind::Report)).collect()
+    let wires = |p: &PageId| d.pages()[p].kind.report().and_then(|id| report(d, id)).is_some_and(|r| matches!(r.lists, Lists::Wires(_)));
+    d.page_order().iter().copied().filter(wires).collect()
 }
 
 fn steps(h: &mut H) -> usize {
@@ -331,7 +360,7 @@ fn the_count_the_title_and_the_choices_taken_off_are_said() {
     click(&mut h, PUSH);
     let lines = h.state().dialogs.to_page.as_ref().unwrap().lines();
     let said = |a| lines.iter().find(|(x, _)| *x == a).map(|(_, w)| w.as_str());
-    assert_eq!(said(Aspect::Search), Some("none, the page shows every wire"));
+    assert_eq!(said(Aspect::Search), Some("none, the page shows all of them"));
     assert_eq!(said(Aspect::Group), Some("none, the page has no headings"));
 }
 
@@ -354,4 +383,79 @@ fn pictures_of_the_list_and_its_page() {
     click(&mut h, CANCEL);
     click(&mut h, NOTE);
     take(&h, &deltas, "rep10-page-properties.png");
+    // The Cables list, with a search, and its box.
+    let tmp = tempfile::Builder::new().prefix("ecad-to-page-shots-").tempdir().unwrap();
+    let mut h = cables_list(tmp.path(), &deltas);
+    h.get_by_id(cables::FILTER).click();
+    h.run_steps(2);
+    h.get_by_id(cables::FILTER).type_text("copperline");
+    h.run_steps(4);
+    click(&mut h, PUSH);
+    take(&h, &deltas, "rep10-cables-box.png");
+    click(&mut h, GO);
+    show(&mut h, ListsView::Cables);
+    h.run_steps(4);
+    take(&h, &deltas, "rep10-cables-list.png");
+}
+
+/// The Cables list goes to its page as the Wires list does: added at once with nothing chosen, a note when the list shows
+/// other choices, and Update page. The search finds a cable by its manufacturer, a column the list has not; the columns the
+/// list has not stay on the page.
+#[test]
+fn the_cable_list_goes_to_its_page() {
+    let tmp = tempfile::Builder::new().prefix("ecad-to-page-cables-").tempdir().unwrap();
+    let mut h = cables_list(tmp.path(), &Deltas::default());
+    assert!(h.query_by_id(NOTE).is_none());
+    click(&mut h, PUSH);
+    assert!(h.state().dialogs.to_page.is_none(), "nothing is chosen, so there is no box");
+    let d = doc(&mut h);
+    let page = *d.page_order().last().unwrap();
+    assert_eq!(d.pages()[&page].kind.report(), Some(CABLE_LIST));
+    show(&mut h, ListsView::Cables);
+    assert!(h.query_by_id(NOTE).is_none(), "the page shows the list as it is");
+    h.get_by_id(cables::FILTER).click();
+    h.run_steps(2);
+    h.get_by_id(cables::FILTER).type_text("copperline");
+    h.run_steps(4);
+    let v = cables_view(&mut h);
+    v.table.view.set_sort(&v.source, Some((cables::LENGTH, Dir::Desc)));
+    v.table.columns_open = true;
+    h.run_steps(3);
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Cores").click();
+    h.run_steps(2);
+    cables_view(&mut h).table.columns_open = false;
+    h.run_steps(3);
+    let shown = |h: &mut H| {
+        let v = cables_view(h);
+        v.table.view.visible_keys().into_iter().map(|k| v.ids[k]).collect::<Vec<_>>()
+    };
+    let on_list = shown(&mut h);
+    assert_eq!(on_list.len(), 2);
+    let words = h.get_by_id(NOTE).accesskit_node().label().unwrap_or_default();
+    assert!(words.ends_with("shows a different search, sort, columns"), "{words}");
+    click(&mut h, PUSH);
+    let lines = h.state().dialogs.to_page.as_ref().unwrap().lines();
+    assert_eq!(lines.iter().map(|l| l.0).collect::<Vec<_>>(), [Aspect::Search, Aspect::Sort, Aspect::Columns]);
+    click(&mut h, GO);
+    let d = doc(&mut h);
+    let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let RowsOf::Cables(columns, listed) = o.listed(&d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone() else {
+        panic!("a list of cables")
+    };
+    assert_eq!(listed, on_list);
+    assert!(!columns.contains(&CableColumn::Cores) && columns.contains(&CableColumn::Description) && columns.contains(&CableColumn::Spare));
+    show(&mut h, ListsView::Cables);
+    assert!(h.query_by_id(NOTE).is_none(), "they agree");
+    // A page of one place, from the box: the cable to +CP8 alone.
+    h.state_mut().open_to_page(false);
+    h.run_steps(3);
+    let b = h.state_mut().dialogs.to_page.as_mut().unwrap();
+    assert!(b.places.iter().all(|(p, _)| *p != ecad_electrical::reports::commands::report::PlaceParam::BetweenCabinets));
+    b.place = b.places.iter().position(|(_, words)| words == "+CP8").unwrap();
+    h.run_steps(2);
+    click(&mut h, GO);
+    let d = doc(&mut h);
+    let of_place = d.pages()[d.page_order().last().unwrap()].kind.report().unwrap();
+    let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    assert_eq!(o.listed(&d, of_place).unwrap().table.rows.len(), 1);
 }

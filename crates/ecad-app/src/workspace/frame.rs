@@ -521,7 +521,11 @@ impl App {
         // actions stay here.
         match tab {
             // Renumber is in the ribbon.
-            ListsView::Wires => self.head_to_page(ui),
+            ListsView::Wires => {
+                if let Some(click) = self.page_head(false).and_then(|h| h.show(ui)) {
+                    self.page_head_clicked(click);
+                }
+            }
             ListsView::Devices => {}
             _ => {}
         }

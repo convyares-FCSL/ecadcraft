@@ -303,8 +303,9 @@ fn wire_types(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<
     let has_wires = o.wires_unordered().any(|w| crate::reports::wire_types::is_cut(doc, w.conductor));
     has_wires.then(|| o.listed(doc, ecad_model::objects::report::WIRE_TYPES).map(|l| l.table.clone())).flatten()
 }
-fn cables(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    Some(o.cable_table())
+/// The ready-made cable list, as the project has it.
+fn cables(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
+    o.listed(doc, ecad_model::objects::report::CABLE_LIST).map(|l| l.table.clone())
 }
 /// Terminal plan, when the project has strips.
 fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
@@ -360,7 +361,6 @@ pub fn page_table(
         GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
         GenKind::BomLocation => "bom",
         GenKind::TerminalBlocks => "terminal-block-plan",
-        GenKind::Cables => "cable-schedule",
         GenKind::PlcNodes => "plc-nodes",
         GenKind::IoList => "io-list",
         GenKind::IoTest => "io-test",

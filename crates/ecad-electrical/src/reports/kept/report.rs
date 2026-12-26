@@ -20,7 +20,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
-use ecad_model::objects::report::{self, Choices, FilterLine, ListColumn, Lists, Place, Report, RollUp, Test, WireColumn, WireTypeColumn};
+use ecad_model::objects::report::{
+    self, CableColumn, Choices, FilterLine, ListColumn, Lists, Place, Report, RollUp, Test, WireColumn, WireTypeColumn,
+};
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
 use super::columns::wire_cell;
@@ -57,6 +59,7 @@ pub enum RowsOf {
     /// The wires of each row's type.
     WireTypes(Vec<WireTypeColumn>, Vec<Vec<WireId>>),
     Fuses,
+    Cables(Vec<CableColumn>, Vec<ecad_model::CableId>),
 }
 
 /// How a report's page draws its table.
@@ -355,6 +358,11 @@ impl ReportModels {
         words::<WireColumn>(&Read { m: self, doc, level: RollUp::All }, &r)
     }
 
+    /// The words of cable row `r` a search looks in: every column's, in lower case.
+    pub fn cable_words(&self, doc: &Document, r: &CableRow) -> String {
+        words::<CableColumn>(&Read { m: self, doc, level: RollUp::All }, &r)
+    }
+
     /// The rows of `report`, worked out.
     fn list(&self, doc: &Document, report: &Report) -> Listed {
         match &report.lists {
@@ -362,6 +370,7 @@ impl ReportModels {
             Lists::CableTypes(c) => self.list_of(doc, report, c),
             Lists::WireTypes(c) => self.list_of(doc, report, c),
             Lists::Fuses(c) => self.list_of(doc, report, c),
+            Lists::Cables(c) => self.list_of(doc, report, c),
         }
     }
 
@@ -385,7 +394,10 @@ impl ReportModels {
             let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
             order::rows(rank(ha, sa), rank(hb, sb), &descending)
         });
-        let columns: Vec<C> = choices.columns.iter().map(|c| c.field).collect();
+        // A user field is shown by the name the project gives it, and not at all while it has none.
+        let named = |c: C| c.field().is_none_or(|f| f.user_no().is_none() || self.field_names.contains_key(&f));
+        let shown = || choices.columns.iter().filter(|c| named(c.field));
+        let columns: Vec<C> = shown().map(|c| c.field).collect();
         let mut headings: Vec<(usize, Cell)> = Vec::new();
         if let Some(g) = &choices.group {
             let mut last: Option<&str> = None;
@@ -398,11 +410,15 @@ impl ReportModels {
                 }
             }
         }
-        let mut table = Table::of_columns(&columns, rows.iter().enumerate(), |c, (i, (r, ..))| {
-            if c.is_item() { Cell::ok((i + 1).to_string()) } else { c.cell(&x, r) }
-        })
+        let mut table = Table::of_columns(
+            &columns,
+            rows.iter().enumerate(),
+            |c, (i, (r, ..))| {
+                if c.is_item() { Cell::ok((i + 1).to_string()) } else { c.cell(&x, r) }
+            },
+        )
         .with_names(&columns, &self.field_names);
-        let own: Vec<_> = choices.columns.iter().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
+        let own: Vec<_> = shown().map(|c| c.heading.as_ref().map(ToString::to_string)).collect();
         if own.iter().any(Option::is_some) {
             table.names.resize(own.len(), None);
             for (name, own) in table.names.iter_mut().zip(own).filter(|(_, own)| own.is_some()) {

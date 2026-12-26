@@ -324,5 +324,8 @@ fn the_wire_types_of_a_place_count_the_wires_with_both_ends_in_it() {
     assert_eq!(answered.len(), listed.len());
     assert_eq!(answered.iter().map(|r| r["wire_ids"].as_array().unwrap().len()).sum::<usize>(), count(&listed));
     let (_, exported) = ecad_electrical::releases::release::page_table(&d, page, &o).unwrap();
-    assert_eq!(exported.rows.iter().map(|r| r[0].text.clone()).collect::<Vec<_>>(), listed.iter().map(|r| r["Wire type"].clone()).collect::<Vec<_>>());
+    assert_eq!(
+        exported.rows.iter().map(|r| r[0].text.clone()).collect::<Vec<_>>(),
+        listed.iter().map(|r| r["Wire type"].clone()).collect::<Vec<_>>()
+    );
 }

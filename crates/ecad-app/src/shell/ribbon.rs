@@ -1114,7 +1114,9 @@ impl App {
                 ShellRun::TableExport(to) => self.shell.state.table_export = Some(to),
                 ShellRun::ImportList(kind) => self.open_import_list(kind),
                 ShellRun::Labels => self.open_labels(),
-                ShellRun::TableAddPage if self.shell.lists == crate::shell::ListsView::Wires => self.open_to_page(false),
+                ShellRun::TableAddPage if matches!(self.shell.lists, crate::shell::ListsView::Wires | crate::shell::ListsView::Cables) => {
+                    self.open_to_page(false)
+                }
                 ShellRun::TableUpdatePage => self.open_to_page(true),
                 ShellRun::TableAddPage => self.open_add_page(self.shell.lists),
                 ShellRun::TableColumns => self.open_columns(),
@@ -1239,13 +1241,15 @@ impl App {
     }
 }
 
-/// The groups of the tab shown: a wire list that a page shows offers Update page.
+/// The groups of the tab shown: a list of wires or cables that a page shows offers Update page.
 fn groups_now(t: &mut App) -> &'static [Group] {
     let (workspace, tab) = (t.shell.state.workspace, t.shell.state.tab());
-    if workspace == Workspace::Wiring && tab == Tab::Wires && t.dialogs.reports.as_ref().is_some_and(|r| r.wires.pages.any()) {
-        return ribbon::WIRES_ON_PAGE;
+    let reports = t.dialogs.reports.as_ref();
+    match (workspace, tab) {
+        (Workspace::Wiring, Tab::Wires) if reports.is_some_and(|r| r.wires.pages.any()) => ribbon::WIRES_ON_PAGE,
+        (Workspace::Wiring, Tab::Cables) if reports.is_some_and(|r| r.cables.pages.any()) => ribbon::CABLES_ON_PAGE,
+        _ => ribbon::groups(workspace, tab, t.page_type()),
     }
-    ribbon::groups(workspace, tab, t.page_type())
 }
 
 /// Delete and Duplicate by their keys on the row picked in the list shown, as a click on the tab's button. A key that

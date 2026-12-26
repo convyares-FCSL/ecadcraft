@@ -1225,7 +1225,10 @@ fn cable_entry(
     let schedule = doc
         .page_order()
         .iter()
-        .find(|p| doc.pages().get(p).is_some_and(|pg| pg.kind.generated_kind() == Some(ecad_model::GenKind::Cables)))
+        .find(|p| {
+            let shown = doc.pages().get(p).and_then(|pg| pg.kind.report()).and_then(|id| ecad_model::objects::report::report(doc, id));
+            shown.is_some_and(|r| matches!(r.lists, ecad_model::objects::report::Lists::Cables(_)))
+        })
         .map(|p| ecad_model::document::book::page_number(doc, *p));
     let more = |n: usize| {
         lang.said(&match &schedule {

@@ -22,6 +22,7 @@ mod supply;
 mod tables;
 
 use crate::reports::*;
+pub(crate) use columns::OnScreen;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, wire_rank};
@@ -36,8 +37,6 @@ pub struct ReportModels {
     /// The user fields of each item and enclosure that has some.
     item_user: BTreeMap<LoosePartId, ecad_model::UserValues>,
     enclosure_user: BTreeMap<EnclosureId, ecad_model::UserValues>,
-    /// The user fields the cable report shows ([`bom::cable_user_columns`]).
-    cable_user: Vec<ecad_model::objects::fields::FieldId>,
     /// The BOM entries (main parts, part lines, items) and the
     /// rows they make, kept by key.
     entries: BTreeMap<(Owner, u8), Entry>,
@@ -104,7 +103,6 @@ impl ReportModels {
             style: doc.settings().reference_style(),
             colour_style: doc.settings().wiring.colour_style(),
             view: BomView::of(doc),
-            cable_user: bom::cable_user_columns(doc),
             saw_cut: bom::saw_cut(doc),
             build_id: BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             field_names: crate::required_fields::renamed(doc),
@@ -155,11 +153,6 @@ impl ReportModels {
     /// The fields the project shows by another name (Settings ▸ Checks), with that name.
     pub fn field_names(&self) -> &std::collections::BTreeMap<ecad_model::objects::fields::FieldId, String> {
         &self.field_names
-    }
-
-    /// The user fields the cable report has a column for (`bom.column.cable_user`).
-    pub fn cable_user_columns(&self) -> &[ecad_model::objects::fields::FieldId] {
-        &self.cable_user
     }
 
     /// How many BOM rows `group` lists, the wires and cables with them: from the kept keys (no entry's row is made).
