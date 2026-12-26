@@ -60,10 +60,6 @@ pub enum ReadOnly {
 /// Most unknown words a read-only message names; the rest are counted.
 pub(crate) const MAX_WORDS_SHOWN: usize = 3;
 
-/// Added wherever another session is said to be editing a file: the lock of a session that has
-/// just ended (or was killed) can take a moment to be released, notably on Windows.
-pub const JUST_ENDED: &str = "if that session has just ended, it may take a moment to release the file; try again shortly";
-
 impl std::fmt::Display for ReadOnly {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -71,9 +67,7 @@ impl std::fmt::Display for ReadOnly {
             ReadOnly::HistoryDamaged => {
                 f.write_str("the file is damaged and is kept exactly as it is: its history does not lead to the drawing it holds")
             }
-            ReadOnly::Locked { holder } => {
-                write!(f, "another session is editing it{}; {JUST_ENDED}", holder_text(holder.as_deref()))
-            }
+            ReadOnly::Locked { .. } => f.write_str("another window has this project open"),
             ReadOnly::NoLock(e) => write!(f, "no writer lock could be taken ({e}), so it cannot be saved safely"),
             ReadOnly::NotWritable(e) => write!(f, "the file cannot be written ({e})"),
             ReadOnly::UnknownWords(words) => {
@@ -101,8 +95,8 @@ fn without_history(ledger: &Ledger, read: Option<&Project>) -> Result<Ledger, Di
             None => ecad_model::Op::DeleteUnderlay { id: *id, underlay: Box::new(underlay.clone()) }.apply(doc.to_mut()).map_err(cannot)?,
         }
     }
-    // A picture that is lost stays on its pages, empty and named by Checks, until it is replaced.
-    for hash in ledger.document().images().values().map(|i| i.hash) {
+    // An image or a part view that is lost keeps its object, without a picture.
+    for hash in ledger.document().pictures() {
         let sound = |a: &ecad_model::objects::underlay::Asset| super::schema::asset_hash(&a.bytes) == hash.0;
         let read = || read?.history().asset(&hash).ok().flatten();
         if let Some(asset) = ledger.asset(&hash).filter(sound).or_else(|| read().filter(sound)) {
@@ -137,7 +131,7 @@ pub fn starts_like_project(path: &Path) -> std::io::Result<bool> {
 pub enum DiskError {
     #[error("could not open {path}: {error}")]
     Open { path: String, error: OpenFailure },
-    #[error("{path} is being edited in another session; nothing was written ({JUST_ENDED})")]
+    #[error("{path} is open in another window, so nothing was written to it")]
     TargetLocked { path: String },
     #[error("the file could not be written ({error}); the existing file is unchanged")]
     BeforeReplacement { error: String },
@@ -380,14 +374,6 @@ impl DiskAgain {
     }
 }
 
-fn holder_text(holder: Option<&str>) -> String {
-    match holder {
-        Some(h) => format!(" ({h})"),
-        None if !disk::HOLDER_SHOWN => " (Windows does not say which session)".into(),
-        None => String::new(),
-    }
-}
-
 /// The first bytes of the file, in which the storage engine names the state the file is in: every save changes them.
 const HEAD: usize = 320;
 
@@ -553,10 +539,7 @@ impl DiskProject {
         let before = |_step: &'static str, error: String| DiskError::BeforeReplacement { error };
         let lock = match WriterLock::try_acquire(path, &holder_record(writer)) {
             Ok(LockAttempt::Acquired { lock, .. }) => lock,
-            Ok(LockAttempt::HeldByOther { holder }) => {
-                let _ = holder_text(holder.as_deref());
-                return Err(DiskError::TargetLocked { path: show(path) });
-            }
+            Ok(LockAttempt::HeldByOther { .. }) => return Err(DiskError::TargetLocked { path: show(path) }),
             Err(e) => return Err(before("taking the file's writer lock", e.to_string())),
         };
         let temp = disk::temp_path(path);

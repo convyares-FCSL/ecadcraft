@@ -22,7 +22,6 @@ fn an_underlay_and_its_dxf_come_back_from_the_snapshot_and_the_log() {
     let (id, u) = the_underlay(&f.ledger);
     let mut moved = u.clone();
     moved.at = Pt::new(20.0, 15.0);
-    moved.crop = false;
     f.ledger.commit(Author::User, "move", vec![Op::ModifyUnderlay { id, before: Box::new(u.clone()), after: Box::new(moved) }]).unwrap();
     let (lo, hi) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for (name, every) in [("snap.ecad", lo), ("log.ecad", hi)] {
@@ -101,13 +100,13 @@ fn undo_past_the_snapshot_finds_the_older_dxf_in_the_file_and_save_as_copies_it(
     let (a, b) = (dir.path("a.ecad"), dir.path("b.ecad"));
     let mut f = fixture();
     let (id, u) = the_underlay(&f.ledger);
-    // A reload to another DXF, then enough edits that the file's snapshot lies after it.
+    // Another DXF in its place, then enough edits that the file's snapshot lies after it.
     let newer: &[u8] = b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nVISIBLE\n10\n0\n20\n0\n11\n5\n21\n5\n0\nENDSEC\n0\nEOF\n";
     let hash = AssetHash(ecad_file::schema::asset_hash(newer));
     f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: newer.into() });
-    let reloaded = Underlay { dxf: hash, ..u.clone() };
-    f.ledger.commit(Author::User, "reload", vec![Op::ModifyUnderlay { id, before: Box::new(u.clone()), after: Box::new(reloaded.clone()) }]).unwrap();
-    let mut at = reloaded;
+    let swapped = Underlay { dxf: hash, ..u.clone() };
+    f.ledger.commit(Author::User, "swap", vec![Op::ModifyUnderlay { id, before: Box::new(u.clone()), after: Box::new(swapped.clone()) }]).unwrap();
+    let mut at = swapped;
     let (every, _) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
     for i in 0..every * 2 {
         let moved = Underlay { at: Pt::new(i as f64, 0.0), ..at.clone() };

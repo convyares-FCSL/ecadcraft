@@ -4,7 +4,7 @@
 //! - Everything a page draws is written: lines, polylines, arcs, circles, solids, points, texts and block
 //!   references, with their layers, line types, text styles and blocks. Nothing is left out in silence.
 //! - The drawing's own layer `0` and `Standard` text style take the place of the library's.
-//! - A fill is a hatch, before everything it lies under.
+//! - A fill is a hatch, before everything it lies under. A blank area is a wipeout ([`super::dxf_area`]).
 //! - A text of several lines is one MTEXT; where that cannot hold it (a text fitted, slanted, mirrored or underlined) each
 //!   line is a text.
 //! - The drawing's groups (a device's symbols) are written with their members.
@@ -19,12 +19,12 @@ use craft_dxf::{Tag as DxfTag, Version};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{
     Common, Drawing, Entity, EntityKind, EntityStore, Fill, FillPattern, Group, HAlign, HVal, Lineweight, Paragraph, Text, Transparency, VAlign,
-    Wipeout,
 };
 use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
 use ecad_canvas::text::{self, Fonts};
 use ecad_model::geometry::units::{Degrees, Radians};
 
+use super::dxf_area::{self, Areas};
 use super::dxf_symbols::{Attributes, TAG};
 use crate::ProjectError;
 
@@ -83,9 +83,6 @@ fn common(c: &Common, handle: Option<u64>) -> m::Common {
     }
 }
 
-/// How far a curve's outline may be from the curve where a fill has to follow it, in millimetres.
-const FILL_TOLERANCE: f64 = 0.01;
-
 /// The fill of `e`, when it has one.
 fn fill(e: &Entity) -> Option<m::Entity> {
     let Fill { pattern, color, .. } = e.kind.fill()?;
@@ -100,7 +97,7 @@ fn hatch(shape: &EntityKind, pattern: FillPattern) -> m::Hatch {
         EntityKind::Circle(c) => vec![[c.center.x + c.radius, c.center.y, 1.0], [c.center.x - c.radius, c.center.y, 1.0]],
         _ => Vec::new(),
     };
-    let corner = Bounds2::from_points(shape.fill_outline(FILL_TOLERANCE)).min;
+    let corner = Bounds2::from_points(shape.fill_outline(dxf_area::TOLERANCE)).min;
     let base = [corner.x, corner.y];
     let (name, pattern_type, angle, scale, lines) = match pattern {
         FillPattern::Solid => ("SOLID", 1, 0.0, 1.0, Vec::new()),
@@ -170,12 +167,12 @@ fn paragraph(t: &Text) -> Option<m::MText> {
 }
 
 /// `e` without its fill as the library writes it; `handle` when something names it.
-fn entities(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
+fn entities(d: &Drawing, tags: &Attributes, areas: Areas, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
     match &e.kind {
         // Broken where the page breaks it: another program's font is as wide as it is.
         EntityKind::Paragraph(p) => {
             let text = text::broken(Fonts::shared(), d, p);
-            entities(d, tags, &Entity { kind: EntityKind::Text(text), ..e.clone() }, handle)
+            entities(d, tags, areas, &Entity { kind: EntityKind::Text(text), ..e.clone() }, handle)
         }
         EntityKind::Text(t) if t.value.contains('\n') => {
             if let Some(paragraph) = paragraph(t) {
@@ -184,6 +181,10 @@ fn entities(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> 
             let line = |(i, t): (usize, Text)| entity(d, tags, &Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
             t.lines().into_iter().enumerate().map(line).collect()
         }
+        EntityKind::Wipeout(w) => {
+            let lines = areas.lines(w, &e.common);
+            std::iter::once(entity(d, tags, e, handle)).chain(lines.iter().map(|l| entity(d, tags, l, None))).collect()
+        }
         // A DXF names its images' files and does not hold them: the export leaves them out.
         EntityKind::Picture(_) => Vec::new(),
         _ => vec![entity(d, tags, e, handle)],
@@ -191,10 +192,10 @@ fn entities(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> 
 }
 
 /// All of `store`: first the fills that lie under everything, then the shapes, a fill in place just under its own.
-fn shapes(d: &Drawing, tags: &Attributes, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
+fn shapes(d: &Drawing, tags: &Attributes, areas: Areas, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
     let in_place = |e: &Entity| e.kind.fill().is_some_and(|f| f.in_place);
     let under = store.iter().filter(|e| !in_place(e)).filter_map(|e| fill(e));
-    let rest = store.iter().flat_map(|e| fill(e).filter(|_| in_place(e)).into_iter().chain(entities(d, tags, e, handle(e))));
+    let rest = store.iter().flat_map(|e| fill(e).filter(|_| in_place(e)).into_iter().chain(entities(d, tags, areas, e, handle(e))));
     under.chain(rest).collect()
 }
 
@@ -249,7 +250,7 @@ fn entity(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> m:
         }
         EntityKind::Point(p) => m::EntityKind::Point { location: point(p.p), angle: degrees(p.angle) },
         EntityKind::Solid(s) => m::EntityKind::Solid { corners: s.corners.map(point) },
-        EntityKind::Wipeout(w) => m::EntityKind::Wipeout(mask(w)),
+        EntityKind::Wipeout(w) => m::EntityKind::Wipeout(dxf_area::wipeout(w)),
         EntityKind::Picture(p) => m::EntityKind::Point { location: point(p.center.to3(0.0)), angle: 0.0 },
         EntityKind::LwPolyline(p) => m::EntityKind::LwPolyline(m::LwPolyline {
             vertices: p
@@ -359,49 +360,13 @@ fn header(d: &Drawing) -> Vec<(String, Vec<DxfTag>)> {
     out
 }
 
-/// A blank area as DXF holds it: a picture of one pixel over the area's extents, without a file, cut to its outline.
-fn mask(w: &Wipeout) -> m::Image {
-    let b = Bounds2::from_points(w.boundary.iter().copied());
-    let lo = if b.is_empty() { Vec2::ZERO } else { b.min };
-    let side = |length: f64| if length > 0.0 { length } else { 1.0 };
-    let (width, height) = (side(b.width()), side(b.height()));
-    m::Image {
-        insert: [lo.x, lo.y, 0.0],
-        u: [width, 0.0, 0.0],
-        v: [0.0, height, 0.0],
-        size: [1.0, 1.0],
-        image_def: None,
-        // Shown, at any angle, cut to the outline.
-        display: 7,
-        clipping: true,
-        brightness: 50,
-        contrast: 50,
-        fade: 0,
-        clip_type: 2,
-        // In pixels from the middle of the top left one, y down.
-        clip: w.closed_boundary().iter().map(|p| [(p.x - lo.x) / width - 0.5, 0.5 - (p.y - lo.y) / height]).collect(),
-        clip_inverted: false,
-    }
-}
-
-/// What a program needs to know about [`mask`]'s kind of object before it reads one: DXF has it as an addition, which
-/// a file declares, with how many it holds.
-fn mask_class(format: Format, count: usize) -> Vec<DxfTag> {
-    let mut out =
-        vec![DxfTag::s(0, "CLASS"), DxfTag::s(1, "WIPEOUT"), DxfTag::s(2, "AcDbWipeout"), DxfTag::s(3, "ObjectDBX Classes"), DxfTag::i(90, 127)];
-    if format >= Format::R2004 {
-        out.push(DxfTag::i(91, i64::try_from(count).unwrap_or(0)));
-    }
-    out.extend([DxfTag::i(280, 0), DxfTag::i(281, 1)]);
-    out
-}
-
 /// `d`'s model space, with what it uses, as a DXF file of `version`.
 ///
 /// # Errors
 /// A shape the version cannot hold.
 pub(super) fn write(d: &Drawing, tags: &Attributes, version: Version) -> Result<Vec<u8>, ProjectError> {
     let format = Format::from(version);
+    let areas = Areas::of(d);
     let mut blocks = Vec::with_capacity(d.blocks.len());
     for (name, b) in d.blocks.iter() {
         blocks.push(BlockDef {
@@ -409,16 +374,17 @@ pub(super) fn write(d: &Drawing, tags: &Attributes, version: Version) -> Result<
             base: point(b.base),
             description: b.description.clone(),
             // No handle: a block's shapes may repeat the model's, and nothing names them.
-            entities: shapes(d, tags, &b.entities, &|_| None).into_iter().chain(tag_definition(d, tags, name)).collect(),
+            entities: shapes(d, tags, areas, &b.entities, &|_| None).into_iter().chain(tag_definition(d, tags, name)).collect(),
         });
     }
-    let entities = shapes(d, tags, &d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
-    let masks = d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())).filter(|e| matches!(e.kind, EntityKind::Wipeout(_))).count();
+    let handle = |e: &Entity| e.handle.0.saturating_add(HANDLE_OFFSET);
+    let entities = shapes(d, tags, areas, &d.model, &|e| Some(handle(e)));
+    let free = d.model.iter().map(|e| handle(e)).max().unwrap_or(HANDLE_OFFSET).saturating_add(1);
     let b = d.extents();
     let extents = if b.is_empty() { [0.0; 4] } else { [b.min.x, b.min.y, b.max.x, b.max.y] };
     let corner = |k: &str| d.header.point(k).unwrap_or(Vec3::ZERO);
     let (lo, hi) = (corner("LIMMIN"), corner("LIMMAX"));
-    let out = Out {
+    let mut out = Out {
         format,
         code_page: CODE_PAGE.into(),
         insunits: d.header.i64("INSUNITS", 4),
@@ -431,9 +397,9 @@ pub(super) fn write(d: &Drawing, tags: &Attributes, version: Version) -> Result<
         styles: text_styles(d),
         blocks,
         entities,
-        raw_classes: if masks > 0 { mask_class(format, masks) } else { Vec::new() },
         ..Out::default()
     };
+    areas.declare(d, &mut out, free);
     let (mut tags, left_out) = out.tags();
     if left_out > 0 {
         return Err(ProjectError::refused(format!("{left_out} shapes cannot be written to DXF {}.", version.year())));
@@ -444,6 +410,7 @@ pub(super) fn write(d: &Drawing, tags: &Attributes, version: Version) -> Result<
     for s in d.text_styles.iter() {
         keep_ours(&mut tags, "STYLE", &s.name);
     }
+    areas.carry(d, &mut tags);
     write_groups(&mut tags, &d.groups);
     Ok(if format.utf8() { craft_dxf::write_ascii_as(&tags, true).into_bytes() } else { craft_dxf::write_ascii_in(&tags, CODE_PAGE) })
 }

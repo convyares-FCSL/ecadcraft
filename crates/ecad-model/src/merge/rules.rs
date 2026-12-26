@@ -89,9 +89,6 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
         Obj::Underlay(u) => {
             if let Some(u) = m.underlays.get(&u) {
                 out.push((Obj::Page(u.page), Use::Whole));
-                if let Some(e) = u.enclosure {
-                    out.push((Obj::Enclosure(e), Use::Whole));
-                }
             }
         }
         Obj::PlacedImage(p) => {
@@ -160,7 +157,6 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
         }
         Obj::Enclosure(e) => {
             all.extend(m.panel_items.iter().filter(|(_, x)| x.enclosure == e).map(|(k, _)| Obj::PanelItem(*k)));
-            all.extend(m.underlays.iter().filter(|(_, x)| x.enclosure == Some(e)).map(|(k, _)| Obj::Underlay(*k)));
             all.extend(m.pages.iter().filter(|(_, p)| p.kind.enclosure() == Some(e)).map(|(k, _)| Obj::Page(*k)));
         }
         Obj::PanelItem(i) => {

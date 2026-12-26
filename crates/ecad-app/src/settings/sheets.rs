@@ -33,10 +33,13 @@ pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
 
 /// The fields of the dialog's top group: key, label.
-pub const FIELDS: [(&str, &str); 6] = [
-    ("title", "Title"),
-    ("drawing_number", "Drawing no."),
+pub const FIELDS: [(&str, &str); 9] = [
+    ("title", "Project title"),
+    ("drawing_number", "Drawing number"),
+    ("project_number", "Project number"),
     ("customer", "Customer"),
+    ("site", "Site"),
+    ("company", "Company"),
     ("status", "Status"),
     ("function", "Function"),
     ("location", "Location"),
@@ -84,7 +87,7 @@ pub enum SheetSize {
 /// sheets at the project's own rows), not in Properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popout {
-    /// Title, drawing number, customer, status, `=`/`+` defaults, free properties.
+    /// What the title block prints of the project, `=`/`+` defaults, free properties.
     Info,
     /// Sheet size and grid, reference style, page-number step, tag padding and prefixes.
     Settings,
@@ -201,12 +204,18 @@ pub enum Out {
     OpenFolder(std::path::PathBuf),
 }
 
+/// Whether a person made this property. One the app keeps a setting under has its own place in Settings.
+fn own_property(key: &str) -> bool {
+    use ecad_model::naming::keys::{Area, Holder, area_of, is_reserved_on};
+    area_of(key) == Area::Free && !is_reserved_on(Holder::Project, key)
+}
+
 impl ProjectProps {
     /// The dialog filled from `projectprops {}`'s reply.
     pub fn from_reply(v: &ProjectReply, read_only: bool, popout: Popout) -> Self {
         let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), v.field(k).unwrap_or_default().to_string())).collect();
         let sheet = SheetSpec::parse(&v.sheet).unwrap_or_default();
-        let others: Vec<(String, String)> = v.props.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+        let others: Vec<(String, String)> = v.props.iter().filter(|(k, _)| own_property(k)).map(|(k, x)| (k.clone(), x.clone())).collect();
         let step = v.page_number_step;
         let revision = match v.revisions.iter().rfind(|r| r.issued) {
             Some(r) => tr!(

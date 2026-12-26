@@ -18,7 +18,7 @@ use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 use crate::panel::{Footprint, footprint_area, footprints};
 
 /// What is under a point of a face.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PanelHit {
     Footprint(Footprint),
     Item(PanelItemId),

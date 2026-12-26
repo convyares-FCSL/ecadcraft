@@ -997,7 +997,7 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     let page = c.doc().page_order()[0].hex();
     let steps: Vec<(&str, Value)> = vec![
         ("pageprops", json!({"number": "100", "title": "Supply"})),
-        ("projectprops", json!({"title": "Panel 7", "customer": "ACME", "props": {"site": "Leeds"}})),
+        ("projectprops", json!({"title": "Panel 7", "customer": "ACME", "site": "Leeds"})),
         // Project settings: sheet, reference style, page-number step and tag settings.
         ("projectprops", json!({"sheet": "A2", "reference_style": "page-column", "page_number_step": 5, "tag_padding": 3})),
         ("newfolder", json!({"name": "Schematic layouts"})),

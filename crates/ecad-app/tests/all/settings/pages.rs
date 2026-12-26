@@ -100,7 +100,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     h.state_mut().cad.session.viewport_px = (1920.0, 1080.0);
     ok(
         &mut h,
-        r#"projectprops {"title":"Pump station PS-04","drawing_number":"PS04-E-001","customer":"Northfield Water","props":{"site":"Northfield treatment works, pump house 2","cover.notes":"All control wires are tri-rated unless stated.\nLine colours on the drawing are not the wire colours.\nA line through terminals means they are linked.\nCable core colours do not follow the wire colours."}}"#,
+        r#"projectprops {"title":"Pump station PS-04","drawing_number":"PS04-E-001","customer":"Northfield Water","site":"Northfield treatment works, pump house 2","props":{"cover.notes":"All control wires are tri-rated unless stated.\nLine colours on the drawing are not the wire colours.\nA line through terminals means they are linked.\nCable core colours do not follow the wire colours."}}"#,
     );
     for (i, s) in ["coil", "no", "nc", "lamp", "motor3", "fuse", "terminal_block"].iter().enumerate() {
         ok(&mut h, &format!(r#"place {{"symbol":"{s}","at":[{},150]}}"#, 60 + 40 * i));

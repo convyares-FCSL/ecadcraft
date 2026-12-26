@@ -33,9 +33,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    // Every file the server touches lies in the automation roots. The agent's commands reach no file (file and
-    // document commands are refused to agents), so the files are the project and what saving writes beside it:
-    // the project is checked here, before it is opened.
+    // Every file the server touches lies in the automation roots. The agent's commands name no file (file and
+    // document commands are refused to agents), so the files are the project, what saving writes beside it, and the drawings of
+    // panels from 3D, read by their fixed names under the read root. The project is checked here, before it is opened.
+    let read_root = roots.0.clone();
     let roots = match file_access::AutomationRoots::new(Some(std::path::Path::new(&roots.0)), Some(std::path::Path::new(&roots.1))) {
         Ok(r) => r,
         Err(e) => {
@@ -66,6 +67,10 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)) {
+            eprintln!("ecad-mcp: {e}");
+            return ExitCode::FAILURE;
+        }
         let writes = if write { "allowed" } else { "off" };
         eprintln!("ecad-mcp: live on 127.0.0.1:{port} when the ECAD window answers, headless until then; writes {writes}");
         return match server.serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock()) {
@@ -93,6 +98,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)) {
+        eprintln!("ecad-mcp: {e}");
+        return ExitCode::FAILURE;
+    }
     eprintln!("ecad-mcp: writes {}", if server.writes() { "on" } else { "off" });
     match server.serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,

@@ -62,10 +62,13 @@ pub struct PaletteRow {
 }
 
 /// The palette.
-pub const PALETTE: [PaletteRow; 16] = [
-    PaletteRow { label: "Project name", drops: Drops::Fields(&[("project:title", "Project")]), chip: "project" },
+pub const PALETTE: [PaletteRow; 19] = [
+    PaletteRow { label: "Project title", drops: Drops::Fields(&[("project:title", "Project title")]), chip: "project" },
     PaletteRow { label: "Drawing number", drops: Drops::Fields(&[("project:drawing_number", "Drawing no.")]), chip: "project" },
+    PaletteRow { label: "Project number", drops: Drops::Fields(&[("project:project_number", "Project number")]), chip: "project" },
     PaletteRow { label: "Customer", drops: Drops::Fields(&[("project:customer", "Customer")]), chip: "project" },
+    PaletteRow { label: "Site", drops: Drops::Fields(&[("project:site", "Site")]), chip: "project" },
+    PaletteRow { label: "Company", drops: Drops::Fields(&[("project:company", "Company")]), chip: "project" },
     PaletteRow { label: "Status", drops: Drops::Fields(&[("project:status", "Status")]), chip: "project" },
     PaletteRow { label: "Page title", drops: Drops::Fields(&[("page:title", "Page title")]), chip: "page" },
     PaletteRow { label: "Page number, of total", drops: Drops::Fields(&[("page:number", "Page"), ("page:total", "of")]), chip: "page" },

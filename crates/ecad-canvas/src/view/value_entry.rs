@@ -250,8 +250,8 @@ pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked
 }
 
 /// The text to send for a finished entry; `None`: send it as typed (a number alone). Empty boxes take the cursor's
-/// value. An entry measured from the last point (`last`, which `@` means) is sent with `@`. Any other is sent as the
-/// finished point, so what was shown is what is placed.
+/// value. An entry measured from the last point (`last`, which `@` means) is sent with `@`. Any other is sent as the finished
+/// point, so what was shown is what is placed.
 pub(super) fn complete(entry: &Entry<'_>, frame: &Frame, cursor: Vec2, last: Vec2) -> Option<String> {
     if !entry.split {
         return None;
@@ -321,6 +321,20 @@ mod tests {
 
     fn close(a: Option<Vec2>, b: Vec2) -> bool {
         a.is_some_and(|a| a.dist(b) < 1e-9)
+    }
+
+    #[test]
+    fn values_in_a_unit_of_the_prompts_own_are_shown_and_held_in_it() {
+        // A view at 1:5: a millimetre typed is 0.2 on the page.
+        let base = Vec2::new(100.0, 50.0);
+        let f = Frame { from: TypedFrom { zero: base, scale: 5.0 }, ..second_point(base) };
+        assert!((f.live(Format::Cartesian, Vec2::new(103.0, 50.0)).0 - 15.0).abs() < 1e-9);
+        let held = |text: &str| constrain(&parse(text, &f).unwrap(), &f, Vec2::new(120.0, 50.0), true);
+        assert!(close(Some(held("15<0")), Vec2::new(103.0, 50.0)));
+        assert!(close(Some(held("15,10")), Vec2::new(103.0, 52.0)));
+        // Sent as typed, whatever the last point was: the session measures it from the base, in the same unit.
+        assert_eq!(complete(&parse("15<0", &f).unwrap(), &f, base, base).as_deref(), Some("@15<0"));
+        assert_eq!(complete(&parse("15<0", &f).unwrap(), &f, base, Vec2::ZERO).as_deref(), Some("#15,0"));
     }
 
     #[test]

@@ -744,12 +744,10 @@ pub(crate) fn bring_back(file: &ecad_file::binding::Binding, settings: Option<&P
     out.changes = best.kept;
     if best.kept > 0 {
         out.line = Some(match best.kept {
-            1 if !resume => "1 change is not in the file yet. It is shown here, and stays in the recovery journal, which was left as it is.".into(),
-            k if !resume => {
-                format!("{k} changes are not in the file yet. They are shown here, and stay in the recovery journal, which was left as it is.")
-            }
-            1 => "1 change made just before ECAD last stopped was put back.".into(),
-            k => format!("{k} changes made just before ECAD last stopped were put back."),
+            1 if !resume => "1 change is not in the file yet. It is shown here.".into(),
+            k if !resume => format!("{k} changes are not in the file yet. They are shown here."),
+            1 => "ECAD stopped before it had finished saving. Your last change was put back.".into(),
+            k => format!("ECAD stopped before it had finished saving. Your last {k} changes were put back."),
         });
     }
     if resume {

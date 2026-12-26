@@ -48,18 +48,18 @@ impl Project {
         self.storage.file.project().or_else(|| self.storage.store.project())
     }
 
-    /// Work out again which images' bytes the file lacks. Only whether they are there is asked; a picture found
+    /// Work out again which images' bytes, and which part views of panels from 3D, the file lacks. Only whether they are there is asked; a picture found
     /// damaged stays so until its bytes are put back.
     pub(crate) fn find_lost_images(&mut self) {
         let doc = self.ledger.document();
         let known = &self.derived.inputs().lost_images;
         let mut lost = LostImages::new();
-        for i in doc.images().values() {
-            let there = self.ledger.kept_asset(&i.hash).is_some() || self.stored().is_none_or(|f| f.has_asset(&i.hash).unwrap_or(true));
+        for hash in doc.images().values().map(|i| i.hash).chain(ecad_electrical::panel::from_3d::views(doc)) {
+            let there = self.ledger.kept_asset(&hash).is_some() || self.stored().is_none_or(|f| f.has_asset(&hash).unwrap_or(true));
             if !there {
-                lost.insert(i.hash, Lost::Missing);
-            } else if known.get(&i.hash) == Some(&Lost::Damaged) {
-                lost.insert(i.hash, Lost::Damaged);
+                lost.insert(hash, Lost::Missing);
+            } else if known.get(&hash) == Some(&Lost::Damaged) {
+                lost.insert(hash, Lost::Damaged);
             }
         }
         if lost != **known {
@@ -67,7 +67,7 @@ impl Project {
         }
     }
 
-    /// The bytes of the picture `hash`, read now and checked; what is wrong with them when they are lost, which the
+    /// The bytes of the picture `hash` (an image's, or a part view), read now and checked; what is wrong with them when they are lost, which the
     /// Checks list then says.
     ///
     /// # Errors
@@ -88,7 +88,7 @@ impl Project {
         }
     }
 
-    fn say_lost(&mut self, hash: &AssetHash, found: Lost) {
+    pub(crate) fn say_lost(&mut self, hash: &AssetHash, found: Lost) {
         let known = &self.derived.inputs().lost_images;
         if known.get(hash) != Some(&found) {
             let mut lost = LostImages::clone(known);
@@ -98,7 +98,7 @@ impl Project {
     }
 
     /// [`Project::picture`] without telling the Checks list.
-    fn read_picture(&self, hash: &AssetHash) -> Result<Arc<[u8]>, Lost> {
+    pub(crate) fn read_picture(&self, hash: &AssetHash) -> Result<Arc<[u8]>, Lost> {
         match self.ledger.asset(hash) {
             Some(a) if ecad_file::schema::asset_hash(&a.bytes) == hash.0 => Ok(a.bytes),
             Some(_) => Err(Lost::Damaged),

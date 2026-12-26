@@ -276,13 +276,18 @@ impl TextSection {
                 for r in &mut self.rows {
                     ui.label(r.label);
                     let font_id = format!("ecad.projectsettings.text.{}.font", r.kind.word());
-                    TextEntry::new(&mut r.font, tr!("settings.text_styles.font"))
-                        .author_id(&font_id)
-                        .placeholder(tr!("settings.text_styles.project_font"))
-                        .width(ROW_FONT_WIDTH)
-                        .show(ui);
+                    // A box is more than one thing to the grid: each has a cell of its own, under its heading.
+                    ui.horizontal(|ui| {
+                        TextEntry::new(&mut r.font, tr!("settings.text_styles.font"))
+                            .author_id(&font_id)
+                            .placeholder(tr!("settings.text_styles.project_font"))
+                            .width(ROW_FONT_WIDTH)
+                            .show(ui);
+                    });
                     let height_id = format!("ecad.projectsettings.text.{}.height", r.kind.word());
-                    TextEntry::new(&mut r.height, tr!("settings.text_styles.height")).author_id(&height_id).width(HEIGHT_WIDTH).show(ui);
+                    ui.horizontal(|ui| {
+                        TextEntry::new(&mut r.height, tr!("settings.text_styles.height")).author_id(&height_id).width(HEIGHT_WIDTH).show(ui);
+                    });
                     // No text beside the box: its name is its column's heading.
                     let bold = ui.checkbox(&mut r.bold, "").accessible_name(tr!("settings.text_styles.bold"));
                     ecad_widgets::prim::author_id(&bold, &format!("ecad.projectsettings.text.{}.bold", r.kind.word()));

@@ -225,7 +225,7 @@ pub(crate) fn buttons(ui: &mut egui::Ui, sh: &mut PropsShared, list: &[Button]) 
     }
     ui.horizontal_wrapped(|ui| {
         for b in list {
-            if w::button(ui, b.label(), false, None).clicked() {
+            if w::button(ui, crate::text::label(b.label()), false, None).clicked() {
                 sh.buttons.push(b.clone());
             }
         }

@@ -285,7 +285,7 @@ impl ImagesView {
         let rows = &self.source.rows;
         let sizes: BTreeMap<AssetHash, u64> = rows.values().map(|r| (r.hash, r.bytes)).collect();
         let unused = rows.values().filter(|r| r.used.is_empty()).count();
-        let mut parts = vec![format!("{} {}", rows.len(), tr!("library.images.images"))];
+        let mut parts = vec![tr!("library.images.n_images", n = rows.len() as u64).to_string()];
         if unused > 0 {
             parts.push(format!("{unused} {}", tr!("library.images.not_used")));
         }

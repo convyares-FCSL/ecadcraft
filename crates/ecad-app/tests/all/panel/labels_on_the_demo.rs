@@ -43,7 +43,7 @@ fn key(d: &Document, tag: &str, shows: LabelShows) -> LabelKey {
 
 fn parts(d: &Document, page: PageId) -> Vec<PanelPart> {
     let styles = ecad_engine::styles::draw::DrawStyles::new(d, &ecad_model::palette::sheet::PAPER);
-    ecad_engine::panel::draw::parts_on_page(d, page, &styles, None)
+    ecad_engine::panel::draw::parts_on_page(d, page, &styles, &Default::default(), None)
 }
 
 /// What label `k` says and where its text stands, when it is drawn.

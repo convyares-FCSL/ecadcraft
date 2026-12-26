@@ -113,7 +113,7 @@ pub fn stretch_grip(kind: &EntityKind, index: usize, to: Vec2, free: bool) -> Op
         }
         EntityKind::LwPolyline(p) => stretch_polyline(p, index, to, delta)?,
         EntityKind::Solid(s) => set_xy(s.corners.get_mut(index)?, to),
-        EntityKind::Wipeout(w) => w.set_vertex(index, to)?,
+        EntityKind::Wipeout(w) => w.drag(index, to)?,
         // The first grip is its middle.
         EntityKind::Picture(p) => match index.checked_sub(1) {
             None => return Some(translated(kind, delta)),

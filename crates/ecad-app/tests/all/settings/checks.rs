@@ -7,7 +7,7 @@ use crate::pages::project_panel::{build, click, doc, head, new_app, ok};
 use ecad_app::settings::{Section, checks};
 use ecad_model::objects::fields::FieldId;
 use eframe::egui::Key;
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 type H = egui_kittest::Harness<'static, ecad_app::shell::app::App>;
 
@@ -62,6 +62,30 @@ fn each_checks_control_writes_one_field_rule_and_apply_asks_first() {
     assert!(!doc(&mut h).settings().fields.is_empty(), "one undo brings them back");
 }
 
+/// Require none is one step, and the ? beside it opens the check's Help.
+#[test]
+fn require_none_is_one_step_and_the_question_mark_opens_help() {
+    let mut h = build(new_app(), None);
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    on_part(&mut h);
+    let required = |h: &mut H| {
+        let d = doc(h);
+        FieldId::ALL.into_iter().filter(|f| ecad_electrical::required_fields::required(&d, *f).0).count()
+    };
+    let start = required(&mut h);
+    assert!(start > 0);
+    let before = head(&mut h);
+    click(&mut h, checks::NONE);
+    assert_eq!((required(&mut h), head(&mut h)), (0, before + 1), "none, in one transaction");
+    h.run_steps(3);
+    assert!(h.get_by_id(checks::NONE).accesskit_node().is_disabled(), "nothing left to turn off");
+    ok(&mut h, "u");
+    assert_eq!(required(&mut h), start, "one undo brings them back");
+    click(&mut h, checks::HELP);
+    h.run_steps(3);
+    assert!(h.query_all_by_label("Required fields left blank").next().is_some(), "the check's own topic");
+}
+
 /// Read only (a revision open) disables every control.
 #[test]
 fn read_only_disables_every_checks_control() {
@@ -76,7 +100,9 @@ fn read_only_disables_every_checks_control() {
         let id = format!("ecad.settings.checks.{id}");
         assert!(crate::common::get_by_key(&h, &id).accesskit_node().is_disabled(), "{id} disabled while read only");
     }
-    assert!(crate::common::get_by_key(&h, checks::APPLY).accesskit_node().is_disabled());
+    for id in [checks::APPLY, checks::NONE] {
+        assert!(crate::common::get_by_key(&h, id).accesskit_node().is_disabled(), "{id}");
+    }
 }
 
 /// Every check there is has its switch under one of the groups, whatever is added to the list of checks.

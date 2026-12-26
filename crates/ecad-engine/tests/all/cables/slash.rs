@@ -458,9 +458,7 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     let slash_handle = f.h.handle_of(f.page, item);
     let lines = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     assert!(lines[0].starts_with("Cable -W"), "{lines:?}");
-    assert_eq!(lines[1], format!("id {}", k.hex()));
-    // The view follows the `id` line.
-    assert_eq!(lines[2..], ["View: traditional", "Wires: 3", "  W0", "  W5", "  W10"]);
+    assert_eq!(lines[1..], ["View: traditional", "Wires: 3", "  W0", "  W5", "  W10"]);
     let w5 = f.h.route_handle(f.page, f.w5);
     let lines = f.h.p(|p| hover_lines(p, uid, w5)).unwrap();
     assert!(lines.iter().any(|l| l.starts_with("In cable -W")), "{lines:?}");
@@ -1729,7 +1727,7 @@ fn no_part_of_an_id_names_a_wire_line_or_cable() {
     let (cable, wire) = (*doc.cables().keys().next().unwrap(), *doc.wires().keys().next().unwrap());
     let page = doc.page_order()[0];
     let mut said: Vec<String> = Vec::new();
-    let mut hover = |lines: Vec<ecad_electrical::hover::HoverLine>| said.extend(lines.into_iter().map(|l| l.text).filter(|t| !t.starts_with("id ")));
+    let mut hover = |lines: Vec<ecad_electrical::hover::HoverLine>| said.extend(lines.into_iter().map(|l| l.text));
     hover(ecad_electrical::cables::hover::cable_lines(&doc, page, cable, None));
     hover(ecad_electrical::wires::hover::wire_lines(&doc, Some(wire), None, page));
     for t in doc.connection_points().keys() {

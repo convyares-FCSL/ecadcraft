@@ -320,8 +320,8 @@ fn the_typed_sheet_commands_still_work() {
     assert_eq!((&pp["number"], &pp["changed"]), (&json!("7"), &json!(true)));
     let read = h.run("pageprops", json!({})).unwrap_or(Value::Null);
     assert!(read.get("changed").is_none(), "no fields only reads: {read}");
-    let pr = h.run("projectprops", json!({"title": "Plant", "props": {"site": "North"}})).unwrap_or(Value::Null);
-    assert_eq!((&pr["title"], &pr["props"]["site"], &pr["changed"]), (&json!("Plant"), &json!("North"), &json!(true)));
+    let pr = h.run("projectprops", json!({"title": "Plant", "site": "North"})).unwrap_or(Value::Null);
+    assert_eq!((&pr["title"], &pr["site"], &pr["changed"]), (&json!("Plant"), &json!("North"), &json!(true)));
     let same = h.run("projectprops", json!({"sheet": null})).unwrap_or(Value::Null);
     assert_eq!(same["changed"], json!(false), "a null field writes nothing but is not a read");
     let rv = h.run("revision", json!({"description": "First", "drawn": "CV"})).unwrap_or(Value::Null);

@@ -2,7 +2,7 @@
 
 - **Open** and **Save As** use your system's own file dialogs; Save As can make a new folder.
 - **Open** keeps the project you have open until you choose another file; **Cancel** keeps it.
-- Every path you give (exports, Place drawing, CSV and DXF imports, a copied standard) is chosen with **Choose…** in the system's dialog, never typed.
+- Every path you give (exports, Background, CSV and DXF imports, a copied standard) is chosen with **Choose…** in the system's dialog, never typed.
 - After Save As the command line says **Saved to** and the file.
 - DXF files are named by the project, the page number and title (`demo 01 Supply.dxf`), so they sort in book order.
 - Publish writes into an `export` folder beside the project unless you choose another.
@@ -17,9 +17,13 @@
 - **A damaged file is found in every project you open.** ECAD checks the drawing as it opens and the file's history just after, and a damaged project becomes read-only, with the file left as it is.
 - **A damaged file opens at what is still sound.** Where such a file was refused before, it now opens read-only at the newest state that can be proved, says when that was and how many changes are missing, and Save As makes a sound new file from it.
 - **Saving on a network drive.** New and Save As work on a Windows share, and when the drive was away and is back, ECAD goes on writing to the file by itself. If somebody else changed the file meanwhile, it is left alone and Save As keeps your work as a copy.
-- **What ECAD says is done is never lost.** An agent's change is on the disk before the agent is told it is done, and a drawing from 3D is in the file as soon as it is placed.
-- **No command waits for the file**, also on a busy disk. Closing, Save As, a release, a branch, and adding a picture or a drawing from 3D still do.
+- **What ECAD says is done is never lost.** An agent's change is on the disk before the agent is told it is done, and a background drawing or an update from 3D is in the file as soon as it is there.
+- **No command waits for the file**, also on a busy disk. Closing, Save As, a release, a branch, and adding a picture, a background or an update from 3D still do.
 - **What you draw survives a crash of ECAD also while the disk is busy.** Closing says **Saving** when the file takes longer than a moment, and closes by itself when it is done.
 - **A damaged file that could no longer be written says so when you open it**, instead of keeping your work out of the file. Save As makes a sound copy, and the message names a picture that is lost.
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.
+- Enter in **New project**'s name creates the project.
+- After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
+- After **New project** the bottom bar shows the new project's own pages.
+- After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.

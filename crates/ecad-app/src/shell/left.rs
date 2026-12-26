@@ -119,6 +119,7 @@ impl App {
         let places = self.shell.state.cards.in_order();
         let now = self.shell.state.card_open;
         let mut set = Vec::new();
+        let mut reset = false;
         egui::Popup::new(egui::Id::unique("ecad.ribbon.panels"), ui.ctx().clone(), under, ui.layer_id())
             .kind(egui::PopupKind::Menu)
             .open_bool(&mut self.ribbon.panels)
@@ -135,7 +136,11 @@ impl App {
                 if ui.add_enabled(any_off, egui::Button::new(tr!("history.merge_dialog.show_all"))).clicked() {
                     set.extend(places.iter().map(|c| (*c, true)));
                 }
+                reset = ui.button(crate::text::label(RESET_LAYOUT)).on_hover_text(tr!("shell.cards.reset_layout_how")).clicked();
             });
+        if reset {
+            self.shell.state.reset_layout();
+        }
         if crate::shell::keys::escape_pressed(ui.ctx()) {
             self.ribbon.panels = false;
         }
@@ -156,6 +161,90 @@ impl App {
     /// Pin `card` (`on`) or unpin it: a pinned card never folds when another opens.
     pub fn pin_card(&mut self, card: Card, on: bool) {
         self.shell.state.card_open.set_pinned(card, on);
+    }
+}
+
+/// View ▸ Panels' **Reset layout**.
+pub const RESET_LAYOUT: &str = "Reset layout";
+/// The area `card` is drawn in.
+fn card_area(card: Card) -> egui::Id {
+    egui::Id::unique(("ecad.shell.card", card.index()))
+}
+
+/// The stable id of the inner edge of `card` at `side`, which sets the width of that side's panels; without a card, of the
+/// column a view draws itself.
+pub fn edge_id(side: Column, card: Option<Card>) -> egui::Id {
+    egui::Id::unique(("ecad.shell.side.edge", side as usize, card.map(Card::index)))
+}
+
+/// The least width the headers of each side's cards need: the grip, the longest name, the pin, the menu and the chevron.
+pub(crate) fn sync_least(t: &mut App, ui: &egui::Ui) {
+    for side in [Column::Left, Column::Right] {
+        let names = t
+            .shell
+            .state
+            .cards
+            .column(side)
+            .iter()
+            .map(|c| crate::shell::bar::text_width(ui, c.name(), ecad_widgets::tokens::ui_type::BODY_EMPHASIS));
+        let name = names.fold(0.0, f32::max);
+        t.shell.state.side_least[side as usize] = (space::M + space::L + name + space::S + 2.5 * MORE_W + space::L).ceil();
+    }
+}
+
+/// The inner edge of the cards at each side: drag it and every card there takes that width, in every workspace; a
+/// double-click gives back each workspace's own.
+pub(crate) fn side_edges(t: &mut App, ui: &egui::Ui, slots: &Slots) {
+    for side in [Column::Left, Column::Right] {
+        let Some(edge) = slots.edges[side as usize] else { continue };
+        // Each card has its piece, which lies on it whichever card is on top.
+        let mut pieces: Vec<(Option<Card>, Rect)> = Vec::new();
+        for c in t.shell.state.cards.column(side) {
+            let card = slots.bodies[c.index()].map_or(slots.card_heads[c.index()], |b| b.union(slots.card_heads[c.index()]));
+            if card.is_positive() {
+                pieces.push((Some(*c), Rect::from_x_y_ranges(edge.strip.x_range(), card.y_range())));
+            }
+        }
+        if pieces.is_empty() {
+            pieces.push((None, edge.strip));
+        }
+        let mut set = None;
+        for (card, at) in pieces {
+            let id = edge_id(side, card);
+            let area = egui::Area::new(id.with("area")).order(egui::Order::Middle).fixed_pos(at.min).constrain(false).movable(false);
+            let shown = area.show(ui.ctx(), |ui| {
+                ui.allocate_rect(at, egui::Sense::hover());
+                let r = ui.interact(at, id, egui::Sense::click_and_drag());
+                let label = if side == Column::Left { tr!("shell.cards.edge_left") } else { tr!("shell.cards.edge_right") };
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, label));
+                if r.hovered() || r.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    let line = Rect::from_center_size(at.center(), vec2(ecad_widgets::tokens::line::EMPHASIS_PX, at.height()));
+                    ui.painter().rect_filled(line, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent));
+                }
+                r
+            });
+            if let Some(c) = card {
+                ui.ctx().set_sublayer(egui::LayerId::new(egui::Order::Middle, card_area(c)), shown.response.layer_id);
+            }
+            let r = shown.inner;
+            if r.double_clicked() {
+                set = Some(None);
+            } else if r.dragged()
+                && let Some(p) = r.interact_pointer_pos()
+            {
+                set = Some(Some(edge.width_at(p.x)));
+            }
+        }
+        if let Some(width) = set {
+            let state = &mut t.shell.state;
+            state.side_width[side as usize] = width;
+            if width.is_some() {
+                // What is kept is the width shown.
+                state.side_width[side as usize] = Some(crate::shell::layout::side_width(state, side, slots.title_bar.width()));
+            }
+            ui.ctx().request_repaint();
+        }
     }
 }
 
@@ -231,7 +320,7 @@ pub(crate) fn card_layer(
     if dragging {
         drop_hint(&ctx, slots);
     }
-    let area = egui::Area::new(egui::Id::unique(("ecad.shell.card", card.index())))
+    let area = egui::Area::new(card_area(card))
         .order(if dragging { egui::Order::Foreground } else { egui::Order::Middle })
         .fixed_pos(whole.min)
         .constrain(false)
@@ -279,6 +368,8 @@ pub(crate) fn card_layer(
             // The body draws in a child that does not grow the card's area: a page click just beside the
             // card (in its shadow) reaches the page.
             let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(b));
+            // A short card cuts what it has no room for at its foot, never over the card under it.
+            inner.set_clip_rect(b.intersect(ui.clip_rect()));
             content(t, &mut inner, b);
             // Beside a table the card is full height: nothing to drag.
             if t.shell.state.workspace.shows_page(t.shell.state.tab()) {
@@ -464,7 +555,9 @@ pub(crate) fn float_card(
     // The pin, left of the "…" menu.
     let pin = Rect::from_center_size(pos2(more.left() - MORE_W / 2.0, y), vec2(MORE_W, head.height() - 2.0 * space::XS));
     let room = pin.left() - space::S - x;
-    if !summary.is_empty() && room > 0.0 {
+    // Cut to a letter or two it says nothing.
+    let least = SUMMARY_LEAST.min(crate::shell::bar::text_width(ui, summary, ecad_widgets::tokens::ui_type::SMALL));
+    if !summary.is_empty() && room >= least {
         let mut job = egui::text::LayoutJob::simple_singleline(
             summary.to_string(),
             crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
@@ -504,6 +597,8 @@ pub(crate) fn float_card(
 /// The chevron's side, and the "…" button's width.
 const CHEVRON: f32 = 10.0;
 const MORE_W: f32 = 22.0;
+/// The least room for the words after a card's name.
+const SUMMARY_LEAST: f32 = 56.0;
 
 /// What a card's header shows of its state: its height (none beside a table) and column, whether it is pinned,
 /// and whether Auto-collapse is on.

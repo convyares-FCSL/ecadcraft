@@ -382,7 +382,7 @@ fn a_write_protected_file_is_worked_on_and_gets_everything_once_it_can_be_writte
         return; // This user may write anything.
     }
     let (h, summary) = open(&dir, &path);
-    assert!(summary.contains("1 change "), "{summary}");
+    assert!(summary.contains("Your last change was put back."), "{summary}");
     let mut k = Kept { h, dir: dir.clone(), path: path.clone(), now: Instant::now() };
     k.wire(1);
     assert!(matches!(k.idle(), Saving::NotWritten(_) | Saving::ReadOnly));

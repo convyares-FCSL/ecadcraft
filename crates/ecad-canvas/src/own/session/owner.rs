@@ -383,16 +383,19 @@ impl Session {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
     }
 
-    /// How X and Y are typed and shown now: from the drawing's own origin, unless the owner says otherwise.
+    /// How X and Y are typed and shown now: from the drawing's own origin, unless the prompt or the owner says otherwise.
     pub(crate) fn typed_from(&self) -> TypedFrom {
+        if let Some((unit, zero)) = self.current_prompt().and_then(|p| p.unit.zip(p.base)) {
+            return TypedFrom { zero, scale: 1.0 / unit };
+        }
         self.owner_typed_from().unwrap_or(TypedFrom { zero: Vec2::ZERO, scale: self.read_in().scale })
     }
 
-    /// What the owner says of points typed for the running command.
+    /// What the owner says of points typed for the running command; nothing of a prompt with a unit of its own.
     pub(super) fn owner_typed_from(&self) -> Option<TypedFrom> {
         let command = self.running.as_ref()?.id.as_str();
         let (uid, owner) = self.owner()?;
-        let prompt = self.command_prompt()?;
+        let prompt = self.command_prompt().filter(|p| p.unit.is_none())?;
         look(&owner, |o| o.typed_from(uid, command, &prompt, self.cursor)).flatten()
     }
 

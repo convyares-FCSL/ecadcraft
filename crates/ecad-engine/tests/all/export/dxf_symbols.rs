@@ -17,7 +17,7 @@ use crate::common::{H, id, place};
 fn written(h: &mut H, page: PageId, explode: bool) -> DxfFile {
     let (doc, tol) = (h.doc(), h.p(|p| p.tolerance));
     let o = Options { explode, ..Options::default() };
-    export(&doc, "demo", &[page], &BTreeSet::new(), tol, None, &o, &mut |_, _| true).unwrap().remove(0)
+    export(&doc, "demo", &[page], &Default::default(), &BTreeSet::new(), tol, None, &o, &mut |_, _| true).unwrap().remove(0)
 }
 
 fn read(file: &DxfFile) -> Drawing {
