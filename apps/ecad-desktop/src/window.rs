@@ -4,11 +4,17 @@
 //! under [`APP_ID`]) and restores them at the next launch. The first launch opens centred; a later
 //! one goes back where the window was (centring would move it). egui's own memory is not kept.
 //!
+//! Windows gives a minimised window no size and a place off every screen, and eframe saves that. So a size below
+//! [`MIN_SIZE`], which no one can give the window, is never kept: the state from before it stays saved ([`LastWindow`]),
+//! and one found in the file at the start is taken out of it ([`without_unusable_window`]), as if none was saved.
+//!
 //! The first launch opens at [`DEFAULT_SIZE`] and then grows to the largest size that fits its
 //! monitor ([`FirstFit`]), so the left panel, the main view and the open right panel all show on a
 //! 1920 × 1080 screen. The shell's collapse rule still applies to a smaller window.
 //!
 //! This module excludes the wgpu surface and buffer settings, which `main` adds.
+
+use std::collections::HashMap;
 
 use craft_host::target::Backend;
 use craft_window::policy::{self, Decision, Frame, TitleBarPref};
@@ -98,15 +104,79 @@ impl FirstFit {
     }
 }
 
-/// Whether eframe's storage file (`app.ron`, a map of keys to strings) holds a saved main window
-/// state. An unreadable or malformed file counts as none, as it does for eframe.
-pub fn saved_window(app_ron: &str) -> bool {
-    ron::from_str::<std::collections::HashMap<String, String>>(app_ron).is_ok_and(|kv| kv.contains_key(WINDOW_KEY))
+/// What eframe's storage file (`app.ron`) holds: a map of keys to strings. An unreadable or malformed file counts as
+/// empty, as it does for eframe.
+fn stored(app_ron: &str) -> HashMap<String, String> {
+    ron::from_str(app_ron).unwrap_or_default()
 }
 
-/// The window state from the last session is saved and will be restored.
-pub fn restores_window() -> bool {
-    eframe::storage_dir(APP_ID).and_then(|dir| std::fs::read_to_string(dir.join("app.ron")).ok()).is_some_and(|ron| saved_window(&ron))
+/// Whether `app.ron` holds a saved main window state.
+pub fn saved_window(app_ron: &str) -> bool {
+    stored(app_ron).contains_key(WINDOW_KEY)
+}
+
+/// Whether the window can be opened as the saved `state` says: its size when not maximized is not below [`MIN_SIZE`]. One
+/// eframe cannot read is left to eframe, which then restores nothing.
+fn usable(state: &str) -> bool {
+    /// A window of the smallest size is not a whole number of points at every scale.
+    const ROUNDING: f32 = 1.0;
+    let size = |axis: &str| {
+        let state: ron::Value = ron::from_str(state).ok()?;
+        match field(field(field(state, "normal_geometry")?, "inner_size_points")?, axis)? {
+            ron::Value::Number(n) => Some(n.into_f64()),
+            _ => None,
+        }
+    };
+    let holds = |axis: &str, least: f32| size(axis).is_none_or(|s| s >= f64::from(least - ROUNDING));
+    holds("x", MIN_SIZE[0]) && holds("y", MIN_SIZE[1])
+}
+
+/// The field `name` of a struct written as RON.
+fn field(of: ron::Value, name: &str) -> Option<ron::Value> {
+    let ron::Value::Map(fields) = of else { return None };
+    fields.into_iter().find(|(k, _)| matches!(k, ron::Value::String(k) if k == name)).map(|(_, v)| v)
+}
+
+/// `app.ron` without a window state that must not be restored; `None` when there is none to take out.
+pub fn without_unusable_window(app_ron: &str) -> Option<String> {
+    let mut all = stored(app_ron);
+    all.remove(WINDOW_KEY).filter(|state| !usable(state))?;
+    ron::ser::to_string_pretty(&all, ron::ser::PrettyConfig::default()).ok()
+}
+
+/// The window state the last session saved and this one restores, once one that cannot be used is out of the file. Call
+/// before the window opens.
+pub fn restored_window() -> Option<String> {
+    let file = eframe::storage_dir(APP_ID)?.join("app.ron");
+    let text = std::fs::read_to_string(&file).ok()?;
+    let Some(mended) = without_unusable_window(&text) else { return stored(&text).remove(WINDOW_KEY) };
+    if let Err(e) = std::fs::write(&file, mended) {
+        log::warn!("the saved window size could not be taken out of {}: {e}", file.display());
+    }
+    None
+}
+
+/// The last window state worth restoring, so that closing a minimised window does not lose its size and place.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LastWindow(Option<String>);
+
+impl LastWindow {
+    /// `restored`: what this session opened with ([`restored_window`]).
+    pub fn new(restored: Option<String>) -> Self {
+        Self(restored)
+    }
+
+    /// Call at each save with the state eframe is about to write; returns the one to write instead, if another.
+    pub fn keep(&mut self, saving: Option<&str>) -> Option<String> {
+        let state = saving?;
+        if !usable(state) {
+            return self.0.clone();
+        }
+        if self.0.as_deref() != Some(state) {
+            self.0 = Some(state.to_string());
+        }
+        None
+    }
 }
 
 /// Who draws the window's frame, decided once before the window opens: `None` leaves it to the desktop. ECAD draws it
@@ -144,7 +214,7 @@ pub fn options(restoring: bool) -> eframe::NativeOptions {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_SIZE, FirstFit, MIN_SIZE, fit_to_monitor, options, saved_window};
+    use super::{DEFAULT_SIZE, FirstFit, LastWindow, MIN_SIZE, fit_to_monitor, options, saved_window, without_unusable_window};
     use eframe::egui::{Rect, ViewportCommand, ViewportInfo, pos2, vec2};
 
     /// Left panel, tool strip, main view's minimum and right panel at their defaults.
@@ -215,6 +285,55 @@ mod tests {
         let o = options(true);
         assert!(!o.centered, "centring would move a restored window");
         assert!(o.persist_window);
+    }
+
+    /// As `app.ron` holds it.
+    fn state(at: &str, scale: &str, size: &str, maximized: bool) -> String {
+        format!("(normal_geometry:(outer_position_pixels:{at},scale_factor:{scale},inner_size_points:{size}),fullscreen:false,maximized:{maximized})")
+    }
+
+    #[test]
+    fn a_window_closed_while_minimised_is_saved_as_it_was_before() {
+        let was = state("Some((x:2100.0,y:40.0))", "1.0", "(x:1680.0,y:940.0)", false);
+        let mut last = LastWindow::new(Some(was.clone()));
+        // What eframe reads from a minimised window, and what it makes of that at the next start.
+        for bad in
+            [state("Some((x:-32000.0,y:-32000.0))", "1.0", "(x:0.0,y:0.0)", false), state("Some((x:0.0,y:0.0))", "1.0", "(x:64.0,y:64.0)", false)]
+        {
+            assert_eq!(last.keep(Some(&bad)), Some(was.clone()), "the size and the place it had");
+        }
+        // One moved and made smaller since is what is kept.
+        let now = state("Some((x:10.0,y:20.0))", "1.5", "(x:1000.0,y:600.0)", false);
+        assert_eq!(last.keep(Some(&now)), None, "it is saved as it is");
+        assert_eq!(last.keep(Some(&state("None", "1.5", "(x:0.0,y:0.0)", false))), Some(now));
+        // With nothing known from before there is nothing to put in its place.
+        assert_eq!(LastWindow::new(None).keep(Some(&state("None", "1.0", "(x:0.0,y:0.0)", false))), None);
+    }
+
+    #[test]
+    fn a_maximised_window_is_kept_as_one_whatever_its_other_size_is() {
+        let max = state("Some((x:0.0,y:0.0))", "1.0", "(x:1680.0,y:940.0)", true);
+        let mut last = LastWindow::new(None);
+        assert_eq!(last.keep(Some(&max)), None);
+        assert_eq!(last.keep(Some(&state("None", "1.0", "(x:0.0,y:0.0)", false))), Some(max));
+    }
+
+    #[test]
+    fn a_saved_size_below_the_smallest_is_not_restored() {
+        let file = |window: &str| format!("{{\"window\": {window:?}, \"other\": \"{{}}\"}}");
+        let bad = file(&state("Some((x:0.0,y:0.0))", "1.0", "(x:64.0,y:64.0)", false));
+        let mended = without_unusable_window(&bad).expect("it is taken out");
+        assert!(!saved_window(&mended), "so the window opens as at the first launch: {mended}");
+        assert!(mended.contains("other"), "all else stays: {mended}");
+        for good in [
+            file(&state("Some((x:0.0,y:0.0))", "1.0", "(x:900.0,y:560.0)", false)),
+            // The pixels of a smallest window are not whole points at 125 %.
+            file(&state("Some((x:0.0,y:0.0))", "1.25", "(x:899.2,y:559.2)", false)),
+            "{\"other\": \"{}\"}".to_string(),
+            "not ron at all".to_string(),
+        ] {
+            assert_eq!(without_unusable_window(&good), None, "{good}");
+        }
     }
 
     #[test]
