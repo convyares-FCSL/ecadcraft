@@ -135,7 +135,8 @@ ECAD traces from the subject's net (each core's net, for a cable) through the co
 reaches the **load side** of a protective device: a fuse, MCB, RCD, RCBO, motor circuit breaker, a fuse of a fuse
 bank, or a fuse position of a terminal strip. It passes through terminal blocks, connector pins, contacts (by their
 pin pairs, `13`–`14`, `L1`–`T1`; a change-over between its common and either way out), and RCDs, overload relays and switches worked by hand (a main isolator) by pole;
-any other device stops it. With no protective device between, a wire on the + of a power supply is judged by the supply's own
+any other device stops it. The load side is that of a device's poles only: its auxiliary contact (`13`–`14`, `95`–`96`) is a
+contact like any other, and what is wired to it belongs to the breaker or fuse that feeds the contact. With no protective device between, a wire on the + of a power supply is judged by the supply's own
 **Output current**: `24V-01 carries 3 A; -G01 is 20 A`, and a wire from a transformer by its rated secondary current.
 One from the incoming supply is judged by what that is **Protected at**, when typed ([Wires](wires.md#what-a-supply-is-protected-at)). Wires from
 a DC supply that feed breakers only count those breakers, and wires in parallel share the current: the rule and its exceptions

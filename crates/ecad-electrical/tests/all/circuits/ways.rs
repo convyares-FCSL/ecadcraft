@@ -18,8 +18,8 @@ use ecad_model::geometry::units::Amps;
 use ecad_model::objects::devices::{Breaker, Load, Operator, Protection, Switching, TerminalStrip};
 use ecad_model::{
     Aid, AidId, Color, ConductorId, ConnectionPoint, ConnectionPointId, DefinitionId, Device, DeviceId, DeviceType, Document, Form, Item, ItemId,
-    ItemKind, LayerId, NetId, PageId, PartRole, Pt, Representation, RepresentationId, Role, Route, RouteEnd, RouteId, Style, Subject, SymbolInstance,
-    Wire, WireId,
+    ItemKind, LayerId, NetId, PageId, PartRole, PointRole, Pt, Representation, RepresentationId, Role, Route, RouteEnd, RouteId, Style, Subject,
+    SymbolInstance, Wire, WireId,
 };
 
 use super::wire_loads::Rng;
@@ -279,7 +279,7 @@ impl Circuit {
         let (strip, page) = (DeviceId(1), PageId(1));
         let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         doc.edit_parts(|d| {
-            let mut add = |t: usize, owner: DeviceId, label: String, key: Option<&str>| {
+            let mut add = |t: usize, owner: DeviceId, label: String, key: Option<&str>, role: Option<PointRole>| {
                 let p = ConnectionPoint {
                     owner: owner.into(),
                     label: Some(label.parse().unwrap()),
@@ -288,7 +288,7 @@ impl Circuit {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
-                    role: None,
+                    role,
                 };
                 d.connection_points.insert(point(t), p);
             };
@@ -301,12 +301,12 @@ impl Circuit {
                 match is {
                     Is::Source => {
                         d.devices.insert(id, device(DeviceType::Protection(Protection::Mcb(Breaker::default()))));
-                        add(t, id, "2".into(), None);
+                        add(t, id, "2".into(), None, Some(PointRole::Output));
                     }
                     Is::Load(amps) => {
                         let load = Load { rated_current: Some(Amps(*amps)), ..Load::default() };
                         d.devices.insert(id, device(if *amps > 0.0 { DeviceType::Load(load) } else { DeviceType::General }));
-                        add(t, id, "X".into(), None);
+                        add(t, id, "X".into(), None, None);
                     }
                     Is::Side(_) => {}
                 }
@@ -316,22 +316,22 @@ impl Circuit {
                     Kind::Contact => {
                         let id = DeviceId(10_000 + i as u128);
                         d.devices.insert(id, device(DeviceType::Switching(Switching { operator: Operator::Manual, ..Switching::default() })));
-                        add(*a, id, "13".into(), None);
-                        add(*b, id, "14".into(), None);
+                        add(*a, id, "13".into(), None, None);
+                        add(*b, id, "14".into(), None, None);
                         continue;
                     }
                     Kind::Pole(q) => {
                         // 3 and 4, 5 and 6, 7 and 8, 13 and 14: 1 and 2 are the source's own.
                         let supply = [3, 5, 7][i % 3] + 10 * (i / 3);
-                        add(*a, breakers[*q], supply.to_string(), None);
-                        add(*b, breakers[*q], (supply + 1).to_string(), None);
+                        add(*a, breakers[*q], supply.to_string(), None, Some(PointRole::Supply));
+                        add(*b, breakers[*q], (supply + 1).to_string(), None, Some(PointRole::Output));
                         continue;
                     }
                     Kind::Disconnect => StarterKey::TerminalBlockDisconnect,
                     Kind::Fuse => StarterKey::TerminalBlockFuse,
                 };
-                add(*a, strip, (i + 1).to_string(), Some(".1.1"));
-                add(*b, strip, (i + 1).to_string(), Some(".1.2"));
+                add(*a, strip, (i + 1).to_string(), Some(".1.1"), None);
+                add(*b, strip, (i + 1).to_string(), Some(".1.2"), None);
                 let (n, definition) = (1 + i as u128, DefinitionId(1 + u128::from(*kind == Kind::Fuse)));
                 d.definitions.insert(definition, starter(key).definition().unwrap().clone());
                 let kind = ItemKind::Symbol(SymbolInstance { definition, placement: Default::default() });

@@ -70,6 +70,9 @@ wires are not judged.
 
 **Exceptions.**
 
+- *An auxiliary contact.* Only what is on a breaker's or fuse's own poles is behind it. A wire on its auxiliary contact (`13`–`14`,
+  `21`–`22`, `95`–`96`) is sized for the device that feeds the contact, however large the breaker the contact is part of. Which points
+  are the poles' is each point's **Side** in **Properties ▸ Symbol ▸ Connection points**, set when the symbol is placed, not its number.
 - *A DC power supply that feeds breakers only.* It limits its own current, so a wire from it may be sized for the breakers it
   feeds: their In added up, never more than the output current. All of these must hold, else the output current counts:
   - all that the wire feeds, through terminals and branches, is breakers, fuses, fuse banks or electronic circuit protectors, each with its rating typed. A
@@ -91,7 +94,8 @@ wires are.
 
 **Fine.** A 40 A supply feeds a terminal, and from there two 6 A breakers in the same enclosure. The wire to the terminal
 counts 6 + 6 = 12 A: 1.5 mm² that carries 15 A passes. Each wire to a breaker counts 6 A. An electronic circuit protector
-in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A.
+in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A. The 16 A breaker -Q01 has a contact
+13/14 fed by the 2 A breaker -Q02: the wire from 14 to a lamp counts 2 A.
 
 **Not fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A. A wire from it that carries 8 A is an error, though only a
 2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to

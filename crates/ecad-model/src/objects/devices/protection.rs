@@ -23,9 +23,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, RatingField};
+use crate::{DeviceType, PointRole};
 
 use crate::geometry::units::{Amps, KiloAmps, MilliAmps, RatedVoltage};
 
@@ -131,35 +131,23 @@ impl ProtectionKind {
 }
 
 impl Protection {
-    /// Whether its pin labelled `label` is on the load side: the even-numbered pins of a fuse, a fuse terminal, an MCB, a
-    /// motor circuit breaker and an RCBO (and an RCBO's `N2`); a fuse bank's numbered outputs; an electronic circuit
-    /// protector's channels, not its signal contact. An RCD and an overload relay have none: they pass on what feeds them.
-    pub fn load_side(&self, label: &str) -> bool {
-        let n = label.parse::<u32>().ok();
-        let even = n.is_some_and(|n| n % 2 == 0 && n > 0);
+    /// Whether its connection point `point` is on the load side: an output ([`PointRole::Output`]) of an overcurrent
+    /// device, for an electronic circuit protector that of one of its channels. A contact's points have no side. An RCD and
+    /// an overload relay have none: they pass on what feeds them.
+    pub fn load_side(&self, point: &crate::ConnectionPoint) -> bool {
+        let output = point.role == Some(PointRole::Output);
         match self {
-            Protection::FuseBank(_) => n.is_some_and(|n| n >= 1),
-            Protection::ElectronicProtector(p) => n.is_some_and(|n| (1..=u32::from(p.channels)).contains(&n)),
-            Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::Mcb(_) | Protection::MotorBreaker(_) => even,
-            Protection::Rcbo(_) => label == "N2" || even,
-            Protection::Rcd(_) | Protection::Overload(_) => false,
-        }
-    }
-
-    /// Whether `point`, not on the load side, is where a device with outputs is fed: a fuse bank at any but its minus and
-    /// its earth, an electronic circuit protector at its + only, as it also has a signal contact and a reset input.
-    pub fn fed_at(&self, point: &crate::ConnectionPoint) -> bool {
-        use crate::Polarity;
-        match self {
-            Protection::ElectronicProtector(_) => point.polarity == Some(Polarity::Plus),
+            Protection::ElectronicProtector(p) => {
+                let n = point.label.as_deref().and_then(|l| l.parse::<u32>().ok());
+                output && n.is_some_and(|n| (1..=u32::from(p.channels)).contains(&n))
+            }
             Protection::Fuse(_)
             | Protection::FuseTerminalBlock(_)
             | Protection::Mcb(_)
-            | Protection::Rcd(_)
             | Protection::Rcbo(_)
             | Protection::FuseBank(_)
-            | Protection::MotorBreaker(_)
-            | Protection::Overload(_) => !point.protective_earth && point.polarity != Some(Polarity::Minus),
+            | Protection::MotorBreaker(_) => output,
+            Protection::Rcd(_) | Protection::Overload(_) => false,
         }
     }
 
@@ -605,7 +593,6 @@ pub struct FuseBank {
 /// let p = Protection::ElectronicProtector(ElectronicProtector { channels: 4, settings, ..Default::default() });
 /// assert_eq!(p.to_string(), "1: 4 A; 2: 6 A");
 /// assert_eq!((p.rated_current(Some(2)), p.rated_current(Some(3))), (Some(Amps(6.0)), None));
-/// assert!(p.load_side("4") && !p.load_side("14"));
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

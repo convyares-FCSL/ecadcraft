@@ -406,17 +406,15 @@ fn fed_at(doc: &Document, supply: DeviceId, c: DeviceId, t: ConnectionPointId, s
         };
     }
     let Some(point) = doc.connection_points().get(&t) else { return Feeds::Other };
-    let label = point.label.as_deref().unwrap_or_default();
     match trace::overcurrent(doc, c) {
-        Some(p) if p.load_side(label) || point.protective_earth => Feeds::Other,
-        Some(p) if p.kind().by_output() && !p.fed_at(point) => Feeds::Other,
+        Some(_) if point.role != Some(ecad_model::PointRole::Supply) => Feeds::Other,
         Some(p) if p.kind().by_output() => {
             let mut amps = 0.0;
             for (out, x) in doc.connection_points_of(c) {
-                let label = x.label.as_deref().unwrap_or_default();
-                if !p.load_side(label) {
+                if !p.load_side(x) {
                     continue;
                 }
+                let label = x.label.as_deref().unwrap_or_default();
                 match trace::amps_of(doc, c, Some(label)) {
                     Some(a) => amps += a,
                     None if !doc.ends_at(out).is_empty() => return Feeds::Other,

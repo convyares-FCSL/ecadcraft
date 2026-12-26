@@ -510,11 +510,13 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
         _ => Default::default(),
     };
     let mut definition = None;
+    let mut device_type = None;
     for op in &mut ops {
         if let Op::CreateDevice { device: d, .. } = op {
             d.device_type = DeviceType::Protection(Protection::FuseTerminalBlock(SingleFuse { rating: rating.clone(), serves: None }));
             d.main = (!part.is_blank()).then(|| Box::new(part.clone()));
             definition = d.definition;
+            device_type = Some(d.device_type.clone());
         }
     }
     let definition = definition.ok_or(CmdError::refused("The fuse terminal has no symbol."))?;
@@ -527,7 +529,8 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
         let d = d.ok_or_else(|| CmdError::refused(format!("{tag}:{at} has a clamp {clamp}, and a fuse terminal has two.")))?;
         ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: x.clone() });
         let label = d.label.clone().map_or_else(|| crate::devices::point_label(&clamp.to_string()), Ok)?;
-        let x = ConnectionPoint { owner: device.into(), label: Some(label), key: Some(d.key.clone()), role: None, ..x.clone() };
+        let role = crate::symbols::starts_on(device_type.as_ref(), drawn, d, &label);
+        let x = ConnectionPoint { owner: device.into(), label: Some(label), key: Some(d.key.clone()), role, ..x.clone() };
         ops.push(Op::AddConnectionPoint { id: *t, connection_point: x });
         places.insert(*t, d.at);
     }

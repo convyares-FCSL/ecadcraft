@@ -459,7 +459,7 @@ pub struct ConnectionPoint {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protective_earth: bool,
     /// Which side of its device it is on, for a device that passes power through (a power supply, a
-    /// transformer): seeded from its symbol's terminal marking when the point is made, changed per
+    /// transformer, a protective device): seeded from its symbol's terminal marking when the point is made, changed per
     /// device by [`crate::Op::ModifyConnectionPoint`], never re-read from the symbol. `None` when not
     /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -492,9 +492,9 @@ crate::word_enum! {
     /// Which side of a device that passes power through a connection point is on.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum PointRole {
-        /// Where power comes in: a power supply's mains, a transformer's primary.
+        /// Where power comes in: a power supply's mains, a transformer's primary, a breaker's line side.
         Supply,
-        /// Where power goes out to what it feeds.
+        /// Where power goes out to what it feeds: a power supply's +, a breaker's load side.
         Output,
     }
 }
