@@ -396,10 +396,14 @@ impl Generic for Bom {
     }
 }
 
-/// The wire report, a page at a time, or written to a CSV or Excel file. Changes nothing in the project.
+/// Every wire by its number with every column there is, or one report's rows and columns in its order, a page at a time, or
+/// written to a CSV or Excel file. Changes nothing in the project.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WirelistParams {
+    /// List this report, by its id or name, as its page and a release list it (default: every wire).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
     /// Write the list to this file instead: CSV, or an Excel workbook when its name ends in `.xlsx`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -431,6 +435,12 @@ impl Generic for Wirelist {
     fn run(p: WirelistParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireRowIds>>, CmdError> {
         let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
+        if let Some(said) = &p.report {
+            let (id, r) = super::report::find(cx.doc, said)?;
+            let l = o.listed(cx.doc, id).ok_or(CmdError::refused("The report is no longer in the project."))?;
+            let ids = l.wires.iter().map(|w| WireRowIds { wire: *w }).collect();
+            return report_result(cx.doc, l.table.clone(), &l.columns, ids, pg, "wire", r.name.as_str());
+        }
         let t = o.wire_table();
         report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire", "Wires")
     }

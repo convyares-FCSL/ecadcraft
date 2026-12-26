@@ -606,6 +606,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 m.ignored = merge_ignored([&a.ignored, &t.ignored, &s.ignored]);
                 m.bom_orders = merge_orders(ctx, obj, [&a.bom_orders, &t.bom_orders, &s.bom_orders]);
                 m.output_sets = super::output_set::merge(ctx, obj, [&a.output_sets, &t.output_sets, &s.output_sets]);
+                m.reports = super::report::merge(ctx, obj, [&a.reports, &t.reports, &s.reports]);
                 m.settings = merge_settings(ctx, obj, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }

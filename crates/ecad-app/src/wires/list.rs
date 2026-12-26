@@ -1,5 +1,5 @@
 //! Wiring ▸ Wires: every wire, grouped by potential (or page, cable, none), as the one table over
-//! the wire report (`ReportModels::wire_table`). Number, potential, from, to, colour (with its bar),
+//! the wire report (`ReportModels::wire_table_of`). Number, potential, from, to, colour (with its bar),
 //! size, wire type, page and status (a tick when fine) are read from the drawing, and Rating from
 //! the kept rating results. Length is typed here (`setprop`), as in Properties. Ferrules is the ferrule the wire's
 //! type names, read here and typed on the type; a dash without one. A provisional wire number is marked. The rest is changed on the wire's page.
@@ -165,6 +165,20 @@ const FIELDS: [(ColumnId, ecad_model::objects::fields::FieldId); 4] = {
     use ecad_model::objects::fields::FieldId as F;
     [(WIRE, F::WireNumber), (POTENTIAL, F::WirePotential), (COLOUR, F::WireColours), (SIZE, F::WireSize)]
 };
+
+/// The report's columns the tab, its right panel and Potentials read.
+const READ: [WireColumn; 10] = [
+    WireColumn::WireNumber,
+    WireColumn::Potential,
+    WireColumn::From,
+    WireColumn::To,
+    WireColumn::Colour,
+    WireColumn::CrossSection,
+    WireColumn::WireType,
+    WireColumn::Page,
+    WireColumn::Cable,
+    WireColumn::Core,
+];
 
 /// The columns the grouping reads, not shown.
 const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
@@ -347,7 +361,7 @@ impl WiresView {
             return;
         }
         self.seen = Some(key);
-        self.source.rows.take(o.wire_table());
+        self.source.rows.take(o.wire_table_of(&READ));
         self.source.cols = crate::reports::report::named_columns(columns(), &FIELDS, o.field_names());
         self.gos = o.wires().iter().map(|w| w.go).collect();
         // The rows are in number order, so a new number moves them: the same wires stay selected.

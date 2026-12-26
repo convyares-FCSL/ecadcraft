@@ -319,16 +319,18 @@ pub struct NewPageKind {
     pub style: Option<strip_pages::StripPageForm>,
     /// The one strip a terminal plan shows.
     pub strip: Option<DeviceId>,
+    /// The report a report page shows.
+    pub report: Option<ecad_model::ReportId>,
 }
 
-/// `newpage`'s `generated`, `style` and `strip` read together. A terminal plan page's style is
+/// `newpage`'s `generated`, `style`, `strip` and `report` read together. A terminal plan page's style is
 /// stored as its page-level `terminal_block.plan.style` in the AddPage, so the page is one
 /// transaction.
 ///
 /// # Errors
-/// A style or strip for a page that is not a terminal plan.
+/// A style or strip for a page that is not a terminal plan; a report beside another kind, or a report page that names none.
 pub fn new_page_kind(
-    generated: Option<GenKind>, style: Option<strip_pages::StripPageForm>, strip: Option<DeviceId>,
+    generated: Option<GenKind>, style: Option<strip_pages::StripPageForm>, strip: Option<DeviceId>, report: Option<ecad_model::ReportId>,
 ) -> Result<NewPageKind, CmdError> {
     if style.is_some() && generated != Some(GenKind::TerminalBlocks) {
         return Err(CmdError::input("`style` is for a terminal plan page (`generated: \"terminal_blocks\"`)"));
@@ -337,7 +339,13 @@ pub fn new_page_kind(
     if strip.is_some() && generated != Some(GenKind::TerminalBlocks) {
         return Err(CmdError::input("`strip` is for a terminal plan page (`generated: \"terminal_blocks\"`)"));
     }
-    Ok(NewPageKind { generated, style, strip })
+    let generated = match (generated, report) {
+        (Some(GenKind::Report), None) => return Err(CmdError::input("give the report a report page shows: `report`, by its id or name")),
+        (None | Some(GenKind::Report), Some(_)) => Some(GenKind::Report),
+        (Some(_), Some(_)) => return Err(CmdError::input("`report` is a page of its own kind; leave out `generated`")),
+        (kind, None) => kind,
+    };
+    Ok(NewPageKind { generated, style, strip, report })
 }
 
 /// The type a new page of `kind` gets (`ty`, a page type's ID or name), and its
@@ -375,9 +383,10 @@ pub fn stamp_new_page(ops: &mut [Op], kind: &NewPageKind, page_type: Option<&Sty
                 page.page_type = Some(t.clone());
             }
             if let Some(what) = kind.generated {
-                page.kind = match kind.strip {
-                    Some(strip) => PageKind::TerminalStrip { strip },
-                    None => PageKind::Generated(what),
+                page.kind = match (kind.strip, kind.report) {
+                    (Some(strip), _) => PageKind::TerminalStrip { strip },
+                    (None, Some(report)) => PageKind::Report { report },
+                    (None, None) => PageKind::Generated(what),
                 };
                 if let Some(v) = kind.style {
                     page.display.insert(strip_pages::STYLE.key.into(), ecad_model::Word::word(v).to_string());
@@ -1245,7 +1254,8 @@ pub struct PageReply {
     pub location_key: Option<String>,
     /// The function it shows: its own, else the project's.
     pub function_shown: Option<String>,
-    /// The location it shows: its own, else the project's.
+    /// The location it shows: its own, else its enclosure's or its report's, else the project's. None on a page of a report over
+    /// more than one location.
     pub location_shown: Option<String>,
     /// Its own sheet (none: the project's).
     pub sheet: Option<String>,
@@ -1282,9 +1292,9 @@ impl crate::commands::request::Reply for PageReply {}
 /// The page's properties as `pageprops` reports them.
 pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> PageReply {
     let pg = doc.pages().get(&page);
-    use crate::locations::designations::{Aspect, default_key, page_key};
+    use crate::locations::designations::{Aspect, inherited_key, page_key};
     let prop = |k: &str| Aspect::of_property(k).and_then(|a| pg.and_then(|x| page_key(x, a)));
-    let project = |k: &str| Aspect::of_property(k).and_then(|a| default_key(doc.project(), a));
+    let inherited = |k: &str| Aspect::of_property(k).and_then(|a| inherited_key(doc, page, a));
     let shown = |k: &str, v: Option<String>| v.map(|v| crate::locations::designations::display(doc, k, &v));
     let folder = book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
     PageReply {
@@ -1298,8 +1308,8 @@ pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Opt
         location: shown(LOCATION_KEY, prop(LOCATION_KEY)),
         function_key: prop(FUNCTION_KEY),
         location_key: prop(LOCATION_KEY),
-        function_shown: shown(FUNCTION_KEY, prop(FUNCTION_KEY).or_else(|| project(FUNCTION_KEY))),
-        location_shown: shown(LOCATION_KEY, prop(LOCATION_KEY).or_else(|| project(LOCATION_KEY))),
+        function_shown: shown(FUNCTION_KEY, inherited(FUNCTION_KEY)),
+        location_shown: shown(LOCATION_KEY, inherited(LOCATION_KEY)),
         sheet: pg.and_then(|x| x.sheet).map(|s| s.text()),
         sheet_shown: ecad_model::document::sheet::sheet_of(doc, page).summary(),
         folder,

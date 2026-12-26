@@ -73,6 +73,9 @@ pub struct Document {
     /// The output sets.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) output_sets: crate::objects::output_set::OutputSets,
+    /// The reports a person made or changed.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) reports: crate::objects::report::Reports,
     pub(crate) definitions: BTreeMap<DefinitionId, Definition>,
     pub(crate) settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -141,6 +144,8 @@ pub(super) struct DocumentData {
     bom_orders: crate::objects::bom::BomOrders,
     #[serde(default)]
     output_sets: crate::objects::output_set::OutputSets,
+    #[serde(default)]
+    reports: crate::objects::report::Reports,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
     #[serde(with = "crate::document::rev::as_points")]
@@ -183,6 +188,7 @@ impl From<DocumentData> for Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -215,6 +221,7 @@ impl From<DocumentData> for Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -257,6 +264,7 @@ impl PartialEq for Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -290,6 +298,7 @@ impl PartialEq for Document {
             && *ignored == other.ignored
             && *bom_orders == other.bom_orders
             && *output_sets == other.output_sets
+            && *reports == other.reports
             && *definitions == other.definitions
             && *settings == other.settings
             && *versions == other.versions
@@ -339,6 +348,8 @@ pub struct DocumentParts {
     pub bom_orders: crate::objects::bom::BomOrders,
     /// The output sets.
     pub output_sets: crate::objects::output_set::OutputSets,
+    /// The reports a person made or changed.
+    pub reports: crate::objects::report::Reports,
     pub definitions: BTreeMap<DefinitionId, Definition>,
     pub settings: ProjectSettings,
     /// Named versions (bookmarks): name → the `seq` it names. History, never pruned.
@@ -409,6 +420,7 @@ impl Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -441,6 +453,7 @@ impl Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -480,6 +493,7 @@ impl Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -514,6 +528,7 @@ impl Document {
             ignored,
             bom_orders,
             output_sets,
+            reports,
             definitions,
             settings,
             versions,
@@ -656,6 +671,11 @@ impl Document {
     /// The output sets.
     pub fn output_sets(&self) -> &crate::objects::output_set::OutputSets {
         &self.output_sets
+    }
+
+    /// The reports a person made, and the ready-made ones that were changed ([`crate::objects::report::report`] reads both).
+    pub fn reports(&self) -> &crate::objects::report::Reports {
+        &self.reports
     }
 
     /// The ignored findings of Checks.

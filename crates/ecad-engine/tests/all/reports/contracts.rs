@@ -422,6 +422,7 @@ fn opening_a_box_outline_is_refused_with_the_way_out() {
 /// Project settings reach the wire list: a potential's default its wires; colour and reference style every row's words.
 #[test]
 fn settings_changes_reach_the_wire_list() {
+    use ecad_model::objects::report::WireColumn;
     let mut h = H::new(0x24_09);
     h.cfg(|p| {
         p.reports();
@@ -437,14 +438,15 @@ fn settings_changes_reach_the_wire_list() {
     // The 24V wires' colour default changes.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
     same_as_built(&mut h);
-    let table = h.cfg(|p| p.reports().wire_table());
-    assert!(table.rows.iter().any(|r| r[6].text == "RD"), "{table:?}");
+    let read = |h: &mut H| h.cfg(|p| p.reports().wire_table_of(&[WireColumn::Colour, WireColumn::Page]));
+    let table = read(&mut h);
+    assert!(table.rows.iter().any(|r| r[0].text == "RD"), "{table:?}");
     h.run("wiresettings", json!({"colour_style": "code3"})).unwrap();
     h.run("projectprops", json!({"reference_style": "page-column"})).unwrap();
     same_as_built(&mut h);
-    let table = h.cfg(|p| p.reports().wire_table());
-    assert!(table.rows.iter().any(|r| r[6].text == "RED"), "{table:?}");
-    assert!(table.rows.iter().all(|r| r[10].text.starts_with('/')), "{table:?}");
+    let table = read(&mut h);
+    assert!(table.rows.iter().any(|r| r[0].text == "RED"), "{table:?}");
+    assert!(table.rows.iter().all(|r| r[1].text.starts_with('/')), "{table:?}");
     h.run("projectprops", json!({"sheet": "A2"})).unwrap();
     same_as_built(&mut h);
 }

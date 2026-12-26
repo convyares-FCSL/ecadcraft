@@ -1199,6 +1199,22 @@ pub enum Op {
         before: Option<m::objects::output_set::LeftOut>,
         after: Option<m::objects::output_set::LeftOut>,
     },
+    /// A report made, or a ready-made one changed for the first time (then its whole record).
+    CreateReport {
+        id: m::ReportId,
+        report: m::objects::report::Report,
+    },
+    /// A report removed; a ready-made one is as shipped again.
+    DeleteReport {
+        id: m::ReportId,
+        report: m::objects::report::Report,
+    },
+    /// The choices of a report changed.
+    ModifyReport {
+        id: m::ReportId,
+        before: m::objects::report::Report,
+        after: m::objects::report::Report,
+    },
     /// The Order qty of a BOM row typed, changed or cleared (`null`: worked out); the model's strict records.
     SetBomOrder {
         row: Box<m::objects::bom::BomRowId>,
@@ -1776,6 +1792,9 @@ impl From<&m::Op> for Op {
             m::Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at: *at, check: *check, before: *before, after: *after },
             m::Op::CreateOutputSet { id, set } => Op::CreateOutputSet { id: *id, set: set.clone() },
             m::Op::DeleteOutputSet { id, set } => Op::DeleteOutputSet { id: *id, set: set.clone() },
+            m::Op::CreateReport { id, report } => Op::CreateReport { id: *id, report: report.clone() },
+            m::Op::DeleteReport { id, report } => Op::DeleteReport { id: *id, report: report.clone() },
+            m::Op::ModifyReport { id, before, after } => Op::ModifyReport { id: *id, before: before.clone(), after: after.clone() },
             m::Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id: *id, before: before.clone(), after: after.clone() },
             m::Op::SetOutputPage { id, page, before, after } => {
                 Op::SetOutputPage { id: *id, page: *page, before: before.clone(), after: after.clone() }
@@ -2146,6 +2165,9 @@ impl TryFrom<Op> for m::Op {
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
             Op::CreateOutputSet { id, set } => m::Op::CreateOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => m::Op::DeleteOutputSet { id, set },
+            Op::CreateReport { id, report } => m::Op::CreateReport { id, report },
+            Op::DeleteReport { id, report } => m::Op::DeleteReport { id, report },
+            Op::ModifyReport { id, before, after } => m::Op::ModifyReport { id, before, after },
             Op::ModifyOutputSet { id, before, after } => m::Op::ModifyOutputSet { id, before, after },
             Op::SetOutputPage { id, page, before, after } => m::Op::SetOutputPage { id, page, before, after },
             Op::SetBomOrder { row, before, after } => m::Op::SetBomOrder { row, before, after },

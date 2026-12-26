@@ -58,6 +58,9 @@ pub struct ProjectPage {
     pub kind: ProjectPageKind,
     /// The one terminal strip a terminal plan shows (none: a plan of every strip, or another page).
     pub strip: Option<DeviceId>,
+    /// The report it shows, on a page of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<ecad_model::ReportId>,
     /// The folder it is in (none: the top level).
     pub folder: Option<FolderId>,
 }
@@ -97,8 +100,8 @@ pub enum ProjectPageKind {
     CableTypes,
     /// The fuse list.
     Fuses,
-    /// The wire list.
-    Wires,
+    /// A report: `report` names it.
+    Report,
     /// The wire types used.
     #[serde(rename = "wire-types")]
     WireTypes,
@@ -113,6 +116,7 @@ impl ProjectPageKind {
         match kind {
             PageKind::Schematic => ProjectPageKind::Schematic,
             PageKind::TerminalStrip { .. } => ProjectPageKind::TerminalBlocks,
+            PageKind::Report { .. } => ProjectPageKind::Report,
             PageKind::PanelLayout { .. } => ProjectPageKind::PanelLayout,
             PageKind::Generated(what) => match what {
                 GenKind::Cover => ProjectPageKind::Cover,
@@ -127,7 +131,7 @@ impl ProjectPageKind {
                 GenKind::Network => ProjectPageKind::Network,
                 GenKind::CableTypes => ProjectPageKind::CableTypes,
                 GenKind::Fuses => ProjectPageKind::Fuses,
-                GenKind::Wires => ProjectPageKind::Wires,
+                GenKind::Report => ProjectPageKind::Report,
                 GenKind::WireTypes => ProjectPageKind::WireTypes,
             },
         }
@@ -176,6 +180,7 @@ pub fn overview(doc: &Document, head: u64) -> ProjectOverview {
                 title: pg.title.to_string(),
                 kind: ProjectPageKind::of(pg.kind),
                 strip: pg.kind.strip(),
+                report: pg.kind.report(),
                 folder: pg.folder,
             })
         })

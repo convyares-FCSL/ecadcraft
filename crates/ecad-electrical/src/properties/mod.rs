@@ -256,8 +256,14 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         let mut r = match shown(own) {
             Some(v) => Row::rw(key, label, v),
             None => {
-                let inherited = shown(a.and_then(|a| crate::locations::designations::default_key(doc.project(), a)));
-                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} (project)")).unwrap_or_default());
+                let by_kind = a.and_then(|a| pg.and_then(|x| crate::locations::kind_key(doc, x, a)));
+                let from = match by_kind {
+                    None => "project",
+                    Some(_) if pg.is_some_and(|x| x.kind.report().is_some()) => "report",
+                    Some(_) => "enclosure",
+                };
+                let inherited = shown(a.and_then(|a| crate::locations::designations::inherited_key(doc, page, a)));
+                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} ({from})")).unwrap_or_default());
                 r.inherited = inherited.is_some();
                 r
             }

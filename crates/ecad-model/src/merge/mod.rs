@@ -47,6 +47,7 @@ pub(crate) mod fields;
 mod one_place;
 pub(crate) mod output_set;
 pub(crate) mod part;
+pub(crate) mod report;
 mod rules;
 pub(crate) mod shown;
 pub mod state;

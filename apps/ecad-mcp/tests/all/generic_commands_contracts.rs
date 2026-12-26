@@ -474,6 +474,18 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         json!({"item": rail["item"]})
     }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
+    ("report", |c, _| {
+        c.exec("projectprops", json!({"location": "+CP1"}));
+        json!({
+            "name": "Thin wires of +CP1", "where": {"location": "+CP1"}, "group": {"field": "from_device"},
+            "filter": [{"field": "cross_section", "test": {"is": "0.75"}}], "sort": [{"field": "from"}],
+            "columns": [{"field": "wire_number"}, {"field": "from"}, {"field": "to", "heading": "Far end"}]
+        })
+    }),
+    ("reportremove", |c, _| {
+        c.exec("report", json!({"name": "Thin wires"}));
+        json!({"report": "Thin wires"})
+    }),
     ("outputset", |_, _| json!({"name": "Workshop"})),
     ("outputsetremove", |c, _| {
         c.exec("outputset", json!({"name": "Workshop"}));

@@ -1529,6 +1529,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("bomorder", "Devices ▸ Parts list: the Order qty cell's list"),
     ("outputset", "Release ▸ Publish: the Sets group, and the ticks and settings while a set is shown"),
     ("outputsetremove", "Release ▸ Publish ▸ Delete"),
+    ("report", "typed, and for agents: what a report page and a release's file show"),
+    ("reportremove", "typed, and for agents"),
     ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
     // The builder's Save and the review drawer.

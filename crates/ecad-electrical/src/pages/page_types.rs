@@ -329,6 +329,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
@@ -370,6 +371,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }

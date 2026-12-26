@@ -94,7 +94,7 @@ fn page_kinds_and_their_words_round_trip() {
             "network",
             "cable-types",
             "fuses",
-            "wires",
+            "report",
             "wire-types"
         ]
     );
@@ -102,7 +102,12 @@ fn page_kinds_and_their_words_round_trip() {
         assert_eq!(GenKind::parse(k.word()), Some(*k));
     }
     let strip = ecad_model::DeviceId(0xabc);
-    for kind in [PageKind::Schematic, PageKind::generated(GenKind::Cover), PageKind::TerminalStrip { strip }] {
+    for kind in [
+        PageKind::Schematic,
+        PageKind::generated(GenKind::Cover),
+        PageKind::TerminalStrip { strip },
+        PageKind::Report { report: ecad_model::ReportId(1) },
+    ] {
         let mut p = Page::titled("p").unwrap();
         p.kind = kind;
         let text = serde_json::to_string(&p).unwrap();

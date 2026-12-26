@@ -241,6 +241,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
 | DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
 | DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
+| DEV-82 | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
 
 **Terminals**
 
@@ -548,7 +549,7 @@ What a small team does with a finished drawing.
 | REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |
-| REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
+| REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: the wire list and the wires between cabinets, by command, for their page, its export and a release. Left: a window to set them, keeping a list on screen as a report, **Update page**, and the other lists | Owner |
 | REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 W | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Built | Design |

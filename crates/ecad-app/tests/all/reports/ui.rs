@@ -4,6 +4,7 @@
 //! adapter exists (with the printed demo); they are never
 //! committed.
 
+use ecad_electrical::reports::kept::WireColumn;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -173,7 +174,8 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(4);
     let wires = &h.state().dialogs.reports.as_ref().unwrap().wires.source.rows;
     // -W01 continues on page 4: each core is one wire from -F11 to -X02, listed with its cable.
-    let cored = wires.rows.iter().filter(|row| row.iter().any(|c| c.text.starts_with("-W01 core"))).count();
+    let shows = |k: usize, c: WireColumn| wires.text(k, c.header());
+    let cored = (0..wires.rows.len()).filter(|k| shows(*k, WireColumn::Cable) == "-W01" && !shows(*k, WireColumn::Core).is_empty()).count();
     assert_eq!(cored, 3, "the three cores with their cable");
     save(&h, &deltas, "024-reports-wires.png");
     h.state_mut().show_list(ecad_app::shell::ListsView::Cables);

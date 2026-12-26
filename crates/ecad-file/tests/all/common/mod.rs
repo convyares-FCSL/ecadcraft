@@ -777,6 +777,45 @@ pub(crate) fn fixture() -> Fixture {
             ],
         );
     }
+    // Reports: the ready-made wire list changed, one with every choice made, and one made and removed.
+    {
+        use ecad_model::objects::report::*;
+        let shipped = ready_made(WIRE_LIST).unwrap();
+        let line = |field, test| FilterLine { field, test };
+        let value = |v: &str| FilterValue::new(v).unwrap();
+        let every = Report {
+            name: "Panel wires".parse().unwrap(),
+            lists: Lists::Wires(Choices {
+                columns: vec![
+                    ReportColumn { field: WireColumn::WireNumber, heading: None },
+                    ReportColumn { field: WireColumn::From, heading: Some("Start".parse().unwrap()) },
+                ],
+                filter: vec![
+                    line(WireColumn::CrossSection, Test::Is(value("0.75"))),
+                    line(WireColumn::Colour, Test::IsNot(value("BU"))),
+                    line(WireColumn::To, Test::Contains(value("-X"))),
+                    line(WireColumn::Cable, Test::IsBlank),
+                    line(WireColumn::WireNumber, Test::IsNotBlank),
+                ],
+                sort: vec![SortLine { field: WireColumn::From, descending: true }],
+                group: Some(GroupLine { field: WireColumn::FromDevice, new_sheet: true }),
+            }),
+            place: Place::Location(LocationId(77)),
+            roll_up: RollUp::Two,
+        };
+        let between = Report { place: Place::BetweenCabinets, ..every.clone() };
+        let (id, gone): (ReportId, ReportId) = (f.ids.fresh(), f.ids.fresh());
+        f.commit(
+            "Reports",
+            vec![
+                Op::CreateReport { id: WIRE_LIST, report: Report { roll_up: RollUp::One, ..shipped } },
+                Op::CreateReport { id, report: between.clone() },
+                Op::ModifyReport { id, before: between.clone(), after: every },
+                Op::CreateReport { id: gone, report: between.clone() },
+                Op::DeleteReport { id: gone, report: between },
+            ],
+        );
+    }
     // A symbol link: c1 drawn a second time beside its symbol, the two joined, the first leading.
     {
         let doc = f.ledger.document();

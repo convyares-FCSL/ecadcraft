@@ -433,13 +433,28 @@ pub struct WireRow {
     pub length: Option<Qty>,
     /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
+    /// The cable it is a core of, the terminal strip it is a wire bridge of or the busbar it is a run of.
     pub cable: String,
+    /// What it is as a core of that cable; empty for any other wire.
+    pub as_core: CoreCells,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
     pub busbar: Option<DeviceId>,
     /// Where its first route's midpoint is; the table writes it in the reference style.
     pub page: Option<ecad_model::connectivity::derive::Place>,
     /// Where to go: the midpoint of its first route.
     pub go: Option<(PageId, Pt)>,
+}
+
+/// What a wire has as a core of its cable.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CoreCells {
+    /// The core, by its mark or its place in the cable.
+    pub core: String,
+    /// The core's cross-section and colour, where the cable gives them.
+    pub size: Option<String>,
+    pub colour: Option<String>,
+    /// The cable's length in metres.
+    pub length: Option<String>,
 }
 
 /// One cable as the cable report shows it.
@@ -1300,6 +1315,19 @@ pub(crate) fn cores_of_wire(doc: &Document, w: WireId) -> Vec<(CableId, String, 
             Some((k, cable.tag_shown().unwrap_or_else(|| "?".into()), core))
         })
         .collect()
+}
+
+/// What wire `w` has as a core: `cores` ([`cores_of_wire`]), named `core` together.
+pub(crate) fn core_cells(doc: &Document, w: WireId, cores: &[(CableId, String, String)], core: String) -> CoreCells {
+    let Some((k, cable)) = cores.first().and_then(|(k, ..)| Some((*k, doc.cables().get(k)?))) else { return CoreCells::default() };
+    let member = cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(w));
+    let length = |k| crate::cables::read(doc, k, crate::cables::CableField::Length).as_deref().and_then(crate::cables::length_of);
+    CoreCells {
+        core,
+        size: member.and_then(|(_, m)| crate::styles::cable::core_size(doc, cable, m)).map(|s| s.to_string()),
+        colour: member.and_then(|(i, m)| crate::cables::colour_of_core(doc, k, i, m)),
+        length: cores.iter().find_map(|(k, ..)| length(*k)).map(crate::cables::marks::metres),
+    }
 }
 
 /// The size and colour of wire row `r`; one that is core `core` (its cable, its place there and the core) and has none of

@@ -212,17 +212,21 @@ pub fn touched(effects: &Effects<'_>) -> bool {
         | Effect::DeviceLink { .. }
         | Effect::CheckChoice
         | Effect::BomOrder
-        | Effect::OutputSet => false,
+        | Effect::OutputSet
+        | Effect::Report => false,
     })
 }
 
 /// What a page of an area of a mounting plate is titled by.
 pub(crate) const DETAIL: &str = "detail";
 
-/// The titles ECAD gives a generated page of `kind`, in English: the kind's, and a graphic terminal plan's.
-fn titles(kind: GenKind) -> impl Iterator<Item = &'static str> {
-    let graphic = (kind == GenKind::TerminalBlocks).then_some(crate::terminal_strips::pages::TITLE);
-    std::iter::once(kind.title()).chain(graphic)
+/// The titles ECAD gives a generated page of kind `page`, in English: the kind's, a graphic terminal plan's, and the name of the
+/// ready-made report it shows.
+fn titles(page: PageKind) -> impl Iterator<Item = &'static str> {
+    let kind = page.generated_kind();
+    let graphic = (kind == Some(GenKind::TerminalBlocks)).then_some(crate::terminal_strips::pages::TITLE);
+    let report = page.report().and_then(ecad_model::objects::report::shipped_name);
+    kind.map(GenKind::title).into_iter().chain(graphic).chain(report)
 }
 
 /// The title ECAD gives a panel layout page of the location shown as `code`: `Panel layout +CP1`, and for a page of a
@@ -260,7 +264,7 @@ fn title_of_panel(doc: &Document, e: EnclosureId, crop: Crop) -> Option<Sentence
 /// The title of `page` as ECAD gave it, as a sentence that reads in any language: `None` for one a person named.
 fn title_given(doc: &Document, page: &Page) -> Option<Sentence> {
     let lang = Language::of(doc);
-    let of_kind = || page.kind.generated_kind().into_iter().flat_map(titles).map(Sentence::new);
+    let of_kind = || titles(page.kind).map(Sentence::new);
     let of_panel = || match page.kind {
         PageKind::PanelLayout { enclosure, view, .. } => title_of_panel(doc, enclosure, view.crop),
         _ => None,

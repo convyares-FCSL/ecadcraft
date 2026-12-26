@@ -75,6 +75,7 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }

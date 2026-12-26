@@ -5,7 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::{DesignationEntry, Document, IdAllocator, ListDescription, LocationId, ObjectRef, Op, Project};
+use ecad_model::objects::report::{Place, Report};
+use ecad_model::{DesignationEntry, Document, IdAllocator, ListDescription, LocationId, ObjectRef, Op, Project, ReportId};
 
 use crate::language::{Language, Prints};
 use crate::locations::designations::{self, Aspect, Entry, Tree, Typed, Uses};
@@ -344,6 +345,10 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
             project = designations::with_default_key(&project, a, Some(&t_key));
         }
         take_users(doc, uses, a, &f_key, &t_key, &mut ops);
+        // A report of the location is of the one kept.
+        for (id, r) in reports_of(doc, a, *f) {
+            ops.push(Op::ModifyReport { id, before: r.clone(), after: Report { place: Place::Location(LocationId(*t)), ..r.clone() } });
+        }
         said.push(MergedPair { from: f_name, into: t_name, moved });
     }
     if project != *doc.project() {
@@ -437,9 +442,18 @@ fn enclosure_of(doc: &Document, a: Aspect, key: &str) -> Option<ecad_model::Encl
     crate::panel::enclosure_at(doc, LocationId(id))
 }
 
-/// The entries of aspect `a` that something needs: one that is used or has an enclosure, and every entry above it.
+/// The reports kept of entry `entry` of aspect `a`, a location.
+fn reports_of(doc: &Document, a: Aspect, entry: u128) -> impl Iterator<Item = (ReportId, &Report)> {
+    let place = Place::Location(LocationId(entry));
+    doc.reports().iter().filter(move |(_, r)| a == Aspect::Location && r.place == place).map(|(id, r)| (*id, r))
+}
+
+/// The entries of aspect `a` that something needs: one that is used, has an enclosure or a report is of, and every entry
+/// above it.
 fn needed(doc: &Document, uses: &Uses, a: Aspect, tree: &Tree, entries: &[Entry]) -> BTreeSet<u128> {
-    entries.iter().filter(|e| !uses.counts(a, &e.key).unused() || enclosure_of(doc, a, &e.key).is_some()).flat_map(|e| tree.above(id_of(e))).collect()
+    let needs =
+        |e: &&Entry| !uses.counts(a, &e.key).unused() || enclosure_of(doc, a, &e.key).is_some() || reports_of(doc, a, id_of(e)).next().is_some();
+    entries.iter().filter(needs).flat_map(|e| tree.above(id_of(e))).collect()
 }
 
 /// `designationremove {aspect?, unused: true}` (**Remove unused**): the ops removing every entry that nothing uses

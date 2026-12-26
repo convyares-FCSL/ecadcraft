@@ -100,6 +100,9 @@ pub fn op_view(op: &Op) -> OpView {
         Op::CreateOutputSet { set, .. } => (None, val(set)),
         Op::DeleteOutputSet { set, .. } => (val(set), None),
         Op::ModifyOutputSet { before, after, .. } => (val(before), val(after)),
+        Op::CreateReport { report, .. } => (None, val(report)),
+        Op::DeleteReport { report, .. } => (val(report), None),
+        Op::ModifyReport { before, after, .. } => (val(before), val(after)),
         Op::SetOutputPage { page, before, after, .. } => {
             (val(&json!({"page": page, "left_out": before})), val(&json!({"page": page, "left_out": after})))
         }
@@ -235,7 +238,8 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         Op::SetProjectSettings { .. } | Op::ModifyProject { .. } => out.push(ObjectId::Settings),
         // A location or function is the project's own data, like its defaults.
         Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => out.push(ObjectId::Settings),
-        // The output sets are shown with the settings.
+        // The reports and the output sets are shown with the settings.
+        Op::CreateReport { .. } | Op::DeleteReport { .. } | Op::ModifyReport { .. } => out.push(ObjectId::Settings),
         Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => {
             out.push(ObjectId::Settings);
         }
@@ -423,6 +427,9 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.output_sets().is_empty()) {
                 o.insert("output_sets".into(), val(doc.output_sets())?);
+            }
+            if let Some(o) = v.as_object_mut().filter(|_| !doc.reports().is_empty()) {
+                o.insert("reports".into(), val(doc.reports())?);
             }
             if let Some(o) = v.as_object_mut().filter(|_| !doc.ignored().is_empty()) {
                 o.insert("ignored_checks".into(), val(&IgnoredView(doc.ignored()))?);

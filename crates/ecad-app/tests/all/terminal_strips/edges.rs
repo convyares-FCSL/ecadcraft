@@ -203,7 +203,7 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
         let e = by_number.entry(text(&r["wire_number"])).or_default();
         e.0.extend([text(&r["from"]), text(&r["to"])]);
         if !text(&r["cable"]).is_empty() {
-            e.1.insert(text(&r["cable"]));
+            e.1.insert(format!("{} core {}", text(&r["cable"]), text(&r["core"])));
         }
     }
     let wires: Vec<String> = by_number

@@ -92,9 +92,14 @@ impl ReportModels {
         crate::reports::bom::rating_column_choices().into_iter().filter(|(w, _)| used.contains(w)).collect()
     }
 
-    /// The wire report as a table: every [`WireColumn`].
+    /// Every wire by its number, a busbar's runs too, in every [`WireColumn`]: what the lists on screen choose from.
     pub fn wire_table(&self) -> Table {
-        Table::of_columns(WireColumn::ALL, self.wires(), |c, r| c.cell(self, r)).with_names(WireColumn::ALL, &self.field_names)
+        self.wire_table_of(WireColumn::ALL)
+    }
+
+    /// [`ReportModels::wire_table`] in `columns` alone.
+    pub fn wire_table_of(&self, columns: &[WireColumn]) -> Table {
+        Table::of_columns(columns, self.wires(), |c, r| super::columns::wire_cell(c, self, r)).with_names(columns, &self.field_names)
     }
 
     /// The wire types as a table (`wire_types`, a row per type, size and colour).

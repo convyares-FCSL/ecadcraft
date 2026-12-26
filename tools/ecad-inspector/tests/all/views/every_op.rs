@@ -201,12 +201,35 @@ fn every_op_ledger() -> Ledger {
         )
     };
     let link_v = ecad_model::DeviceLink { kind: ecad_model::LinkKind::MechanicalInterlock, a: pair[0], b: pair[1] };
+    let (report, set): (ecad_model::ReportId, ecad_model::OutputSetId) = (ids.fresh(), ids.fresh());
+    let wire_list = |name: &str| ecad_model::objects::report::Report {
+        name: name.parse().unwrap(),
+        ..ecad_model::objects::report::ready_made(ecad_model::objects::report::WIRE_LIST).unwrap()
+    };
+    let output_set = |name: &str| ecad_model::objects::output_set::OutputSet {
+        settings: ecad_model::objects::output_set::OutputSettings {
+            name: name.parse().unwrap(),
+            format: ecad_model::objects::output_set::OutputFormat::Pdf,
+            dxf_version: ecad_model::objects::output_set::DxfVersion::V2018,
+            explode: false,
+            black: true,
+            line_weights: true,
+            regular_text: false,
+            watermark: false,
+            print_date: false,
+            without: BTreeSet::new(),
+            release: false,
+        },
+        left_out: Default::default(),
+    };
     let linked = vec![
         Op::CreateDevice { id: pair[0], device: ecad_model::Device::default() },
         Op::CreateDevice { id: pair[1], device: ecad_model::Device::default() },
         Op::AddDeviceLink { id: link, link: link_v },
         Op::CreateAid { id: aid, aid: ecad_model::Aid::Box(ecad_model::LocationBox::default()) },
         Op::CreateLoosePart { id: loose, part: rail(2) },
+        Op::CreateReport { id: report, report: wire_list("Loom 1") },
+        Op::CreateOutputSet { id: set, set: output_set("Workshop") },
     ];
     ledger.commit(Author::User, "linked", linked).unwrap();
     // Two location entries, an enclosure at the first and a rail on its plate.
@@ -460,6 +483,14 @@ EOF
         Op::CreateLoosePart { id: ids.fresh(), part: rail(1) },
         Op::ModifyLoosePart { id: loose, before: rail(2), after: rail(3) },
         Op::DeleteLoosePart { id: loose, part: rail(2) },
+        // A report and an output set made, changed and removed, and a page left out of the set.
+        Op::CreateReport { id: ids.fresh(), report: wire_list("Loom 2") },
+        Op::ModifyReport { id: report, before: wire_list("Loom 1"), after: wire_list("Loom 3") },
+        Op::DeleteReport { id: report, report: wire_list("Loom 1") },
+        Op::CreateOutputSet { id: ids.fresh(), set: output_set("Site") },
+        Op::ModifyOutputSet { id: set, before: output_set("Workshop").settings, after: output_set("Customer").settings },
+        Op::SetOutputPage { id: set, page, before: None, after: Some(ecad_model::objects::output_set::LeftOut::Page) },
+        Op::DeleteOutputSet { id: set, set: output_set("Workshop") },
         // An enclosure and a panel item made, changed and removed.
         Op::CreateEnclosure { id: ids.fresh(), enclosure: box_at(cp2) },
         Op::ModifyEnclosure { id: enclosure, before: box_at(cp1), after: Enclosure { door: None, ..box_at(cp1) } },
