@@ -272,6 +272,7 @@ impl Generic for Applyfielddefaults {
 /// the fields are shown by stay. One transaction.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("properties" = {}))]
 pub struct RequirenofieldsParams {}
 
 /// What `requirenofields` answers.

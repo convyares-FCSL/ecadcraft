@@ -24,7 +24,7 @@ const LIT_MORE: f32 = 0.34;
 #[derive(Debug, Default)]
 pub(crate) struct Picture {
     read_at: Option<(Option<(u64, usize)>, Option<PageId>)>,
-    block: Option<Block>,
+    block: Option<Box<Block>>,
     /// The project's fields that a title block some page uses prints.
     printed: BTreeSet<String>,
     /// The field clicked: its box takes the keyboard.
@@ -59,7 +59,7 @@ impl Picture {
     /// Where the project's field `key` prints.
     pub(crate) fn prints(&self, key: &str) -> Prints {
         let here = |b: &Block| b.draft.now.layout.bindings().any(|b| matches!(b, Binding::Project(k) if k.as_str() == key));
-        match self.block.as_ref().is_some_and(here) {
+        match self.block.as_deref().is_some_and(here) {
             true => Prints::Here,
             false if self.printed.contains(key) => Prints::Elsewhere,
             false => Prints::Nowhere,
@@ -158,7 +158,7 @@ impl App {
                 let row = rows.iter().find(|r| r.id == id);
                 let layout = (*sample.input.block.layout).clone();
                 let state = State { name: row.map(|r| r.name.clone()).unwrap_or_default(), fields: BTreeMap::new(), layout };
-                Block { draft: Draft::new(&id, sample.input.block.builtin, state), sample, logos: Logos::default() }
+                Box::new(Block { draft: Draft::new(&id, sample.input.block.builtin, state), sample, logos: Logos::default() })
             });
             let picture = &mut self.settings.title_block;
             (picture.read_at, picture.printed, picture.block) = (at, printed, block);

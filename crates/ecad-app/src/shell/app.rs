@@ -216,8 +216,8 @@ pub struct App {
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
     pub seen: Seen,
-    /// The open dialogs and what they wait on.
-    pub dialogs: Dialogs,
+    /// The open dialogs and what they wait on. Boxed: a third of the app's own size, which is moved whole as it starts.
+    pub dialogs: Box<Dialogs>,
 }
 
 /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -556,7 +556,7 @@ impl App {
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },
-            dialogs: Dialogs {
+            dialogs: Box::new(Dialogs {
                 notice: None,
                 preview: None,
                 name_box: None,
@@ -575,7 +575,7 @@ impl App {
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
-            },
+            }),
         }
     }
 
