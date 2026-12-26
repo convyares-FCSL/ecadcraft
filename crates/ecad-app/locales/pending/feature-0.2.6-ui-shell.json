@@ -277,10 +277,6 @@
       "one": "{n} warning",
       "other": "{n} warnings"
     },
-    "shell.home.start_from": "Start from",
-    "shell.home.empty_project": "Empty project",
-    "shell.home.empty_project_sub": "One empty page",
-    "shell.home.template": "A template",
     "shell.home.template_sub": "Templates are not built yet",
     "shell.home.create": "Create",
     "shell.home.why_fixed": "Chosen in Standards and Preferences for now.",
@@ -661,10 +657,6 @@
       "one": "{n} avertissement",
       "other": "{n} avertissements"
     },
-    "shell.home.start_from": "Partir de",
-    "shell.home.empty_project": "Projet vide",
-    "shell.home.empty_project_sub": "Une page vide",
-    "shell.home.template": "Un modèle",
     "shell.home.template_sub": "Les modèles ne sont pas encore réalisés",
     "shell.home.create": "Créer",
     "shell.home.why_fixed": "Choisi dans Normes et Préférences pour l'instant.",
@@ -1045,10 +1037,6 @@
       "one": "{n} Warnung",
       "other": "{n} Warnungen"
     },
-    "shell.home.start_from": "Ausgehen von",
-    "shell.home.empty_project": "Leeres Projekt",
-    "shell.home.empty_project_sub": "Eine leere Seite",
-    "shell.home.template": "Eine Vorlage",
     "shell.home.template_sub": "Vorlagen sind noch nicht gebaut",
     "shell.home.create": "Erstellen",
     "shell.home.why_fixed": "Vorerst in Normen und Einstellungen gewählt.",

@@ -130,7 +130,8 @@ pub struct WellGroup {
 /// opened with › in this session.
 #[derive(Debug, Clone, Default)]
 pub struct Well {
-    built_at: Option<u64>,
+    /// The project and its rebuild of the page rows that the groups are of.
+    built_at: Option<(u64, u64)>,
     pub groups: Vec<WellGroup>,
     pub opened: BTreeSet<Option<FolderId>>,
     /// The revision and sheet text, and what they were read at (serial, change count, page).
@@ -147,8 +148,11 @@ pub struct Well {
 impl App {
     /// Keep the well's groups and facts up to date (see the update map above).
     fn sync_well(&mut self) {
-        let built = self.panel.rebuilds;
+        let built = (self.seen.project_serial, self.panel.rebuilds);
         if self.shell.well.built_at != Some(built) {
+            if self.shell.well.built_at.is_some_and(|(project, _)| project != built.0) {
+                self.shell.well.opened.clear();
+            }
             let mut names = std::collections::BTreeMap::new();
             for r in self.panel.tree() {
                 if let ecad_engine::TreeRow::Folder { id, name, .. } = r {
@@ -556,9 +560,11 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // A result said for a moment.
     let now = ui.input(|i| i.time);
     if let Some((words, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(egui::Id::unique(SAID))).filter(|(_, at)| now - at < SAID_FOR) {
-        // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear.
+        // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear; with no
+        // page in the bar they have the rest of it.
         let x = status_right + space::M;
-        let room = (rect.center().x - SAID_CLEAR - x).max(0.0);
+        let end = if draw { rect.center().x - SAID_CLEAR } else { rect.right() - space::M };
+        let room = (end - x).max(0.0);
         let line = ecad_widgets::table::cells::fitted(ui, &words, ui_type::SMALL, ecad_widgets::color(s.text_2), room);
         let end = x + line.size().x;
         let top = y - line.size().y / 2.0;

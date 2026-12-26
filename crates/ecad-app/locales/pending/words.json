@@ -15,7 +15,11 @@
     "settings.project.printed_nowhere": "No title block prints it.",
     "settings.project.printed_elsewhere": "Not in this title block; another page's prints it.",
     "title_blocks.picture.blank": "blank",
-    "settings.project.save_first": "Save or cancel what you typed first."
+    "settings.project.save_first": "Save or cancel what you typed first.",
+    "library.images.n_images": {
+      "one": "{n} image",
+      "other": "{n} images"
+    }
   },
   "fr": {
     "shell.ribbon.side_panels": "Panneaux",
@@ -33,7 +37,11 @@
     "settings.project.printed_nowhere": "Aucun cartouche ne l'imprime.",
     "settings.project.printed_elsewhere": "Pas dans ce cartouche ; celui d'une autre page l'imprime.",
     "title_blocks.picture.blank": "vide",
-    "settings.project.save_first": "Enregistrez ou annulez d'abord votre saisie."
+    "settings.project.save_first": "Enregistrez ou annulez d'abord votre saisie.",
+    "library.images.n_images": {
+      "one": "{n} image",
+      "other": "{n} images"
+    }
   },
   "de": {
     "shell.ribbon.side_panels": "Bereiche",
@@ -51,6 +59,10 @@
     "settings.project.printed_nowhere": "Kein Schriftfeld druckt es.",
     "settings.project.printed_elsewhere": "Nicht in diesem Schriftfeld; das einer anderen Seite druckt es.",
     "title_blocks.picture.blank": "leer",
-    "settings.project.save_first": "Zuerst die Eingaben speichern oder abbrechen."
+    "settings.project.save_first": "Zuerst die Eingaben speichern oder abbrechen.",
+    "library.images.n_images": {
+      "one": "{n} Bild",
+      "other": "{n} Bilder"
+    }
   }
 }

@@ -24,3 +24,5 @@
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.
 - Enter in **New project**'s name creates the project.
+- After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
+- After **New project** the bottom bar shows the new project's own pages.

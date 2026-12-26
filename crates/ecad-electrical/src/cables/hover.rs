@@ -7,14 +7,11 @@ use ecad_model::{CableId, Document, PageId, RepresentationId, Subject, WireId};
 use crate::hover::HoverLine;
 use crate::references::cables as refs;
 
-/// A cable: its tag, ID, type and reference ends on `page`, and its members in
+/// A cable: its tag, type and reference ends on `page`, and its members in
 /// stored order with their cores. Over one `slash` of it, only the cores that slash shows.
 pub fn cable_lines(doc: &Document, page: PageId, k: CableId, slash: Option<RepresentationId>) -> Vec<HoverLine> {
     let cable = doc.cables().get(&k);
-    let mut lines = vec![
-        HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
-        HoverLine::quiet(format!("id {}", k.hex())),
-    ];
+    let mut lines = vec![HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into())))];
     if let Some(v) = crate::cables::kind_words(doc, k) {
         lines.push(format!("{}: {}", ecad_model::objects::fields::FieldId::CableType.label(), super::words::shorten(&v, 64)).into());
     }
@@ -74,9 +71,9 @@ pub fn with_drawings(doc: &Document, k: CableId, mut lines: Vec<HoverLine>) -> V
     lines
 }
 
-/// A cable's hover with its view line (`View: fan`…) after the `id …` line.
+/// A cable's hover with its view line (`View: fan`…) after its name.
 pub fn with_view(mut lines: Vec<HoverLine>, view: &str) -> Vec<HoverLine> {
-    lines.insert(lines.len().min(2), view.into());
+    lines.insert(lines.len().min(1), view.into());
     lines
 }
 

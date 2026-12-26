@@ -323,6 +323,16 @@ impl App {
         s
     }
 
+    /// Say `words`, which no tool said, in the line for [`RESULT_SECONDS`], with nothing to answer; empty words clear it.
+    pub(crate) fn say_in_passing(&mut self, words: String) {
+        let i = &mut self.shell.tools.intent;
+        i.refusal = None;
+        i.note = Some(words).filter(|w| !w.is_empty());
+        i.result = None;
+        // The command history holds the same words: they are not a tool's.
+        i.log_len = self.cad.session.log.len();
+    }
+
     /// A line the running tool echoed (its refusal of a click) becomes the line's refusal.
     fn track_tool_messages(&mut self) {
         let len = self.cad.session.log.len();

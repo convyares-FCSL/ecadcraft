@@ -115,13 +115,13 @@ fn a_second_session_opens_read_only_and_can_save_a_copy() {
 
     let mut s = Session::empty();
     let (project, summary) = ProjectHandle::open_file(&mut s, &path, 78).unwrap();
-    assert!(summary.contains("Opened read-only") && summary.contains("another session is editing it"), "{summary}");
+    assert!(summary.contains("Opened read-only") && summary.contains("another window has this project open"), "{summary}");
     let mut h2 = H { s, project, trail: Vec::new() };
     assert!(h2.p(|p| p.file_status().read_only.is_some()));
     h2.run("newpage", json!({"title": "mine"})).unwrap();
     let before = std::fs::read(&path).unwrap();
     let e = h2.write().unwrap_err();
-    assert!(e.contains("another session is editing it") && e.contains("Save As"), "{e}");
+    assert!(e.contains("another window has this project open") && e.contains("Save As"), "{e}");
     assert_eq!(std::fs::read(&path).unwrap(), before, "the other session's file is untouched");
     // Save As to another file keeps the work and the project ID.
     let id = h.p(|p| p.id);

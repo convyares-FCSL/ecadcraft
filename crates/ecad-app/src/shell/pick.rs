@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use craft_host::{PickRequest, Picked};
 use ecad_text_macros::tr;
+use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
 use crate::shell::app::{App, DialogKind};
@@ -110,7 +111,6 @@ const TYPED: &str = "ecad.pick.typed";
 const ASKED: &str = "ecad.pick.asked";
 
 /// The room **Choose…** takes beside the entry, and the narrowest entry.
-const CHOOSE_W: f32 = 96.0;
 const MIN_W: f32 = 120.0;
 
 fn answer_id(id: &str) -> egui::Id {
@@ -142,10 +142,16 @@ pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec
     let can = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(CAN))).unwrap_or(false);
     ui.horizontal(|ui| {
         // The entry leaves room for **Choose…** in the width it is given (by default the row's).
-        let w = width.unwrap_or_else(|| ui.available_width()) - CHOOSE_W;
+        let choose = crate::shell::bar::text_width(ui, tr!("publish.choose"), ui_type::BODY_EMPHASIS) + 2.0 * space::L;
+        let all = width.unwrap_or_else(|| ui.available_width());
+        let end = ui.cursor().left() + all;
+        let w = all - choose.ceil() - space::M;
         let entry = ecad_widgets::control::TextEntry::new(path, tr!("shell.pick.path")).author_id(id).read_only(!typed).width(w.max(MIN_W));
         let r = entry.show(ui);
-        if choose_button(ui, can) {
+        // At the right end of the width, where the boxes of the other rows end.
+        let rest = egui::vec2((end - ui.cursor().left()).max(choose), ecad_widgets::tokens::size::CONTROL);
+        let left = egui::Layout::right_to_left(egui::Align::Center);
+        if ui.allocate_ui_with_layout(rest, left, |ui| choose_button(ui, can)).inner {
             ask_path(ui.ctx(), id, spec, path);
         }
         r

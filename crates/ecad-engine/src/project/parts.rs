@@ -36,7 +36,8 @@ pub struct Storage {
     pub(super) unsaved_marker: Arc<Drawing>,
     /// The images its drawings hold.
     pub(crate) images: crate::images::draw::Held,
-    /// Whether opening found nothing to tell a person beyond changes put back from the journal.
+    /// Whether what opening found can be said in passing: changes put back from the journal, or another window that has
+    /// the project open.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.
     pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,

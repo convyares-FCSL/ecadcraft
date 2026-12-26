@@ -802,8 +802,8 @@ after that. Nothing compacts on a write or on close.
 ## Locking
 
 One writer at a time. Open takes the writer lock, `<file>.lock` beside the project file, and redb's own lock.
-If another session holds the lock, the file opens read-only and reads the last committed state; where the system
-allows (not on Windows), the holder is named. A lock left by a session that crashed is reclaimed and reported.
+If another session holds the lock, the file opens read-only and reads the last committed state. A lock left by a session
+that crashed is reclaimed.
 The redb handle runs in single-writer mode.
 
 ## Damage and Verify

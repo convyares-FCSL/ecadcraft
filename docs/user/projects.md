@@ -92,10 +92,9 @@ Closing the project (or the program) cleanly deletes it. A lock file still there
 the project open was left by a crash.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
-  another session is editing it. Nothing it changes goes into that file; Save As makes a copy under another name.
-  On Windows it cannot name the other session.
-- If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  edits that were not in the file yet are put back from the recovery journal ([Recovery](recovery.md)).
+  another window has it open. Nothing it changes goes into that file; Save As makes a copy under another name.
+- If the program is killed or crashes, the next open takes the leftover lock over. The
+  edits that were not in the file yet are put back from the recovery journal, and ECAD says how many ([Recovery](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
 - A file replaced or deleted behind an open project is detected, and ECAD does not write to it
@@ -105,9 +104,9 @@ the project open was left by a crash.
 
 A project opens read-only, with the reason, when:
 
-- another session is editing it (above);
+- another window has it open (above);
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
-  reported as another session;
+  reported as another window;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
 - it holds words this build does not know;

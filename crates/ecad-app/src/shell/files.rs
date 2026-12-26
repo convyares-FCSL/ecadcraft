@@ -190,8 +190,8 @@ impl App {
         self.project_open()
     }
 
-    /// Attach a project just opened: echo what opening found, and show it when there is more to say than that it opened (changes put back
-    /// from the journal are only echoed). Returns the summary.
+    /// Attach a project just opened: echo what opening found, and say what else there is: in passing when it asks nothing of the
+    /// person, otherwise in a notice. Returns the summary.
     fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
         self.attach(p);
         for line in summary.lines() {
@@ -205,7 +205,9 @@ impl App {
         });
         self.files.unread = damage.map(|path| Unread { path: path.into(), why: tr!("shell.copies.part_is_shown").to_string(), shown: true });
         let plain = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.storage.open_plain).unwrap_or(false));
-        if !plain {
+        if plain {
+            self.say_in_passing(summary.lines().skip(1).collect::<Vec<_>>().join(" "));
+        } else {
             self.dialogs.notice = Some(summary.clone());
         }
         summary
@@ -217,6 +219,8 @@ impl App {
         self.branch.seen = None;
         self.files.keep_open = None;
         self.panel.clear();
+        // What the project before was told of is not this one's.
+        self.say_in_passing(String::new());
         self.dialogs.preview = None;
         // Output files and folders belong to the project: Publish starts again from its defaults.
         self.dialogs.print_book = None;
@@ -612,7 +616,9 @@ impl App {
             match kind {
                 EventKind::Saved => {
                     if command.as_deref() == Some("saveas") {
-                        self.cad.session.echo(tr!("shell.files.saved_to_path", path = path.clone()));
+                        let said = tr!("shell.files.saved_to_path", path = path.clone());
+                        self.cad.session.echo(said.to_string());
+                        self.say_in_passing(said.to_string());
                     }
                     let h = crate::shell::host::host();
                     self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));

@@ -57,7 +57,7 @@ pub mod store;
 pub mod verify;
 
 pub use crc::crc32c;
-pub use disk::{JUST_ENDED, ReadOnly};
+pub use disk::ReadOnly;
 pub use error::FileError;
 pub use project::{BranchError, Damage, OpenError, Opened, Prepared, Project, Report, SaveError, Saved, StoreHistory, Written};
 pub use record::{SCHEMA_VERSION, definition_hash};

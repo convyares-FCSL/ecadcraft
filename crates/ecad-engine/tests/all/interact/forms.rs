@@ -564,15 +564,17 @@ fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let coil_handle = h.handle_of(pg, item);
     let lines = h.p(|p| ecad_engine::pointer::hover::hover_lines(p, uid, coil_handle)).unwrap();
     assert_eq!(lines[0], "Device (no tag)");
-    assert_eq!(lines[1], format!("id {}", coil.hex()));
-    assert_eq!(lines[2], "Connection points: 2");
+    let no_id = |lines: &[ecad_electrical::hover::HoverLine]| assert!(lines.iter().all(|l| !l.starts_with("id ")), "{lines:?}");
+    no_id(&lines);
+    assert_eq!(lines[1], "Connection points: 2");
     assert!(lines.iter().any(|l| l == "  A1 — 1 wire end"), "{lines:?}");
     let w = *d.wires().keys().next().unwrap();
     let wh = h.route_handle(pg, w);
     let lines = h.p(|p| ecad_engine::pointer::hover::hover_lines(p, uid, wh)).unwrap();
     assert_eq!(lines[0], "Wire 01", "a wire is named by its number");
-    assert!(lines[2].starts_with("End A: connection point 1 of "), "{lines:?}");
-    assert!(lines[3].starts_with("End B: connection point A1 of "), "{lines:?}");
+    no_id(&lines);
+    assert!(lines[1].starts_with("End A: connection point 1 of "), "{lines:?}");
+    assert!(lines[2].starts_with("End B: connection point A1 of "), "{lines:?}");
     let drawn = only_component_drawn(&d);
     let (rid, rep) = d.representations_of(ecad_model::Subject::Device(drawn)).next().unwrap();
     let t = *rep.connection_points.keys().next().unwrap();
@@ -580,7 +582,8 @@ fn the_overlay_marks_connection_points_and_wire_ends_and_hover_names_them() {
     let lines = h.p(|p| ecad_engine::pointer::hover::hover_lines(p, uid, marker)).unwrap();
     assert_eq!(lines[0], "Connection point 1");
     assert_eq!(lines[1], "of component (no tag)");
-    assert_eq!(lines[4], "  wire 01");
+    no_id(&lines);
+    assert_eq!(lines[3], "  wire 01");
     // Plain geometry: nothing.
     h.run("line", json!({"points": [[0, 60], [30, 60]]})).unwrap();
     let plain = h.s.doc().unwrap().model.iter().last().unwrap().handle;

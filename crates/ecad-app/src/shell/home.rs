@@ -20,7 +20,6 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::{self, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
-use ecad_widgets::table::strip::{Pick, pick_tile};
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
@@ -895,7 +894,7 @@ fn sample(ui: &mut egui::Ui, name: &str, sub: &str, why: Option<&str>) -> bool {
     }
 }
 
-/// The New project dialog: name, folder, the standard and language in use, and what to start from.
+/// The New project dialog: name, folder, the standard and the language in use.
 pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     // A new project starts on the built-in standard, in the language shown.
     let language =
@@ -950,24 +949,6 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                     .read_only(true)
                     .show(ui)
                     .on_hover_text(fixed)
-            });
-            ui.add_space(space::M);
-            prim::heading(ui, tr!("shell.home.start_from"));
-            ui.horizontal(|ui| {
-                let empty = Pick {
-                    name: tr!("shell.home.empty_project").to_string(),
-                    title: tr!("shell.home.empty_project").to_string(),
-                    kind: String::new(),
-                    line: tr!("shell.home.empty_project_sub").to_string(),
-                };
-                pick_tile(ui, &empty, true);
-                let template = Pick {
-                    name: tr!("shell.home.template").to_string(),
-                    title: tr!("shell.home.template").to_string(),
-                    kind: String::new(),
-                    line: tr!("shell.home.template_sub").to_string(),
-                };
-                ui.add_enabled_ui(false, |ui| pick_tile(ui, &template, false));
             });
         },
         |ui| {

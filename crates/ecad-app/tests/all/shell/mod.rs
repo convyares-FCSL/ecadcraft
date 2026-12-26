@@ -9,6 +9,7 @@ pub(crate) mod host;
 pub(crate) mod hover_tooltip;
 pub(crate) mod keymap;
 pub(crate) mod look;
+pub(crate) mod messages;
 pub(crate) mod on_the_demo;
 pub(crate) mod paging;
 pub(crate) mod panels;
