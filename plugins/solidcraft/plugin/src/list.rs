@@ -13,6 +13,9 @@
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
 //!   already, and a click told late opens or closes what it said when it was clicked.
+//! - A short list is filled up with empty rows ([`filled`]). SolidCraft gives a table the height that is left over what follows it, but
+//!   no more than its rows need, so only a list longer than the panel holds the last message at the foot. Each has an id of its own, as
+//!   SolidCraft marks every row with the id clicked.
 //!
 //! Excludes: which part is which device (`links`) and what a click does (`go`).
 
@@ -29,6 +32,9 @@ pub(crate) const PANEL_ROW: &str = "panel:";
 const OPEN_ROW: &str = "open:";
 const CLOSE_ROW: &str = "close:";
 const TOTAL_ROW: &str = "all:";
+const EMPTY_ROW: &str = "empty:";
+/// How many rows are shown at the least: more than the highest panel SolidCraft opens has room for.
+const FILLED: usize = 60;
 /// What the mounting plate is called where its name has no room.
 const PLATE: &str = "Plate";
 
@@ -116,6 +122,8 @@ pub enum Row {
     Stray { component: i64, name: String },
     /// A panel waiting in the exchange folder.
     Waiting { file: String, panel: String, project: String, devices: usize },
+    /// Nothing, by its place in the list.
+    Empty(usize),
 }
 
 impl Row {
@@ -127,6 +135,7 @@ impl Row {
             Row::Item { id, .. } => id.clone(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
             Row::Waiting { file, .. } => format!("{PANEL_ROW}{file}"),
+            Row::Empty(at) => format!("{EMPTY_ROW}{at}"),
         }
     }
 
@@ -151,12 +160,21 @@ impl Row {
             }
             Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), String::new()],
             Row::Waiting { panel, project, devices, .. } => [panel.clone(), format!("{project}, {}", count(*devices, "device", "devices"))],
+            Row::Empty(_) => Default::default(),
         }
     }
 }
 
+/// `rows` with empty ones after them up to [`FILLED`].
+pub(crate) fn filled(mut rows: Vec<Row>) -> Vec<Row> {
+    rows.extend((rows.len()..FILLED).map(Row::Empty));
+    rows
+}
+
 /// What a click on the row `id` asks for when the row is not something to pick.
 pub(crate) enum Click<'a> {
+    /// An empty row, which stands for nothing.
+    Empty,
     /// The first row, which is no device.
     Total,
     Open(&'a str),
@@ -165,6 +183,9 @@ pub(crate) enum Click<'a> {
 
 /// The click on `id`, or `None` for a row that is picked.
 pub(crate) fn click(id: &str) -> Option<Click<'_>> {
+    if id.starts_with(EMPTY_ROW) {
+        return Some(Click::Empty);
+    }
     if id == TOTAL_ROW {
         return Some(Click::Total);
     }

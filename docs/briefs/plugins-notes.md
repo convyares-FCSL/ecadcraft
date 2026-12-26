@@ -43,7 +43,7 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 - A cell holds text alone: no icon, no colour, no dimmed text. We show a part with a hexagon, which the app takes from a font of the computer.
 - Only a table shows changing text over the full width. A form's field keeps a third for its label, a progress bar says only its per cent, and fixed text cannot change. So our last message is a
   table of one row.
-- Nothing can be put at the foot of a panel. What comes after a table, in a group or a split, follows its last row, and is at the foot only when the table is long enough to scroll.
+- Nothing can be put at the foot of a panel. What comes after a table follows its last row, and is at the foot only when the table is long enough to scroll. So we fill a short list up with empty rows, which can be clicked.
 - A row has a click and a double-click, and no right-click menu.
 - The app draws the panel's header, with the plugin's name before the title. A plugin cannot ask for a width.
 - A panel opens as soon as the plugin loads unless the manifest says not to.

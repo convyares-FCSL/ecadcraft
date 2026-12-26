@@ -119,6 +119,10 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("goto", json!({"device": s1}))))), 1);
     is_right(&mut sc, &[&s1]);
 
+    // An empty row of the list is no device.
+    assert_eq!(made(&mut sc, |sc| assert_eq!(ok(sc.plugin("goto", json!({"event": "select", "row": "empty:59"}))), json!({}))), 0);
+    is_right(&mut sc, &[&s1]);
+
     // The button hidden by hand; then it is unassigned and assigned again.
     let button = component(&mut sc, &s1)["occurrences"][0]["id"].clone();
     ok(sc.command("browser.visibility", json!({"visible": false, "paths": [[button]]})));

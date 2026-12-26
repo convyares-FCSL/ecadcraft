@@ -449,7 +449,7 @@ pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Re
         pick::change(host, |k| k.status = status)?;
     }
     let kept = pick::kept(host)?;
-    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &l.rows(&kept.open));
+    host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &list::filled(l.rows(&kept.open)));
     Ok(())
 }
 
@@ -467,7 +467,7 @@ pub(crate) fn show(host: &mut dyn Host, status: Option<String>) -> Result<Value,
         }
         Held::Older => {
             let said = format!("{}.", capital(record::OLDER));
-            host.show("Older version", &[]);
+            host.show("Older version", &list::filled(Vec::new()));
             Ok(json!({"said": said}))
         }
         Held::Nothing => waiting::show(host),

@@ -109,9 +109,10 @@ impl Stand {
         self.rows()[0].cells()[1].clone()
     }
 
-    /// The rows of the list.
+    /// The rows of the list that say something.
     pub(crate) fn rows(&self) -> &[Row] {
-        &self.shown.last().unwrap().1
+        let all = &self.shown.last().unwrap().1;
+        &all[..all.iter().take_while(|r| !matches!(r, Row::Empty(_))).count()]
     }
 
     /// Nothing done yet, with these files from ECAD in the approved folder.
@@ -413,6 +414,7 @@ impl Host for Stand {
     }
     fn show(&mut self, status: &str, rows: &[Row]) {
         fits_a_narrow_panel(status, rows);
+        assert!(rows.len() >= 60, "{} rows leave the last message in the middle of a high panel", rows.len());
         self.shown.push((status.into(), rows.to_vec()));
     }
     fn show_panel(&mut self, panel: &str, is_shown: bool) -> Result<(), Error> {

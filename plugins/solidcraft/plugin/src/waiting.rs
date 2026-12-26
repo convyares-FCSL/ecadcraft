@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::entries::{GRANT, granted};
-use crate::list::{PANEL_ROW, Row};
+use crate::list::{self, PANEL_ROW, Row};
 use crate::{Error, Host};
 
 /// The list, in the root of the exchange folder.
@@ -196,7 +196,7 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
         project: project_word(p.project.title.as_deref()).to_string(),
         devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
     });
-    host.show(&status, &waiting.collect::<Vec<_>>());
+    host.show(&status, &list::filled(waiting.collect()));
     let waiting: Vec<Value> = panels
         .iter()
         .map(|p| json!({"project": project_word(p.project.title.as_deref()), "panel": p.designation, "devices": p.devices, "exported": p.exported_at(), "file": p.file}))

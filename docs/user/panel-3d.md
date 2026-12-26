@@ -109,7 +109,7 @@ A part whose device is gone from ECAD is in the group **Not in export**: unassig
 
 The first row of the list, **All devices**, always says how many are assigned: `3 of 15`. Below it is a group **Cabinet**, for the mounting plate (**Plate**), the door and the enclosure, and one
 for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`. The column **Device** has
-the tag, and **Part** the part number. Both are always equally wide, so make the panel wider for long ones. **Last message**, under the list, says in a few words what was done last or what to do next.
+the tag, and **Part** the part number. Both are always equally wide, so make the panel wider for long ones. **Last message**, at the foot of the panel, says in a few words what was done last or what to do next. The empty rows above it are for nothing: a click on one changes nothing.
 
 | Circle | On a device | On a group |
 | --- | --- | --- |

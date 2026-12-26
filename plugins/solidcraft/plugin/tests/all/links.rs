@@ -1,6 +1,8 @@
 //! The list and assigning by hand and by name, against the stand-in SolidCraft: what the list shows, what assigning and unassigning
 //! change and refuse, and that a part assigned by hand is exported.
 
+use std::collections::BTreeSet;
+
 use ecad_solidcraft_plugin::list::{NO_HEXAGON, Row, code};
 use ecad_solidcraft_plugin::{Error, execute};
 use serde_json::{Value, json};
@@ -599,6 +601,47 @@ fn a_device_is_grouped_by_the_letter_code_of_its_tag() {
     for (tag, group) in codes {
         assert_eq!(code(tag), group, "{tag}");
     }
+}
+
+/// SolidCraft gives the list the height that the last message leaves only when its rows need it, so a short list is filled up.
+#[test]
+fn a_short_list_is_filled_up_with_empty_rows_and_a_long_one_is_not() {
+    let listed = |h: &Stand| h.shown.last().unwrap().1.clone();
+    let filled = |h: &Stand, own: usize| {
+        let all = listed(h);
+        assert_eq!((h.rows().len(), all.len()), (own, own.max(60)));
+        assert!(all[own..].iter().all(|r| r.cells().concat().is_empty()));
+        let ids: BTreeSet<String> = all.iter().map(Row::id).collect();
+        assert_eq!(ids.len(), all.len(), "SolidCraft marks every row with the id clicked");
+    };
+    let devices = |n: u32| with_devices((1..=n).map(|n| plate_device(n, [100.0, 300.0], SIZE, 0, false)).collect());
+    let mut h = imported(&devices(3));
+    filled(&h, 3);
+    click_group(&mut h, "-K");
+    filled(&h, 6);
+    // Neither is an empty row told to an agent.
+    let told = run(&mut h, "refresh", json!({})).unwrap();
+    assert!(told["devices"].as_array().unwrap().len() == 3 && !told.to_string().contains("empty:"), "{told}");
+    // One row for all, one for the cabinet and one for the code.
+    for n in [56, 57, 58] {
+        let mut h = imported(&devices(n));
+        click_group(&mut h, "-K");
+        filled(&h, n as usize + 3);
+    }
+}
+
+/// A click cannot be kept from an empty row, and a double-click tells of it twice.
+#[test]
+fn a_click_on_an_empty_row_does_nothing() {
+    let mut h = three();
+    click(&mut h, &id(1));
+    let empty = h.shown.last().unwrap().1.last().unwrap().id();
+    let (calls, shown, notices, kept, selected) = (h.calls.len(), h.shown.len(), h.said.len(), h.kept.clone(), h.selection.clone());
+    for event in ["select", "edit"] {
+        assert_eq!(run(&mut h, "goto", json!({"panel": "devices", "event": event, "row": empty})).unwrap(), json!({}));
+    }
+    assert_eq!((h.calls.len(), h.shown.len(), h.said.len(), &h.kept, &h.selection), (calls, shown, notices, &kept, &selected));
+    assert!(said(&mut h, BUTTON, None).starts_with("-K1 unassigned."), "the buttons still mean the device clicked before");
 }
 
 /// The settings of a plugin hold 64 KiB, and a panel 1 MiB.

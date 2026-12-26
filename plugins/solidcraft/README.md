@@ -249,8 +249,9 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   not tell a plugin that a panel was closed with its ×. So the form has ticks, and no button swaps what is shown: Run does what the ticks say, whatever is open. SolidCraft asks the plugin for the
   ticks before it opens the form (`dialog_hook`), and gets those chosen last, kept in the user's settings.
 - **Last message**, under the list, is what was done last in a few words, or after a click on a device what to press or what is wrong with it. It is a table of one row, as only a table's cells have
-  text that changes and the whole width: a form's field keeps room for a label, and a progress bar says its per cent alone. It does not wrap: a message is at most 26 characters. SolidCraft leaves
-  room for it under a long list. Under a short one it follows the last row, as SolidCraft has nothing that stands at the foot of a panel.
+  text that changes and the whole width: a form's field keeps room for a label, and a progress bar says its per cent alone. It does not wrap: a message is at most 26 characters. It stands at the
+  foot of the panel: SolidCraft gives a table the height that what follows it leaves, though no more than its rows need, so a list of fewer than 60 rows is filled up with empty ones. That is more than the highest panel
+  SolidCraft opens has room for. A click on an empty row does nothing, but SolidCraft marks that row in place of the device clicked before, which the buttons still mean. `refresh` does not return them.
 - **A run that failed** shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
 - **After an undo** SolidCraft runs nothing of a plugin, so the list is as it was until **Import/Refresh**. In another design it is as it was until **Import/Refresh** or **Panels**.
 - **The panel's size.** It asks for 1200 points of height (`default_height`), the most SolidCraft gives, and as wide as SolidCraft makes it, as a plugin cannot ask for a width. A size it was dragged to

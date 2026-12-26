@@ -7,6 +7,7 @@
 //!   part of its own goes to that, so that the next press does not put the one on the other.
 //! - An agent names a `device` instead, which is kept as a row clicked is, and its group is opened.
 //! - A click on a group's row opens or closes it, and one on the first row does nothing. Neither is a pick for the buttons, which then have none, and neither changes anything in 3D.
+//! - A click on an empty row does nothing at all: the row picked before stays the buttons'.
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
@@ -43,6 +44,9 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let word = |key: &str| params[key].as_str().map(str::trim).filter(|s| !s.is_empty());
     let named = word("device").or(word("row")).ok_or_else(|| Error::invalid("device", "name the device to go to: its tag or its id"))?;
     if let Some(click) = list::click(named) {
+        if matches!(click, Click::Empty) {
+            return Ok(json!({}));
+        }
         return group(host, &click, params["event"] == "edit");
     }
     // Kept first: after a click on a row that is gone, a button must not take the row before it.
@@ -95,7 +99,7 @@ fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, E
     pick::change(host, |k| {
         k.pick = None;
         match click {
-            Click::Total => {}
+            Click::Total | Click::Empty => {}
             Click::Open(name) => drop(k.open.insert((*name).to_string())),
             Click::Close(name) => drop(k.open.remove(*name)),
         }

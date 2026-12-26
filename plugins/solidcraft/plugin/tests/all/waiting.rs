@@ -17,9 +17,9 @@ fn panel() -> String {
 fn shown(index: Option<&str>) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
-    let (status, waiting) = h.shown.last().unwrap();
+    let (status, waiting) = (h.status(), h.rows());
     assert_eq!((reply["panels"].as_array().unwrap().len(), h.said.len()), (waiting.len(), 1));
-    (h.said.iter().cloned().chain([status.clone()]).collect::<Vec<_>>().join(" "), waiting.len())
+    (h.said.iter().cloned().chain([status.to_string()]).collect::<Vec<_>>().join(" "), waiting.len())
 }
 
 #[test]
