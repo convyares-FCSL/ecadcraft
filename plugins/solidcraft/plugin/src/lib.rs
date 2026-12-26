@@ -10,6 +10,7 @@
 //!   ribbon's button, which does the one that fits what is selected.
 //! - `location` sets where a device, rails or trunking are located (`locate`, `location`), which `export` writes as their face.
 //!   `auto-locate` measures them, and `auto-locate-with` is the same with the plate, the door and the enclosure picked first.
+//! - `show-inside-outside` changes over between the inside and the outside of the cabinet, of which one is seen at a time (`seen`).
 //! - The list also has the rails, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
 //! - `put-on-rail` seats a device on a rail with a sliding joint (`put_on_rail`), by the faces it remembers for its part number (`seats`).
@@ -57,6 +58,7 @@ mod record;
 mod role;
 pub mod scan;
 mod seats;
+mod seen;
 pub mod shape;
 pub mod sheet;
 pub mod silhouette;
@@ -215,8 +217,9 @@ pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
     Ok(patches.to_string())
 }
 
-/// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned or move a part.
-const RIGHTS_TAGS: [&str; 13] = [
+/// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned, move a part or
+/// change what is seen. A drag with the mouse runs nothing of the plugin, so a click on a row does it too.
+const RIGHTS_TAGS: [&str; 15] = [
     "import",
     "import-text",
     "import-refresh",
@@ -230,6 +233,8 @@ const RIGHTS_TAGS: [&str; 13] = [
     "auto-locate-with",
     "make-box",
     "put-on-rail",
+    "goto",
+    "show-inside-outside",
 ];
 
 /// Run entry `entry` with its JSON parameters.
@@ -255,6 +260,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "location" => locate::set(host, &params)?,
         "auto-locate" => locate::auto_locate(host)?,
         "auto-locate-with" => locate::auto_locate_with(host, &params)?,
+        "show-inside-outside" => seen::change_over(host)?,
         "make-box" => boxes::make_box(host)?,
         "put-on-rail" => put_on_rail::put_on_rail(host, &params)?,
         "export" | "export-with" => export::export(host, &params)?,
@@ -264,12 +270,14 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, location, auto-locate, auto-locate-with, make-box, put-on-rail, goto, draw-as, export and export-with"
+                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, location, auto-locate, auto-locate-with, make-box, put-on-rail, goto, show-inside-outside, draw-as, export and export-with"
                 ),
             ));
         }
     };
-    let tags = if RIGHTS_TAGS.contains(&entry) { tags::put_right(host)? } else { tags::Done::default() };
+    // A click that opens a group of the list says nothing and leaves 3D alone.
+    let is_group = entry == "goto" && reply["said"].is_null();
+    let tags = if RIGHTS_TAGS.contains(&entry) && !is_group { tags::put_right(host)? } else { tags::Done::default() };
     // Else the person would not know what there is to undo.
     let is_news = tags.is_changed && matches!(entry, "import-refresh" | "refresh");
     let about_tags =

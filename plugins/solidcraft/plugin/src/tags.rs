@@ -8,7 +8,7 @@
 //!   part. [`put_right`] makes text, place and being hidden right again, whoever changed them. It writes only what differs, as SolidCraft makes
 //!   an undo step of an update that changes nothing.
 //! - A tag is hidden while its part is, and while the door is shown shut and its device is located inside (`location`): SolidCraft draws a
-//!   note over everything, so it would show on the door. A door that does not lie flat across the front is open and hides nothing. [`follow`] does that alone, for a run that shows and hides parts.
+//!   note over everything, so it would show on the door. A door that does not lie flat across the front is open and hides nothing.
 //! - A note is the plugin's own by its id alone, and SolidCraft gives no id twice in a design. No other note is ever changed.
 //! - `export` draws bodies, and a note is none.
 //!
@@ -25,7 +25,7 @@ use crate::panel_drawing::rounded;
 use crate::record::{self, Held};
 use crate::role::Role;
 use crate::sheet::{Sheet, Sheets};
-use crate::{Error, Host};
+use crate::{Error, Host, seen};
 
 /// Where the plugin's document keeps the note of each device, by the device's id, or `false` when the person turned them off.
 const KEY: &str = "tags";
@@ -76,7 +76,7 @@ struct Sight {
 
 impl Sight {
     fn of(host: &mut dyn Host, design: &Design) -> Result<Sight, Error> {
-        let mut sight = Sight { unseen: unseen(host)?, is_shut: false };
+        let mut sight = Sight { unseen: seen::unseen(host)?, is_shut: false };
         let is_door_shown = design.built.iter().any(|b| b.role == Role::Door && !b.bodies.is_empty() && !sight.is_unseen(b));
         sight.is_shut = is_door_shown && matches!(Sheets::of(&design.built).door, Sheet::At(_));
         Ok(sight)
@@ -90,13 +90,6 @@ impl Sight {
     fn hides(&self, part: &Built) -> bool {
         self.is_unseen(part) || self.is_shut && part.location.side == Side::Plate
     }
-}
-
-/// The bodies that are not shown now.
-fn unseen(host: &mut dyn Host) -> Result<BTreeSet<String>, Error> {
-    let looked = host.run("document.inspect", &json!({"bodies": true, "history": false, "timeline": false, "measure": false}))?;
-    let bodies = looked["bodies"].as_array().into_iter().flatten();
-    Ok(bodies.filter(|b| b["visible"] == false).filter_map(|b| b["name"].as_str().map(str::to_string)).collect())
 }
 
 /// The one part of the device `id` in `design`, or `None` when there is no other number of them.
@@ -211,24 +204,4 @@ fn write(host: &mut dyn Host, document: Value) -> Result<Done, Error> {
         done.is_changed = true;
     }
     Ok(done)
-}
-
-/// Hide the tags that are not to be seen as things stand now and show the others, if they are on; `design` is the design as it stands.
-///
-/// # Errors
-/// Whatever a command refuses.
-pub(crate) fn follow(host: &mut dyn Host, design: &Design) -> Result<(), Error> {
-    let kept = kept(&record::document(host)?);
-    if kept.is_empty() {
-        return Ok(());
-    }
-    let (there, sight) = (notes(host)?, Sight::of(host, design)?);
-    for (device, id) in &kept {
-        let (Some(note), Some(part)) = (there.get(id), part_of(design, device)) else { continue };
-        let is_hidden = sight.hides(part);
-        if note.is_hidden != is_hidden {
-            host.run("note.update", &json!({"note": id, "hidden": is_hidden}))?;
-        }
-    }
-    Ok(())
 }

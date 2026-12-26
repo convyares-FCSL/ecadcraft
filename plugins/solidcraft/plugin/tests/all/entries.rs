@@ -704,7 +704,8 @@ fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
 #[test]
 fn every_button_but_those_with_a_form_runs_on_the_click() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| !["Panels", "Put on rail", "Location"].contains(&l.as_str())) {
+    let all = ["Assemble", "View", "Insert"].into_iter().flat_map(|tab| buttons(&manifest, tab));
+    for (e, label) in all.filter(|(_, l)| !["Panels", "Put on rail", "Location"].contains(&l.as_str())) {
         let schema = &e["input_schema"];
         assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
         assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
@@ -763,12 +764,12 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert_eq!(unused, [&"occurrence.move", &"storage.delete_blob", &"file.locks"]);
 }
 
-/// All of the plugin's buttons are in one group, in SolidCraft's own tab with Move and Joint. Unless told not to, SolidCraft puts each in its Model tab
+/// The plugin's buttons are a group in each of these tabs of SolidCraft's own, and in no other. Unless told not to, SolidCraft puts each in its Model tab
 /// too, and docks each panel as soon as the plugin loads.
 #[test]
-fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
+fn the_buttons_are_in_these_tabs_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
+    let labels = |tab: &str| buttons(&manifest, tab).into_iter().map(|(_, l)| l).collect::<Vec<_>>();
     let wanted = [
         "Import/Refresh",
         "Export",
@@ -781,9 +782,11 @@ fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_f
         "Put on rail",
         "Panels",
     ];
-    assert_eq!(labels, wanted);
+    assert_eq!(labels("Assemble"), wanted);
+    let view = ["Show inside/outside"];
+    assert_eq!(labels("View"), view);
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
-    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
+    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len() + view.len());
     // SolidCraft refuses a slot on an entry kept for agents.
     assert!(entries.iter().all(|e| if e["slots"].is_array() { e["host_ui"].is_null() } else { true }));
     assert!(entries.iter().all(|e| e["host_ui"] == false || e["model_group"] == false));

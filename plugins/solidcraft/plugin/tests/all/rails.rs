@@ -144,12 +144,9 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     listed(&mut h);
     let one = row(&h, 0);
     let words = go(&mut h, &one);
-    assert!(
-        words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. Hidden, so that Rail 1 can be seen: the door"),
-        "{words}"
-    );
+    assert!(words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. The outside of the cabinet is hidden"), "{words}");
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
-    assert_eq!(h.status(), "Door hidden");
+    assert_eq!(h.status(), "Outside hidden");
     let camera = h.calls.iter().rfind(|(c, _)| c == "view.apply").unwrap().1["camera"].clone();
     let seen = |k: usize| camera["target"][k].as_f64().unwrap();
     let half = camera["distance"].as_f64().unwrap() * 0.4;
@@ -169,16 +166,17 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
 
 /// The door is seen from outside, as for a device on it.
 #[test]
-fn a_click_on_a_rail_of_the_door_shows_the_door() {
+fn a_click_on_a_rail_of_the_door_shows_the_door_and_hides_the_inside() {
     let door = on_door(&cabinet(&[]), 60.0, 600.0);
     let mut h = cabinet(&[(DOOR, "door rail", door), (PLATE, "one", across(20.0, 300.0, 440.0))]);
     execute(&mut h, "goto", &json!({"device": "Rail 1"}).to_string()).unwrap();
-    assert!(!h.hidden.is_empty());
+    let shows = |h: &Stand, name: &str| !h.hidden.contains(&json!([h.components[h.at(name)].placements[0].0]));
+    assert!(!shows(&h, "Door") && !shows(&h, DOOR) && shows(&h, PLATE));
     let words = {
         execute(&mut h, "goto", &json!({"device": "Rail 2"}).to_string()).unwrap();
         h.said.last().unwrap().clone()
     };
-    assert!(h.hidden.is_empty() && words.contains("on the door"), "{words}");
+    assert!(shows(&h, "Door") && shows(&h, DOOR) && !shows(&h, PLATE) && words.contains("on the door"), "{words}");
 }
 
 /// ECADCraft numbers no rail of a wall, so they take no number from one it has.

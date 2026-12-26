@@ -69,6 +69,7 @@ Joint:
 | **Auto locate** | [Measures where every device stands](#where-a-device-is-located) and sets its location |
 | **Make box** | Makes a box for a device with no part |
 | **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
+| **Show inside/outside**, in the tab **View** | [Changes over](#say-which-part-is-what) between the inside of the cabinet and the outside |
 | **Panels** | Asks what to show: the panel **Devices**, with the list, the panel **Messages**, with what the last button said, and [**Tags in 3D**](#see-the-tags-in-3d). Tick, then press Run |
 
 ### Install the plugin
@@ -200,8 +201,9 @@ in every design. A seat picked anew takes the place of all that was remembered; 
 | `the faces remembered for … are not on -F2 as they were` | It is another model with that part number, or stands turned. Pick **Seat** again, and **Notch** |
 | `is held by the joint …` | That joint is your own and is left alone. Delete it, then press **Put on rail** again |
 
-**Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and **Last message** says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+**Go to a part:** click its row. The part is selected and seen from the front, with the half of the cabinet it is in: for a part inside, the door, the enclosure and all that is [located](#where-a-device-is-located) on them are
+hidden; for one of those, the inside is, with the mounting plate. **Last message** says which, `Outside hidden` or `Inside hidden`. **Show inside/outside**, in the tab **View**, changes over between the two and
+leaves the view where it is. Each is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. A click on a rail does the same, with all of the rail and the devices on it in view, and names those devices. While a part that is no device is selected, a click keeps it selected for **Assign/Unassign**; a double-click goes. A part you have just unassigned does not count: a click on another device that
 has its own part goes to that.
 
@@ -227,8 +229,8 @@ design for that design. Where it is one piece of a larger assembly, the message 
 Each assigned device has its tag at its part, `-F1`. A design assigned with an earlier version of the plugin gets them at the next **Import/Refresh**. To take them away, press **Panels**, untick **Tags in 3D** and press Run. The design keeps
 what you chose: they stay off there until you tick it again.
 
-- **After you move a part**, press **Import/Refresh**: its tag goes with it. The other buttons that change what is assigned do the same, and a device with a new tag in ECAD shows that one.
-- **With the door shown you see only the tags on the door**, and with the door hidden those behind it. Click a device in the list, or **Door**, to go from one to the other. Hide the door or a part yourself and the tags follow at the next **Import/Refresh**.
+- **After you move a part**, click any device in the list, or press **Import/Refresh**: every tag goes to its part. The buttons that change something do the same, and a device with a new tag in ECAD shows that one.
+- **With the door shown you see only the tags of the outside**, and with it hidden those of the inside. **Show inside/outside**, or a click on a device in the list, goes from one to the other. Hide the door or a part yourself and the tags follow at the next click in the list.
 - Tags lie over the parts, also over one in front. From far off those of narrow devices side by side cover each other: zoom in.
 - They are SolidCraft notes. Your own notes are left alone. A tag you edit or delete comes back at the next **Import/Refresh**; to be rid of them, untick **Tags in 3D**.
 - They are not in what goes to ECAD.

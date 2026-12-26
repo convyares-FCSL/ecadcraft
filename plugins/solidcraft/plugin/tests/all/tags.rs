@@ -231,6 +231,28 @@ fn a_tag_is_hidden_with_its_part_and_shown_with_it() {
     assert_eq!(hidden(&h), [true; 3]);
 }
 
+/// A drag with the mouse runs nothing of the plugin, so the next click on a row brings the tags along.
+#[test]
+fn a_click_on_a_row_puts_every_tag_right_and_writes_nothing_when_nothing_moved() {
+    let mut h = tagged();
+    click(&mut h, "-K1");
+    h.shift("-K3", [75.0, 0.0, 20.0]);
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), ["note.update"]);
+    assert_eq!(note(&h, "-K3")["anchor"], front_of(&h, "-K3"));
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), Vec::<String>::new());
+    // Also one that goes nowhere, as the part selected is for the row; but not one that opens a group.
+    h.shift("-K3", [5.0, 0.0, 0.0]);
+    let group = h.rows()[1].id();
+    assert_eq!(writes(&mut h, "goto", json!({"row": group, "event": "select"})), Vec::<String>::new());
+    h.insert_at_top("a relay", ([900.0, 0.0, 0.0], [940.0, 60.0, 80.0]));
+    h.selection = vec![json!({"kind": "occurrence", "component": {"id": h.components[h.at("a relay")].id}})];
+    assert_eq!(writes(&mut h, "goto", json!({"row": "-K1", "event": "select"})), ["note.update"]);
+    // Off, they stay off.
+    turn(&mut h, false);
+    h.shift("-K3", [5.0, 0.0, 0.0]);
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), Vec::<String>::new());
+}
+
 /// SolidCraft draws a note over everything, so on a shut door the tag of a part behind it would look like one of the door's.
 #[test]
 fn while_the_door_is_shown_the_tags_of_what_is_behind_it_are_hidden() {

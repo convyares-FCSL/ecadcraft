@@ -210,6 +210,22 @@
         }
       },
       {
+        "name": "show-inside-outside",
+        "title": "Show inside/outside: change over between the two",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Show inside/outside"}],
+        "description": "Shows the inside of the cabinet and hides the door, the enclosure and what is located on them, or the other way round. The tags in 3D follow.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Show inside/outside",
+          "x-solidcraft-icon": "icons/show-inside-outside.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
         "name": "panels",
         "title": "Panels: show or hide the list, the messages and the tags",
         "model_group": false,

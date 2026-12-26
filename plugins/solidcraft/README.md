@@ -32,6 +32,7 @@ for every project. The steps a person follows are in the user guide
 | `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure), `runs` (the components assigned as rails and as trunking), `rails` ([their names](#rails-in-the-list)) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
 | `panels` | edit | The ribbon's **Panels**, a form with three ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, **Messages**, with all that the last run said, and [the tags in 3D](#tags-in-3d). One left out stays as it is. Returns all three. Only the tags change the design: one undo step when they do. |
 | `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`, or a rail's name, `Rail 1`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
+| `show-inside-outside` | edit | The button **Show inside/outside** in the tab View: [shows one half of the cabinet](#going-to-a-part) and hides the other. Returns `shown`, `inside` or `outside`. One undo step. |
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
 | `assign-unassign` | edit | The person's button **Assign/Unassign**: does whichever of the two [fits what is selected](#the-one-button-for-both). One undo step. |
@@ -174,9 +175,14 @@ outermost component of the device. Limits keep the whole width of the device on 
 
 ### Going to a part
 
-SolidCraft lets no plugin switch to a perspective view, so a camera inside the cabinet shows nothing. For a part behind the door, `goto` therefore hides the door, what
-is on it and the enclosure, and looks from the front; for the door and what is on it, it shows them again. What changes in that is an undo step; a click that
-hides nothing more adds none.
+SolidCraft lets no plugin switch to a perspective view, so a camera inside the cabinet shows nothing. The plugin therefore shows one half of the cabinet at a time (`seen.rs`):
+
+- **Outside**: the door, the enclosure, and every device, rail and piece of trunking [located](#locations) on the door or on a wall.
+- **Inside**: all else that is assigned, with the mounting plate. The plate goes with the inside because seen from the front it is behind the door, and all that is on it is hidden then.
+
+`goto` shows the half that the part is of, hides the other and looks from the front. For a row with parts in both, as **Rails** may be, it shows the inside and every part of the row. `show-inside-outside` changes over
+without turning the view: with anything of the outside in view it shows the inside, else the outside. The part asked for and what holds something shown are never hidden, so an enclosure that is one component with
+the plate in it stays. A part that is nothing of the panel is left as it is. What changes in that is an undo step; a click that changes nothing of it adds none.
 
 ### In 3D
 
@@ -277,7 +283,7 @@ plugin's reply is at most 1 MiB; `export` returns the names of the files it wrot
 
 In the design of the finished cabinet, in SolidCraft's tab **Assemble**, where Move and Joint are: press **Panels**, tick **Devices** and press Run; press **Import/Refresh**, assign the
 parts, press **Export**, and press **Update from 3D** in ECAD.
-The buttons are one group, named for the plugin, **ECAD**: Import/Refresh, Export, Assign/Unassign, Location, Detail/Outline, Auto assign, Auto locate, Make box, Put on rail and Panels, in the order of the manifest's entries, each by a `slots` entry of
+The buttons are a group in each tab, named for the plugin, **ECAD**: Import/Refresh, Export, Assign/Unassign, Location, Detail/Outline, Auto assign, Auto locate, Make box, Put on rail and Panels, and **Show inside/outside** in the tab **View**, in the order of the manifest's entries, each by a `slots` entry of
 the manifest. SolidCraft lets a plugin add a group to one of its tabs and no tab of its own. The Plugins menu has them too, with **Import a panel from ECAD** and
 **Export to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
@@ -324,9 +330,9 @@ Each assigned device has its tag at its part in the 3D view: a note of SolidCraf
 
 - **Where.** At the middle of the front of the part's box. SolidCraft draws a note as a box of text with a line to its point. The box faces the screen and is never covered, not even by a part before it. Its text size cannot be set, so
   zoomed out the boxes of narrow devices side by side cover each other in part.
-- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again, changes what is assigned or moves a part (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `make-box`, `put-on-rail` and the buttons over them) puts text and place right,
+- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again, changes what is assigned or moves a part (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `location`, `auto-locate`, `make-box`, `put-on-rail`, `show-inside-outside`, `goto` and the buttons over them) puts text and place right,
   also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step.
-- **Hidden with its part, and behind the shut door.** While the door is shown, the tags of all devices [located](#locations) inside are hidden, as they would show on the door. A door that is open, not flat across the front, hides none. Going to a part puts this right in its own step. What a person hides or shows by hand, the next of the runs above follows.
+- **Hidden with its part, and behind the shut door.** While the door is shown, the tags of all devices [located](#locations) inside are hidden, as they would show on the door. A door that is open, not flat across the front, hides none. A drag with the mouse runs nothing of the plugin, so a click on any row but a group's puts all the tags right too, in its own step. What a person hides or shows by hand, the next of the runs above follows.
 - **On or off** is kept in the design: the id of each device's note, or that they are off. An undo takes the notes and that record back together. Off deletes the notes, and only the tick brings them back. A design in which
   nobody chose, also one assigned by an earlier version, gets them at the first of those runs, once a device has a part. The form's tick says how it is in the design that is open.
 - **Restore defaults** in the form does not turn them on in a design that has them off, nor show a panel that was hidden last: SolidCraft resets the ticks and then asks the plugin, which cannot tell this from the

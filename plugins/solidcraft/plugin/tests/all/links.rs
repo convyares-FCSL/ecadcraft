@@ -691,7 +691,7 @@ fn the_count_is_always_the_first_row_and_the_last_message_stands_under_the_list(
     let mut h = three();
     let shows = |h: &Stand, count: &str, last: &str| assert_eq!((h.rows()[0].cells()[1].as_str(), h.status()), (count, last));
     click(&mut h, &id(2));
-    shows(&h, "6 of 6", "Door hidden");
+    shows(&h, "6 of 6", "Outside hidden");
     said(&mut h, BUTTON, None);
     shows(&h, "5 of 6", "-K2 unassigned");
     click_group(&mut h, "Cabinet");

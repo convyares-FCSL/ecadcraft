@@ -8,13 +8,13 @@
 //! - An agent names a `device` instead, which is kept as a row clicked is, and its group is opened.
 //! - A click on a group's row opens or closes it, and one on the first row does nothing. Neither is a pick for the buttons, which then have none, and neither changes anything in 3D.
 //! - A click on an empty row does nothing at all: the row picked before stays the buttons'.
-//! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
-//!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
-//!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
+//! - The part is selected and seen from the front, with the half of the cabinet it is of: for one inside, the outside is hidden, and for one
+//!   outside, the inside (`seen`). Rows of parts in both halves show the inside and all of the parts. SolidCraft has no way for a plugin
+//!   to look past a part without that, and each change of what is hidden is an undo step; a click that changes nothing of it adds none.
 //! - The rows **Rails** and **Trunking** go to all the components they have. Free parts that are selected, one or several, stay selected for
 //!   Assign/Unassign.
 //! - A rail is gone to as a part of its face is, with its own bodies selected and all of it in view, with the devices on it.
-//! - What holds the part is never hidden. The tags in 3D (`tags`) follow what is hidden, in the same step.
+//! - A click on any row but a group's puts the tags in 3D right too, text, place and what is hidden, in the same step (`execute`).
 //!
 //! Excludes: which part it is (`links`) and where a device is located (`location`).
 
@@ -28,8 +28,8 @@ use crate::links::{self, Links, Selected, Subject};
 use crate::list::Click;
 use crate::pick::{self, Pick};
 use crate::role::Role;
-use crate::sheet::{Sheet, Sheets};
-use crate::{Error, Host, list, tags, waiting};
+use crate::seen::{self, Half};
+use crate::{Error, Host, list, waiting};
 
 /// How much more than the part the view takes in, so that one sees where it is.
 const ROOM: f64 = 3.0;
@@ -138,27 +138,17 @@ fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, E
     Ok(json!({}))
 }
 
-/// Show or hide the placements `paths`.
-fn set_visible(host: &mut dyn Host, visible: bool, paths: &[&Vec<Value>]) -> Result<(), Error> {
-    if paths.is_empty() { Ok(()) } else { host.run("browser.visibility", &json!({"visible": visible, "paths": paths})).map(|_| ()) }
-}
-
-/// Look at the placements `paths` of `subject` from the front, with nothing of the cabinet before them. What to say of it, and in the panel.
+/// Look at the placements `paths` of `subject` from the front, with the half of the cabinet they are of. What to say of it, and in the panel.
 fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<(String, Option<String>), Error> {
     let design = design::read(host, &l.enclosure, &l.locations)?;
     let mut paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let rail = if let Subject::Rail(r) = subject { Some(*r) } else { None };
     paths.extend(rail.map(|r| r.run.assigned.clone()));
     let is_asked = |c: &&Built| paths.contains(&c.path);
-    let before: Vec<&Built> = design.built.iter().filter(|c| c.is_outside()).collect();
-    let is_outside = before.iter().any(is_asked) || matches!(Sheets::of(&design.built).door, Sheet::Unknown(_));
-    // Hiding a component hides all that is in it.
-    let holds = |c: &Built| paths.iter().any(|p| p.starts_with(&c.path));
-    let hidden: Vec<&Built> = if is_outside { Vec::new() } else { before.iter().filter(|c| !holds(c)).copied().collect() };
-    let shown: Vec<&Vec<Value>> = paths.iter().chain(before.iter().filter(|_| is_outside).map(|c| &c.path)).collect();
-    set_visible(host, true, &shown)?;
-    set_visible(host, false, &hidden.iter().map(|c| &c.path).collect::<Vec<_>>())?;
-    tags::follow(host, &design)?;
+    // A part that is nothing of this export is no reason to hide anything of the inside.
+    let mut asked = design.built.iter().filter(is_asked).peekable();
+    let side = if asked.peek().is_some() && asked.all(Built::is_outside) { Half::Outside } else { Half::Inside };
+    let is_hiding = seen::show(host, &design, side, &paths)?;
     let mut on_it: Vec<String> = Vec::new();
     let blocks: Vec<Block> = match rail {
         None => design.built.iter().filter(is_asked).filter_map(Built::block).collect(),
@@ -185,19 +175,10 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
         (Some(_), []) => "No device is on it. ".into(),
         (Some(_), of) => format!("On it: {}. ", of.join(", ")),
     };
-    if hidden.is_empty() {
+    if !is_hiding {
         return Ok((on_it.trim_end().into(), None));
     }
-    let has = |role: Role| hidden.iter().any(|c| c.role == role);
-    let mut names: Vec<&str> = Vec::new();
-    names.extend(has(Role::Door).then_some("the door"));
-    names.extend(hidden.iter().any(|c| c.role == Role::Device).then_some("what is on the door"));
-    names.extend(has(Role::Enclosure).then_some("the enclosure"));
-    let back = if has(Role::Door) { "Door" } else { "Enclosure" };
-    let list = match names.as_slice() {
-        [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
-        all => all.concat(),
-    };
-    let words = format!("{on_it}Hidden, so that {} can be seen: {list}. Click {back} in the list to show them again.", subject.name());
-    Ok((words, Some(format!("{back} hidden"))))
+    let hidden = side.other().name();
+    let words = format!("{on_it}The {} of the cabinet is hidden: Show inside/outside, in the tab View, changes over.", hidden.to_lowercase());
+    Ok((words, Some(format!("{hidden} hidden"))))
 }
