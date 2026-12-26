@@ -4,6 +4,7 @@ mod fed_at_once;
 mod fed_by_supply;
 mod from_supply;
 pub(crate) mod grab;
+mod heat_rating;
 pub(crate) mod incoming_supply;
 pub(crate) mod known_loads;
 pub(crate) mod label_form;

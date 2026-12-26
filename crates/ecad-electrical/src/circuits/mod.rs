@@ -33,6 +33,7 @@
 //! | the loads or the rating of what feeds them, from Power's tree | the wires whose circuits, current or return changed (result only) |
 //! | `SetStyle` of a wire type or cable type | its users (result only) |
 //! | `SetStyle` of a rating table, `SetStandard`, a project or standard `rating.*` / `wire.*` key, the potentials | every result (no trace) |
+//! | what Heat gives an enclosure | the wires in it now rated at another temperature (result only) |
 //! | anything else | nothing |
 //!
 //! The calculations are split by side: [`circuit`] works out a subject's Iz,

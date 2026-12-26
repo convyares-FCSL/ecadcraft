@@ -198,6 +198,14 @@ pub(crate) fn way_to_enclosure(doc: &Document, l: LocationId) -> Vec<LocationId>
     Vec::new()
 }
 
+/// The temperature `inside` gives the enclosure device `d` is in.
+pub(crate) fn inside_at(doc: &Document, inside: &std::collections::BTreeMap<LocationId, f64>, d: DeviceId) -> Option<f64> {
+    if inside.is_empty() {
+        return None;
+    }
+    inside.get(way_to_enclosure(doc, crate::locations::location_id(doc, d)?).last()?).copied()
+}
+
 /// The enclosure device `d` is in: its location's, else the nearest one's above that has an enclosure.
 pub fn enclosure_of(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
     let l = crate::locations::location_id(doc, d)?;

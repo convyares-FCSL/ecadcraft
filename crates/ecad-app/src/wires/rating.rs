@@ -136,7 +136,7 @@ fn rows(r: &Rating) -> Vec<Row> {
                 // project default).
                 x.edit = Some("panel");
                 x.loc = match &f.from {
-                    circuits::circuit::FactorSource::Location(l) => Some(l.clone()),
+                    circuits::circuit::FactorSource::Location(l) | circuits::circuit::FactorSource::Heat(l) => Some(l.clone()),
                     _ => r.locations.first().cloned(),
                 };
             }

@@ -163,15 +163,18 @@ in **Wiring ▸ Potentials**.
 there.
 
 **The rule.** The temperature around it is not below the maximum of its insulation. For a panel wire that is the panel temperature
-of the hottest location it ends in, else the project's. For a cable it is its own **Ambient**, else the project's.
+of the hottest location it ends in, else the project's; or the temperature [Heat](../power.md#heat) gives the enclosure it ends in, where
+that is higher. For a cable it is its own **Ambient**, else the project's.
 
 **What it leaves out.** A conductor rated by hand (**Manual**), whose figure is taken as it is, and one whose table gives the
-temperature factors itself. The inside temperature worked out in Heat is not used, only the panel temperature.
+temperature factors itself. An enclosure Heat has no temperature for, as its heat transfer is not given, goes by the panel temperature
+alone. Heat may count only the loads whose current is known: the enclosure is at least that warm.
 
 **Fine.** A 70 °C wire rated at 30 °C, in a panel at 40 °C: it carries √((70 − 40) / (70 − 30)) = 0.87 of its rated current. **Not
-fine.** The same wire in a panel at 70 °C: `+CAB1 at 70 °C is not below 24V-01's 70 °C`.
+fine.** The same wire in a panel at 70 °C: `+CAB1 at 70 °C is not below 24V-01's 70 °C`. So is one
+in a panel typed at 40 °C whose devices give off 416 W, with 11.88 W/K lost at 35 °C outside: 35 + 416 / 11.88 = 70.0 °C.
 
-**To put it right.** Use a wire type with a higher maximum temperature, cool the place, or correct the temperature typed.
+**To put it right.** Use a wire type with a higher maximum temperature, cool the place (a fan, a larger enclosure), or correct the temperature typed.
 
 **Settings.** **Panel temperature (°C)** and **Field ambient (°C)** in **Defaults ▸ Rating**, the **Panel temperature (°C)** of a
 location box and the **Ambient** of a cable.

@@ -121,7 +121,8 @@ system typed on a cable wins. While it is not known there is no value from the t
 Correction factors:
 
 - **Panel wires**: the panel temperature of the wire's location (each location box has a **Panel
-  temperature (°C)** row; unset, the project's), and **Bundled**: a factor from 0.30 to 1.00, or a
+  temperature (°C)** row; unset, the project's), or the temperature inside its enclosure by [Heat](power.md#heat) where that
+  is higher, and **Bundled**: a factor from 0.30 to 1.00, or a
   circuit count (`3 bunched`) read from the table. Unset bundling counts as × 1.00, with a warning.
 - **Field cables**: the **Ambient** temperature and **Grouping** (circuits grouped, 1 to 20). Without
   ambient rows in the table, the temperature factor is computed from the insulation's maximum

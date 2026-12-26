@@ -511,6 +511,8 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
+        // Heat gives an enclosure another temperature.
+        let mut warmer = false;
         if let Some(power) = power
             && *power != *self.power
         {
@@ -525,6 +527,7 @@ impl Kept {
                     loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
                 }
             }
+            warmer = power.inside() != self.power.inside();
             self.power = power;
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
@@ -564,6 +567,16 @@ impl Kept {
         for c in touch.devices.iter().chain(&supplies) {
             if let Some(set) = self.protects.get(c) {
                 results.extend(set.iter().copied());
+            }
+        }
+        if warmer {
+            for (s, r) in self.results.range(RatedSubject::Wire(WireId(0))..=RatedSubject::Wire(WireId(u128::MAX))) {
+                if let RatedSubject::Wire(w) = s
+                    && !r.locations.is_empty()
+                    && super::circuit::panel_temperature(doc, &mut ctx, *w).0 != r.around
+                {
+                    results.insert(*s);
+                }
             }
         }
         // Subjects that name a device by hand.

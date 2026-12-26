@@ -95,6 +95,8 @@ pub enum FactorSource {
     ProjectDefault,
     /// A location box (its code).
     Location(String),
+    /// The temperature Heat gives the enclosure of a location (its code).
+    Heat(String),
     /// A rating table.
     Table,
     /// Computed from the input, which came from the source inside when it is not set here.
@@ -113,6 +115,7 @@ impl FactorSource {
             FactorSource::Project => "project".into(),
             FactorSource::ProjectDefault => "project default".into(),
             FactorSource::Location(l) => format!("location {l}"),
+            FactorSource::Heat(l) => format!("Heat, {l}"),
             FactorSource::Table => "table".into(),
             FactorSource::Computed(None) => "computed".into(),
             FactorSource::Computed(Some(b)) => format!("{}, computed", b.words()),
@@ -305,6 +308,8 @@ pub struct Rating {
     /// A wire's ends' locations as entry keys (the `at` index); the first is the one whose
     /// temperature was used, when one was.
     pub locations: Vec<String>,
+    /// The temperature around it (°C).
+    pub around: f64,
     pub issues: Vec<Issue>,
 }
 
@@ -598,8 +603,8 @@ pub(crate) fn cable_is_rated(doc: &Document, ctx: &Context, k: CableId) -> bool 
     ctx.table.is_some() && cable::notation_size(doc, x).is_some()
 }
 
-/// The panel temperature of a wire: the hottest of its ends' locations, else
-/// the project's; with where it came from.
+/// The panel temperature of a wire: the hottest of its ends' locations, else the project's, or what Heat gives the enclosure
+/// of either end where that is higher; with where it came from.
 pub fn panel_temperature(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, FactorSource) {
     let (t, from, _) = panel_temperature_at(doc, ctx, c);
     (t, from)
@@ -609,12 +614,19 @@ pub fn panel_temperature(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, 
 pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId) -> (f64, FactorSource, Vec<String>) {
     let mut best: Option<(f64, FactorSource)> = None;
     let mut locations: Vec<String> = Vec::new();
+    let mut heat: Option<(f64, String)> = None;
+    let power = ctx.power();
     if let Some(x) = doc.wires().get(&c) {
         for t in &x.ends {
             let Some(comp) = doc.connection_points().get(t).and_then(|t| t.device()) else { continue };
             // The device's stored location is an entry key; boxes match by key, and the
             // row shows the entry's code.
             let Some(loc) = crate::locations::resolve_with(doc, comp, &mut ctx.boxes).key.map(|l| l.trim().to_string()) else { continue };
+            if let Some(t) = crate::panel::inside_at(doc, power.inside(), comp)
+                && heat.as_ref().is_none_or(|(h, _)| t > *h)
+            {
+                heat = Some((t, loc.clone()));
+            }
             if let Some(temp) = ctx.temps.get(&loc).copied()
                 && best.as_ref().is_none_or(|(b, _)| temp > *b)
             {
@@ -627,9 +639,15 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
             }
         }
     }
-    match best {
-        Some((t, from)) => (t, from, locations),
-        None => (project_number(doc, &defaults::rating::PANEL_TEMPERATURE), default_source(doc, &defaults::rating::PANEL_TEMPERATURE), locations),
+    let (typed, from) = best
+        .unwrap_or_else(|| (project_number(doc, &defaults::rating::PANEL_TEMPERATURE), default_source(doc, &defaults::rating::PANEL_TEMPERATURE)));
+    match heat.filter(|(t, _)| *t > typed) {
+        Some((t, loc)) => {
+            locations.retain(|l| *l != loc);
+            locations.insert(0, loc.clone());
+            (t, FactorSource::Heat(location_code(doc, &loc)), locations)
+        }
+        None => (typed, from, locations),
     }
 }
 
@@ -697,7 +715,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
             let (t, from, at) = panel_temperature_at(doc, ctx, c);
             locations = at;
             let place = match &from {
-                FactorSource::Location(l) => Fill::Text(l.clone()),
+                FactorSource::Location(l) | FactorSource::Heat(l) => Fill::Text(l.clone()),
                 _ => Fill::Word("The panel"),
             };
             (t, from, place)
@@ -974,6 +992,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         size,
         ohms,
         locations,
+        around: theta,
         issues,
     }
 }
