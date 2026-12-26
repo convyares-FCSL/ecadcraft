@@ -467,6 +467,7 @@ macro_rules! rating_field {
 pub mod busbar;
 pub mod contacts;
 pub mod fields;
+pub(crate) mod frequency;
 pub mod indicator;
 pub(crate) mod ip_code;
 pub mod load;
@@ -500,6 +501,8 @@ pub use busbar::Busbar;
 pub use indicator::{Indicator, IndicatorColour, SignalType};
 
 pub use ip_code::IpCode;
+
+pub use frequency::{FrequencyRange, RatedFrequency};
 
 pub use terminal_strip::{
     Accessory, AccessoryName, BAR_LENGTHS, BlockFunction, CARD_SIZES, GapItem, LevelLabel, MAX_LEVEL_LABEL, MAX_OFFER, MAX_PLACE_ITEMS,

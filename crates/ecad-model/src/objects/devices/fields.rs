@@ -294,7 +294,6 @@ quantity_value!(
     "an apparent power, such as 250 VA",
     crate::objects::devices::power_supply::volt_amps
 );
-quantity_value!(Hertz, FieldType::Frequency, ["hz" => 1.0], "a frequency, such as 50 Hz", |v: Hertz| v.to_string());
 quantity_value!(Mm2, FieldType::CrossSection, ["mm²" => 1.0, "mm2" => 1.0], "a cross-section, such as 2.5 mm²", |v: Mm2| v.to_string());
 quantity_value!(Rpm, FieldType::Speed, ["rpm" => 1.0, "1/min" => 1.0], "a speed, such as 1450 rpm", |v: Rpm| v.to_string());
 quantity_value!(Percent, FieldType::Percent, ["%" => 1.0], "a percentage, such as 91 %", |v: Percent| v.to_string());

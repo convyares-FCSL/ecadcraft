@@ -1138,7 +1138,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 rated_power: Some(Watts(7500.0)),
                 rated_voltage: Some(ecad_model::geometry::units::Volts(400.0)),
                 rated_current: Some(Amps(15.2)),
-                rated_frequency: Some(ecad_model::geometry::units::Hertz(50.0)),
+                rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(ecad_model::geometry::units::Hertz(50.0))),
                 rated_speed: None,
                 power_factor: Some(0.85),
                 efficiency: Some(Percent(91.0)),

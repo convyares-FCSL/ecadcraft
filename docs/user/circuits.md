@@ -315,7 +315,7 @@ resistance,5,1.5,10.0
 A motor's rated voltage and frequency are checked against the supply of the potential on its nets
 (a supply such as `400/230 V 3~ 50 Hz`, in **Wiring ▸ Potentials**; the earth's row is not read for this). Checks warns **Rating
 differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
-motor is built to run within about ±5 % of its rated voltage), the frequency differs, or the phases do
+motor is built to run within about ±5 % of its rated voltage), the motor is not rated for the supply's frequency (`50 Hz`; `50/60 Hz` is made for both, `47–63 Hz` for all between), or the phases do
 not fit. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until
 you click it. The [motor's other figures](devices.md#a-motors-figures) are worked out at that voltage all the same.
 

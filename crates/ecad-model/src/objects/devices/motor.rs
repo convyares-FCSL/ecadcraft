@@ -4,7 +4,7 @@
 //! - [`Phases`] says whether it is a single-phase or a three-phase motor. The symbol declares it.
 //! - Its rating is its nameplate: the rated power (kept in watts, shown in kilowatts: `7.5 kW`),
 //!   the rated voltage (`400 V`: line-to-line on three phases, line-to-neutral on one), the rated
-//!   current (`15.2 A`), the rated frequency (`50 Hz`), the rated speed (`1450 rpm`), the power
+//!   current (`15.2 A`), the rated frequency (`50 Hz`, `50/60 Hz`, `47–63 Hz`), the rated speed (`1450 rpm`), the power
 //!   factor (`cos φ 0.85`), the efficiency (`eff 91 %`) and its class ([`EfficiencyClass`], `IE3`:
 //!   the legal minimum, IEC 60034-30-1), the winding connection ([`WindingConnection`]: `Δ` for
 //!   star-delta starting at the supply voltage), the duty ([`DutyType`], `S1`: an S2 or S3 motor must
@@ -30,9 +30,9 @@ use serde::{Deserialize, Serialize};
 use crate::DeviceType;
 use crate::objects::devices::RatingField;
 
-use crate::geometry::units::{Amps, Hertz, Percent, Rpm, Volts, Watts};
-use crate::objects::devices::IpCode;
+use crate::geometry::units::{Amps, Percent, Rpm, Volts, Watts};
 use crate::objects::devices::switching::motor_power;
+use crate::objects::devices::{IpCode, RatedFrequency};
 
 /// The largest rated power of a motor, in watts (100 MW).
 pub const MAX_POWER_WATTS: f64 = 100_000_000.0;
@@ -40,8 +40,6 @@ pub const MAX_POWER_WATTS: f64 = 100_000_000.0;
 pub const MAX_CURRENT_AMPS: f64 = 10_000.0;
 /// The largest rated voltage of a motor, in volts.
 pub const MAX_VOLTAGE_VOLTS: f64 = 100_000.0;
-/// The largest rated frequency of a motor, in hertz.
-pub const MAX_FREQUENCY_HERTZ: f64 = 1_000.0;
 /// The largest rated speed of a motor, in revolutions per minute.
 pub const MAX_SPEED_RPM: f64 = 100_000.0;
 
@@ -73,7 +71,7 @@ pub struct Motor {
     pub rated_current: Option<Amps>,
     /// The rated frequency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rated_frequency: Option<Hertz>,
+    pub rated_frequency: Option<RatedFrequency>,
     /// The rated speed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_speed: Option<Rpm>,
@@ -299,7 +297,7 @@ impl Motor {
         let bad = self.rated_power.is_some_and(|w| !within(w.0, MAX_POWER_WATTS))
             || self.rated_voltage.is_some_and(|v| !within(v.0, MAX_VOLTAGE_VOLTS))
             || self.rated_current.is_some_and(|a| !within(a.0, MAX_CURRENT_AMPS))
-            || self.rated_frequency.is_some_and(|f| !within(f.0, MAX_FREQUENCY_HERTZ))
+            || self.rated_frequency.is_some_and(|f| !f.is_valid())
             || self.rated_speed.is_some_and(|n| !within(n.0, MAX_SPEED_RPM))
             || self.power_factor.is_some_and(|p| !within(p, 1.0))
             || self.efficiency.is_some_and(|e| !within(e.0, 100.0));
@@ -318,7 +316,7 @@ pub(super) static FIELDS: &[RatingField] = &[
     rating_field!("power", "Rated power", Plate, Watts, show motor_power, DeviceType::Motor(m) => m.rated_power),
     rating_field!("voltage", "Rated voltage", Plate, Volts, DeviceType::Motor(m) => m.rated_voltage),
     rating_field!("current", "Rated current", Plate, Amps, DeviceType::Motor(m) => m.rated_current),
-    rating_field!("frequency", "Rated frequency", Plate, Hertz, DeviceType::Motor(m) => m.rated_frequency),
+    rating_field!("frequency", "Rated frequency", Plate, RatedFrequency, DeviceType::Motor(m) => m.rated_frequency),
     rating_field!("speed", "Rated speed", Plate, Rpm, DeviceType::Motor(m) => m.rated_speed),
     rating_field!(
         "power_factor",

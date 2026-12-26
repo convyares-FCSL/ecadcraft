@@ -261,7 +261,8 @@ fn takers<'f>(out: &DeviceType, fields: &'f [RatingField], span: &str) -> Vec<&'
 fn admits(f: &RatingField, span: &str) -> bool {
     match f.marker {
         Marker::Needed(_) => f.marker.starts(span),
-        Marker::None | Marker::Allowed(_) => true,
+        // Two bare numbers may be two voltages (`230/400`): as a frequency they need their unit.
+        Marker::None | Marker::Allowed(_) => f.ty != super::fields::FieldType::Frequency || decimal(span).is_some() || span.ends_with("hz"),
     }
 }
 
@@ -491,6 +492,11 @@ mod tests {
             ("motor", "1450 1/min", "1450 rpm"),
             ("motor", "Y/Δ", "Y/Δ"),
             ("motor", "IP 55", "IP55"),
+            ("motor", "50/60 Hz", "50/60 Hz"),
+            ("motor", "4 kW 60/50Hz 1450 rpm", "4 kW, 50/60 Hz, 1450 rpm"),
+            ("psu", "230 V AC / 24 V DC, 5 A, 47-63 Hz", "230 V AC / 24 V DC, 5 A, 47–63 Hz"),
+            ("psu", "24 V DC 47..63 Hz", "24 V DC, 47–63 Hz"),
+            ("transformer", "400/24 V 250 VA 50/60 Hz", "400 V AC / 24 V AC, 250 VA, 50/60 Hz"),
             (
                 "motor",
                 "7.5 kW 400 V 15.2 A 50 Hz 1460 rpm cos φ 0.85 eff 91 % IE3 Δ S1 class F IP55 star-delta",
@@ -572,6 +578,9 @@ mod tests {
             ("manual", "24 V DC", "refused: control is not a rating of a manual switch"),
             ("psu", "230 V AC", "ask: the voltages as both sides, or whether 230 v ac is the input or the output"),
             ("pnp", "24", "ask: a unit for 24"),
+            ("motor", "230/400", "note"),
+            ("motor", "63-47 Hz", "note"),
+            ("motor", "50/6000 Hz", "refused: Rated frequency"),
             ("transformer", "400/24 V DC", "ask: the voltages as AC voltages"),
             ("transformer", "400/24 V 4 %", "ask: whether 4 % is the impedance voltage; write uk 4 %"),
             ("transformer", "250 W", "refused: rated power is not a rating of a transformer"),
@@ -632,6 +641,9 @@ mod tests {
             ("psu", "voltages", "24 V DC", Some("24 V DC")),
             ("psu", "voltages", "out 24 V AC", Some("out 24 V AC")),
             ("psu", "voltages", "230 V AC", None),
+            ("psu", "frequency", "50/60", Some("50/60 Hz")),
+            ("transformer", "frequency", "47-63", Some("47–63 Hz")),
+            ("psu", "frequency", "50/50 Hz", None),
             ("transformer", "voltages", "400/24 V", Some("400 V AC / 24 V AC")),
             ("coil", "control", "24 V DC, 3 W", Some("coil 24 V DC, 3 W")),
             ("ssr", "control", "input 24VDC", Some("input 24 V DC")),
