@@ -11,7 +11,9 @@ use serde_json::json;
 
 use crate::common::*;
 
-const DXF: &[u8] = b"0\nSECTION\n2\nENTITIES\n0\nLINE\n0\nENDSEC\n0\nEOF\n";
+/// Long enough, and alike enough, to be stored packed.
+const DXF: &[u8] =
+    b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nLINE\n8\nVISIBLE\n0\nENDSEC\n0\nEOF\n";
 
 #[test]
 fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
@@ -66,8 +68,14 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
     assert_eq!(d["media_type"], DXF_MEDIA, "{readable:#}");
     assert_eq!(d["bytes"], DXF.len(), "{readable:#}");
     assert!(d["text"].as_str().is_some_and(|t| t.contains("ENTITIES")), "{readable:#}");
+    // It is stored packed: the list and both forms say so, and Raw is the row as it stands in the file.
     let raw = ask(s, json!({"op": "row", "table": "assets", "key": key, "form": "raw"}));
-    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "{raw:#}");
+    for row in [&rows[0], &readable["ok"], &raw["ok"]] {
+        assert_eq!(row["compression"], "zstd", "{row:#}");
+        assert!(row["size"].as_u64().is_some_and(|n| n < DXF.len() as u64), "{row:#}");
+    }
+    let head = [&[1, DXF_MEDIA.len() as u8], DXF_MEDIA.as_bytes()].concat();
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| h.starts_with(&ecad_inspector::text::hex(&head))), "{raw:#}");
 
     let summary = ask(s, json!({"op": "summary"}));
     assert!(summary.get("ok").is_some(), "{summary}");

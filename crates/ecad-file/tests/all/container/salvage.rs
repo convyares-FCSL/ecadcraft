@@ -272,6 +272,39 @@ fn a_lost_part_view_is_counted_and_the_other_views_are_kept() {
     }
 }
 
+/// A rescue keeps a file stored packed and one stored as it is, and leaves out the one whose own bytes are damaged.
+#[test]
+fn a_rescue_reads_packed_and_raw_assets() {
+    let dir = TempDir::new("salvage-forms");
+    let (bytes, truth) = sound(&dir);
+    let p = dir.path("forms.ecad");
+    std::fs::write(&p, bytes).unwrap();
+    let dxf = DXF.repeat(8);
+    let picture: Vec<u8> = photo_bytes().into_iter().take(900).collect();
+    let store = Store::open(&p, true).unwrap();
+    let mut w = store.writer().unwrap();
+    let (packed, _) = w.put_asset("image/vnd.dxf", &dxf).unwrap();
+    let (raw, _) = w.put_asset("image/png", &picture).unwrap();
+    w.commit().unwrap();
+    drop(store);
+    let bytes = std::fs::read(&p).unwrap();
+    let asset = |hash| row(&bytes, |t, k| t == "assets" && k == hash);
+    assert_eq!([asset(packed)[0], asset(raw)[0]], [ecad_file::pack::ZSTD, ecad_file::pack::RAW]);
+
+    let last = ecad_file::schema::tx_key(BranchId::main_of(PROJECT.0), truth.head());
+    let damaged = damage(&bytes, &row(&bytes, |t, k| t == "transactions" && k == last), How::Byte);
+    for (name, lost) in [("none", None), ("packed", Some(packed)), ("raw", Some(raw))] {
+        std::fs::write(&p, lost.map_or_else(|| damaged.clone(), |hash| damage(&damaged, &asset(hash), How::Byte))).unwrap();
+        let o = open(&p).unwrap();
+        assert!(o.report.damage.is_some(), "{name}: {:?}", o.report);
+        let r = o.project.project().store().reader().unwrap();
+        for (hash, media, bytes) in [(packed, "image/vnd.dxf", &dxf), (raw, "image/png", &picture)] {
+            let kept = (lost != Some(hash)).then(|| (media.to_string(), bytes.clone()));
+            assert_eq!(r.asset(&hash).unwrap(), kept, "{name}: {media}");
+        }
+    }
+}
+
 #[test]
 fn a_damaged_page_anywhere_gives_a_true_state_or_a_refusal() {
     let dir = TempDir::new("salvage-pages");

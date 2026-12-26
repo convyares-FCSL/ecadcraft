@@ -61,10 +61,11 @@ impl Row {
         match self {
             Row::Tx { branch, seq, chain, record } => saved.bytes += w.append_tx(branch, seq, &chain, &record)?,
             Row::Asset { hash, asset } => {
-                if w.put_asset(&asset.media, &asset.bytes)? != hash {
+                let (kept, n) = w.put_asset(&asset.media, &asset.bytes)?;
+                if kept != hash {
                     return Err(SaveError::Encode(crate::FileError::MissingAsset(ecad_model::objects::underlay::AssetHash(hash).hex())));
                 }
-                saved.bytes += asset.bytes.len() as u64;
+                saved.bytes += n;
             }
             Row::Chunk { hash, body } => {
                 let n = w.put_chunk(&hash, &body)?;

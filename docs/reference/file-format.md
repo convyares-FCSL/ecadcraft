@@ -46,7 +46,7 @@ tests, never a routine update.
 | `transactions` | branch ID ‖ `seq` (24 bytes) | `flag` (1 byte) ‖ chain value (32 bytes) ‖ body |
 | `versions` | branch ID ‖ kind byte ‖ name (UTF-8) | JSON: a point, the hashes of its chunks, its undo and redo stacks |
 | `chunks` | chunk hash (32 bytes) | `flag` ‖ body |
-| `assets` | SHA-256 of the bytes (32 bytes) | media type length (u16, big-endian) ‖ media type ‖ bytes |
+| `assets` | SHA-256 of the uncompressed bytes (32 bytes) | compression flag (u8) ‖ media type length (u8) ‖ media type ‖ body |
 
 - Integers in keys are big-endian, so key order is numeric order.
 - `meta`, `branches` and `versions` values are JSON, small enough to read by eye.
@@ -186,8 +186,9 @@ content.
 
 ### `assets`
 
-Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. Three kinds
+Images, PDFs and other files, keyed by SHA-256 of their own bytes, with a media type of at most 255 bytes. A PNG or a JPEG
+is stored as it is; any other file is [compressed](#compression) when that is smaller. A file is one asset however it is
+stored. They are referenced by hash, never embedded in transactions. Three kinds
 are stored today: an underlay's DXF (media type `image/vnd.dxf`), an image's picture (`image/png`, `image/jpeg`) and a
 part view of a panel laid out in 3D (`application/vnd.ecad.part-view+json`). The ops
 name the hash, and a save writes the bytes with the transaction that first names them; bytes the file has already are not
@@ -202,18 +203,19 @@ written again.
   writing, saves and is copied. Nothing draws them or names a lost one in Checks yet.
 - **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
   row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
-  The room is used again by later writes; Save As makes the file itself smaller.
-
- Assets are stored uncompressed, since no other row has a flag for
-them; compressing large assets (a DXF of many megabytes) is planned for 0.2.8.
+  The room is used again by later writes; Save As makes the file itself smaller. The size it says it freed is what the assets
+  took in the file.
 
 ### Compression
 
-Transaction bodies and chunk bodies are compressed with **Zstandard** (the `zstd` crate, libzstd, pinned
+Transaction bodies, chunk bodies and assets are compressed with **Zstandard** (the `zstd` crate, libzstd, pinned
 `=0.13.4`, level 1, no dictionary) when the body is at least 64 bytes and the result is smaller. The flag byte
 says which: `0` raw, `1` a Zstandard frame. They are standard frames, so the file does not depend on which encoder
-wrote them. Decoding is capped at 64 MiB. Hashes and chain values are always over the uncompressed bytes. Assets
-are stored as they are.
+wrote them. Any other flag is damage. Hashes and chain values are always over the uncompressed bytes.
+
+A PNG or JPEG asset is compressed already, so it is stored raw without trying; so is an asset over 64 MiB. Decoding is
+capped at 64 MiB. For an asset the cap counts the bytes as they come out, whatever size the frame claims, and a frame
+that refers back more than 64 MiB is refused.
 
 ## Transaction records
 
@@ -720,7 +722,7 @@ A reader refuses these before allocating or looping for them.
 | Entries in one object (properties per object…) | 100,000 (`MAX_OBJECT`) |
 | Nesting of arrays and objects | 32 deep (`MAX_DEPTH`) |
 | `seq`, `time_ms` and integer op fields | at most 2^53 − 1 |
-| A decompressed body | 64 MiB |
+| A decompressed body, an asset's too | 64 MiB |
 | `meta.cache.every` | 16 to 1,000,000 transactions (a writer refuses others too) |
 | A version name | 4,096 bytes |
 | An asset's media type | 255 bytes |

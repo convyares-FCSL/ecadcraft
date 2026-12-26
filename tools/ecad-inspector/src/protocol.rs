@@ -928,7 +928,7 @@ fn table_of(req: &Request) -> Result<&'static str, Problem> {
 
 fn stored_flag(table: &str, value: &[u8]) -> Option<&'static str> {
     match table {
-        "transactions" | "chunks" => value.first().map(|f| text::flag_name(*f)),
+        "transactions" | "chunks" | "assets" => value.first().map(|f| text::flag_name(*f)),
         _ => None,
     }
 }

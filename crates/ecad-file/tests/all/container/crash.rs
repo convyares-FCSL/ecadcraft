@@ -187,7 +187,7 @@ fn child_writer() {
             let bytes: Vec<u8> = (0..500_000).map(|_| rng.next_u64() as u8).collect();
             let store = disk.project().store().clone();
             let mut w = store.writer().unwrap();
-            let h = w.put_asset("application/octet-stream", &bytes).unwrap();
+            let (h, _) = w.put_asset("application/octet-stream", &bytes).unwrap();
             w.commit().unwrap();
             ack(&mut acks, &format!("a {}", ecad_file::chain::hex(&h)));
             continue;
