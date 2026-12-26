@@ -936,7 +936,7 @@ impl Sending<'_> {
             n => format!("; {} drawn now", count(n, "view", "views")),
         });
         let why = |w: &str| match w {
-            "no_device" => "is no device of this panel",
+            "no_device" => "has no device of this panel assigned",
             "off_face" => "stands on no face of the enclosure",
             "used_twice" => "is in 3D more than once",
             _ => "has nothing in front of the door",

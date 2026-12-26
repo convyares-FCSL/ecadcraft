@@ -113,7 +113,7 @@ what the last click did. The import links every device by itself; the panel is f
 - **Assign:** select the part in 3D, click the device's row, press **Assign**. Any component will do: imported, from your own library or drawn by
   hand, however it is turned. While such a part is selected, a click on a row leaves it selected; a double-click goes to the row's part.
 - **Reassign:** the same on a device that has a part. The old one keeps its shape and its name and is no device any more: delete it if
-  you do not need it.
+  you do not need it. While it stands in the cabinet, a send names it as `not placed: -K01 (has no device of this panel assigned)`.
 - **Unassign:** click the row, press **Unassign**. The part stays as it is.
 
 Each is one undo step, and changes no shape, name or part number. **Send to ECADCraft** then sends the part you assigned, where

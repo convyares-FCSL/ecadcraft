@@ -167,7 +167,8 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!(now, file, "nothing else is different");
 }
 
-/// 90 wide and 45 high, with its own zero 1 m from where it stands.
+/// A part of 90 wide and 45 high, with its own zero 1 m from where it stands. The box it takes the place of still stands on the plate, and is
+/// left out by name.
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
 fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
@@ -208,7 +209,7 @@ fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
             shift(&mut sc, by);
         }
         let sent = ok(sc.plugin("send", json!({})));
-        assert_eq!(sent["left_out"], json!([]), "{sent}");
+        assert_eq!(sent["left_out"], json!([{"device": null, "name": "-K01", "why": "no_device"}]), "{sent}");
         let file: Value = serde_json::from_slice(&std::fs::read(dir.join(sub).join("+CP1.panel-drawing.json")).unwrap()).unwrap();
         let k = device(&file, &devices[0]);
         let at = &k["placement"]["at"];
