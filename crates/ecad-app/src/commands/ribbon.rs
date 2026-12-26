@@ -473,8 +473,9 @@ pub struct Button {
     /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
-    /// It leaves the ribbon for its group's list before any group folds, when the window is too narrow.
-    pub early: bool,
+    /// When it leaves the ribbon for its group's list on a window too narrow, before any group folds: 1 first, 2 after
+    /// those, 0 never without its group.
+    pub early: u8,
 }
 
 /// One captioned group.
@@ -513,14 +514,18 @@ impl PageType {
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
-    Button { label, icon, key, run, early: false }
+    Button { label, icon, key, run, early: 0 }
 }
 /// A button that is the first to go into its group's list on a narrow window.
 const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: true }
+    Button { label, icon, key: None, run, early: 1 }
+}
+/// A button that goes into its group's list after every [`early`] one, before any group folds.
+const fn next_early(label: &'static str, icon: Icon, run: Run) -> Button {
+    Button { label, icon, key: None, run, early: 2 }
 }
 const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why), early: false }
+    Button { label, icon, key: None, run: Run::Off(why), early: 0 }
 }
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
@@ -605,9 +610,9 @@ const SCHEMATIC: &[Group] = &[
         "Number",
         1,
         &[
-            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
-            b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)),
-            b("Not used", Icon::Close, None, Run::Action("point.notused")),
+            b("Copy number", Icon::Duplicate, None, Run::Action("wire.numberagain")),
+            early("Renumber", Icon::Number, Run::Shell(ShellRun::Renumber)),
+            next_early("Not used", Icon::Close, Run::Action("point.notused")),
         ],
         &[],
     ),

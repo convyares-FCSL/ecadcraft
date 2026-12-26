@@ -11,7 +11,8 @@
 //! - **Captions** open the rest of the group: every button, and the tools of the tool groups it
 //!   lists, with their keys.
 //! - **Folding:** when the groups do not fit, they fold into their caption button in their data's
-//!   order (in Draw: Wire order first, then Number, then Modify), never cut.
+//!   order (in Draw: Wire order first, then Number, then Modify), never cut; one that fits in the room the
+//!   others leave stays open.
 //! - **One row** (a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall, or Preferences ▸
 //!   Layout): the label beside the icon and no captions; a group's list opens from its divider.
 
@@ -112,6 +113,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     });
 }
 
+/// The workspace tile's place in the ribbon's `rect`.
+fn tile_in(rect: Rect) -> Rect {
+    Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET))
+}
+
+/// The place in `rect` of the card holding the tabs and the tools.
+fn card_in(rect: Rect) -> Rect {
+    let tile = tile_in(rect);
+    Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()))
+}
+
 /// The ribbon's tile and card, in its floating layer.
 fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     let page = t.page_type();
@@ -122,7 +134,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     // One common background: the backdrop (and on a page the canvas) runs under the ribbon up to the
     // title bar; the ribbon's tile and card float on it.
     // The tile.
-    let tile = Rect::from_min_size(rect.min + vec2(INSET * 2.0, INSET), vec2(size::WORKSPACE_TILE, rect.height() - 2.0 * INSET));
+    let tile = tile_in(rect);
     shadow(ui, tile);
     if tile_button(ui, tile, workspace, t.ribbon.switcher, one_row) {
         t.ribbon.switcher = !t.ribbon.switcher;
@@ -132,7 +144,7 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     }
 
     // The card holding the tabs and the tools.
-    let card = Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()));
+    let card = card_in(rect);
     shadow(ui, card);
     ui.allocate_rect(card, egui::Sense::hover());
     card_frame(ui, card);
@@ -370,15 +382,32 @@ fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
 enum Shown {
     /// Every button.
     Whole,
-    /// All but its early buttons, which are in its caption's list.
-    Short,
+    /// All but the early buttons up to this one's number ([`Button::early`]), which are in its caption's list.
+    Short(u8),
     /// Its caption alone.
     Folded,
 }
 
+/// Whether `b` is on the ribbon with `shown` of its group.
+fn is_on_ribbon(b: &Button, shown: Shown) -> bool {
+    match shown {
+        Shown::Whole => true,
+        Shown::Short(gone) => b.early == 0 || b.early > gone,
+        Shown::Folded => false,
+    }
+}
+
 /// The buttons of `g` on the ribbon.
 fn on_ribbon(g: &Group, shown: Shown) -> impl Iterator<Item = &'static Button> {
-    g.buttons.iter().filter(move |b| shown == Shown::Whole || !b.early)
+    g.buttons.iter().filter(move |b| is_on_ribbon(b, shown))
+}
+
+/// `g` with all its early buttons in its list: the least of it that is not folded.
+fn shortest(g: &Group) -> Shown {
+    match g.buttons.iter().map(|b| b.early).max() {
+        Some(n) if n > 0 => Shown::Short(n),
+        _ => Shown::Whole,
+    }
 }
 
 /// A group's width with `shown` of it.
@@ -399,14 +428,17 @@ fn folded_width(ui: &egui::Ui, g: &Group) -> f32 {
 }
 
 /// How much of each group is shown so that they fit in `room`: first the early buttons go into their groups' lists, then
-/// whole groups fold, each in the groups' `fold` order, lowest first. Early buttons that fit in the room left come back.
+/// whole groups fold, each in the groups' `fold` order, lowest first. In the room left, the folded groups that fit in it open
+/// again, highest first, then the early buttons that fit come back.
 fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Shown> {
     let mut shown = vec![Shown::Whole; groups.len()];
     let width = |f: &[Shown]| -> f32 { groups.iter().zip(f).map(|(g, f)| group_width(ui, g, *f, one_row)).sum() };
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|i| (groups.get(*i).map_or(0, |g| g.fold), std::cmp::Reverse(*i)));
-    let has_early = |i: &usize| groups.get(*i).is_some_and(|g| g.buttons.iter().any(|b| b.early));
-    let steps = order.iter().filter(|i| has_early(i)).map(|i| (*i, Shown::Short)).chain(order.iter().map(|i| (*i, Shown::Folded)));
+    let has = |i: usize, early: u8| groups.get(i).is_some_and(|g| g.buttons.iter().any(|b| b.early == early));
+    let last = groups.iter().flat_map(|g| g.buttons).map(|b| b.early).max().unwrap_or(0);
+    let short = (1..=last).flat_map(|n| order.iter().filter(move |i| has(**i, n)).map(move |i| (*i, Shown::Short(n))));
+    let steps = short.chain(order.iter().map(|i| (*i, Shown::Folded)));
     for (i, to) in steps {
         if width(&shown) <= room {
             break;
@@ -415,19 +447,32 @@ fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Show
             *s = to;
         }
     }
-    // The room a folded group left takes the early buttons that fit in it again, but never beside a group that folded
-    // just before theirs: a whole group is worth more than an early button.
-    for (n, i) in order.iter().enumerate().rev() {
-        let before = n.checked_sub(1).and_then(|n| shown.get(*order.get(n)?));
-        if before == Some(&Shown::Folded) {
-            continue;
-        }
-        let Some(s) = shown.get_mut(*i).filter(|s| **s == Shown::Short) else { continue };
-        *s = Shown::Whole;
+    // A wide group that folded can leave room for narrower ones that folded before it.
+    for i in order.iter().rev() {
+        let (Some(s), Some(g)) = (shown.get_mut(*i).filter(|s| **s == Shown::Folded), groups.get(*i)) else { continue };
+        *s = shortest(g);
         if width(&shown) > room
             && let Some(s) = shown.get_mut(*i)
         {
-            *s = Shown::Short;
+            *s = Shown::Folded;
+        }
+    }
+    // The room still left takes the early buttons that fit in it again, the last to go first, but the first to go never
+    // beside a group that folded just before theirs: a whole group is worth more than one of those.
+    for (n, i) in order.iter().enumerate().rev() {
+        let before = n.checked_sub(1).and_then(|n| shown.get(*order.get(n)?));
+        let least = if before == Some(&Shown::Folded) { 1 } else { 0 };
+        while let Some(Shown::Short(gone)) = shown.get(*i).copied().filter(|s| *s != Shown::Short(least)) {
+            let more = if gone > 1 { Shown::Short(gone - 1) } else { Shown::Whole };
+            if let Some(s) = shown.get_mut(*i) {
+                *s = more;
+            }
+            if width(&shown) > room {
+                if let Some(s) = shown.get_mut(*i) {
+                    *s = Shown::Short(gone);
+                }
+                break;
+            }
         }
     }
     shown
@@ -442,7 +487,7 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
         let area = Rect::from_min_size(pos2(x, tools.top()), vec2(w, tools.height()));
         let caption = captions.map(|c| Rect::from_min_size(pos2(x, c.top()), vec2(w, c.height())));
         // The list of a button that is not on the ribbon opens under its group.
-        if g.buttons.iter().any(|b| b.run == TO_POSITION && (shown == Shown::Folded || (b.early && shown == Shown::Short))) {
+        if g.buttons.iter().any(|b| b.run == TO_POSITION && !is_on_ribbon(b, shown)) {
             t.show_fuse_terminals(ui, area.union(caption.unwrap_or(area)));
         }
         if shown == Shown::Folded {
@@ -705,7 +750,7 @@ fn folded_group(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut V
     if resp.hovered() || open {
         ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::BUTTON), ecad_widgets::color(if open { s.active } else { s.hover }));
     }
-    let icon = on_ribbon(g, Shown::Short).next().map_or(Icon::ChevronDown, |b| b.icon);
+    let icon = on_ribbon(g, shortest(g)).next().map_or(Icon::ChevronDown, |b| b.icon);
     let icon_rect = Rect::from_center_size(pos2(r.left() + FOLDED_PAD + size::TOOL_ICON / 2.0, r.center().y), vec2(size::TOOL_ICON, size::TOOL_ICON));
     ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, ecad_widgets::color(s.text_2));
     let end = bar::text_at(ui, icon_rect.right() + space::S, r.center().y, caption, ui_type::BODY, ecad_widgets::color(s.text));
@@ -1218,5 +1263,47 @@ pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
                 t.ribbon_run(b.run);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::ShellState;
+
+    /// Every tab at the widths people use: a group is folded only where the room left cannot hold it.
+    #[test]
+    fn no_folded_group_fits_in_the_room_left_empty() {
+        let ctx = egui::Context::default();
+        crate::shell::runtime::install_headless(&ctx);
+        let mut wrong = Vec::new();
+        let mut folded = 0;
+        let mut look = |ui: &mut egui::Ui| {
+            for (w, h) in [(1920.0, 1080.0), (1920.0, 1032.0), (1904.0, 1032.0), (1366.0, 768.0)] {
+                let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h));
+                let slots = crate::shell::layout::layout(window, &ShellState::default());
+                let room = card_in(slots.ribbon).width() - 2.0 * space::S;
+                for (workspace, tab) in Workspace::ALL.iter().flat_map(|w| w.tabs().iter().map(move |t| (*w, *t))) {
+                    for page in [PageType::Schematic, PageType::SingleLine, PageType::Report, PageType::Panel] {
+                        let groups = ribbon::groups(workspace, tab, page);
+                        let shown = fitted(ui, groups, room, slots.one_row);
+                        let width = |i: usize, s: Shown| group_width(ui, &groups[i], s, slots.one_row);
+                        let used: f32 = shown.iter().enumerate().map(|(i, s)| width(i, *s)).sum();
+                        for (i, _) in shown.iter().enumerate().filter(|(_, s)| **s == Shown::Folded) {
+                            folded += 1;
+                            if used - width(i, Shown::Folded) + width(i, shortest(&groups[i])) <= room {
+                                wrong.push(format!("{workspace:?} {tab:?} {page:?} at {w} x {h}: {}", groups[i].caption));
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        for _ in 0..2 {
+            // Drawn nowhere: the fonts' textures go with it.
+            ctx.run_ui(egui::RawInput::default(), &mut look).textures_delta.clear();
+        }
+        assert!(folded > 0, "some group folds at 1366");
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

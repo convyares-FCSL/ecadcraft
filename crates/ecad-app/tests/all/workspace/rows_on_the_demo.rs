@@ -221,7 +221,7 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
         for g in groups.iter().filter(|g| g.caption != "Editors") {
             for b in g.buttons.iter().filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_))) {
                 let mut found = on_screen(&h, b.label);
-                if !found && b.early {
+                if !found && b.early > 0 {
                     h.state_mut().ribbon.open = Some(g.caption);
                     h.run_steps(3);
                     found = on_screen(&h, b.label);
