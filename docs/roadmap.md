@@ -724,7 +724,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PLC-42 W | The network page prints in the drawing's language | Built | Found building FIL-36 |
-| PLC-14 | Tag tables exchanged with TIA Portal and TwinCAT in their own formats | CSV only | Owner |
+| PLC-14 | Tag tables exchanged with TIA Portal and TwinCAT in their own formats, and the drawing compared with the PLC project: what differs is listed, and each change is taken or left | CSV only; nothing of an imported table is kept, so nothing is compared | Owner |
 | PLC-16 | Nodes and slots built from a PLC hardware configuration; AutomationML, which TIA Portal and TwinCAT both write, is the format to read first | Not built | Design |
 
 **Libraries and symbols**
@@ -842,7 +842,6 @@ SolidCraft, through the panel exchange file.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-15 | The drawing compared with the PLC project | Greyed | Design |
 
 ## Waiting for the owner
 
@@ -875,6 +874,7 @@ Items now built as part of another, so their numbers are not used again.
 | --- | --- |
 | PLC-2 | PLC-1 |
 | PLC-29 | PLC-1 |
+| PLC-15 | PLC-14 |
 | DRW-15 | DRW-7 |
 | DRW-32 | DRW-14 |
 | DRW-10 | DRW-5 |
