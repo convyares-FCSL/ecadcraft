@@ -4,6 +4,7 @@ pub(crate) mod bom_items;
 pub(crate) mod bom_page;
 pub(crate) mod cable_lists;
 pub(crate) mod consumables;
+mod excel;
 pub(crate) mod field_names;
 mod labels;
 pub(crate) mod lists;

@@ -271,14 +271,21 @@ fn csv_has_the_shown_rows_and_columns() {
 }
 
 /// The toolbar's CSV button says what it does: it copies the shown rows (the app puts them on the clipboard),
-/// so it reads "Copy as CSV", never "Export", until a file can be chosen.
+/// so it reads "Copy as CSV", never "Export"; the button beside it saves them as Excel, its numbers as numbers.
 #[test]
 fn the_csv_button_says_it_copies() {
     let mut h = widget(demo());
     assert!(h.query_by_label("Export CSV").is_none());
     h.get_by_label("Copy as CSV").click();
     h.run();
-    assert!(h.state().2.iter().any(|e| matches!(e, TableEvent::Export(csv) if csv.starts_with("Tag,"))), "the shown rows as CSV");
+    assert!(
+        h.state().2.iter().any(|e| matches!(e, TableEvent::Export(export::Export::Copy(csv)) if csv.starts_with("Tag,"))),
+        "the shown rows as CSV"
+    );
+    h.get_by_label("Save as Excel\u{2026}").click();
+    h.run();
+    let grid = h.state().2.iter().find_map(|e| if let TableEvent::Export(export::Export::Excel(g)) = e { Some(g) } else { None }).unwrap();
+    assert_eq!((grid.headings[0].as_str(), grid.rows.len()), ("Tag", h.state().0.view.item_count()));
 }
 
 /// A column off until ticked is on neither the table nor its CSV before its tick in the chooser.
@@ -294,7 +301,7 @@ fn a_column_off_until_ticked_shows_once_it_is_ticked() {
     };
     csv(&mut h);
     let last = |events: &[TableEvent<u32>]| {
-        let csv = events.iter().rev().find_map(|e| if let TableEvent::Export(c) = e { Some(c.clone()) } else { None });
+        let csv = events.iter().rev().find_map(|e| if let TableEvent::Export(export::Export::Copy(c)) = e { Some(c.clone()) } else { None });
         csv.unwrap().lines().next().unwrap().to_string()
     };
     assert_eq!(last(&h.state().2), "Tag,Description,Kind");

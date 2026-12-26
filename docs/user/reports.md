@@ -3,7 +3,7 @@
 ECAD works out its reports from the drawing: the bill of materials (BOM), the wire list, the cable
 list and the terminal plans. They are never stored, never edited by hand and stay live: there is no
 refresh button. A list or report page on screen follows your edits a moment after them; any other is worked out when you
-open it, and always before a print, an export or a release. A report can be exported as CSV, or added to the book as a report page that prints
+open it, and always before a print, an export or a release. A report can be exported as CSV or Excel, or added to the book as a report page that prints
 with the drawings.
 
 ## Where the reports are
@@ -12,11 +12,11 @@ Each list lives in the workspace of what it lists, as that workspace's own table
 
 | Report | Where | Reads | Exports |
 | --- | --- | --- | --- |
-| Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV |
-| Terminal plans | Terminals | Terminals, cables | CSV |
-| Cable list | Wiring ▸ Cables | Cables, cores | CSV |
-| PLC node overview | PLC | PLC slots, channels | CSV |
-| Wire list, wire types | Wiring ▸ Wires | Wires | CSV |
+| Parts list (the BOM) | Devices ▸ Parts list | Devices, part sets | CSV, Excel |
+| Terminal plans | Terminals | Terminals, cables | CSV, Excel |
+| Cable list | Wiring ▸ Cables | Cables, cores | CSV, Excel |
+| PLC node overview | PLC | PLC slots, channels | CSV, Excel |
+| Wire list, wire types | Wiring ▸ Wires | Wires | CSV, Excel |
 | [Labels](labels.md) | Report ▸ Labels, beside each of these | Wires, cables, terminals, devices | CSV, a file for each kind |
 
 **Devices ▸ Parts list** is a table like the others: a filter box, the chips **All** and **Marked ?** with
@@ -26,7 +26,7 @@ device's Properties, under Rating); **Part type** shows what each part is on its
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). The cable list has its own **Columns** for a cable's user fields. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
-(it asks where to save the CSV) and **Add to project** (its page in the book). **On the sheet** is shown
+(it asks where to save the CSV), **Excel** (the same as an Excel workbook) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
 
 ## Missing values
@@ -304,7 +304,7 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 - **Terminals** shows the terminal plan, per strip or all; see
   [terminal-strips.md](terminal-strips.md).
 
-## Export as CSV
+## Export as CSV or Excel
 
 **Export CSV…** on a tab writes the rows shown. **Choose…** the file in the system's Save dialog (**Save as**), then **Save**. The
 result says `Wrote n rows to … (m cells marked ?).` The file is UTF-8 with commas; a cell that a
@@ -313,10 +313,18 @@ CSV has a `Function` column (the functions of the devices and items in the row),
 `length of 2 m`), a `Pack size` column (the sizes it is sold in; empty when none is known), `Consumable`, `Stock length` and `Cut lengths` columns ([Consumables](#consumables)), a `Line` column when lines are nested, and
 `Supplier Part No` and rating columns when they are on.
 
-**Copy as CSV** in the head of each Project workspace tab copies the rows shown to the clipboard.
+**Save as Excel…** writes the same rows and columns as an `.xlsx` workbook. The headings stay in view when you scroll and
+each has a filter. A number is a number, with its unit in the heading (`Size (mm²)`), so it adds up and sorts; a value with
+another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
+is a formula. A cell marked `?` is written `?`.
+
+Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** and
+**Excel** on the ribbon. The first copies the rows shown to the clipboard; the second asks for the
+file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
+([Releases](releases.md)).
 
 Typed: `bom {}`, `bom {"group":"part"}`, `bom {"columns":["supplier_part_no","part_type","rating.current"]}`,
-`bom {"path":"C:/tmp/bom.csv"}`, `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
+`bom {"path":"C:/tmp/bom.csv"}`, `bom {"path":"C:/tmp/bom.xlsx"}` (Excel, by the name), `wirelist {}`, `wiretypes {}`, `cablelist {}`. They read only; `reports {}` opens
 the window.
 
 ## Report pages

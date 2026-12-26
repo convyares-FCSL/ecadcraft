@@ -203,7 +203,7 @@ impl StripsView {
         let mut go = None;
         for e in self.table.show(ui, &self.source) {
             match e {
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::GoTo { key, .. } => go = self.source.rows.get(&key).and_then(|r| r.plan.as_ref().map(|(_, pg)| *pg)),
                 _ => {}
             }

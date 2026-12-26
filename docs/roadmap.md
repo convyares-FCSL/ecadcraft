@@ -519,7 +519,7 @@ What a small team does with a finished drawing.
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 | DRAFT watermark, page overlays and a print date | Greyed | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
-| REP-12 | Export lists to Excel | CSV only | Design |
+| REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |

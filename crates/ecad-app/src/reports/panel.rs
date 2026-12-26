@@ -63,7 +63,7 @@ impl Tab {
             Tab::TerminalBlocks => "terminal_blocks",
         }
     }
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Tab::Bom => "BOM",
             Tab::Wires => tr!("devices.renumber_dialog.wires"),
@@ -423,7 +423,8 @@ impl Reports {
     /// form, the same rows.
     pub fn shown_table(&self) -> Table {
         let t = self.csv.as_ref().filter(|_| self.tab == Tab::Bom).unwrap_or(&self.table);
-        Table { names: t.names.clone(), headers: t.headers.clone(), rows: self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect() }
+        let rows = self.shown.iter().filter_map(|i| t.rows.get(*i).cloned()).collect();
+        Table { names: t.names.clone(), headers: t.headers.clone(), units: t.units.clone(), rows }
     }
 
     /// The names `fields` are shown by.
@@ -687,6 +688,11 @@ impl Reports {
                     if export.clicked() {
                         self.export = Some(format!("{}-{}.csv", self.stem, self.file()));
                     }
+                    let excel = ui.add(Button::new(tr!("lists.excel.save")).small());
+                    prim::author_id(&excel, "ecad.reports.export.excel");
+                    if excel.clicked() {
+                        self.export = Some(format!("{}-{}.xlsx", self.stem, self.file()));
+                    }
                 });
                 if let Some(path) = &mut self.export {
                     let mut go = false;
@@ -697,7 +703,7 @@ impl Reports {
                             ui,
                             path,
                             "ecad.reports.export.path",
-                            crate::shell::pick::CSV_OUT,
+                            crate::shell::pick::list_out(path),
                             Some(size::DIALOG_M * 0.6),
                         );
                         go = ui.add(Button::new(tr!("reports.panel.save")).kind(Kind::Primary).small()).clicked()

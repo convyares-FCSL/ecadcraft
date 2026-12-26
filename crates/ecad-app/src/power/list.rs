@@ -717,6 +717,11 @@ impl PowerView {
         if self.mode == 1 { self.heat_table.csv(&self.heat) } else { self.table.csv(&self.current) }
     }
 
+    /// The rows shown, for a workbook.
+    pub fn grid(&self) -> ecad_widgets::table::export::Grid {
+        if self.mode == 1 { self.heat_table.grid(&self.heat) } else { self.table.grid(&self.current) }
+    }
+
     /// Show Current (0) or Heat (1), as the ribbon's Power and Heat tabs choose.
     pub fn set_mode(&mut self, mode: usize) {
         if self.mode != mode {
@@ -750,7 +755,7 @@ impl PowerView {
                             self.table.update(&self.current, Changed::All);
                         }
                     }
-                    TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                    TableEvent::Export(what) => crate::workspace::export(ui, what),
                     _ => {}
                 }
             }
@@ -767,8 +772,8 @@ impl PowerView {
             ui.add_space(space::S);
         }
         for e in self.heat_table.show(ui, &self.heat) {
-            if let TableEvent::Export(csv) = e {
-                crate::workspace::copy_csv(ui, csv);
+            if let TableEvent::Export(what) = e {
+                crate::workspace::export(ui, what);
             }
         }
     }

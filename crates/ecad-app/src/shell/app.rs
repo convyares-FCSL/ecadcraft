@@ -380,6 +380,8 @@ pub struct Dialogs {
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
     /// The Labels dialog, when open.
     pub labels: Option<crate::reports::labels::LabelsDialog>,
+    /// The Save as Excel dialog, when open.
+    pub excel: Option<crate::lists::excel_dialog::ExcelDialog>,
     /// The Import a list dialog, when open.
     pub import_list: Option<crate::lists::import_dialog::ImportDialog>,
     /// The issue line waiting on the provisional question, and its text.
@@ -541,6 +543,7 @@ impl App {
                 merge: None,
                 renumber: None,
                 labels: None,
+                excel: None,
                 import_list: None,
                 add_page: None,
                 issue_prompt: None,
@@ -741,6 +744,7 @@ impl App {
         self.renumber_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
+        self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());

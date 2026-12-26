@@ -205,7 +205,7 @@ pub fn checks_table(doc: &Document, listed: &Listed, left: &ChecksLeftOut, accep
         row[4] = Cell::said(what);
         row.to_vec()
     }));
-    Table { names: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
+    Table { names: Vec::new(), units: Vec::new(), headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted", "Ignored", "Reason"], rows }
 }
 
 /// The refusal for errors in `rows` without `accept: "errors"`, placed in `doc`.
@@ -312,6 +312,16 @@ fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> 
 fn cable_schedule(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
     (o.cable_count() > 0).then(|| o.cable_schedule_csv())
 }
+
+impl Slot {
+    /// What its list is called: its file's name after the revision, without the kind of file.
+    pub fn name(&self) -> &'static str {
+        self.suffix.trim_start().trim_end_matches(".csv")
+    }
+}
+
+/// The lists again as one Excel workbook, a sheet for each: its id, and what its name ends with ([`Slot::suffix`]).
+pub const WORKBOOK: (&str, &str) = ("lists-excel", " lists.xlsx");
 
 /// The generated lists, in folder order. The book, `checks` and the manifest are always written.
 pub const LISTS: [Slot; 8] = [

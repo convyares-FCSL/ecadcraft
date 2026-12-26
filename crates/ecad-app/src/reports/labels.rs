@@ -218,11 +218,11 @@ impl LabelsDialog {
 impl App {
     /// Open the Labels dialog. The files go beside the project's other exports.
     pub fn open_labels(&mut self) {
-        let Some(p) = self.project.clone() else { return };
-        let (folder, stem) =
-            p.read(&mut self.cad.session, |p, _| (ecad_engine::export::output_folder(p), ecad_engine::export::output_stem(p))).unwrap_or_default();
-        let folder = folder.map_or_else(|| self.in_default_folder(ecad_engine::export::OUTPUT_DIR), |f| f.to_string_lossy().into_owned());
-        self.dialogs.labels = Some(LabelsDialog::new(folder, stem));
+        if self.project.is_none() {
+            return;
+        }
+        let (folder, stem) = self.exports();
+        self.dialogs.labels = Some(LabelsDialog::new(folder.to_string_lossy().into_owned(), stem));
     }
 
     /// Count the labels again when the report models or the choices changed.

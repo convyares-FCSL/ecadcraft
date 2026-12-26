@@ -923,7 +923,7 @@ impl DevicesPanel {
                         out.push(Action::SetDeviceProperty { component: key, key: k, value, conflict: None });
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { .. } => {}
             }
         }
