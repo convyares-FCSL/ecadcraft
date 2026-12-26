@@ -332,7 +332,8 @@ impl App {
     }
 
     /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
-    /// the home folder ([`App::files`])). The default folder is created if it does not exist yet; no other folder is.
+    /// the home folder ([`App::files`])). ECAD's own folder for new projects is
+    /// created if it does not exist yet; no other folder is.
     ///
     /// # Errors
     /// No project is open, the path is refused, or the save failed (also shown in a dialog).
@@ -753,9 +754,17 @@ impl App {
         .unwrap_or_else(|_| "project".into())
     }
 
-    /// `name` in the default folder, as typed (with the platform's separator; a trailing one when `name` is empty).
+    /// `name` in the folder for new projects, as typed (with the platform's separator; a trailing one when `name` is empty).
     pub(crate) fn in_default_folder(&self, name: &str) -> String {
-        format!("{}{}{name}", crate::shell::host::host().default_folder, std::path::MAIN_SEPARATOR)
+        let chosen = self.shell.state.projects_folder.trim().trim_end_matches(['/', '\\']);
+        let folder = if chosen.is_empty() { crate::shell::host::host().default_folder.as_str() } else { chosen };
+        format!("{folder}{}{name}", std::path::MAIN_SEPARATOR)
+    }
+
+    /// The folder chosen for new projects when it is not there now.
+    pub(crate) fn missing_projects_folder(&self) -> Option<String> {
+        let chosen = self.shell.state.projects_folder.trim();
+        (!chosen.is_empty() && !self.resolve(chosen).is_ok_and(|p| ecad_engine::file::is_folder(&p))).then(|| chosen.to_string())
     }
 
     /// A typed output path with `~` expanded.

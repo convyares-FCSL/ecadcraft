@@ -1,4 +1,4 @@
-//! What the host program supplies: the platform's default projects folder, the settings folder, the person's login name,
+//! What the host program supplies: the folder for new projects, the settings folder, the person's login name,
 //! the file manager, the browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
 //! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no browser, no settings folder).
@@ -11,7 +11,7 @@ use ecad_model::naming::web::WebAddress;
 /// Facts and actions only the program can provide.
 #[derive(Debug, Clone)]
 pub struct Host {
-    /// Where Save As suggests saving, as typed (the platform's policy).
+    /// Where new projects go unless Settings names another folder, as typed (the platform's policy).
     pub default_folder: String,
     /// The home folder that `~` in a typed path stands for; `None` when the platform has none.
     pub home: Option<std::path::PathBuf>,
@@ -60,7 +60,7 @@ fn utc_time(ms: u64, seconds: bool) -> String {
 impl Default for Host {
     fn default() -> Self {
         Host {
-            default_folder: "~/ecad-projects".into(),
+            default_folder: ecad_engine::file::PROJECTS_TYPED.into(),
             home: None,
             settings: ecad_engine::cables::views::Settings::none(),
             user: String::new(),

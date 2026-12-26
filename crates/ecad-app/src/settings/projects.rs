@@ -1,4 +1,4 @@
-//! Settings ▸ Projects and copies: where ECAD keeps a project's daily copies and how many. For this computer.
+//! Settings ▸ Projects and copies: where new projects go, where ECAD keeps a project's daily copies and how many. For this computer.
 
 use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
@@ -8,6 +8,9 @@ use crate::settings::{card, row};
 use crate::shell::app::App;
 use crate::shell::pick::{PathKind, PathSpec, path_field};
 
+/// The folder new projects go in, and the button that goes back to ECAD's own.
+pub const PROJECTS_FOLDER: &str = "settings.projects.projects_folder";
+pub const OWN_PROJECTS_FOLDER: &str = "settings.projects.own_projects_folder";
 /// The folder of the daily copies.
 pub const COPIES_FOLDER: &str = "settings.projects.copies_folder";
 /// The button that goes back to ECAD's own folder.
@@ -39,7 +42,23 @@ fn folder(ui: &mut egui::Ui, chosen: &mut String, own: &str, id: &str, back: (&s
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(ui.available_width().min(760.0));
     let own = t.own_copies_folder().map(|f| f.display().to_string()).unwrap_or_default();
+    let missing = t.missing_projects_folder();
     let state = &mut t.shell.state;
+    card(
+        ui,
+        tr!("shell.home.new_projects"),
+        |_| {},
+        |ui| {
+            let usual = &crate::shell::host::host().default_folder;
+            let back = (tr!("settings.projects.use_own_folder"), OWN_PROJECTS_FOLDER);
+            folder(ui, &mut state.projects_folder, usual, PROJECTS_FOLDER, back);
+            if missing.is_some() {
+                ecad_widgets::prim::note(ui, tr!("settings.projects.gone"), ecad_widgets::prim::Tone::Warning);
+            }
+            note(ui, tr!("settings.projects.new_note"));
+        },
+    );
+    ui.add_space(ecad_widgets::tokens::space::L);
     card(
         ui,
         tr!("settings.projects.daily_copies"),

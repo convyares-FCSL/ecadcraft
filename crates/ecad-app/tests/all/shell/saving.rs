@@ -132,6 +132,39 @@ fn a_new_project_gets_a_file_and_never_replaces_one() {
     assert!(!t.project_open());
 }
 
+/// New project offers the folder set in Settings. One that is gone is not made: New project asks for a folder.
+#[test]
+fn a_new_project_goes_in_the_folder_set_in_settings_and_asks_when_it_is_gone() {
+    use crate::common::ById;
+    use egui_kittest::kittest::NodeT;
+    let tmp = tempfile::Builder::new().prefix("ecad-saving-folder-").tempdir().unwrap();
+    let chosen = tmp.path().join("jobs");
+    std::fs::create_dir_all(&chosen).unwrap();
+    let mut h = window(None);
+    h.state_mut().shell.state.projects_folder = chosen.display().to_string();
+    h.state_mut().ask_new_project();
+    h.run_steps(3);
+    h.get_by_id("Create").click();
+    h.run_steps(6);
+    let file = h.state_mut().status().unwrap().file.path.unwrap();
+    assert_eq!(Path::new(&file).parent().unwrap(), chosen);
+    h.state_mut().close_project();
+    h.run_steps(3);
+
+    std::fs::remove_dir_all(&chosen).unwrap();
+    h.state_mut().ask_new_project();
+    h.run_steps(3);
+    assert!(h.get_by_id("Create").accesskit_node().is_disabled(), "a folder is asked for");
+    assert!(h.query_all_by_label_contains("The folder for new projects is not there now").next().is_some());
+    h.state_mut().shell.home.new.as_mut().unwrap().folder = tmp.path().display().to_string();
+    h.run_steps(3);
+    h.get_by_id("Create").click();
+    h.run_steps(6);
+    let file = h.state_mut().status().unwrap().file.path.unwrap();
+    assert_eq!(Path::new(&file).parent().unwrap(), tmp.path());
+    assert!(!chosen.exists());
+}
+
 /// History ▸ Back to the start of this session: one step that undo takes back.
 #[test]
 fn history_takes_the_project_back_to_where_the_session_started() {

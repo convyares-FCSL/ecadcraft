@@ -63,7 +63,7 @@ impl App {
 
     /// Open the Print Book dialog, scoped to `folder` when given. The PDF file starts as
     /// `<project folder>/export/<output name>.pdf`, and Publish's DXF folder, while empty, as
-    /// `<project folder>/export/DXF` (under the default projects folder while the project has no file).
+    /// `<project folder>/export/DXF` (under the folder for new projects while the project has no file).
     pub fn open_print_book(&mut self, folder: Option<ecad_model::FolderId>) {
         let Some(p) = self.project.clone() else { return };
         let (folders, pdf, dxf, stem) = p

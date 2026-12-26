@@ -33,7 +33,7 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
 
 The PDF is written to the file shown, chosen with **Choose…**. The file starts as
 `export\<project>.pdf` in the project's folder, where `<project>` is the drawing number, else the
-project file's name; the DXF folder starts as `export\DXF` there (in the default projects folder
+project file's name; the DXF folder starts as `export\DXF` there (in the folder for new projects
 while the project has no file). The folder is made if it is missing. After an export the name and
 folder stay as you left them. The result says how many sheets were printed (and how many were
 generated pages), where, and the file's size.

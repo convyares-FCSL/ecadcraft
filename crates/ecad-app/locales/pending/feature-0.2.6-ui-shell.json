@@ -1,6 +1,11 @@
 {
   "en": {
-    "shell.home.folder_hint": "Empty: the project is saved later, with Save As.",
+    "shell.home.new_projects": "New projects",
+    "shell.home.choose_a_folder": "Choose a folder",
+    "shell.home.folder_gone": "The folder for new projects is not there now: {folder}. Choose one for this project.",
+    "shell.home.folder_hint": "Settings ▸ Projects and copies sets the folder offered here.",
+    "settings.projects.new_note": "New project offers this folder; another can be chosen there for one project.",
+    "settings.projects.gone": "This folder is not there now. New project asks for one until it is.",
     "shell.copies.file_name": "{name} (copy of {day})",
     "shell.copies.damaged": "{name} is damaged",
     "shell.copies.cannot_be_read": "{name} cannot be read",
@@ -400,7 +405,12 @@
     "settings.potentials.open_in_wiring": "Open Wiring ▸ Potentials"
   },
   "fr": {
-    "shell.home.folder_hint": "Vide : le projet est enregistré plus tard, avec Enregistrer sous.",
+    "shell.home.new_projects": "Nouveaux projets",
+    "shell.home.choose_a_folder": "Choisissez un dossier",
+    "shell.home.folder_gone": "Le dossier des nouveaux projets est absent : {folder}. Choisissez-en un pour ce projet.",
+    "shell.home.folder_hint": "Paramètres ▸ Projets et copies définit le dossier proposé ici.",
+    "settings.projects.new_note": "Nouveau projet propose ce dossier ; un autre peut y être choisi pour un projet.",
+    "settings.projects.gone": "Ce dossier est absent pour l'instant. Nouveau projet en demande un tant qu'il l'est.",
     "shell.copies.file_name": "{name} (copie du {day})",
     "shell.copies.damaged": "{name} est endommagé",
     "shell.copies.cannot_be_read": "{name} est illisible",
@@ -800,7 +810,12 @@
     "settings.potentials.open_in_wiring": "Ouvrir Câblage ▸ Potentiels"
   },
   "de": {
-    "shell.home.folder_hint": "Leer: Das Projekt wird später mit Speichern unter gespeichert.",
+    "shell.home.new_projects": "Neue Projekte",
+    "shell.home.choose_a_folder": "Wählen Sie einen Ordner",
+    "shell.home.folder_gone": "Der Ordner für neue Projekte ist nicht da: {folder}. Wählen Sie einen für dieses Projekt.",
+    "shell.home.folder_hint": "Einstellungen ▸ Projekte und Kopien legt den hier angebotenen Ordner fest.",
+    "settings.projects.new_note": "Neues Projekt schlägt diesen Ordner vor; dort kann für ein Projekt ein anderer gewählt werden.",
+    "settings.projects.gone": "Dieser Ordner ist gerade nicht da. Neues Projekt fragt so lange nach einem.",
     "shell.copies.file_name": "{name} (Kopie vom {day})",
     "shell.copies.damaged": "{name} ist beschädigt",
     "shell.copies.cannot_be_read": "{name} kann nicht gelesen werden",
