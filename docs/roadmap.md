@@ -640,6 +640,7 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
 | TOOL-19 | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | On a busy Windows machine some give up; the group takes about five times as long there as on Linux, cause unknown | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
+| TOOL-22 W | `cargo xtask` works on the checkout it is run in and names that folder, also when two checkouts share a build folder; outside a checkout it refuses | Built | Found on the PC |
 
 **Files, history and format**
 

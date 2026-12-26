@@ -721,7 +721,7 @@ fn fold_pending(root: &Path, args: &[String]) -> Result<(), String> {
 
 /// `cargo xtask i18n <report|export|import|fold-pending|rekey> …`.
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let root = crate::ecad_root();
+    let root = crate::ecad_root()?;
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         Some("report") => report(&root, rest),
