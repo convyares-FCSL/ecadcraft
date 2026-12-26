@@ -170,10 +170,11 @@ outermost component of the device. Limits keep the whole width of the device on 
 - **The offsets** are those of the joint: its x lies the way `height` counts and its y the way `depth` counts, so `offset_x` and `offset_y` are the two fields. The form's hook reads them back from the joint of the
   device in `seat`, or of the row clicked, so the form shows what a device on a rail has, and an offset of 0 is none. One left empty is as remembered, or none.
 - **Preview.** The entry is no long job, as SolidCraft previews none, so it has 256 commands. What the components say comes with one command for all that are placed in one component
-  (`assembly.bom`), so the number of devices does not count; nothing inside a device is asked. A design with more than 200 assemblies beside its devices is refused in words. What takes SolidCraft long is measuring a maker's model for the
-  first time, as it works out the volume. So a preview, as `plugin.preview` tells it, measures the device, the rails, and the plate or the door they are on alone, and nothing after the move: the device and its tag move, and nothing is
-  checked, remembered, said or put in the lists. It takes the names of the bodies with `within`, by which SolidCraft works out the box of every body on several threads and keeps it: `joint.create` needs them all, and
-  the first in a session would work them out one by one. The run measures the whole design before and after the move.
+  (`assembly.bom`), so the number of devices does not count; nothing inside a device is asked. A design with more than 200 assemblies beside its devices is refused in words. SolidCraft runs a preview with its check of
+  bodies off, and then reads the large imported models again when anything of the design changes in it: seconds on a cabinet with makers' models, for each value typed. So a preview, as `plugin.preview` tells it, makes one move that
+  is not captured (`occurrence.move` with `capture: false`), which is not written in the design. It makes no joint, grounds no rail and leaves the tag, which SolidCraft does not draw in a preview. Any other command that writes makes it slow
+  again. It measures the device, the rails, and the plate or the door they are on alone, as SolidCraft takes long to measure a maker's model for the first time, and nothing after the move is checked, remembered, said or put in the lists.
+  The run measures the whole design before and after the move.
 - **Along the rail** the middle of the device goes to the point at which the rail was picked, held within the rail's ends, also when it is on that rail already. With no rail picked it stays where it is along it. Where it overlaps
   another it is said, and nothing makes room.
 - **Keep open.** SolidCraft closes a form that has run. With the tick, the run asks for the form again (`forms.open`) with the same values, its picks moved with the device, since SolidCraft takes no pick that is off its face.

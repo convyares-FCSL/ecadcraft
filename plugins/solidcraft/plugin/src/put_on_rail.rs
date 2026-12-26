@@ -26,8 +26,9 @@
 //! - The tag of the device goes with it. The tags of others that moved with it are put right by the next click in the list.
 //! - It is no long job, for which SolidCraft shows no preview, so it may make 256 commands: what the components say is asked for by assembly, however many
 //!   devices there are.
-//! - A preview remembers nothing and says nothing, and it is quick: it measures the device, the rails and what they are on alone, and nothing
-//!   afterwards. So it does not see what else moved or what the device overlaps; the run does.
+//! - A preview changes nothing of the design: it moves the device as a move that is not captured, and makes no joint. SolidCraft reads the
+//!   large imported models again when a preview changes the design, which takes seconds. It measures the device, the rails and what they are on
+//!   alone, remembers nothing and says nothing. So it does not see what else would move or what the device overlaps; the run does.
 //!
 //! Excludes: sliding, which is SolidCraft's own, and butting devices to each other.
 
@@ -311,11 +312,12 @@ fn not_as_remembered(d: &Device) -> Error {
     )
 }
 
-/// Take off the joint an earlier run made for the device at `occurrence`.
+/// The joints of `listed` that earlier runs made for the device at `occurrence`.
 ///
 /// # Errors
 /// `unsupported` for any other joint on it.
-fn free(host: &mut dyn Host, l: &Links, d: &Device, occurrence: &Value, listed: &Value) -> Result<(), Error> {
+fn own_joints<'a>(l: &Links, d: &Device, occurrence: &Value, listed: &'a Value) -> Result<Vec<&'a Value>, Error> {
+    let mut own = Vec::new();
     for j in listed["joints"].as_array().into_iter().flatten().filter(|j| j["suppressed"] != true) {
         if j["a"] != *occurrence && j["b"] != *occurrence {
             continue;
@@ -329,9 +331,9 @@ fn free(host: &mut dyn Host, l: &Links, d: &Device, occurrence: &Value, listed: 
                 d.name
             )));
         }
-        host.run("joint.delete", &json!({"joint": j["id"]}))?;
+        own.push(&j["id"]);
     }
-    Ok(())
+    Ok(own)
 }
 
 /// Fail when `reply` names a conflict or an error.
@@ -487,7 +489,15 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
 
     let holder = to.run.holder.last().cloned().unwrap_or_default();
     let listed = host.run("joint.list", &json!({"occurrences": [occurrence, holder]}))?;
-    free(host, &l, &d, &occurrence, &listed)?;
+    let own = own_joints(&l, &d, &occurrence, &listed)?;
+    let moved = track.point(value - now, back, up);
+    if is_preview {
+        host.run("occurrence.move", &json!({"occurrence": occurrence, "path": d.path, "space": "world", "translate": moved, "capture": false}))?;
+        return Ok(json!({"device": d.name, "rail": to.name, "changed": true}));
+    }
+    for joint in own {
+        host.run("joint.delete", &json!({"joint": joint}))?;
+    }
     let can_move = listed["dof"].as_array().into_iter().flatten().any(|f| f["occurrence"] == holder && f["dof"].as_f64().is_some_and(|n| n > 0.0));
     let is_grounded_now = to.run.side == Side::Plate && can_move;
     if is_grounded_now {
@@ -510,15 +520,6 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     )?;
     check("joint.create", &made)?;
 
-    let moved = track.point(value - now, back, up);
-    if is_preview {
-        // SolidCraft shows what the joint did, so nothing is measured for it.
-        let by = |at: [f64; 3]| [0, 1, 2].map(|k| at[k] + moved[k]);
-        if let Some(id) = &d.id {
-            tags::follow(host, id, &Block { name: d.name.clone(), min: by(d.block.min), max: by(d.block.max) })?;
-        }
-        return Ok(json!({"device": d.name, "rail": to.name, "changed": true}));
-    }
     let world = design::measure(host, None)?;
     let along_with = check_moved(&design, &d, &world, moved)?;
     let stood = Block::around(&d.name, d.bodies.iter().filter_map(|b| world.get(&b.counted.name)).map(|m| &m.block));

@@ -213,18 +213,45 @@ fn the_form_shows_the_offsets_the_device_has() {
     assert_eq!(shown(&mut h, json!({"seat": k1})), of(0.0, 0.0));
 }
 
-/// A preview moves the device and its tag in SolidCraft's scratch design and leaves nothing of itself.
+/// SolidCraft reads the large imported models again when a preview changes the design, so a preview makes one move that is not captured and nothing
+/// else: no joint, none taken off, no rail grounded, no tag moved.
 #[test]
-fn a_preview_moves_the_device_and_its_tag_and_remembers_nothing() {
+fn a_preview_moves_the_device_and_changes_nothing_of_the_design() {
     let mut h = two_rails();
     execute(&mut h, "show-or-hide", &json!({"tags": true}).to_string()).unwrap();
     execute(&mut h, "goto", &json!({"device": "-K1"}).to_string()).unwrap();
-    let kept = |h: &Stand| (h.seats.clone(), h.kept.clone(), h.said.len(), h.shown.len(), h.opened.len());
-    let before = kept(&h);
+    let kept = |h: &Stand| {
+        let design = (h.joints.clone(), h.grounded.clone(), h.notes.clone(), h.stored.clone());
+        (design, h.seats.clone(), h.kept.clone(), h.said.len(), h.shown.len(), h.opened.len())
+    };
+    for is_on_a_rail in [false, true] {
+        let (before, from) = (kept(&h), h.calls.len());
+        h.is_preview = true;
+        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 2.0, "keep_open": true})).unwrap();
+        assert_eq!((place(&h, "-K1"), kept(&h)), ([100.0, -7.5, 302.0], before), "{is_on_a_rail}");
+        let reads =
+            ["plugin.preview", "storage.get", "component.list", "component.metadata", "assembly.bom", "inspect.measure", "model.faces", "joint.list"];
+        let others: Vec<&str> = h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c)).collect();
+        assert_eq!(others, ["occurrence.move"], "{is_on_a_rail}");
+        h.is_preview = false;
+        put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 0.0})).unwrap();
+        assert_eq!(h.joints.len(), 1);
+    }
+}
+
+/// A joint of the person's is refused in the preview too, before OK.
+#[test]
+fn a_preview_refuses_what_the_run_refuses() {
+    let mut h = two_rails();
+    put!(h, json!({"seat": [face(&h, "-K1", BACK)]})).unwrap();
+    for j in h.joints.values_mut() {
+        j["name"] = json!("Mine");
+    }
     h.is_preview = true;
-    put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 2.0, "keep_open": true})).unwrap();
-    assert_eq!((place(&h, "-K1"), kept(&h)), ([100.0, -7.5, 302.0], before));
-    assert_eq!(tag(&h), [100.0, -67.5, 302.0]);
+    let from = place(&h, "-K1");
+    let why = put!(h, json!({"seat": [face(&h, "-K1", BACK)], "height": 2.0})).unwrap_err();
+    assert!(matches!(&why, Error::Unsupported(w) if w.contains("Mine")), "{why:?}");
+    assert_eq!(place(&h, "-K1"), from);
 }
 
 /// Where the one tag in 3D is.
@@ -287,7 +314,7 @@ fn a_preview_measures_only_what_it_needs_and_shows_the_same_as_the_run() {
         assert!(shown.calls.len() <= 20, "{:?}", shown.calls.iter().map(|(c, _)| c).collect::<Vec<_>>());
         let mut run = h.clone();
         put(&mut run, params.clone()).unwrap();
-        assert_eq!((place(&shown, name), tag(&shown)), (place(&run, name), tag(&run)), "{params}");
+        assert_eq!(place(&shown, name), place(&run, name), "{params}");
     }
     // A rail of the door is counted from the door, and nothing of the plate is.
     let corners = on_door(&cabinet_of_door(), 60.0, 600.0);

@@ -431,6 +431,14 @@ impl Host for Stand {
                 self.grounded.insert(args["occurrence"].as_i64().unwrap());
                 json!({"conflicts": [], "errors": []})
             }
+            "occurrence.move" => {
+                assert_eq!((&args["space"], &args["capture"]), (&json!("world"), &json!(false)), "a captured move changes the design");
+                let last = args["path"].as_array().unwrap().last().unwrap();
+                assert_eq!(*last, args["occurrence"]);
+                let name = self.components.iter().find(|c| c.placements.iter().any(|(o, _)| last == o)).unwrap().name.clone();
+                self.shift(&name, [0, 1, 2].map(|k| args["translate"][k].as_f64().unwrap()));
+                json!({"pending": true})
+            }
             "joint.create" => {
                 if let Some(why) = &self.conflict {
                     return Ok(json!({"conflicts": [why], "errors": [], "joint": 1}));

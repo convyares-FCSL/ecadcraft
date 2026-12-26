@@ -200,7 +200,7 @@ middle of the device.
 1. The seat is hidden behind the device. Hold the left button still on the device, about where the rail is: SolidCraft lists all that lies under the pointer. Choose the back face.
 2. Press **Put on rail**. The face is in **Seat** already.
 3. For the height, click **Top** or **Bottom** and pick its face in the same way. To move the device along the rail or to another one, click **Rail** and then the place on the rail where it is to go.
-4. With **Preview** ticked, the device moves as you type an offset.
+4. With **Preview** ticked, the device moves as you type an offset. Its tag follows when you press **OK**.
 5. Press **OK**: `-F1 on Rail 1: 2.6 down.`
 
 **To try several values**, tick **Keep open**. After **OK** the form opens again with the same values, and its button is **Apply**. Tick its **Preview**, which is off at first, to see the device move. **Cancel** closes the form and keeps what you applied
