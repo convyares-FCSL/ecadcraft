@@ -11,8 +11,8 @@
 //!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel ECAD Messages ([`Host::say`]) as
-//! well as returned. That panel is closed until `messages` opens it, and the line above the list (`list`) has what must be seen at once.
+//! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
+//! well as returned. That panel is closed until `messages` opens it, and the status line under the list (`list`) has what must be seen at once.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -119,13 +119,13 @@ pub trait Host {
     fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error>;
     /// Report progress, 0 to 1.
     fn progress(&mut self, fraction: f32, message: &str);
-    /// Show the person what a run did, in its finish message and in the panel ECAD Messages, open or not.
+    /// Show the person what a run did, in its finish message and in the panel Messages, open or not.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's list.
-    fn show(&mut self, rows: &[list::Row]);
-    /// Put `line` above the list and leave the list as it is.
-    fn show_top(&mut self, line: &str);
-    /// Open the panel ECAD Messages with `message` in it.
+    /// Fill the plugin's list, with `status` under it.
+    fn show(&mut self, status: &str, rows: &[list::Row]);
+    /// Put `status` under the list and leave the list as it is.
+    fn show_status(&mut self, status: &str);
+    /// Open the panel Messages with `message` in it.
     fn open_messages(&mut self, message: &str) -> Result<(), Error>;
     /// Keep `value` in the plugin's own settings of this user, for the design that is open.
     fn remember(&mut self, value: &Value) -> Result<(), Error>;
@@ -142,10 +142,10 @@ pub trait Host {
 /// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// Most characters on one line of the panel ECAD Messages, which lies along the bottom of the window, as a table does not wrap.
+/// Most characters on one line of the panel Messages, which lies along the bottom of the window, as a table does not wrap.
 pub const LINE_CHARS: usize = 100;
 
-/// `message` as lines for the panel ECAD Messages, broken between words.
+/// `message` as lines for the panel Messages, broken between words.
 pub fn message_lines(message: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
@@ -171,13 +171,13 @@ pub fn message_lines(message: &str) -> Vec<String> {
     lines
 }
 
-/// Say `message` to the person and keep it for the panel ECAD Messages.
+/// Say `message` to the person and keep it for the panel Messages.
 fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
     host.say(message);
     pick::change(host, |k| k.said = message.to_string())
 }
 
-/// `messages`: open the panel ECAD Messages with what the last run said.
+/// `messages`: open the panel Messages with what the last run said.
 fn messages(host: &mut dyn Host) -> Result<Value, Error> {
     let said = pick::kept(host)?.said;
     host.open_messages(&said)?;

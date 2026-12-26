@@ -1,8 +1,8 @@
 //! What the rows of the plugin's list say, and how they are grouped.
 //!
 //! # Semantics
-//! - The list is one column of text under one line that says how many are assigned, or what to do now. [`Row::text`] is all that is
-//!   shown of a row, so how the list looks is changed there.
+//! - The list is one column of text. How many are assigned, or what to do now, is the status line under it and no row. [`Row::text`]
+//!   is all that is shown of a row, so how the list looks is changed there.
 //! - A device is in the group of the letter code of its tag ([`code`]). The mounting plate, the door and the enclosure are the group
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
@@ -21,8 +21,6 @@ pub(crate) const PART_ROW: &str = "component:";
 pub(crate) const PANEL_ROW: &str = "panel:";
 const OPEN_ROW: &str = "open:";
 const CLOSE_ROW: &str = "close:";
-/// The id of the line above the list.
-const TOP_ROW: &str = "top";
 
 /// How it stands with one row, or with all in a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,8 +57,6 @@ impl Mark {
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    /// The line above the list.
-    Top(String),
     /// The heading of a group, whose rows follow it when it is open.
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
     /// A device or a part of the cabinet, by its id in ECAD or its role's word.
@@ -75,7 +71,6 @@ impl Row {
     /// The id SolidCraft gives back when the row is clicked.
     pub fn id(&self) -> String {
         match self {
-            Row::Top(_) => TOP_ROW.into(),
             Row::Group { name, is_open, .. } => format!("{}{name}", if *is_open { CLOSE_ROW } else { OPEN_ROW }),
             Row::Item { id, .. } => id.clone(),
             Row::Stray { component, .. } => format!("{PART_ROW}{component}"),
@@ -91,7 +86,6 @@ impl Row {
     /// What is shown.
     pub fn text(&self) -> String {
         match self {
-            Row::Top(line) => line.clone(),
             Row::Group { name, is_open, mark, done, all } => {
                 format!("{} {} {name}  {done} of {all}", if *is_open { '\u{25be}' } else { '\u{25b8}' }, mark.sign())
             }
@@ -106,13 +100,11 @@ impl Row {
 pub(crate) enum Click<'a> {
     Open(&'a str),
     Close(&'a str),
-    Nothing,
 }
 
 /// The click on `id`, or `None` for a row that is picked.
 pub(crate) fn click(id: &str) -> Option<Click<'_>> {
-    let group = id.strip_prefix(OPEN_ROW).map(Click::Open).or_else(|| id.strip_prefix(CLOSE_ROW).map(Click::Close));
-    group.or((id == TOP_ROW).then_some(Click::Nothing))
+    id.strip_prefix(OPEN_ROW).map(Click::Open).or_else(|| id.strip_prefix(CLOSE_ROW).map(Click::Close))
 }
 
 /// The group of a device tagged `tag`: `-K` of `-K1`, `=A+B-K1` and `-X10-K1`. A number before the letters does not count.

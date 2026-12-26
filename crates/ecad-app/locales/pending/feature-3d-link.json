@@ -1,6 +1,6 @@
 {
   "en": {
-    "panels.three_d.approve_once": "In SolidCraft, approve this folder once, when you install the ECAD Panel plugin. It serves every project. To change it there: Remove the plugin first, then Install it, then restart SolidCraft.",
+    "panels.three_d.approve_once": "In SolidCraft, approve this folder once, when you install the ECAD plugin. It serves every project. To change it there: Remove the plugin first, then Install it, then restart SolidCraft.",
     "panels.three_d.folder": "Folder for the 3D link",
     "panels.three_d.folder_cannot_be_written": "The folder for the 3D link cannot be written: {why}.",
     "panels.three_d.no_home_folder": "ECAD cannot find your home folder, so there is no folder for the 3D link.",
@@ -8,7 +8,7 @@
     "panels.three_d.step_solidcraft": "2. In SolidCraft, open the finished cabinet and the ECAD workspace. Press Import, assign each part to its device, then press Send to ECADCraft."
   },
   "fr": {
-    "panels.three_d.approve_once": "Dans SolidCraft, approuvez ce dossier une seule fois, à l'installation du module ECAD Panel. Il sert à tous les projets. Pour en changer : supprimez d'abord le module (Remove), réinstallez-le (Install), puis redémarrez SolidCraft.",
+    "panels.three_d.approve_once": "Dans SolidCraft, approuvez ce dossier une seule fois, à l'installation du module ECAD. Il sert à tous les projets. Pour en changer : supprimez d'abord le module (Remove), réinstallez-le (Install), puis redémarrez SolidCraft.",
     "panels.three_d.folder": "Dossier du lien 3D",
     "panels.three_d.folder_cannot_be_written": "Impossible d'écrire dans le dossier du lien 3D : {why}.",
     "panels.three_d.no_home_folder": "ECAD ne trouve pas votre dossier personnel : il n'y a donc pas de dossier pour le lien 3D.",
@@ -16,7 +16,7 @@
     "panels.three_d.step_solidcraft": "2. Dans SolidCraft, ouvrez l'armoire terminée et l'espace de travail ECAD. Appuyez sur Import, attribuez chaque pièce à son appareil (Assign), puis appuyez sur Send to ECADCraft."
   },
   "de": {
-    "panels.three_d.approve_once": "Geben Sie diesen Ordner in SolidCraft einmal frei, wenn Sie das Plugin ECAD Panel installieren. Er gilt für alle Projekte. Um ihn dort zu ändern: zuerst das Plugin entfernen (Remove), dann installieren (Install), dann SolidCraft neu starten.",
+    "panels.three_d.approve_once": "Geben Sie diesen Ordner in SolidCraft einmal frei, wenn Sie das Plugin ECAD installieren. Er gilt für alle Projekte. Um ihn dort zu ändern: zuerst das Plugin entfernen (Remove), dann installieren (Install), dann SolidCraft neu starten.",
     "panels.three_d.folder": "Ordner für die 3D-Verbindung",
     "panels.three_d.folder_cannot_be_written": "In den Ordner für die 3D-Verbindung kann nicht geschrieben werden: {why}.",
     "panels.three_d.no_home_folder": "ECAD findet Ihren Benutzerordner nicht, daher gibt es keinen Ordner für die 3D-Verbindung.",

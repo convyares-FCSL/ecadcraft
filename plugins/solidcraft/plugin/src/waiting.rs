@@ -110,7 +110,7 @@ impl Place {
 
 /// What to do about a wrong folder: SolidCraft keeps the one approved first when the plugin is only installed over.
 pub(crate) const REINSTALL: &str =
-    "in SolidCraft's Plugins, Remove ECAD Panel first, then Install it and approve that folder, then restart SolidCraft";
+    "in SolidCraft's Plugins, Remove the ECAD plugin first, then Install it and approve that folder, then restart SolidCraft";
 
 /// The approved folder's path, for a message, or its name in the approval when SolidCraft does not say it.
 pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
@@ -124,7 +124,7 @@ pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
 pub(crate) struct NoList {
     /// In whole sentences but for the last full stop.
     pub(crate) why: String,
-    /// The line above the list.
+    /// The status line.
     brief: &'static str,
 }
 
@@ -173,8 +173,8 @@ fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, NoL
 fn unread(bytes: &[u8]) -> NoList {
     let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
     if v["format"] == FORMAT && v["version"].is_u64() && v["version"] != VERSION {
-        let why = "The list of panels waiting was written for another version of ECAD Panel: install the one that belongs to your ECADCraft";
-        NoList::new(why, "Another ECAD Panel is needed")
+        let why = "The list of panels waiting was written for another version of this plugin: install the one that belongs to your ECADCraft";
+        NoList::new(why, "Another version is needed")
     } else {
         let why = "The list of panels waiting is damaged: press Export for 3D in ECADCraft, which writes it again";
         NoList::new(why, "Press Export for 3D in ECAD")
@@ -199,13 +199,13 @@ pub(crate) fn file_of(row: &str) -> Option<&str> {
 /// # Errors
 /// As [`listed`].
 pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
-    let (panels, said, top) = match listed(host, opening)? {
+    let (panels, said, status) = match listed(host, opening)? {
         Ok(panels) => {
-            let (said, top) = match panels.len() {
+            let (said, status) = match panels.len() {
                 1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "1 waiting: press Import".to_string()),
                 n => (format!("{n} panels are waiting. Click one, then press Import."), format!("{n} waiting: click one, Import")),
             };
-            (panels, said, top)
+            (panels, said, status)
         }
         Err(none) => (Vec::new(), format!("{}.", none.why), none.brief.to_string()),
     };
@@ -215,7 +215,7 @@ pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
         project: project_word(p.project.title.as_deref()).to_string(),
         devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
     });
-    host.show(&std::iter::once(Row::Top(top)).chain(waiting).collect::<Vec<_>>());
+    host.show(&status, &waiting.collect::<Vec<_>>());
     if opening {
         // Nobody reads that run's reply.
         return Ok(json!({}));

@@ -65,8 +65,8 @@ pub(crate) struct Stand {
     no_file_commands: bool,
     /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
-    pub(crate) shown: Vec<Vec<Row>>,
-    /// What the panel ECAD Messages was opened with.
+    pub(crate) shown: Vec<(String, Vec<Row>)>,
+    /// What the panel Messages was opened with.
     pub(crate) messages: Vec<String>,
     noted: Vec<String>,
     /// The forms opened, and what the last was filled in with.
@@ -83,6 +83,16 @@ pub(crate) struct Stand {
 }
 
 impl Stand {
+    /// What stands under the list.
+    pub(crate) fn status(&self) -> &str {
+        &self.shown.last().unwrap().0
+    }
+
+    /// The rows of the list.
+    pub(crate) fn rows(&self) -> &[Row] {
+        &self.shown.last().unwrap().1
+    }
+
     /// Nothing done yet, with these files from ECAD in the approved folder.
     pub(crate) fn with_files(files: &[(&str, &str)]) -> Stand {
         let from_ecad = files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
@@ -352,11 +362,11 @@ impl Host for Stand {
     fn say(&mut self, message: &str) {
         self.said.push(message.into());
     }
-    fn show(&mut self, rows: &[Row]) {
-        self.shown.push(rows.to_vec());
+    fn show(&mut self, status: &str, rows: &[Row]) {
+        self.shown.push((status.into(), rows.to_vec()));
     }
-    fn show_top(&mut self, line: &str) {
-        self.shown.last_mut().unwrap()[0] = Row::Top(line.into());
+    fn show_status(&mut self, status: &str) {
+        self.shown.last_mut().unwrap().0 = status.into();
     }
     fn open_messages(&mut self, message: &str) -> Result<(), Error> {
         self.messages.push(message.into());
@@ -475,9 +485,9 @@ fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
         [("import-text", json!({"exchange": example_text()})), ("import-picked", json!({})), ("assign-by-name", json!({})), ("send", json!({}))]
     {
         let r = run(&mut h, entry, params);
-        assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("earlier ECAD Panel") && s.contains("new design")), "{entry}: {r:?}");
+        assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("earlier version") && s.contains("new design")), "{entry}: {r:?}");
     }
-    assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier ECAD Panel"));
+    assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier version"));
     assert_eq!((&h.stored, in_3d(&h)), (&stored, before));
 }
 
@@ -504,7 +514,7 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
         assert!(refused(empty, &mut h).contains("No panel is waiting"));
     }
     for said in [&gone, &refused(json!({}), &mut h)] {
-        assert!(said.contains("D:/Panels/Line 3") && said.contains("Export for 3D") && said.contains("Remove ECAD Panel first"), "{said}");
+        assert!(said.contains("D:/Panels/Line 3") && said.contains("Export for 3D") && said.contains("Remove the ECAD plugin first"), "{said}");
     }
     // Without the `file` commands SolidCraft ends the run in words of its own, and adds what was noted.
     let mut h = Stand { no_file_commands: true, ..Stand::default() };
@@ -512,16 +522,16 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
     assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
 }
 
-/// What a run returns as its message is what the notice says, whole, and what ECAD Messages has when it is opened. Above the list is the count alone.
+/// What a run returns as its message is what the notice says, whole, and what Messages has when it is opened. Under the list is the count alone.
 #[test]
 fn each_run_shows_the_person_its_message() {
     let mut h = Stand::default();
     let imported = h.import(&example_text())["message"].clone();
     let again = h.import(&example_text())["message"].clone();
     assert_eq!((h.said.len(), h.shown.len()), (2, 2));
-    for ((message, list), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
+    for ((message, (status, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
         assert_eq!(*message, returned);
-        assert_eq!(list[0].text(), "0 of 6 assigned");
+        assert_eq!(status, "0 of 6 assigned");
     }
     run(&mut h, "messages", json!({})).unwrap();
     assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
@@ -568,7 +578,7 @@ fn import_needs_a_source_and_an_entry_must_be_one_there_is() {
 fn a_folder_that_is_not_approved_is_said_with_the_way_out() {
     let mut h = Stand { files_refused: true, ..Stand::default() };
     let r = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
-    assert!(matches!(r, Err(Error::Permission(s)) if s.contains("`panel`") && s.contains("exchange") && s.contains("Remove ECAD Panel first")));
+    assert!(matches!(r, Err(Error::Permission(s)) if s.contains("`panel`") && s.contains("exchange") && s.contains("Remove the ECAD plugin first")));
 }
 
 #[test]
@@ -707,7 +717,7 @@ fn the_import_button_takes_the_one_waiting_or_the_one_clicked_or_the_designs_own
     let r = run(&mut h, "import-picked", json!({}));
     assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("2 panels are waiting: click one")), "{r:?}");
     run(&mut h, "refresh", json!({})).unwrap();
-    let row = h.shown.last().unwrap()[2].id();
+    let row = h.rows()[1].id();
     let clicked = run(&mut h, "goto", json!({"event": "select", "row": row})).unwrap();
     assert!(clicked["said"].as_str().unwrap().contains("Press Import"));
     assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);

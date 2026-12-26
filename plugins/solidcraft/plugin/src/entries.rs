@@ -72,7 +72,7 @@ fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<(Exchange, 
     Err(Error::invalid(
         "file",
         format!(
-            "{gone}. ECAD Panel looked in {folder}, which must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
+            "{gone}. The plugin looked in {folder}, which must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
         ),
     ))
 }

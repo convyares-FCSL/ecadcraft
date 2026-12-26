@@ -54,9 +54,9 @@ list.`, `Cannot write C:/…: <reason>.`
 
 ## In SolidCraft
 
-ECAD ships a SolidCraft plugin, **ECAD Panel**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
+ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
 device, and sends the panel back as it stands. It draws nothing by itself. Its commands are in the workspace **ECAD**, in the switcher beside
-Design and Render: the ribbon has the buttons, and the panel **ECAD Devices** on the right has the list.
+Design and Render: the ribbon has the buttons, and the panel **Devices** on the right has the list.
 
 | Ribbon | Buttons |
 | --- | --- |
@@ -70,7 +70,7 @@ Building it is in its [README](../../plugins/solidcraft/README.md). In SolidCraf
 [the folder for the 3D link](#the-folder-for-the-3d-link) for reading and writing (the plugin reads and writes only there) and its **File**
 commands. No SolidCraft setting has to be changed.
 
-**For a new version, or another folder: Remove ECAD Panel first, then Install, then restart SolidCraft.** Installed over the old one, SolidCraft
+**For a new version, or another folder: Remove the ECAD plugin first, then Install, then restart SolidCraft.** Installed over the old one, SolidCraft
 keeps the folder approved before. Your designs keep what is assigned in them.
 
 ### Import the panel
@@ -86,7 +86,7 @@ data: tag, description, part number, size, location and place. Nothing is drawn,
   ECAD. If it is not, [install the plugin afresh](#install-the-plugin) and approve that one.
 - **Import a panel from ECAD**, in the Plugins menu, does the same with a field for the file (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`). Left empty,
   it takes the panel exported last.
-- One design holds one cabinet: the export of another panel is refused. So is a design built by an earlier ECAD Panel, which drew boxes of its
+- One design holds one cabinet: the export of another panel is refused. So is a design built by an earlier version of the plugin, which drew boxes of its
   own: open the cabinet as it was before that, or copy its parts into a new design, and import there.
 
 ### Import again
@@ -100,7 +100,7 @@ A part whose device is gone from ECAD is in the group **Not in the export**: una
 
 ### Say which part is what
 
-Above the list is the count, `3 of 15 assigned`. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
+Under the list, beside **Status**, is the count, `3 of 15 assigned`, or what to do next. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
 code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each group says how many are assigned, `1 of 3`.
 
 | Circle | On a device | On a group |
@@ -137,7 +137,7 @@ in ECAD, or no mounting plate assigned, the box stands beside the cabinet. For a
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and the line above the list says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+hidden, and **Status** says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
 
 **Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
@@ -188,7 +188,7 @@ commands.
   place, so a send is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
-To change that, click a row in **ECAD Devices** and press **Outline** or **Detailed**; a click on the row says in the notice how it is sent. It is kept with
+To change that, click a row in **Devices** and press **Outline** or **Detailed**; a click on the row says in the notice how it is sent. It is kept with
 the device in the design and is one undo step.
 
 A part with too many lines to pass to the plugin at once is sent as its outline, and the message names it. To have its lines, choose **Send to

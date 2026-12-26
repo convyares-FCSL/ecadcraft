@@ -13,18 +13,18 @@ fn panel() -> String {
     of_project("prj-11111111111100000000000000000001", Some("Pump"))
 }
 
-/// What `entry` says with `index` in the folder, in the notice and then above the list, and how many panels it lists.
+/// What `entry` says with `index` in the folder, in the notice and then under the list, and how many panels it lists.
 fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
     let reply: Value = serde_json::from_str(&execute(&mut h, entry, "{}").unwrap()).unwrap();
-    let (top, waiting) = h.shown.last().unwrap().split_first().unwrap();
+    let (status, waiting) = h.shown.last().unwrap();
     if entry == "refresh" {
         assert_eq!(reply["panels"].as_array().unwrap().len(), waiting.len());
     }
     // SolidCraft shows no notice of the run on opening the workspace.
     assert_eq!(h.said.len(), usize::from(entry == "refresh"));
-    assert!(top.text().chars().count() <= 30, "it fits a narrow panel: {}", top.text());
-    (h.said.iter().cloned().chain([top.text()]).collect::<Vec<_>>().join(" "), waiting.len())
+    assert!(status.chars().count() <= 30, "it fits a narrow panel: {status}");
+    (h.said.iter().cloned().chain([status.clone()]).collect::<Vec<_>>().join(" "), waiting.len())
 }
 
 #[test]
@@ -33,9 +33,9 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
-    let list = h.shown.last().unwrap();
+    let list = h.rows();
     assert_eq!(
-        [list[0].text(), list[1].id(), list[1].text()],
+        [h.status().into(), list[0].id(), list[0].text()],
         ["1 waiting: press Import".into(), format!("panel:{FILE}"), "+CP1  Pump  3 devices".into()]
     );
 }
@@ -45,7 +45,7 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
 fn with_nothing_waiting_the_folder_looked_in_is_named_and_how_to_change_it() {
     for index in [None, Some(index_of(&[]).as_str())] {
         let (said, rows) = shown(index, "refresh");
-        let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove ECAD Panel first, then Install", "restart SolidCraft"];
+        let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove the ECAD plugin first, then Install", "restart SolidCraft"];
         assert!(rows == 0 && parts.iter().all(|p| said.contains(p)), "{said}");
         // SolidCraft does not say it to the run on opening the workspace.
         assert!(shown(index, "open").0.contains("press Refresh"));

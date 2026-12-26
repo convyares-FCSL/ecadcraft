@@ -343,11 +343,11 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, rows: &[Row]) {
-        self.stand.show(rows);
+    fn show(&mut self, status: &str, rows: &[Row]) {
+        self.stand.show(status, rows);
     }
-    fn show_top(&mut self, line: &str) {
-        self.stand.show_top(line);
+    fn show_status(&mut self, status: &str) {
+        self.stand.show_status(status);
     }
     fn open_messages(&mut self, message: &str) -> Result<(), Error> {
         self.stand.open_messages(message)

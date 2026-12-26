@@ -82,7 +82,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     Ok(json!({"selected": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "said": words}))
 }
 
-/// Open or close the group clicked. A click on the line above the list only forgets the row. The second click of a double-click comes as an event of its own, `is_second`, and does nothing.
+/// Open or close the group clicked. The second click of a double-click comes as an event of its own, `is_second`, and does nothing.
 fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, Error> {
     if is_second {
         return Ok(json!({}));
@@ -92,7 +92,6 @@ fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, E
         match click {
             Click::Open(name) => drop(k.open.insert((*name).to_string())),
             Click::Close(name) => drop(k.open.remove(*name)),
-            Click::Nothing => {}
         }
     })?;
     let l = links::links(host)?;

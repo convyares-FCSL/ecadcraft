@@ -319,9 +319,9 @@ impl Links {
         }
     }
 
-    /// The list under the line `top`: the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
+    /// The list: the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
     /// nothing here. Only the groups in `open` show what is in them.
-    fn rows(&self, top: String, open: &BTreeSet<String>) -> Vec<Row> {
+    fn rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<String, Vec<&Wanted>> = BTreeMap::new();
         for w in &self.wanted {
             groups.entry(w.group()).or_default().push(w);
@@ -329,7 +329,7 @@ impl Links {
         let cabinet = groups.remove(list::CABINET).unwrap_or_default();
         let mut devices: Vec<(String, Vec<&Wanted>)> = groups.into_iter().collect();
         devices.iter_mut().for_each(|(_, of)| of.sort_by(|a, b| in_order(a.name(), b.name())));
-        let mut rows = vec![Row::Top(top)];
+        let mut rows = Vec::new();
         for (name, of) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices) {
             let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
             let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
@@ -398,7 +398,7 @@ impl Standing {
     }
 }
 
-/// What is wrong with how a device is assigned: for the notice, and for the line above the list.
+/// What is wrong with how a device is assigned: for the notice, and for the status line.
 pub(crate) struct Trouble {
     pub(crate) words: String,
     pub(crate) brief: String,
@@ -415,13 +415,13 @@ impl Part {
     }
 }
 
-/// Fill the panel with the list, under the line `top` or else the count.
+/// Fill the panel with the list, and under it `status` or else the count.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
-pub(crate) fn fill(host: &mut dyn Host, l: &Links, top: Option<String>) -> Result<(), Error> {
+pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Result<(), Error> {
     let open = pick::kept(host)?.open;
-    host.show(&l.rows(top.unwrap_or_else(|| l.state().count), &open));
+    host.show(&status.unwrap_or_else(|| l.state().count), &l.rows(&open));
     Ok(())
 }
 
@@ -438,14 +438,14 @@ pub(crate) fn show(host: &mut dyn Host) -> Result<Value, Error> {
         }
         Held::Older => {
             let said = format!("{}.", capital(record::OLDER));
-            host.show(&[Row::Top("Made by an earlier ECAD Panel".into())]);
+            host.show("Made by an earlier version", &[]);
             Ok(json!({"said": said}))
         }
         Held::Nothing => waiting::show(host, false),
     }
 }
 
-/// The line above the list when the workspace opens on a design with a panel, whose parts may have changed since the list was filled.
+/// The status line when the workspace opens on a design with a panel, whose parts may have changed since the list was filled.
 const OPENED: &str = "Press Refresh to update";
 
 /// `s` as a sentence begins.
@@ -455,7 +455,7 @@ fn capital(s: &str) -> String {
 }
 
 /// `open`, which SolidCraft runs when the workspace opens: the panels waiting, in a design with none. In one with a panel the list
-/// stays as it was, under a line that says to press Refresh, as the budget of this run is too small to read a cabinet.
+/// stays as it was, over a line that says to press Refresh, as the budget of this run is too small to read a cabinet.
 ///
 /// # Errors
 /// Whatever the approved folder refuses.
@@ -465,7 +465,7 @@ pub(crate) fn open(host: &mut dyn Host) -> Result<Value, Error> {
     if !has_panel {
         return waiting::show(host, true);
     }
-    host.show_top(OPENED);
+    host.show_status(OPENED);
     Ok(json!({}))
 }
 
@@ -490,7 +490,7 @@ impl Links {
     }
 }
 
-/// What the line above the list and the notice say of it as a whole.
+/// What the status line and the notice say of it as a whole.
 struct State {
     count: String,
     /// What is wrong, in whole sentences, or nothing.

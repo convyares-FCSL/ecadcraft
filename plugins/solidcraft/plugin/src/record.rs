@@ -28,7 +28,7 @@ pub(crate) enum Held {
 }
 
 /// Why a design with an older record is not used, and what to do.
-pub(crate) const OLDER: &str = "this design was built by an earlier ECAD Panel, which drew the panel itself: open the cabinet as it was before that import, or copy its parts into a new design, and import the panel there";
+pub(crate) const OLDER: &str = "this design was built by an earlier version of the ECAD plugin, which drew the panel itself: open the cabinet as it was before that import, or copy its parts into a new design, and import the panel there";
 
 /// Everything the plugin keeps in the design: `panel` and the views `send` drew.
 ///

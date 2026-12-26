@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
 use crate::bindings::craft::plugin::ui::{
-    self, Column, Declarations, DesignKind, DockZone, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode, TableSpec, UiEvent, Widget,
-    WorkspaceSpec,
+    self, Column, Declarations, DesignKind, DockZone, Field, FieldKind, FormSpec, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode,
+    TableSpec, UiEvent, Widget, WorkspaceSpec,
 };
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
@@ -21,6 +21,8 @@ struct Guest;
 
 /// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
+/// Where the panel reads its status line.
+const STATUS: &str = "/status/text";
 /// The key of the one thing kept in the plugin's settings.
 const KEPT: &str = "pick";
 
@@ -125,13 +127,15 @@ impl Host for Guest {
         fill_messages(message);
     }
 
-    fn show(&mut self, rows: &[Row]) {
-        fill(PANEL, &cells_of(rows));
+    fn show(&mut self, status: &str, rows: &[Row]) {
+        let mut cells = cells_of(rows);
+        cells.push(cell(STATUS.into(), status));
+        fill(PANEL, &cells);
     }
 
-    fn show_top(&mut self, line: &str) {
-        // As in `fill`; the rows below are not cleared.
-        let _ = ui::set_data(PANEL, &cells_of(&[Row::Top(line.into())]));
+    fn show_status(&mut self, status: &str) {
+        // As in `fill`; the rows are not cleared.
+        let _ = ui::set_data(PANEL, &[cell(STATUS.into(), status)]);
     }
 
     fn open_messages(&mut self, message: &str) -> Result<(), Error> {
@@ -207,6 +211,14 @@ fn declared() -> Declarations {
     let widget = |w: &panels::Widget| match w {
         panels::Widget::Group(of) => Widget::Group(of.to_vec()),
         panels::Widget::Text(text) => Widget::Text((*text).into()),
+        panels::Widget::Form(f) => Widget::Form(FormSpec {
+            bind: f.bind.into(),
+            fields: f
+                .fields
+                .iter()
+                .map(|f| Field { key: f.key.into(), label: f.label.into(), kind: FieldKind::Text, choices: Vec::new(), on_change: None })
+                .collect(),
+        }),
         panels::Widget::Table(t) => Widget::Table(TableSpec {
             bind: t.bind.into(),
             row_id: t.row_id.into(),

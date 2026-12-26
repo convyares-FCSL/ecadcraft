@@ -595,7 +595,7 @@ unknown rail profile.
 
 **Fine.** Every part that is a device is assigned. **Not fine.** `The last update of +CP1 from 3D left out: Earth bar (no device assigned)`.
 
-**To put it right.** Assign it in SolidCraft's **ECAD Devices**, or stand it on the plate or the door; send the panel and update again. For
+**To put it right.** Assign it in SolidCraft's panel **Devices**, or stand it on the plate or the door; send the panel and update again. For
 what is meant to be left out, ignore the row.
 
 **Settings.** None of its own. An ignored row comes back when something else is left out.

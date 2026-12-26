@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
-  "name": "ECAD Panel",
-  "version": "0.2.2",
+  "name": "ECAD",
+  "version": "0.2.3",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and sends the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -214,7 +214,7 @@
       },
       {
         "name": "messages",
-        "description": "Opens the panel ECAD Messages, which holds all that the last run said. Changes nothing.",
+        "description": "Opens the panel Messages, which holds all that the last run said. Changes nothing.",
         "effect": "read",
         "host_ui": false,
         "input_schema": {
@@ -247,13 +247,14 @@
       "panels": [
         {
           "id": "devices",
-          "title": "ECAD Devices",
+          "title": "Devices",
           "zones": ["right", "left"],
           "default_height": 1200,
           "initially_visible": true,
           "layout": {
             "root": 0,
             "nodes": [
+              {"widget": {"group": [1, 2]}},
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
@@ -261,13 +262,17 @@
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"
+              }}},
+              {"widget": {"form": {
+                "bind": "/status",
+                "fields": [{"key": "text", "label": "Status", "kind": "text", "choices": [], "on_change": null}]
               }}}
             ]
           }
         },
         {
           "id": "messages",
-          "title": "ECAD Messages",
+          "title": "Messages",
           "zones": ["bottom", "right", "left"],
           "default_height": 160,
           "initially_visible": false,

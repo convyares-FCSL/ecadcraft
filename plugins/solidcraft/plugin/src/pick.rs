@@ -1,5 +1,5 @@
 //! What the plugin keeps of what the person did in its panel: the row last clicked, for the buttons in the ribbon, to which SolidCraft
-//! gives no row; the groups that are open; and what the last run said, for the panel ECAD Messages.
+//! gives no row; the groups that are open; and what the last run said, for the panel Messages.
 //!
 //! # Semantics
 //! - It is kept in the plugin's own settings of this user and never in a design, so a click is no edit and no undo step.

@@ -135,7 +135,7 @@ impl TryFrom<FaceWord> for Face {
             FaceWord::Top => "top",
             FaceWord::Bottom => "bottom",
         };
-        Err(format!("something in it is on the enclosure's {side}, and ECAD Panel builds only the mounting plate and the door"))
+        Err(format!("something in it is on the enclosure's {side}, and the plugin takes only the mounting plate and the door"))
     }
 }
 

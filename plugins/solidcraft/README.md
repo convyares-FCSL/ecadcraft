@@ -1,4 +1,4 @@
-# ECAD panel plugin for SolidCraft
+# ECAD plugin for SolidCraft
 
 A SolidCraft plugin that brings the devices of an ECAD enclosure into the design of its cabinet as data, keeps which 3D part is which device, and
 sends the panel back to ECAD as it stands there. It draws nothing but a box a person asks for. It is the SolidCraft side of
@@ -31,7 +31,7 @@ for every project. The steps a person follows are in the user guide
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `refresh` | edit | Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for `messages`. |
 | `open` | read | SolidCraft runs it when the workspace **ECAD** opens ([its budget](#run)): in a design with no panel it lists the panels waiting, in one with a panel it says to press **Refresh**. |
-| `messages` | read | Opens the panel **ECAD Messages** with all that the last run said, and returns it as `last`. |
+| `messages` | read | Opens the panel **Messages** with all that the last run said, and returns it as `last`. |
 | `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
 | `assign` | edit | Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | Takes the device of the row clicked off its part. One undo step. |
@@ -207,22 +207,24 @@ plugin's reply is at most 1 MiB; `send` returns the names of the files it wrote 
 
 In the design of the finished cabinet: open the workspace **ECAD**, press **Import**, assign the parts, press **Send to ECADCraft**, and press **Update from 3D** in ECAD.
 **Import a panel from ECAD** and the sends are also in the Plugins menu. The workspace, beside Design and Render in the workspace switcher, holds the ribbon's
-groups **Panel**, **Tag** and **Drawing**, SolidCraft's Browser, on the right the panel **ECAD Devices** and at the bottom, closed until it is asked for, **ECAD Messages**. The manifest declares
+groups **Panel**, **Tag** and **Drawing**, SolidCraft's Browser, on the right the panel **Devices** and at the bottom, closed until it is asked for, **Messages**. SolidCraft writes the plugin's name, **ECAD**, before each title. The manifest declares
 them, and the plugin returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, as reading it from the manifest on every run
 would take most of the budget of the run on opening the workspace.
 
-- **The list** is a table of one column, as SolidCraft's trees are not drawn yet. Its first row is the count. Then come the groups, Cabinet and one for each letter
+- **The list** is a table of one column, as SolidCraft's trees are not drawn yet; a table cannot be without a heading. Its rows are the groups, Cabinet and one for each letter
   code, closed until they are clicked, each with its devices in the order of their tags. What a row says is made in one place, `Row::text` in `list.rs`. In a
   design with no panel the list has the panels waiting.
 - **The circles** are empty for not assigned, full for assigned and half full for what needs a look: more than one part, a part placed twice, or one with no body. A
   group's is half full when some of it is assigned. SolidCraft's fonts have all three, and the arrows.
 - **What is open** is kept in the plugin's own settings with the row clicked last, for the design that is open, so a click on a group is no undo step.
-- **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. **ECAD Messages**
-  keeps the last of them. Only the row above the list says a few words more after a click on a device: what to press, or what is wrong with it. A run that failed
-  shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
+- **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. **Messages**
+  keeps the last of them.
+- **The status line** under the list is the count, or after a click on a device what to press or what is wrong with it. SolidCraft's fixed text and a
+  panel's title cannot change, so it is a read-only field of a form, for which SolidCraft leaves room under a long list.
+- **A run that failed** shows its reason in SolidCraft's status bar and in a banner of SolidCraft's own in the plugin's panels.
 - **Opening the workspace.** SolidCraft gives that run one second and 1,000,000 fuel. It reads a list of up to 4.5 KiB, about 14 panels, and a longer one waits for
-  **Refresh**. Reading a cabinet of 48 components takes more than twice that, so in a design with a panel the list stays as it was, and the row
-  above it says to press **Refresh**. After an undo SolidCraft runs nothing of a plugin, so the list is as it was until **Refresh**.
+  **Refresh**. Reading a cabinet of 48 components takes more than twice that, so in a design with a panel the list stays as it was, and the
+  status line says to press **Refresh**. After an undo SolidCraft runs nothing of a plugin, so the list is as it was until **Refresh**.
 - **The panel's size.** It asks for 1200 points of height (`default_height`), the most SolidCraft gives, and as wide as SolidCraft makes it, as a plugin cannot ask for a width. A size it was dragged to
   SolidCraft keeps, for this workspace.
 - **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays

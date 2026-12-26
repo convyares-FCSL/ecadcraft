@@ -56,7 +56,31 @@ pub struct Node {
 pub enum Widget {
     Group(&'static [u32]),
     Text(&'static str),
+    Form(Form),
     Table(Table),
+}
+
+/// Lines that show a value and cannot be typed in. SolidCraft's fixed text cannot change, so what does is one of these.
+#[derive(Debug, Serialize)]
+pub struct Form {
+    pub bind: &'static str,
+    pub fields: &'static [Field],
+}
+
+/// A read-only line of text.
+#[derive(Debug, Serialize)]
+pub struct Field {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub kind: FieldKind,
+    pub choices: &'static [&'static str],
+    pub on_change: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FieldKind {
+    Text,
 }
 
 /// A table of which rows can be picked.
@@ -132,25 +156,32 @@ pub const UI: Ui = Ui {
     panels: &[
         Panel {
             id: PANEL,
-            title: "ECAD Devices",
+            title: "Devices",
             zones: &[Zone::Right, Zone::Left],
             default_height: 1200,
             initially_visible: true,
             layout: Layout {
                 root: 0,
-                nodes: &[node(Widget::Table(Table {
-                    bind: "/rows",
-                    row_id: "id",
-                    columns: &[column("text", "Device")],
-                    select: Pick::Single,
-                    on_select: Some("goto"),
-                    on_edit: Some("goto"),
-                }))],
+                nodes: &[
+                    node(Widget::Group(&[1, 2])),
+                    node(Widget::Table(Table {
+                        bind: "/rows",
+                        row_id: "id",
+                        columns: &[column("text", "Device")],
+                        select: Pick::Single,
+                        on_select: Some("goto"),
+                        on_edit: Some("goto"),
+                    })),
+                    node(Widget::Form(Form {
+                        bind: "/status",
+                        fields: &[Field { key: "text", label: "Status", kind: FieldKind::Text, choices: &[], on_change: None }],
+                    })),
+                ],
             },
         },
         Panel {
             id: MESSAGES,
-            title: "ECAD Messages",
+            title: "Messages",
             zones: &[Zone::Bottom, Zone::Right, Zone::Left],
             default_height: 160,
             initially_visible: false,
