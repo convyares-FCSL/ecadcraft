@@ -2,8 +2,8 @@
   "id": "ecad-panel",
   "name": "ECAD Panel",
   "version": "0.1.0",
-  "description": "Builds an ECAD enclosure in 3D from its panel exchange file and draws it back for ECAD as a DXF and its drawing map.",
-  "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1", "forms@0.1"],
+  "description": "Builds an ECAD enclosure in 3D from its panel exchange file and sends it back as it stands in 3D: a file with every place and view, or a DXF and its drawing map.",
+  "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
   "runtime": {
     "module": "ecad-panel.wasm",
@@ -17,9 +17,17 @@
       "selection.get",
       "select.set",
       "solid.box",
+      "solid.cylinder",
       "inspect.measure",
+      "inspect.silhouette",
+      "model.faces",
+      "model.edges",
+      "occurrence.move",
+      "edit.checkpoint",
+      "edit.restore_checkpoint",
       "storage.get",
       "storage.set",
+      "storage.delete_blob",
       "timeline.edit",
       "timeline.delete",
       "config.table",
@@ -98,6 +106,38 @@
         }
       },
       {
+        "name": "send",
+        "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD does not take this file yet.",
+        "effect": "edit",
+        "job": true,
+        "slots": [{"kind": "ribbon", "name": "Model", "label": "Send to ECADCraft"}],
+        "input_schema": {"type": "object", "title": "Send to ECADCraft", "properties": {}, "x-solidcraft-dialog": false}
+      },
+      {
+        "name": "send-with",
+        "description": "As send, with what to do about parts that may have changed shape, and the exchange folder for parts with very many lines.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Send to ECADCraft with options",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "parts": {"type": "string", "title": "Parts that may have changed shape", "description": "Filled in when this form opens by itself. Their faces are too many to compare, so only you can tell", "default": ""},
+            "not_sure": {
+              "type": "string",
+              "title": "What to do with them",
+              "oneOf": [
+                {"const": "draw", "title": "Draw them again"},
+                {"const": "keep", "title": "They did not change: send the last drawing"}
+              ],
+              "default": "draw"
+            },
+            "folder": {"type": "string", "format": "directory", "title": "Exchange folder", "description": "Only for a part sent as an outline because its lines were too many: the folder approved for ECAD Panel, so they can be read in pieces", "x-solidcraft-grant": "read"}
+          }
+        }
+      },
+      {
         "name": "devices",
         "description": "Lists every device of the imported panel: tag, description, part number, location, and the part in 3D it is linked to. Lists the parts whose device this export does not hold too. Also fills the panel ECAD Devices.",
         "effect": "read",
@@ -134,6 +174,38 @@
           "properties": {
             "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or component:<id> for a part whose device this export does not hold"},
             "row": {"type": "string", "title": "Row", "description": "Given by the panel: the row picked"}
+          },
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "detailed",
+        "description": "Send to ECADCraft then draws these parts with every line seen from the front. One undo step.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Detailed",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or component:<id> for the mounting plate or the door"},
+            "row": {"type": "string", "title": "Row", "description": "Given by the panel: the rows picked"}
+          },
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "outline",
+        "description": "Send to ECADCraft then draws only the outline of these parts. One undo step.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Outline",
+          "properties": {
+            "device": {"type": "string", "title": "Device", "description": "Its tag, for example -K2, its id, or component:<id> for the mounting plate or the door"},
+            "row": {"type": "string", "title": "Row", "description": "Given by the panel: the rows picked"}
           },
           "x-solidcraft-dialog": false
         }
@@ -242,8 +314,8 @@
               {"widget": {"text": "Last result"}},
               {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
               {"widget": {"text": "Import into a new design. A double-click on a panel imports it too."}},
-              {"widget": {"text": "Send drawing: draws the plate and the door as they are now and writes the drawing back for the same project in ECADCraft."}},
-              {"widget": {"text": "Send again after any change. Your views, dimensions and notes on the drawing stay."}}
+              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. ECADCraft does not take that file yet."}},
+              {"widget": {"text": "Send drawing: the way back until then. It draws the plate and the door on a sheet, where your views, dimensions and notes stay."}}
             ]
           }
         },
@@ -258,6 +330,8 @@
               {"widget": {"toolbar": [
                 {"label": "Assign", "icon": null, "entry": "assign"},
                 {"label": "Unassign", "icon": null, "entry": "unassign"},
+                {"label": "Detailed", "icon": null, "entry": "detailed"},
+                {"label": "Outline", "icon": null, "entry": "outline"},
                 {"label": "Refresh", "icon": null, "entry": "devices"}
               ]}},
               {"widget": {"item-list": {"bind": "/state", "on_select": null}}},
@@ -269,13 +343,14 @@
                   {"key": "description", "label": "Description", "unit": null},
                   {"key": "part_number", "label": "Part number", "unit": null},
                   {"key": "location", "label": "Location", "unit": null},
-                  {"key": "part", "label": "3D part", "unit": null}
+                  {"key": "part", "label": "3D part", "unit": null},
+                  {"key": "drawn", "label": "Drawn", "unit": null}
                 ],
-                "select": "single",
+                "select": "multi",
                 "on_select": "goto",
                 "on_edit": "goto"
               }}},
-              {"widget": {"text": "Click a device to go to its part. To assign: select the part in 3D, click the device, press Assign. After an undo, or a part added, copied or deleted, press Refresh."}}
+              {"widget": {"text": "Click a device to go to its part. To assign: select the part in 3D, click the device, press Assign. Detailed and Outline choose how Send to ECADCraft draws the rows picked. After an undo, or a part added, copied or deleted, press Refresh."}}
             ]
           }
         }
@@ -286,7 +361,7 @@
           "name": "ECAD",
           "icon": "ws_design",
           "applies_to": ["part", "assembly", "drawing"],
-          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "open-drawing"]}]}],
+          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "send", "open-drawing"]}]}],
           "panels": [["right", ["guide"]], ["bottom", ["devices"]]],
           "builtin_panels": ["browser"],
           "on_enter": "refresh",

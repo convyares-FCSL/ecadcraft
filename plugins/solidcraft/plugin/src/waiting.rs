@@ -95,6 +95,11 @@ impl Place {
         json!({"folder": self.folder, "name": self.stem})
     }
 
+    /// The file `name` beside the panel's, from the root.
+    pub fn beside(&self, name: &str) -> String {
+        if self.folder.is_empty() { name.to_string() } else { format!("{}/{name}", self.folder) }
+    }
+
     /// The panel's file ending in `ending`, from the root.
     pub fn file(&self, ending: &str) -> String {
         if self.folder.is_empty() { format!("{}{ending}", self.stem) } else { format!("{}/{}{ending}", self.folder, self.stem) }

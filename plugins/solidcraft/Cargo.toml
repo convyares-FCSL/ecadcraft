@@ -27,9 +27,9 @@ unreachable_pub = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
-# The component SolidCraft loads: small and fast.
+# The component SolidCraft loads. It is made fast, not small: SolidCraft counts every instruction of a run against the fuel in its manifest.
 [profile.release]
-opt-level = "s"
+opt-level = 3
 lto = true
 strip = true
 codegen-units = 1

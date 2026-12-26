@@ -8,7 +8,7 @@ use crate::bindings::craft::plugin::ui::{
     self, ButtonSpec, Column, Declarations, DesignKind, DockZone, Layout, ListSpec, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode,
     TableSpec, UiEvent, Widget, WorkspaceSpec,
 };
-use crate::bindings::craft::plugin::{commands, control, files, forms, log};
+use crate::bindings::craft::plugin::{commands, control, files, folders, forms, log, storage};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
 use crate::links::Row;
 use crate::panels::{self, DEVICES_PANEL, Kind, UI, WAITING_PANEL, Zone};
@@ -57,12 +57,28 @@ impl Host for Guest {
         serde_json::from_str(&reply).map_err(|e| Error::command(command, format!("its reply is not JSON ({e})")))
     }
 
+    fn run_text(&mut self, command: &str, args: &Value) -> Result<String, Error> {
+        commands::run(command, &args.to_string()).map_err(from_host)
+    }
+
     fn read_file(&mut self, grant: &str, path: &str) -> Result<Vec<u8>, Error> {
         files::read_file(grant, path).map_err(from_host)
     }
 
     fn write_file(&mut self, grant: &str, path: &str, data: &[u8]) -> Result<(), Error> {
         files::write_file(grant, path, data).map_err(from_host)
+    }
+
+    fn read_piece(&mut self, field: &str, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        folders::read(field, path, offset, len).map_err(from_host)
+    }
+
+    fn put_blob(&mut self, name: &str, data: &[u8], append: bool) -> Result<(), Error> {
+        storage::put_blob(name, data, false, append).map(|_| ()).map_err(from_host)
+    }
+
+    fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        storage::get_blob(None, name, offset, len).map_err(from_host)
     }
 
     fn progress(&mut self, fraction: f32, message: &str) {
@@ -95,7 +111,7 @@ impl Host for Guest {
 
     fn show_devices(&mut self, lines: &[String], rows: Option<&[Row]>) {
         let cell = |path: String, text: &str| Datum { path, value: Cell::Text(text.to_string()) };
-        let mut cells = Vec::with_capacity(2 * lines.len() + 6 * rows.map_or(0, <[Row]>::len));
+        let mut cells = Vec::with_capacity(2 * lines.len() + 7 * rows.map_or(0, <[Row]>::len));
         for (i, line) in lines.iter().enumerate() {
             cells.push(cell(format!("{STATE}/{i}/id"), &i.to_string()));
             cells.push(cell(format!("{STATE}/{i}/label"), line));
@@ -108,6 +124,7 @@ impl Host for Guest {
                 ("part_number", &r.part_number),
                 ("location", &r.location),
                 ("part", &r.part),
+                ("drawn", &r.drawn),
             ];
             cells.extend(of.map(|(key, text)| cell(format!("{DEVICES}/{i}/{key}"), text)));
         }
@@ -120,8 +137,8 @@ impl Host for Guest {
         log::log(log::Level::Info, cause);
     }
 
-    fn open_form(&mut self, entry: &str) -> Result<(), Error> {
-        forms::open(entry, "{}").map_err(from_host)
+    fn open_form(&mut self, entry: &str, values: &Value) -> Result<(), Error> {
+        forms::open(entry, &values.to_string()).map_err(from_host)
     }
 
     fn cancelled(&mut self) -> bool {
@@ -181,6 +198,7 @@ fn declared() -> Declarations {
             columns: t.columns.iter().map(column).collect(),
             select: match t.select {
                 panels::Pick::Single => SelectionMode::Single,
+                panels::Pick::Multi => SelectionMode::Multi,
             },
             on_select: maybe(t.on_select),
             on_edit: maybe(t.on_edit),

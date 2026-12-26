@@ -11,6 +11,9 @@
 //!   component, or for the device's part it lies in, or for the linked design it came from. Every other part that was the
 //!   device loses the link. Only properties change, never a shape, a name or a part number.
 //! - **unassign** takes the link off every part that is the device.
+//! - **detailed** and **outline** choose how `send` draws the parts picked: devices, and the plate and the door, which have a row at the
+//!   table's end for that. The choice is on the component (`ecad.drawn`), so it stays with it.
+//! - Several rows can be picked. Assign takes one, all else does every row.
 //! - **goto** selects a device's part and fits the view to it. A click on a row keeps a part selected that could be assigned, as
 //!   the row is then being picked for that; a double-click always goes.
 //! - Every run here, and an import, fills the table anew. SolidCraft gives a run on opening the workspace or after a change of
@@ -23,8 +26,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::design::{placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::exchange;
+use crate::facing::{self, NOT_TURNED, Rotation};
 use crate::{Error, Host};
 
 /// Most components one run looks at.
@@ -41,8 +46,20 @@ const LINE_CHARS: usize = 110;
 /// What a row's id starts with when it is a part's and not a device's.
 const PART_ROW: &str = "component:";
 /// The properties that make a component a device's part.
-const LINK_PROPERTIES: [&str; 7] =
-    ["ecad.role", "ecad.enclosure", "ecad.device", "ecad.location", "ecad.location_id", "ecad.face", "ecad.placeholder"];
+const LINK_PROPERTIES: [&str; 10] = [
+    "ecad.role",
+    "ecad.enclosure",
+    "ecad.device",
+    "ecad.location",
+    "ecad.location_id",
+    "ecad.face",
+    "ecad.placeholder",
+    "ecad.turn",
+    "ecad.base",
+    DRAWN,
+];
+/// How the part is drawn for ECAD.
+const DRAWN: &str = "ecad.drawn";
 
 /// One row of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +72,8 @@ pub struct Row {
     pub location: String,
     /// The part in 3D, or in words that there is none or more than one.
     pub part: String,
+    /// How it is drawn for ECAD.
+    pub drawn: String,
 }
 
 /// One component of the design.
@@ -72,6 +91,7 @@ struct Part {
     device: Option<String>,
     enclosure: Option<String>,
     location: Option<String>,
+    drawn: Option<String>,
 }
 
 /// One device of the export.
@@ -96,6 +116,8 @@ pub struct Links {
     enclosure: String,
     devices: Vec<Wanted>,
     parts: BTreeMap<i64, Part>,
+    /// How each occurrence stands turned in the component it is in; one that is not turned is not here.
+    turns: BTreeMap<i64, Rotation>,
 }
 
 /// What [`read`] found.
@@ -130,9 +152,11 @@ pub fn read(host: &mut dyn Host) -> Result<Found, Error> {
     }
     let listed = host.run("component.list", &json!({"compact": true}))?;
     let mut parts: BTreeMap<i64, Part> = BTreeMap::new();
+    let mut turns = BTreeMap::new();
     for c in list(&listed["components"]) {
         let occurrences: Vec<(i64, i64)> =
             list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, o["parent"].as_i64().unwrap_or(0)))).collect();
+        turns.extend(list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, placement_of(o)))).filter(|(_, r)| *r != NOT_TURNED));
         let Some(id) = c["id"].as_i64() else { continue };
         // A component with no placement is not in the design now: it is suppressed.
         if id != 0 && occurrences.is_empty() {
@@ -159,6 +183,7 @@ pub fn read(host: &mut dyn Host) -> Result<Found, Error> {
         let meta = host.run("component.metadata", &json!({"component": id}))?;
         let of = |key: &str| text(&meta["properties"][key]);
         (p.role, p.device, p.enclosure, p.location) = (of("ecad.role"), of("ecad.device"), of("ecad.enclosure"), of("ecad.location"));
+        p.drawn = of(DRAWN);
     }
     // A body counts for every component it is placed in.
     let with_body: Vec<i64> = parts.values().filter(|p| p.has_body).map(|p| p.id).collect();
@@ -182,7 +207,7 @@ pub fn read(host: &mut dyn Host) -> Result<Found, Error> {
             })
         })
         .collect();
-    Ok(Found::Links(Links { enclosure: text(&panel["enclosure"]).unwrap_or_default(), devices, parts }))
+    Ok(Found::Links(Links { enclosure: text(&panel["enclosure"]).unwrap_or_default(), devices, parts, turns }))
 }
 
 /// `names`, at most [`MAX_NAMED`] of them.
@@ -245,6 +270,17 @@ impl Links {
         found
     }
 
+    /// How `part` stands turned in the design, at its first placement.
+    fn rotation(&self, part: &Part) -> Rotation {
+        let path = self.placements(part).into_iter().next().unwrap_or_default();
+        path.iter().filter_map(|o| self.turns.get(o)).fold(NOT_TURNED, |all, r| facing::after(&all, r))
+    }
+
+    /// The plate and the door, which `send` draws as well.
+    fn faces(&self) -> impl Iterator<Item = &Part> {
+        ["plate", "door"].into_iter().flat_map(|role| self.parts.values().filter(move |p| p.role.as_deref() == Some(role) && p.has_body))
+    }
+
     /// The device a person or an agent means by `word`: its id or its tag.
     fn device(&self, word: &str) -> Result<&Wanted, Error> {
         if let Some(d) = self.devices.iter().find(|d| d.id == word) {
@@ -273,8 +309,8 @@ impl Links {
         }
     }
 
-    /// The table: the devices with no part first, then the rest, each by tag, and last the parts whose device the export does
-    /// not hold.
+    /// The table: the devices with no part first, then the rest, each by tag, then the parts whose device the export does not hold, and
+    /// last the plate and the door.
     pub fn rows(&self) -> Vec<Row> {
         let mut rows: Vec<(bool, Row)> = (self.devices.iter())
             .map(|d| {
@@ -286,6 +322,7 @@ impl Links {
                     part_number: d.part_number.clone(),
                     location: d.location.0.clone(),
                     part: self.said_of(&parts).0,
+                    drawn: if let [p] = parts.as_slice() { p.drawn_as() } else { "" }.into(),
                 };
                 (!parts.is_empty(), row)
             })
@@ -298,8 +335,18 @@ impl Links {
             part_number: String::new(),
             location: p.location.clone().unwrap_or_default(),
             part: p.name.clone(),
+            drawn: String::new(),
         });
-        rows.into_iter().map(|(_, r)| r).chain(strays).collect()
+        let faces = self.faces().map(|p| Row {
+            id: format!("{PART_ROW}{}", p.id),
+            tag: if p.role.as_deref() == Some("door") { "(door)" } else { "(mounting plate)" }.into(),
+            description: String::new(),
+            part_number: String::new(),
+            location: String::new(),
+            part: p.name.clone(),
+            drawn: p.drawn_as().into(),
+        });
+        rows.into_iter().map(|(_, r)| r).chain(strays).chain(faces).collect()
     }
 
     /// How many devices are linked, and what is wrong, if anything.
@@ -331,6 +378,20 @@ impl Links {
 impl Part {
     fn is_device(&self) -> bool {
         self.role.as_deref() == Some("device")
+    }
+
+    fn is_face(&self) -> bool {
+        matches!(self.role.as_deref(), Some("plate" | "door"))
+    }
+
+    /// How `send` draws it, as the table shows it.
+    fn drawn_as(&self) -> &'static str {
+        match self.drawn.as_deref() {
+            Some("detailed") => "Detailed",
+            Some("outline") => "Outline",
+            _ if self.is_face() => "Outline",
+            _ => "Detailed",
+        }
     }
 }
 
@@ -375,7 +436,7 @@ pub fn devices(host: &mut dyn Host) -> Result<Value, Error> {
             let rows: Vec<Value> = (l.devices.iter())
                 .map(|d| {
                     let parts: Vec<Value> = l.parts_of(&d.id).iter().map(|p| json!({"component": p.id, "name": p.name, "placements": l.placements(p).len()})).collect();
-                    json!({"id": d.id, "tag": d.tag, "description": d.description, "part_number": d.part_number, "location": d.location.0, "linked": l.said_of(&l.parts_of(&d.id)).1, "parts": parts})
+                    json!({"id": d.id, "tag": d.tag, "description": d.description, "part_number": d.part_number, "location": d.location.0, "linked": l.said_of(&l.parts_of(&d.id)).1, "drawn": l.parts_of(&d.id).first().map(|p| p.drawn_as()), "parts": parts})
                 })
                 .collect();
             let strays: Vec<Value> = l.strays().iter().map(|p| json!({"component": p.id, "name": p.name, "device": p.device})).collect();
@@ -393,20 +454,27 @@ fn links(host: &mut dyn Host) -> Result<Links, Error> {
     }
 }
 
-/// What a row or an agent names: a device of the export, or a part by its row.
+/// What a row or an agent names: a device of the export, or a part by its row, which may be the plate or the door.
 enum Subject<'a> {
     Device(&'a Wanted),
     Part(&'a Part),
 }
 
-fn subject<'a>(l: &'a Links, params: &Value) -> Result<Subject<'a>, Error> {
+/// All that is picked: SolidCraft gives the rows as one text with commas between them.
+fn subjects<'a>(l: &'a Links, params: &Value) -> Result<Vec<Subject<'a>>, Error> {
     let word = |key: &str| params[key].as_str().map(str::trim).filter(|s| !s.is_empty());
-    let Some(named) = word("device").or_else(|| word("row")) else {
-        return Err(Error::invalid("device", "no device is picked: click one in the list first"));
-    };
+    if let Some(device) = word("device") {
+        // A tag may hold a comma.
+        return named_by(l, device).map(|s| vec![s]);
+    }
+    let rows = word("row").ok_or_else(|| Error::invalid("device", "no device is picked: click one in the list first"))?;
+    rows.split(',').map(|r| named_by(l, r.trim())).collect()
+}
+
+fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Error> {
     match named.strip_prefix(PART_ROW) {
         Some(id) => {
-            let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.is_device());
+            let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.is_device() || p.is_face());
             part.map(Subject::Part)
                 .ok_or_else(|| Error::invalid("row", "that part is no longer in the design or carries no device now: press Refresh"))
         }
@@ -495,6 +563,7 @@ fn role_said(role: &str) -> &'static str {
         "plate" => "the mounting plate",
         "door" => "the door",
         "plate runs" | "door runs" => "the rails and trunking",
+        "plate run" | "door run" => "a rail or a trunking run",
         _ => "the outline ECAD Panel draws from",
     }
 }
@@ -511,8 +580,13 @@ fn unlink(host: &mut dyn Host, part: &Part) -> Result<(), Error> {
 /// cabinet's own or is placed more than once; whatever a command refuses.
 pub fn assign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let l = links(host)?;
-    let Subject::Device(device) = subject(&l, params)? else {
-        return Err(Error::invalid("row", "this row is a part whose device this export does not hold: pick the device it should be"));
+    let device = match subjects(&l, params)?.as_slice() {
+        [Subject::Device(d)] => *d,
+        [Subject::Part(p)] if p.is_face() => return Err(Error::invalid("row", "this row is no device: pick the device the part should be")),
+        [Subject::Part(_)] => {
+            return Err(Error::invalid("row", "this row is a part whose device this export does not hold: pick the device it should be"));
+        }
+        several => return Err(Error::invalid("row", format!("{} rows are picked and a part is one device: pick one", several.len()))),
     };
     let (part, top) = if params["component"].is_null() {
         match selected(host, &l)? {
@@ -549,11 +623,14 @@ pub fn assign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     for p in &others {
         unlink(host, p)?;
     }
+    // The way it is drawn goes with the device, and how it stands now is what its turn is counted from.
+    let drawn = others.first().and_then(|p| p.drawn.as_deref()).or(part.drawn.as_deref());
     host.run(
         "component.metadata.set",
         &json!({"component": part.id, "properties": {
             "ecad.role": "device", "ecad.enclosure": l.enclosure, "ecad.device": device.id, "ecad.location": device.location.0,
-            "ecad.location_id": device.location.1, "ecad.face": null
+            "ecad.location_id": device.location.1, "ecad.face": null, "ecad.placeholder": null, "ecad.turn": null,
+            "ecad.base": rotation_text(&l.rotation(part)), DRAWN: drawn
         }}),
     )?;
     let mut words = format!("Linked {} to `{}`.", device.name(), part.name);
@@ -583,22 +660,64 @@ pub fn assign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
 /// `invalid-input` when no device is named; whatever a command refuses.
 pub fn unassign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let l = links(host)?;
-    let (parts, name) = match subject(&l, params)? {
-        Subject::Device(d) => (l.parts_of(&d.id), Some(d.name())),
-        Subject::Part(p) => (vec![p], None),
-    };
-    for p in &parts {
-        unlink(host, p)?;
+    let (mut components, mut words) = (Vec::new(), Vec::new());
+    for s in subjects(&l, params)? {
+        let (parts, name) = match s {
+            Subject::Device(d) => (l.parts_of(&d.id), Some(d.name())),
+            Subject::Part(p) if p.is_face() => {
+                return Err(Error::invalid("row", format!("`{}` is no device, so there is nothing to unassign", p.name)));
+            }
+            Subject::Part(p) => (vec![p], None),
+        };
+        for p in &parts {
+            unlink(host, p)?;
+        }
+        words.push(unassigned(&parts, name));
+        components.extend(parts.iter().map(|p| p.id));
     }
-    let names = quoted(&parts);
+    Ok(json!({"components": components, "changed": !components.is_empty(), "message": words.join(" ")}))
+}
+
+fn unassigned(parts: &[&Part], name: Option<&str>) -> String {
+    let names = quoted(parts);
     let keeps = if parts.len() == 1 { "keeps its shape" } else { "keep their shapes" };
-    let words = match name {
+    match name {
         Some(name) if parts.is_empty() => format!("{name} has no 3D part, so there is nothing to unassign."),
         Some(name) => format!("Unassigned {name}: {names} {keeps}, and {name} has no 3D part now."),
         None => format!("Unassigned {names}, which {keeps}."),
-    };
-    let components: Vec<i64> = parts.iter().map(|p| p.id).collect();
-    Ok(json!({"components": components, "changed": !parts.is_empty(), "message": words}))
+    }
+}
+
+/// `detailed` and `outline`: how `send` draws the devices picked, or the plate or the door.
+///
+/// # Errors
+/// `invalid-input` when none is named, or none has a part; whatever a command refuses.
+pub fn draw_as(host: &mut dyn Host, params: &Value, how: &str) -> Result<Value, Error> {
+    let l = links(host)?;
+    let (mut done, mut without, mut components) = (Vec::new(), Vec::new(), Vec::new());
+    for s in subjects(&l, params)? {
+        let (parts, name) = match s {
+            Subject::Device(d) => (l.parts_of(&d.id), d.name()),
+            Subject::Part(p) => (vec![p], p.name.as_str()),
+        };
+        if parts.is_empty() {
+            without.push(name)
+        } else {
+            done.push(name)
+        }
+        components.extend(parts.iter().map(|p| p.id));
+    }
+    if components.is_empty() {
+        return Err(Error::invalid("device", format!("{} has no 3D part, so there is nothing to draw", named(without.into_iter()))));
+    }
+    for c in &components {
+        host.run("component.metadata.set", &json!({"component": c, "properties": {DRAWN: how}}))?;
+    }
+    let mut words = format!("Send to ECADCraft draws {} {}.", named(done.into_iter()), if how == "outline" { "as an outline" } else { "in detail" });
+    if !without.is_empty() {
+        words.push_str(&format!(" No 3D part: {}.", named(without.into_iter())));
+    }
+    Ok(json!({"components": components, "drawn": how, "message": words}))
 }
 
 /// `goto`: select a device's part and fit the view to it.
@@ -607,16 +726,34 @@ pub fn unassign(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
 /// `invalid-input` when no device is named; whatever a command refuses.
 pub fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let l = links(host)?;
-    let (parts, name) = match subject(&l, params)? {
-        Subject::Device(d) => (l.parts_of(&d.id), d.name()),
-        Subject::Part(p) => (vec![p], p.name.as_str()),
-    };
+    let picked = subjects(&l, params)?;
+    let mut parts = Vec::new();
+    let mut names = Vec::new();
+    for s in &picked {
+        match s {
+            Subject::Device(d) => {
+                parts.extend(l.parts_of(&d.id));
+                names.push(d.name());
+            }
+            Subject::Part(p) => {
+                parts.push(*p);
+                names.push(p.name.as_str());
+            }
+        }
+    }
+    let name = named(names.into_iter());
+    if parts.is_empty() && picked.len() > 1 {
+        let words = format!("None of these has a 3D part: {name}.");
+        fill(host, &l, &words);
+        return Ok(json!({"selected": [], "message": words}));
+    }
     if parts.is_empty() {
         let words = format!("{name} has no 3D part. To give it one, select the part in 3D, click {name} and press Assign.");
         fill(host, &l, &words);
         return Ok(json!({"selected": [], "message": words}));
     }
     if params["event"] == "select"
+        && picked.len() == 1
         && let Selected::One(p, _) = selected(host, &l)?
         && p.role.is_none()
     {

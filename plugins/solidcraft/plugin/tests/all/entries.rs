@@ -18,7 +18,7 @@ use crate::common::{
 
 const SHEET: [f64; 2] = [420.0, 297.0];
 /// The panel's files in the exchange folder.
-const FOLDER: &str = "Line 3 0a1b2c3d4e5f";
+pub(crate) const FOLDER: &str = "Line 3 0a1b2c3d4e5f";
 const DXF: &str = "Line 3 0a1b2c3d4e5f/+CP1.dxf";
 const MAP: &str = "Line 3 0a1b2c3d4e5f/+CP1.map.json";
 
@@ -28,7 +28,7 @@ pub(crate) struct Component {
     /// The component it is in; 0 is the design.
     pub(crate) parent: i64,
     pub(crate) name: String,
-    bodies: Vec<String>,
+    pub(crate) bodies: Vec<String>,
     pub(crate) properties: Value,
     pub(crate) manufacturer_part_no: Value,
     /// The linked design's component it is a piece of.
@@ -83,10 +83,10 @@ type Row = (i64, String, BTreeMap<String, String>);
 pub(crate) struct Stand {
     pub(crate) calls: Vec<(String, Value)>,
     pub(crate) components: Vec<Component>,
-    bodies: BTreeMap<String, Corners>,
+    pub(crate) bodies: BTreeMap<String, Corners>,
     /// Bodies that are not plain boxes.
-    shaped: Vec<String>,
-    stored: Option<Value>,
+    pub(crate) shaped: Vec<String>,
+    pub(crate) stored: Option<Value>,
     views: Vec<View>,
     writes: Vec<String>,
     /// What ECAD wrote into the approved folder: each file's path and text.
@@ -110,9 +110,9 @@ pub(crate) struct Stand {
     /// Each dimension: its view and the body it measures.
     dimensions: Vec<(i64, String)>,
     /// The approved folder's files, and those another program holds open.
-    disk: BTreeMap<String, Vec<u8>>,
+    pub(crate) disk: BTreeMap<String, Vec<u8>>,
     held: BTreeSet<String>,
-    staged: Vec<(String, Vec<u8>)>,
+    pub(crate) staged: Vec<(String, Vec<u8>)>,
     no_file_commands: bool,
     /// Progress reports, which SolidCraft counts with the commands.
     reports: usize,
@@ -124,8 +124,11 @@ pub(crate) struct Stand {
     pub(crate) said: Vec<String>,
     pub(crate) shown: Vec<(Vec<String>, Vec<Waiting>)>,
     noted: Vec<String>,
-    /// The forms opened.
-    opened: Vec<String>,
+    /// The forms opened, and what the last was filled in with.
+    pub(crate) opened: Vec<String>,
+    pub(crate) filled: Value,
+    /// The plugin's own files in the design.
+    pub(crate) blobs: BTreeMap<String, Vec<u8>>,
     /// What is selected in 3D, as SolidCraft lists it.
     pub(crate) selection: Vec<Value>,
     /// What the panel of devices was given: its lines and its rows, when it was given any.
@@ -260,7 +263,7 @@ impl Stand {
     }
 
     /// Move every body of the component named `name`, as a person moving it in 3D would.
-    fn shift(&mut self, name: &str, by: [f64; 3]) {
+    pub(crate) fn shift(&mut self, name: &str, by: [f64; 3]) {
         for b in self.components[self.at(name)].bodies.clone() {
             let (lo, hi) = self.bodies.get_mut(&b).unwrap();
             for k in 0..3 {
@@ -334,7 +337,7 @@ impl Stand {
 
     /// Every body in the world: its name there, its name in its component, its placement and its corners. A body of
     /// a further placement is named with the way to it, as SolidCraft names it.
-    fn world(&self) -> Vec<(String, String, Vec<i64>, Corners)> {
+    pub(crate) fn world(&self) -> Vec<(String, String, Vec<i64>, Corners)> {
         let moved = |p: [f64; 3], by: [f64; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
         let mut out = Vec::new();
         for p in self.placed() {
@@ -470,7 +473,11 @@ impl Host for Stand {
                 let bodies: Vec<Value> = (self.world().iter().filter(|b| !self.suppressed(&b.2)))
                     .map(|(n, body, _, (lo, hi))| {
                         let faces = if self.shaped.contains(body) { 9 } else { 6 };
-                        json!({"name": n, "bbox": {"min": lo, "max": hi}, "faces": faces, "face_types": {"plane": faces}})
+                        let [x, y, z] = [0, 1, 2].map(|k| hi[k] - lo[k]);
+                        let middle = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+                        let volume = if faces == 6 { x * y * z } else { 0.9 * x * y * z };
+                        json!({"name": n, "bbox": {"min": lo, "max": hi}, "faces": faces, "edges": 2 * faces, "face_types": {"plane": faces},
+                               "volume_mm3": volume, "area_mm2": 2.0 * (x * y + y * z + z * x), "center_of_mass": middle})
                     })
                     .collect();
                 json!({"bodies": bodies})
@@ -644,9 +651,27 @@ impl Host for Stand {
     fn note(&mut self, cause: &str) {
         self.noted.push(cause.into());
     }
-    fn open_form(&mut self, entry: &str) -> Result<(), Error> {
+    fn open_form(&mut self, entry: &str, values: &Value) -> Result<(), Error> {
         self.opened.push(entry.into());
+        self.filled = values.clone();
         Ok(())
+    }
+    fn read_piece(&mut self, _field: &str, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        let whole = self.disk.get(path).cloned().ok_or_else(|| Error::invalid("path", "no such file"))?;
+        Ok(whole.into_iter().skip(offset as usize).take(len as usize).collect())
+    }
+    fn put_blob(&mut self, name: &str, data: &[u8], append: bool) -> Result<(), Error> {
+        assert!(data.len() <= MAX_REPLY_BYTES, "at most 1 MiB at once");
+        let blob = self.blobs.entry(name.into()).or_default();
+        if !append {
+            blob.clear();
+        }
+        blob.extend(data);
+        Ok(())
+    }
+    fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error> {
+        let whole = self.blobs.get(name).cloned().ok_or_else(|| Error::invalid("name", "no such file"))?;
+        Ok(whole.into_iter().skip(offset as usize).take(len as usize).collect())
     }
     fn cancelled(&mut self) -> bool {
         false
@@ -1191,7 +1216,7 @@ fn the_plugin_declares_the_manifests_panels_and_their_buttons_and_rows_name_entr
     let buttons = nodes.iter().flat_map(|n| n["widget"]["toolbar"].as_array().into_iter().flatten()).map(|b| &b["entry"]);
     let rows = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null());
     let named: Vec<&Value> = buttons.chain(rows).collect();
-    assert_eq!(named, ["refresh", "import-selected", "assign", "unassign", "devices", "import-selected", "goto", "goto"]);
+    assert_eq!(named, ["refresh", "import-selected", "assign", "unassign", "detailed", "outline", "devices", "import-selected", "goto", "goto"]);
     assert!(named.into_iter().all(has) && has(&ui["workspaces"][0]["on_enter"]));
 }
 
@@ -1225,7 +1250,10 @@ fn the_workspaces_buttons_have_the_short_names_and_open_the_forms_with_the_full_
     let entry = |name: &str| manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == name).cloned().unwrap();
     let buttons = manifest["runtime"]["ui"]["workspaces"][0]["ribbon"][0]["groups"][0]["entries"].as_array().unwrap().clone();
     let mut h = Stand::default();
-    for button in &buttons {
+    assert_eq!(buttons, ["open-import", "send", "open-drawing"]);
+    // Sending asks nothing, so its button is the entry itself.
+    assert_eq!(entry("send")["input_schema"]["x-solidcraft-dialog"], false);
+    for button in buttons.iter().filter(|b| *b != "send") {
         let button = entry(button.as_str().unwrap());
         // SolidCraft runs it on the click, with no dialog of its own, only while it has no settings.
         assert_eq!((&button["effect"], &button["host_ui"]), (&json!("read"), &json!(false)));

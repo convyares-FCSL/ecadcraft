@@ -1,0 +1,161 @@
+//! The six faces of an enclosure as one looks at them, and where a part stands on one.
+//!
+//! # Semantics
+//! - A place on a face is `[right, up, out]` in millimetres: right and up as seen from in front of it, out towards the one who
+//!   looks. The plate and the door are seen from the front of the enclosure. A side, the top and the bottom are seen from
+//!   outside: a side with up upwards, the top with the back upwards and the bottom with the front upwards.
+//! - A part's turn is how far it stands turned anticlockwise on its face from how it was made: a quarter, or none. A part that
+//!   stands at any other angle counts as not turned.
+//! - In the box of the part, before its turn, a place is `[right, up, behind]` from its bottom-left corner and its front.
+//!
+//! Excludes: which face a part is on (`standing`, `send`).
+
+use crate::layout::Block;
+use crate::part_view::Mm;
+
+/// A face of the enclosure. Left and right are as seen from the front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Plate,
+    Door,
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// How far, in degrees, a part may stand off a quarter turn and still be at it.
+const SQUARE_DEG: f64 = 0.01;
+
+/// A turn in space, as its three columns.
+pub type Rotation = [[f64; 3]; 3];
+pub const NOT_TURNED: Rotation = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+/// `r` applied to `v`.
+pub fn turned(r: &Rotation, v: [f64; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|k| r[0][k] * v[0] + r[1][k] * v[1] + r[2][k] * v[2])
+}
+
+/// First `b`, then `a`.
+pub fn after(a: &Rotation, b: &Rotation) -> Rotation {
+    b.map(|column| turned(a, column))
+}
+
+/// The turn back.
+pub fn back(r: &Rotation) -> Rotation {
+    [0, 1, 2].map(|k| [r[0][k], r[1][k], r[2][k]])
+}
+
+impl Side {
+    pub fn word(self) -> &'static str {
+        match self {
+            Side::Plate => "plate",
+            Side::Door => "door",
+            Side::Left => "left",
+            Side::Right => "right",
+            Side::Top => "top",
+            Side::Bottom => "bottom",
+        }
+    }
+
+    /// The directions in the design that are right, up and out here.
+    pub fn axes(self) -> [[f64; 3]; 3] {
+        match self {
+            Side::Plate | Side::Door => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+            Side::Left => [[0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]],
+            Side::Right => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+            Side::Top => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            Side::Bottom => [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
+        }
+    }
+
+    /// SolidCraft's name for the view of it.
+    pub fn view(self) -> &'static str {
+        match self {
+            Side::Plate | Side::Door => "front",
+            other => other.word(),
+        }
+    }
+
+    /// The place in the design `p` as right, up and out.
+    pub fn flat(self, p: [f64; 3]) -> [f64; 3] {
+        self.axes().map(|a| a[0] * p[0] + a[1] * p[1] + a[2] * p[2])
+    }
+
+    pub fn flat_box(self, b: &Block) -> Flat {
+        let (p, q) = (self.flat(b.min), self.flat(b.max));
+        Flat { min: [0, 1, 2].map(|k| p[k].min(q[k])), max: [0, 1, 2].map(|k| p[k].max(q[k])) }
+    }
+
+    /// The quarter turn at which a part stands here that is turned by `r` from how it was made, or `None` at any other angle.
+    pub fn quarter(self, r: &Rotation) -> Option<u16> {
+        let [right, up, out] = self.axes();
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        if dot(turned(r, out), out) < 1.0 - 1e-8 {
+            return None;
+        }
+        let now = turned(r, right);
+        let degrees = dot(now, up).atan2(dot(now, right)).to_degrees().rem_euclid(360.0);
+        let quarters = (degrees / 90.0).round();
+        ((degrees - 90.0 * quarters).abs() < SQUARE_DEG).then_some((quarters as u16 % 4) * 90)
+    }
+}
+
+/// A box on a face: right, up and out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flat {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
+
+impl Flat {
+    pub fn size(&self) -> [f64; 3] {
+        [0, 1, 2].map(|k| self.max[k] - self.min[k])
+    }
+
+    pub fn centre(&self) -> Mm {
+        [0, 1].map(|k| (self.min[k] + self.max[k]) / 2.0)
+    }
+}
+
+/// How one part stands on its face.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    pub side: Side,
+    /// Degrees anticlockwise: 0, 90, 180 or 270.
+    pub turn: u16,
+    /// Its box as it stands.
+    pub flat: Flat,
+}
+
+/// `p` turned back by `turn`.
+fn unturned(p: Mm, turn: u16) -> Mm {
+    match turn {
+        90 => [p[1], -p[0]],
+        180 => [-p[0], -p[1]],
+        270 => [-p[1], p[0]],
+        _ => p,
+    }
+}
+
+impl Pose {
+    /// Width, height and depth before the turn.
+    pub fn size(&self) -> [f64; 3] {
+        let [w, h, d] = self.flat.size();
+        if self.turn % 180 == 90 { [h, w, d] } else { [w, h, d] }
+    }
+
+    /// A place on the face, as it stands, in the part's box before its turn.
+    pub fn on_part(&self, p: Mm) -> Mm {
+        let (a, b) = (unturned([self.flat.min[0], self.flat.min[1]], self.turn), unturned([self.flat.max[0], self.flat.max[1]], self.turn));
+        let q = unturned(p, self.turn);
+        [q[0] - a[0].min(b[0]), q[1] - a[1].min(b[1])]
+    }
+
+    /// A place in the design in the part's box before its turn.
+    pub fn local(&self, p: [f64; 3]) -> [f64; 3] {
+        let [right, up, out] = self.side.flat(p);
+        let [x, y] = self.on_part([right, up]);
+        [x, y, self.flat.max[2] - out]
+    }
+}

@@ -2,18 +2,20 @@
 
 A SolidCraft plugin that builds an ECAD enclosure in 3D and draws it back for ECAD. It is the SolidCraft side of
 the panel link: ECAD writes a **panel exchange file** (`+CP1.panel.json`, **Export for 3D** or `panelexport`);
-this plugin lists the panels waiting and builds the one picked; after the person has laid it out in 3D, the plugin makes the sheet and
+this plugin lists the panels waiting and builds the one picked; after the person has laid it out in 3D, the plugin writes how it stands as a
+**panel drawing file** (`+CP1.panel-drawing.json`), which nothing in ECAD takes yet. Until it does, the plugin also makes a sheet and
 writes its DXF and its **drawing map** (`+CP1.dxf`, `+CP1.map.json`) beside the exchange file, which ECAD places as an underlay page
 (**Place drawing** or `underlay`). All of it goes through one [exchange folder](../../docs/reference/panel-exchange.md#the-exchange-folder-and-its-list-ecadpanel-index-version-1)
 for every project. The steps a person follows are in the user guide
-[Panel layout in 3D](../../docs/user/panel-3d.md); both files are described in
-[Panel exchange file](../../docs/reference/panel-exchange.md).
+[Panel layout in 3D](../../docs/user/panel-3d.md); the files are described in
+[Panel exchange file](../../docs/reference/panel-exchange.md) and [Panel drawing file](../../docs/reference/panel-drawing.md).
 
 - Its own Cargo workspace, outside ECAD's. It uses no ECAD crate: the two JSON formats are the whole contract.
 - A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin`),
   checked against SolidCraft 0.54.1. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
-  plugin guide says to; its copyright and licence notice is `wit/NOTICE`. Nothing else of SolidCraft is copied.
+  plugin guide says to; its copyright and licence notice is `wit/NOTICE`. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
+  plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces.
 - The only `unsafe` is the Component Model glue wit-bindgen generates from that file, alone in
   `plugin/src/bindings.rs`, which allows `unsafe_code` for itself; the workspace denies it, so the hand-written
   code (`guest.rs`, the host over SolidCraft's imports, included) cannot use it. ECAD's `cargo xtask layers`
@@ -26,16 +28,49 @@ for every project. The steps a person follows are in the user guide
 | --- | --- | --- |
 | `refresh` | read | Lists the panels waiting, from the folder's `index.json`, in the plugin's panel, and returns them with the `file` each is imported by. The panel's **Refresh** button; SolidCraft also runs it when the workspace **ECAD** opens ([its budget](#run)). |
 | `import-selected` | edit | The panel's **Import selected** button, and a double-click on a row: `import` with the picked row's file. |
-| `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Its `message` names the project and the panel. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. It ends by fitting the view (`view.fit`, which does nothing without a window). One run is one undo step. |
+| `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Its `message` names the project and the panel. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Makes the enclosure's walls, the mounting plate and the door with ECAD's cut-outs as holes in them, one component for each rail and trunking run, and one per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id ([its properties](#what-each-component-carries)). A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. It ends by fitting the view (`view.fit`, which does nothing without a window). One run is one undo step. |
 | `devices` | read | Lists every device of the imported panel, in the panel **ECAD Devices** and in the reply: `id`, `tag`, `description`, `part_number`, `location`, `linked` and `parts` (the components that are it), and in `not_in_export` the components that carry a device this export does not hold. That panel's **Refresh** button. |
 | `assign` | edit | Makes a component the part of a `device` (its tag or id): `component` (its name or id), or with none the one selected in 3D. Every other part that was the device loses the link ([linking by hand](#linking-a-device-by-hand)). One undo step. |
 | `unassign` | edit | Takes the link off a `device`'s part. One undo step. |
 | `goto` | edit | Selects a `device`'s part, closes a drawing that is open over the design and fits the view. It is an `edit` because SolidCraft lets no other entry select; it leaves no undo step. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `open-import`, `open-drawing` | read | The two buttons of the workspace **ECAD**, and in no menu: each opens the form of the entry it is named for ([why](#run)). They need SolidCraft's window. |
+| `send` | edit | **Send to ECADCraft**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
+| `send-with` | edit | As `send`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `send` has to ask; without a window that run ends instead, naming the parts and this entry. |
+| `detailed`, `outline` | edit | How `send` draws a `device`, or the plate or the door (`component:<id>`). The buttons take every row picked. One undo step. |
 | `drawing` | edit | Reads the components as they are now and brings the panel's drawing up to date, making it the first time, then writes that sheet as a DXF with its map beside the exchange file the panel was imported from, under the same name, and returns the map. The design keeps that place, so nobody gives it. A design without one (imported as text, for example) is refused with files, in words. `detail` is `outline` (the default) or `full`; `paper` counts only when the drawing is first made. For agents: `files: false` writes nothing and `include_dxf: true` returns the DXF as text. Its `message` says how many devices it drew and names every other device of the panel with the reason (`not_drawn` lists their names). |
 
-Cut-outs are not built in 3D; `import` says how many it left out.
+A device's own cut-out is not made in 3D, as the hole would stay behind when the device is moved; `import` says how many it left out.
+
+### The panel drawing file
+
+`send` writes [`<panel>.panel-drawing.json`](../../docs/reference/panel-drawing.md) beside the exchange file.
+
+- **How a view is made.** Between a checkpoint of the design and its restore, SolidCraft draws the part alone at 1:1 in a temporary drawing and
+  writes it as an SVG; `inspect.silhouette` gives what the part covers, and the outline is that edge laid on the lines drawn. So the design, the
+  person's drawings and the undo list are as before, also after a run that failed or was stopped. A plain box is its rectangle and is not
+  drawn.
+- **The file the views go through** is `part-view.svg` in the project's subfolder. A plugin cannot delete a file, so it is one name for all and
+  is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
+- **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
+  With the exchange folder given in `send-with`, which SolidCraft asks for at each run, it is read in pieces.
+- **Kept views.** Each view is kept in the plugin's data in the design, with the faces and edges it was drawn from: kind, area, middle and
+  radius of each face, length, middle and ends of each edge, from the part's own corner. While each has its own within 0.01 mm, the
+  same bytes are sent. A body of about 2,300 faces or 3,000 edges cannot be read in one reply: with its volume, area and centre the same it is
+  not sure, and the person is asked. All of it is in the design's own file; none of it counts as a change when nothing was drawn.
+- **Small gaps.** SolidCraft leaves gaps of up to 2 mm where an edge lies exactly beside or behind another. One of up to 0.1 mm is closed. For a
+  longer one the part is drawn twice more, from a thousandth to either side, and the gap is closed when a line runs along it there.
+- **The door.** A body behind the door's face, or less than 1 mm in front of it, is left out; one that passes through is cut with a box inside the
+  checkpoint. A door that stands open is turned shut for the drawing with what is on it, about the edge nearest to a front corner of the enclosure.
+  One that is tilted or taken off is refused, asking to shut it.
+- **Runs.** One the import made keeps its ECAD id. Any other body or component in `Rails and trunking` gets one worked out from the enclosure's id and its place
+  in the design (the component's and placement's ids, or a loose body's name), so it is the same at each send and a copy's is another.
+- **Cut-outs.** A hole of the cut-out's shape at its place is the cut-out. Without one there, the only other hole of that shape on the face
+  is; with several, none. Every other hole is in the face's own view.
+- **Turn.** An imported device's is counted from how its box was made. For a part linked by hand it is counted from how it stood when it was linked, which
+  is taken for the turn ECAD has.
+- **Limits.** 150 devices of 40 shapes, of 246 faces each, take about a sixth of the instructions and a fifth of the memory SolidCraft allows a run,
+  and a real cabinet of 12 makers' models, 23,000 faces in all, a tenth of the instructions. SolidCraft ends a run past them, with nothing changed.
 
 ### The drawing
 
@@ -98,12 +133,17 @@ ECAD makes the locations; the plugin keeps them on the components and writes the
 
 | Property | On | Holds |
 | --- | --- | --- |
-| `ecad.role` | every component of the panel | What it is: `enclosure`, `plate`, `door`, `plate runs`, `door runs`, `device` |
+| `ecad.role` | every component of the panel | What it is: `enclosure`, `plate`, `door`, `plate runs`, `door runs` (what holds the runs of a face), `plate run`, `door run`, `device` |
 | `ecad.enclosure` | every component of the panel | The ECAD id of the cabinet it is of (`enc-…`) |
 | `ecad.device` | a device | Its ECAD id (`cmp-…`) |
 | `ecad.location`, `ecad.location_id` | a device | Its own location: the full designation (`+CP1+DOOR`) and its ECAD id (`loc-…`) |
 | `ecad.face` | a device | Where the import put it: `plate`, `door` or `not in panel` |
 | `ecad.placeholder` | a device with no size | Why it is a 50 mm cube |
+| `ecad.turn` | a device the import made | The turn its box was made at |
+| `ecad.base` | a device linked by hand | How it stood when it was linked, from which its turn is counted |
+| `ecad.run`, `ecad.run_of` | a rail or trunking run | Its ECAD id (`pni-…`), and the component it was made for, so a copy is known by being another |
+| `ecad.run_type` | a rail or trunking run | The rail's profile or the trunking's style |
+| `ecad.drawn` | a device, the plate, the door | `detailed` or `outline`, as the person chose; without it a device is detailed and a face an outline |
 
 - Every device in the map, in a view and in `devices`, has its cabinet and location as the export gave them. Editing the properties
   of a device of the export changes nothing in the map: rename the location in ECAD and export again.
@@ -190,7 +230,7 @@ screen asks for:
 - **The folder `panel`**, read and write: where the plugin reads `index.json` and `*.panel.json` and writes the drawings. Approve the
   folder ECAD shows in **Panels ▸ 3D** (`ECADCraft/3D link` in the home folder), once for all projects. If that folder is deleted, every
   entry fails with "permission denied" until ECAD makes it again in the same place.
-- **The `file` commands**, for full detail, where SolidCraft writes that DXF itself with `drawing.export` into the approved
+- **The `file` commands**, for `send` and for full detail, where SolidCraft writes the views and that DXF itself with `drawing.export` into the approved
   folder, and to name that folder when a file is not in it (`file.locks`, whose reply gives the folder's path). Without them the outline works from an agent or headless; SolidCraft's window keeps **Run** off until all that the plugin
   asks for is approved.
 
@@ -219,7 +259,7 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 ## Run
 
 In a new design: open the workspace **ECAD**, pick a panel in the list, **Import selected**, lay the panel out, then **Send the
-drawing to ECAD**. **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
+drawing to ECAD** (or **Send to ECADCraft**, once ECAD takes its file). **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
 **ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
 commands, SolidCraft's browser, the panel **ECAD Panel** with the list of panels waiting and the last result, and along the bottom the panel **ECAD Devices**. The manifest declares
 them, and the plugin returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, as reading it from the manifest on every run
@@ -259,7 +299,7 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, the kept drawing and the outline's component, the list of panels waiting, the table of devices and linking by hand, and the entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, which face a device stands on, the projection, the map, the tags and view titles added to the DXF, the kept drawing and the outline's component, the list of panels waiting, the table of devices and linking by hand, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws
@@ -270,8 +310,13 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
   underlay page, the status `from data` (the best a drawing placed from data reaches: nothing out of date or
   unknown) and then `out of date` after a change). It is in the slow set (about a minute with the build, a few
   seconds after). A second test there assigns a device to a part drawn by hand and lying on its side, sends the drawing, moves the part, sends it again and has
-  ECAD name the change. Both skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
-  `cargo build -p ecad-mcp`, debug or release) is missing. **A skipped run still shows as `ok`**: run
+  ECAD name the change.
+- **Send to ECADCraft**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is sent and read
+  by ECAD's own reader, sent again with the same bytes, and sent with one contactor moved. Another sends 150 devices of 40 sizes with 48 holes each
+  and holds the run to half of what SolidCraft allows.
+- All of these skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
+  `cargo build -p ecad-mcp`, debug or release) is missing, and the last two without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
+  `cargo build -p ecad-electrical --example check_panel_drawing`). **A skipped run still shows as `ok`**: run
   it with `-- --ignored --nocapture` to see the `skipped:` line. They write only in
   `C:\dev\ecad-try\plugin-e2e` (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder they grant the plugin.
 

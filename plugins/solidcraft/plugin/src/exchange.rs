@@ -12,7 +12,7 @@
 //! - A location is an id and a full designation (`+CP1+DOOR`), taken as written: nothing is read out of its text.
 //! - A face is one word of ECAD's closed list ([`FaceWord`]); an entry on one the plugin does not build is refused in words.
 //! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with `fingerprint`,
-//!   `project`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
+//!   `project`, `drawing_taken`, the enclosure's `description` and each device's `description` left out, as ECAD computes it,
 //!   so a file changed by hand is refused rather than drawn and mapped as the export.
 //!   The keys are sorted here, not left to the map type's order.
 //!
@@ -48,6 +48,9 @@ pub struct Exchange {
     pub runs: Vec<Run>,
     pub cut_outs: Vec<CutOut>,
     pub devices: Vec<Device>,
+    /// The fingerprint of the panel drawing ECAD had last taken for this enclosure; the file may be without the key.
+    #[serde(default)]
+    pub drawing_taken: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -143,6 +146,16 @@ pub enum Axis {
     Vertical,
 }
 
+impl Axis {
+    /// Its word in both files.
+    pub fn word(self) -> &'static str {
+        match self {
+            Axis::Horizontal => "horizontal",
+            Axis::Vertical => "vertical",
+        }
+    }
+}
+
 /// A rail or a trunking run.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
@@ -206,6 +219,15 @@ pub enum TrunkingStyle {
 pub enum Shape {
     Round(f64),
     Rect([f64; 2]),
+}
+
+impl Shape {
+    pub fn to_json(self) -> Value {
+        match self {
+            Shape::Round(d) => serde_json::json!({"round": d}),
+            Shape::Rect(size) => serde_json::json!({"rect": size}),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -297,7 +319,7 @@ fn bad(why: impl std::fmt::Display) -> Error {
 }
 
 /// The fingerprint ECAD gives `v`: the SHA-256, as 64 lower-case hex digits, of its canonical JSON (keys sorted,
-/// no space) with `fingerprint`, `project`, the enclosure's `description` and each device's `description`
+/// no space) with `fingerprint`, `project`, `drawing_taken`, the enclosure's `description` and each device's `description`
 /// left out. It covers only what a drawing from 3D depends on, so describing a device or renaming the
 /// project does not change it.
 pub fn fingerprint_of(v: &Value) -> String {
@@ -305,6 +327,7 @@ pub fn fingerprint_of(v: &Value) -> String {
     if let Value::Object(m) = &mut v {
         m.remove("fingerprint");
         m.remove("project");
+        m.remove("drawing_taken");
         if let Some(Value::Object(e)) = m.get_mut("enclosure") {
             e.remove("description");
         }
@@ -321,7 +344,7 @@ pub fn fingerprint_of(v: &Value) -> String {
 
 /// `v` with every object's keys in sorted order, whatever order the map type keeps, so writing it is the
 /// canonical form.
-fn sorted(v: &Value) -> Value {
+pub(crate) fn sorted(v: &Value) -> Value {
     match v {
         Value::Object(m) => {
             let mut keys: Vec<&String> = m.keys().collect();
@@ -401,6 +424,9 @@ pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     }
     if let Some(why) = length_problem(&x).or_else(|| id_problem(&x)) {
         return Err(bad(why));
+    }
+    if x.drawing_taken.as_ref().is_some_and(|f| f.len() != 64 || !f.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+        return Err(bad("its `drawing_taken` is not a fingerprint"));
     }
     for d in &x.devices {
         if let Some(p) = &d.placement

@@ -16,9 +16,13 @@
 //!   is a 50 mm cube and is flagged as a placeholder. A device not in panel yet goes in a row right of the
 //!   enclosure, standing on the enclosure's floor line, 20 mm from it and from each other.
 //!
-//! Excludes: running any SolidCraft command (`import`) and cut-outs, which are not built in 3D.
+//! - **Rails and trunking.** Each run is a part of its own, in one component for all runs of its face.
+//! - **Cut-outs** are holes in the plate or the door. A device's own cut-out is not made: the hole would stay behind when the
+//!   device is moved.
+//!
+//! Excludes: running any SolidCraft command (`import`).
 
-use crate::exchange::{Axis, Device, Exchange, Face, Location, Run};
+use crate::exchange::{Axis, Device, Exchange, Face, Location, RailProfile, Run, Shape, TrunkingStyle};
 
 /// The plate's thickness, behind its front face.
 pub const PLATE_MM: f64 = 2.0;
@@ -68,28 +72,44 @@ pub enum Role {
     Enclosure,
     Plate,
     Door,
-    /// The rails and trunking runs on one face.
+    /// What holds the rails and trunking runs of one face.
     Runs(Face),
-    /// One device: its ECAD id, its own location, the face it is on (`None`: not in panel yet), whether its box is a
-    /// placeholder.
+    /// One rail or trunking run: its ECAD id, its face and its profile or style.
+    Run {
+        id: String,
+        face: Face,
+        run_type: &'static str,
+    },
+    /// One device: its ECAD id, its own location, the face it is on (`None`: not in panel yet), the turn its box was made at,
+    /// whether that is a placeholder.
     Device {
         id: String,
         location: Location,
         face: Option<Face>,
+        turn: u16,
         placeholder: bool,
     },
 }
 
-/// One component to make: its name, what it is, its boxes and its part number.
+/// A hole to make in a face: its id in ECAD, its middle in the design's x and z, and its shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hole {
+    pub id: String,
+    pub at: [f64; 2],
+    pub shape: Shape,
+}
+
+/// One component to make: its name, what it is, its boxes, the holes in them and its part number.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
     pub name: String,
     pub role: Role,
     pub blocks: Vec<Block>,
+    pub holes: Vec<Hole>,
     pub manufacturer_part_no: Option<String>,
 }
 
-/// The whole panel, in the order the components are made.
+/// The whole panel, in the order the components are made. A [`Role::Run`] goes into the [`Role::Runs`] before it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
     pub pieces: Vec<Piece>,
@@ -160,18 +180,23 @@ pub fn centre_on(face: Face, b: &Block, plate: [f64; 2], door: [f64; 2]) -> [f64
 /// The panel of `x`, as boxes.
 pub fn plan(x: &Exchange) -> Plan {
     let f = Frame::of(x);
-    let mut pieces = vec![enclosure(&f, x.enclosure.part.manufacturer_part_no.clone()), plate(&f)];
+    let holes = |face: Face| -> Vec<Hole> {
+        let on = x.cut_outs.iter().filter(|c| c.face == face);
+        on.map(|c| Hole { id: c.id.clone(), at: f.world_xz(face, c.at), shape: c.shape }).collect()
+    };
+    let mut pieces = vec![enclosure(&f, x.enclosure.part.manufacturer_part_no.clone()), plate(&f, holes(Face::Plate))];
     if x.enclosure.door.is_some() {
-        pieces.push(door(&f));
+        pieces.push(door(&f, holes(Face::Door)));
     }
     for face in [Face::Plate, Face::Door] {
-        let blocks: Vec<Block> = x.runs.iter().filter(|r| run_face(r) == face).enumerate().map(|(i, r)| run_block(&f, r, i)).collect();
-        if !blocks.is_empty() {
+        let runs: Vec<&Run> = x.runs.iter().filter(|r| run_face(r) == face).collect();
+        if !runs.is_empty() {
             let name = match face {
                 Face::Plate => "Rails and trunking",
                 Face::Door => "Door rails and trunking",
             };
-            pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks, manufacturer_part_no: None });
+            pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks: Vec::new(), holes: Vec::new(), manufacturer_part_no: None });
+            pieces.extend(runs.iter().enumerate().map(|(i, r)| run(&f, r, i)));
         }
     }
     let (outside_lo, outside_hi) = f.outside();
@@ -200,8 +225,15 @@ pub fn plan(x: &Exchange) -> Plan {
         };
         pieces.push(Piece {
             name: d.name().to_string(),
-            role: Role::Device { id: d.id.clone(), location: d.location.clone(), face, placeholder },
+            role: Role::Device {
+                id: d.id.clone(),
+                location: d.location.clone(),
+                face,
+                turn: d.placement.as_ref().map_or(0, |p| p.turn),
+                placeholder,
+            },
             blocks: vec![block],
+            holes: Vec::new(),
             manufacturer_part_no: d.part.manufacturer_part_no.clone(),
         });
     }
@@ -222,7 +254,19 @@ fn run_face(r: &Run) -> Face {
     }
 }
 
-fn run_block(f: &Frame, r: &Run, i: usize) -> Block {
+/// The word the exchange has for a rail's profile and a trunking's style.
+fn run_type(r: &Run) -> &'static str {
+    match r {
+        Run::Rail { profile: RailProfile::Ts35x7_5, .. } => "ts35x7.5",
+        Run::Rail { profile: RailProfile::Ts35x15, .. } => "ts35x15",
+        Run::Rail { profile: RailProfile::Ts15, .. } => "ts15",
+        Run::Trunking { style: TrunkingStyle::Slotted, .. } => "slotted",
+        Run::Trunking { style: TrunkingStyle::Closed, .. } => "closed",
+        Run::Trunking { style: TrunkingStyle::Tray, .. } => "tray",
+    }
+}
+
+fn run(f: &Frame, r: &Run, i: usize) -> Piece {
     let (face, from, length, axis, across, height, name) = match r {
         Run::Rail { face, from, length, axis, profile, .. } => {
             let (w, h) = profile.section();
@@ -236,7 +280,16 @@ fn run_block(f: &Frame, r: &Run, i: usize) -> Block {
         Axis::Horizontal => ([s[0], s[1] - across / 2.0], [s[0] + length, s[1] + across / 2.0]),
         Axis::Vertical => ([s[0] - across / 2.0, s[1]], [s[0] + across / 2.0, s[1] + length]),
     };
-    Block::new(name, [lo[0], base, lo[1]], [hi[0], base + out * height, hi[1]])
+    let part = match r {
+        Run::Rail { part, .. } | Run::Trunking { part, .. } => part,
+    };
+    Piece {
+        name: name.clone(),
+        role: Role::Run { id: r.id().to_string(), face, run_type: run_type(r) },
+        blocks: vec![Block::new(name, [lo[0], base, lo[1]], [hi[0], base + out * height, hi[1]])],
+        holes: Vec::new(),
+        manufacturer_part_no: part.manufacturer_part_no.clone(),
+    }
 }
 
 fn enclosure(f: &Frame, manufacturer_part_no: Option<String>) -> Piece {
@@ -250,16 +303,16 @@ fn enclosure(f: &Frame, manufacturer_part_no: Option<String>) -> Piece {
         Block::new("Enclosure bottom", [lo[0] + WALL_MM, front, lo[1]], [hi[0] - WALL_MM, PLATE_MM, lo[1] + WALL_MM]),
         Block::new("Enclosure top", [lo[0] + WALL_MM, front, hi[1] - WALL_MM], [hi[0] - WALL_MM, PLATE_MM, hi[1]]),
     ];
-    Piece { name: "Enclosure".into(), role: Role::Enclosure, blocks, manufacturer_part_no }
+    Piece { name: "Enclosure".into(), role: Role::Enclosure, blocks, holes: Vec::new(), manufacturer_part_no }
 }
 
-fn plate(f: &Frame) -> Piece {
+fn plate(f: &Frame, holes: Vec<Hole>) -> Piece {
     let b = Block::new("Mounting plate", [0.0, 0.0, 0.0], [f.plate[0], PLATE_MM, f.plate[1]]);
-    Piece { name: "Mounting plate".into(), role: Role::Plate, blocks: vec![b], manufacturer_part_no: None }
+    Piece { name: "Mounting plate".into(), role: Role::Plate, blocks: vec![b], holes, manufacturer_part_no: None }
 }
 
-fn door(f: &Frame) -> Piece {
+fn door(f: &Frame, holes: Vec<Hole>) -> Piece {
     let lo = f.world_xz(Face::Door, [0.0, 0.0]);
     let b = Block::new("Door", [lo[0], f.front_y, lo[1]], [lo[0] + f.door[0], f.front_y + DOOR_MM, lo[1] + f.door[1]]);
-    Piece { name: "Door".into(), role: Role::Door, blocks: vec![b], manufacturer_part_no: None }
+    Piece { name: "Door".into(), role: Role::Door, blocks: vec![b], holes, manufacturer_part_no: None }
 }
