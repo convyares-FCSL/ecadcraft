@@ -88,6 +88,15 @@ impl Pen {
         cut
     }
 
+    /// `image` in the middle of the block's box `r`, as large as fits with its shape kept. Its file is read when it is drawn.
+    fn picture(&mut self, image: &ecad_model::Image, r: Rect, origin: (f64, f64)) {
+        let [w, h] = ecad_electrical::images::fitted(image, r.w, r.h);
+        let at = self.p(origin.0 + r.x + r.w / 2.0, origin.1 + r.y + r.h / 2.0);
+        let upright = ecad_model::objects::panel::QuarterTurn::R0;
+        let picture = crate::images::draw::picture(image, None, at, [w * self.k, h * self.k], upright);
+        self.out.push(Part::new(EntityKind::Picture(picture), None, None, LAYER));
+    }
+
     /// A primitive already in drawing units.
     fn prim(&mut self, p: &Primitive, weight: u16) {
         let weight = match p {
@@ -270,7 +279,10 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
                 }
             }
             BlockItem::RevTable { at: r, rows, header, newest } => rev_table(pen, input, *r, origin, *rows, *header, *newest),
-            BlockItem::Logo { at: r, prims, .. } => logo(pen, input, *r, origin, prims),
+            BlockItem::Logo { at: r, prims, .. } => match input.logos.get(&i) {
+                Some(image) => pen.picture(image, *r, origin),
+                None => logo(pen, input, *r, origin, prims),
+            },
         }
     }
     drawn

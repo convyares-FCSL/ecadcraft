@@ -454,13 +454,17 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         }
                     }
                 }
-                if let BlockItem::Logo { prims, .. } = other {
+                if let BlockItem::Logo { prims, image, .. } = other {
                     let rp = ui.small_button(tr!("title_blocks.inspector.replace"));
                     with_id(rp.clone(), "library.tb.inspector.logo.replace");
                     if rp.clicked() {
                         ed.dxf = Some(crate::title_blocks::DxfAsk { logo_at: Some(r), ..crate::title_blocks::DxfAsk::default() });
                     }
-                    grey(ui, &tr!("title_blocks.inspector.count_shapes", count = prims.len().to_string()));
+                    match (ed.logos.of(*image, prims), prims.len()) {
+                        (Some((name, _)), _) if image.is_some() => grey(ui, name),
+                        (_, 0) => grey(ui, tr!("title_blocks.inspector.shows_the_project_logo")),
+                        (_, n) => grey(ui, &tr!("title_blocks.inspector.count_shapes", count = n.to_string())),
+                    }
                 }
             }
         });

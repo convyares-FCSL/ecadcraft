@@ -124,6 +124,9 @@ pub struct ProjectSettings {
     /// The checks the project switches on or off, over the standard's; left out of the file while empty.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub checks: crate::objects::checks::CheckSwitches,
+    /// The project's logo: on the cover, and in each logo box of a title block that has none of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<crate::ImageId>,
 }
 
 crate::word_enum! {

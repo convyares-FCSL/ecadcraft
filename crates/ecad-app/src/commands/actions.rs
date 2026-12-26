@@ -1436,6 +1436,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("modifyplacedimage", "The Device card on a picked image; by hand its grips, Move and Rotate"),
     ("deleteplacedimage", "Delete on a picked image"),
     ("deviceimages", "The Device card: Images"),
+    ("projectlogo", "Settings ▸ Project info: Logo"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

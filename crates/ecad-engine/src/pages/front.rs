@@ -182,6 +182,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
     let cover_draw = draw(TextKind::Cover);
     let Layout {
         area: (l, _, r, _),
+        logo,
         s,
         heading_y,
         customer_y,
@@ -225,11 +226,21 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
         (true, _) => heading.to_string(),
     };
     let mid = (l + r) / 2.0;
-    d.text((mid, heading_y), cover_draw, &line, HAlign::Center, None, Some(r - l));
+    // The heading keeps clear of the logo, and stays in the middle of the page.
+    let mut heading_room = r - l;
+    if let Some(image) = ecad_electrical::pages::frames::project_logo(doc) {
+        let (ll, lb, lr, lt) = logo;
+        let [w, h] = ecad_electrical::images::fitted(image, lr - ll, lt - lb);
+        let at = d.p(ll + w / 2.0, (lb + lt) / 2.0);
+        let picture = crate::images::draw::picture(image, None, at, [w * k, h * k], ecad_model::objects::panel::QuarterTurn::R0);
+        d.out.push(Part::new(EntityKind::Picture(picture), None, None, LAYER));
+        heading_room -= 2.0 * (ll + w + gap - l);
+    }
+    d.text((mid, heading_y), cover_draw, &line, HAlign::Center, None, Some(heading_room));
     if on(Block::CustomerSite) {
         let cs: Vec<String> = [prop(ecad_electrical::pages::frames::CUSTOMER), prop("site")].into_iter().flatten().collect();
         if !cs.is_empty() {
-            d.text((mid, customer_y), sized("front.cover.customer"), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(r - l));
+            d.text((mid, customer_y), sized("front.cover.customer"), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(heading_room));
         }
     }
     let mut y = blocks_y;

@@ -225,6 +225,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<images::Placeimage>().interactive(crate::images::interact::placeimage),
     Entry::of::<images::Modifyplacedimage>(),
     Entry::of::<images::Deleteplacedimage>(),
+    Entry::of::<images::Projectlogo>(),
     Entry::of::<images::Deviceimages>(),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),

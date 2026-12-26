@@ -203,7 +203,7 @@ pub fn verify_page_pending(
     // The page's images.
     for (_, placed) in ecad_electrical::images::on_page(doc, page) {
         if let Some(e) = crate::images::draw::entity(doc, placed, Handle(0), &Default::default()) {
-            *fan_expected.entry(image_key(&e)).or_default() += 1;
+            *fan_expected.entry(computed_key(&e)).or_default() += 1;
         }
     }
     // Location box labels, derived the same way.
@@ -311,7 +311,7 @@ pub fn verify_page_pending(
             if doc.placed_images().get(&i).is_none_or(|x| x.page != page) {
                 problems.push(format!("an image is drawn for {i}, which is not on the page"));
             }
-            *fan_shown.entry(image_key(e)).or_default() += 1;
+            *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }
         // A reference end's text (the live text in the marker): one of the computed
@@ -563,16 +563,17 @@ pub fn verify_page_pending(
     v
 }
 
-/// What an image's entity shows, whether or not its bytes are there.
-fn image_key(e: &Entity) -> String {
-    let mut e = e.clone();
-    if let EntityKind::Picture(p) = &mut e.kind {
-        p.source.bytes = None;
-    }
-    computed_key(&e)
-}
-
-/// What a computed entity draws, for comparing multisets: its kind, lineweight and colour.
+/// What a computed entity draws, for comparing multisets: its kind, lineweight and colour. An image's is the same whether
+/// or not its bytes are there.
 fn computed_key(e: &Entity) -> String {
+    if let EntityKind::Picture(p) = &e.kind
+        && p.source.bytes.is_some()
+    {
+        let mut bare = e.clone();
+        if let EntityKind::Picture(p) = &mut bare.kind {
+            p.source.bytes = None;
+        }
+        return computed_key(&bare);
+    }
     format!("{:?} {:?} {:?} {}", e.kind, e.common.lineweight, e.common.color, e.common.layer)
 }

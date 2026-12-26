@@ -96,6 +96,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "findtext",
     "replacetext",
     "placeimage",
+    "projectlogo",
     "removeimage",
     "renameimage",
     "replaceimage",

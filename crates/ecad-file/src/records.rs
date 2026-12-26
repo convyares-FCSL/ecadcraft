@@ -639,6 +639,9 @@ pub struct ProjectSettings {
     /// The checks the project switches on or off, by name; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub checks: m::objects::checks::CheckSwitches,
+    /// The image that is the project's logo; left out while it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<m::ImageId>,
 }
 
 /// Where contact mirror tables go by default.
@@ -1644,6 +1647,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             strips: s.strips.clone(),
             fields: s.fields.clone(),
             checks: s.checks.clone(),
+            logo: s.logo,
         }
     }
 }
@@ -2004,6 +2008,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             strips: s.strips,
             fields: s.fields,
             checks: s.checks,
+            logo: s.logo,
         }
     }
 }

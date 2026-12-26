@@ -52,6 +52,7 @@ fn layout() -> TitleBlockLayout {
                     Primitive::Circle { center: Pt::new(0.5, 0.25), radius: 3.125 },
                     Primitive::Line { a: Pt::new(0.0, 0.0), b: Pt::new(1.0, 1.0) },
                 ],
+                image: Some(ecad_model::ImageId(0x1090)),
             },
         ],
     }

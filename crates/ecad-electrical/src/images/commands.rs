@@ -1,9 +1,9 @@
 //! The images' generic commands: `images`, `renameimage`, `removeimage`, `placeimage`, `modifyplacedimage`,
-//! `deleteplacedimage` and `deviceimages`. Adding and replacing one read a file and are the engine's.
+//! `deleteplacedimage`, `projectlogo` and `deviceimages`. Adding and replacing one read a file and are the engine's.
 
 use ecad_model::objects::image::{Before, ImageMedia, MAX_DEVICE_IMAGES};
 use ecad_model::objects::panel::QuarterTurn;
-use ecad_model::{Device, DeviceId, Document, Image, ImageId, LayerId, Op, PageId, PlacedImage, PlacedImageId, Pt, Word};
+use ecad_model::{Device, DeviceId, Document, Image, ImageId, LayerId, Op, PageId, PlacedImage, PlacedImageId, ProjectSettings, Pt, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +91,10 @@ pub struct ImageRow {
     pub pages: Vec<PlacedRow>,
     /// The devices that link to it.
     pub devices: Vec<DeviceRow>,
+    /// Whether it is the project's logo.
+    pub logo: bool,
+    /// The title blocks it is a logo in, by name.
+    pub title_blocks: Vec<String>,
     /// `missing` or `damaged` when its picture is lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lost: Option<String>,
@@ -145,6 +149,8 @@ impl Generic for Images {
                     .into_iter()
                     .map(|d| DeviceRow { device: d, tag: crate::devices::tags::tag_words(doc, d) })
                     .collect(),
+                logo: doc.settings().logo == Some(*id),
+                title_blocks: super::title_blocks_with(doc, *id).into_iter().map(|(_, n)| n).collect(),
                 lost: lost.get(&i.hash).map(|l| if *l == Lost::Missing { "missing" } else { "damaged" }.to_string()),
             })
             .collect();
@@ -452,6 +458,54 @@ impl Generic for Deleteplacedimage {
         let label = format!("Take image {} off its page", image_of(cx.doc, placed.image)?.name);
         let reply = DeleteplacedimageReply { image: placed.image, page: placed.page };
         Ok(Outcome::edit(label, vec![Op::DeletePlacedImage { id: p.placed, placed: Box::new(placed.clone()) }], reply))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// projectlogo
+
+/// Sets the project's logo: an image shown on the cover and in the logo box of every title block that has no logo of its
+/// own, as large as fits with its shape kept. Without `image` the project has none.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectlogoParams {
+    /// The image, by its id or name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageId>,
+}
+
+/// The project's logo as it is now.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProjectlogoReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageId>,
+    /// False when it was so already.
+    pub changed: bool,
+}
+impl Reply for ProjectlogoReply {}
+
+/// `projectlogo`: the image that is the project's logo.
+pub enum Projectlogo {}
+impl Request for Projectlogo {
+    const ID: &'static str = "projectlogo";
+    type Params = ProjectlogoParams;
+    type Reply = ProjectlogoReply;
+}
+
+impl Generic for Projectlogo {
+    const TITLE: &'static str = "Project Logo";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: ProjectlogoParams, cx: &mut Cx<'_>) -> Result<Outcome<ProjectlogoReply>, CmdError> {
+        let label = match p.image {
+            Some(id) => format!("Project logo {}", image_of(cx.doc, id)?.name),
+            None => "Take the project logo away".to_string(),
+        };
+        let before = cx.doc.settings().clone();
+        let changed = before.logo != p.image;
+        let after = ProjectSettings { logo: p.image, ..before.clone() };
+        let ops = if changed { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
+        Ok(Outcome::edit_if_any(label, ops, ProjectlogoReply { image: p.image, changed }))
     }
 }
 

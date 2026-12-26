@@ -403,6 +403,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |
 | PLC-35 ✓ | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Built | Use |
 | PLC-40 W | **Add PLC Slot** reads in the language chosen: its command was renamed and its message was not | Built | Review |
+| PLC-41 | An agent can place the PLC channel symbol (`chterm`) as it places any other | Refused with "name the slot it is on"; the tests `each_new_symbol_places_as_the_agent_and_reuses_its_definition` and `no_built_in_symbol_prints_a_points_number_across_its_own_drawing` fail on it | Found with DRW-23 |
 | PLC-36 ✓ | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
 | PLC-37 ✓ | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
@@ -456,13 +457,15 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-20 ✓ | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Built | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page, and labels that keep clear of wires, symbols and each other | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
-| DRW-23 | Three-pole symbols that line up | To check | Review |
-| DRW-26 | PNG and JPEG logos | DXF logos only | Owner |
+| DRW-23 W | Three-pole symbols that line up | Built: symbols with as many poles have them at the same places, 5 mm apart, so a breaker, a contactor, an overload relay and a motor placed at one x are joined by straight wires | Review |
+| DRW-26 W | PNG and JPEG logos | Built: the project's logo, chosen in Settings ▸ Project info, is on the cover and in every empty logo box; a title block can have a logo of its own. Fitted with its shape kept, and in the file and the PDF once | Owner |
 | DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
 | DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
+| DRW-36 | The cover's wire colours print in their colours | On screen only: in a colour print each swatch of the legend is black | Found with DRW-26 |
+| DRW-37 | The words of Compare Revisions and of the network page in French and German | Missing: `cmd.comparerevisions`, `cmd.closecompare`, `No network`, `PLC CPU`, `PLC bus coupler`, and `Changed`, `Moved` and `Page` have two ids each; four tests of the languages fail on them | Found with DRW-26 |
 
 **Libraries and symbols**
 

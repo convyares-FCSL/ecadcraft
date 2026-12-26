@@ -47,7 +47,14 @@
     "shell.filter.without": "Without: {kinds}",
     "shell.filter.nothing": "Takes nothing",
     "shell.filter.only_this": "Only",
-    "shell.ribbon.select_something_first": "Select something first."
+    "shell.ribbon.select_something_first": "Select something first.",
+    "title_blocks.canvas.a_picture_or_drawing_for_the_logo": "A PNG or JPEG picture, or a DXF drawing",
+    "title_blocks.inspector.shows_the_project_logo": "Shows the project's logo (Settings ▸ Project info)",
+    "settings.project.no_logo": "None",
+    "settings.project.logo_note": "On the cover, and in the logo box of each title block that has no logo of its own. Library ▸ Images adds a picture.",
+    "library.images.project_logo": "Project logo",
+    "library.images.title_block_name": "Title block {name}",
+    "cmd.projectlogo": "Project Logo"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -97,7 +104,14 @@
     "shell.filter.without": "Sans : {kinds}",
     "shell.filter.nothing": "Ne prend rien",
     "shell.filter.only_this": "Seulement",
-    "shell.ribbon.select_something_first": "Sélectionnez d'abord quelque chose."
+    "shell.ribbon.select_something_first": "Sélectionnez d'abord quelque chose.",
+    "title_blocks.canvas.a_picture_or_drawing_for_the_logo": "Une image PNG ou JPEG, ou un dessin DXF",
+    "title_blocks.inspector.shows_the_project_logo": "Affiche le logo du projet (Paramètres ▸ Infos du projet)",
+    "settings.project.no_logo": "Aucun",
+    "settings.project.logo_note": "Sur la couverture et dans la case logo de chaque cartouche sans logo propre. Bibliothèque ▸ Images ajoute une image.",
+    "library.images.project_logo": "Logo du projet",
+    "library.images.title_block_name": "Cartouche {name}",
+    "cmd.projectlogo": "Logo du projet"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -147,6 +161,13 @@
     "shell.filter.without": "Ohne: {kinds}",
     "shell.filter.nothing": "Nimmt nichts",
     "shell.filter.only_this": "Nur",
-    "shell.ribbon.select_something_first": "Wählen Sie zuerst etwas aus."
+    "shell.ribbon.select_something_first": "Wählen Sie zuerst etwas aus.",
+    "title_blocks.canvas.a_picture_or_drawing_for_the_logo": "Ein PNG- oder JPEG-Bild oder eine DXF-Zeichnung",
+    "title_blocks.inspector.shows_the_project_logo": "Zeigt das Projektlogo (Einstellungen ▸ Projektinfo)",
+    "settings.project.no_logo": "Keines",
+    "settings.project.logo_note": "Auf dem Deckblatt und im Logofeld jedes Schriftfelds ohne eigenes Logo. Bibliothek ▸ Bilder fügt ein Bild hinzu.",
+    "library.images.project_logo": "Projektlogo",
+    "library.images.title_block_name": "Schriftfeld {name}",
+    "cmd.projectlogo": "Projektlogo"
   }
 }

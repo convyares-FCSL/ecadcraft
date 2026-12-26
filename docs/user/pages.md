@@ -103,8 +103,9 @@ properties; nothing is drawn by hand.
 - Edits go to a draft; **Save** writes one step and says how many pages it changes.
 - A row's menu: **Use for this project**, **Duplicate for…**, **Promote to standard**.
 - **Line** takes two clicks, start then end, as in the symbol builder (a drag draws one too; Shift draws a
-  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). Logos are
-  vector drawings from a DXF, fitted to their box.
+  rectangle). **Field** and **Logo** place by a box: drag it where the item goes (a plain click says so). A logo is a
+  PNG or JPEG picture, kept with the project's [images](images.md#as-a-logo), or a drawing from a DXF; it is fitted to its box and keeps its shape.
+  An empty logo box shows the project's logo.
 
 A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
 ([Releases](releases.md): drawn, checked and approved, with their dates), the **Status** field in
@@ -231,5 +232,5 @@ One step: Undo brings the page and all of it back. A panel layout page goes with
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a
   little early.
-- Logos from PNG or JPEG files cannot be used; DXF only.
+- An SVG file cannot be used as a logo.
 - The editor's DXF prompts take the file from the system's Open dialog (**Choose…**).

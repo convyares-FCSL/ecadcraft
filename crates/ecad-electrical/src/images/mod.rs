@@ -4,9 +4,14 @@
 
 pub mod commands;
 
+use std::collections::BTreeSet;
+
+use ecad_model::document::sheet::{self, FRAME_CATALOGUE};
 use ecad_model::objects::image::{ImageName, MAX_NAME};
 use ecad_model::objects::panel::QuarterTurn;
-use ecad_model::{Device, DeviceId, Document, Image, ImageId, Op, PageId, PlacedImage, PlacedImageId};
+use ecad_model::objects::styles::{FrameStyle, StyleBody, StyleLayer};
+use ecad_model::objects::title_block::BlockItem;
+use ecad_model::{Device, DeviceId, Document, Image, ImageId, Op, PageId, PlacedImage, PlacedImageId, ProjectSettings, StyleRecord, StyleRef};
 
 use crate::error::CmdError;
 
@@ -18,10 +23,10 @@ const MOST_OF_SHEET: f64 = 0.5;
 /// The width and height, in mm before the turn, `image` is placed at on `page` when none is given: 150 dots per inch,
 /// or smaller to take at most half the sheet each way.
 pub fn placed_size(doc: &Document, page: PageId, image: &Image, turn: QuarterTurn) -> [f64; 2] {
-    let sheet = ecad_model::document::sheet::sheet_of(doc, page);
+    let spec = sheet::sheet_of(doc, page);
     let [w, h] = image.px.map(|v| f64::from(v) * 25.4 / PLACED_DPI);
     let (across, up) = if turn.is_sideways() { (h, w) } else { (w, h) };
-    let fits = (f64::from(sheet.width) * MOST_OF_SHEET / across).min(f64::from(sheet.height) * MOST_OF_SHEET / up).min(1.0);
+    let fits = (f64::from(spec.width) * MOST_OF_SHEET / across).min(f64::from(spec.height) * MOST_OF_SHEET / up).min(1.0);
     [w * fits, h * fits]
 }
 
@@ -55,7 +60,35 @@ pub fn devices_with(doc: &Document, id: ImageId) -> Vec<DeviceId> {
     doc.devices().iter().filter(|(_, d)| d.images.contains(&id)).map(|(k, _)| *k).collect()
 }
 
-/// Where image `id` is used, in words: each page once (`page 3`), then each device by its tag.
+/// The frames whose title block has image `id` as a logo, with the record each is in.
+fn frames_with(doc: &Document, id: ImageId) -> Vec<(StyleLayer, &StyleRef, &StyleRecord)> {
+    let own = [StyleLayer::Project, StyleLayer::Standard]
+        .into_iter()
+        .flat_map(|l| ecad_model::registry::styles::records(doc, l, FRAME_CATALOGUE).map(move |(k, r)| (l, k, r)));
+    own.filter(|(_, _, r)| r.title_block().is_some_and(|b| b.logos().any(|i| i == id))).collect()
+}
+
+/// The frames whose title block has image `id` as a logo, each with its name.
+pub fn title_blocks_with(doc: &Document, id: ImageId) -> Vec<(StyleRef, String)> {
+    let named = |id: &StyleRef, r: &StyleRecord| r.name.as_ref().map_or_else(|| id.text(), ToString::to_string);
+    frames_with(doc, id).into_iter().map(|(_, f, r)| (f.clone(), named(f, r))).collect()
+}
+
+/// The images shown as logos on `pages`: the project's, and those the pages' title blocks name.
+pub fn logos_on(doc: &Document, pages: &[PageId]) -> BTreeSet<ImageId> {
+    let blocks: BTreeSet<StyleRef> = pages.iter().map(|p| sheet::title_block_style(doc, *p)).collect();
+    doc.settings().logo.into_iter().chain(blocks.iter().flat_map(|b| sheet::frame_logos(doc, b))).collect()
+}
+
+/// The width and height `image` is drawn at to fit a box `w` wide and `h` high, its shape kept.
+pub fn fitted(image: &Image, w: f64, h: f64) -> [f64; 2] {
+    let [pw, ph] = image.px.map(f64::from);
+    let k = (w / pw).min(h / ph);
+    [pw * k, ph * k]
+}
+
+/// Where image `id` is used, in words: each page once (`page 3`), each device by its tag, then where it is a
+/// logo.
 pub fn used_words(doc: &Document, id: ImageId) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for p in placed(doc, id).iter().filter_map(|p| doc.placed_images().get(p)) {
@@ -65,10 +98,14 @@ pub fn used_words(doc: &Document, id: ImageId) -> Vec<String> {
         }
     }
     out.extend(devices_with(doc, id).into_iter().map(|d| crate::devices::tags::tag_words(doc, d)));
+    if doc.settings().logo == Some(id) {
+        out.push("the project's logo".into());
+    }
+    out.extend(title_blocks_with(doc, id).into_iter().map(|(_, n)| format!("title block {n}")));
     out
 }
 
-/// The ops that remove image `id`: from every page and device it is on, then itself.
+/// The ops that remove image `id`: from every page, device and title block it is on, then itself.
 pub fn removal(doc: &Document, id: ImageId) -> Vec<Op> {
     let Some(image) = doc.images().get(&id) else { return Vec::new() };
     let mut ops: Vec<Op> = placed(doc, id)
@@ -80,6 +117,23 @@ pub fn removal(doc: &Document, id: ImageId) -> Vec<Op> {
             let after = Device { images: before.images.iter().copied().filter(|i| *i != id).collect(), ..before.clone() };
             ops.push(Op::ModifyDevice { id: d, before: before.clone(), after });
         }
+    }
+    if doc.settings().logo == Some(id) {
+        let before = doc.settings().clone();
+        ops.push(Op::SetProjectSettings { after: ProjectSettings { logo: None, ..before.clone() }, before });
+    }
+    for (layer, frame, before) in frames_with(doc, id) {
+        let mut after = before.clone();
+        if let StyleBody::Frame(FrameStyle { title_block: Some(b), .. }) = &mut after.body {
+            for item in &mut b.items {
+                if let BlockItem::Logo { image, .. } = item
+                    && *image == Some(id)
+                {
+                    *image = None;
+                }
+            }
+        }
+        ops.push(Op::SetStyle { layer, catalogue: FRAME_CATALOGUE, id: frame.clone(), before: Some(before.clone()), after: Some(after) });
     }
     ops.push(Op::DeleteImage { id, image: Box::new(image.clone()) });
     ops

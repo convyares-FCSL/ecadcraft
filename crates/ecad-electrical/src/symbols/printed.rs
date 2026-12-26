@@ -200,13 +200,13 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
         let r = 6.0;
         let three = key == K::Motor3;
         let mut g = vec![circle(0.0, 0.0, r), text((-1.2, -0.3), 3.0, "M"), text((-1.5, -3.6), 1.8, if three { "3~" } else { "1~" })];
-        let xs: &[f64] = if three { &[-5.0, 0.0, 5.0] } else { &[-5.0, 5.0] };
+        let xs: &[f64] = if three { &[-5.0, 0.0, 5.0] } else { &[0.0, 5.0] };
         g.extend(xs.iter().map(|x| line((*x, 10.0), meets(x * 0.6, r, 0.0, true))));
         g.push(poly(&[(10.0, 10.0), (10.0, 0.0), (r, 0.0)], false));
         let spots: &[(&str, f64, f64)] = if three {
             &[("U1", -5.0, 10.0), ("V1", 0.0, 10.0), ("W1", 5.0, 10.0), ("PE", 10.0, 10.0)]
         } else {
-            &[("U1", -5.0, 10.0), ("U2", 5.0, 10.0), ("PE", 10.0, 10.0)]
+            &[("U1", 0.0, 10.0), ("U2", 5.0, 10.0), ("PE", 10.0, 10.0)]
         };
         (g, placed(c, spots))
     } else if key == K::Trafo {

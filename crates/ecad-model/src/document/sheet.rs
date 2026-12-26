@@ -378,6 +378,11 @@ fn frame_value<T>(doc: &Document, id: &StyleRef, get: impl Fn(&crate::objects::s
         .find_map(|l| crate::objects::styles::bounded_record(doc, l, FRAME_CATALOGUE, id).and_then(|r| r.body.frame()).and_then(&get))
 }
 
+/// The images the logos of frame style `id`'s own title block name.
+pub fn frame_logos(doc: &Document, id: &StyleRef) -> Vec<crate::ImageId> {
+    frame_value(doc, id, |f| f.title_block.as_ref().map(|b| b.logos().collect())).unwrap_or_default()
+}
+
 /// The sheet frame style `id` is drawn for, when it names one (`None` for the page's own).
 pub fn frame_spec(doc: &Document, id: &StyleRef) -> Option<SheetSpec> {
     match frame_value(doc, id, |f| f.sheet)? {

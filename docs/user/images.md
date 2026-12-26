@@ -27,16 +27,26 @@ holds no images; the export says which pages had one.
 A device's panel has a section **Images**: a photo, a nameplate, a switch setting. **Add an image** takes one the project
 keeps, **Remove** takes it off the device and leaves it in the project.
 
+## As a logo
+
+Add the logo's PNG or JPEG in **Library ▸ Images**, then choose it in **Settings ▸ Project info ▸ Logo**. It is on the cover,
+at the top left, and in the logo box of the title block on every page. It is drawn as large as fits its box and keeps its shape.
+**None** takes it away.
+
+A second logo, such as the customer's, goes in a title block of your own: draw a box with the **Logo** tool, or pick a logo and press
+**Replace…**, and choose the file ([Title blocks](pages.md#title-blocks)). A logo box with a picture or drawing of its own shows that,
+not the project's logo.
+
 ## The list
 
 Each row shows the picture, its **Name**, its **Pixels**, how much it takes **In the file**, its **State** when the
-picture is missing or damaged, and where it is **Used by** (pages and devices). The panel on the right shows the picked
+picture is missing or damaged, and where it is **Used by** (pages, devices and logos). The panel on the right shows the picked
 image larger, with every page and device that uses it.
 
 - **Add image** takes a PNG or JPEG file. The new image has the file's name.
 - **Rename:** double-click the name.
 - **Replace** gives the picked image another picture. It changes everywhere the image is used, and the name stays.
-- **Remove** takes it out of the project, and off the pages and devices that use it. ECAD says which they were, and
+- **Remove** takes it out of the project, and off the pages, devices and title blocks that use it. ECAD says which they were, and
   **Undo** brings all of it back.
 - **Go to** shows the page or the device that uses it.
 - **Clean up** takes pictures out of the file that nothing needs, and says how much it freed, or why nothing could be.
@@ -79,4 +89,4 @@ When the damage would keep ECAD from writing to the file at all, the project ope
 
 `images` · `addimage {"path":"logo.png"}` · `renameimage` · `replaceimage` · `removeimage` · `cleanupimages`.
 `placeimage {"image":"Logo","at":[60,40],"width":40}` puts an image on a page, `modifyplacedimage` and `deleteplacedimage` change and remove it, and
-`deviceimages` links images to a device.
+`deviceimages` links images to a device. `projectlogo {"image":"Logo"}` sets the project's logo, and `projectlogo {}` takes it away.
