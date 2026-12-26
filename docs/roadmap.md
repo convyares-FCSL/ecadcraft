@@ -437,7 +437,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-1 | Grab: move a symbol and its wires stay joined and follow | Greyed | Design |
+| DRW-1 W | Grab: move a symbol and its wires stay joined and follow | Built; square and round other symbols, seen while dragging. A move of more than 10 mm can change which terminal comes next in a wire order | Design |
 | DRW-2 W | Mirror top to bottom in one click | Built; about the middle of what is selected, wires stay joined | Design |
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |

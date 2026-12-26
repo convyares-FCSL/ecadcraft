@@ -249,4 +249,6 @@ pub struct Drag {
     pub extra: Vec<EntityKind>,
     /// The shapes are the clipboard's, not the drawing's.
     pub clipboard: bool,
+    /// What is joined to the shapes is drawn again to fit, not only taken along at its end.
+    pub joined: bool,
 }

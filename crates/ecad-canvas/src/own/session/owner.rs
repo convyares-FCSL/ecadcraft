@@ -125,6 +125,10 @@ pub trait DocumentOwner: Send {
     fn close_needs_prompt(&self, uid: u64) -> bool;
     /// Drawing `uid` is being closed. `true`: the owner has nothing else open and can go.
     fn closed(&mut self, s: &mut Session, uid: u64) -> bool;
+    /// Those of `shapes` that are drawn from what they are joined to: a grab leaves them to the owner.
+    fn follow(&self, _uid: u64, _shapes: &[Handle]) -> Vec<Handle> {
+        Vec::new()
+    }
     /// More to draw while shapes of drawing `uid` follow the cursor.
     fn drag_extra(&self, _s: &Session, _uid: u64, _drag: &Drag) -> Vec<EntityKind> {
         Vec::new()
@@ -324,6 +328,11 @@ impl Session {
     pub fn owner_save(&mut self, path: Option<&str>, save_as: bool) -> Option<Result<Value>> {
         let (uid, owner) = self.owner()?;
         Some(ask(self, &owner, |o, s| o.save(s, uid, path, save_as)).unwrap_or_else(|silent| Err(silent.error("save"))))
+    }
+
+    /// Those of `shapes` the owner draws from what they are joined to.
+    pub(in crate::own) fn owner_follow(&self, shapes: &[Handle]) -> Vec<Handle> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.follow(uid, shapes))).unwrap_or_default()
     }
 
     /// What the owner adds to `drag`.

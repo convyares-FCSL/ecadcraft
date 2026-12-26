@@ -127,7 +127,8 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | --- | --- |
 | Del | Delete |
 | R | Rotate 90° |
-| X | Mirror in a line you give by two points; the ribbon's **Mirror Y** swaps top and bottom of the selection where it stands, in one click |
+| X | Swap left and right of the selection where it stands, as the ribbon's **Mirror X** does; **Mirror Y** swaps top and bottom. To mirror in a line you give by two points, right-click either button |
+| G | Grab: move the selected symbols and have their wires follow |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
 | F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
@@ -142,8 +143,14 @@ images all come. A device with no location or function of its own takes that pag
 another keeps it, and the command line asks whether to move it.
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
-`move` in the command window and give a base point and a second point. A wire attached to a moved
-connection point follows it.
+`move` in the command window and give a base point and a second point. The end of a wire attached to a moved
+connection point follows it and the rest of the wire stays as drawn, so a wire can end up slanted.
+
+To move symbols with their wires, select them and press **G**, or use **Grab** on the ribbon's Modify group, then give the same
+two points. The wires are drawn again as you go: straight where they can be, with square corners, and round other symbols where
+there is room. Every wire stays joined, also at a T, and keeps its type, its number and what you typed on it. After a move of up
+to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
+next, as drawing the lines there would.
 
 ## Other keys
 

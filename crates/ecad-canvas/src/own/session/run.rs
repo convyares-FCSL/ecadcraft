@@ -365,12 +365,16 @@ impl Session {
         asked.map_or_else(|| "Command:".into(), |(r, p)| format!("{inside}{} {}", r.id.to_ascii_uppercase(), p.display()))
     }
 
-    /// What the cursor would draw here: shapes with a look of their own first, then the rubber band.
+    /// What the cursor would draw here: shapes with a look of their own first, then the rubber band, then what the owner adds
+    /// to a drag.
     pub fn preview(&self, cursor: Vec2) -> Vec<Entity> {
         let Some(run) = &self.running else { return Vec::new() };
         let mut out = run.look(|m| m.preview_objects(self, cursor)).unwrap_or_default();
         let band = run.look(|m| m.preview(self, cursor)).unwrap_or_default();
         out.extend(self.unnamed(band));
+        if let Some(drag) = run.look(|m| m.drag(self, cursor)).flatten() {
+            out.extend(self.unnamed(self.owner_drag(&drag)));
+        }
         out
     }
 

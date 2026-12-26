@@ -19,8 +19,8 @@ use crate::{Document, End, Form, ItemKind, Primitive, ReferenceStyle, Representa
 /// representations on the same page appears once per representation.
 pub fn connection_point_positions(doc: &Document, page: PageId) -> Vec<(ConnectionPointId, RepresentationId, Pt)> {
     let mut out = Vec::new();
-    for (rid, r) in doc.representations.iter().filter(|(_, r)| r.page == page) {
-        out.extend(shown_by(doc, r).into_iter().map(|(t, p)| (t, *rid, p)));
+    for (rid, r) in doc.representations_on(page) {
+        out.extend(shown_by(doc, r).into_iter().map(|(t, p)| (t, rid, p)));
     }
     out
 }

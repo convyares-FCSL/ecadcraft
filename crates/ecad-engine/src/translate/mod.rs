@@ -41,6 +41,8 @@ use {
 pub(crate) struct Ctx<'a> {
     pub ledger: &'a mut Ledger,
     pub page: PageId,
+    /// The wires of what moved are drawn again to fit ([`ecad_electrical::wires::grab`]), not only taken along at their ends.
+    pub grab: bool,
     /// The ops the transaction starts with, such as the one that makes `page`.
     pub before: Vec<Op>,
     pub map: &'a HandleMap,
@@ -1275,6 +1277,36 @@ fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]
         positions: scope.connection_points.iter().map(|term| (*term, connection_point_position(doc, page, *term))).collect(),
         routes: scope.routes.iter().map(|r| (*r, doc.routes().get(r).and_then(Route::end_points))).collect(),
     };
+    if cx.grab {
+        let points: Vec<ConnectionPointId> = scope.connection_points.iter().copied().collect();
+        let after = preview(cx.ledger, &t.ops, |proposed| {
+            points.iter().map(|x| (*x, connection_point_position(proposed, page, *x))).collect::<BTreeMap<_, _>>()
+        })?;
+        let doc = cx.ledger.document();
+        let mut carried = ecad_electrical::wires::grab::Carried::default();
+        for (x, was) in &earlier.positions {
+            if let (Some(a), Some(Some(b))) = (was, after.get(x)) {
+                carried.points.insert(*x, Pt::new(b.x - a.x, b.y - a.y));
+            }
+        }
+        for op in &t.ops {
+            if let Op::ModifyItem { id, before, after } = op
+                && let (ItemKind::Symbol(a), ItemKind::Symbol(b)) = (&before.kind, &after.kind)
+                && let Some((rep, _)) = doc.representation_of_item(*id)
+            {
+                let (a, b) = (a.placement.origin, b.placement.origin);
+                carried.symbols.insert(rep, Pt::new(b.x - a.x, b.y - a.y));
+            }
+        }
+        let mut moves: Moves = Default::default();
+        for (r, route) in ecad_electrical::wires::grab::plan(doc, page, &carried) {
+            if let Some(before) = doc.routes().get(&r) {
+                record(doc, r, before, route, &mut moves);
+            }
+        }
+        apply_moves(cx.map, t, moves);
+        return Ok(());
+    }
     // After the ops, on the live document, rolled back afterwards.
     let moves = preview(cx.ledger, &t.ops, |proposed| moved(proposed, page, tol, &scope, &earlier, fresh_ends))?;
     apply_moves(cx.map, t, moves);

@@ -38,6 +38,7 @@
 
 pub mod commands;
 pub mod end_names;
+pub mod grab;
 pub mod hover;
 pub mod incoming;
 pub mod joining;

@@ -83,6 +83,7 @@ impl Entry {
             "tool.cutout" => tr!("commands.actions.cut_out"),
             "tool.dimension" => tr!("commands.actions.dimension"),
             "edit.move" => tr!("commands.actions.move"),
+            "edit.grab" => tr!("commands.actions.grab"),
             "edit.properties" => tr!("commands.actions.edit"),
             "page.new" => tr!("commands.actions.new_page"),
             "check.checks" => tr!("cables.list.checks"),

@@ -124,6 +124,8 @@ pub enum Menu {
     Tag,
     BomRef,
     AutoPlace,
+    /// The ways to mirror, under Mirror X's own click.
+    Mirror,
 }
 
 impl Menu {
@@ -133,9 +135,21 @@ impl Menu {
             Menu::Tag => g("Tag", 0, TAG_LOOKS, &[]),
             Menu::BomRef => g("BOM ref", 0, BOM_REF_LOOKS, &[]),
             Menu::AutoPlace => g("Auto place", 0, AUTO_PLACE, &[]),
+            Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
         }
     }
 }
+
+impl Run {
+    /// The list a right-click on the button opens: other ways to do the same. Its rows are in its group's list too.
+    pub const fn more(self) -> Option<Menu> {
+        match self {
+            Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
+            _ => None,
+        }
+    }
+}
+const MIRRORS: &[Button] = &[b("Mirror in a line", Icon::Mirror, None, Run::Action("edit.mirror_line"))];
 
 const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
     b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
@@ -444,7 +458,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 }
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_CHECK_STEP: &str = "Stepping through the checks comes later; open Checks to go to one.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
 pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
@@ -471,7 +484,7 @@ const MODIFY: Group = g(
     0,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-        off("Grab", Icon::Connect, WHY_GRAB),
+        b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
         b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),

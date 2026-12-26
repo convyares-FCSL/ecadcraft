@@ -229,6 +229,7 @@ pub const TABLE: &[Entry] = &[
     r("tool.cutout", Group::Tools, &["O"]),
     r("tool.dimension", Group::Tools, &["J"]),
     r("edit.move", Group::Edit, &["M"]),
+    r("edit.grab", Group::Edit, &["G"]),
     r("edit.properties", Group::Edit, &["E"]),
     r("page.new", Group::Window, &["S"]),
     r("check.checks", Group::Window, &["F8"]),

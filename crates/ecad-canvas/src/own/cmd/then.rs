@@ -19,6 +19,14 @@ pub(super) trait Then: Send {
     fn told(&mut self, _word: &str) -> bool {
         false
     }
+    /// Those of the shapes the command works on.
+    fn sift(&self, _s: &Session, shapes: Vec<Handle>) -> Result<Vec<Handle>> {
+        Ok(shapes)
+    }
+    /// Whether what is joined to the shapes is drawn again as they follow the cursor ([`Drag::joined`]).
+    fn joined(&self) -> bool {
+        false
+    }
     /// The shapes are known. A command that needs no more does its work here.
     fn begin(&mut self, _s: &mut Session, _shapes: &[Handle]) -> Result<Step> {
         Ok(Step::Continue)
@@ -57,6 +65,13 @@ impl<T> SelectThen<T> {
     }
 }
 
+impl<T: Then> SelectThen<T> {
+    fn start(&mut self, s: &mut Session) -> Result<Step> {
+        self.select.picked = self.then.sift(s, std::mem::take(&mut self.select.picked))?;
+        self.then.begin(s, &self.select.picked)
+    }
+}
+
 /// Most shapes drawn one by one while they follow the cursor.
 pub(super) const MOST_SHOWN: usize = 500;
 /// Most texts drawn one by one while shapes are mirrored; the rest follow under the transform.
@@ -72,7 +87,7 @@ impl<T: Then> Interactive for SelectThen<T> {
             s.echo(text);
         }
         self.select = SelectPhase::begin(s);
-        if self.select.done { self.then.begin(s, &self.select.picked) } else { Ok(Step::Continue) }
+        if self.select.done { self.start(s) } else { Ok(Step::Continue) }
     }
     fn prompt(&self, s: &Session) -> Prompt {
         if self.select.done { self.then.prompt(s) } else { self.select.prompt() }
@@ -92,7 +107,7 @@ impl<T: Then> Interactive for SelectThen<T> {
         match self.select.feed(s, &i) {
             Selected::More => Ok(Step::Continue),
             Selected::Nothing => Ok(Step::Done),
-            Selected::Done => self.then.begin(s, &self.select.picked),
+            Selected::Done => self.start(s),
         }
     }
     fn preview(&self, s: &Session, c: Vec2) -> Vec<EntityKind> {
@@ -122,7 +137,7 @@ impl<T: Then> Interactive for SelectThen<T> {
             });
             extra.extend(texts.iter().filter_map(|h| d.entity(*h)).map(|e| moved(&e.kind, &matrix)));
         }
-        Some(Drag { handles, matrix, extra, clipboard: false })
+        Some(Drag { handles, matrix, extra, clipboard: false, joined: self.then.joined() })
     }
 }
 

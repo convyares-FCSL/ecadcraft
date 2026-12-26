@@ -526,6 +526,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
             match more {
                 Some(more) => resp.on_hover_text(format!("{name}\n{more}")),
+                None if b.run.more().is_some() => resp.on_hover_text(format!("{name}\n{}", tr!("shell.ribbon.right_click_for_more"))),
                 None => resp.on_hover_text(&name),
             }
         }
@@ -544,6 +545,18 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             group_list(t, ui, r, &g, &mut asks);
         }
         return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
+    }
+    if let Some(g) = b.run.more().map(crate::commands::ribbon::Menu::group) {
+        if resp.secondary_clicked() {
+            t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+        }
+        if t.ribbon.open == Some(g.caption) {
+            let mut asks = Vec::new();
+            group_list(t, ui, r, &g, &mut asks);
+            if let Some(run) = asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None }) {
+                return Some(run);
+            }
+        }
     }
     (resp.clicked() && can.is_ok()).then_some(b.run)
 }
@@ -652,7 +665,9 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>)> = g.buttons.iter().map(|b| (*b, enabled(t, b))).collect();
+    let more = |b: &Button| b.run.more().map_or(&[][..], |m| m.group().buttons);
+    let rows: Vec<(Button, Result<(), Greyed>)> =
+        g.buttons.iter().flat_map(|b| std::iter::once(b).chain(more(b))).map(|b| (*b, enabled(t, b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()

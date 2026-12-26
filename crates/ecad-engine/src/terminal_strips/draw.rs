@@ -161,12 +161,10 @@ impl Pen {
             n += 1;
         }
     }
+    /// A filled dot of `radius` millimetres, as at a T.
     fn dot(&mut self, at: (f64, f64), radius: f64) {
-        let center = self.p(at.0, at.1);
-        for k in [1.0, 0.66, 0.33] {
-            let kind = kind_for_primitive(&Primitive::Circle { center, radius: radius * k * self.k });
-            self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
-        }
+        let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
+        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
     }
     /// Text at `at`, rotated 90° (reading upwards) when `up`, fitted to `room` along its line.
     fn text(&mut self, at: (f64, f64), draw: TextDraw, value: &str, h: HAlign, up: bool, room: Option<f64>) {

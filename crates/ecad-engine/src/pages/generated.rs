@@ -43,13 +43,10 @@ impl Draw {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
         self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
-    /// A filled dot of `radius` millimetres (concentric circles, like the junction glyph).
+    /// A filled dot of `radius` millimetres, as at a T.
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
-        let center = self.p(at.0, at.1);
-        for k in [1.0, 0.66, 0.33] {
-            let kind = kind_for_primitive(&Primitive::Circle { center, radius: radius * k * self.k });
-            self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
-        }
+        let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
+        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
     }
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
