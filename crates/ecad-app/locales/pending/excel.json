@@ -4,20 +4,23 @@
     "lists.excel.title": "Save as Excel",
     "lists.excel.choose_a_file": "Choose the file to write.",
     "lists.excel.wrote": "Wrote {rows} rows to {path}.",
-    "ribbon.button.excel": "Excel"
+    "ribbon.button.excel": "Excel",
+    "ribbon.button.csv": "CSV"
   },
   "fr": {
     "lists.excel.save": "Enregistrer en Excel…",
     "lists.excel.title": "Enregistrer en Excel",
     "lists.excel.choose_a_file": "Choisissez le fichier à écrire.",
     "lists.excel.wrote": "{rows} lignes écrites dans {path}.",
-    "ribbon.button.excel": "Excel"
+    "ribbon.button.excel": "Excel",
+    "ribbon.button.csv": "CSV"
   },
   "de": {
     "lists.excel.save": "Als Excel speichern…",
     "lists.excel.title": "Als Excel speichern",
     "lists.excel.choose_a_file": "Wählen Sie die Zieldatei.",
     "lists.excel.wrote": "{rows} Zeilen nach {path} geschrieben.",
-    "ribbon.button.excel": "Excel"
+    "ribbon.button.excel": "Excel",
+    "ribbon.button.csv": "CSV"
   }
 }

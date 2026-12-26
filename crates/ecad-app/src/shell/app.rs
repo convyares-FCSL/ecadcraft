@@ -234,6 +234,8 @@ pub struct Files {
     pub home: Option<PathBuf>,
     /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
+    /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
+    pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
     /// What New or Open asked for while a project was open: done once the project has closed,
@@ -505,6 +507,7 @@ impl App {
                 confirming_close: false,
                 home: crate::shell::host::host().home.clone(),
                 list_projects: crate::shell::host::host().list_projects,
+                open_web: crate::shell::host::host().open_web,
                 leaving: None,
                 after_close: None,
                 pending_new: None,
@@ -755,6 +758,7 @@ impl App {
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
+        self.open_asked_address(ui.ctx());
         if std::mem::take(&mut self.command.focus_drawing) {
             // Keys go to the command line when no text field has the keyboard.
             ui.ctx().memory_mut(|m| {

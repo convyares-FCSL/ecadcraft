@@ -41,15 +41,12 @@ fn offers(h: &mut H, tag: &str) -> [bool; 2] {
 
 #[test]
 fn a_parts_addresses_are_typed_and_opened_by_a_click() {
-    ecad_app::shell::host::install(ecad_app::shell::host::Host {
-        open_web: |a| {
-            OPENED.lock().unwrap().push(a.to_string());
-            Ok(())
-        },
-        ..Default::default()
-    });
     let deltas = Deltas::default();
     let (_tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
+    h.state_mut().files.open_web = |a| {
+        OPENED.lock().unwrap().push(a.to_string());
+        Ok(())
+    };
     let k = doc(&mut h).components_tagged("-K01")[0];
     in_devices(&mut h, k);
     let field = |key: &str| format!("ecad.project.detail.part.0.{key}");

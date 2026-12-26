@@ -191,6 +191,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})
     }),
+    ("wireorder", |c, f| {
+        let last = c.doc().wires()[&ecad_model::WireId::parse(&f.conductor).unwrap()].ends[1];
+        json!({"connection_point": last.hex(), "after": null})
+    }),
     ("wirenumber", |_, f| json!({"wire": f.conductor, "value": "24V-50"})),
     ("wiresettings", |_, _| json!({"label_rule": "each", "label_min_length": 10})),
 ];
@@ -304,6 +308,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"slot": f.slot})
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
+    ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),

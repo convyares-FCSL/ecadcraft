@@ -8,7 +8,7 @@ on this page is made up to show the arithmetic.
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
 table shows. Power's ribbon has **Peak**, **Diversity** and **Above warn** (only the sources above the warn
 level) in **Show**, **On its page** (the page the picked source is drawn on) in **Go**, and **Columns** and
-**Export** (the rows shown, as CSV) and **Excel** (the same as a workbook) in **Data**. **Supply**, **Feeds**, **By panel** and **In Panels** are
+**Export** (the rows shown, as CSV or Excel) in **Data**. **Supply**, **Feeds**, **By panel** and **In Panels** are
 greyed: not built yet. The table's head has the filter and the counts.
 
 ## What Power reads
@@ -233,7 +233,7 @@ A card shows the enclosure's size and how it stands, a bar of its heat in agains
 watts after it (`20 W of 45 W`), and its inside temperature against the limit with its cooling (`no fan`).
 While the heat transfer is not chosen the lines say so in words. In the table, **Check** says `rated` for a
 device counted at its rated loss because its load is not known. Heat's ribbon has **In Panels** (the picked
-enclosure's panel layout page), **Columns**, **Export** and **Excel**.
+enclosure's panel layout page), **Columns** and **Export**.
 
 Typed: a device's values are `setprop` keys (`dissipation`, `climate` `fan 100` or `heater 150`, and the
 others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:
