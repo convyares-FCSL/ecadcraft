@@ -16,7 +16,6 @@
 
 use crate::CmdError;
 use ecad_model::Word;
-use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
@@ -25,6 +24,7 @@ use ecad_model::{
 };
 
 use crate::defaults::{self};
+use crate::plc::draw::Stand;
 use crate::plc::node::{MAX_CHANNELS, channel_count};
 use crate::plc::points::{Wiring, wiring_of};
 use crate::plc::slot_kind_of;
@@ -520,11 +520,11 @@ pub fn first_point(s: &Starter, pl: &Placement) -> Option<Pt> {
     def.connection_points.first().map(|td| pl.apply(td.at))
 }
 
-/// One cell the fence lands: its rotation (radians) and which of its points lands on which crossed
+/// One cell the fence lands: how it stands and which of its points lands on which crossed
 /// wire, the first being the one the cell is placed by.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Landing {
-    pub rotation: Radians,
+    pub stand: Stand,
     pub points: Vec<(ChannelRole, crate::cables::slash::Crossing)>,
 }
 
@@ -553,7 +553,7 @@ pub(crate) fn landing_role(s: &Starter) -> Option<ChannelRole> {
 }
 
 /// Whether the wire crossed at `m` runs mostly down from the crossing (pack re-run, bug 8): its
-/// route reaches further below than above. A cell on such a wire is turned 180°, its frame and
+/// route reaches further below than above. A cell on such a wire is turned over, its frame and
 /// texts above its points and clear of the wire, as Make Slot Page draws outputs.
 fn runs_down(doc: &Document, m: &crate::cables::slash::Crossing) -> bool {
     let Some(v) = doc.routes().get(&m.route).map(|r| &r.points) else { return false };
@@ -569,11 +569,11 @@ const POINT_MATCH: f64 = 0.5;
 /// (AI, AO, RTD, IO-Link) lands each point on its own wire when the crossings come in groups of
 /// its point count spaced as its points are (pack re-run, bug 6); otherwise, or when `role` names
 /// one point, one cell per wire with that point (else [`landing_role`]) on it. Each cell is turned
-/// 180° when its first wire runs down (`runs_down`).
+/// over when its first wire runs down (`runs_down`).
 pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Crossing], role: Option<ChannelRole>) -> Vec<Landing> {
     let roles = roles_of(s);
     let terms = s.definition().map(|d| d.connection_points.clone()).unwrap_or_default();
-    let rotation = |m: &crate::cables::slash::Crossing| if runs_down(doc, m) { Radians(std::f64::consts::PI) } else { Radians(0.0) };
+    let stand = |m: &crate::cables::slash::Crossing| if runs_down(doc, m) { Stand::BOTTOM } else { Stand::TOP };
     let n = roles.len();
     if role.is_none() && n > 1 && members.len().is_multiple_of(n) {
         let groups: Option<Vec<Landing>> = members
@@ -582,9 +582,9 @@ pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Cr
                 let mut chunk: Vec<crate::cables::slash::Crossing> = chunk.to_vec();
                 chunk.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
                 let first = *chunk.first()?;
-                let rot = rotation(&first);
-                // The points as they lie left to right at that rotation.
-                let turn = Placement { origin: Pt::new(0.0, 0.0), rotation: rot, mirror: false, scale: 1.0 };
+                let stand = stand(&first);
+                // The points as they lie left to right, the cell standing so.
+                let turn = stand.place(Pt::new(0.0, 0.0), Pt::new(0.0, 0.0));
                 let mut lie: Vec<(ChannelRole, Pt)> = roles.iter().filter_map(|r| Some((*r, turn.apply(role_at(&terms, *r)?)))).collect();
                 lie.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
                 let p0 = lie.first()?.1;
@@ -593,7 +593,7 @@ pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Cr
                         .iter()
                         .zip(&chunk)
                         .all(|((_, p), m)| ((m.at.x - first.at.x) - (p.x - p0.x)).abs() <= POINT_MATCH && (m.at.y - first.at.y).abs() <= POINT_MATCH);
-                fits.then(|| Landing { rotation: rot, points: lie.iter().map(|(r, _)| *r).zip(chunk.iter().copied()).collect() })
+                fits.then(|| Landing { stand, points: lie.iter().map(|(r, _)| *r).zip(chunk.iter().copied()).collect() })
             })
             .collect();
         if let Some(g) = groups {
@@ -601,7 +601,7 @@ pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Cr
         }
     }
     let Some(role) = role.or_else(|| landing_role(s)) else { return Vec::new() };
-    members.iter().map(|m| Landing { rotation: rotation(m), points: vec![(role, *m)] }).collect()
+    members.iter().map(|m| Landing { stand: stand(m), points: vec![(role, *m)] }).collect()
 }
 
 /// The ops landing a channel cell's point `t` on its route at `on`
@@ -822,50 +822,33 @@ pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
     format!("{} channel {}", crate::devices::tags::tag_words(doc, c), i + first_number(doc, c))
 }
 
-/// The fence's refusal when two crossed wires are closer than a cell is wide, for example
+/// The fence's refusal when two crossed wires are closer than a channel is wide, for example
 /// `Wires 24V-12 and 24V-13 are 10 mm apart; a DI cell is 20 mm wide. Space the wires
 /// 20 mm apart, or place compact di symbols.` Wires exactly one width apart give abutting cells. A
-/// cell with N points also names the other way: N wires per cell at its point pitch.
+/// cell with N points also names the other way: N wires per cell, a step of the slot's grid apart.
 pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: Wiring, members: &[crate::cables::slash::Crossing]) -> Option<String> {
     let (w, points) = crate::symbols::cells::cell_shape(s.key)?;
+    let said = |v: f64| doc.settings().length_unit.said(v);
     let mut at: Vec<(f64, f64, ecad_model::CorePosition)> = members.iter().map(|m| (m.at.x, m.at.y, m.position)).collect();
     at.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    for pair in at.windows(2) {
-        let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
+    let (a, b, d) = at.windows(2).find_map(|pair| {
+        let (a, b) = (pair.first()?, pair.get(1)?);
         let d = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-        if d.is_finite() && d + 1e-6 < w {
-            let other = match t {
-                Wiring::Di => ", or place compact di symbols".to_string(),
-                Wiring::Dq => ", or place compact do symbols".to_string(),
-                _ if points.len() > 1 => {
-                    let names: Vec<&str> = points.iter().map(|(r, _)| r.word()).collect();
-                    format!(
-                        ", or cross {} wires {} mm apart for each cell ({})",
-                        points.len(),
-                        fmt_mm(crate::plc::points::POINT_PITCH),
-                        names.join(" ")
-                    )
-                }
-                _ => String::new(),
-            };
-            return Some(format!(
-                "Wires {} and {} are {} mm apart; {} is {} mm wide. Space the wires {} mm apart{other}.",
-                wire_words(doc, a.2),
-                wire_words(doc, b.2),
-                fmt_mm(d),
-                t.cell_noun(),
-                fmt_mm(w),
-                fmt_mm(w)
-            ));
+        (d.is_finite() && d + 1e-6 < w).then_some((a, b, d))
+    })?;
+    let step = crate::plc::points::POINT_PITCH;
+    let other = match t {
+        Wiring::Di => ", or place compact di symbols".to_string(),
+        Wiring::Dq => ", or place compact do symbols".to_string(),
+        _ if points.len() > 1 => {
+            let names: Vec<&str> = points.iter().map(|(r, _)| r.word()).collect();
+            format!(", or cross {} wires {} apart for each cell ({})", points.len(), said(step), names.join(" "))
         }
-    }
-    None
-}
-
-/// `10`, `12.5`.
-fn fmt_mm(v: f64) -> String {
-    let r = (v * 10.0).round() / 10.0;
-    if (r - r.round()).abs() < 1e-9 { format!("{}", r.round() as i64) } else { format!("{r:.1}") }
+        _ => String::new(),
+    };
+    let (one, two) = (wire_words(doc, a.2), wire_words(doc, b.2));
+    let (apart, wide) = (said(d), said(w));
+    Some(format!("Wires {one} and {two} are {apart} apart; {} is {wide} wide. Space the wires {wide} apart{other}.", t.cell_noun()))
 }
 
 /// A wire in a sentence that already says "Wires": its name, without a leading `wire `.

@@ -6,7 +6,8 @@
 //! Before the commit, for the ops given to `begin`, each looked up on the document before them:
 //! - An item, a representation or a route added, removed or changed: its pages, before and after
 //!   (also the pages the ops name).
-//! - A terminal of a PLC slot drawn, moved or removed: every page the slot is on, as its cells say where it is.
+//! - A symbol of a PLC slot drawn, moved or removed: every page the slot is on, as each says where the rest is, and those
+//!   of the slots its node's rail may feed from it.
 //! - A page changed in place: that page, and when its number changed the page before it in book
 //!   order (its Next box); its folder changed: every page (the book order).
 //! - A property of a page: that page.

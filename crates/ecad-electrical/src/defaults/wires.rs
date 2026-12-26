@@ -75,7 +75,7 @@ const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as eca
 /// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
-pub fn wire_label_keys() -> [&'static str; 9] {
+pub fn wire_label_keys() -> [&'static str; 10] {
     [
         crate::defaults::settings::COLOUR_STYLE.key,
         WIRING_LABEL_RULE.key,
@@ -85,6 +85,7 @@ pub fn wire_label_keys() -> [&'static str; 9] {
         WIRING_LABEL_SIZE.key,
         WIRING_LABEL_COLOUR.key,
         WIRING_LABEL_ENDS.key,
+        WIRING_LABEL_ROW.key,
         WIRING_LABEL_COPY_COLOUR.key,
     ]
 }
@@ -170,6 +171,17 @@ pub static WIRING_LABEL_ENDS: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// `wiring.label_row`: whether the labels of the wires on a PLC slot stand in one row, at one distance from it.
+pub static WIRING_LABEL_ROW: Entry = Entry {
+    key: "wiring.label_row",
+    label: "Wire labels in one row at a PLC slot",
+    group: "Wire labels",
+    kind: Kind::Flag,
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// `wiring.label_copy_colour`: the colour of a copy of a wire's number, so the number itself is told from its copies: a
 /// colour code, `#rrggbb`, or `none` to draw a copy as the number is.
 pub static WIRING_LABEL_COPY_COLOUR: Entry = Entry {
@@ -199,11 +211,13 @@ pub struct LabelShows {
     pub colour: bool,
     /// Beside the label: at each end, where the other end goes.
     pub ends: bool,
+    /// Whether the labels of the wires on a PLC slot stand in one row.
+    pub row: bool,
 }
 
 impl Default for LabelShows {
     fn default() -> Self {
-        LabelShows { potential: true, size: true, colour: true, ends: false }
+        LabelShows { potential: true, size: true, colour: true, ends: false, row: true }
     }
 }
 
@@ -219,6 +233,7 @@ pub fn label_shows(doc: &ecad_model::Document) -> LabelShows {
         size: on(doc, &WIRING_LABEL_SIZE),
         colour: on(doc, &WIRING_LABEL_COLOUR),
         ends: on(doc, &WIRING_LABEL_ENDS),
+        row: on(doc, &WIRING_LABEL_ROW),
     }
 }
 
@@ -473,6 +488,7 @@ pub static ENTRIES: &[&Entry] = &[
     &WIRING_LABEL_SIZE,
     &WIRING_LABEL_COLOUR,
     &WIRING_LABEL_ENDS,
+    &WIRING_LABEL_ROW,
     &WIRING_LABEL_COPY_COLOUR,
     &WIRING_NUMBER_AUTO,
     &WIRING_NUMBER_CORES,

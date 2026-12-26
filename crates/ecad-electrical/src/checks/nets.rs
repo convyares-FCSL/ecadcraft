@@ -339,16 +339,26 @@ pub(crate) fn conductor_checks(
     out
 }
 
-/// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]).
-pub fn page_checks(doc: &Document, page: PageId) -> Vec<Check> {
-    let left =
-        crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &crate::styles::wire::WireDraws::new(doc)).left_out;
-    if left.is_empty() {
-        return Vec::new();
+/// The checks of `page` as a whole: the dash budget ([`crate::cables::words::dash_budget`]), and the wires on a PLC slot
+/// whose number has no room in the slot's row.
+pub fn page_checks(doc: &Document, page: PageId, m: &dyn ecad_model::look::Look) -> Vec<Check> {
+    let draws = crate::styles::wire::WireDraws::new(doc);
+    let mut out = Vec::new();
+    let left = crate::cables::words::dash_budget(doc, &crate::wires::routes::LineWires::new(doc), page, &draws).left_out;
+    if !left.is_empty() {
+        let n = left.len();
+        let said = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
+        out.push(Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, said, fix: None });
     }
-    let n = left.len();
-    let said = if n == 1 { Sentence::new("1 wire") } else { Sentence::new("{n} wires").with("n", n) };
-    vec![Check { kind: Kind::DashesLeftOut, page: Some(page), at: None, object: Object::None, said, fix: None }]
+    out.extend(crate::wires::labels::no_room_in_row(doc, page, m, &draws).into_iter().map(|(w, at)| Check {
+        kind: Kind::NoLabelRoom,
+        page: Some(page),
+        at: Some(at),
+        object: Object::Wire(w),
+        said: conductor_sentence(doc, w),
+        fix: None,
+    }));
+    out
 }
 
 /// Whether connection point `t` is one its symbol marks quiet: a

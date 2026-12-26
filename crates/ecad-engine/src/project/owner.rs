@@ -370,11 +370,7 @@ impl DocumentOwner for Project {
         let doc = self.ledger.document();
         let kind = self.page_of(uid).and_then(|page| doc.pages().get(&page)).map(|p| &p.kind);
         let scale = if let Some(ecad_model::PageKind::PanelLayout { scale, .. }) = kind { scale.n() } else { 1.0 };
-        let unit = match doc.settings().length_unit {
-            ecad_model::LengthUnit::Millimetre => "mm",
-            ecad_model::LengthUnit::Inch => "in",
-        };
-        ecad_canvas::ReadIn { unit, scale }
+        ecad_canvas::ReadIn { unit: doc.settings().length_unit.sign(), scale }
     }
 
     /// The panel tools take a typed point as millimetres on the plate, or on the door while the pointer is over it.

@@ -2,7 +2,7 @@
 # (`crate::plc::points`), so a misspelt word or role fails the `slot_points_data_reads` test
 # instead of being ignored.
 #
-# `points` are one channel's points, in the order its cell draws them (left to right, 10 mm apart); each is a
+# `points` are one channel's points, in the order its cell draws them (left to right, one step of the slot's grid apart); each is a
 # channel point role (`in`, `U+`, `I+`, `C`). A cell lands its first point on a single wire, so the signal point
 # comes first. A channel's signal says how it is wired (`Wiring::of`).
 

@@ -335,6 +335,8 @@ check_kinds! {
     NoAddress = "no-address", Plc, Note, "Used channels with no address";
     /// A wire that runs on through a PLC slot to another point.
     WireThroughSlot = "wire-through-slot", Plc, Warning, "Wire runs through a PLC slot";
+    /// A wire on a PLC slot whose leg there is too short for its label in the slot's row of labels.
+    NoLabelRoom = "no-label-room", Plc, Note, "No room for a wire's number at a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Note; nothing is shrunk).
     PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts too large for their cells";
