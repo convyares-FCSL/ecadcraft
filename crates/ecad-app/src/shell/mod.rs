@@ -356,6 +356,11 @@ impl Shell {
         self.state.right_tab = RightTab::Device;
         self.state.card_open.start();
         self.state.text_panel = false;
+        // Settings stored by another release: ECAD was updated since. With none stored it is new here.
+        self.home.updated = shell.is_some() && self.state.news_seen != whats_new::release();
+        if !self.home.updated {
+            self.state.news_seen = whats_new::release().to_string();
+        }
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));
         self.stored = (self.state.to_stored(), self.views.to_stored());
@@ -549,6 +554,7 @@ impl App {
             (Workspace::Release, Tab::Revisions) => self.shell.release = ReleaseTab::Revisions,
             _ => {}
         }
+        left::sync_least(self, ui);
         let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
         // Settings, over everything; it takes Esc before the shell's keys.
@@ -602,6 +608,7 @@ impl App {
             Workspace::Release if own_right && !self.shell.state.text_panel => self.publish_right(ui, slots.right),
             _ => crate::inspector::show(self, ui, &slots),
         }
+        left::side_edges(self, ui, &slots);
         drawer::show(self, ui, &slots);
         compare::show(self, ui, &slots);
         if let Some(r) = slots.tool_strip

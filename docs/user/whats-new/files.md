@@ -23,3 +23,7 @@
 - **A damaged file that could no longer be written says so when you open it**, instead of keeping your work out of the file. Save As makes a sound copy, and the message names a picture that is lost.
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.
+- Enter in **New project**'s name creates the project.
+- After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
+- After **New project** the bottom bar shows the new project's own pages.
+- After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.

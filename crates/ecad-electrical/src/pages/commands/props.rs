@@ -82,9 +82,18 @@ pub struct ProjectpropsParams {
     /// The drawing number (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub drawing_number: Option<Option<String>>,
+    /// The project number (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub project_number: Option<Option<String>>,
     /// The customer (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub customer: Option<Option<String>>,
+    /// The site it is built for or stands at (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub site: Option<Option<String>>,
+    /// The company that makes the drawing (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub company: Option<Option<String>>,
     /// The status, any text (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub status: Option<Option<String>>,
@@ -194,7 +203,10 @@ impl ProjectpropsParams {
         let slot = match name {
             crate::pages::frames::TITLE => &mut self.title,
             crate::pages::frames::DRAWING_NUMBER => &mut self.drawing_number,
+            crate::pages::frames::PROJECT_NUMBER => &mut self.project_number,
             crate::pages::frames::CUSTOMER => &mut self.customer,
+            crate::pages::frames::SITE => &mut self.site,
+            crate::pages::frames::COMPANY => &mut self.company,
             crate::pages::frames::STATUS => &mut self.status,
             ecad_model::document::book::FUNCTION_KEY => &mut self.function,
             ecad_model::document::book::LOCATION_KEY => &mut self.location,
@@ -206,7 +218,17 @@ impl ProjectpropsParams {
 
     /// Whether no field is given (`projectprops` then only reads).
     pub fn is_empty(&self) -> bool {
-        let fields = [&self.title, &self.drawing_number, &self.customer, &self.status, &self.function, &self.location];
+        let fields = [
+            &self.title,
+            &self.drawing_number,
+            &self.project_number,
+            &self.customer,
+            &self.site,
+            &self.company,
+            &self.status,
+            &self.function,
+            &self.location,
+        ];
         fields.iter().all(|f| f.is_none())
             && self.sheet.is_none()
             && self.page_number_step.is_none()
@@ -448,7 +470,7 @@ impl Generic for Projectprops {
         if p.is_empty() {
             return Ok(Outcome::answer(project_reply(doc, registry)));
         }
-        let given = [p.title, p.drawing_number, p.customer, p.status, p.function, p.location];
+        let given = [p.title, p.drawing_number, p.project_number, p.customer, p.site, p.company, p.status, p.function, p.location];
         let fields = PROJECT_KEYS.into_iter().zip(given).filter_map(|(k, v)| v.map(|v| (k, v))).collect();
         let mut change = ProjectChange {
             fields,

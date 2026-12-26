@@ -478,12 +478,10 @@ impl App {
                 } else {
                     ui.label(egui::RichText::new(tr!("publish.full_booklet")).strong().color(c32(s.text)));
                 }
-                ui.label(
-                    egui::RichText::new(tr!("publish.included_pages_in_book_order_untick", included = included.to_string())).color(c32(s.text_2)),
-                );
-                // A page range ticks exactly those pages (a 50-sheet BOM at once).
-                if open {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let count = tr!("publish.included_pages_in_book_order_untick", included = included.to_string());
+                // A page range ticks exactly those pages (a 50-sheet BOM at once). The count has the room it leaves.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if open {
                         let tick = ui.add(ecad_widgets::prim::Button::new(tr!("publish.tick_only_these")).small());
                         tick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("publish.tick_range")));
                         let e = TextEntry::new(&mut self.publish.range, tr!("publish.page_range")).placeholder("400-449").width(140.0).show(ui);
@@ -491,8 +489,11 @@ impl App {
                         if tick.clicked() || (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             range_tick = true;
                         }
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(&count).color(c32(s.text_2))).truncate());
                     });
-                }
+                });
             });
         });
         if range_tick {

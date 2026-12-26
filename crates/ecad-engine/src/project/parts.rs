@@ -41,7 +41,8 @@ pub struct Storage {
     pub exchange_folder: Option<crate::underlay::exchange_folder::Folder>,
     /// What the window and the command that updates a panel from 3D pass each other.
     pub from_3d: crate::from_3d::Handover,
-    /// Whether opening found nothing to tell a person beyond changes put back from the journal.
+    /// Whether what opening found can be said in passing: changes put back from the journal, or another window that has
+    /// the project open.
     pub open_plain: bool,
     /// The step each branch was at when this session first showed it.
     pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,

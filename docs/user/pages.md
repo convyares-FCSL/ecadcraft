@@ -104,9 +104,13 @@ The frame and title block are derived: a click on a frame line selects nothing a
 ## Title blocks
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
-the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
-the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
-properties; nothing is drawn by hand. On A4, Letter and Legal portrait there is no room for the revision table: the
+the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
+Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
+page's properties; nothing is drawn by hand, and a value left blank prints blank.
+
+**Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
+type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
+the project has says so under its box; **Edit title block** opens the block in the editor below, to add it. On A4, Letter and Legal portrait there is no room for the revision table: the
 block has the rest, **Rev** included, and a Revision history page lists the revisions.
 
 **Library ▸ Title blocks** is the editor:

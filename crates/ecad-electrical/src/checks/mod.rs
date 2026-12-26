@@ -116,7 +116,7 @@ pub enum Fix {
     UseContext(DeviceId, crate::locations::designations::Aspect),
     /// **Set location** / **Set function**: the inspector's row of that device or box.
     SetDesignation(DeviceId, crate::locations::designations::Aspect),
-    /// **Show in Settings**: Settings ▸ Project info ▸ Functions and locations.
+    /// **Show in Settings**: Settings ▸ Project info: the project's details, its functions and locations.
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,

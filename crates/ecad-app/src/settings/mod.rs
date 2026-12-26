@@ -307,6 +307,8 @@ pub struct Settings {
     pub adding: Option<ecad_electrical::locations::designations::Aspect>,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
+    /// Project info's picture of the title block.
+    pub(crate) title_block: crate::title_blocks::picture::Picture,
     /// Checks' field table.
     pub checks: checks::ChecksView,
     /// User fields' names being typed.
@@ -778,31 +780,4 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui:
         add(ui)
     })
     .inner
-}
-
-/// A row whose value does not exist yet: a dashed box with its words in grey.
-pub(crate) fn later_row(ui: &mut egui::Ui, label: &str, words: &str) {
-    row(ui, label, |ui| later_box(ui, words, 28.0));
-}
-
-/// A dashed box with grey words: something that comes later.
-pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
-    let s = ecad_widgets::SHELL;
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
-    dashed_rect(ui.painter(), r.shrink(0.5), ecad_widgets::color(s.line_strong));
-    ui.painter().text(
-        pos2(r.left() + space::M, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        words,
-        bar::font(ui, ui_type::BODY),
-        ecad_widgets::color(s.text_3),
-    );
-    resp.on_hover_text(tr!("inspector.device.not_available_yet"));
-}
-
-/// A dashed rectangle outline.
-pub(crate) fn dashed_rect(p: &egui::Painter, r: Rect, c: egui::Color32) {
-    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c);
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(egui::Shape::dashed_line(&pts, st, 4.0, 3.0));
 }

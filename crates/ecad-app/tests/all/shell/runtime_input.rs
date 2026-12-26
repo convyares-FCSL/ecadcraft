@@ -584,3 +584,102 @@ fn the_close_button_with_nothing_unsaved_closes_at_once() {
     assert!(!sent(&h, &egui::ViewportCommand::CancelClose), "nothing holds the window");
     assert!(h.state().pending_close().is_none(), "nothing asks");
 }
+
+/// Every menu, list and box of the window by the name of what opens it, and what is typed in it, if it is a box.
+fn menus() -> Vec<(ecad_app::shell::Tab, String, Option<&'static str>)> {
+    use ecad_app::commands::ribbon;
+    use ecad_app::shell::{Tab, Workspace, status_bar, title_bar};
+    let mut all: Vec<_> = [
+        (title_bar::FILE_MENU.to_string(), None),
+        (title_bar::HELP.to_string(), None),
+        (format!("{} {}", ecad_app::shell::ribbon::TILE, Workspace::Draw.label()), None),
+        (ecad_app::shell::ribbon::SEARCH.to_string(), None),
+        (ecad_app::shell::ribbon::SEARCH.to_string(), Some("coil")),
+        (status_bar::SHEET_COLOUR.to_string(), None),
+        ("Zoom".to_string(), None),
+        (ecad_app::shell::filter::FILTERS.to_string(), None),
+        (status_bar::ADD_PAGE.to_string(), None),
+    ]
+    .into_iter()
+    .map(|(name, typed)| (Tab::Page, name, typed))
+    .collect();
+    for tab in Workspace::Draw.tabs() {
+        let groups = ribbon::groups(Workspace::Draw, *tab, Default::default());
+        all.extend(
+            groups.iter().filter(|g| g.buttons.len() > 1 || !g.tools.is_empty()).map(|g| (*tab, ecad_app::shell::ribbon::group_name(g), None)),
+        );
+    }
+    all
+}
+
+/// What `name` opens: the bars' control of that name, or whose name starts with it (the zoom says its value).
+fn opener(h: &H, name: &str) -> Pos2 {
+    use egui_kittest::kittest::NodeT;
+    let s = h.state().shell.slots.expect("laid out");
+    let main = s.main;
+    let said = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l == name || l.starts_with(&format!("{name}: ")));
+    let bars = |r: egui::Rect| r.center().y < main.top() || s.ribbon.contains(r.center()) || s.status.contains(r.center());
+    let found = h.query_all_by_label_contains(name).filter(said).map(|n| n.rect()).find(|r| bars(*r));
+    found.unwrap_or_else(|| panic!("{name} is on a bar")).center()
+}
+
+/// Esc in any menu, list or box of the window gives the keys back to the page, with the pointer left where it opened
+/// it: W starts a wire, and two clicks and Enter draw it.
+#[test]
+fn after_esc_in_any_menu_or_box_the_next_key_is_the_pages() {
+    let mut h = shell();
+    fit(&mut h);
+    let mut failed = Vec::new();
+    for (tab, name, typed) in menus() {
+        h.state_mut().shell.state.set_tab(tab);
+        h.run_steps(3);
+        let what = format!("{name}{}", typed.map(|t| format!(" ({t} typed)")).unwrap_or_default());
+        let at = opener(&h, &name);
+        click_at(&mut h, at, PointerButton::Primary);
+        if let Some(t) = typed {
+            h.event(Event::Text(t.into()));
+        }
+        h.run_steps(3);
+        keys(&mut h, Modifiers::NONE, Key::Escape);
+        assert!(running(&h).is_none(), "{what}: Esc starts nothing");
+        if std::mem::take(&mut h.state_mut().search.open) {
+            failed.push(format!("{what}: the search stays open"));
+        }
+        let before = head(&mut h);
+        h.event(Event::Text("w".into()));
+        keys(&mut h, Modifiers::NONE, Key::W);
+        if running(&h).as_deref() != Some("wire") {
+            failed.push(what);
+            continue;
+        }
+        let from = blank(&h);
+        click_at(&mut h, from, PointerButton::Primary);
+        click_at(&mut h, from + vec2(120.0, 0.0), PointerButton::Primary);
+        keys(&mut h, Modifiers::NONE, Key::Enter);
+        if head(&mut h) != before + 1 {
+            failed.push(format!("{what}: no wire"));
+        }
+        keys(&mut h, Modifiers::NONE, Key::Escape);
+        keys(&mut h, Modifiers::COMMAND, Key::Z);
+    }
+    assert!(failed.is_empty(), "the keys are not the page's after Esc in: {failed:#?}");
+}
+
+/// Enter in New project's name creates the project, as its Create does.
+#[test]
+fn enter_in_a_new_project_s_name_creates_it() {
+    let dir = temp("new");
+    let mut h = shell();
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().ask_new_project();
+    h.state_mut().shell.home.new.as_mut().unwrap().folder = dir.path().to_string_lossy().into_owned();
+    h.run_steps(3);
+    keys(&mut h, Modifiers::COMMAND, Key::A);
+    h.event(Event::Text("Pump station".into()));
+    h.run_steps(2);
+    keys(&mut h, Modifiers::NONE, Key::Enter);
+    assert!(h.state().shell.home.new.is_none(), "Enter closes the box");
+    h.run_steps(5);
+    assert!(dir.path().join("Pump station.ecad").exists(), "the project is made in its folder");
+}

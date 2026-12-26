@@ -233,13 +233,13 @@ paper's. The height of a text and the thickness of a line are always the printed
 | --- | --- |
 | Ctrl+1 … Ctrl+9 | The workspaces, in switcher order (Draw, Devices, Terminals, PLC, Wiring, Panels, Calculations, Library, Release) |
 | Ctrl+N, Ctrl+O, Ctrl+, | New project, Open project and Settings, as in **File** and the gear |
-| Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool |
+| Ctrl+Space | Search pages, tags, symbols and actions; Enter or a click runs an action on the selection or starts its tool; Esc closes it |
 | Ctrl+F | Find and replace in the notes and texts on the pages |
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
 | F3, F4 | The [previous or next check](checks.md), in every workspace |
-| F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
+| F | Fit the whole sheet, frame and title block, between the panels at both sides, as View ▸ Fit does (wherever the pointer is) |
 | Q, Shift+Q | [Measure](#measure) a distance or an area |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ], [ | Fold the panels that stand on the right, or on the left; again: open the ones that were open |
@@ -247,7 +247,7 @@ paper's. The height of a text and the thickness of a line are always the printed
 | Esc | Close the wheel or a flyout; clear the selection |
 
 Single-letter keys count only while no text field has the keyboard, and, but for F, only while the pointer is over the
-page. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
+page or the title bar. **Settings ▸ Shortcuts** lists every key, and **Change**, **Add** and **Reset** rebind it: press the new key (Esc cancels); a key another row has is refused and says which. Ctrl+=, Ctrl+- and Esc are fixed. The changes are a program setting for this computer, kept in `keys.json` in the settings folder (`%APPDATA%\ECAD` on Windows), which can be edited by hand: `{"format": "ecad-keys/1", "keys": {"search": ["Ctrl+Space", "F9"]}}` lists only the keys that differ from the default; an empty list unbinds. A project never holds them.
 
 ## The canvas
 

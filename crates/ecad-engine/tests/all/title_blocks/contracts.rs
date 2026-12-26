@@ -70,6 +70,32 @@ fn the_house_block_is_on_every_page() {
     assert_eq!(sheet::keep_out(&doc, page), sheet::TITLE_BLOCK_MM);
 }
 
+/// Each of the project's own fields has a place in the house block; a blank one prints its caption and nothing more.
+#[test]
+fn the_house_block_prints_every_project_field() {
+    let mut h = H::new(0x0555);
+    let page = h.first_page();
+    let blank = text_values(&mut h, page);
+    let fields = [
+        ("title", "Project title"),
+        ("project_number", "Project number"),
+        ("drawing_number", "Drawing no."),
+        ("customer", "Customer"),
+        ("site", "Site"),
+    ];
+    for (_, caption) in fields {
+        assert_eq!(blank.iter().filter(|t| *t == caption).count(), 1, "{caption} in {blank:?}");
+    }
+    let mut all: serde_json::Map<String, Value> = fields.iter().map(|(k, _)| (k.to_string(), json!(format!("the {k}")))).collect();
+    all.insert("company".to_string(), json!("the company"));
+    h.run("projectprops", Value::Object(all.clone())).unwrap();
+    let filled = text_values(&mut h, page);
+    assert_eq!(filled.len(), blank.len() + all.len(), "only the values are new: {filled:?}");
+    for (_, v) in &all {
+        assert!(filled.iter().any(|t| v == t), "{v} in {filled:?}");
+    }
+}
+
 /// The house block keeps its bounds on every preset, and its revision table widens with the sheet; a sheet too narrow for
 /// the table has every other item.
 #[test]

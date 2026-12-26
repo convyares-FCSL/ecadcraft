@@ -541,6 +541,7 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("checkrule", |_, _| json!({"check": "open-end", "on": "no"})),
     ("ignorecheck", |c, _| json!({"finding": c.exec("checks", json!({"limit": 1}))["checks"][0]["finding"], "reason": "As built"})),
     ("fieldrule", |_, _| json!({"field": "part.supplier_part_no", "name": "Article No"})),
+    ("requirenofields", |_, _| json!({})),
     ("applyfielddefaults", |c, _| {
         c.exec("fieldrule", json!({"field": "part.supplier_part_no", "required": "yes"}));
         json!({})

@@ -101,7 +101,7 @@ fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
     assert!(!d.display().contains_key("function"));
 
     // The title and the site are the project's info.
-    c.exec("projectprops", json!({"title": "Plant", "props": {"site": "North"}}));
+    c.exec("projectprops", json!({"title": "Plant", "site": "North"}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);
     assert!(last.ops.iter().all(|o| matches!(o, Op::ModifyProject { .. })), "{:?}", last.ops);

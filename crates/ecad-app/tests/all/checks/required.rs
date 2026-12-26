@@ -131,14 +131,14 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     run(&mut h, "plcslot", json!({"slot": slot, "node": null}));
     run(&mut h, "plcchannel", json!({"slot": slot, "channel": 0, "plc_variable": "Door_Closed"}));
     run(&mut h, "designationadd", json!({"aspect": "location", "code": "+QA9"}));
-    let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation];
+    let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation, Object::Project];
     for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
         run(&mut h, "fieldrule", json!({"field": f.word(), "required": "yes"}));
     }
     let (kept, fresh) = rows(&mut h);
     assert_eq!(kept, fresh);
     // Each type with a blank says so in its own words.
-    for words in ["cable type", "terminal strip", "PLC slot", "PLC channel", "location"] {
+    for words in ["cable type", "terminal strip", "PLC slot", "PLC channel", "location", "The project"] {
         assert!(kept.iter().any(|w| w.contains(words)), "{words}: {kept:?}");
     }
     // A field that always holds a value lists nothing.
@@ -213,4 +213,31 @@ fn required_plc_fields_list_only_what_is_missing_where_it_is_needed() {
     run(&mut h, "plcslot", json!({"slot": di, "node": null}));
     let now = gaps(&mut h);
     assert_eq!((count_of(&now, &["Node and slot number"]), count_of(&now, &["Slot address"])), (1, 1), "{now:?}");
+}
+
+#[test]
+fn a_blank_project_detail_is_a_row_only_while_it_is_required() {
+    let (_tmp, mut h, _) = demo("required-project");
+    let says = |h: &mut H| {
+        let (kept, fresh) = rows(h);
+        assert_eq!(kept, fresh);
+        kept.into_iter().filter(|w| w.starts_with("The project")).collect::<Vec<_>>()
+    };
+    assert!(says(&mut h).is_empty(), "none is required to start with");
+    run(&mut h, "fieldrule", json!({"field": "project.site", "required": "yes"}));
+    assert_eq!(says(&mut h), ["The project has no Site"]);
+    run(&mut h, "projectprops", json!({"site": "North"}));
+    assert!(says(&mut h).is_empty(), "filled in");
+    run(&mut h, "projectprops", json!({"site": ""}));
+    assert_eq!(says(&mut h), ["The project has no Site"], "cleared again");
+    // None at all: no row is left, and the names the fields are shown by stay.
+    run(&mut h, "fieldrule", json!({"field": "part.supplier_part_no", "required": "yes", "name": "Article No"}));
+    let cleared = run(&mut h, "requirenofields", json!({}))["cleared"].as_array().unwrap().len();
+    assert!(cleared >= 2, "{cleared}");
+    let (kept, fresh) = rows(&mut h);
+    assert!(kept.is_empty() && fresh.is_empty(), "{kept:?}");
+    let listed = run(&mut h, "fieldrules", json!({"object": "part"}));
+    let row = listed["fields"].as_array().unwrap().iter().find(|f| f["field"] == "part.supplier_part_no").unwrap().clone();
+    assert_eq!((&row["required"], &row["shown_as"]), (&json!(false), &json!("Article No")));
+    assert_eq!(run(&mut h, "requirenofields", json!({}))["cleared"], json!([]), "nothing left to clear");
 }

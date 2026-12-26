@@ -88,7 +88,8 @@ field the project changes, **Reset** (the company's value applies again). The ch
 all fields, the required ones, the renamed ones, or the ones this project changes; Find narrows them by
 name. Under the table are the type's identity fields, always needed, so they have no switch. At the top
 the company line names the standard and how many fields the project changes; **Apply company
-defaults…** asks first, then removes every project change in one step (undo brings them back). Each
+defaults…** asks first, then removes every project change in one step (undo brings them back). **Require none** turns
+every field's Required off in one step, and **?** opens the check's Help. Each
 switch, name and Reset is one step too. A revision open or writes off shows the screen read only. A required field that
 objects leave blank is one Checks row, `required-blank` (Note, count), worded with the field's name as
 the project shows it: `7 part lines have no Article No`, `3 devices have no Location`. A field that is
@@ -114,9 +115,13 @@ project's (`"level": "standard"` the company's, once the project has a standard;
 or `"name": ""` takes the level below's; `"reset": true` removes the level's rule).
 `fieldrules {}` lists every field as the project resolves it and which level said so.
 `applyfielddefaults {}` removes every rule the project set, in one step, so each field follows the
-company's again. Copying a standard from another project brings its rules.
+company's again. `requirenofields {}` is Require none: no field is required, the names stay. Copying a standard from another project brings its rules.
 
-Every field is counted, by its object: devices, part lines and accessories, items, enclosures, rails and
+**Project** has the project's own details (Project title, Project number, Drawing number, Customer, Site, Company and
+Status: Settings ▸ Project info). None is required until you say so; one that is, and is blank, is a row of its own:
+`The project has no Site`.
+
+Every field is counted, by its object: the project, devices, part lines and accessories, items, enclosures, rails and
 trunking runs, wires, cables, pages, terminal strips and their accessories, connectors, PLC slots and
 channels, and locations and functions. Some objects are counted in a particular way:
 

@@ -61,6 +61,12 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Whether a plain letter is the page's: the pointer is over the page or over the title bar, where no list reads keys.
+/// A menu of the title bar closed with Escape leaves the pointer there.
+fn over_page(ctx: &egui::Context, slots: &Slots) -> bool {
+    ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p) || slots.title_bar.contains(p))
+}
+
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     let typing = ecad_canvas::view::framework::widget_has_keyboard(ctx);
@@ -134,7 +140,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if draw && keymap::take(ctx, "page_next") {
         t.step_page(true);
     }
-    let over_main = ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p));
+    let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
     if draw
         && !prompting

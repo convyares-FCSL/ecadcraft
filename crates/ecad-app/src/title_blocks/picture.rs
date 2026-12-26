@@ -1,0 +1,180 @@
+//! The picture of the title block in Settings ▸ Project info: the block of the page shown, with what it prints now. Each of
+//! the project's own fields is lit where it prints; a click on one goes to its box.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use eframe::egui::{self, Sense, Stroke, pos2, vec2};
+
+use ecad_electrical::title_blocks::bind;
+use ecad_model::PageId;
+use ecad_model::objects::title_block::{Binding, BlockItem, TitleBlockLayout};
+use ecad_text_macros::tr;
+
+use super::{App, Draft, Logos, Sample, State, canvas, sample_of};
+
+/// The picture's stable id; a field's is this, a dot and its key.
+pub(crate) const PICTURE: &str = "settings.project.title_block";
+/// The tallest the picture is drawn.
+const MAX_H: f32 = 220.0;
+/// How strongly a field is lit: where it prints, and while its box has the keyboard or the pointer is on it.
+const LIT: f32 = 0.14;
+const LIT_MORE: f32 = 0.34;
+
+/// What the picture shows, read again only when the project or the page shown changes.
+#[derive(Debug, Default)]
+pub(crate) struct Picture {
+    read_at: Option<(Option<(u64, usize)>, Option<PageId>)>,
+    block: Option<Box<Block>>,
+    /// The project's fields that a title block some page uses prints.
+    printed: BTreeSet<String>,
+    /// The field clicked: its box takes the keyboard.
+    pub(crate) go: Option<String>,
+    /// The field whose box has the keyboard.
+    pub(crate) typing: Option<&'static str>,
+}
+
+#[derive(Debug)]
+struct Block {
+    draft: Draft,
+    sample: Sample,
+    logos: Logos,
+}
+
+/// Where a field prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Prints {
+    /// In the block pictured.
+    Here,
+    /// Only in a block of other pages.
+    Elsewhere,
+    Nowhere,
+}
+
+impl Picture {
+    /// The pictured block's name and the page it is on.
+    pub(crate) fn caption(&self) -> Option<String> {
+        self.block.as_ref().map(|b| format!("{} \u{b7} {}", crate::text::label(&b.draft.now.name), b.sample.page))
+    }
+
+    /// Where the project's field `key` prints.
+    pub(crate) fn prints(&self, key: &str) -> Prints {
+        let here = |b: &Block| b.draft.now.layout.bindings().any(|b| matches!(b, Binding::Project(k) if k.as_str() == key));
+        match self.block.as_deref().is_some_and(here) {
+            true => Prints::Here,
+            false if self.printed.contains(key) => Prints::Elsewhere,
+            false => Prints::Nowhere,
+        }
+    }
+
+    /// Draw the picture, with the values typed in the boxes, `fields`. A click on a lit field is kept in [`Picture::go`].
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, fields: &BTreeMap<String, String>) {
+        let Some(b) = &mut self.block else { return };
+        for key in bind::PROJECT_KEYS {
+            if let Some(v) = fields.get(key) {
+                b.sample.props.insert(key.to_string(), v.trim().to_string());
+            }
+        }
+        let layout = &b.draft.now.layout;
+        let (left, w, h) = shown_part(layout);
+        let k = (ui.available_width() / w as f32).min(MAX_H / h as f32);
+        let (rect, all) = ui.allocate_exact_size(vec2(w as f32 * k, h as f32 * k), Sense::hover());
+        let total = b.sample.input.total.as_str();
+        let said =
+            tr!("title_blocks.picture.said", block = tr!("inspector.page.title_block"), page = b.sample.page.clone(), total = total.to_string());
+        all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &said));
+        ecad_widgets::prim::author_id(&all, PICTURE);
+        let sheet = crate::canvas::Sheet::Paper.tokens();
+        let view = canvas::View { o: pos2(rect.left() - left as f32 * k, rect.bottom()), k };
+        let accent = ecad_widgets::color(ecad_widgets::SHELL.accent);
+        ui.scope(|ui| {
+            ui.set_clip_rect(rect.expand(1.0).intersect(ui.clip_rect()));
+            ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(sheet.sheet));
+            for (i, item) in layout.items.iter().enumerate() {
+                let BlockItem::Field { at, bind: bind @ Binding::Project(key), .. } = item else { continue };
+                let Some(key) = bind::PROJECT_KEYS.into_iter().find(|k| *k == key.as_str()) else { continue };
+                let r = view.rect(at);
+                let name = bind::name(bind);
+                let name = crate::text::label(&name);
+                let field = ui.interact(r, ui.scope_id().with(("lit", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                let value = b.sample.value(bind);
+                let said = if value.is_empty() { format!("{name}: {}", tr!("title_blocks.picture.blank")) } else { format!("{name}: {value}") };
+                field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
+                ecad_widgets::prim::author_id(&field, &format!("{PICTURE}.{key}"));
+                let more = field.hovered() || field.has_focus() || self.typing == Some(key);
+                ui.painter().rect_filled(r.shrink(1.0), 1.0, accent.gamma_multiply(if more { LIT_MORE } else { LIT }));
+                if more {
+                    let line = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent);
+                    ui.painter().rect_stroke(r.shrink(1.0), 1.0, line, egui::StrokeKind::Inside);
+                }
+                if field.on_hover_text(&said).clicked() {
+                    self.go = Some(key.to_string());
+                }
+            }
+            canvas::paint_items(ui, view, &b.draft, &b.logos, Some(&b.sample), true, sheet, false);
+            let edge = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(sheet.ink));
+            ui.painter().rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
+        });
+    }
+}
+
+/// The part of `l` pictured, in block mm: its left edge, width and height. A revision table at the block's left end is left
+/// out: none of the project's fields is in it, and the rest is drawn larger.
+fn shown_part(l: &TitleBlockLayout) -> (f64, f64, f64) {
+    let table = l.items.iter().find_map(|i| match i {
+        BlockItem::RevTable { at, .. } if at.x < 1.0 => Some(at.right()),
+        _ => None,
+    });
+    let clear = |x: &f64| {
+        *x < l.size.0
+            && l.items
+                .iter()
+                .filter(|i| !matches!(i, BlockItem::RevTable { .. } | BlockItem::Line { .. }))
+                .filter_map(BlockItem::bounds)
+                .all(|b| b.x >= *x - 1.0)
+    };
+    let left = table.filter(clear).unwrap_or(0.0);
+    (left, (l.size.0 - left).max(1.0), l.size.1.max(1.0))
+}
+
+impl App {
+    /// Read the picture again if the project or the page shown changed since; its logos when they are first shown.
+    pub(crate) fn title_block_picture(&mut self, ctx: &egui::Context) {
+        self.tb_refresh();
+        let active = self.panel.active;
+        let at = Some((self.library.tb.rows_head, active));
+        if self.settings.title_block.read_at != at {
+            let project = self.project.clone();
+            let read = project.and_then(|p| {
+                p.read(&mut self.cad.session, |p, _| {
+                    let (d, sample) = (p.ledger.document(), sample_of(p, active, None)?);
+                    let page = active.filter(|p| d.pages().contains_key(p)).or_else(|| d.page_order().first().copied())?;
+                    Some((sample, ecad_model::document::sheet::frame_style(d, page).text()))
+                })
+                .ok()
+            });
+            let rows = &self.library.tb.rows;
+            let printed = rows.iter().filter(|r| r.pages > 0).flat_map(|r| bind::keys(&r.layout).0).collect();
+            let block = read.flatten().map(|(sample, id)| {
+                let row = rows.iter().find(|r| r.id == id);
+                let layout = (*sample.input.block.layout).clone();
+                let state = State { name: row.map(|r| r.name.clone()).unwrap_or_default(), fields: BTreeMap::new(), layout };
+                Box::new(Block { draft: Draft::new(&id, sample.input.block.builtin, state), sample, logos: Logos::default() })
+            });
+            let picture = &mut self.settings.title_block;
+            (picture.read_at, picture.printed, picture.block) = (at, printed, block);
+        }
+        if let Some(mut block) = self.settings.title_block.block.take() {
+            block.logos = self.logos_of(ctx, &block.draft.now.layout);
+            self.settings.title_block.block = Some(block);
+        }
+    }
+
+    /// Open the pictured title block in Library ▸ Title blocks.
+    pub(crate) fn open_pictured_title_block(&mut self) {
+        let Some(id) = self.settings.title_block.block.as_ref().map(|b| b.draft.id.clone()) else { return };
+        self.close_settings();
+        self.open_title_blocks(None);
+        self.tb_refresh();
+        self.tb_open(&id);
+    }
+}

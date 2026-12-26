@@ -1481,10 +1481,10 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    // Settings ▸ Checks (Required fields) is not built yet.
-    ("fieldrules", "None yet: a read; commands and agents list the field rules"),
-    ("fieldrule", "None yet: commands and agents set a field's rule"),
-    ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("fieldrules", "a read; Settings \u{25b8} Checks lists the fields"),
+    ("fieldrule", "Settings \u{25b8} Checks: a field's Required switch, Shown as and Reset"),
+    ("applyfielddefaults", "Settings \u{25b8} Checks: Apply company defaults"),
+    ("requirenofields", "Settings \u{25b8} Checks: Require none"),
     ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
     ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
     ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),

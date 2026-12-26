@@ -65,6 +65,15 @@ pub const COLLAPSE: &str = "Collapse the Project panel";
 pub const RENAME: &str = "Page title";
 /// Said where writing is disabled.
 pub const READ_ONLY: &str = "The project is read-only.";
+
+/// The least height a card's list of `n` rows of `row_h` needs with a foot of `foot_h` under it: a row, the page bar when
+/// the rows do not all fit, and the foot.
+pub(crate) fn least_list(ui: &egui::Ui, n: usize, row_h: f32, foot_h: f32) -> f32 {
+    let whole = n as f32 * row_h + foot_h;
+    let paged = ecad_widgets::paging::LongLists::shown(ui.ctx()) == ecad_widgets::paging::LongLists::Pages && whole > ui.available_height();
+    row_h + foot_h + if paged { ecad_widgets::tokens::size::ROW_TABLE } else { 0.0 }
+}
+
 /// Said when the active page itself is asked for a preview.
 pub(crate) const ALREADY_SHOWN: &str = "This page is already shown.";
 /// Accessible labels of the header's folder buttons.
@@ -721,6 +730,7 @@ impl ProjectPanel {
         let before = self.find.clone();
         ecad_widgets::prim::Field::new(&mut self.find, ecad_widgets::prim::FieldKind::Search, crate::text::label(FIND))
             .placeholder(crate::text::label(FIND))
+            .width(ui.available_width())
             .show(ui);
         if self.find != before {
             self.relayout();
@@ -736,10 +746,15 @@ impl ProjectPanel {
         // The footer under the rows: the multi-select actions while pages are ticked, else New
         // page and New group.
         let footer_h = if self.picked.is_empty() { 36.0_f32.max(self.footer_need) } else { 70.0 };
+        let n = self.visible.len();
+        // A card too short for a row, the page bar and New page under them keeps the list: New page is on the ribbon too.
+        // What the ticked pages take is nowhere else, so it stays and the list has what is left.
+        let has_footer = !self.picked.is_empty() || ui.available_height() >= least_list(ui, n, rh, footer_h);
+        let footer_h = if has_footer { footer_h } else { 0.0 };
         let list_h = (ui.available_height() - footer_h).max(rh);
+        let list_end = (ui.cursor().top() + list_h).min(panel_rect.bottom() - footer_h);
 
         // The rows, virtualised: only the visible ones are laid out.
-        let n = self.visible.len();
         let reveal = self.reveal.take().and_then(|pi| self.visible.iter().position(|v| *v == Vis::Page(pi)));
         // Rows are exactly rh apart (the reveal and drag maths count on it).
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -748,6 +763,8 @@ impl ProjectPanel {
         let list_id = egui::Id::unique("ecad.project.list");
         let list = ui
             .allocate_ui(vec2(ui.available_width(), list_h), |ui| {
+                let clip = ui.clip_rect();
+                ui.set_clip_rect(Rect::from_min_max(clip.min, pos2(clip.right(), clip.bottom().min(list_end))));
                 ecad_widgets::paging::rows(ui, list_id, n, rh, reveal, |ui, range| {
                     // Rows are as wide as the panel (the content never widens it).
                     ui.set_max_width(panel_rect.width());
@@ -888,7 +905,10 @@ impl ProjectPanel {
             }
         }
 
-        self.footer(ui, panel_rect, writable, list.rect.bottom(), &mut out);
+        if has_footer {
+            // Under the rows and, where there is one, their page bar.
+            self.footer(ui, panel_rect, writable, ui.cursor().top().max(list.rect.bottom()).min(list_end), &mut out);
+        }
 
         // A click elsewhere (the drawing) disarms the panel.
         if ui.input(|i| i.pointer.any_pressed()) && ui.ctx().pointer_interact_pos().is_some_and(|p| !panel_rect.contains(p)) {

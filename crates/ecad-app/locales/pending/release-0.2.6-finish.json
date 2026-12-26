@@ -362,10 +362,6 @@
     "shell.home.standard_project": "D'un projet",
     "shell.home.whats_new_in": "Nouveautés de {release}",
     "shell.home.nothing_new_yet": "Rien n'est encore listé pour cette version.",
-    "shell.home.all_n_changes": {
-      "one": "{n} modification en tout",
-      "other": "Les {n} modifications"
-    },
     "shell.pick.path": "Chemin",
     "history.release_dialog.start_next_stage": "Commencer l'étape suivante à cette diffusion : Rév. {next} au lieu de {same}",
     "history.release_dialog.reissue_note": "Une petite correction de la Rév. {rev}, comme une faute de texte, peut garder son numéro :",
@@ -901,10 +897,6 @@
     "shell.home.standard_project": "Aus Projekt",
     "shell.home.whats_new_in": "Neu in {release}",
     "shell.home.nothing_new_yet": "Für diese Version ist noch nichts aufgeführt.",
-    "shell.home.all_n_changes": {
-      "one": "Die {n} Änderung",
-      "other": "Alle {n} Änderungen"
-    },
     "shell.pick.path": "Pfad",
     "history.release_dialog.start_next_stage": "Mit dieser Freigabe die nächste Stufe beginnen: Rev. {next} statt {same}",
     "history.release_dialog.reissue_note": "Eine kleine Korrektur von Rev. {rev}, etwa ein Textfehler, kann ihre Nummer behalten:",
