@@ -121,6 +121,7 @@ Several wires picked together have **Make busbar**.
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |
 | Empty page | Paste | Page properties | – | Show page in Pages | – | – | New page | – |
+| Outline of a plate or door on a panel layout page | – | Page properties | – | – | Delete enclosure | – | – | – |
 
 Text, terminal blocks and references have wheels of their own (a wire's number has **Edit number** as its wire has); a page button in the bottom bar or
 a page row in Book opens the page's wheel. See the guide for each.

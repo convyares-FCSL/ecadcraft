@@ -932,6 +932,7 @@ impl App {
             }),
             ShellRun::Calc(_) => need(open),
             ShellRun::Panels(r) => self.panels_run_enabled(r),
+            ShellRun::DeleteEnclosure => need(open).and_then(|()| self.can_delete_enclosure()),
             ShellRun::PanelLabel(r) => self.panel_label_enabled(r),
             ShellRun::Library(r) => self.library_run_enabled(r),
             ShellRun::Revision(r) => self.revision_run_enabled(r),
@@ -1179,6 +1180,11 @@ impl App {
                     }
                 }
                 ShellRun::Panels(r) => self.panels_run(r),
+                ShellRun::DeleteEnclosure => {
+                    if let Some(e) = self.enclosure_meant() {
+                        self.ask_delete_enclosure(e);
+                    }
+                }
                 ShellRun::PanelLabel(r) => self.panel_label(r),
                 ShellRun::Library(r) => self.library_run(r),
                 ShellRun::Revision(r) => self.revision_run(r),

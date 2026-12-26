@@ -292,6 +292,8 @@ pub enum App {
     Structure(crate::commands::ribbon::StructureRun),
     /// A Panels ribbon button, on the panel shown or picked.
     Panels(crate::commands::ribbon::PanelsRun),
+    /// Ask whether to delete the enclosure of the page shown, or the one picked in Panels.
+    DeleteEnclosure,
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -1221,7 +1223,7 @@ pub const ACTIONS: &[Action] = &[
         Params::App(App::PageProperties),
         "Page properties",
         Icon::Properties,
-        &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight)],
+        &[(K::EmptyPage, S::TopRight), (K::PageRow, S::TopRight), (K::Enclosure, S::TopRight)],
         ok,
     ),
     slot("page.row", "", Params::App(App::PageRow), "Show page in Pages", Icon::ShowRow, &[(K::EmptyPage, S::BottomRight)], ok),
@@ -1486,6 +1488,19 @@ pub const ACTIONS: &[Action] = &[
     slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Other view", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
     slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::Bottom)], write),
     slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::Bottom)], write),
+    Action {
+        id: "enclosure.delete",
+        command: "deleteenclosure",
+        params: Params::App(App::DeleteEnclosure),
+        label: "Delete enclosure",
+        icon: Icon::Delete,
+        group: None,
+        wheel: &[(K::Enclosure, S::Bottom)],
+        key: None,
+        search: &["remove panel", "delete cabinet", "layout page"],
+        searchable: true,
+        enabled: write,
+    },
     search_only("plc.channel", "plcchannel", Params::App(App::Template), "Channel data", Icon::Edit, &["plc", "channel", "description", "pin"]),
     search_only("plc.address", "plcaddress", Params::App(App::Template), "PLC addresses", Icon::Number, &["plc", "address", "fix addresses", "pin"]),
     // The link to a 3D program: the panel layout page's 3D layout section and the drawing's Drawing from 3D
@@ -1560,7 +1575,6 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
-    ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("panelnote", "None yet: commands and agents set a panel item's note; a cut-out's Note field sets a cut-out's"),
     ("panelbusbar", "None yet: commands and agents lay a busbar across devices on a rail"),
     ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),

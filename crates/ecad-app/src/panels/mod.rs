@@ -7,6 +7,7 @@
 //! **Update map:** none. The copy is read from the document again when the project's change count moves or
 //! another enclosure is picked.
 
+pub mod delete_enclosure;
 pub mod labels;
 pub mod questions_from_3d;
 pub mod three_d;
@@ -233,6 +234,8 @@ pub struct PanelsView {
     pub(crate) on_page: Option<EnclosureId>,
     pub(crate) three_d: three_d::ThreeD,
     pub(crate) from_3d: update_from_3d::From3d,
+    /// The question whether to delete an enclosure, while it is asked.
+    pub(crate) delete: Option<delete_enclosure::Question>,
 }
 
 impl Default for PanelsView {
@@ -268,6 +271,7 @@ impl Default for PanelsView {
             picked_enclosure: None,
             on_page: None,
             three_d: three_d::ThreeD::default(),
+            delete: None,
         }
     }
 }
@@ -843,6 +847,7 @@ pub(crate) fn enclosure_detail(
         .into_iter()
         .chain(door_fields(id, code, &card.typed, &card.door))
         .collect(),
+        asks: vec![(ecad_text_macros::tr!("commands.ribbon.delete_enclosure"), crate::pages::project_panel::Action::AskDeleteEnclosure(id))],
         ..Section::default()
     }];
     sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));

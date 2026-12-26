@@ -115,6 +115,8 @@ pub enum ShellRun {
     TableGroup,
     /// One of Panels' own actions.
     Panels(PanelsRun),
+    /// Ask whether to delete the enclosure of the page shown, or the one picked in Panels.
+    DeleteEnclosure,
     /// Label what is picked on a panel layout page, or everything on it.
     PanelLabel(LabelRun),
     /// One of the Library's own actions.
@@ -767,6 +769,7 @@ const LAYOUT: &[Group] = &[
             b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
             b("Other views", Icon::GoTo, None, Run::Action("footprint.goto")),
+            early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
     ),
@@ -1189,6 +1192,7 @@ const PANELS_MANAGER: &[Group] = &[
         &[
             b("Location", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Location))),
             b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure))),
+            early("Delete enclosure", Icon::Delete, Run::Shell(ShellRun::DeleteEnclosure)),
         ],
         &[],
     ),

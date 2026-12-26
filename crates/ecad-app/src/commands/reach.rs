@@ -163,6 +163,7 @@ pub const fn of_app(app: App) -> Reach {
         App::PlcNodes => Command("plcnodes"),
         App::Structure(r) => of_shell(ShellRun::Structure(r)),
         App::Panels(r) => of_shell(ShellRun::Panels(r)),
+        App::DeleteEnclosure => Command("deleteenclosure"),
         App::Continuation => Command("place"),
         App::AgentPanel => Window("the person's view of agent sessions; an agent reads its own with agentsession"),
         App::Coming => Window(NOT_BUILT),
@@ -289,6 +290,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             crate::commands::ribbon::LabelRun::Look(..) => "panellabel",
             crate::commands::ribbon::LabelRun::Auto(_) => "panelautoplace",
         }),
+        ShellRun::DeleteEnclosure => Command("deleteenclosure"),
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),

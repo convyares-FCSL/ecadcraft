@@ -161,6 +161,22 @@ then the enclosure.`) and writes nothing.
 A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it. Merged into another location, it
 takes its enclosure along; the merge is refused when both have one.
 
+## Delete an enclosure
+
+**Delete enclosure** asks first, with what goes and what stays counted: `Delete +CP1's enclosure and its layout page?`, `14 devices
+stay in the project, off the panel.`, `3 rails, 5 trunking runs and 2 cut-outs go.` Its link to 3D and the pictures from 3D
+go too, and the question says so. **Delete** takes them in one step, and one undo brings all of it back; **Cancel** or Esc changes
+nothing. A page with drawing on it besides the layout cannot go: the question says so instead.
+
+It is in five places:
+
+- in **Panels ▸ Layout ▸ This panel**, for the page shown;
+- in **Panels ▸ Panels ▸ Locations**, for the location picked in the list;
+- at the foot of **Identity** in the right panel;
+- on the wheel, with a right-click on the outline of the plate or the door (the Delete key with the outline selected does the same);
+- in the Browser: **Delete** on a panel layout page asks this too. Pages of one enclosure can be ticked together, not with other
+  pages.
+
 ## Draw by clicks
 
 On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
@@ -322,7 +338,6 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 
 ## Limits
 
-- Deleting an enclosure has no control yet: `deleteenclosure` only.
 - Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
   `setprop`.
 - The trunking Wires row counts the wires but has no link to them in the Wires table.

@@ -17,7 +17,6 @@ Parts of the approved design not built yet:
 - **The trunking "Wires" row's Show link**, opening the Wires table filtered to the wires the fill counts.
 - **The on-canvas fill pill** (`ecad.panel.fill`), an overlay on each trunking run that does not print; its
   token goes in `docs/reference/tokens.md`.
-- **The delete-enclosure prompt**: a control on the Enclosure section that asks before `deleteenclosure`.
 
 ## Needed to pick it up
 
