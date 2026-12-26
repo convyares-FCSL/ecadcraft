@@ -107,7 +107,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a wire list shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a wire list shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables

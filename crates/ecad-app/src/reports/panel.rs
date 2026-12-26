@@ -268,6 +268,7 @@ impl Reports {
                 self.cables.sync_rating(serial, kept);
             }
             if self.wires_shown {
+                self.wires.pages.sync((serial, p.change_count()), p.ledger.document());
                 let s = self.wires.selected().and_then(|k| self.wires.source.ids.get(k).copied()).map(RatedSubject::Wire);
                 self.wires.source.rating.sync_from_supply(serial, p, s);
             }

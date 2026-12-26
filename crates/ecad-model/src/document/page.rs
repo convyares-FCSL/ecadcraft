@@ -206,11 +206,12 @@ impl PageKind {
         }
     }
 
-    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view may
-    /// differ (a `ModifyPage` may change only those).
+    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view and
+    /// the report a report page shows may differ (a `ModifyPage` may change only those).
     pub fn same_kind(self, other: PageKind) -> bool {
         match (self, other) {
             (PageKind::PanelLayout { enclosure: a, .. }, PageKind::PanelLayout { enclosure: b, .. }) => a == b,
+            (PageKind::Report { .. }, PageKind::Report { .. }) => true,
             (a, b) => a == b,
         }
     }

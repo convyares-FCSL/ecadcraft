@@ -1,7 +1,8 @@
 //! The Page tab on a generated page (the right panel): on the
 //! cover, a row per block with its summary, **Edit…** (the shared table editor,
 //! [`crate::shell::table_editor`]) and its toggle; on a cover, revision history or contents page,
-//! the generated pages with their toggles; on any generated page, the sheet read from its type.
+//! the generated pages with their toggles; on a report page, the choices of its report
+//! ([`crate::reports::report_choices`]); on any generated page, the sheet read from its type.
 //!
 //! Each toggle is one `setdefault {key, level: "project", value}`; the editor's Save is one
 //! `projectprops {props: {…}}` (the notes, or the wire colours' or legend's rows); a generated
@@ -18,6 +19,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::pages::front::Block;
+use ecad_electrical::reports::commands::report::{ReportCmd as Report, ReportParams};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
@@ -28,6 +30,7 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
 use crate::inspector::widgets;
+use crate::reports::report_choices::{self, ReportView};
 use crate::shell::app::App;
 
 /// Stable ids (author ids).
@@ -64,6 +67,8 @@ pub struct PageView {
     /// The issued revisions, oldest first: `A · First issue · CvA · 2026-11-14`.
     pub revisions: Vec<String>,
     pub front: Vec<FrontRow>,
+    /// What a report page shows; `None` on another page, and where the report is gone.
+    pub report: Option<ReportView>,
     /// The last front page in book order (a front page turned on goes after it).
     pub last_front: Option<PageId>,
 }
@@ -75,6 +80,10 @@ pub struct PageTab {
     /// The notes being typed (`None`: showing the stored ones).
     pub notes_edit: Option<String>,
     pub error: Option<String>,
+    /// The line of a report page's filter being typed.
+    pub filter_line: crate::reports::report_choices::Typed,
+    /// The line of "What it shows" to bring into view, asked for on the ribbon.
+    pub go_to: Option<crate::reports::to_page::Aspect>,
     /// The table editor while it is open.
     pub editor: Option<crate::shell::table_editor::TableEditor>,
 }
@@ -142,6 +151,13 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
                 })
                 .collect(),
             front,
+            report: (kind == GenKind::Report)
+                .then(|| {
+                    let o = p.last_reports();
+                    let between = o.is_some_and(|o| o.offered(doc).iter().any(|(id, _)| *id == ecad_model::objects::report::BETWEEN_CABINETS));
+                    report_choices::read(doc, page, &o.map(|o| o.field_names().clone()).unwrap_or_default(), between)
+                })
+                .flatten(),
             last_front,
         })
     })
@@ -180,6 +196,9 @@ enum Do {
     Notes(String),
     Rows(&'static str, String),
     Revisions,
+    /// A change of what the report page shows.
+    Report(Box<ReportParams>),
+    ReportColumns,
     Front(GenKind, bool),
     Settings(ecad_model::StyleRef),
 }
@@ -253,6 +272,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
             },
         );
     }
+    if let Some(r) = &v.report {
+        let tab = &mut t.settings.page_tab;
+        let (typed, go_to) = (&mut tab.filter_line, tab.go_to.take());
+        let (title, summary) = (tr!("reports.report_choices.section"), tr!("reports.report_choices.live"));
+        widgets::section(ui, &mut folded, full, report_choices::SECTION, title, summary, false, |ui| {
+            let (change, edit) = report_choices::show(ui, r, typed, go_to, writable);
+            todo.extend(change.map(|p| Do::Report(Box::new(p))));
+            todo.extend(edit.then_some(Do::ReportColumns));
+        });
+    }
     widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
         widgets::read(ui, tr!("page_types.page_kind"), crate::text::label(v.kind.title()), "ecad.page.sheet.kind");
         // The type with a small Edit… like the block rows: Settings ▸ Page types at it.
@@ -285,6 +314,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
             crate::shell::table_editor::Outcome::Save => {
                 match what {
                     "notes" => todo.push(Do::Notes(notes_text(&ed.rows))),
+                    report_choices::EDITS_COLUMNS => {
+                        let columns = report_choices::columns(&ed.rows).ok();
+                        todo.extend(columns.map(|c| Do::Report(Box::new(ReportParams { columns: Some(c), ..Default::default() }))));
+                    }
                     "wire_colours" => todo.push(Do::Rows(ecad_electrical::pages::front::WIRE_ROWS_KEY, rows_text(&ed.rows))),
                     _ => todo.push(Do::Rows(ecad_electrical::pages::front::LEGEND_ROWS_KEY, rows_text(&ed.rows))),
                 }
@@ -358,6 +391,7 @@ fn check_rows(what: &str, rows: &[crate::shell::table_editor::Row]) -> Result<()
     match what {
         "notes" => ecad_electrical::pages::front::check_notes(&notes_text(rows)).map_err(AppError::from),
         "revisions" => Ok(()),
+        report_choices::EDITS_COLUMNS => report_choices::columns(rows).map(|_| ()),
         _ => ecad_electrical::pages::front::check_overrides(&rows_text(rows)).map_err(AppError::from),
     }
 }
@@ -389,6 +423,17 @@ fn act(t: &mut App, v: &PageView, d: Do) {
         Do::Revisions => {
             t.settings.page_tab.editor = None;
             t.open_revisions();
+            Ok(())
+        }
+        Do::Report(p) => {
+            let r = t.call::<Report>(ReportParams { page: Some(v.page), ..*p }).map(|_| ()).map_err(|e| e.to_string());
+            if r.is_ok() {
+                t.settings.page_tab.editor = None;
+            }
+            r
+        }
+        Do::ReportColumns => {
+            t.settings.page_tab.editor = v.report.as_ref().map(|r| report_choices::editor(r, writable));
             Ok(())
         }
         Do::Rows(key, text) => {

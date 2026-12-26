@@ -24,7 +24,8 @@ impl App {
         match run {
             ReportPageRun::List if kind == GenKind::Cover => Err(Greyed::from(tr!("reports.page.the_cover_has_no_list"))),
             ReportPageRun::Export(_) if !release::page_has_rows(kind) => Err(Greyed::from(tr!("reports.page.no_rows"))),
-            ReportPageRun::List | ReportPageRun::Export(_) => Ok(()),
+            ReportPageRun::Properties(_) if kind != GenKind::Report => Err(Greyed::from(tr!("reports.report_choices.why_greyed"))),
+            ReportPageRun::List | ReportPageRun::Export(_) | ReportPageRun::Properties(_) => Ok(()),
         }
     }
 
@@ -34,6 +35,11 @@ impl App {
         match run {
             ReportPageRun::List => self.show_list_of(kind, strip),
             ReportPageRun::Export(to) => self.export_page(to),
+            ReportPageRun::Properties(a) => {
+                self.open_card(crate::shell::cards::Card::Page);
+                self.settings.inspector.folded.set_folded(crate::reports::report_choices::SECTION, false, false);
+                self.settings.page_tab.go_to = Some(a);
+            }
         }
     }
 

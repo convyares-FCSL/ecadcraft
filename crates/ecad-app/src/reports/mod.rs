@@ -7,4 +7,6 @@ pub(crate) mod list;
 pub(crate) mod page_tools;
 pub mod panel;
 pub mod report;
+pub mod report_choices;
+pub mod to_page;
 pub(crate) mod windows;

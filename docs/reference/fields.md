@@ -301,7 +301,7 @@ one of them only once it is changed.
 | Name | typed | yes |
 | Where: the whole project, a location and all in it, or between cabinets | typed | yes |
 | Columns, each with a heading of its own if wanted | typed | yes |
-| Filter: lines of a field, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
+| Filter: lines of a field or any column, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
 | Sort: up to three fields, each up or down | typed | no |
 | Group: a field, and whether each heading starts a sheet | typed | no |
 | Roll up: the level its locations are shown to | typed | no |

@@ -553,7 +553,7 @@ What a small team does with a finished drawing.
 | REP-6 W | Output sets (workshop, customer, site), each keeping its pages and settings | Built | Design |
 | REP-8 W | PDF bookmarks, and references you can click | Built | Design |
 | REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: set in Publish, on screen and in print | Built | Design |
-| REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: the wire list and the wires between cabinets, by command, for their page, its export and a release. Left: a window to set them, keeping a list on screen as a report, **Update page**, and the other lists | Owner |
+| REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: the wire list and the wires between cabinets, for their page, its export and a release: from the list on screen by **Add to project** and **Update page**, on the page's Properties, or by command. Left: the other lists, the connector plan, setting the level its locations roll up to on screen, and keeping a report for other projects | Owner |
 | REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 W | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Built | Design |

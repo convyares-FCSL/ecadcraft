@@ -54,6 +54,10 @@ pub struct NewpageParams {
     /// The report the page shows, by its id or name, such as "Wire list": a page of that report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
+    /// A page of a new report, made in the same transaction (one undo removes both): its choices, as `report` takes them; not
+    /// with `report`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_report: Option<ecad_electrical::reports::commands::report::ReportParams>,
     /// A generated page's kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generated: Option<ecad_model::GenKind>,
@@ -136,14 +140,19 @@ impl Command for Newpage {
         if let Some(location) = params.location.clone() {
             return panel_page(params, &location, s);
         }
-        let report = match &params.report {
-            None => None,
-            Some(said) => Some(in_project(s, |p, _, _| {
+        let report = match (&params.report, &params.new_report) {
+            (Some(_), Some(_)) => return Err(CmdError::input("`new_report` makes the page's report; leave out `report`")),
+            (None, None) => None,
+            (None, Some(new)) => Some(in_project(s, |p, _, _| {
+                let (id, r, name) = ecad_electrical::reports::commands::report::plan_new(p.ledger.document(), &mut p.ids, new)?;
+                Ok((id, name, Some(ecad_model::Op::CreateReport { id, report: r })))
+            })?),
+            (Some(said), None) => Some(in_project(s, |p, _, _| {
                 let (id, r) = ecad_electrical::reports::commands::report::find(p.ledger.document(), said)?;
-                Ok((id, r.name.to_string()))
+                Ok((id, r.name.to_string(), None))
             })?),
         };
-        let kind = rules::new_page_kind(params.generated, params.style, params.strip, report.as_ref().map(|(id, _)| *id))?;
+        let kind = rules::new_page_kind(params.generated, params.style, params.strip, report.as_ref().map(|(id, ..)| *id))?;
         let default_title = match (kind.generated, kind.style) {
             (Some(ecad_model::GenKind::TerminalBlocks), Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic)) => {
                 ecad_electrical::terminal_strips::pages::TITLE
@@ -158,14 +167,18 @@ impl Command for Newpage {
                 _ => ecad_electrical::terminal_strips::pages::Style::Table,
             };
             let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
-            let title = params
-                .title
-                .or(type_title)
-                .or(of_strip)
-                .or(report.map(|(_, name)| ecad_electrical::language::Language::of(p.ledger.document()).say(&name).to_string()));
+            let (report_name, made) = report.map(|(_, name, made)| (name, made)).unzip();
+            let title = params.title.or(type_title).or(of_strip).or(report_name.map(|name| {
+                let doc = p.ledger.document();
+                let name = ecad_electrical::language::Language::of(doc).say(&name).to_string();
+                // Pages of reports of their own are told apart by a number.
+                let taken = |t: &String| made.is_some() && doc.pages().values().any(|x| x.title.as_str() == t);
+                let numbered = (2u32..).map(|n| format!("{name} {n}"));
+                std::iter::once(name.clone()).chain(numbered).find(|t| !taken(t)).unwrap_or_default()
+            }));
             let title = title.unwrap_or_else(|| ecad_electrical::language::Language::of(p.ledger.document()).say(default_title).to_string());
             // A new folder for it: added first, in the same transaction.
-            let (folder, before) = match &params.new_folder {
+            let (folder, mut before) = match &params.new_folder {
                 Some(_) if params.folder.is_some() || params.after.is_some() => {
                     return Err(CmdError::input("`new_folder` makes the page's folder; leave out `folder` and `after`"));
                 }
@@ -176,6 +189,7 @@ impl Command for Newpage {
                 }
                 None => (params.folder, Vec::new()),
             };
+            before.extend(made.flatten());
             let (id, number, add) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, folder, params.after, &before)?;
             let mut ops = before;
             ops.extend(add);
@@ -191,7 +205,7 @@ impl Command for Newpage {
 
 /// `newpage {location}`: the location's panel layout page, opened (made first when it has none).
 fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<NewpageReply, CmdError> {
-    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() || params.report.is_some() {
+    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() || params.report.is_some() || params.new_report.is_some() {
         return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `report`, `strip` and `style`"));
     }
     let detail = match (params.rail, params.rails.clone(), params.area) {

@@ -392,6 +392,8 @@ pub struct Dialogs {
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
     /// Add to project (a generated page), when open.
     pub add_page: Option<crate::pages::add_page::AddPage>,
+    /// Add to project or Update page from a list whose choices a report page takes, when open.
+    pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
     /// Find and replace, when open.
@@ -572,6 +574,7 @@ impl App {
                 excel: None,
                 import_list: None,
                 add_page: None,
+                to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
@@ -786,6 +789,7 @@ impl App {
         self.labels_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
+        self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());

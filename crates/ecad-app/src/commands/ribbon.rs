@@ -87,6 +87,8 @@ pub enum ShellRun {
     ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
+    /// Put the shown list's choices on the page that shows it.
+    TableUpdatePage,
     /// Open **Labels**: the files for the label printer.
     Labels,
     /// The shown table's column chooser.
@@ -144,6 +146,8 @@ pub enum Menu {
     ExportParts,
     /// The ways to mirror, under Mirror X's own click.
     Mirror,
+    /// Another page of a list that has one, under Update page's own click.
+    AnotherPage,
 }
 
 impl Menu {
@@ -162,6 +166,7 @@ impl Menu {
                 TableExport::Excel => g("Export", 0, &[PARTS_EXCEL, PARTS_CSV], &[]),
             },
             Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
+            Menu::AnotherPage => g("Page", 0, &[ADD_PAGE], &[]),
         }
     }
 }
@@ -171,6 +176,7 @@ impl Run {
     pub const fn more(self) -> Option<Menu> {
         match self {
             Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
+            Run::Shell(ShellRun::TableUpdatePage) => Some(Menu::AnotherPage),
             _ => None,
         }
     }
@@ -269,6 +275,8 @@ pub enum ReportPageRun {
     List,
     /// The page's rows, as CSV or Excel.
     Export(TableExport),
+    /// Its columns, group or filter: the page's Properties, at that line.
+    Properties(crate::reports::to_page::Aspect),
 }
 
 /// What a Publish \u{25b8} Revisions ribbon button does.
@@ -528,7 +536,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
-pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
 pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
 pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
 pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
@@ -651,7 +658,11 @@ const REPORT: &[Group] = &[
     g(
         "Show",
         0,
-        &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
+        &[
+            b("Columns", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Columns)))),
+            b("Group", Icon::Number, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Group)))),
+            b("Filter", Icon::Filter, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Filter)))),
+        ],
         &[],
     ),
     g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks))], &[]),
@@ -892,7 +903,10 @@ const GO_TO: Group = g(
     &[],
 );
 /// A table as a page of the book: this is its report.
-const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage)), LABELS], &[]);
+const REPORT_GROUP: Group = g("Report", 1, &[ADD_PAGE, LABELS], &[]);
+const ADD_PAGE: Button = b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage));
+/// [`REPORT_GROUP`] of a list that a page shows already; Add to project is in its list, for another page.
+const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, None, Run::Shell(ShellRun::TableUpdatePage)), LABELS], &[]);
 /// The labels of the whole project, for the label printer.
 const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
@@ -994,15 +1008,13 @@ const PARTS_LIST: &[Group] = &[
 ];
 
 /// Wiring ▸ Wires: wires are drawn, not added here, so Add and Duplicate are greyed and say so.
-const WIRES: &[Group] = &[
-    ROWS,
-    g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
-    g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]),
-    REPORT_GROUP,
-    GO_TO,
-    EDITORS,
-];
+const WIRES: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_GROUP, GO_TO, EDITORS];
+const WIRES_NUMBER: Group = g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]);
+const WIRES_SHOW: Group = g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
+const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]);
+
+/// [`WIRES`] once a page shows the wire list.
+pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
 const CABLES: &[Group] = &[

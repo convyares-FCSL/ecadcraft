@@ -380,7 +380,7 @@ impl App {
     }
 
     /// Leave the list for Draw, unless a page is open beside it. Going to a panel's page then changes to Panels.
-    fn show_pages(&mut self) {
+    pub(crate) fn show_pages(&mut self) {
         if self.shell.state.companion.is_none() {
             self.set_workspace(Workspace::Draw);
         }

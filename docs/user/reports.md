@@ -425,6 +425,30 @@ is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire typ
 - A cable's cores are not loose wire: they are counted on **Cable types**, with their cable. Wires with no type are the last rows,
   `(no type)`.
 
+### From a list to its page
+
+The list in **Wiring ▸ Wires** is yours to search, sort, group and hide columns in: that changes nothing in the project and
+no page. When the list is as you want it in the book, put it there:
+
+- **Add to project** (on the ribbon and beside the list) adds a page of it. When something is chosen on the list, a small box
+  says what, one line each: **Search**, **Sort**, **Group**, **Columns**. Leave the tick on what the page should have.
+  **Where** is the whole project, one location, or between cabinets. With nothing chosen there is no box, and the page is
+  added at once.
+- **Update page** takes its place once a page shows the list; Add to project stays under its arrow, for another page. The box
+  says what would change on the page. With several pages it asks which, by number and title. The page keeps its place, its own
+  headings and whether a group starts a sheet. One undo takes it back.
+- A note beside the list, `Page 12 shows a different sort`, says when no page shows the list as you have it, and names the
+  nearest. Click it to open the page. It is only a note, and goes once they agree. The grouping the list opens with does not
+  count until you choose one.
+
+A page finds, sorts and groups as the list does, with blanks last. A search looks in every column a report can have, shown or
+not: a cable's name finds its cores. **Rating** and **Status** are on the screen alone: when the list is sorted by one, or the
+search finds wires by one, the box says so and leaves it out.
+
+**On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
+changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
+other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own.
+
 ### Change what a report lists
 
 Each of these lists is a **report**: which columns, which wires, in what order, under which headings and of which place. Its
@@ -432,7 +456,7 @@ page, that page's **Export** and the file a release writes all read it, so they 
 is yours to search, filter, sort and group as you like: that changes no report, and its own **Export** writes the rows and
 columns you see.
 
-A report is changed by command for now:
+By command:
 
 - `report {"report": "Wire list", "where": {"location": "+CP1"}}`: the wires with **both** ends in `+CP1` or in a location
   under it. `"where": "project"` is the whole project again, and `"between_cabinets"` the wires between cabinets.
@@ -443,7 +467,11 @@ A report is changed by command for now:
   true` starts each on a sheet of its own. `"no_group": true` takes the headings off.
 - `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`: the columns in order, each with a heading
   of its own if you like.
+- A filter line with no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
 - `"roll_up": "2"` shows its locations to that level.
+
+`"page"` in place of `report` changes what one page shows, and no other page. `newpage {"new_report": {…}}` makes a page with a
+report of its own, with the same choices.
 
 Leave `report` out to make a new one (`{"name": "Loom 1", "copy": "Wire list"}`), and `reportremove {"report": "Loom 1"}`
 removes it. The two that come with ECAD are there in every project; removed, they are as they came. `wirelist {"report":
@@ -512,10 +540,12 @@ With a report page shown, Draw's first ribbon tab is about that page:
 - **Export CSV** puts the page's rows on the clipboard, and **Export Excel** saves them as a workbook, under the names the
   project gives its fields. They are the rows of the release's list of that kind; a page of one strip gives that strip's.
   A cover and a network page have no rows.
+- **Columns**, **Group** and **Filter** go to that line in the Properties of a [wire list page](#from-a-list-to-its-page). On the
+  other report pages they are greyed.
 
 ## Limits
 
 - **Row of this line** is greyed: a line of a report page cannot be picked yet.
-- Only the wire lists can be changed as [a report](#change-what-a-report-lists), and only by command. Every other report has one built-in table layout.
+- Only the wire lists can be changed as [a report](#change-what-a-report-lists). Every other report has one built-in table layout.
 - The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.
