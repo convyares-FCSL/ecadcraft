@@ -140,7 +140,8 @@ impl Mcp {
                     ));
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err(format!("{} closed its output during {method} (its log: {})", self.name, self.stderr.display()));
+                    let ending = self.ending();
+                    return Err(format!("{} closed its output during {method}: {ending} (its log: {})", self.name, self.stderr.display()));
                 }
             };
             let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -149,6 +150,19 @@ impl Mcp {
                     return Err(format!("{} {method}: {}", self.name, v["error"]));
                 }
                 return Ok(v["result"].clone());
+            }
+        }
+    }
+
+    /// How the program ended, once its output is closed: its exit code tells a fault of its own from a run that was stopped from outside.
+    fn ending(&mut self) -> String {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return status.to_string(),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+                Ok(None) => return "it still runs".into(),
+                Err(e) => return e.to_string(),
             }
         }
     }
