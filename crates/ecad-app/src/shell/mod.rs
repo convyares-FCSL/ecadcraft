@@ -3,7 +3,7 @@
 //! - the title bar: ECAD, Home, File, save, undo, redo, `project › page`, the agent icon, Settings,
 //!   help, Report a bug, the version and the window's buttons ([`title_bar`]);
 //! - the ribbon under it: the workspace tile and its switcher (nine workspaces, Ctrl+1 to Ctrl+9),
-//!   the workspace's tabs with Search commands (Ctrl+K) at the right, and the tools in captioned
+//!   the workspace's tabs with Search commands (Ctrl+Space) at the right, and the tools in captioned
 //!   groups ([`ribbon`]); the tool groups' state (last-used tools, the wheel, the intent line) is
 //!   kept in [`tool_strip`];
 //! - the panel slot at the left while a panel is open on a page: Book, Devices or History,
@@ -796,7 +796,7 @@ impl App {
             r.hidden = reports.is_none();
             r.preview = preview;
         }
-        // The Library shows its own browser; the search (Ctrl+K) floats everywhere.
+        // The Library shows its own browser; the search (Ctrl+Space) floats everywhere.
         self.search.host = None;
         if w != Workspace::Library && std::mem::take(&mut self.shell.search_from_library) {
             self.search.open = false;

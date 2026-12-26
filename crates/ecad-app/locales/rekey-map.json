@@ -691,7 +691,6 @@
   "File": "developer.debugger.file",
   "File missing; showing the kept copy": "inspector.underlay_page.file_missing_showing_the_kept_copy",
   "File: {file_bytes} bytes": "developer.debugger.file_file_bytes_bytes",
-  "Files dropped on the window are not opened. Open a project from the Project menu.": "shell.app.files_dropped_on_the_window_are",
   "Fill": "inspector.panel_page.fill",
   "Fill in the <placeholders>, then press Enter.": "shell.wheel.fill_in_the_placeholders_then_press",
   "Fill limit": "inspector.panel_page.fill_limit",

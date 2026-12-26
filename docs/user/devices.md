@@ -19,7 +19,7 @@ points are in [Wires](wires.md).
    the page; each further click places another. Press **P**, or **Change** on the chip, to open
    the picker again. Esc, or the picker's **×**, ends the tool.
 
-Ctrl+K finds symbols too. **Place on page N** in the Library places the selected symbol. A new
+Ctrl+Space finds symbols too. **Place on page N** in the Library places the selected symbol. A new
 device takes the next free number of its prefix. Tags and connection point labels are drawn
 beside every symbol. A label sits beside its lead; where it would cross the symbol's own drawing (the bar of a normally
 closed contact), it moves along the lead, or to the lead's other side, until it is clear.
@@ -116,7 +116,7 @@ command line says so.
 - Hovering any of its main symbols says where the others are (**Also drawn on: 110/B3**). A row of **Where it is
   drawn** goes to one, and so does `refgoto {"source": "<symbol id>"}` from a main symbol with no contacts (with them,
   give the `target`).
-- **Make main symbol** (Ctrl+K, or `mainsymbol {"representation": id}`) makes an additional main symbol
+- **Make main symbol** (Ctrl+Space, or `mainsymbol {"representation": id}`) makes an additional main symbol
   the main one; the main one it had becomes additional.
 - An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn
   again with a symbol of your own is drawn twice. To keep only your symbol, delete the first drawing and
@@ -132,7 +132,7 @@ command line says so.
 Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
 can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
 
-- **Link symbols** (Ctrl+K, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
+- **Link symbols** (Ctrl+Space, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
   others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
 - The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
   side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
@@ -430,7 +430,7 @@ answers is in `describe_command`.
 
 ## Numbering and renumbering
 
-**Renumber** (Ctrl+K **Renumber**, or **Renumber…** in the Terminal group) opens the Renumber
+**Renumber** (Ctrl+Space **Renumber**, or **Renumber…** in the Terminal group) opens the Renumber
 dialog: **What** (Devices, Cables, Wires, Terminal blocks, All), **Which** (All, the selection,
 Provisional, a Prefix, a Folder), **Start**, and a preview of every row, old → new, in
 **drawing order**: page in book order, then column, then row of the sheet grid. **Apply n** writes
@@ -452,7 +452,7 @@ it as one undo step.
 
 **Settings ▸ Tags and numbering ▸ Provisional tags until Finalise** gives new devices
 `-K?1`, cables `-W?1` and new nets `24V-?` until you finalise. Checks lists each provisional tag
-and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+K) numbers
+and the provisional wire numbers, each with **Finalise**. **Finalise numbering** (Ctrl+Space) numbers
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
 asks first: **Finalise numbering now**, **Issue anyway** or **Cancel**.
 
@@ -475,7 +475,7 @@ Enter or **Run**.
 
 1. **Draw a rectangle.** `line 0,0 40,0 40,20 0,20 c` draws four lines.
 2. **Make it a device.** Select the four lines by dragging a box around them, then type
-   `convertcomponent` (or Ctrl+K **Make component**). The reply is
+   `convertcomponent` (or Ctrl+Space **Make component**). The reply is
    `Device <id> created from 4 objects.` Note the ID. The rectangle now selects as one.
 3. **Give it a connection point.**
    `addconnectionpoint {"handle":"<handle of the right-hand line>","at":[40,10]}` puts connection

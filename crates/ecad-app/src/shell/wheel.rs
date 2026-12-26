@@ -2,7 +2,7 @@
 //! classifies what is under the cursor (`ecad_engine::pointer::kind`) and opens that kind's
 //! wheel there; a right-click on a page row in the Pages tab opens the page row's wheel. Choosing
 //! a slot runs its action ([`crate::shell::app::App::run_action`]), the same path the tool strip, the keys and
-//! Ctrl+K use.
+//! Ctrl+Space use.
 //!
 //! While a tool runs, a right-click is Enter (it finishes the step) and opens
 //! no wheel. Over Lists, Library and Publish the page is hidden and does not answer.
@@ -111,7 +111,7 @@ impl crate::shell::app::App {
         self.shell.tools.was_running = self.cad.session.running.is_some();
     }
 
-    /// A page or action Ctrl+K picked: show the page, or run the action on the selection (or
+    /// A page or action Ctrl+Space picked: show the page, or run the action on the selection (or
     /// start its tool).
     fn search_ran(&mut self) {
         let Some(pick) = self.search.ran.take() else { return };
@@ -341,7 +341,7 @@ impl crate::shell::app::App {
             Some(Refusal { what: what.to_string(), why, page: target.and_then(|t| t.page), at: target.map(|t| t.at), refused: true });
     }
 
-    /// The object the selection names, for an action run from a key or Ctrl+K: classified at
+    /// The object the selection names, for an action run from a key or Ctrl+Space: classified at
     /// its first handle (as if the wheel opened there).
     pub fn target_from_selection(&mut self) -> Option<Target> {
         let sel = self.cad.session.selection();
@@ -391,7 +391,7 @@ impl crate::shell::app::App {
     }
 
     /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
-    /// key or Ctrl+K). `choice` is a short list's value.
+    /// key or Ctrl+Space). `choice` is a short list's value.
     ///
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
@@ -495,7 +495,7 @@ impl crate::shell::app::App {
             Params::Choose(Choices::CableViews | Choices::Cables) | Params::CableView(_) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let cable = self.cable_of(t).ok_or_else(need).map_err(AppError::refused)?;
-                // The wheel's list gives the view chosen; a Ctrl+K item names its own.
+                // The wheel's list gives the view chosen; a Ctrl+Space item names its own.
                 let view = match a.params {
                     Params::CableView(v) => Some(v),
                     _ => choice.and_then(|v| serde_json::from_value::<ViewParam>(v).ok()),

@@ -46,7 +46,7 @@ pub struct Target {
     /// A device's symbols on other pages; a cable's references.
     pub others: usize,
     /// `at` is where the person pointed (the wheel's right-click), so a form may take it as its
-    /// click; otherwise (a key or Ctrl+K on the selection) the object is given by its handle.
+    /// click; otherwise (a key or Ctrl+Space on the selection) the object is given by its handle.
     pub pointed: bool,
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.

@@ -1,5 +1,5 @@
 //! The ribbon under the title bar, as the suite's: the workspace tile at the left, then the tabs with
-//! Search commands (Ctrl+K) at the right, the tools in captioned groups and, in two rows, the groups'
+//! Search commands (Ctrl+Space) at the right, the tools in captioned groups and, in two rows, the groups'
 //! captions under them. Its contents are data ([`crate::commands::ribbon`]).
 //!
 //! - **The tile** shows the workspace and opens the switcher: the nine workspaces under four
@@ -312,7 +312,7 @@ pub(crate) fn tab_label(tab: Tab, w: Workspace, page: PageType) -> &'static str 
     }
 }
 
-/// Search commands at the right of the tab row (Ctrl+K), when there is room.
+/// Search commands at the right of the tab row (Ctrl+Space), when there is room.
 pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
     let w = SEARCH_W.min(row.right() - space::S - left);
     if w < SEARCH_W / 2.0 {

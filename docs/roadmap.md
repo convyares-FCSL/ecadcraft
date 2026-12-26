@@ -552,7 +552,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 60 greyed ribbon entries | Review |
 | UI-3 | Step to the next or previous check from the ribbon, and pages in a long Checks table | Greyed | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
-| UI-10 | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Not built; Ctrl+K searches too | Design |
+| UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |

@@ -1,6 +1,6 @@
 //! In the app at 1920 × 1080: the wheel on the page and on a page row, the
 //! intent line in place of the command line, every key, the tool groups and
-//! Ctrl+K over pages, tags, symbols and actions.
+//! Ctrl+Space over pages, tags, symbols and actions.
 
 use ecad_app::shell::app::App;
 use ecad_app::shell::{Workspace, intent};
@@ -414,7 +414,7 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     assert!(h.state().search.open);
     let find = |h: &mut H, q: &str, want: &str| {
         h.state_mut().search.query = q.into();
@@ -440,7 +440,7 @@ fn ctrl_k_finds_a_page_a_tag_a_symbol_and_an_action_and_runs_the_action() {
         p.read(&mut t.cad.session, |p, _| ecad_engine::checks::handles_of(p, page1, ecad_electrical::checks::Object::Wire(wire))).unwrap()
     };
     h.state_mut().cad.session.set_selection(handles);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     h.state_mut().search.open = true;
     h.state_mut().search.query = "fix number".into();
     h.run_steps(3);
@@ -511,7 +511,7 @@ fn a_page_is_duplicated_from_its_row_and_from_the_ribbon() {
     assert_eq!(pages(&mut h), n + 2, "{:?}", h.state().cad.session.log.last());
 }
 
-/// The wheel, the intent line, a ribbon group's tools and Ctrl+K at 1920 × 1080, for a person to look at (written
+/// The wheel, the intent line, a ribbon group's tools and Ctrl+Space at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).
 #[test]
@@ -563,10 +563,10 @@ fn screenshots_for_the_owner() {
     h.run_steps(3);
     shot(&h, "041-flyout.png");
     keys(&mut h, Modifiers::NONE, Key::Escape);
-    // Ctrl+K over actions.
+    // Ctrl+Space over actions.
     h.event(Event::PointerMoved(h.state().shell.slots.unwrap().main.center()));
     h.run_steps(2);
-    keys(&mut h, Modifiers::COMMAND, Key::K);
+    keys(&mut h, Modifiers::COMMAND, Key::Space);
     h.state_mut().search.query = "wire".into();
     h.run_steps(4);
     shot(&h, "041-search.png");

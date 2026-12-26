@@ -61,7 +61,7 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 
 - From the page: **Device ▸ Symbol** and its picker ([Devices](devices.md#place-a-device)).
 - From the Library: select a tile and click **Place** in the ribbon; then click on the page.
-- From search: Ctrl+K and a symbol's name.
+- From search: Ctrl+Space and a symbol's name.
 - Typed: `place {"symbol":"<key>","at":[x,y]}`. A project symbol's key places its newest version.
 
 ## Draw a new symbol
@@ -127,7 +127,7 @@ by hand on the device stays. Which points are + and - is always the symbol's.
 A project keeps its own copy of every built-in symbol it uses, so a drawing does not change when a newer ECAD draws a
 built-in differently. When the project's copy is older than the library's, the Symbol library shows **Update from
 library (n)** under its filters, with how many built-in symbols are older, and the Checks list has a
-**Built-in symbols older than the library** note with the same button (Ctrl+K: **Update built-in symbols from
+**Built-in symbols older than the library** note with the same button (Ctrl+Space: **Update built-in symbols from
 library**).
 
 The update moves every copy of those symbols to the library's version in one step; undo puts the older drawing back.

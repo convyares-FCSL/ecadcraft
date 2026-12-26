@@ -65,7 +65,7 @@ Right-click the slash for the cable's wheel:
   offered and no wire takes it. A cable with no core to take is listed but can't be picked. A
   click on the slot itself makes a new cable with the wire. Typed: `cableadd {"wires":["<id>"]}`, with `"cable":"<id>"` for a cable that exists and
   `"cores":["3"]` for the core each wire takes.
-- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+K. The wire,
+- **Take a wire off:** **Take off cable** on its wheel, where **Add to cable** stands for a wire in no cable; also in Ctrl+Space. The wire,
   its number and its lines stay; its core is spare again and leaves the slash. Typed:
   `cabletakeoff {"wires":["<id>"]}`. A wire that goes on to another page with the cable stays in it until the cable's
   reference there is deleted: the slot is greyed and says so.
@@ -135,7 +135,7 @@ the Symbol library), drawn on the cable and never a device: it has no connection
 the wire list stay exactly as they were, and the cores still list under the cable.
 
 - **Draw one:** pick **Cable mark** under **Cable** on the Draw ribbon (or **Twisted pair** or **Cable screen** in the Symbol
-  library, or Ctrl+K ▸ **Cable mark**), then click
+  library, or Ctrl+Space ▸ **Cable mark**), then click
   between the two cores. **Twist**, **Screen** and **All cores** at the prompt switch between them; the tool stays on
   until Enter.
 - **Which cores:** the pair or group of the nearest core, where the cable's cores have one (a twist takes two of them, a
@@ -155,7 +155,7 @@ default the one whose core is nearest `at`; `degrees` the cores' direction there
 
 ## Core labels
 
-The cable wheel's **Core labels** (or Ctrl+K **Core label**): click a wire of the cable and type
+The cable wheel's **Core labels** (or Ctrl+Space **Core label**): click a wire of the cable and type
 its core number or colour (`1`, `BK`), Enter; the prompt moves on to the next wire. Enter with
 nothing typed leaves a label as it was; a single `.` clears it. `u` undoes one label at a time.
 
@@ -172,7 +172,7 @@ A cable is shown **traditional** (every wire, and the slash) or as a **fan**: a 
 type) on a thick trunk that joins a thick spine at each end, a curved bend where each
 wire leaves the spine, and a thin tail to each wire end with its core label and wire number.
 
-- Switch with the cable wheel's **Cable view**, or Ctrl+K **Cable view** and a click on the cable.
+- Switch with the cable wheel's **Cable view**, or Ctrl+Space **Cable view** and a click on the cable.
   With several objects selected it switches every cable they name: if all are fans they all go
   back, otherwise they all become fans.
 - The view changes only what is drawn: nothing is written to the project, the change count does
@@ -182,7 +182,7 @@ wire leaves the spine, and a thin tail to each wire end with its core label and 
 - Editing the fan itself is refused: `This cable is shown in fan view; switch to traditional view
   to edit.` Moving a device whose connection points have fan wires attached is allowed; the fan
   follows.
-- **Join** (the wheel's slot, or Ctrl+K **Cable join**): click the fan near an end, then where the
+- **Join** (the wheel's slot, or Ctrl+Space **Cable join**): click the fan near an end, then where the
   trunk should join that end's spine; **Middle** puts it back. The join stays on the spine between
   the outermost wires.
 - Thick and thin show with lineweights on, which ECAD turns on when it opens or creates a project.
@@ -215,7 +215,7 @@ the project: it is saved, counts as a change and undoes.
   the project; a cable set apart from it keeps its own.
 - Typed: `cableview {"cable":"<id>","view":"text"}` draws one cable as text; `"view":"traditional"` gives it its
   slash again.
-- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+K **Draw cable as text** and
+- The cable wheel's **Cable view** lists **Traditional**, **Fan** and **As text**. Ctrl+Space **Draw cable as text** and
   **Draw cable with a slash** act on the selected cable, or on the cable of a selected core: a text cable has no
   slash to right-click, so select one of its cores (or find it in Wiring ▸ Cables).
 - A core whose wire runs over several long legs prints its line on each leg at least `wire.cable_text.leg_min` long

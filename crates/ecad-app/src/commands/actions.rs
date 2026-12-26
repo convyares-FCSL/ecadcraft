@@ -1,7 +1,7 @@
 //! The action table: where a person finds each
 //! command. A command (`CommandSpec`, in ecad-engine's engine) says **what** happens; an [`Action`]
 //! says where it appears: in a tool group's flyout, in fixed slots of an object kind's wheel, on a
-//! key, and under which words Ctrl+K finds it. Nothing here defines a command: every action runs
+//! key, and under which words Ctrl+Space finds it. Nothing here defines a command: every action runs
 //! a registered command by id (or, for the few things only the window does, such as showing a
 //! row, names [`Params::App`]); a test checks every id is registered and every user-visible ECAD
 //! command appears in an action or in [`PROGRAMMATIC_ONLY`].
@@ -454,9 +454,9 @@ pub struct Action {
     /// Its fixed slots, per kind.
     pub wheel: &'static [(ObjectKind, Slot)],
     pub key: Option<Key>,
-    /// Extra words Ctrl+K finds it by (with the label).
+    /// Extra words Ctrl+Space finds it by (with the label).
     pub search: &'static [&'static str],
-    /// Whether Ctrl+K lists it (Undo and Redo are keys only).
+    /// Whether Ctrl+Space lists it (Undo and Redo are keys only).
     pub searchable: bool,
     pub enabled: fn(&Context) -> Enabled,
 }
@@ -478,7 +478,7 @@ impl Action {
         matches!(self.params, Params::Start | Params::StartWith(_))
     }
 
-    /// Whether Ctrl+K finds it for `query` (every word of the query in its label or search words,
+    /// Whether Ctrl+Space finds it for `query` (every word of the query in its label or search words,
     /// case-insensitive).
     pub fn matches(&self, query: &str) -> bool {
         if !self.searchable {
@@ -715,9 +715,9 @@ pub const ACTIONS: &[Action] = &[
     ),
     // The Terminal flyout's foot (not one of its tools): the Terminal manager, Project ▸ Terminals.
     group_app("terminal_block.manager", "", App::TerminalStripRow, "Terminal manager", Icon::ShowRow, None, &["terminal plan", "strips"], ok),
-    // ---- PLC: the node overview, then the card commands through their templates, as Ctrl+K
+    // ---- PLC: the node overview, then the card commands through their templates, as Ctrl+Space
     // ran them before.
-    // The Agent panel, found by Ctrl+K.
+    // The Agent panel, found by Ctrl+Space.
     group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
     group_app("plc.nodes", "", App::PlcNodes, "PLC nodes and slots", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
     group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "slot page", "detail"], write),
@@ -826,7 +826,7 @@ pub const ACTIONS: &[Action] = &[
         label: "Mirror",
         icon: Icon::Mirror,
         group: None,
-        // Edit symbol takes the device wheel's TopLeft; Mirror keeps X, Ctrl+K and
+        // Edit symbol takes the device wheel's TopLeft; Mirror keeps X, Ctrl+Space and
         // the selection wheel.
         wheel: &[(K::Mixed, S::TopLeft)],
         key: Some(Key::X),
@@ -1110,7 +1110,7 @@ pub const ACTIONS: &[Action] = &[
         Icon::NewSymbol,
         &["update from library", "out of date", "built-in symbols"],
     ),
-    // ---- Found with Ctrl+K only (no slot yet, or not about one object).
+    // ---- Found with Ctrl+Space only (no slot yet, or not about one object).
     Action {
         id: "find.symbol",
         command: "symbols",
@@ -1160,7 +1160,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("point.notused", "pointnotused", Params::Start, "Not used", Icon::Close, &["connection point", "spare", "unused", "no connection"]),
     search_only("wire.numbertool", "wirenumber", Params::Start, "Fix wire number", Icon::Number, &["number"]),
     // The terminal wheel holds strip terminals only (its jumper, plan
-    // and accessory slots do not apply to a connector pin), so Rename pin is a Ctrl+K action.
+    // and accessory slots do not apply to a connector pin), so Rename pin is a Ctrl+Space action.
     search_only("connector.renamepin", "pinlabel", Params::App(App::Template), "Rename pin", Icon::Edit, &["pinlabel", "connector pin", "pin name"]),
     search_only(
         "terminal_block.accessorytool",
@@ -1230,7 +1230,7 @@ pub const ACTIONS: &[Action] = &[
         &["wire numbers", "fixed"],
     ),
     search_only("numbering.finalise", "finalise", Params::App(App::Finalise), "Finalise numbering", Icon::Number, &["provisional"]),
-    // The card commands, found with Ctrl+K until a card wheel.
+    // The card commands, found with Ctrl+Space until a card wheel.
     group_app(
         "plc.slot_number",
         "plcslot",
@@ -1546,7 +1546,7 @@ pub fn covers(command: &str) -> bool {
     ACTIONS.iter().any(|a| a.command.eq_ignore_ascii_case(command))
 }
 
-/// The actions Ctrl+K lists for `query`, at most `limit`, in table order.
+/// The actions Ctrl+Space lists for `query`, at most `limit`, in table order.
 pub fn search(query: &str, limit: usize) -> Vec<&'static Action> {
     ACTIONS.iter().filter(|a| a.matches(query)).take(limit).collect()
 }

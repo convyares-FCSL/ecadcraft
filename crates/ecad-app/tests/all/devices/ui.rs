@@ -199,7 +199,7 @@ fn a_choice_in_find_symbol_closes_it_and_its_click_places_nothing() {
     ok(&mut h, r#"place {"symbol":"coil","at":[0,0]}"#);
     zoom(&mut h);
     let devices = doc(&mut h).devices().len();
-    // Find Symbol (Ctrl+K opens the same window).
+    // Find Symbol (Ctrl+Space opens the same window).
     h.state_mut().search.toggle();
     h.state_mut().search.picked = Some(search::Pick::Symbol(ecad_electrical::symbols::StarterKey::No));
     h.run_steps(3);

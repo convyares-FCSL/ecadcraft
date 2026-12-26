@@ -32,7 +32,7 @@ changed writes the same bytes, with the same **fingerprint** (the reply's `finge
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
 
-Ctrl+K finds these as `export 3d`, `place drawing from 3d` and `reload drawing`: each opens the command line
+Ctrl+Space finds these as `export 3d`, `place drawing from 3d` and `reload drawing`: each opens the command line
 with the command and its fields to fill in (the page shown is filled in for Reload).
 
 Refusals: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location

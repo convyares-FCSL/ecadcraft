@@ -1,4 +1,5 @@
 ## Lists and keys
 
 - Long lists show pages with a page bar (PgUp and PgDn turn a page) instead of scrolling; Settings ▸ Appearance ▸ Long lists switches back to scrolling.
-- Every shortcut is listed in Settings ▸ Shortcuts and can be changed; search opens on Ctrl+Space as well as Ctrl+K, and the key caps on the ribbon run their buttons.
+- Every shortcut is listed in Settings ▸ Shortcuts and can be changed; search opens on Ctrl+Space, and Ctrl+N, Ctrl+O and Ctrl+, are New, Open and Settings. The key caps on the ribbon run their buttons.
+- A project file dropped on the window opens in place of the open one, with nothing to answer.
