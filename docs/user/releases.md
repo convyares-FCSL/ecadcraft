@@ -23,8 +23,8 @@ and **Open folder** for the picked issued revision, **History**, and **Compare**
 
 **Issue** in Release ▸ Revisions opens it. The table lists every issued
 revision (Rev, Date, Description, Drawn, Checked, Approved, **Folder**) and the pending one, whose
-fields you fill in place. Rev, Description and Drawn are needed: until they are filled, the issue
-buttons say `Fill in Rev, Description and Drawn first.`
+fields you fill in place. Rev and Description are needed: until they are filled, the issue
+buttons say `Fill in Rev and Description first.`
 
 - **Issue Rev B…** asks `Issue Rev B? The project as it is now is kept as "Rev B" and can be opened
   read-only.` **Issue** issues it as one step; the title block's revision box shows `B` and the
@@ -36,7 +36,7 @@ buttons say `Fill in Rev, Description and Drawn first.`
   its folder again, below).
 
 Typed: `revision {"description":"First issue","drawn":"CV"}` (the pending revision's
-fields; custom fields go in `"fields"`), `issuerevision {…}` (the same fields, then issue),
+fields; the dates `drawn_date`, `checked_date` and `approved_date`, and custom fields, go in `"fields"`), `issuerevision {…}` (the same fields, then issue),
 `openrevision {"rev":"A"}`, `closerevision {}`.
 
 ## Pending changes
@@ -65,14 +65,18 @@ Open the Release dialog from **Release ▸ Revisions ▸ Release** in the ribbon
 panel's **Release B…**, or the Revisions window's **Release Rev B…**. The dialog `RELEASE REV B`
 shows:
 
-- the pending revision's fields (Date, Description, Drawn, Checked, Approved);
+- the pending revision's Rev, Date and Description;
+- **Drawn**, **Checked** and **Approved**: a name and a date each. Any of them may stay blank, and nothing is stopped.
+  Beside a blank name, a button offers the last release's (`CV, as in Rev A`); beside a name with no date, **Today**.
+  They belong to the revision: a title block with these fields prints the newest issued revision's, and Rev A opened
+  or written again prints its own;
 - the **Folder**: `release\Rev B` beside the project file, unless you type another;
 - **Writes**: what will be written, and why a list is left out (`No terminal strips in this
   project.`);
 - **CHECK**: the pre-release check (below). Click a row to show its place, ringed; the dialog stays
   open while you fix things, and the check follows.
 
-**Release Rev B** is enabled once Rev, Description and Drawn are filled. Releasing closes the
+**Release Rev B** is enabled once Rev and Description are filled. Releasing closes the
 dialog, saves the project and says `Rev B released to …: n sheets, n lists, … listed.`
 
 The folder holds:

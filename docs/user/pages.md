@@ -102,7 +102,7 @@ properties; nothing is drawn by hand.
   vector drawings from a DXF, fitted to their box.
 
 A drawing-pack frame is made with these alone: a low block with a **revision table** whose columns are the project's
-([Releases](releases.md): drawn, checked and approved, and custom fields for their dates), the **Status** field in
+([Releases](releases.md): drawn, checked and approved, with their dates), the **Status** field in
 red (a text's colour in Properties), **Page number**, **Next page** and **Total pages** for this/next/total, the
 company and project fields, and a **Logo**. Its **Frame** sheet sets the grid too (`A3 letters numbers` for
 lettered columns: see [References](references.md#how-a-reference-reads)).
@@ -162,8 +162,9 @@ are generated rows you can hide, reorder or relabel; Revisions are read only her
 only the symbols placed. On screen each derived block has a dashed outline that does not print.
 
 **Dates** print as **Printed dates** says (`print.date_format`: `iso` YYYY-MM-DD, `dmy` DD/MM/YYYY, `mdy`
-MM/DD/YYYY). A revision may also carry the checker's and the approver's dates, typed YYYY-MM-DD: `revision {"fields":
-{"checked_date": "<date>", "approved_date": "<date>"}}`. Name them in the revisions page's columns with your own headings,
+MM/DD/YYYY). A revision also has the dates it was drawn, checked and approved, filled in when you
+[release](releases.md#release). A title block shows them with the **Drawn date**, **Checked date** and **Approved date**
+fields (the palette's **Drawn, checked, approved dates** drops all three). Name them in the revisions page's columns with your own headings,
 `checked:Validated by, checked_date:Validation date, approved:Verified by, approved_date:Verified on`; a signature
 or its date not given prints `---`.
 

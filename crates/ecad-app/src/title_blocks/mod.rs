@@ -279,7 +279,7 @@ fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleB
         .map(|f| f.to_string())
         .chain(ecad_electrical::releases::revisions::columns(doc).into_iter().map(|c| c.field))
         .map(|f| {
-            let v = issued.as_ref().map(|r| r.get(&f).to_string()).unwrap_or_default();
+            let v = issued.as_ref().map(|r| r.printed(doc, &f)).unwrap_or_default();
             (f, v)
         })
         .collect();

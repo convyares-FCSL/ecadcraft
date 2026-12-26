@@ -276,6 +276,18 @@ What each one is: [PLC](../design/plc.md).
 | Location, function | typed | no |
 | User field 1 to 5 | user | never |
 
+## Revision
+
+Each belongs to one revision, and an issued revision keeps its own. A title block or the revision table shows them.
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Rev, Description | typed | yes, to issue |
+| Date | typed (blank: the day it is issued) | no |
+| Drawn, Checked, Approved | typed: the person's name | no |
+| Drawn date, Checked date, Approved date | typed: a date | no |
+| ECR | typed: the change request | no |
+
 ## Image
 
 | Field | Kind | Required |

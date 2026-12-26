@@ -1,0 +1,11 @@
+{
+  "en": {
+    "history.release_dialog.date_of": "{what} date",
+    "history.release_dialog.name_as_in_rev": "{name}, as in Rev {rev}",
+    "history.release_dialog.today": "Today",
+    "printed.approved_date": "Approved date",
+    "printed.checked_date": "Checked date",
+    "printed.drawn_date": "Drawn date",
+    "title_blocks.list.drawn_checked_approved_dates": "Drawn, checked, approved dates"
+  }
+}

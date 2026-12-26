@@ -163,19 +163,7 @@ impl FrameInput {
             next: next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n)),
             total: book.order.len().to_string(),
             // Dates as the project prints them (`print.date_format`).
-            revisions: issued
-                .iter()
-                .take(rows)
-                .map(|r| {
-                    rev_columns
-                        .iter()
-                        .map(|c| match c.field.as_str() {
-                            "date" | "checked_date" | "approved_date" => crate::defaults::print::date_text(doc, r.get(&c.field)),
-                            _ => r.get(&c.field).to_string(),
-                        })
-                        .collect()
-                })
-                .collect(),
+            revisions: issued.iter().take(rows).map(|r| rev_columns.iter().map(|c| r.printed(doc, &c.field)).collect()).collect(),
             rev_columns,
             pending: false,
             text,

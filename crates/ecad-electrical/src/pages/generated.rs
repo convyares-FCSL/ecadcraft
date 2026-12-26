@@ -472,23 +472,13 @@ fn revision_list(doc: &Document) -> (Vec<(String, f64)>, Vec<TRow>) {
             issued.reverse();
         }
         // Dates as the project prints them; a signature or its date not given reads `---`.
-        let dates = ["date", "checked_date", "approved_date"];
-        let signed = ["drawn", "checked", "approved", "checked_date", "approved_date"];
+        let signed = |f: &str| crate::releases::revisions::SIGNED.iter().any(|(name, date)| f == *name || f == *date);
         issued
             .iter()
             .map(|r| {
                 let mut c: Vec<String> = columns
                     .iter()
-                    .map(|col| {
-                        let v = r.get(&col.field);
-                        if v.is_empty() && signed.contains(&col.field.as_str()) {
-                            "---".to_string()
-                        } else if dates.contains(&col.field.as_str()) {
-                            crate::defaults::print::date_text(doc, v)
-                        } else {
-                            v.to_string()
-                        }
-                    })
+                    .map(|col| if r.get(&col.field).is_empty() && signed(&col.field) { "---".to_string() } else { r.printed(doc, &col.field) })
                     .collect();
                 c.push(issued_cell(lang, r));
                 row(c)

@@ -425,6 +425,16 @@ crate::word_enum! {
         Checked,
         Approved,
         Ecr,
+        DrawnDate,
+        CheckedDate,
+        ApprovedDate,
+    }
+}
+
+impl RevField {
+    /// Whether it holds a date.
+    pub fn is_date(self) -> bool {
+        matches!(self, RevField::Date | RevField::DrawnDate | RevField::CheckedDate | RevField::ApprovedDate)
     }
 }
 
@@ -477,6 +487,9 @@ pub struct Revision {
     pub checked: Option<RevValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<RevValue>,
+    /// When it was drawn, written `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_date: Option<chrono::NaiveDate>,
     /// When it was checked (what a project may head "Validation date"), written `YYYY-MM-DD`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked_date: Option<chrono::NaiveDate>,
@@ -541,12 +554,16 @@ pub fn parse_date(text: &str) -> Result<chrono::NaiveDate, NotADate> {
 }
 
 impl Revision {
-    /// The text of built-in field `f` (the rev as `scheme` writes it, the date as `YYYY-MM-DD`).
+    /// The text of built-in field `f` (the rev as `scheme` writes it, a date as `YYYY-MM-DD`).
     pub fn text(&self, f: RevField, scheme: &RevScheme) -> Option<String> {
         let t = |v: &Option<RevValue>| v.as_ref().map(|t| t.as_str().to_string());
+        let day = |v: Option<chrono::NaiveDate>| v.map(|d| d.format("%Y-%m-%d").to_string());
         match f {
             RevField::Rev => self.rev.map(|r| scheme.show(r)),
-            RevField::Date => self.date.map(|d| d.format("%Y-%m-%d").to_string()),
+            RevField::Date => day(self.date),
+            RevField::DrawnDate => day(self.drawn_date),
+            RevField::CheckedDate => day(self.checked_date),
+            RevField::ApprovedDate => day(self.approved_date),
             RevField::Description => t(&self.description),
             RevField::Drawn => t(&self.drawn),
             RevField::Checked => t(&self.checked),
@@ -555,11 +572,23 @@ impl Revision {
         }
     }
 
-    /// Set a text field (`None` clears it). `false` for `rev` and `date`, which are typed values
-    /// set through their own fields.
+    /// Set a date field (`None` clears it). `false` for a field that is no date.
+    pub fn set_date(&mut self, f: RevField, v: Option<chrono::NaiveDate>) -> bool {
+        match f {
+            RevField::Date => self.date = v,
+            RevField::DrawnDate => self.drawn_date = v,
+            RevField::CheckedDate => self.checked_date = v,
+            RevField::ApprovedDate => self.approved_date = v,
+            RevField::Rev | RevField::Description | RevField::Drawn | RevField::Checked | RevField::Approved | RevField::Ecr => return false,
+        }
+        true
+    }
+
+    /// Set a text field (`None` clears it). `false` for `rev`, a typed value set through its own field, and for a
+    /// date ([`Revision::set_date`]).
     pub fn set_text(&mut self, f: RevField, v: Option<RevValue>) -> bool {
         match f {
-            RevField::Rev | RevField::Date => return false,
+            RevField::Rev | RevField::Date | RevField::DrawnDate | RevField::CheckedDate | RevField::ApprovedDate => return false,
             RevField::Description => self.description = v,
             RevField::Drawn => self.drawn = v,
             RevField::Checked => self.checked = v,

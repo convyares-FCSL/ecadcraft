@@ -1359,10 +1359,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ])
     .unwrap();
-    // Issued, with its checker's and approver's dates.
+    // Issued, with the dates it was drawn, checked and approved.
     after.revisions = vec![ecad_model::Revision {
         rev: Some(ecad_model::Rev { stage: 1, n: 1 }),
         issued: true,
+        drawn_date: ecad_model::document::project::parse_date("2026-03-10").ok(),
         checked_date: ecad_model::document::project::parse_date("2026-03-11").ok(),
         approved_date: ecad_model::document::project::parse_date("2026-03-12").ok(),
         ..Default::default()

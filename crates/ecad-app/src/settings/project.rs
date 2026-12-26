@@ -132,13 +132,6 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 },
             );
             ui.add_space(space::L);
-            crate::settings::folding_card(ui, tr!("settings.project.people_and_approval"), tr!("settings.project.comes_later"), |ui| {
-                later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
-                later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
-                later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
-                later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
-            });
-            ui.add_space(space::L);
             card(
                 ui,
                 tr!("settings.project.functions_and_locations"),

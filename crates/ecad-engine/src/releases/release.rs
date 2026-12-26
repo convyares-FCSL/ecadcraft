@@ -718,6 +718,9 @@ pub fn manifest(doc: &Document, row: &revisions::Revision, issued: &Issued, b: &
         "drawn": row.get("drawn"),
         "checked": row.get("checked"),
         "approved": row.get("approved"),
+        "drawn_date": row.get("drawn_date"),
+        "checked_date": row.get("checked_date"),
+        "approved_date": row.get("approved_date"),
         "issued": iss,
         "written": now_utc().unwrap_or_default(),
         "app": app(),
@@ -799,6 +802,9 @@ pub fn nothing_changed(p: &Project) -> Option<String> {
 
 // ---------------------------------------------------------------- prerelease
 
+/// The fields of the revision a [`View`] holds, in the order the Release dialog shows them.
+pub const VIEW_FIELDS: [&str; 9] = ["rev", "date", "description", "drawn", "drawn_date", "checked", "checked_date", "approved", "approved_date"];
+
 /// What the Release dialog and `prerelease` show: the check of the
 /// state to be issued, grouped, with each row's place in words, and what a release would write
 /// or refuse.
@@ -830,8 +836,10 @@ pub struct View {
     pub warning: Option<String>,
     /// The rev nothing has changed since, as shown (the warning's subject).
     pub since: Option<String>,
-    /// The pending revision's fields (`revisions::FIELDS` order).
-    pub fields: [String; 6],
+    /// The revision's fields ([`VIEW_FIELDS`]).
+    pub fields: [String; 9],
+    /// The newest issued revision, and who drew, checked and approved it.
+    pub last: Option<(String, [String; 3])>,
     /// When the scheme has a stage after the newest issue's: (the next stage's first rev, the next rev in the same
     /// stage), for the switch that starts the next stage at this issue.
     pub next_stage: Option<(String, String)>,
@@ -889,7 +897,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?.2);
             v.rev = row.rev().to_string();
             v.issued = Some(v.rev.clone());
-            v.fields = row.six();
+            v.fields = VIEW_FIELDS.map(|f| row.get(f).to_string());
             v.folder = row.released.as_deref().and_then(|x| from_recorded(p, x)).or_else(|| default_folder(p, &v.rev));
         }
         None => {
@@ -902,7 +910,8 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             v.since = unchanged_since(p);
             let doc = p.ledger.document();
             v.rev = revisions::pending_rev(doc);
-            v.fields = revisions::pending(doc).map(|r| r.six()).unwrap_or_default();
+            v.fields = revisions::pending(doc).map(|r| VIEW_FIELDS.map(|f| r.get(f).to_string())).unwrap_or_default();
+            v.last = revisions::issued(doc).first().map(|r| (r.rev().to_string(), revisions::SIGNED.map(|(name, _)| r.get(name).to_string())));
             if v.fields[0].is_empty() {
                 v.fields[0] = v.rev.clone();
             }
