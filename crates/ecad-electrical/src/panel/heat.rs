@@ -20,11 +20,15 @@
 //!   with devices and fans off. The temperatures are the enclosure's own, else the project's `power`
 //!   defaults. The result is the mean air temperature, not the top of the cabinet.
 //!
+//! - The panel wires in it are rated at that temperature where it is above the one typed ([`crate::circuits::circuit`]).
+//!
 //! This module computes; it stores nothing and changes nothing.
+
+use std::collections::BTreeMap;
 
 use ecad_model::objects::panel::{Enclosure, Face};
 use ecad_model::objects::power::{Climate, HeatTransfer, SideFit, Stand};
-use ecad_model::{DeviceId, DeviceType, Document, EnclosureId};
+use ecad_model::{DeviceId, DeviceType, Document, EnclosureId, LocationId};
 
 use crate::circuits::budget::{self, Budget};
 use crate::locations::designations::{self, Aspect};
@@ -266,6 +270,13 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         out.sources.push(HeatSource { device: *c, placed, rated_heat_loss: loss, load, scaling, heat_loss: heat, from_efficiency, at_least });
     }
     Some(out)
+}
+
+/// The temperature inside each enclosure whose own is known, by its location, to 0.1 °C as it is shown: with the sums `b` of
+/// Power ▸ Current before derating, by which it is at least that warm.
+pub(crate) fn inside_by_location(doc: &Document, b: &Budget) -> BTreeMap<LocationId, f64> {
+    let known = doc.enclosures().iter().filter(|(_, e)| e.heat.as_ref().is_some_and(|h| h.transfer.is_some()));
+    known.filter_map(|(id, e)| Some((e.location, (enclosure_budget(doc, *id, b)?.inside()? * 10.0).round() / 10.0))).collect()
 }
 
 /// Every enclosure's heat budget, in location order, with the loads of Power ▸ Current.

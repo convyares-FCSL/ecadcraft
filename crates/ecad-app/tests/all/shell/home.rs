@@ -123,7 +123,7 @@ fn a_help_search_does_not_filter_the_projects() {
 fn help_search_finds_a_word_in_the_guide_text() {
     let mut h = home();
     h.state_mut().shell.home.view = ecad_app::shell::home::View::Learn;
-    h.state_mut().shell.home.guides = "cut-out".into();
+    h.state_mut().shell.home.guides = "enclosure".into();
     h.run_steps(4);
     assert!(h.query_by_id("ecad.help.guide.panel-layout").is_some(), "the panel layout guide, by its text");
     assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");

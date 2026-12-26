@@ -299,6 +299,20 @@ fn no_address_count_row() {
     assert!(checks_of(&mut p.h, "address-twice").is_empty() && checks_of(&mut p.h, "address-overlap").is_empty());
 }
 
+/// A project that gives no addresses on purpose has no row for them; a node that gives some anyway has one for what is missing.
+#[test]
+fn a_project_without_addresses_has_no_row_for_them() {
+    let (mut p, c) = all_drawn(0x7045_7e404);
+    p.h.run("setdefault", json!({"key": "plc.address.style", "level": "project", "value": "none"})).unwrap();
+    assert!(checks_of(&mut p.h, "no-address").is_empty(), "{:?}", checks_of(&mut p.h, "no-address"));
+    p.h.run("plcaddress", json!({"node": p.node.hex(), "style": "none"})).unwrap();
+    assert!(checks_of(&mut p.h, "no-address").is_empty());
+    p.h.run("plcaddress", json!({"node": p.node.hex(), "style": "byte.bit"})).unwrap();
+    assert!(checks_of(&mut p.h, "no-address").is_empty(), "each has one");
+    p.h.run("plcaddress", json!({"slot": c["-N01S02"].hex(), "input_start": 65535, "size": 4096})).unwrap();
+    assert_eq!(checks_of(&mut p.h, "no-address").len(), 1, "its block has none to give");
+}
+
 // ------------------------------------------------------------------------------- hostile addresses
 
 /// Hostile address params and stored values: refusal or row, never a panic.

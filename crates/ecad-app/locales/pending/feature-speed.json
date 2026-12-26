@@ -42,7 +42,19 @@
     "checks.which.tag_has_no_poles_marked": "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points",
     "checks.kind.voltdrop_load": "Volt drop from the supply to the load over its limit",
     "checks.which.load_is_percent_down_from_the_supply": "{load} is {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} carries {iz} A; it is the return of {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together",
+    "checks.which.who_carries_return_of_on_one_line": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together on one line",
+    "checks.which.who_carries_return_supply_gives": "{who} carries {iz} A; it is the return of {circuits}, whose supply gives {amps} A at most",
+    "checks.which.who_carries_return_supply_protected_at": "{who} carries {iz} A; it is the return of {circuits}, whose supply is protected at {amps} A",
+    "checks.which.who_carries_return_supply_not_known": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together; what their supply can give is not known",
+    "checks.which.the_whole_a_of_the_return_of": "the {whole} A of the return of {circuits}",
+    "wires.rating.return_amps": "return, {amps} A",
+    "wires.rating.return_of_circuits": "The return of {circuits}: {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag}: point labels at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ connection point label)",
+    "checks.which.tag_addresses_too_high": "{tag}: addresses at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ address)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "{code}'s mounting plate {pw} × {ph} is as large as the enclosure {ew} × {eh}"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -87,7 +99,19 @@
     "checks.which.tag_has_no_poles_marked": "{tag} n'a pas de pôle indiqué : ECAD ne peut pas dire ce qu'il protège. Réglez le côté de ses points dans Propriétés, Symbole, Points de connexion",
     "checks.kind.voltdrop_load": "Chute de tension de l'alimentation à la charge au-dessus de sa limite",
     "checks.which.load_is_percent_down_from_the_supply": "{load} a une chute de {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} a une chute d'au moins {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} a une chute d'au moins {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total",
+    "checks.which.who_carries_return_of_on_one_line": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total sur une phase",
+    "checks.which.who_carries_return_supply_gives": "{who} supporte {iz} A ; c'est le retour de {circuits}, dont l'alimentation fournit {amps} A au plus",
+    "checks.which.who_carries_return_supply_protected_at": "{who} supporte {iz} A ; c'est le retour de {circuits}, dont l'alimentation est protégée à {amps} A",
+    "checks.which.who_carries_return_supply_not_known": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total ; ce que l'alimentation peut fournir n'est pas connu",
+    "checks.which.the_whole_a_of_the_return_of": "des {whole} A du retour de {circuits}",
+    "wires.rating.return_amps": "retour, {amps} A",
+    "wires.rating.return_of_circuits": "Le retour de {circuits} : {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag} : les repères de point de {height} mm sont trop hauts pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ repère de point de connexion)",
+    "checks.which.tag_addresses_too_high": "{tag} : les adresses de {height} mm sont trop hautes pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ adresse)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "La platine de montage de {code}, {pw} × {ph}, est aussi grande que l'armoire, {ew} × {eh}"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -132,6 +156,18 @@
     "checks.which.tag_has_no_poles_marked": "{tag} hat keine gekennzeichneten Pole: ECAD kann nicht sagen, was es schützt. Seite seiner Punkte unter Eigenschaften, Symbol, Anschlusspunkte setzen",
     "checks.kind.voltdrop_load": "Spannungsfall von der Versorgung bis zum Verbraucher über seiner Grenze",
     "checks.which.load_is_percent_down_from_the_supply": "{load} liegt {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
-    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} liegt mindestens {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %"
+    "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} liegt mindestens {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} trägt {iz} A; Rückleiter von {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A",
+    "checks.which.who_carries_return_of_on_one_line": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A auf einem Außenleiter",
+    "checks.which.who_carries_return_supply_gives": "{who} trägt {iz} A; Rückleiter von {circuits}, deren Versorgung höchstens {amps} A liefert",
+    "checks.which.who_carries_return_supply_protected_at": "{who} trägt {iz} A; Rückleiter von {circuits}, deren Versorgung mit {amps} A abgesichert ist",
+    "checks.which.who_carries_return_supply_not_known": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A; was die Versorgung liefern kann, ist nicht bekannt",
+    "checks.which.the_whole_a_of_the_return_of": "von den {whole} A des Rückleiters von {circuits}",
+    "wires.rating.return_amps": "Rückleiter, {amps} A",
+    "wires.rating.return_of_circuits": "Rückleiter von {circuits}: {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag}: Anschlussbezeichnungen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Anschlussbezeichnung)",
+    "checks.which.tag_addresses_too_high": "{tag}: Adressen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Adresse)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "Die Montageplatte von {code}, {pw} × {ph}, ist so groß wie das Gehäuse, {ew} × {eh}"
   }
 }

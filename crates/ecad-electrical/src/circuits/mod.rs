@@ -13,6 +13,7 @@
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
 //!   current through the subject's net from the load tree ([`load::NetLoads`]).
+//! - A conductor on the way back to a supply is held against the circuits whose return it is ([`returns`]) in place of In.
 //! - A volt drop assumes nothing, for a wire and a cable alike: the supply is what the potentials and the loads give
 //!   ([`supply`]) or what is typed on the cable, and with a value missing there is no figure but the reason
 //!   ([`circuit::NoDrop`]). [`circuit::RestsOn`] says what current a figure rests on.
@@ -29,8 +30,10 @@
 //! | a device's `tag` | subjects it protects or that name it (result only) |
 //! | a location box's panel temperature or location (`ModifyAid`), a device's `location` | every wire's result |
 //! | connectivity (conductors, ends, points, components, definitions, links, cable members) | subjects whose path holds a touched net, and those on a touched net (re-traced) |
+//! | the loads or the rating of what feeds them, from Power's tree | the wires whose circuits, current or return changed (result only) |
 //! | `SetStyle` of a wire type or cable type | its users (result only) |
 //! | `SetStyle` of a rating table, `SetStandard`, a project or standard `rating.*` / `wire.*` key, the potentials | every result (no trace) |
+//! | what Heat gives an enclosure | the wires in it now rated at another temperature (result only) |
 //! | anything else | nothing |
 //!
 //! The calculations are split by side: [`circuit`] works out a subject's Iz,
@@ -62,6 +65,7 @@ pub mod power_command;
 pub mod power_view;
 pub mod powergroup_command;
 pub(crate) mod protection;
+mod returns;
 pub mod rows;
 pub mod supply;
 pub mod trace;

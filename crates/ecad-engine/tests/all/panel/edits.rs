@@ -190,7 +190,11 @@ fn an_empty_rail_uses_zero_not_negative_zero() {
 #[test]
 fn a_placed_footprint_is_in_its_panels_location() {
     let (mut h, page, k) = panel();
-    assert_eq!(checks_of(&mut h, "location-unused").len(), 2, "before: no symbol is in +CP1");
+    let first = h.doc().page_order()[0];
+    h.activate(first);
+    h.run("locationbox", json!({"location": "+CP2", "corners": [[60, 60], [200, 140]]})).unwrap();
+    h.activate(page);
+    assert_eq!(checks_of(&mut h, "location-unused").len(), 2, "before: the symbols are in +CP2");
     h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 300]})).unwrap();
     let rows = checks_of(&mut h, "location-unused");
     assert_eq!(rows.len(), 1, "only the device not placed yet: {rows:?}");

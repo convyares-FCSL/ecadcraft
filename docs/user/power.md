@@ -207,9 +207,9 @@ layout is drawn.
 - The enclosure's **capacity** is its W/K together times (inside limit − ambient): (11.88 + 33.5) × (40 − 35)
   = 226.9 W. Its mean inside air is ambient + heat loss ÷ W/K; the top of a cabinet runs warmer.
 - A **location box** at the enclosure's location shows that inside temperature read only, as **Computed
-  inside** (`36.7 from Heat`), under its **Panel temperature**. Wire ratings still use the panel
-  temperature (the box's own, else the project's); when the computed one is higher, the box's section says
-  so in a warning, so you can type it there.
+  inside** (`36.7 from Heat`), under its **Panel temperature**. Panel wires are rated
+  at the panel temperature (the box's own, else the project's), or at the computed one where that is higher; the box's
+  section then says so in a warning.
 - When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
 

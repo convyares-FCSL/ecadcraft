@@ -383,8 +383,8 @@ pub fn box_shows_heat(doc: &Document, b: ecad_model::AidId) -> bool {
     l.is_some_and(|l| doc.enclosures().values().any(|e| e.location == l))
 }
 
-/// The warning when the computed inside temperature `t` is above the panel temperature the ratings use
-/// (the box's own, else the project's).
+/// The warning when the computed inside temperature `t` is above the panel temperature typed (the box's own, else the
+/// project's), so that wires are rated at it.
 fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64) -> Option<String> {
     let fmt = crate::devices::ratings::dataset::fmt_num;
     let (used, whose) = match values.and_then(|x| x.panel_temperature) {
@@ -396,9 +396,8 @@ fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64)
     };
     (t > used).then(|| {
         format!(
-            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Wire ratings use {} \u{b0}C; type the computed one to rate at it.",
+            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Its panel wires are rated at the computed one.",
             fmt(round1(t)),
-            fmt(used),
             fmt(used)
         )
     })

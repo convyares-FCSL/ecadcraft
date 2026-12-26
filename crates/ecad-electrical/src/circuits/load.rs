@@ -18,11 +18,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use ecad_model::{DeviceId, Document, NetKey, WireId};
+use ecad_model::{DeviceId, Document, LocationId, NetKey, WireId};
 
 use super::at_once::{self, AtOnce, Fed};
 use super::budget::{self, CurrentFrom, Drawn, Options};
 use super::load_tree::{self, LoadTree, SourceKey, SourceType};
+use super::returns::Returns;
 use super::supply::{self, Given};
 use super::ways::{Reached, Ways};
 use super::wire_loads::{Carried, Directions};
@@ -121,6 +122,10 @@ pub struct NetLoads {
     partial_sources: BTreeSet<SourceKey>,
     /// What each device that draws a current draws; the larger under two sources.
     drawn: BTreeMap<DeviceId, (f64, CurrentFrom)>,
+    /// What each wire on the way back to a supply is the return of ([`super::returns`]).
+    returns: Returns,
+    /// The temperature inside each enclosure by Heat, by its location ([`crate::panel::heat::inside_by_location`]).
+    inside: BTreeMap<LocationId, f64>,
 }
 
 /// The supply each load and each power supply's or transformer's input is connected to: what the potentials its sides
@@ -502,7 +507,9 @@ impl NetLoads {
         }
         let drawn = drawn_by_each(doc, tree, &b);
         let at_once = at_once::of(doc, tree, &mut directions);
-        let mut out = NetLoads { past, wires, at_once, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn };
+        let returns = Returns::of(doc, tree, &|d| drawn.get(&d).map_or(0.0, |(amps, _)| *amps));
+        let inside = crate::panel::heat::inside_by_location(doc, &b);
+        let mut out = NetLoads { past, wires, at_once, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn, returns, inside };
         out.together = out.run_together(doc);
         for (key, (_, walk)) in &tree.sources {
             for (on, reached) in flows.read(key).map(|(ways, _)| directions.beside(ways, walk)).unwrap_or_default() {
@@ -618,6 +625,27 @@ impl NetLoads {
     /// The sources that feed wire `w` something past it, when it is on a net that several come to.
     pub(super) fn at_once(&self, w: WireId) -> Option<&[Fed]> {
         self.at_once.get(&w).map(|fed| &**fed)
+    }
+
+    /// The temperature inside each enclosure by Heat, by its location.
+    pub(super) fn inside(&self) -> &BTreeMap<LocationId, f64> {
+        &self.inside
+    }
+
+    /// The same currents with the temperatures of `doc`, where they are others: something Heat reads and the currents do not
+    /// has changed.
+    pub(super) fn with_temperatures(&self, doc: &Document, tree: &LoadTree) -> Option<NetLoads> {
+        let known = doc.enclosures().values().any(|e| e.heat.as_ref().is_some_and(|h| h.transfer.is_some()));
+        if !known && self.inside.is_empty() {
+            return None;
+        }
+        let inside = crate::panel::heat::inside_by_location(doc, &budget::budget(doc, tree, Options::default(), &|_| None));
+        (inside != self.inside).then(|| NetLoads { inside, ..self.clone() })
+    }
+
+    /// What each wire on the way back to a supply is the return of.
+    pub(super) fn returns(&self) -> &Returns {
+        &self.returns
     }
 
     /// The current through wire `w`, also when it is none; nothing for a wire no source reaches.

@@ -1,7 +1,7 @@
 //! A subject's results as Checks rows.
 
 use super::kept::*;
-use super::upstream::{Breakers, Limit, Upstream};
+use super::upstream::{Breakers, Limit, Most, ReturnOf, Share, Upstream};
 use super::*;
 
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
@@ -56,6 +56,36 @@ fn upstream_fill(d: &Device) -> Fill {
     }
 }
 
+/// That a conductor carries `iz` and is the return of circuits that make more, `amps`.
+fn under_as_return(limit: &Limit, back: &ReturnOf) -> Sentence {
+    let circuits = Fill::names(back.first.iter().map(|(c, _)| About::Device(*c)), back.words());
+    if let Some(share) = limit.share {
+        let of = Sentence::new("the {whole} A of the return of {circuits}").with("whole", fmt_amps(limit.whole, None)).with("circuits", circuits);
+        return share_said(share).with("of", of);
+    }
+    match back.most {
+        Most::Enough if back.alone() => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A"),
+        Most::Enough if back.one_line => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together on one line"),
+        Most::Enough => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together"),
+        Most::Device(_) => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, whose supply gives {amps} A at most"),
+        Most::Incoming => Sentence::new("{who} carries {iz} A; it is the return of {circuits}, whose supply is protected at {amps} A"),
+        Most::NotKnown => {
+            Sentence::new("{who} carries {iz} A; it is the return of {circuits}, {amps} A together; what their supply can give is not known")
+        }
+    }
+    .with("circuits", circuits)
+}
+
+/// That a conductor carries less than its share `amps` of `of`.
+fn share_said(share: Share) -> Sentence {
+    if share.taken_as_equal {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, {n} in parallel taken as equal: a size or a length is not known")
+    } else {
+        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, by the size and length of {n} in parallel")
+    }
+    .with("n", share.among)
+}
+
 /// That a conductor carries `iz` and is sized for more, `amps`: by `limit`, with `d` upstream.
 fn under(d: &Device, limit: &Limit) -> Sentence {
     let whole = || fmt_amps(limit.whole, None);
@@ -75,13 +105,7 @@ fn under(d: &Device, limit: &Limit) -> Sentence {
         None if !d.together.is_empty() => Sentence::new("the {whole} A of {device} together").with("device", upstream_fill(d)),
         None => Sentence::new("{device}'s {whole} A").with("device", upstream_fill(d)),
     };
-    if share.taken_as_equal {
-        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, {n} in parallel taken as equal: a size or a length is not known")
-    } else {
-        Sentence::new("{who} carries {iz} A; its share of {of} is {amps} A, by the size and length of {n} in parallel")
-    }
-    .with("of", of.with("whole", whole()))
-    .with("n", share.among)
+    share_said(share).with("of", of.with("whole", whole()))
 }
 
 /// Where a subject's rows point.
@@ -112,7 +136,12 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
     for i in &r.issues {
         match i {
             Issue::Under { larger } => {
-                let (Some(iz), Some(d), Some(limit)) = (r.iz, dev, &r.limit) else { continue };
+                let (Some(iz), Some(limit)) = (r.iz, &r.limit) else { continue };
+                let said = match (&limit.back, dev) {
+                    (Some(back), _) => under_as_return(limit, back),
+                    (None, Some(d)) => under(d, limit),
+                    (None, None) => continue,
+                };
                 let fix = match (larger, s) {
                     (Some(sz), RatedSubject::Wire(c)) => Some(Fix::UseSize(c, *sz)),
                     (Some(sz), RatedSubject::Cable(k)) => Some(Fix::PickCableType(k, *sz)),
@@ -120,7 +149,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 };
                 row(
                     CheckKind::RatingUnder,
-                    under(d, limit).with("who", who.clone()).with("iz", fmt_amps(iz, Some(limit.amps))).with(
+                    said.with("who", who.clone()).with("iz", fmt_amps(iz, Some(limit.amps))).with(
                         "amps",
                         // In is shown as typed, a share of it rounded.
                         limit.share.map_or_else(|| crate::devices::ratings::dataset::fmt_num(limit.amps), |_| fmt_amps(limit.amps, Some(iz))),

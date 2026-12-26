@@ -13,7 +13,7 @@
 //! | A device made or removed; its type, protection kind, operator, PLC node, connector or strip, or whether it has a current drawn typed, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
-//! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
+//! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums, and the temperatures of Heat, are worked out again from the kept tree |
 //! | Anything else | Nothing |
 //!
 //! After any re-walk the potentials attached through are worked out again. After every commit the
@@ -44,8 +44,8 @@ pub struct PowerView {
     tree: LoadTree,
     /// The connection points of the nets above the first protective devices.
     above: BTreeSet<ConnectionPointId>,
-    /// The current through each net, for wire and cable ratings: worked out again when a commit reaches a net a source
-    /// or a load is on, or a value the sums read.
+    /// The current through each net, for wire and cable ratings, and the returns: worked out again when a commit reaches a net
+    /// a source or a load is on, one on the way back, or a value the sums read.
     loads: std::sync::Arc<NetLoads>,
     /// Sources walked again by the last update.
     rewalked: usize,
@@ -137,14 +137,19 @@ impl PowerView {
         let on_net = |t: &ConnectionPointId| {
             self.by_point.contains_key(t)
                 || self.above.contains(t)
+                || self.loads.returns().has(*t)
                 || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
+        let heat = scope.heat;
         self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);
         self.reached |= !scope.points.is_empty() && self.loads.follow_a_motor();
         if !scope.is_empty() {
             self.update_with(doc, scope);
         }
         if !self.reached {
+            if heat && let Some(loads) = self.loads.with_temperatures(doc, &self.tree) {
+                self.loads = std::sync::Arc::new(loads);
+            }
             return;
         }
         let loads = NetLoads::of(doc, &self.tree);
@@ -246,6 +251,8 @@ pub struct PowerScope {
     all: bool,
     /// A value the sums read may be another: a device's, a potential's, the project's.
     values: bool,
+    /// What Heat reads beside may be another: an enclosure, or where a device is.
+    heat: bool,
 }
 
 impl PowerScope {
@@ -257,6 +264,7 @@ impl PowerScope {
         self.through |= other.through;
         self.all |= other.all;
         self.values |= other.values;
+        self.heat |= other.heat;
     }
 
     /// Whether nothing it names can change the tree.
@@ -310,6 +318,9 @@ impl PowerScope {
                 | Effect::Project { .. }
                 | Effect::Prop { .. }
         );
+        self.heat |= matches!(effect, Effect::Enclosure { .. } | Effect::Designation { .. } | Effect::Aid { .. } | Effect::Page { .. })
+            || matches!(effect, Effect::Rep { before, after, .. }
+                if before.iter().chain(after.iter()).any(|r| !matches!(r.subject, Subject::Wire(_) | Subject::Route(_))));
         match effect {
             // Its number, size or colours: no net changes.
             Effect::Wire { before: Some(b), after: Some(a), .. } if b.ends == a.ends && b.potential == a.potential && b.wire_type == a.wire_type => {}
