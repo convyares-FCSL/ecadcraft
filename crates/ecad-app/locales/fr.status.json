@@ -7131,10 +7131,6 @@
     "en": "Title",
     "status": "draft"
   },
-  "settings.project.units": {
-    "en": "Units",
-    "status": "draft"
-  },
   "settings.project.where_each_field_comes_from_comes": {
     "en": "Where each field comes from: comes later",
     "status": "draft"
@@ -9377,10 +9373,6 @@
   },
   "workspace.detail.checks_count": {
     "en": "Checks ● {count}",
-    "status": "draft"
-  },
-  "workspace.detail.comes_with_the_cable_manager": {
-    "en": "Comes with the cable manager.",
     "status": "draft"
   },
   "workspace.detail.no_checks_on_title": {

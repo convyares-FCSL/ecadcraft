@@ -12,7 +12,7 @@
 //! - The window's close button asks about unsaved work and holds the window; with nothing unsaved it closes at once.
 
 use ecad_app::shell::app::App;
-use ecad_app::shell::state::LeftTab;
+use ecad_app::shell::cards::Card;
 use ecad_canvas::geom::Vec2;
 use ecad_model::DeviceId;
 use eframe::egui::{self, Event, FontFamily, Key, Modifiers, PointerButton, Pos2, vec2};
@@ -125,7 +125,7 @@ fn cancels(h: &H, mark: u64) -> usize {
     h.state().cad.session.log_since(mark).iter().filter(|l| l.contains("*Cancel*")).count()
 }
 
-/// A real click on the ribbon's control named `label` (the left cards' heads share View ▸ Panels' names).
+/// A real click on the ribbon's control named `label` (a card's head may have the same name).
 fn click_ribbon(h: &mut H, label: &str) {
     let ribbon = h.state().shell.slots.expect("laid out").ribbon;
     let at = crate::common::all_by_key(h, label)
@@ -137,15 +137,16 @@ fn click_ribbon(h: &mut H, label: &str) {
     click_at(h, at, PointerButton::Primary);
 }
 
-/// View ▸ Panels' button for the left panel `tab`.
-fn panel(tab: LeftTab) -> String {
-    match tab {
-        LeftTab::Pages => "Browser",
-        LeftTab::Devices => "Devices",
-        LeftTab::History => "History",
-        LeftTab::SymbolLibrary => "Symbol library",
-    }
-    .to_string()
+/// A real click on the row of `card` in View ▸ Panels' list.
+fn click_row(h: &mut H, card: Card) {
+    use egui_kittest::kittest::NodeT;
+    let at = h
+        .query_all_by_role(egui::accesskit::Role::CheckBox)
+        .find(|n| n.accesskit_node().label().as_deref() == Some(card.name()))
+        .unwrap_or_else(|| panic!("{card:?} in the list"))
+        .rect()
+        .center();
+    click_at(h, at, PointerButton::Primary);
 }
 
 fn over_main(h: &mut H) {
@@ -278,8 +279,12 @@ fn page_keys_act_once_after_a_click_on_the_page_and_after_a_panel_button() {
     assert!(doc(&mut h).devices().contains_key(&k1), "Ctrl+Z brings it back");
     // After a click on a panel button and back over the page: W and Del act once.
     click_label(&mut h, "View");
-    click_ribbon(&mut h, &panel(LeftTab::Devices));
-    click_ribbon(&mut h, &panel(LeftTab::Pages));
+    click_ribbon(&mut h, "Panels");
+    h.run_steps(2);
+    click_row(&mut h, Card::Devices);
+    assert!(!h.state().card_is_open(Card::Devices), "its row turned Devices off");
+    click_row(&mut h, Card::Devices);
+    click_ribbon(&mut h, "Panels");
     over_main(&mut h);
     let mark = h.state().cad.session.log_mark();
     keys(&mut h, Modifiers::NONE, Key::W);

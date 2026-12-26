@@ -262,6 +262,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-41 ✓ | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
+| TER-44 | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` look for circles and find none, so eleven of them fail | Not built | Found by the words lane |
 | TER-22 ✓ | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 ✓ | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |
@@ -556,7 +557,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
-| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 40 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
+| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 20 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
 | UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
 | UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |

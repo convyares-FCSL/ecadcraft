@@ -7,6 +7,7 @@ use crate::common::ById;
 use std::collections::BTreeSet;
 
 use crate::pages::project_panel::{active, click, doc, head, new_app, ok};
+use ecad_app::shell::cards::Card;
 use ecad_app::shell::state::{Companion, PageView, ShellState, Views, Workspace};
 use ecad_app::shell::{layout, layout::Slots, ribbon, title_bar, tool_strip};
 use eframe::egui::{Event, Key, Modifiers, Rect, pos2, vec2};
@@ -253,12 +254,16 @@ fn nothing_from_the_old_panels_is_lost() {
         assert!(crate::common::has_key(&h, label), "Pages: {label}");
     }
     // The panels: View ▸ Panels.
-    let panels = ["Browser", "Devices", "History", "Properties", "Checks (F8)"];
-    let before: Vec<usize> = panels.iter().map(|l| h.query_all_by_label(l).count()).collect();
+    let checks = h.query_all_by_label("Checks (F8)").count();
     click(&mut h, "View");
-    for (label, n) in panels.iter().zip(before) {
-        assert!(h.query_all_by_label(label).count() > n, "View ▸ Panels: {label}");
+    assert!(h.query_all_by_label("Checks (F8)").count() > checks, "View ▸ Panels: Checks (F8)");
+    // Its list has every side panel.
+    let before = Card::ALL.map(|c| h.query_all_by_label(c.name()).count());
+    click(&mut h, "Panels");
+    for (card, n) in Card::ALL.into_iter().zip(before) {
+        assert!(h.query_all_by_label(card.name()).count() > n, "View ▸ Panels ▸ Panels: {card:?}");
     }
+    click(&mut h, "Panels");
     click(&mut h, "Schematic");
     assert!(h.query_by_label_contains(title_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.

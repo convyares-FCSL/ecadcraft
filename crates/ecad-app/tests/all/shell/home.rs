@@ -31,7 +31,8 @@ fn home() -> H {
 #[test]
 fn a_greyed_row_on_home_says_why_on_hover() {
     let mut h = home();
-    for (row, why) in [("Import…", "DWG import is not built yet."), ("Report a bug", "there is no place to send a report to yet.")] {
+    assert!(h.query_by_label_contains("Import").is_none(), "Home offers no import");
+    for (row, why) in [("Templates, 0", "Templates are not built yet"), ("Report a bug", "there is no place to send a report to yet.")] {
         // Home's row, not the title bar's chip of the same name: the lowest on the screen.
         let at = h.query_all_by_label(row).map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).expect("the row");
         h.event(eframe::egui::Event::PointerMoved(at));

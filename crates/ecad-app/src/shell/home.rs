@@ -4,7 +4,7 @@
 //! is open, dimmed over the workspace otherwise (the cross or Esc goes back).
 //!
 //! - Head: Home, and a search of the recent projects.
-//! - Side list: **New project**, **Open project…**, **Import…**; the views **Recent**, **Templates**
+//! - Side list: **New project**, **Open project…**; the views **Recent**, **Templates**
 //!   and **Samples**; at the foot the recovery line and the standard a new project starts on.
 //! - Recent: **Pick up where you left** (the project picked in the table, else the open one, else
 //!   the newest: its page picture, page count, file, checks and what to do next) over the table of
@@ -13,7 +13,7 @@
 //! New project asks a name and a folder first ([`NewDraft`]). The recent list is app state
 //! ([`crate::shell::state::Views::recent`]), never part of a project file.
 //!
-//! Excluded: importing, templates and a recovery list (drawn greyed). Save, Save As, Close and
+//! Excluded: templates and a recovery list (drawn greyed). Save, Save As, Close and
 //! Settings are in the title bar's File menu.
 
 use ecad_text_macros::tr;
@@ -449,7 +449,7 @@ fn nav_row(ui: &mut egui::Ui, rect: Rect, icon: Icon, text: &str, count: Option<
     }
 }
 
-/// The side list: what to start (New, Open, Import), the views, and at its foot the recovery line
+/// The side list: what to start (New, Open), the views, and at its foot the recovery line
 /// and the standard a new project starts on.
 fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
@@ -463,11 +463,9 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     if next_step(ui, row(STEP_H, space::S), Icon::Plus, crate::text::label(title_bar::NEW), "", true, None) {
         todo.push(Do::AskNew);
     }
-    if next_step(ui, row(STEP_H, space::S), Icon::Folder, crate::text::label(title_bar::OPEN), "", false, None) {
+    if next_step(ui, row(STEP_H, space::L), Icon::Folder, crate::text::label(title_bar::OPEN), "", false, None) {
         todo.push(Do::Open);
     }
-    let why_import = title_bar::not_in_release(tr!("shell.home.why_dwg"));
-    next_step(ui, row(STEP_H, space::L), Icon::Share, tr!("shell.home.import"), "", false, Some(&why_import));
     let rule = row(0.0, space::L);
     ui.painter().hline(rule.x_range(), rule.top(), Stroke::new(line::HAIRLINE_PX, col(s.line)));
     let view = t.shell.home.view;

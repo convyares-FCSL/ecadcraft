@@ -27,7 +27,6 @@ use crate::shell::{Tab, Workspace, bar};
 /// Accessible labels.
 pub const TILE: &str = "Workspace";
 pub const SEARCH: &str = "Search commands";
-pub const ADD_TAB: &str = "Add a tab";
 
 /// The ribbon's inset from the window's edges and between its cards.
 const INSET: f32 = 4.0;
@@ -305,11 +304,7 @@ fn tabs(ui: &mut egui::Ui, row: Rect, w: Workspace, current: Tab, page: PageType
         }
         x = r.right() + space::XXS;
     }
-    // "+" adds a tab of one's own: not built.
-    let plus = Rect::from_center_size(pos2(x + size::CONTROL_SMALL / 2.0, y), vec2(size::CONTROL_SMALL, size::CONTROL_SMALL));
-    bar::icon_button(ui, plus, Icon::Plus, crate::text::label(ADD_TAB), space::L, false)
-        .on_disabled_hover_text(crate::shell::title_bar::not_in_release(tr!("shell.ribbon.add_tab_why")));
-    plus.right() + space::M
+    x + space::M
 }
 
 /// A tab's name: Draw's first tab is the page type's.

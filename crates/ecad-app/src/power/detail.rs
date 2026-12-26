@@ -149,14 +149,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     let diversity_hint = b.groups.first().map_or_else(String::new, |g| g.name.clone());
     let warn = load.pop();
     let mut sections = vec![
-        Section {
-            title: tr!("power.detail.capacity"),
-            hint: gives,
-            props: capacity,
-            fields: typed,
-            later: vec![(tr!("power.detail.boost_time"), tr!("power.detail.boost_time_later"))],
-            ..Section::default()
-        },
+        Section { title: tr!("power.detail.capacity"), hint: gives, props: capacity, fields: typed, ..Section::default() },
         // Each load and branch by name with what it draws, then the sums.
         Section {
             title: tr!("wires.rating.load"),

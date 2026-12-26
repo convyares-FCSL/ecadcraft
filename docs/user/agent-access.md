@@ -115,8 +115,7 @@ since 14:02`). It has the same three sections, which fold, in every state and at
   change, or until you dismiss it with **×**.
 - **Changes**: each change of the session, newest first, with its time and its page, and each refusal.
   A change you undid says `undone`. **Undo session (n)** is at its foot. Before any session it says
-  `No changes yet.` **Review** and **Merge into main** are shown greyed under it: an agent changes the
-  project itself today, and working on a branch of its own comes later.
+  `No changes yet.`
 
 Select a change (click it, or Up, Down, Home and End in the list) to outline it on the page. Click its
 `→ page` link, or press Enter, to go to its page and frame it. **Undo to here** on the selected change

@@ -8,8 +8,7 @@ on this page is made up to show the arithmetic.
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
 table shows. Power's ribbon has **Peak**, **Diversity** and **Above warn** (only the sources above the warn
 level) in **Show**, **On its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go**, and **Columns** and
-**Export** (the rows shown, as CSV or Excel) in **Data**. **Supply**, **Feeds** and **By panel** are
-greyed: not built yet. The table's head has the filter and the counts.
+**Export** (the rows shown, as CSV or Excel) in **Data**. The table's head has the filter and the counts.
 
 ## What Power reads
 
@@ -169,7 +168,7 @@ level and over (`none above 80 %` when there are none), and the loads that have 
 long as its source is there. Select a row: Properties names it (`Source · Power supply · feeds 24V`), lists its rows from the Checks list, then its
 **Capacity** (rated, derated with the
 temperature it was taken at, capacity; **Boost (A)** and **Derating**, typed as `40C 2%/K`, are set here for a
-device; how long a boost is held is not kept yet), **Load** (running, peak with the largest start, spare, then
+device), **Load** (running, peak with the largest start, spare, then
 each load by tag with its current and where it came from, its diversity group, and
 each branch), **Warn level** and **Diversity** (each group under it, how many are on at once, and the current it saves).
 

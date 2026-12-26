@@ -50,7 +50,6 @@ pub const DETAIL_FIELD: &str = "ecad.project.detail.field";
 pub const NOTHING: &str = "Select a row to see it here.";
 /// The greyed parts buttons' reason.
 pub(crate) const CATALOGUE_COMES: &str = "The part catalogue comes later.";
-pub(crate) const CABLE_MANAGER_COMES: &str = "Comes with the cable manager.";
 /// The Rating section of a cable with nothing to rate yet.
 pub(crate) const RATE_NOTE: &str = "Set a cable type to rate this cable.";
 /// A cross-section's unit.
@@ -214,8 +213,6 @@ pub(crate) struct Section {
     pub(crate) network: Option<crate::devices::network::Panel>,
     /// Opened now, whatever it was folded to.
     pub(crate) open_now: bool,
-    /// Greyed buttons with their reason.
-    pub(crate) later: Vec<(&'static str, &'static str)>,
     pub(crate) note: Option<&'static str>,
     /// The Rating section's result (drawn by [`crate::wires::rating`]).
     pub(crate) rating: Option<crate::wires::rating::Panel>,
@@ -820,15 +817,6 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                     }
                     ui.label(egui::RichText::new(b).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
                 });
-            });
-        }
-        if !sec.later.is_empty() {
-            // One line; they wrap to a second only in a very narrow card.
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                for (label, why) in &sec.later {
-                    ui.add(prim::Button::new(label).small().disabled(why));
-                }
             });
         }
         if let Some(n) = sec.note {
