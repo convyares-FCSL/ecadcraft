@@ -861,8 +861,7 @@ project (FIL-16). Branches and their merge stay.
 
 Dropped in the review of 25 December 2026: end plates and brackets on a node as something special (PLC-30: they are accessories, which a node and a
 slot take already); a supply's boost time (PAN-15) and cable tray fill (PAN-17); publishing only the changed pages (REP-7), a revision for
-each page (REP-15) and more units for a part (REP-22); filters in History (FIL-18); ready-made window layouts (UI-5) and a ribbon tab of
-your own (UI-6); a timed comparison with another CAD (TOOL-10); DWG (FIL-20: DXF only); a check on nets saved with two numbers (CHK-13: a join keeps
+each page (REP-15) and more units for a part (REP-22); filters in History (FIL-18); ready-made window layouts (UI-5); a timed comparison with another CAD (TOOL-10); DWG (FIL-20: DXF only); a check on nets saved with two numbers (CHK-13: a join keeps
 one and says so); several release lines (FIL-22); references into another book (REP-19); texts in several languages (SET-9); finding a symbol by a
 sketch (SYM-21); a report of continuation arrows (WIR-16); a change-over contact drawn in two places (DEV-63); the Share button (UI-17). VLANs and
 zones, rails and trunking at an angle, extend, offset and break, a separate wire style, and an agent's work on a branch of
