@@ -110,7 +110,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
     t.page = Some(page);
     let Some(view) = p.pages.get(&page) else { return t };
     let map = &view.map;
-    if selection.len() > 1 && picked.is_some_and(|h| selection.contains(&h)) {
+    // The lines of one thing on a panel, all selected by a go to, are that thing.
+    let panel_object = |h: &Handle| match map.get(*h) {
+        Some(Mapped::Panel(o)) => Some(o),
+        _ => None,
+    };
+    let is_one = || selection.first().and_then(panel_object).is_some_and(|o| selection.iter().all(|h| panel_object(h) == Some(o)));
+    if selection.len() > 1 && picked.is_some_and(|h| selection.contains(&h)) && !is_one() {
         t.kind = ObjectKind::Mixed;
         t.name = format!("{} objects", selection.len());
         t.handles = selection.iter().take(MAX_HANDLES).copied().collect();

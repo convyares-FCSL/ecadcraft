@@ -15,3 +15,4 @@
 - In **ECAD Devices** you choose which parts are drawn in detail and which as an outline.
 - A drawing from 3D that is only half sent is refused, and ECAD says to send it again.
 - **Background**, after **Image** in the Draw tools, puts a DXF from any program under any page. It has no link to devices.
+- Going to a device's place on the panel, from its symbol's wheel, **On panel** or a list, selects the device and puts it in the middle of the view.
