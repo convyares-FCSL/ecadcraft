@@ -89,6 +89,7 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Lamp
         | K::Motor3
         | K::Motor1
+        | K::Motordc
         | K::Trafo
         | K::TerminalBlock
         | K::TerminalBlockPe

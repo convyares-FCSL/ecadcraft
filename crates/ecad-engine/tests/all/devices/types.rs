@@ -452,24 +452,24 @@ fn a_strip_fuse_position_rating_is_typed() {
     assert!(no_fuse_rating(&mut h));
 }
 
-/// The symbol says a motor's phases; `setprop rating` reads its nameplate into typed fields; a bare
+/// The symbol says what a motor runs on; `setprop rating` reads its nameplate into typed fields; a bare
 /// number is asked, a DC voltage refused, and other text kept as the note; an unrated motor is
 /// warned about.
 #[test]
 fn a_motor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
     use ecad_model::geometry::units::{Amps, Watts};
-    use ecad_model::objects::devices::{DeviceType, Phases, Starting};
+    use ecad_model::objects::devices::{DeviceType, MotorKind, Starting};
     let mut h = H::new(7209);
-    let phases = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
-        DeviceType::Motor(m) => Some(m.phases),
+    let kind = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
+        DeviceType::Motor(m) => Some(m.kind),
         _ => None,
     };
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     let m1: DeviceId = id(&crate::common::place(&mut h, "motor1", (200.0, 100.0)), "device");
-    assert_eq!(phases(&mut h, m1), Some(Phases::Single));
+    assert_eq!(kind(&mut h, m1), Some(MotorKind::SinglePhase));
     let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
-    assert_eq!(phases(&mut h, m), Some(Phases::Three));
+    assert_eq!(kind(&mut h, m), Some(MotorKind::ThreePhase));
     assert!(no_rating(&mut h));
     let r = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7,5kW 15.2A Y-D"})).unwrap();
     assert_eq!(r["message"], json!("Read: 7.5 kW, 15.2 A, star-delta."), "{r}");

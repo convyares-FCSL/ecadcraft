@@ -36,7 +36,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **device** | A real part with a tag (`-K01`), its properties (description, manufacturer, manufacturer part number, location `+`, function `=`), its type (`DeviceType`: power supply, protection, switching, …) and its connection points. A device without a tag (an outline converted with **Convert to Component**) is listed under "No tag". In code: `Device`. |
 | **symbol** | The drawing of a device, or part of one, on a page: a coil, a contact, a terminal block. One device can be drawn by several symbols on several pages (`-K01`'s coil on page 2, its contacts on pages 2 and 3). |
 | **representation** | The model's link between a subject (a device, a conductor, a cable) and what draws it on one page: a symbol, a drawn outline, a wire's route, a cable's slash or reference. |
-| **definition** | A symbol's shape and its connection points, embedded in the project (81 symbols come built in). |
+| **definition** | A symbol's shape and its connection points, embedded in the project (82 symbols come built in). |
 | **change-over contact** | A contact with a common, a normally-closed and a normally-open point: `-K01:11`/`12`/`14`. |
 | **switch-disconnector** | A switch worked by hand that also isolates: the main isolator (`-Q01`). Search finds it as "isolator" or "main switch". |
 | **motor circuit breaker** | A breaker set to a motor's current within its range, which also trips on overload (`-Q12`, `2.5–4 A, 50 kA`). "MPCB" is acceptable where space is tight. |

@@ -396,7 +396,7 @@ pub(super) fn noun(s: &Starter) -> &'static str {
         K::Fuse => "fuse",
         K::Psu => "power supply",
         K::Lamp => "lamp",
-        K::Motor3 | K::Motor1 => "motor",
+        K::Motor3 | K::Motor1 | K::Motordc => "motor",
         K::Trafo => "transformer",
         _ => "head symbol",
     }
@@ -410,7 +410,7 @@ pub(super) fn noun_plural(s: &Starter) -> &'static str {
         K::Fuse => "fuses",
         K::Psu => "power supplies",
         K::Lamp => "lamps",
-        K::Motor3 | K::Motor1 => "motors",
+        K::Motor3 | K::Motor1 | K::Motordc => "motors",
         K::Trafo => "transformers",
         _ => "head symbols",
     }

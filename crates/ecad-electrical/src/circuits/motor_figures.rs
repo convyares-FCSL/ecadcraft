@@ -4,6 +4,7 @@
 //! - `P = k × U × I × cos φ × η`, `P` at the shaft, `k` √3 for a three-phase motor and 1 for a single-phase one. With four
 //!   of the five known the fifth is worked out, whichever it is; with fewer, nothing is: no power factor and no
 //!   efficiency is assumed. What is typed is never changed.
+//! - A DC motor has no power factor: `P = U × I × η`, and with three of the four known the fourth is worked out.
 //! - The voltage, when it is not typed, is the one the motor is fed at, as its rating is compared with it
 //!   ([`crate::devices::supply::traced`]); for a motor that nothing says what feeds, the project's incoming supply. Behind a
 //!   transformer, a power supply, a drive or a soft starter, with a bypass or not, and on a potential whose supply is not
@@ -15,8 +16,8 @@
 
 use super::paths::Paths;
 use ecad_model::geometry::units::{Amps, Percent, Volts, Watts};
+use ecad_model::objects::devices::Motor;
 use ecad_model::objects::devices::motor::{MAX_CURRENT_AMPS, MAX_POWER_WATTS, MAX_VOLTAGE_VOLTS};
-use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType};
 
 use crate::devices::supply::{self, Fed};
@@ -33,14 +34,11 @@ fn figure(v: f64, max: f64) -> Option<f64> {
 
 /// `m` with the one figure it lacks worked out, `fed` the voltage it is fed at when none is typed.
 pub(crate) fn filled(m: &Motor, fed: Option<Volts>) -> Motor {
-    let k = match m.phases {
-        Phases::Single => 1.0,
-        Phases::Three => 3f64.sqrt(),
-    };
+    let k = m.kind.line_factor();
     let mut out = m.clone();
     out.rated_voltage = m.rated_voltage.or(fed);
     let (p, u, i) = (m.rated_power.map(|x| x.0), out.rated_voltage.map(|x| x.0), m.rated_current.map(|x| x.0));
-    let (cos, eta) = (m.power_factor, m.efficiency.map(|x| x.0 / 100.0));
+    let (cos, eta) = (m.working_power_factor(), m.efficiency.map(|x| x.0 / 100.0));
     match (p, u, i, cos, eta) {
         (None, Some(u), Some(i), Some(cos), Some(eta)) => out.rated_power = figure(k * u * i * cos * eta, MAX_POWER_WATTS).map(Watts),
         (Some(p), None, Some(i), Some(cos), Some(eta)) => out.rated_voltage = figure(p / (k * i * cos * eta), MAX_VOLTAGE_VOLTS).map(Volts),
@@ -56,8 +54,8 @@ pub(crate) fn filled(m: &Motor, fed: Option<Volts>) -> Motor {
 fn fed_at(doc: &Paths<'_>, c: DeviceId, m: &Motor) -> Option<Volts> {
     let from = supply::traced(doc, c);
     match from.fed {
-        Some(fed) => supply::voltage(m.phases, &fed),
-        None if from.nowhere => supply::voltage(m.phases, &Fed::by(crate::wires::incoming::chosen(doc).0?)),
+        Some(fed) => supply::voltage(m.kind, &fed),
+        None if from.nowhere => supply::voltage(m.kind, &Fed::by(crate::wires::incoming::chosen(doc).0?)),
         None => None,
     }
 }
@@ -75,7 +73,7 @@ pub(crate) struct Figures {
 /// nothing can be worked out.
 pub(crate) fn of(doc: &Paths<'_>, c: DeviceId) -> Option<Figures> {
     let Some(DeviceType::Motor(m)) = doc.devices().get(&c).map(|d| &d.device_type) else { return None };
-    let typed = [m.rated_power.is_some(), m.rated_current.is_some(), m.power_factor.is_some(), m.efficiency.is_some()];
+    let typed = [m.rated_power.is_some(), m.rated_current.is_some(), m.working_power_factor().is_some(), m.efficiency.is_some()];
     // Asked of every motor after every edit: what feeds it is traced only where a voltage leads to a figure.
     if typed.into_iter().filter(|x| *x).count() < 3 {
         return None;
@@ -88,6 +86,7 @@ pub(crate) fn of(doc: &Paths<'_>, c: DeviceId) -> Option<Figures> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ecad_model::objects::devices::MotorKind;
 
     /// The plate of a 7.5 kW motor.
     fn plate() -> Motor {
@@ -97,7 +96,7 @@ mod tests {
             rated_current: Some(Amps(14.7)),
             power_factor: Some(0.82),
             efficiency: Some(Percent(90.0)),
-            ..Motor::empty(Phases::Three)
+            ..Motor::empty(MotorKind::ThreePhase)
         }
     }
 
@@ -122,6 +121,24 @@ mod tests {
                 assert!(j == n || typed == now, "what is typed stays: {f}");
             }
         }
+    }
+
+    #[test]
+    fn a_dc_motors_figures_have_no_power_factor() {
+        let m = Motor {
+            rated_power: Some(Watts(250.0)),
+            rated_voltage: Some(Volts(24.0)),
+            efficiency: Some(Percent(80.0)),
+            ..Motor::empty(MotorKind::Dc)
+        };
+        // 250 / (24 × 0.8)
+        assert_eq!(filled(&m, None).rated_current, Some(Amps(13.0)));
+        let supplied = Motor { rated_voltage: None, ..m.clone() };
+        assert_eq!(filled(&supplied, Some(Volts(24.0))).rated_current, Some(Amps(13.0)));
+        let unknown = Motor { efficiency: None, ..m };
+        assert_eq!(filled(&unknown, None), unknown, "no efficiency is assumed");
+        let plate = Motor { rated_current: Some(Amps(13.0)), ..unknown };
+        assert_eq!(filled(&plate, None).efficiency, Some(Percent(80.1)));
     }
 
     #[test]

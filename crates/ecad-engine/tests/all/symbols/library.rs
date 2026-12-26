@@ -621,7 +621,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol", "chterm"];
 
 /// The basic starters with their definition IDs and prefixes.
-const OLD: [(&str, u128, &str); 21] = [
+const OLD: [(&str, u128, &str); 22] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
     ("nc", 3, "K"),
@@ -636,6 +636,7 @@ const OLD: [(&str, u128, &str); 21] = [
     ("lamp", 12, "P"),
     ("motor3", 13, "M"),
     ("motor1", 14, "M"),
+    ("motordc", 23, "M"),
     ("trafo", 15, "T"),
     ("terminal_block", 16, "X"),
     ("di", 17, "A"),
@@ -743,7 +744,7 @@ fn slot(i: usize) -> (f64, f64) {
 // ---------------------------------------------------------------------------------------------
 // The catalogue
 
-/// The 21 starters keep their definition IDs and prefixes; IDs are never reused.
+/// The basic starters keep their definition IDs and prefixes; IDs are never reused.
 #[test]
 fn the_21_old_starters_keep_their_ids_and_prefixes() {
     for (key, n, prefix) in OLD {
@@ -816,7 +817,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         .map(|k| k.word())
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), 21 + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(STARTERS.len(), OLD.len() + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -1429,7 +1430,7 @@ fn hostile_input_never_panics() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The 21 starters are unchanged
+// The basic starters are unchanged
 
 /// No content hash of an existing starter changes unless its definition does. The pinned hashes
 /// cover each starter's declared `device_type` in its definition, and `di` and `do` carry their
@@ -1449,8 +1450,9 @@ fn old_starters_keep_their_content_hash() {
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "c1c24c0fd9761bde46c391933bb8fe59ff7945576dc3eb3b9d4d67b1d8600e7a"),
+        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
+        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
+        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
@@ -1459,7 +1461,7 @@ fn old_starters_keep_their_content_hash() {
         ("continuation", "1c80f8710d762b34cb876923bafd024ed78b4c2a0ba36be2c5f35417f463b393"),
         ("continuation_filled", "74e298999fc3dbe073a075f7f9af47104deed36024b811a7a3b2239c0b2c1164"),
     ];
-    assert_eq!(PINNED.len(), 21, "pin every old starter");
+    assert_eq!(PINNED.len(), OLD.len(), "pin every old starter");
     for (key, want) in PINNED {
         let s = symbols::catalogue::by_key(key).unwrap();
         let o = s.definition().unwrap().origin.clone().unwrap();

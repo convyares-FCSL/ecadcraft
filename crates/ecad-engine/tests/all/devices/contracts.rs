@@ -105,6 +105,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         ("lamp", "-P01"),
         ("motor3", "-M01"),
         ("motor1", "-M02"),
+        ("motordc", "-M03"),
         ("trafo", "-T01"),
         ("terminal_block", "-X01"),
         ("terminal_block_pe", "-X02"),

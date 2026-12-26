@@ -40,6 +40,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("lamp", 0x0000_ecad_0018_5ea1_0000_0000_0001_000c),
     ("motor3", 0x0000_ecad_0018_5ea1_0000_0000_0001_000d),
     ("motor1", 0x0000_ecad_0018_5ea1_0000_0000_0001_000e),
+    ("motordc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0017),
     ("trafo", 0x0000_ecad_0018_5ea1_0000_0000_0001_000f),
     ("terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0010),
     ("terminal_block_pe", 0x0000_ecad_0018_5ea1_0000_0000_0001_0015),
@@ -222,10 +223,10 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // The 21 basic symbols (with the two continuations and the PE terminal block), the families'
+    // The 22 basic symbols (with the two continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3), channel cells (7) and a slot's terminal (1).
-    assert_eq!(STARTERS.len(), 21 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
+    assert_eq!(STARTERS.len(), 22 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1);
     // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic) {
         let n = s.id.0 - DEF_BASE;
@@ -380,8 +381,9 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("pbnc", "7081ab49e54832b867837624165047af62be747810c2ee5697e0da27bc9618e8"),
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "c1c24c0fd9761bde46c391933bb8fe59ff7945576dc3eb3b9d4d67b1d8600e7a"),
+        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
+        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
+        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
@@ -570,7 +572,7 @@ fn the_poles_of_every_symbol_line_up() {
         }
         seen.entry(xs.len()).or_insert_with(Vec::new).push(s.key.word());
     }
-    assert_eq!(seen[&2], ["mcb2", "motor1", "power2", "rcbo2", "rcd2"]);
+    assert_eq!(seen[&2], ["mcb2", "motor1", "motordc", "power2", "rcbo2", "rcd2"]);
     assert_eq!(seen[&3], ["power3", "motor3", "isolator3", "mcb3", "mpcb3", "overload3"]);
     assert_eq!(seen[&4], ["power4", "rcd4"]);
 }

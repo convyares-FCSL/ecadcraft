@@ -124,7 +124,7 @@ mod tests {
                 let point = ConnectionPoint {
                     owner: DeviceId(id).into(),
                     label: Some("1".parse().unwrap()),
-                    key: (id == 2 && connector).then(|| ".1.p".parse().unwrap()),
+                    key: (id == 2 && connector).then(|| ".p".parse().unwrap()),
                     accepts: Default::default(),
                     polarity: None,
                     protective_earth: false,

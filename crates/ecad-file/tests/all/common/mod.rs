@@ -1186,7 +1186,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Motor(Motor {
-                phases: Phases::Three,
+                kind: ecad_model::objects::devices::MotorKind::ThreePhase,
                 rated_power: Some(Watts(7500.0)),
                 rated_voltage: Some(ecad_model::geometry::units::Volts(400.0)),
                 rated_current: Some(Amps(15.2)),

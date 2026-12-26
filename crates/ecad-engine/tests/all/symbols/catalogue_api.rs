@@ -25,7 +25,7 @@ fn one<'a>(v: &'a [Anchor], f: impl Fn(&TextRole) -> bool, what: &str, key: &str
     m[0]
 }
 
-/// Every entry has a family; the 21 starters are `Basic`; the other keys are in their families.
+/// Every entry has a family; the 22 starters are `Basic`; the other keys are in their families.
 #[test]
 fn families() {
     let old = [
@@ -43,6 +43,7 @@ fn families() {
         "lamp",
         "motor3",
         "motor1",
+        "motordc",
         "trafo",
         "terminal_block",
         "di",
