@@ -80,7 +80,6 @@ pub use state::{LeftTab, RightTab, ShellState, Tab, Views, Workspace, WorkspaceG
 /// The margin round the sheet when it fits the canvas, px.
 pub const FIT_MARGIN: f32 = 24.0;
 
-
 /// Accessible labels of the shell's own elements (tests find them by label).
 pub const SETTINGS: &str = "Settings";
 /// The Agent panel's shell command (`on`, `off`, alone to flip, or `{"show": seq}`).
