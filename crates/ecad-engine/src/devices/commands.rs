@@ -332,7 +332,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         }
         let style = style(p);
         // A new CPU or coupler with no node named starts one, which takes the tag typed: the slot is named by its place there.
-        let new_type = ecad_electrical::plc::node::SlotKind::of_symbol(starter);
+        let new_type = ecad_electrical::plc::node::SlotKind::begun_by(starter);
         let starts_node = new_type.is_some_and(ecad_electrical::plc::node::SlotKind::starts_node) && node.is_none();
         let node_tag = match &mut target {
             ecad_electrical::devices::placing::Target::New(typed) if starts_node => {

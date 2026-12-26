@@ -403,7 +403,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |
 | PLC-35 ✓ | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Built | Use |
 | PLC-40 W | **Add PLC Slot** reads in the language chosen: its command was renamed and its message was not | Built | Review |
-| PLC-41 | An agent can place the PLC channel symbol (`chterm`) as it places any other | Refused with "name the slot it is on"; the tests `each_new_symbol_places_as_the_agent_and_reuses_its_definition` and `no_built_in_symbol_prints_a_points_number_across_its_own_drawing` fail on it | Found with DRW-23 |
+| PLC-41 W | An agent can place the PLC slot terminal (`chterm`) as it places any other symbol | Built: with no slot named it starts a new slot, in the node there is; while a slot has terminals left to draw it still asks which slot | Found with DRW-23 |
 | PLC-36 ✓ | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
 | PLC-37 ✓ | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |

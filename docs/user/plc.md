@@ -124,6 +124,8 @@ B1  supply in   1    B
 - **Terminals not drawn** in the slot's Properties lists what is left, and **Draw them on this page** draws it: beside
   its channel where there is room, else at the right of the slot. `place` draws the next one
   at a place of your own (`{"symbol": "chterm", "at": [200, 180], "device": "-N01S04", "pin": "9"}`).
+  With no slot named it asks for one while a slot has terminals left to draw; when none has, it starts a new slot, as a
+  channel symbol does.
 - A page made for the slot draws them all, and leaves out the general body with its `L+` and `M` when the part says what its
   own supplies and commons are.
 - They stand in the **Terminals** column of the PLC page and the **Terminal** column of the I/O list too, for a channel that is

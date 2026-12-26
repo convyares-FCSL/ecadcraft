@@ -145,6 +145,11 @@ pub fn not_drawn(doc: &Document, c: DeviceId) -> Vec<(&SlotTerminal, &[u16])> {
     own(doc, c).into_iter().filter(|(x, _)| !drawn.contains(x.name.as_str())).collect()
 }
 
+/// The first slot of the project with terminals left to draw ([`not_drawn`]).
+pub(crate) fn slot_to_draw(doc: &Document) -> Option<DeviceId> {
+    doc.devices().keys().copied().find(|c| !not_drawn(doc, *c).is_empty())
+}
+
 /// The terminal `name` of slot `c`, not drawn yet.
 ///
 /// # Errors
