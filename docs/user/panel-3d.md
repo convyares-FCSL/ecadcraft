@@ -138,7 +138,7 @@ Then the next one: the list is up to date after each.
 - **Another part for a device:** click its row, select the other part, press **Assign/Unassign**. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, an
   export names it as not placed.
 - **To unassign:** click the row of a device that has a part, which selects that part, and press **Assign/Unassign**: `-F2 unassigned`. The part stays as it is.
-- **Each press needs its own click on a row.** A second press changes nothing and says so, so a double press does not undo what you did.
+- **Pressed again, it takes that back**: a part just taken off is assigned again, and one just assigned is taken off. For another part, click its row first.
 
 **Rails and trunking** get no tag. Put them in a component named `Rails and trunking` (`Door rails and trunking` for those on the door), each a body
 or a part of its own.
@@ -161,7 +161,7 @@ plugin enough time to follow those by itself.
 | `Placed 2 times` | One component is in the design twice: delete one, or make it independent |
 | `Not in export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
 | `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign/Unassign |
-| `-K1 was dealt with just now` | You pressed Assign/Unassign again without clicking a row first |
+| `-K1 was dealt with just now` | You selected another part and pressed Assign/Unassign without clicking its row first |
 | `… is the part of -K1 and still selected from before` | Select the part that the row you clicked is |
 | `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |
 
@@ -170,11 +170,12 @@ design for that design. Where it is one piece of a larger assembly, the message 
 
 ### See the tags in 3D
 
-Press **Panels**, tick **Tags in 3D** and press Run: each assigned device has its tag at its part, `-F1`. Untick it and press Run to take them away. The design keeps them, so they are there when you open it again.
+Each assigned device has its tag at its part, `-F1`. A design assigned with an earlier version of the plugin gets them at the next **Import/Refresh**. To take them away, press **Panels**, untick **Tags in 3D** and press Run. The design keeps
+what you chose: they stay off there until you tick it again.
 
 - **After you move a part**, press **Import/Refresh**: its tag goes with it. The other buttons that change what is assigned do the same, and a device with a new tag in ECAD shows that one.
-- A tag is hidden with its part, so going to a device behind the door also hides the tags on the door. Hide a part yourself and its tag stays until the next **Import/Refresh**.
-- Tags lie over everything, also over a part in front. From far off those of narrow devices side by side cover each other: zoom in.
+- **With the door shown you see only the tags on the door**, and with the door hidden those behind it. Click a device in the list, or **Door**, to go from one to the other. Hide the door or a part yourself and the tags follow at the next **Import/Refresh**.
+- Tags lie over the parts, also over one in front. From far off those of narrow devices side by side cover each other: zoom in.
 - They are SolidCraft notes. Your own notes are left alone. A tag you edit or delete comes back at the next **Import/Refresh**; to be rid of them, untick **Tags in 3D**.
 - They are not in what goes to ECAD.
 

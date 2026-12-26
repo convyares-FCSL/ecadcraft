@@ -1,8 +1,8 @@
-//! The tags in the 3D view, for real: a panel from ECAD, its cabinet drawn in SolidCraft, the tags turned on, put right and turned off.
+//! The tags in the 3D view, for real: a panel from ECAD, its cabinet drawn in SolidCraft, the tags there unasked, put right and turned off.
 //! Checked by relations:
 //! - the drawing file is the same to the byte whether its views are drawn with the tags there or without;
 //! - each button makes one step to undo when a tag changes and none when nothing does, and an undo takes the tags back whole;
-//! - a tag goes where its part is moved, and is hidden with it;
+//! - a tag goes where its part is moved, and is hidden with it, and while the door is shown so is each tag of what is behind it;
 //! - a note of the person's own stays as it is.
 //!
 //! It skips, saying why, when a program is not there, and writes only in the one folder.
@@ -78,10 +78,9 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
         ok(sc.command("component.activate", json!({"component": 0})));
         import_and_assign(&mut sc, &panel);
         ok(sc.command("note.add", json!({"text": OWN, "anchor": [1, 2, 3]})));
-        if on {
-            assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("panels", json!({"tags": true}))))), 1);
-            assert_eq!(tags(&mut sc).len(), 3);
-        }
+        assert_eq!(tags(&mut sc).len(), 3, "there without being asked for");
+        assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("panels", json!({"tags": on}))))), i64::from(!on));
+        assert_eq!(tags(&mut sc).len(), if on { 3 } else { 0 });
         let sent = ok(sc.plugin("export", json!({})));
         assert!(sent["views_drawn_now"].as_u64().unwrap() > 0, "{sent}");
         files.push(std::fs::read(&path).unwrap());
@@ -90,20 +89,21 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     assert!(files[0] == files[1], "the tags are in the drawing file");
     let mut sc = last.unwrap();
 
-    let expected = |sc: &mut SolidCraft, hidden: bool| {
-        let mut all = [&k1, &k2, &s1].map(|tag| (tag.clone(), front_of(sc, tag), hidden && *tag == s1)).to_vec();
+    // Those in view: the button's while the door is shown, the contactors' while it is hidden.
+    let expected = |sc: &mut SolidCraft, seen: &[&String]| {
+        let mut all = [&k1, &k2, &s1].map(|tag| (tag.clone(), front_of(sc, tag), !seen.contains(&tag))).to_vec();
         all.sort_by(|a, b| a.0.cmp(&b.0));
         all
     };
-    let is_right = |sc: &mut SolidCraft, hidden: bool| assert_eq!(tags(sc), expected(sc, hidden));
+    let is_right = |sc: &mut SolidCraft, seen: &[&String]| assert_eq!(tags(sc), expected(sc, seen));
     let refresh = |sc: &mut SolidCraft| drop(ok(sc.plugin("import-refresh", json!({}))));
-    is_right(&mut sc, false);
+    is_right(&mut sc, &[&s1]);
     assert_eq!(made(&mut sc, refresh), 0, "nothing is different");
 
     let moved = component(&mut sc, &k2)["occurrences"][0]["id"].clone();
     ok(sc.command("occurrence.move", json!({"occurrence": moved, "translate": [70, 0, 0]})));
     assert_eq!(made(&mut sc, refresh), 1);
-    is_right(&mut sc, false);
+    is_right(&mut sc, &[&s1]);
 
     // One edited and one deleted by hand.
     let listed = ok(sc.command("note.list", json!({})));
@@ -111,26 +111,39 @@ fn the_tags_in_3d_follow_the_parts_and_stay_out_of_what_goes_to_ecad() {
     ok(sc.command("note.update", json!({"note": id(&k1), "text": "mine"})));
     ok(sc.command("note.delete", json!({"note": id(&k2)})));
     assert_eq!((made(&mut sc, refresh), made(&mut sc, refresh)), (1, 0));
-    is_right(&mut sc, false);
+    is_right(&mut sc, &[&s1]);
 
-    // The button stands behind the door, so it is hidden here by hand; then it is unassigned and assigned again.
+    // To a contactor and back to the button, each with its tags in the same step.
+    assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("goto", json!({"device": k1}))))), 1);
+    is_right(&mut sc, &[&k1, &k2]);
+    assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("goto", json!({"device": s1}))))), 1);
+    is_right(&mut sc, &[&s1]);
+
+    // The button hidden by hand; then it is unassigned and assigned again.
     let button = component(&mut sc, &s1)["occurrences"][0]["id"].clone();
     ok(sc.command("browser.visibility", json!({"visible": false, "paths": [[button]]})));
     assert_eq!(made(&mut sc, refresh), 1);
-    is_right(&mut sc, true);
+    is_right(&mut sc, &[]);
     ok(sc.command("browser.visibility", json!({"visible": true, "paths": [[button]]})));
     ok(sc.plugin("goto", json!({"device": s1})));
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("unassign", json!({}))))), 1);
     assert!(tags(&mut sc).iter().all(|(text, ..)| *text != s1));
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("auto-assign", json!({}))))), 1);
-    is_right(&mut sc, false);
+    is_right(&mut sc, &[&s1]);
+    // The one button, pressed twice with no click between.
+    ok(sc.plugin("goto", json!({"device": s1})));
+    for n in [2, 3] {
+        assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("assign-unassign", json!({}))))), 1);
+        assert_eq!(tags(&mut sc).len(), n);
+    }
+    is_right(&mut sc, &[&s1]);
 
     assert_eq!(made(&mut sc, |sc| drop(ok(sc.plugin("panels", json!({"tags": false}))))), 1);
     assert!(tags(&mut sc).is_empty());
     assert_eq!(made(&mut sc, refresh), 0);
     assert!(tags(&mut sc).is_empty(), "off, they stay away");
     ok(sc.command("edit.undo", json!({})));
-    is_right(&mut sc, false);
+    is_right(&mut sc, &[&s1]);
     assert_eq!(made(&mut sc, refresh), 0, "the tags that came back are known");
 
     let (_, usage) = ok(sc.measured("refresh", json!({})));

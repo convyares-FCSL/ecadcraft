@@ -123,7 +123,8 @@ another panel is refused. A part whose device is gone has a row of its own in th
 
 A row on several parts keeps the one of them that is selected. Three things guard against a press that means something else:
 
-- **A second press.** After either, the row has to be clicked again. Until then the button changes nothing and says so.
+- **Another part selected after a press**, with no click on a row between, is refused in words: it is the part for the next row, whose click was forgotten. With the same part still selected, or
+  nothing, each further press takes that part off or puts it back.
 - **A part just unassigned** is still selected and is nothing of the panel, as a part chosen for the next row is. A click on another row that has a part goes to
   that row's own part, so the next press does not put the one on the other. Selected again by hand, it can be assigned there.
 - **A part of another device**, still selected from its own click or from being assigned, is not taken from that device for a row with no part.
@@ -267,14 +268,18 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
 
 ### Tags in 3D
 
-With **Tags in 3D** ticked in **Panels**, each assigned device has its tag at its part in the 3D view: a note of SolidCraft's own (`tags.rs`). They are off until asked for. The cabinet's own parts have none.
+Each assigned device has its tag at its part in the 3D view: a note of SolidCraft's own (`tags.rs`). They are on unless the person unticks **Tags in 3D** in **Panels**. The cabinet's own parts have none.
 
 - **Where.** At the middle of the front of the part's box. SolidCraft draws a note as a box of text with a line to its point. The box faces the screen and is never covered, not even by a part before it. Its text size cannot be set, so
   zoomed out the boxes of narrow devices side by side cover each other in part.
 - **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again or changes what is assigned (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `make-box` and the buttons over them) puts text and place right,
   also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step.
-- **Hidden with its part.** Going to a part hides the tags of what it hides, in the same step. What a person hides by hand, the next of those runs follows.
-- **On or off** is kept in the design, with the id of each device's note. An undo takes the notes and that record back together. Off deletes the notes.
+- **Hidden with its part, and behind the shut door.** While the door is shown, the tags of all devices that are not on it are hidden, as they would show on the door. Which devices are on it is decided as for
+  [going to a part](#going-to-a-part). A door that is open, not flat across the front, hides none. Going to a part puts this right in its own step. What a person hides or shows by hand, the next of the runs above follows.
+- **On or off** is kept in the design: the id of each device's note, or that they are off. An undo takes the notes and that record back together. Off deletes the notes, and only the tick brings them back. A design in which
+  nobody chose, also one assigned by an earlier version, gets them at the first of those runs, once a device has a part. The form's tick says how it is in the design that is open.
+- **Restore defaults** in the form does not turn them on in a design that has them off, nor show a panel that was hidden last: SolidCraft resets the ticks and then asks the plugin, which cannot tell this from the
+  form being opened and answers with how it is now.
 - **The person's own notes** are never touched: a tag is known by the id kept, not by its text, and SolidCraft gives no id twice.
 - **A design takes 1000 notes.** What finds no room is said in the message, and the rest of the run stands.
 - They are in neither the part views nor the panel drawing, which are drawn from bodies. An end-to-end test holds the file the same to the byte.

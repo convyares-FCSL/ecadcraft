@@ -485,7 +485,7 @@ fn in_3d(h: &Stand) -> (Vec<Whole>, BTreeMap<String, Corners>) {
 
 /// The commands that write, of those asked for since `from`.
 fn writes(h: &Stand, from: usize) -> Vec<&str> {
-    let reads = ["storage.get", "component.list", "component.metadata", "file.locks"];
+    let reads = ["storage.get", "component.list", "component.metadata", "file.locks", "inspect.measure", "document.inspect", "note.list"];
     h.calls[from..].iter().map(|(c, _)| c.as_str()).filter(|c| !reads.contains(c)).collect()
 }
 
@@ -541,7 +541,7 @@ fn the_same_export_again_does_not_write_to_the_design() {
 fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
     let mut h = assigned(&example_text());
     h.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("record");
-    let (stored, before) = (h.stored.clone(), in_3d(&h));
+    let (stored, before, notes) = (h.stored.clone(), in_3d(&h), h.notes.clone());
     for (entry, params) in
         [("import-text", json!({"exchange": example_text()})), ("import-refresh", json!({})), ("auto-assign", json!({})), ("export", json!({}))]
     {
@@ -549,7 +549,7 @@ fn a_design_built_by_an_earlier_plugin_is_refused_in_words_and_left_as_it_is() {
         assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("earlier version") && s.contains("new design")), "{entry}: {r:?}");
     }
     assert!(run(&mut h, "refresh", json!({})).unwrap()["said"].as_str().unwrap().contains("earlier version"));
-    assert_eq!((&h.stored, in_3d(&h)), (&stored, before));
+    assert_eq!((&h.stored, in_3d(&h), &h.notes), (&stored, before, &notes));
 }
 
 #[test]
@@ -804,7 +804,7 @@ fn an_agent_imports_the_content_without_a_file() {
 /// Press the ribbon's button `entry` with the row `row` clicked last, a row's id or a device's tag. What the click itself does is tested apart.
 pub(crate) fn press(h: &mut dyn Host, entry: &str, row: &str) -> Result<Value, Error> {
     let mut kept = h.remembered().unwrap().unwrap_or_else(|| json!({}));
-    (kept["row"], kept["is_done"]) = (json!(row), json!(false));
+    (kept["row"], kept["done"]) = (json!(row), json!([]));
     h.remember(&kept).unwrap();
     execute(h, entry, "{}").map(|r| serde_json::from_str(&r).unwrap())
 }
@@ -854,7 +854,7 @@ fn holding_one() -> Stand {
     h
 }
 
-/// The one button brings in what is newer and always reads the list again; with nothing newer it writes nothing, which is no undo step.
+/// The one button brings in what is newer and always reads the list again; with nothing newer it writes nothing but the tags in 3D of what was deleted.
 #[test]
 fn import_and_refresh_takes_a_newer_export_and_reads_the_list_again_either_way() {
     let mut h = holding_one();
@@ -863,7 +863,10 @@ fn import_and_refresh_takes_a_newer_export_and_reads_the_list_again_either_way()
     h.delete_component(&gone);
     let from = h.calls.len();
     let r = run(&mut h, "import-refresh", json!({})).unwrap();
-    assert_eq!((&r["changed"], writes(&h, from)), (&json!(false), vec![]));
+    assert_eq!((&r["changed"], writes(&h, from)), (&json!(false), vec!["note.delete", "storage.set"]));
+    let from = h.calls.len();
+    run(&mut h, "import-refresh", json!({})).unwrap();
+    assert_eq!(writes(&h, from), Vec::<&str>::new(), "no undo step");
     assert!(r["message"].as_str().unwrap().contains("up to date"), "{r}");
     assert!(h.count() != before && h.status() == "Nothing new", "the part deleted is missed: {} {}", h.count(), h.status());
 
@@ -872,7 +875,7 @@ fn import_and_refresh_takes_a_newer_export_and_reads_the_list_again_either_way()
     h.from_ecad.insert(ONE.0.into(), sealed(newer));
     let (from, before) = (h.calls.len(), in_3d(&h));
     let r = run(&mut h, "import-refresh", json!({})).unwrap();
-    assert_eq!((&r["changed"], writes(&h, from), in_3d(&h)), (&json!(true), vec!["storage.set"], before));
+    assert_eq!((&r["changed"], writes(&h, from), in_3d(&h)), (&json!(true), vec!["storage.set", "note.delete", "storage.set"], before));
 }
 
 #[test]
@@ -888,11 +891,14 @@ fn import_and_refresh_with_the_export_gone_or_unreadable_still_reads_the_list_an
         let mut h = holding_one();
         spoil(&mut h);
         h.components.retain(|c| c.properties["ecad.role"] != "device");
-        let (from, stored) = (h.calls.len(), h.stored.clone());
+        let panel = |h: &Stand| h.stored.as_ref().unwrap()["panel"].clone();
+        let stored = panel(&h);
+        let from = h.calls.len();
         let r = run(&mut h, "import-refresh", json!({})).unwrap();
         let words = r["message"].as_str().unwrap();
         assert!(words.contains("The list was read again") && words.contains("was not found") && words.contains(ONE.0), "{n}: {words}");
-        assert_eq!((h.status(), writes(&h, from), &h.stored), ("Export not found", vec![], &stored), "{n}");
+        assert_eq!((h.status(), panel(&h)), ("Export not found", stored), "{n}");
+        assert!(h.notes.is_empty(), "{n}: the tags go with the parts");
         assert!(!h.calls[from..].iter().any(|(c, _)| c == "file.locks"), "{n}");
         assert!(h.rows()[2..].iter().all(|r| matches!(r, Row::Group { done: 0, .. })), "{n}: {:?}", h.rows());
     }

@@ -10,9 +10,11 @@
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
-//! - What holds the part is never hidden. A tag in 3D is hidden and shown with its part, in the same step.
+//! - What holds the part is never hidden. The tags in 3D (`tags`) follow what is hidden, in the same step.
 //!
 //! Excludes: which part it is (`links`) and which face a device is on (`standing`).
+
+use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
@@ -44,7 +46,7 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         return group(host, &click, params["event"] == "edit");
     }
     // Kept first: after a click on a row that is gone, a button must not take the row before it.
-    pick::keep(host, Pick { row: named.to_string(), is_done: false })?;
+    pick::keep(host, Pick { row: named.to_string(), done: BTreeSet::new() })?;
     if waiting::file_of(named).is_some() {
         return Ok(json!({"said": "Press Import/Refresh to bring the devices of that panel into this design."}));
     }
@@ -114,10 +116,9 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     let paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let is_asked = |c: &&Built| paths.contains(&c.path);
     let (plate, door) = export::sheets(&design.built);
-    let on_door = |c: &Built| c.block().is_some_and(|b| standing::faces_of(&b, &plate, &door).contains(&Face::Door));
     let is_before = |c: &&Built| match c.role {
         Role::Door | Role::Enclosure | Role::Runs(Face::Door) => true,
-        Role::Device => on_door(c),
+        Role::Device => c.block().is_some_and(|b| standing::is_on_door(&b, &plate, &door)),
         _ => false,
     };
     let before: Vec<&Built> = design.built.iter().filter(is_before).collect();

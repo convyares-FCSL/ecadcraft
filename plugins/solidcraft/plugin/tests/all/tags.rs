@@ -36,11 +36,21 @@ fn turn(h: &mut Stand, on: bool) -> Vec<String> {
     writes(h, "panels", json!({"tags": on}))
 }
 
-/// The panel with its devices assigned and the tags on.
+/// The panel with its devices assigned, which has its tags without being asked.
 fn tagged() -> Stand {
-    let mut h = assigned(&panel());
-    turn(&mut h, true);
+    assigned(&panel())
+}
+
+/// The same with them turned off.
+fn untagged() -> Stand {
+    let mut h = tagged();
+    turn(&mut h, false);
     h
+}
+
+/// The tick **Tags in 3D** as the form opens with it.
+fn tick(h: &mut Stand) -> bool {
+    serde_json::from_str::<Value>(&fields(h, "panels").unwrap()).unwrap()["tags"]["default"].as_bool().unwrap()
 }
 
 /// What each note says, in order.
@@ -70,27 +80,48 @@ fn click(h: &mut Stand, tag: &str) {
 
 #[test]
 fn each_assigned_device_has_its_tag_at_the_middle_of_its_front_and_the_cabinet_none() {
-    let mut h = assigned(&panel());
-    assert!(h.notes.is_empty(), "off until asked for");
-    turn(&mut h, true);
+    let h = tagged();
     assert_eq!(texts(&h), ["-K1", "-K2", "-K3"]);
     for name in ["-K1", "-K2", "-K3"] {
-        assert_eq!((&note(&h, name)["anchor"], &note(&h, name)["hidden"]), (&front_of(&h, name), &json!(false)));
+        assert_eq!(note(&h, name)["anchor"], front_of(&h, name));
     }
 }
 
-/// The tick shows what the design has, in whichever design the form is opened.
+/// Off is a choice kept in the design, so no button brings them back, and the tick says how it is in the design that is open.
 #[test]
-fn off_takes_them_away_and_the_tick_says_how_it_is() {
-    let tick = |h: &mut Stand| serde_json::from_str::<Value>(&fields(h, "panels").unwrap()).unwrap()["tags"]["default"].clone();
-    let mut h = assigned(&panel());
-    let before = h.stored.clone();
-    assert_eq!((tick(&mut h), turn(&mut h, false)), (json!(false), vec![]));
-    turn(&mut h, true);
-    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (json!(true), json!(true)));
+fn turned_off_they_stay_off_and_the_tick_says_how_it_is() {
+    let mut h = tagged();
+    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (true, json!(true)));
     turn(&mut h, false);
-    assert!(h.notes.is_empty() && h.stored == before);
-    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (json!(false), json!(false)));
+    let off = h.stored.clone();
+    assert!(h.notes.is_empty());
+    assert_eq!((tick(&mut h), run(&mut h, "panels", json!({}))["tags"].clone()), (false, json!(false)));
+    for entry in ["import-refresh", "auto-assign", "refresh"] {
+        run(&mut h, entry, json!({}));
+    }
+    h.import(&panel());
+    assert_eq!((turn(&mut h, false), tick(&mut h)), (vec![], false));
+    assert!(h.notes.is_empty() && h.stored == off);
+    turn(&mut h, true);
+    assert_eq!((tick(&mut h), texts(&h)), (true, vec!["-K1", "-K2", "-K3"]));
+}
+
+/// A design in which nobody set the tick: nothing is written of the tags until a device has a part, and one assigned by a plugin without them gets them.
+#[test]
+fn a_design_in_which_nobody_chose_gets_them_at_the_first_refresh() {
+    let mut empty = imported(&panel());
+    assert!(tick(&mut empty));
+    let before = empty.stored.clone();
+    assert_eq!((turn(&mut empty, true), writes(&mut empty, "import-refresh", json!({}))), (vec![], vec![]));
+    assert!(empty.stored == before && before.unwrap()["tags"].is_null());
+
+    let mut h = tagged();
+    h.notes.clear();
+    h.stored.as_mut().unwrap().as_object_mut().unwrap().remove("tags");
+    assert!(tick(&mut h));
+    assert_eq!(writes(&mut h, "import-refresh", json!({})), ["note.add", "note.add", "note.add", "storage.set"]);
+    assert_eq!(texts(&h), ["-K1", "-K2", "-K3"]);
+    assert_eq!(writes(&mut h, "import-refresh", json!({})), Vec::<String>::new());
 }
 
 /// SolidCraft makes an undo step of an update that changes nothing, so none is sent.
@@ -102,7 +133,7 @@ fn with_nothing_different_nothing_is_written() {
     }
     assert_eq!(turn(&mut h, true), Vec::<String>::new());
     assert!(!h.said.last().unwrap().contains("tags"), "{:?}", h.said.last());
-    let mut off = assigned(&panel());
+    let mut off = untagged();
     off.shift("-K1", [10.0, 0.0, 0.0]);
     assert_eq!(writes(&mut off, "import-refresh", json!({})), Vec::<String>::new(), "off, they cost nothing");
 }
@@ -118,9 +149,9 @@ fn a_tag_follows_a_moved_part_and_one_edited_or_deleted_is_made_right() {
 
     let id = id_of(&h, "-K1");
     let edited = h.notes.get_mut(&id).unwrap();
-    (edited["text"], edited["anchor"], edited["hidden"]) = (json!("mine"), json!([0.0, 0.0, 0.0]), json!(true));
+    (edited["text"], edited["anchor"], edited["hidden"]) = (json!("mine"), json!([0.0, 0.0, 0.0]), json!(false));
     assert_eq!(writes(&mut h, "refresh", json!({})), ["note.update"]);
-    assert_eq!(*note(&h, "-K1"), json!({"text": "-K1", "anchor": front_of(&h, "-K1"), "hidden": false}));
+    assert_eq!(*note(&h, "-K1"), json!({"text": "-K1", "anchor": front_of(&h, "-K1"), "hidden": true}), "behind the shut door");
     assert_eq!(h.notes.keys().copied().collect::<Vec<_>>(), ids, "the same notes");
 
     h.notes.remove(&id);
@@ -142,7 +173,6 @@ fn a_renamed_device_has_its_new_tag_and_one_gone_from_ecad_has_none() {
 #[test]
 fn assigning_makes_the_tag_and_unassigning_takes_it_away() {
     let mut h = imported(&panel());
-    turn(&mut h, true);
     assert!(h.notes.is_empty(), "no device has a part yet");
     let part = json!({"kind": "occurrence", "component": {"id": h.components[h.at("-K1")].id}});
     h.selection = vec![part];
@@ -162,7 +192,7 @@ fn assigning_makes_the_tag_and_unassigning_takes_it_away() {
 /// Also not one that says the same as a tag, or stands at the same place.
 #[test]
 fn a_note_of_the_persons_own_is_never_touched() {
-    let mut h = assigned(&panel());
+    let mut h = untagged();
     let own = [
         json!({"text": "-K1", "anchor": front_of(&h, "-K1"), "hidden": false}),
         json!({"text": "Check this", "anchor": [1.0, 2.0, 3.0], "hidden": true}),
@@ -188,24 +218,53 @@ fn a_tag_is_hidden_with_its_part_and_shown_with_it() {
     h.shift("-K2", [0.0, -20.0, 0.0]);
     run(&mut h, "import-refresh", json!({}));
     let hidden = |h: &Stand| ["-K1", "-K2", "-K3"].map(|t| note(h, t)["hidden"] == true);
-    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), ["note.update"]);
+    assert_eq!(writes(&mut h, "goto", json!({"device": "-K1"})), ["note.update"; 3]);
     assert_eq!(hidden(&h), [false, true, false]);
     assert_eq!(writes(&mut h, "goto", json!({"device": "-K3"})), Vec::<String>::new());
     assert_eq!(writes(&mut h, "import-refresh", json!({})), Vec::<String>::new());
     run(&mut h, "goto", json!({"device": "door"}));
-    assert_eq!(hidden(&h), [false; 3]);
+    assert_eq!(hidden(&h), [true, false, true]);
 
     // By the person's own hand, it follows at the next refresh.
-    h.hidden = vec![json!([h.components[h.at("-K3")].placements[0].0])];
+    h.hidden = vec![json!([h.components[h.at("-K2")].placements[0].0])];
     run(&mut h, "import-refresh", json!({}));
-    assert_eq!(hidden(&h), [false, false, true]);
+    assert_eq!(hidden(&h), [true; 3]);
+}
+
+/// SolidCraft draws a note over everything, so on a shut door the tag of a part behind it would look like one of the door's.
+#[test]
+fn while_the_door_is_shown_the_tags_of_what_is_behind_it_are_hidden() {
+    let hidden = |h: &Stand| ["-K1", "-K2", "-K3"].map(|t| note(h, t)["hidden"] == true);
+    const SHUT: [bool; 3] = [true, false, true];
+    const AWAY: [bool; 3] = [false, true, false];
+    let mut h = untagged();
+    h.shift("-K2", [0.0, -20.0, 0.0]);
+    // When they are turned on.
+    turn(&mut h, true);
+    assert_eq!(hidden(&h), SHUT);
+    // By going to a part, behind the door and on it.
+    click(&mut h, "-K1");
+    assert_eq!(hidden(&h), AWAY);
+    click(&mut h, "-K2");
+    assert_eq!(hidden(&h), SHUT);
+    assert_eq!(writes(&mut h, "import-refresh", json!({})), Vec::<String>::new());
+    // When the person hides the door alone, and shows it again.
+    h.hidden = vec![json!([h.components[h.at("Door")].placements[0].0])];
+    run(&mut h, "import-refresh", json!({}));
+    assert_eq!(hidden(&h), [false; 3]);
+    h.hidden.clear();
+    run(&mut h, "import-refresh", json!({}));
+    assert_eq!(hidden(&h), SHUT);
+    // A door that is open covers nothing, and a cabinet may have none.
+    h.delete_component("Door");
+    run(&mut h, "import-refresh", json!({}));
+    assert_eq!(hidden(&h), [false; 3]);
 }
 
 /// A design takes only so many notes. What the button did besides is kept, and so are the tags that were made.
 #[test]
 fn when_solidcraft_takes_no_more_notes_it_is_said_and_the_rest_is_kept() {
     let mut h = imported(&panel());
-    turn(&mut h, true);
     h.most_notes = Some(2);
     let r = run(&mut h, "auto-assign", json!({}));
     // The cabinet's parts are assigned by name too.

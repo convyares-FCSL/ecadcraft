@@ -68,6 +68,11 @@ fn in_front(b: &Block, sheet: &Block) -> bool {
     })
 }
 
+/// Whether the device whose box is `b` stands on the door, and so in view while the door is shut.
+pub(crate) fn is_on_door(b: &Block, plate: &Sheet, door: &Sheet) -> bool {
+    faces_of(b, plate, door).contains(&Face::Door)
+}
+
 /// The faces the device whose box is `b` stands on: one, the plate and the door when it reaches both, or none.
 pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Face] {
     // The front is towards negative world Y, so a box's back is its largest Y.

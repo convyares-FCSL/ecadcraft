@@ -173,26 +173,46 @@ fn the_one_button_with_nothing_to_go_by_says_what_to_do() {
     assert_eq!(said(&mut h, BUTTON, None), "-K1 assigned to `-K1`.");
 }
 
-/// Each press does one thing, and what it did stays until the row is clicked again.
+/// Pressed again and again with no click between, the button takes the same part off and puts it back.
 #[test]
-fn a_second_press_undoes_neither_an_assignment_nor_its_opposite() {
-    let mut h = imported(&panel());
-    pick(&mut h, &["-K1"]);
+fn each_further_press_takes_the_same_part_off_and_puts_it_back() {
+    let mut h = three();
     click(&mut h, &id(1));
-    said(&mut h, BUTTON, None);
-    for _ in 0..2 {
-        assert!(refused(&mut h, BUTTON, None).contains("-K1 was dealt with just now: click it again"));
+    for with_nothing_selected in [false, true] {
+        if with_nothing_selected {
+            h.selection.clear();
+        }
+        for _ in 0..2 {
+            assert_eq!(said(&mut h, BUTTON, None), "-K1 unassigned. `-K1` stays as it was in 3D.");
+            assert_eq!(parts(&mut h, "-K1"), Vec::<String>::new());
+            assert_eq!(said(&mut h, BUTTON, None), "-K1 assigned to `-K1`.");
+            assert_eq!(parts(&mut h, "-K1"), ["-K1"]);
+        }
     }
-    assert_eq!(parts(&mut h, "-K1"), ["-K1"]);
+}
+
+/// The row was dealt with, and another part is selected since: the person means that one for another row, and forgot the click on it.
+#[test]
+fn another_part_selected_after_a_press_needs_a_click_on_a_row() {
+    let mut h = three();
+    own_part(&mut h, "My relay");
     click(&mut h, &id(1));
-    assert!(said(&mut h, BUTTON, None).starts_with("-K1 unassigned."));
-    for _ in 0..2 {
-        assert!(refused(&mut h, BUTTON, None).contains("-K1 was dealt with just now"));
+    for has_part in [false, true] {
+        pick(&mut h, &["-K1"]);
+        said(&mut h, BUTTON, None);
+        let before = parts(&mut h, "-K1");
+        assert_eq!(before.len(), usize::from(has_part));
+        for other in ["My relay", "-K2"] {
+            pick(&mut h, &[other]);
+            for entry in [BUTTON, "assign"] {
+                assert!(refused(&mut h, entry, None).contains("-K1 was dealt with just now: click it again"), "{entry} with {other}");
+            }
+        }
+        assert_eq!((parts(&mut h, "-K1"), parts(&mut h, "-K2")), (before, vec!["-K2".to_string()]));
     }
-    assert_eq!(parts(&mut h, "-K1"), Vec::<String>::new());
-    // Clicked again, the part that is still selected goes back to it.
-    assert!(click(&mut h, &id(1)).contains("`-K1` is selected"));
-    assert_eq!(said(&mut h, BUTTON, None), "-K1 assigned to `-K1`.");
+    pick(&mut h, &["My relay"]);
+    click(&mut h, &id(1));
+    assert!(said(&mut h, BUTTON, None).starts_with("-K1 assigned to `My relay`."));
 }
 
 /// The part just unassigned is still selected and free, which is how a part chosen for the next row looks too.

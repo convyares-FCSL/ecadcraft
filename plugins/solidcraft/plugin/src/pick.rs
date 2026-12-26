@@ -14,11 +14,11 @@ use crate::{Error, Host};
 /// Most characters kept of what a run said: SolidCraft gives all settings of a plugin 64 KiB.
 const MOST_SAID: usize = 10_000;
 
-/// A row clicked, and whether a button has given it its part or taken it off since.
+/// A row clicked, and the parts a button has given it or taken off it since; none when no button has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Pick {
     pub(crate) row: String,
-    pub(crate) is_done: bool,
+    pub(crate) done: BTreeSet<i64>,
 }
 
 /// All that is kept.
@@ -40,11 +40,11 @@ pub(crate) struct Kept {
 /// Whatever SolidCraft refuses.
 pub(crate) fn kept(host: &mut dyn Host) -> Result<Kept, Error> {
     let k = host.remembered()?.unwrap_or_default();
-    let pick = k["row"].as_str().map(|row| Pick { row: row.to_string(), is_done: k["is_done"] == true });
     let open = k["open"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-    let used = k["used"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+    let ids = |key: &str| k[key].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+    let pick = k["row"].as_str().map(|row| Pick { row: row.to_string(), done: ids("done") });
     let text = |key: &str| k[key].as_str().unwrap_or_default().to_string();
-    Ok(Kept { pick, open, said: text("said"), status: text("status"), used })
+    Ok(Kept { pick, open, said: text("said"), status: text("status"), used: ids("used") })
 }
 
 /// Keep what `change` makes of what is kept.
@@ -60,8 +60,8 @@ pub(crate) fn change(host: &mut dyn Host, change: impl FnOnce(&mut Kept)) -> Res
     }
     let row = now.pick.as_ref().map(|p| p.row.as_str());
     let said: String = now.said.chars().take(MOST_SAID).collect();
-    let is_done = now.pick.as_ref().is_some_and(|p| p.is_done);
-    host.remember(&json!({"row": row, "is_done": is_done, "open": now.open, "said": said, "status": now.status, "used": now.used}))
+    let done = now.pick.as_ref().map(|p| &p.done);
+    host.remember(&json!({"row": row, "done": done, "open": now.open, "said": said, "status": now.status, "used": now.used}))
 }
 
 /// Keep `pick` in place of the row clicked before.

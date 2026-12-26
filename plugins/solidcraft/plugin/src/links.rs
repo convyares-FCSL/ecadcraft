@@ -19,9 +19,10 @@
 //!   (`ecad.drawn`). A part whose lines were too many at the last `export` is an outline whatever is chosen, until `export` reads them from the
 //!   folder; that is of the part, so another part in its place starts without it.
 //! - SolidCraft gives a ribbon button no row. The click on a row is kept for it, outside the design (`pick`). A row has to be
-//!   clicked again before **assign** gives it another part, so that one click forgotten does not undo the last one.
+//!   clicked again before a button gives it another part than the one it was dealt with, so that one click forgotten does not undo the last one.
 //! - **assign-unassign** is the person's one button for both. It takes the row's part off when that part is selected or nothing is, and
-//!   else assigns the part selected. After it did either, the row has to be clicked again, so that a second press does not undo the first.
+//!   else assigns the part selected. Each further press takes the same part off or puts it back,
+//!   also with nothing selected.
 //!   A part of another device that is still selected from that device's own click or press is not taken from it.
 //!
 //! Excludes: showing a part (`go`), making one (`boxes`) and where they stand (`export`).
@@ -710,39 +711,39 @@ fn link(host: &mut dyn Host, l: &Links, w: &Wanted, part: &Part, drawn: Option<&
     host.run("component.metadata.set", &json!({"component": part.id, "properties": properties})).map(|_| ())
 }
 
-/// That the row was dealt with, and has to be clicked before a button assigns to it again.
-fn is_done(subject: &Subject) -> Error {
+/// Refuse to give a row that was dealt with another part than it was dealt with, until it is clicked again.
+fn check_chosen(subject: &Subject, pick: &Pick, chosen: &Selected) -> Result<(), Error> {
+    let is_another = matches!(chosen, Selected::One(p, _) if !pick.done.is_empty() && !pick.done.contains(&p.id));
+    if !is_another {
+        return Ok(());
+    }
     let name = subject.name();
-    Error::invalid("device", format!("{name} was dealt with just now: click it again to change it, or the device that the part selected is"))
+    Err(Error::invalid("device", format!("{name} was dealt with just now: click it again to change it, or the device that the part selected is")))
 }
 
 /// `assign`: make the component selected in 3D the part of the row picked.
 ///
 /// # Errors
-/// `invalid-input` when no row is picked, or not exactly one component is selected; `unsupported` for a component that
-/// holds rails and trunking or is placed more than once; whatever a command refuses.
+/// `invalid-input` when no row is picked, not exactly one component is selected, or it is another than the row was dealt with
+/// since its click; `unsupported` for a component that holds rails and trunking or is placed more than once; whatever a command refuses.
 pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, kept) = picked(host, &l)?;
-    if kept.is_done {
-        return Err(is_done(&subject));
-    }
     let chosen = selected(host, &l)?;
+    check_chosen(&subject, &kept, &chosen)?;
     assign_to(host, &l, &subject, chosen)
 }
 
 /// `assign-unassign`: take the row picked off its part when that is what is selected or nothing is, else assign the part selected to it.
 ///
 /// # Errors
-/// `invalid-input` when no row is picked, or it was dealt with since; as [`assign`].
+/// As [`assign`].
 pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
     let l = links(host)?;
     let (subject, kept) = picked(host, &l)?;
-    if kept.is_done {
-        return Err(is_done(&subject));
-    }
     let parts = subject.parts(&l);
-    let chosen = selected(host, &l)?;
+    let mut chosen = selected(host, &l)?;
+    check_chosen(&subject, &kept, &chosen)?;
     let is_off = match &chosen {
         Selected::Nothing => !parts.is_empty(),
         // Of several, the one selected is the one to keep.
@@ -751,8 +752,15 @@ pub(crate) fn assign_or_unassign(host: &mut dyn Host) -> Result<Value, Error> {
     };
     if is_off {
         let reply = unassign_from(host, &l, &subject)?;
-        pick::keep(host, Pick { is_done: true, ..kept })?;
+        pick::keep(host, Pick { done: parts.iter().map(|p| p.id).collect(), ..kept })?;
         return Ok(reply);
+    }
+    // The part just taken off, if it is still there and nothing else.
+    if matches!(chosen, Selected::Nothing)
+        && let [id] = kept.done.iter().collect::<Vec<_>>()[..]
+        && let Some(p) = l.parts.get(id).filter(|p| l.is_free(p))
+    {
+        chosen = Selected::One(p, None);
     }
     if let Selected::One(p, _) = &chosen
         && let Some(other) = l.wanted_of(p)
@@ -805,7 +813,7 @@ fn assign_to(host: &mut dyn Host, l: &Links, subject: &Subject, chosen: Selected
     let others: Vec<&Part> = l.parts_of(w).into_iter().filter(|p| p.id != part.id).collect();
     let before = l.wanted_of(part);
     pick::change(host, |k| {
-        k.pick = Some(Pick { row: w.id.clone(), is_done: true });
+        k.pick = Some(Pick { row: w.id.clone(), done: BTreeSet::from([part.id]) });
         k.used = BTreeSet::from([part.id]);
     })?;
     if others.is_empty() && before.is_some_and(|b| b.id == w.id) {
