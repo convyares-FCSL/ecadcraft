@@ -515,10 +515,14 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
     }
 }
 
-/// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`.
+/// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`, then what 3D last said of it.
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
     let at = doc.project().location_designation(e.location).unwrap_or_else(|| e.location.short());
-    format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+    let own = format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0);
+    match &e.in_3d {
+        Some(d) => format!("{own} · {}", d.words()),
+        None => own,
+    }
 }
 
 /// An image as the debugger lists it: `image Logo · 800 × 300 pixels · image/png · 21540 bytes · 9f2c11d0…`.
@@ -562,7 +566,7 @@ pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String
     parts.join(" · ")
 }
 
-/// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`.
+/// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`, then what 3D last said of it.
 pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
     use ecad_model::Word;
     use ecad_model::objects::panel::PanelItemKind as K;
@@ -573,7 +577,11 @@ pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
         K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
         K::Busbar { from, to, .. } => format!("busbar {} to {}", from.short(), to.short()),
     };
-    format!("{what} on the {}", it.face.word())
+    let own = format!("{what} on the {}", it.face.word());
+    match &it.in_3d {
+        Some(d) => format!("{own} · in 3D {}", d.words()),
+        None => own,
+    }
 }
 
 fn subject_label(doc: &Document, s: Subject) -> String {
@@ -589,6 +597,12 @@ fn subject_label(doc: &Document, s: Subject) -> String {
         }),
     };
     t.unwrap_or_else(|| format!("untagged {}", ObjectId::from(s).kind()))
+}
+
+/// A representation as the debugger lists it: `symbol of -K01`; a footprint with where it stands, here and in 3D.
+pub(crate) fn representation_label(doc: &Document, r: &ecad_model::Representation) -> String {
+    let own = format!("{} of {}", r.role, subject_label(doc, r.subject));
+    r.form.footprint().map_or(own.clone(), |p| format!("{own} {}", p.words()))
 }
 
 /// A readable label for an object.
@@ -636,7 +650,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
             if r.role == ecad_model::Role::Reference && matches!(r.subject, Subject::Cable(_)) {
                 format!("{} of {} \"{}\"", r.role, subject_label(doc, r.subject), ecad_electrical::cables::layout::reference_text(doc, i))
             } else {
-                format!("{} of {}", r.role, subject_label(doc, r.subject))
+                representation_label(doc, r)
             }
         }),
         ObjectId::Definition(i) => doc.definitions().get(&i).map_or_else(String::new, |d| d.name.to_string()),

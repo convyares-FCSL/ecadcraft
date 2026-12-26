@@ -1180,24 +1180,30 @@ impl Op {
         Ok(())
     }
 
-    /// The assets the op names (an underlay's kept DXF, an image's bytes): what a save puts in the file.
+    /// The assets the op names (an underlay's kept DXF and [`Op::pictures`]): what a save puts in the file.
     pub fn assets(&self) -> Vec<crate::objects::underlay::AssetHash> {
         match self {
             Op::CreateUnderlay { underlay, .. } | Op::DeleteUnderlay { underlay, .. } => vec![underlay.dxf],
             Op::ModifyUnderlay { before, after, .. } if before.dxf == after.dxf => vec![after.dxf],
             Op::ModifyUnderlay { before, after, .. } => vec![before.dxf, after.dxf],
-            Op::CreateImage { .. } | Op::DeleteImage { .. } | Op::ModifyImage { .. } => self.images(),
-            _ => Vec::new(),
+            _ => self.pictures(),
         }
     }
 
-    /// The images' bytes among [`Op::assets`]: read only when a picture is shown, never to open a project, and a
-    /// project whose copy is lost still opens and saves.
-    pub fn images(&self) -> Vec<crate::objects::underlay::AssetHash> {
+    /// The pictures among [`Op::assets`], an image's bytes and the part views of a panel from 3D: read only when one is
+    /// shown, never to open a project, and a project whose copy is lost still opens and saves.
+    pub fn pictures(&self) -> Vec<crate::objects::underlay::AssetHash> {
         match self {
             Op::CreateImage { image, .. } | Op::DeleteImage { image, .. } => vec![image.hash],
             Op::ModifyImage { before, after, .. } if before.hash == after.hash => vec![after.hash],
             Op::ModifyImage { before, after, .. } => vec![before.hash, after.hash],
+            Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } => rep.form.view().into_iter().collect(),
+            Op::ModifyRepresentation { before, after, .. } => {
+                let (before, after) = (before.form.view(), after.form.view());
+                before.filter(|b| Some(*b) != after).into_iter().chain(after).collect()
+            }
+            Op::CreateEnclosure { enclosure, .. } | Op::DeleteEnclosure { enclosure, .. } => enclosure.views().collect(),
+            Op::ModifyEnclosure { before, after, .. } => before.views().filter(|b| after.views().all(|a| a != *b)).chain(after.views()).collect(),
             _ => Vec::new(),
         }
     }

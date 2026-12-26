@@ -5,8 +5,13 @@
 use crate::common::{H, id, place};
 
 use ecad_electrical::panel::{footprint_area, footprint_of};
-use ecad_model::objects::panel::{Axis, PanelItemKind};
-use ecad_model::{DeviceId, PageId, PanelItemId};
+use ecad_engine::dev::debug::ObjectId;
+use ecad_engine::dev::objects::object_label;
+use ecad_model::geometry::units::Mm;
+use ecad_model::objects::panel::in_3d::*;
+use ecad_model::objects::panel::{Axis, DeviceSize, Face, FacePt, PanelItemKind, QuarterTurn, RailProfile, Size2, Size3};
+use ecad_model::objects::underlay::AssetHash;
+use ecad_model::{DeviceId, Enclosure, Form, Op, PageId, PanelItem, PanelItemId, Representation};
 use serde_json::json;
 
 const SEED: u64 = 0x25_0407;
@@ -217,4 +222,78 @@ fn a_rail_device_butts_against_its_nearest_neighbour() {
     // 60 mm clear (wider than the device): butted too.
     let far = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x1 + 60.0 + 22.5));
     assert!((far.x.0 - (first.x1 + 22.5)).abs() < 1e-6, "{far:?}");
+}
+
+/// A device or a rail moved, turned or resized by hand keeps what 3D last said of it, so it can still be told where the
+/// change was made; the debugger shows both.
+#[test]
+fn an_edit_by_hand_keeps_what_3d_last_said() {
+    let (mut h, page, k) = panel();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
+    let rail: PanelItemId = id(&v, "item");
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 600], "rail": rail})).unwrap();
+    let doc = h.doc();
+    let view = |n: u8| AssetHash([n; 32]);
+    let device = DeviceIn3d {
+        face: Face::Plate,
+        at: FacePt::new(100.0, 600.0),
+        turn: QuarterTurn::R0,
+        size: DeviceSize::new(45.0, 90.0, Some(75.0)),
+        part_no: None,
+        front: Mm(82.5),
+        picture: Picture { view: view(7), fits: Size2::new(45.0, 90.0) },
+    };
+    let run = ItemIn3d::Rail {
+        face: Face::Plate,
+        from: FacePt::new(20.0, 600.0),
+        axis: Axis::Horizontal,
+        length: Mm(300.0),
+        profile: RailProfile::Ts35x7_5,
+        part_no: None,
+    };
+    let box_in_3d = EnclosureIn3d {
+        link: LinkTo3d::Follows,
+        taken: DrawingFingerprint(view(8)),
+        size: Size3::new(600.0, 800.0, 250.0),
+        plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: view(9) },
+        door: None,
+        left_out: vec![LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice }],
+    };
+    let f = footprint_of(&doc, k[0]).unwrap();
+    let before = doc.representations()[&f.rep].clone();
+    let place = ecad_model::PanelPlacement { in_3d: Some(Box::new(device.clone())), ..f.place.clone() };
+    let item = doc.panel_items()[&rail].clone();
+    let (e, enclosure) = doc.enclosures().iter().next().map(|(k, v)| (*k, v.clone())).unwrap();
+    let ops = vec![
+        Op::ModifyRepresentation { id: f.rep, after: Representation { form: Form::Footprint(place), ..before.clone() }, before },
+        Op::ModifyPanelItem { id: rail, after: PanelItem { in_3d: Some(run.clone()), ..item.clone() }, before: item },
+        Op::ModifyEnclosure { id: e, after: Enclosure { in_3d: Some(Box::new(box_in_3d.clone())), ..enclosure.clone() }, before: enclosure },
+    ];
+    h.project.apply_ops(&mut h.s, "Update", ops).unwrap();
+
+    h.run("panelmove", json!({"device": k[0].hex(), "by": [50, 0]})).unwrap();
+    h.run("panelrotate", json!({"device": k[0].hex()})).unwrap();
+    h.run("rail", json!({"item": rail, "length": 400})).unwrap();
+    h.run("panelmove", json!({"item": rail, "by": [0, -100]})).unwrap();
+
+    let doc = h.doc();
+    let f = footprint_of(&doc, k[0]).unwrap();
+    assert_ne!((f.place.at, f.place.turn), (device.at, device.turn), "moved and turned");
+    assert_eq!(f.place.in_3d.as_deref(), Some(&device));
+    let item = &doc.panel_items()[&rail];
+    let PanelItemKind::Rail { from, length, .. } = item.kind else { panic!("a rail") };
+    assert_eq!((from.y, length), (Mm(500.0), Mm(400.0)));
+    assert_eq!(item.in_3d.as_ref(), Some(&run));
+
+    for (object, want) in [
+        (ObjectId::Representation(f.rep), "in 3D on the plate at 100, 600, 45 × 90 × 75, front 82.5 mm, picture 07070707…"),
+        (ObjectId::PanelItem(rail), "rail ts35x7.5 400 mm on the plate · in 3D rail ts35x7.5 300 mm on the plate from 20, 600, horizontal"),
+        (
+            ObjectId::Enclosure(e),
+            "follows 3D, drawing 08080808…, 600 × 800 × 250, plate 530 × 730, no door, left out: Earth bar (no device assigned)",
+        ),
+    ] {
+        let label = object_label(&doc, object);
+        assert!(label.contains(want), "{want} in {label}");
+    }
 }

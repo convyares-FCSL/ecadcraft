@@ -401,7 +401,13 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         }
     }
 
-    let placed: Vec<(Footprint, Rect)> = footprints(doc, e).into_iter().map(|f| (f, footprint_area(doc, &f))).collect();
+    let placed: Vec<(Footprint, Rect)> = footprints(doc, e)
+        .into_iter()
+        .map(|f| {
+            let area = footprint_area(doc, &f);
+            (f, area)
+        })
+        .collect();
     for (i, (f, r)) in placed.iter().enumerate() {
         let tag = tag_words(doc, f.device);
         let here = at(f.place.face, r);

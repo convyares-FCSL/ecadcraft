@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::naming::id::DeviceId;
 use crate::naming::tag::{self};
+use crate::objects::panel::{PanelItem, PanelPlacement};
 use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
@@ -215,17 +216,26 @@ fn merge_orders(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&BomOrders; 3]) -> BomO
     out
 }
 
-/// Merge an enclosure: its size and parts as one value, its heat conditions and user fields field by field.
+/// What 3D last said of one object, when it needs no question: at most one side was updated from 3D, or both to the same.
+fn settled<T: PartialEq + Clone>(a: &T, t: &T, s: &T) -> Option<T> {
+    if t == s || s == a { Some(t.clone()) } else { (t == a).then(|| s.clone()) }
+}
+
+/// Merge an enclosure: its size and parts as one value, what 3D last said of it as another, its heat conditions and user
+/// fields field by field.
 fn merge_enclosure(
     ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
     s: &crate::objects::panel::Enclosure,
 ) -> crate::objects::panel::Enclosure {
     use crate::objects::power::EnclosureHeat;
-    let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, user: UserFields::new(), ..x.clone() };
+    let layout =
+        |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, user: UserFields::new(), in_3d: None, ..x.clone() };
     let mut out = field(ctx, obj, "enclosure", format!("{what} · size and parts"), &layout(a), &layout(t), &layout(s), &|x| {
         format!("{} × {} × {}", x.size.width, x.size.height, x.size.depth)
     });
     out.user = merge_user(ctx, obj, what, &a.user, &t.user, &s.user);
+    // One value: a drawing's fingerprint and the sizes, views and names it gave belong together.
+    out.in_3d = field(ctx, obj, "in_3d", format!("{what} · the last update from 3D"), &a.in_3d, &t.in_3d, &s.in_3d, &|x| opt_text(x, |d| d.words()));
     if a.heat.is_none() && t.heat.is_none() && s.heat.is_none() {
         return out;
     }
@@ -513,7 +523,14 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             }
             Obj::PanelItem(id) => {
                 let v = object(ctx, obj, &what, a.panel_items.get(&id), t.panel_items.get(&id), s.panel_items.get(&id), |ctx, a, t, s| {
-                    field(ctx, obj, "panel_item", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                    // Moved on one side and updated from 3D on the other: both are kept.
+                    let in_3d = settled(&a.in_3d, &t.in_3d, &s.in_3d);
+                    let with = |x: &PanelItem| PanelItem { in_3d: in_3d.clone().unwrap_or_else(|| x.in_3d.clone()), ..x.clone() };
+                    let show = |x: &PanelItem| {
+                        let own = format!("{:?}", PanelItem { in_3d: None, ..x.clone() });
+                        x.in_3d.as_ref().map_or(own.clone(), |d| format!("{own}; in 3D {}", d.words()))
+                    };
+                    field(ctx, obj, "panel_item", format!("{what} · changed on both"), &with(a), &with(t), &with(s), &show)
                 });
                 set(&mut m.panel_items, id, v);
             }
@@ -556,9 +573,13 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             Obj::Representation(id) => {
                 let v =
                     object(ctx, obj, &what, a.representations.get(&id), t.representations.get(&id), s.representations.get(&id), |ctx, a, t, s| {
-                        let show = |r: &Representation| format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
-                        // The cores a slash shows are never a question: both sides' changes combine.
-                        let with = |r: &Representation| match merge_shown(a, t, s) {
+                        let show = |r: &Representation| {
+                            let on = format!("on {}", name_of(&docs, Obj::Page(r.page)).to_lowercase());
+                            r.form.footprint().map_or(on.clone(), |p| format!("{on}, {}", p.words()))
+                        };
+                        // The cores a slash shows are never a question: both sides' changes combine. Nor is a device moved
+                        // on one side and updated from 3D on the other.
+                        let with = |r: &Representation| match merge_shown(a, t, s).or_else(|| with_in_3d(r, a, t, s)) {
                             Some(form) => Representation { form, ..r.clone() },
                             None => r.clone(),
                         };
@@ -1038,6 +1059,13 @@ pub(super) fn merge_members(a: &[Core], t: &[Core], s: &[Core]) -> Vec<Core> {
         }
     }
     held
+}
+
+/// `r`'s placement with what 3D last said of the device as the merge settles it; `None` when both sides differ in it.
+fn with_in_3d(r: &Representation, a: &Representation, t: &Representation, s: &Representation) -> Option<Form> {
+    let [a, t, s] = [a, t, s].map(|x| x.form.footprint().map(|p| &p.in_3d));
+    let in_3d = settled(a?, t?, s?)?;
+    Some(Form::Footprint(PanelPlacement { in_3d, ..r.form.footprint()?.clone() }))
 }
 
 /// The cores a slash shows: what each side added and took off combine.

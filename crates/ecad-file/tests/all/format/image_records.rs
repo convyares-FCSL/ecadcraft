@@ -64,7 +64,7 @@ fn a_clean_up_leaves_every_picture_the_history_names() {
     let mut f = fixture();
     let (mut d, _) = DiskProject::create(&p, PROJECT, &mut f.ledger, None, None, WRITER).unwrap();
     let before = d.project_mut().remove_unused_assets().unwrap();
-    assert_eq!((before.count, before.left), (0, 2), "the picture and the drawing from 3D");
+    assert_eq!((before.count, before.left), (0, 5), "the picture, the drawing from 3D and the panel's three part views");
     while !f.ledger.document().images().is_empty() {
         f.ledger.undo(ecad_model::Author::User).unwrap();
     }

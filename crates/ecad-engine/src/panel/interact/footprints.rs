@@ -44,7 +44,7 @@ pub(crate) fn placefootprint(s: &Session) -> R<Box<dyn Interactive>> {
 }
 
 /// A question the place form is asking.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Ask {
     /// A device by its tag.
     Tag,
@@ -87,7 +87,7 @@ impl PlaceForm {
     fn place_at(&self, doc: &Document, p: &Placing, face: Face, at: FacePt) -> PanelPlacement {
         let rail = p.rail_device.then(|| rail_under(doc, self.page.id, face, at)).flatten();
         let at = rail.map_or(at, |r| on_rail(doc, r, Some(p.device), p.size, at));
-        PanelPlacement { face, at, turn: self.turn, rail }
+        PanelPlacement { face, at, turn: self.turn, rail, in_3d: None }
     }
 
     fn read<T>(&self, s: &Session, f: impl FnOnce(&Document) -> T) -> R<T> {
@@ -158,7 +158,7 @@ impl PlaceForm {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        match (self.asking, i) {
+        match (self.asking.clone(), i) {
             (_, Input::Cancel) => Ok(Step::Cancel),
             (Some(Ask::Tag), Input::Enter) => {
                 self.asking = None;

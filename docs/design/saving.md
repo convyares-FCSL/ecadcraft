@@ -232,7 +232,8 @@ drawing keeps the model's rules. ECAD never shows a guess.
    makes no file read-only: it is found when it is shown, Checks and Library ▸ Images name it, and **Replace** mends it.
    The first page of a picture is the exception: it also holds the picture's place in the file, so nothing more could be
    written there. The project opens read-only, the sentence names the picture, and in the file made by Save As
-   everything else is there and **Replace** puts the picture back.
+   everything else is there and **Replace** puts the picture back. Part views of a panel from 3D are counted: they have no
+   name of their own.
 3. The rest follows from the project being read-only: the file is never written, not even by the storage engine's own repair,
    which is tried on a copy in memory. Its journal is put on top only when it goes on from exactly the state shown;
    otherwise it stays where it is, and that is said.

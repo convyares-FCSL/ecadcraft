@@ -181,8 +181,9 @@ pub fn decode_raw(table: &str, value: &[u8]) -> Result<(Option<u8>, Value), Stri
         }
         "assets" => {
             let (media, bytes) = split_asset_value(value).map_err(|e| e.to_string())?;
-            // A text file (a DXF) shows its first 4 kB, so the kept copy is never a black box.
-            let text = (media.starts_with("text/") || media == ecad_model::objects::underlay::DXF_MEDIA)
+            // A text file (a DXF, a part view) shows its first 4 kB, so the kept copy is never a black box.
+            let is_text = [ecad_model::objects::underlay::DXF_MEDIA, ecad_model::objects::panel::in_3d::PART_VIEW_MEDIA].contains(&&*media);
+            let text = (media.starts_with("text/") || is_text)
                 .then(|| String::from_utf8_lossy(bytes.get(..bytes.len().min(ASSET_TEXT)).unwrap_or_default()).into_owned());
             match text {
                 Some(t) => (None, json!({"media_type": media, "bytes": bytes.len(), "text": t})),

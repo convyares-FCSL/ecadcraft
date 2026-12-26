@@ -127,7 +127,9 @@ fn index(doc: &Document) -> Vec<Value> {
         push("placed_image", format!("{:032x}", id.0), id.short(), crate::dev::objects::placed_image_label(doc, x));
     }
     for (id, r) in doc.representations() {
-        push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
+        let own = format!("{} of {}", r.role, label_of(doc, r.subject));
+        let label = r.form.footprint().map_or(own.clone(), |p| format!("{own} {}", p.words()));
+        push("representation", format!("{:032x}", id.0), id.short(), label);
     }
     for (id, d) in doc.definitions() {
         push("definition", format!("{:032x}", id.0), id.short(), d.name.to_string());

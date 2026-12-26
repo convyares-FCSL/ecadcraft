@@ -174,6 +174,7 @@ fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: Default::default(),
         },
+        in_3d: None,
     }
 }
 

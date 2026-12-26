@@ -33,7 +33,7 @@ const F2: RepresentationId = RepresentationId(0x5d_52);
 const F3: RepresentationId = RepresentationId(0x5d_53);
 
 fn item(face: Face, kind: PanelItemKind) -> PanelItem {
-    PanelItem { enclosure: ENC, face, kind, note: None }
+    PanelItem { enclosure: ENC, face, kind, note: None, in_3d: None }
 }
 
 fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
@@ -42,7 +42,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
         description: None,
         subject: Subject::Device(d),
         page: PAGE,
-        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
+        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),

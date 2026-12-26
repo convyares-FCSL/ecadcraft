@@ -616,6 +616,20 @@ impl Document {
         &self.images
     }
 
+    /// The pictures its objects name in the file's `assets` table: the images' bytes and the part views of panels from 3D.
+    /// One that is lost there leaves the project as it is.
+    pub fn pictures(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {
+        let mut out = self.part_views();
+        out.extend(self.images.values().map(|i| i.hash));
+        out
+    }
+
+    /// The part views its panels from 3D name, each once.
+    pub fn part_views(&self) -> std::collections::BTreeSet<crate::objects::underlay::AssetHash> {
+        let devices = self.representations.values().filter_map(|r| r.form.view());
+        devices.chain(self.enclosures.values().flat_map(crate::Enclosure::views)).collect()
+    }
+
     /// The images placed on pages.
     pub fn placed_images(&self) -> &BTreeMap<crate::naming::id::PlacedImageId, crate::objects::image::PlacedImage> {
         &self.placed_images

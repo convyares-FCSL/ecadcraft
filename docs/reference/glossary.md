@@ -143,7 +143,9 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a drawing map names the one it was built from. |
 | **underlay** (drawing from 3D) | `Underlay` | A drawing made in a 3D program, placed on a drawn page as a background: its DXF kept in the project, where it sits, its scale, and its drawing map if it has one. At most one per page. |
 | **drawing map** | `DrawingMap` | A file from the 3D program that says where each device's outline lies on the drawing's sheet, view by view, and which panel exchange file it was built from. |
-| **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF), by their hash. |
+| **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF, a part view), by their hash. |
+| **in 3D** | `in_3d` | What the 3D program last said of an enclosure, a device or a panel item, kept beside ECAD's own values. Nothing fills it yet. |
+| **part view** | `Picture`, `SheetIn3d` | What is seen of one part from in front of its face, from 3D: a device's picture, or the outline of the plate or the door with its holes. |
 
 ## Power
 
