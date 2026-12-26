@@ -84,6 +84,20 @@ fn a_soft_starter_ends_the_way_back_though_it_has_a_bypass() {
     let said = rows(h);
     assert!(said.iter().any(|r| r.starts_with("-M91 is rated 110 V; its supply gives 230 V line-to-neutral, L1")), "{said:?}");
 
+    // Its current is worked out at that voltage while none is typed.
+    let motor = device(h, "M91").hex();
+    let typed = |h: &mut H, key: &str, value: Option<&str>| run(h, "setprop", json!({"device": motor, "key": key, "value": value}));
+    for (key, value) in [("rating.power", "1.1 kW"), ("rating.power_factor", "0.8"), ("rating.efficiency", "80 %")] {
+        typed(h, key, Some(value));
+    }
+    let current = |h: &mut H| {
+        typed(h, "rating.voltage", None);
+        let read = run(h, "deviceprops", json!({"device": motor}));
+        typed(h, "rating.voltage", Some("110 V"));
+        read["rating_fields"].as_array().unwrap().iter().find(|f| f["key"] == "rating.current").unwrap()["worked_out"].clone()
+    };
+    assert_eq!(current(h), json!("7.47 A"), "1100 W / (230 V x 0.8 x 0.8)");
+
     let side = [[-5.0, -10.0], [5.0, -10.0], [5.0, 10.0], [-5.0, 10.0]];
     run(
         h,
@@ -100,4 +114,5 @@ fn a_soft_starter_ends_the_way_back_though_it_has_a_bypass() {
     let t = pin(h, page, "T91", "T");
     line(h, &[t, [t[0], u[1] + 5.0], [u[0], u[1] + 5.0], u], None).unwrap();
     assert_eq!(rows(h), [""; 0]);
+    assert_eq!(current(h), json!(null), "nor is there a figure at a voltage it may not see");
 }

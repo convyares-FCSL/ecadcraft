@@ -82,6 +82,9 @@ pub(crate) const DROP_MISSING_LEVELS: &str = "Drop missing levels";
 pub(crate) const USE_FOR_ALL: &str = "Use for all";
 /// Fix button for a part listed twice; the other says the quantity it makes.
 pub(crate) const REMOVE_REPEAT: &str = "Remove the repeat";
+/// A protective device's poles as its row names them, or with its two sides exchanged.
+pub const MARK_POLES: &str = "Yes, mark them";
+pub(crate) const MARK_POLES_REVERSED: &str = "Other way round";
 pub(crate) const PLACE_THEM: &str = "Place them";
 pub(crate) const MAKE_STRIP_POSITION: &str = "Make strip position";
 /// The PLC rows' buttons.
@@ -125,6 +128,7 @@ pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
         Fix::JumperBarAcrossPartition(..) => Some([crate::text::label(SPLIT_JUMPER_BAR), crate::text::label(REMOVE_PARTITION)]),
         Fix::JumperBarOrphan(..) => Some([crate::text::label(DROP_MISSING), crate::text::label(DELETE_JUMPER_BAR)]),
         Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
+        Fix::MarkPoles(_) => Some([crate::text::label(MARK_POLES), crate::text::label(MARK_POLES_REVERSED)]),
         Fix::CoreOpen(..) => Some([crate::text::label(MARK_SPARE), crate::text::label(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
         Fix::Plc(_, f) => <[&str; 2]>::try_from(plc_buttons(f)).ok(),
@@ -445,6 +449,7 @@ impl ChecksPanel {
                 | Fix::Plc(..)
                 | Fix::ConnectorNextPin(_)
                 | Fix::SetPins(..)
+                | Fix::MarkPoles(_)
                 | Fix::JumperBarAcrossPartition(..)
                 | Fix::JumperBarOrphan(..)
                 | Fix::PlaceByRule(_)

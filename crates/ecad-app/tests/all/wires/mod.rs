@@ -14,6 +14,7 @@ mod minimum_size;
 mod motor_supply;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;
+mod poles;
 pub(crate) mod power_lines;
 mod protected_incoming;
 mod protector;

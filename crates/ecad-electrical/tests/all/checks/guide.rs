@@ -10,6 +10,9 @@ const PAGES: &[(CheckGroup, &str, &str)] = &[
     (CheckGroup::Faults, "checks/wiring.md", include_str!("../../../../../docs/user/checks/wiring.md")),
     (CheckGroup::Wires, "checks/nets.md", include_str!("../../../../../docs/user/checks/nets.md")),
     (CheckGroup::Ratings, "checks/ratings.md", include_str!("../../../../../docs/user/checks/ratings.md")),
+    (CheckGroup::TerminalStrips, "checks/terminals.md", include_str!("../../../../../docs/user/checks/terminals.md")),
+    (CheckGroup::Cables, "checks/cables.md", include_str!("../../../../../docs/user/checks/cables.md")),
+    (CheckGroup::Connectors, "checks/connectors.md", include_str!("../../../../../docs/user/checks/connectors.md")),
     (CheckGroup::Power, "checks/power.md", include_str!("../../../../../docs/user/checks/power.md")),
 ];
 

@@ -3,6 +3,30 @@
 What each check on ratings means, in the order of the [list](../checks.md#ratings). How the figures are worked out is in
 [Circuits](../circuits.md). Every rating in the examples is made up.
 
+## Protective device with no poles marked
+
+**What it means.** ECAD can't tell which side of the breaker or fuse is fed and which side it protects. Until it can, no wire is
+sized for it and Power does not go through it.
+
+**The rule.** A fuse, a breaker or any other device that trips on overcurrent has at least one point on its load side. A point's side
+is its own **Side**; when no point of the device has one, it is what the symbol says, or the marking: `1`, `3`, `5`, `7`, `L1` to `L3`
+and `N1` are fed, `2`, `4`, `6`, `8`, `T1` to `T3` and `N2` go to the load. The numbers of a fuse bank and the channels of an electronic
+circuit protector are outputs. A row comes when that gives no point on the load side.
+
+**What it leaves out.** Residual current devices and overload relays, which pass on what feeds them. Earths, a protector's minus and the
+points of an auxiliary contact are never poles, so a device with only those drawn has no row. Neither has a protector with only its feed
+drawn so far.
+
+**Fine.** -F01 with points `1` and `2`: fed at 1, and what is on 2 is protected. **Not fine.** -F01 drawn with a symbol of your own
+whose points are `A` and `B`: `-F01 has no poles marked: ECAD can't tell what it protects. Is it fed at A, with B to the load?`
+
+**To put it right.** Press **Yes, mark them** when the row has it right, or **Other way round**. The row offers the usual pairs: `13` with
+`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Properties ▸ Symbol ▸
+Connection points**. Points with no such pair of numbers go together in order, the first that is fed with the first to the load. To
+have it right for every copy, edit the symbol: the builder asks for its poles.
+
+**Settings.** None of its own.
+
 ## Device with no rating
 
 **What it means.** Nothing says what the device can carry, or what it draws. Its wires are not compared with it, and Power counts

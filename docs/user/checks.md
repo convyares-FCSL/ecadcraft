@@ -190,7 +190,7 @@ right**: each topic says what it does not see.
 | [Unnumbered nets](checks/nets.md#unnumbered-nets) | `unnumbered` | Note, count |
 | [Continuation name not a potential](checks/nets.md#continuation-name-not-a-potential) | `unknown-name` | Warning |
 | [Wire numbers provisional](checks/nets.md#wire-numbers-provisional) | `provisional-wires` | Warning, count |
-| [Colour code not defined (drawn in ink); define it in Standards](checks/nets.md#colour-code-not-defined-drawn-in-ink-define-it-in-standards) | `unknown-colour` | Note |
+| [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
 | [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
 | [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
 | [Two wire types are the default for one potential](checks/nets.md#two-wire-types-are-the-default-for-one-potential) | `wire-type-potential-twice` | Warning |
@@ -326,6 +326,7 @@ An IP address starting with 0, 127, or 224 and above is no device's.
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
+| [Protective device with no poles marked](checks/ratings.md#protective-device-with-no-poles-marked) | `no-poles` | Error |
 | [Device with no rating](checks/ratings.md#device-with-no-rating) | `no-rating` | Warning |
 | [Rating differs from its supply](checks/ratings.md#rating-differs-from-its-supply) | `supply-mismatch` | Warning |
 | [Wire or cable rated below its protective device](checks/ratings.md#wire-or-cable-rated-below-its-protective-device) | `rating-under` | Error |
@@ -359,39 +360,39 @@ calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
-| Terminal strip with one terminal | `strip-one-position` | Warning |
-| Terminal drawn twice | `terminal-block-twice` | Error |
-| Terminal level drawn twice | `level-twice` | Error |
-| Terminal level with one clamp | `level-one-clamp` | Error |
-| Position mixes terminal types | `position-mixed` | Warning |
-| Jumper bar names a level the position lacks | `level-missing` | Warning |
-| Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
-| Strip without the accessories its rule places | `strip-rule-not-followed` | Warning |
-| Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
-| Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
-| Fuse terminals that are devices of their own | `fuse-device` | Note |
-| Fuse positions without a rating | `no-fuse-rating` | Note |
+| [More terminals than the strip offers](checks/terminals.md#more-terminals-than-the-strip-offers) | `too-many-terminal-blocks` | Warning |
+| [Terminal strip with one terminal](checks/terminals.md#terminal-strip-with-one-terminal) | `strip-one-position` | Warning |
+| [Terminal drawn twice](checks/terminals.md#terminal-drawn-twice) | `terminal-block-twice` | Error |
+| [Terminal level drawn twice](checks/terminals.md#terminal-level-drawn-twice) | `level-twice` | Error |
+| [Terminal level with one clamp](checks/terminals.md#terminal-level-with-one-clamp) | `level-one-clamp` | Error |
+| [Position mixes terminal types](checks/terminals.md#position-mixes-terminal-types) | `position-mixed` | Warning |
+| [Jumper bar names a level the position lacks](checks/terminals.md#jumper-bar-names-a-level-the-position-lacks) | `level-missing` | Warning |
+| [Strip names a terminal type no library has](checks/terminals.md#strip-names-a-terminal-type-no-library-has) | `terminal-type-unknown` | Warning |
+| [Strip without the accessories its rule places](checks/terminals.md#strip-without-the-accessories-its-rule-places) | `strip-rule-not-followed` | Warning |
+| [Jumper bar crosses a partition](checks/terminals.md#jumper-bar-crosses-a-partition) | `jumper-bar-across-partition` | Warning |
+| [Jumper bar names positions the strip lacks](checks/terminals.md#jumper-bar-names-positions-the-strip-lacks) | `jumper-bar-orphan` | Warning |
+| [Fuse terminals that are devices of their own](checks/terminals.md#fuse-terminals-that-are-devices-of-their-own) | `fuse-device` | Note |
+| [Fuse positions without a rating](checks/terminals.md#fuse-positions-without-a-rating) | `no-fuse-rating` | Note |
 
 ### Cables
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| More cores used than the cable offers | `too-many-cores` | Warning |
-| Core used by two wires | `core-twice` | Warning |
-| Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core not assigned (slash or add a wire, or mark it spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
-| Core landed at one end only | `core-one-end` | Warning |
-| Core's stored place disagrees with the drawing | `core-place-stale` | Error |
-| Cable slash does not meet a core it shows | `slash-misses-core` | Warning |
-| Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
-| Cable with no length | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
-| Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
-| Cable cores do not run between the same two places | `cable-end-places` | Warning |
-| Cable end no gland type suits | `no-gland` | Note |
-| Gland that does not suit its cable | `gland-unsuited` | Warning |
-| Cable value ECAD does not read | `cable-bad-value` | Warning |
-| Drain core on a cable with no shield | `cable-drain-unshielded` | Warning |
+| [More cores used than the cable offers](checks/cables.md#more-cores-used-than-the-cable-offers) | `too-many-cores` | Warning |
+| [Core used by two wires](checks/cables.md#core-used-by-two-wires) | `core-twice` | Warning |
+| [Cable reference with no other end](checks/cables.md#cable-reference-with-no-other-end) | `orphan-reference` | Warning |
+| [Cable core not assigned (slash or add a wire, or mark it spare)](checks/cables.md#cable-core-not-assigned-slash-or-add-a-wire-or-mark-it-spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
+| [Core landed at one end only](checks/cables.md#core-landed-at-one-end-only) | `core-one-end` | Warning |
+| [Core's stored place disagrees with the drawing](checks/cables.md#cores-stored-place-disagrees-with-the-drawing) | `core-place-stale` | Error |
+| [Cable slash does not meet a core it shows](checks/cables.md#cable-slash-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
+| [Cable not in the drawing yet](checks/cables.md#cable-not-in-the-drawing-yet) | `cable-not-drawn` | Note (a warning in the release check) |
+| [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
+| [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |
+| [Cable cores do not run between the same two places](checks/cables.md#cable-cores-do-not-run-between-the-same-two-places) | `cable-end-places` | Warning |
+| [Cable end no gland type suits](checks/cables.md#cable-end-no-gland-type-suits) | `no-gland` | Note |
+| [Gland that does not suit its cable](checks/cables.md#gland-that-does-not-suit-its-cable) | `gland-unsuited` | Warning |
+| [Cable value ECAD does not read](checks/cables.md#cable-value-ecad-does-not-read) | `cable-bad-value` | Warning |
+| [Drain core on a cable with no shield](checks/cables.md#drain-core-on-a-cable-with-no-shield) | `cable-drain-unshielded` | Warning |
 
 ### PLC
 
@@ -456,12 +457,12 @@ Where the part joins the common inside to another terminal, take it out of the s
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Connector pin drawn twice on one half | `connector-pin-twice` | Error |
-| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
-| Connector halves of two families | `connector-family` | Warning |
-| Connector halves of two sizes | `connector-size` | Warning |
-| Connector pins without a mate | `connector-lone-pin` | Note |
-| Connector pin beyond its pin count | `connector-over` | Note |
+| [Connector pin drawn twice on one half](checks/connectors.md#connector-pin-drawn-twice-on-one-half) | `connector-pin-twice` | Error |
+| [Connector pin drawn on two pages with different wires](checks/connectors.md#connector-pin-drawn-on-two-pages-with-different-wires) | `connector-pin-two-wires` | Error |
+| [Connector halves of two families](checks/connectors.md#connector-halves-of-two-families) | `connector-family` | Warning |
+| [Connector halves of two sizes](checks/connectors.md#connector-halves-of-two-sizes) | `connector-size` | Warning |
+| [Connector pins without a mate](checks/connectors.md#connector-pins-without-a-mate) | `connector-lone-pin` | Note |
+| [Connector pin beyond its pin count](checks/connectors.md#connector-pin-beyond-its-pin-count) | `connector-over` | Note |
 
 ### Pages, styles and title blocks
 

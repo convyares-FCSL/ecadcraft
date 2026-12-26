@@ -1475,6 +1475,13 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
             merge.into_iter().chain([("Remove the repeat".to_string(), "partline", to(repeats::Repeats::Remove))]).collect()
         }
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
+        Fix::MarkPoles(c) => {
+            let Some(p) = crate::symbols::poles::offered(doc, c) else { return Vec::new() };
+            let form = |fed_at: &[String], feeds: &[String]| {
+                (format!("Fed at {}", fed_at.join(", ")), "poles", json!({"device": c.hex(), "fed_at": fed_at, "feeds": feeds}))
+            };
+            vec![form(&p.fed_at, &p.feeds), form(&p.feeds, &p.fed_at)]
+        }
         Fix::SetPins(c, n) => {
             vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
         }

@@ -28,6 +28,7 @@ pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
 pub mod offers;
+pub mod poles;
 pub(crate) mod printed;
 pub mod project;
 pub mod proposals;
@@ -683,7 +684,8 @@ pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> boo
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its
 /// terminal marking: a power supply's `L`, `L1`–`L3`, `N` and `PE` are its supply side, its other
 /// points its outputs; a transformer's primary (`1…`) is its supply side, its other points its
-/// outputs; a protective device's poles have their line side as supply and their load side as output ([`side_of_pole`]). Any
+/// outputs; a protective device's poles have their line side as supply and their load side as output
+/// ([`marked_side`](ecad_model::objects::devices::Protection::marked_side)). Any
 /// other device's points start with none. Read once, when the point is made;
 /// afterwards the point's own `role` is the data.
 pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Option<ecad_model::Polarity>) -> Option<ecad_model::PointRole> {
@@ -692,7 +694,7 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Op
     let supply = match ty? {
         DeviceType::PowerSupply(PowerSupply::Transformer(_)) => label.starts_with('1'),
         DeviceType::PowerSupply(PowerSupply::Psu(_)) => matches!(label.to_ascii_uppercase().as_str(), "L" | "L1" | "L2" | "L3" | "N" | "PE"),
-        DeviceType::Protection(p) => return side_of_pole(p, label, polarity),
+        DeviceType::Protection(p) => return p.marked_side(label, polarity),
         DeviceType::Switching(_)
         | DeviceType::Sensor(_)
         | DeviceType::Motor(_)
@@ -706,27 +708,6 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Op
         | DeviceType::General => return None,
     };
     Some(if supply { PointRole::Supply } else { PointRole::Output })
-}
-
-/// The side of a pole of protective device `p` the marking `label` is on: `1`, `3`, `5`, `7`, `L1` to `L3` and `N1` are
-/// its line side; `2`, `4`, `6`, `8`, `T1` to `T3` and `N2` its load side. A fuse bank's and an electronic circuit
-/// protector's numbers are its outputs, and it is fed at the bank's other points, or at the protector's +. A minus, any
-/// other marking and every point of an RCD or an overload relay, which pass on what feeds them, have none.
-fn side_of_pole(p: &ecad_model::objects::devices::Protection, label: &str, polarity: Option<ecad_model::Polarity>) -> Option<ecad_model::PointRole> {
-    use ecad_model::objects::devices::ProtectionKind as P;
-    use ecad_model::{PointRole, Polarity};
-    let number = label.parse::<u32>().ok().filter(|n| *n > 0);
-    match p.kind() {
-        P::FuseBank | P::ElectronicProtector if number.is_some() => Some(PointRole::Output),
-        P::FuseBank => (polarity != Some(Polarity::Minus)).then_some(PointRole::Supply),
-        P::ElectronicProtector => (polarity == Some(Polarity::Plus)).then_some(PointRole::Supply),
-        P::Fuse | P::FuseTerminalBlock | P::Mcb | P::Rcbo | P::MotorBreaker => match (number, label) {
-            (Some(1 | 3 | 5 | 7), _) | (_, "L1" | "L2" | "L3" | "N1") => Some(PointRole::Supply),
-            (Some(2 | 4 | 6 | 8), _) | (_, "T1" | "T2" | "T3" | "N2") => Some(PointRole::Output),
-            _ => None,
-        },
-        P::Rcd | P::Overload => None,
-    }
 }
 
 /// The side a point made from `td` of symbol `def`, labelled `label`, starts on: the symbol's own, else what its marking

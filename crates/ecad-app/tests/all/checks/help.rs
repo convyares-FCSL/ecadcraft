@@ -5,7 +5,9 @@ use ecad_electrical::checks::Kind;
 use egui_kittest::kittest::Queryable;
 
 use super::miswired::Drawn;
+use crate::canvas::mouse::Deltas;
 use crate::common::ById;
+use crate::pages::project_panel::{build, new_app, take};
 use crate::shell::on_the_demo::H;
 
 /// Whether the heading of check `k` is at the top of Help's text, beside the list.
@@ -48,4 +50,25 @@ fn a_rows_question_mark_opens_help_at_its_check() {
     d.h.state_mut().open_help_on(Kind::VoltdropOver);
     d.h.run_steps(6);
     assert!(at_the_top(&d.h, Kind::VoltdropOver));
+}
+
+/// A check on a strip, a cable or a connector opens at its own topic, on its group's page (pictures of two topics when
+/// `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn help_opens_at_the_topics_of_strips_cables_and_connectors() {
+    let deltas = Deltas::default();
+    let mut h = build(new_app(), Some(deltas.clone()));
+    for (kind, picture) in [
+        (Kind::Reversed, Some("help-reversed.png")),
+        (Kind::JumperBarAcrossPartition, None),
+        (Kind::CableEndPlaces, Some("help-cable-places.png")),
+        (Kind::ConnectorSize, None),
+    ] {
+        h.state_mut().open_help_on(kind);
+        h.run_steps(6);
+        assert!(at_the_top(&h, kind), "{}", kind.name());
+        if let Some(name) = picture {
+            let _ = take(&h, &deltas, name);
+        }
+    }
 }

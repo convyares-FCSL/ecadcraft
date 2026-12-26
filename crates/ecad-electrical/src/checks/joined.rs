@@ -231,18 +231,24 @@ fn lines(
     if one_line || own_contacts { Verdict::ToCheck } else { Verdict::Short }
 }
 
-/// What `potentials` on the wires of net `id` are when it is lines that wires alone join: the worst of them, two by two.
-/// `None` with fewer than two lines, or a potential among them that is no line.
-pub(super) fn lines_by_wire(
+/// What `potentials` on the wires and arrows of net `id` are when it is lines that no strip joins: the worst of them, two by
+/// two. `None` with fewer than two lines, or a potential among them that is no line.
+pub(super) fn lines_off_strips(
     doc: &Document, id: NetKey, net: &NetData, potentials: &BTreeSet<PotentialId>, nets: &mut BTreeSet<NetKey>,
 ) -> Option<Verdict> {
     let w = &doc.settings().wiring;
-    // Each line with the points its wires land on.
+    // Each line with the points its wires land on and its arrows' own.
+    let named = |t: &ConnectionPointId| {
+        let arrow = doc.connection_points().get(t)?.owner.aid()?;
+        Some((*t, w.potential(&crate::continuations::name_of(doc, arrow)?)?.id))
+    };
+    let arrows: Vec<(ConnectionPointId, PotentialId)> = net.connection_points.iter().filter_map(named).collect();
     let mut on: Vec<(&PotentialDef, Vec<ConnectionPointId>)> = Vec::new();
     for p in potentials {
         let p = w.by_id(*p).filter(|p| kind(p) == Some(PotentialKind::Line))?;
         let wires = net.wires.iter().filter_map(|x| doc.wires().get(x)).filter(|x| x.potential == Some(p.id));
-        on.push((p, wires.flat_map(|x| x.ends).collect::<BTreeSet<_>>().into_iter().collect()));
+        let arrows = arrows.iter().filter(|(_, x)| *x == p.id).map(|(t, _)| *t);
+        on.push((p, wires.flat_map(|x| x.ends).chain(arrows).collect::<BTreeSet<_>>().into_iter().collect()));
     }
     let pairs = on.iter().enumerate().flat_map(|(i, a)| on.iter().skip(i + 1).map(move |b| (a, b)));
     pairs.map(|(a, b)| lines(doc, id, net, (a.0, &a.1), (b.0, &b.1), nets)).max()

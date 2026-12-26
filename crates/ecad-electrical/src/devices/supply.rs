@@ -19,7 +19,7 @@
 //!   is taken only by the person, never written by itself.
 //! - [`read`] reads the typed form: `400/230 V 3~ 50 Hz` fills both voltages of a three-phase
 //!   supply, `230 V 1~` a single-phase one, `120/240 V 1~` a split-phase one
-//!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one.
+//!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one, `-15 V DC` a negative one.
 //!
 //! This module excludes how a way back is found ([`crate::circuits::supply`]).
 
@@ -50,6 +50,11 @@ pub(crate) struct Fed {
 }
 
 impl Fed {
+    /// `supply` alone, on no potential.
+    pub(crate) fn by(supply: Supply) -> Fed {
+        Fed { potential: String::new(), supply, between_lines: false }
+    }
+
     /// Where an offer comes from: `From L1: 400/230 V 3~ 50 Hz`.
     pub(crate) fn source_words(&self) -> String {
         format!("From {}: {}", self.potential, self.supply)
@@ -63,6 +68,8 @@ pub(crate) struct Traced {
     pub(crate) fed: Option<Fed>,
     /// It comes from a potential left out of the checks.
     pub(crate) left_out: bool,
+    /// Nothing drawn says what feeds it: no named potential on the way back, and nothing that makes a supply.
+    pub(crate) nowhere: bool,
     /// The nets read to tell.
     pub(crate) nets: BTreeSet<ecad_model::NetKey>,
 }
@@ -93,7 +100,7 @@ pub(crate) fn traced(doc: &Document, c: DeviceId) -> Traced {
     if let Some(f) = &mut fed {
         f.between_lines = supply::between_lines(doc, c).is_some();
     }
-    Traced { fed, left_out, nets: back.passed }
+    Traced { fed, left_out, nowhere: back.named.is_empty() && !back.made, nets: back.passed }
 }
 
 /// Why a motor's voltage on a supply is not known or the motor cannot run there.
@@ -117,11 +124,16 @@ fn seen(phases: Phases, Fed { supply, between_lines, .. }: &Fed) -> Result<Volts
     }
 }
 
+/// The voltage a motor of `phases` sees on `fed`, when it is known and the motor can run there.
+pub(crate) fn voltage(phases: Phases, fed: &Fed) -> Option<Volts> {
+    seen(phases, fed).ok()
+}
+
 /// The rated voltage to offer a motor that has none: the voltage it sees on its supply, when known.
 pub(crate) fn suggested_voltage(motor: &Motor, fed: &Fed) -> Option<Volts> {
     match motor.rated_voltage {
         Some(_) => None,
-        None => seen(motor.phases, fed).ok(),
+        None => voltage(motor.phases, fed),
     }
 }
 
@@ -175,7 +187,7 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
     }
 }
 
-/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC` (`3ph`, `1ph`,
+/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC`, `-15 V DC` (`3ph`, `1ph`,
 /// `AC` and a decimal comma also read). Phases and system are said, never guessed.
 ///
 /// # Errors
@@ -317,6 +329,7 @@ mod tests {
             ("240/120 V 1ph 60 Hz", "120/240 V 1~ 60 Hz"),
             ("24 V DC", "24 V DC"),
             ("24VDC", "24 V DC"),
+            ("-15VDC", "-15 V DC"),
             ("12,5 V DC", "12.5 V DC"),
         ] {
             let got = read(text).ok().map(|s| s.to_string());
@@ -324,6 +337,7 @@ mod tests {
             assert_eq!(read(want).ok().map(|s| s.to_string()).as_deref(), Some(want), "{want} reads back");
         }
         for (text, start) in [
+            ("-230 V 1~", "A supply's voltage is more than 0"),
             ("400 V", "say the phases"),
             ("50 Hz 3~", "a supply needs its voltage"),
             ("230/400 V 3~", "A supply's line-to-neutral voltage is below"),

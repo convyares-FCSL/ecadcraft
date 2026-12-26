@@ -154,6 +154,8 @@ through terminals, plugs, fuses and breakers. A row comes when a + point is on a
 
 **Exceptions.**
 
+- On a line with a negative supply, such as `-15 V DC`, it is the other way round: a - point belongs there, with the + on
+  0V. Type the **Supply** of that potential with its minus.
 - A - on one line with the + on another, such as a supply standing on another one, is no fault.
 - When the two points are joined to each other, that row stands alone ([Load with both sides on one
   net](#load-with-both-sides-on-one-net), [Supply with its outputs joined](#supply-with-its-outputs-joined)).
@@ -162,13 +164,10 @@ through terminals, plugs, fuses and breakers. A row comes when a + point is on a
 switch between it and its supply, as what a contact switches may be reversed on purpose. A potential with no **Kind**,
 an earth, one with an AC supply typed, and a net that comes to both a line and a return.
 
-A supply that gives a negative voltage (its + on 0V, its - on -24V) has a row though it is right, because the table does
-not say that a line is negative. Ignore it, or switch **Has polarity** off on that supply.
-
 **Fine.** A proximity switch -B01 with its + on 24V and its - on 0V. **Not fine.** The two swapped: `-B01 is reversed: 1
 (+) is on 0V and 3 (-) is on 24V`. Only the first one wrong: `-B01: 1 is a + point, but it is on 0V`.
 
 **To put it right.** Swap the two wires, or correct the potential's **Kind**.
 
 **Settings.** **Has polarity** for a device, in **Properties ▸ Symbol ▸ Connection points**; the signs are the symbol's.
-**Kind** is in **Wiring ▸ Potentials**.
+**Kind** and **Supply** are in **Wiring ▸ Potentials**.

@@ -263,6 +263,29 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
     }
 }
 
+/// The row of overcurrent protective device `c` when nothing says which of its points are its poles: it protects nothing.
+pub(super) fn no_poles(doc: &Document, c: DeviceId) -> Vec<Check> {
+    use crate::symbols::poles;
+    let points = poles::not_marked(doc, c);
+    let Some(first) = points.first() else { return Vec::new() };
+    let tag = Fill::own(crate::devices::tags::tag_words(doc, c));
+    let by_output = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(p)) if p.kind().by_output());
+    let offered = poles::offered(doc, c);
+    let said = match &offered {
+        Some(p) => Sentence::new("{tag} has no poles marked: ECAD can't tell what it protects. Is it fed at {in}, with {out} to the load?")
+            .with("in", p.fed_at.join(", "))
+            .with("out", p.feeds.join(", ")),
+        None if by_output => Sentence::new(
+            "{tag} has no output marked: ECAD can't tell what it protects. Label each output with its number, and set its side to Output in Properties, Symbol, Connection points",
+        ),
+        None => Sentence::new(
+            "{tag} has no poles marked: ECAD can't tell what it protects. Set the side of its points in Properties, Symbol, Connection points",
+        ),
+    };
+    let (page, at) = super::places::connection_point_place(doc, *first);
+    vec![Check { kind: Kind::NoPoles, page, at, object: Object::Device(c), said: said.with("tag", tag), fix: offered.map(|_| Fix::MarkPoles(c)) }]
+}
+
 /// The row of motor `c` when its rating does not suit the supply that feeds it, and the nets read to tell.
 pub(super) fn motor_supply(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
     use crate::devices::supply;
