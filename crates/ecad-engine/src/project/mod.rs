@@ -508,14 +508,14 @@ pub(crate) fn project_page_kept(
     // What lies under everything drafted on the page, in drawing order whatever the handles: a device's blank area hides
     // only what is behind the device.
     let mut under: Vec<Entity> = Vec::new();
-    // A drawing from 3D: from its read copy, under everything else on the page.
+    // A background drawing: from its read copy, under everything else on the page.
     let underlay = crate::underlay::draw::parts_on_page(doc, page);
     if !underlay.is_empty() {
         crate::underlay::draw::add_linetype(&mut d);
     }
     for (i, part) in underlay.iter().enumerate() {
         let of = crate::panel::draw::PanelObject::Underlay(part.of);
-        let index = u32::try_from(i).map_err(|_| "a drawing from 3D has too many shapes").map_err(ProjectError::refused)?;
+        let index = u32::try_from(i).map_err(|_| "a background drawing has too many shapes").map_err(ProjectError::refused)?;
         let h = prev.panel(of, index).unwrap_or_else(|| d.new_handle());
         under.push(crate::underlay::draw::entity(part, h, colours));
         map.insert_panel(of, index, h);

@@ -536,10 +536,7 @@ field is never a row.
 The panel rows are worked out again for every enclosure after each change that can reach them. Fill is an
 estimate: a wire counts for a trunking run when a device at either end is placed within the reach
 (`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
-a drawn rail, trunking run or enclosure also carries, since the BOM then counts both. A drawing from 3D is out of
-date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag), and the same row says when
-devices were moved, resized or given another part in 3D (`+CP1's drawing from 3D: 2 devices changed in 3D`); a changed or
-missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.md)).
+a drawn rail, trunking run or enclosure also carries, since the BOM then counts both.
 
 | Check | Kind | Severity | Fix |
 | --- | --- | --- | --- |
@@ -558,16 +555,14 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
 | Panel note does not fit its page | `panel-note-not-shown` | Warning | |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
-| Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
-| Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
 | Panel not as in 3D | `differs-from-3d` | Warning, one per enclosure | |
 | Left out by the last update from 3D | `left-out-of-3d-update` | Warning, one per enclosure | |
 | Picture from 3D of another size | `picture-out-of-date` | Note | |
 | Picture from 3D missing or damaged | `view-lost` | Warning, one per enclosure | |
 | Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
 
-The last update a panel took from 3D (`panelfrom3d`, [Panel layout in 3D](panel-3d.md#update-from-3d)) has the four rows below in place of
-the two **Drawing from 3D** rows, which are for a drawing placed on a page of its own. An enclosure never has both. The rows about the whole
+The last update a panel took from 3D (`panelfrom3d`, [Panel layout in 3D](panel-3d.md#update-from-3d)) has the four **3D** rows.
+The rows about the whole
 panel have the button **Update from 3D** while the panel follows 3D; a row about one device goes to that device.
 
 #### Panel not as in 3D

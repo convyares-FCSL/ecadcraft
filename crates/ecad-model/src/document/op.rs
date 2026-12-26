@@ -243,7 +243,7 @@ pub enum Op {
         id: crate::naming::id::UnderlayId,
         underlay: Box<crate::objects::underlay::Underlay>,
     },
-    /// An underlay reloaded, moved, scaled or cropped, the whole record recorded.
+    /// An underlay moved, scaled or changed, the whole record recorded.
     ModifyUnderlay {
         id: crate::naming::id::UnderlayId,
         before: Box<crate::objects::underlay::Underlay>,

@@ -672,38 +672,6 @@ fn look_check_panels() {
         h.run_steps(10);
         let _ = shot(&h, &deltas, &out.join(format!("look-panels-{name}.png")));
     }
-    // A drawing from 3D: the export, then a DXF and its map as a 3D program would write them back.
-    let x = run!("panelexport", json!({"location": "+CP1"}));
-    println!("look panels: export {}", x.to_string().chars().take(600).collect::<String>());
-    let line = |a: (f64, f64), b: (f64, f64)| format!("0\nLINE\n8\nVISIBLE\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a.0, a.1, b.0, b.1);
-    let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
-        [line((x0, y0), (x1, y0)), line((x1, y0), (x1, y1)), line((x1, y1), (x0, y1)), line((x0, y1), (x0, y0))].concat()
-    };
-    let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
-    dxf += &rect(20.0, 20.0, 140.0, 180.0);
-    dxf += &rect(30.0, 30.0, 130.0, 170.0);
-    dxf += &rect(170.0, 20.0, 220.0, 180.0);
-    let mut devices = Vec::new();
-    for (i, id) in ids.iter().take(4).enumerate() {
-        let x0 = 40.0 + 14.0 * i as f64;
-        dxf += &rect(x0, 130.0, x0 + 12.0, 150.0);
-        devices.push(
-            json!({"id": format!("cmp-{id}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"], "tag": format!("-K0{}", i + 1), "outline": [[x0, 130], [x0 + 12.0, 130], [x0 + 12.0, 150], [x0, 150]]}),
-        );
-    }
-    dxf += "0\nENDSEC\n0\nEOF\n";
-    let map = json!({
-        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": dxf.len()},
-        "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
-        "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [240, 200]]},
-        "views": [{"name": "Front", "looks_at": "plate", "devices": devices}]
-    });
-    let v = run!("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()}));
-    println!("look panels: underlay {v}");
-    h.run_steps(6);
-    h.state_mut().shell.state.set_tab(Tab::ThreeD);
-    h.run_steps(10);
-    let _ = shot(&h, &deltas, &out.join("look-panels-from3d.png"));
 }
 
 /// Look check: Library's three tabs, with a symbol picked on the first.

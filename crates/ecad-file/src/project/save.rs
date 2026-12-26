@@ -25,7 +25,7 @@ use ecad_model::naming::tag::HighWater;
 /// over: the rest of the project still saves.
 ///
 /// # Errors
-/// A drawing from 3D neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
+/// A background drawing neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
 pub(crate) fn asset_rows(
     has: impl Fn(&Hash) -> Result<bool, crate::store::StoreError>, ledger: &Ledger, txs: &[Transaction],
 ) -> Result<Vec<Row>, SaveError> {

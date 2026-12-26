@@ -41,7 +41,6 @@ const TRUNKING: ColumnId = ColumnId(7);
 const TRUNKING_FILL: ColumnId = ColumnId(8);
 const HEAT: ColumnId = ColumnId(9);
 const PAGE: ColumnId = ColumnId(10);
-const FROM_3D: ColumnId = ColumnId(11);
 
 const KIND: ColumnId = ColumnId(0);
 const ITEM: ColumnId = ColumnId(1);
@@ -70,7 +69,6 @@ pub(crate) struct Row {
     /// Heat in over what it can lose, 1 is all of it, and whether it is at least that: a load's current is not known.
     pub(crate) heat: Option<(f64, bool)>,
     pub(crate) page: Option<(PageId, String)>,
-    pub(crate) from_3d: Option<(PageId, String)>,
     user: ecad_model::UserValues,
 }
 
@@ -95,8 +93,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
         read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
         read(HEAT, ecad_text_macros::en!("power.list.heat"), 150.0),
-        read(PAGE, ecad_text_macros::en!("devices.structure.layout_page"), 110.0),
-        Column::read(FROM_3D.0, ecad_text_macros::en!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
+        Column::read(PAGE.0, ecad_text_macros::en!("devices.structure.layout_page"), Width::Remainder),
     ];
     let last = cols.pop();
     cols.extend(user_columns(ecad_model::objects::fields::Object::PanelPart, names, false));
@@ -142,7 +139,6 @@ impl TableSource for Enclosures {
             },
             PAGE => r.page.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             _ if let Some(n) = user_field(col) => Cell::Text(ecad_electrical::user_fields::text(&r.user, n)),
-            FROM_3D => r.from_3d.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
             _ => Cell::Empty,
         }
     }
@@ -336,7 +332,6 @@ impl PanelsView {
                 }
                 row.heat = heat(e);
                 row.page = panel::page_of(doc, e).map(|p| (p, number(p)));
-                row.from_3d = doc.underlays().values().find(|u| u.enclosure == Some(e)).map(|u| (u.page, number(u.page)));
                 row
             })
             .collect();
@@ -673,13 +668,8 @@ impl App {
                                 for e in v.table.show(ui, &v.enclosures) {
                                     match e {
                                         TableEvent::Open(k) => open_page = v.enclosures.rows.get(k).and_then(|r| r.page.as_ref().map(|p| p.0)),
-                                        TableEvent::GoTo { key, col } => {
-                                            let r = v.enclosures.rows.get(key);
-                                            open_page = if col == FROM_3D {
-                                                r.and_then(|r| r.from_3d.as_ref().map(|p| p.0))
-                                            } else {
-                                                r.and_then(|r| r.page.as_ref().map(|p| p.0))
-                                            };
+                                        TableEvent::GoTo { key, .. } => {
+                                            open_page = v.enclosures.rows.get(key).and_then(|r| r.page.as_ref().map(|p| p.0));
                                         }
                                         TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
                                         _ => {}

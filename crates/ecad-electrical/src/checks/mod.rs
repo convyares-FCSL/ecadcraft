@@ -363,7 +363,6 @@ impl Check {
             | Kind::HeatLimitBelowAmbient
             | Kind::HeatNoTransfer
             | Kind::HeatNoLoss
-            | Kind::UnderlayOutOfDate
             | Kind::LoadShorted
             | Kind::SupplyDeadEnd
             | Kind::SupplyShorted
@@ -371,7 +370,6 @@ impl Check {
             | Kind::StripNotJoined
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
-            | Kind::UnderlayUnknownDevice
             | Kind::DiffersFrom3d
             | Kind::LeftOutOf3dUpdate
             | Kind::PictureOutOfDate
@@ -553,8 +551,6 @@ pub enum Key {
     Panel,
     /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
-    /// The drawings from 3D's rows (out of date, unknown devices).
-    Underlays,
     /// The images whose picture is lost ([`images`]).
     Images,
     /// The rows of panels that took a drawing from 3D, and those of their lost part views ([`crate::panel::from_3d`]).
@@ -627,11 +623,10 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
     &crate::styles::checks::StyleRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
-    &crate::panel::checks::UnderlayRows,
     &crate::panel::from_3d::rows::From3dRows,
 ];
 
@@ -723,7 +718,7 @@ impl Scope {
             Key::Cable(k) => _ = self.cables.insert(k),
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
-            Key::Panel | Key::Underlays | Key::From3d | Key::PartViews => self.panel = true,
+            Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),

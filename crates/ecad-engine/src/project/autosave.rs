@@ -6,7 +6,7 @@
 //! - **One write at a time.** [`Project::autosave`] is called often (each frame; without a window, after each request
 //!   and when it asked to be). When a write is due it is made here and handed to a thread; a later call takes the
 //!   outcome. What is changed meanwhile goes in the next. Only what must have the file (a close, Save As, a release, a
-//!   branch, the bytes of a picture or a drawing from 3D) waits for the write under way ([`Project::settle_write`]).
+//!   branch, the bytes of a picture or a background drawing) waits for the write under way ([`Project::settle_write`]).
 //! - **The thread never touches the project**: it holds only the rows and the store.
 //! - **A file being checked is not written to.** While its history is checked beside the project
 //!   ([`super::history_check`]) a write that falls due waits for the answer, at most [`CHECK_HOLDS`]; the journal has the
@@ -445,7 +445,7 @@ impl Project {
         }
     }
 
-    /// Write the step just made and the bytes it brought (a picture, a drawing from 3D) now: the journal holds steps and no
+    /// Write the step just made and the bytes it brought (a picture, a background drawing) now: the journal holds steps and no
     /// bytes. A write that fails is said and tried again as any other.
     pub(crate) fn write_bytes_now(&mut self, pg: &mut Pages<'_>) {
         let _ = self.write_rest(pg);

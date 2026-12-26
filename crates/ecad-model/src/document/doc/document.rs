@@ -50,7 +50,7 @@ pub struct Document {
     /// The panel items: rails, trunking, cut-outs and dimensions on enclosures' faces.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
-    /// The underlays: drawings from another program, at most one per page.
+    /// The underlays: DXFs shown as a page's background, at most one per page.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The images kept in the project; their bytes are assets.
@@ -314,7 +314,7 @@ pub struct DocumentParts {
     pub enclosures: BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure>,
     /// The panel items on enclosures' faces.
     pub panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
-    /// The underlays: drawings from another program, at most one per page.
+    /// The underlays: DXFs shown as a page's background, at most one per page.
     pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The images kept in the project.
     pub images: BTreeMap<crate::naming::id::ImageId, crate::objects::image::Image>,

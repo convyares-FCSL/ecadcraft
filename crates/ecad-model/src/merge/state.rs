@@ -85,7 +85,7 @@ impl Obj {
             Obj::LoosePart(_) => "loose part",
             Obj::Enclosure(_) => "enclosure",
             Obj::PanelItem(_) => "panel item",
-            Obj::Underlay(_) => "drawing from 3D",
+            Obj::Underlay(_) => "background drawing",
             Obj::Image(_) => "image",
             Obj::PlacedImage(_) => "placed image",
             Obj::Project => "project",
@@ -462,7 +462,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::Busbar { .. }) => format!("Busbar {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
-        Obj::Underlay(x) => format!("Drawing from 3D {}", x.short()),
+        Obj::Underlay(x) => format!("Background drawing {}", x.short()),
         Obj::Image(x) => {
             docs.iter().find_map(|d| d.images.get(&x)).map_or_else(|| format!("Image {}", x.short()), |i| format!("Image \"{}\"", i.name))
         }

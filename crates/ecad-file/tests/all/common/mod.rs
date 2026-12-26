@@ -1226,59 +1226,15 @@ ENDSEC
 EOF
 ";
 
-/// A drawing from 3D on the first page, with its kept DXF and a drawing map of the panel's enclosure: every field
-/// written out.
+/// A background drawing on the first page, with its kept DXF: every field written out.
 fn underlay(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::objects::underlay::*;
-    let doc = f.ledger.document();
-    let e = *doc.enclosures().keys().next().expect("the panel's enclosure");
-    let rail = *doc.panel_items().iter().find(|(_, i)| i.is_rail()).expect("the panel's rail").0;
     let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
     f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
-    let map = DrawingMap {
-        made_by: Some("A 3D program 1.0".parse().unwrap()),
-        built_from: AssetHash([9; 32]),
-        enclosure: e,
-        sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: Some([[10.0, 10.0], [410.0, 250.0]]) },
-        views: vec![MapView {
-            name: "Front".parse().unwrap(),
-            looks_at: LooksAt::Plate,
-            devices: vec![MapDevice {
-                id: f.c1,
-                tag: Some("-K1".parse().unwrap()),
-                outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
-            }],
-            scale: Some(0.2),
-        }],
-        devices: vec![MapBuilt {
-            id: f.c1,
-            exported: MapState {
-                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [62.5, 600.0], rail: Some(rail) }),
-                size: Some([45.0, 90.0, 75.0]),
-                manufacturer: Some("ACME".parse().unwrap()),
-                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
-            },
-            in_3d: Some(MapState {
-                place: Some(MapPlace { face: ecad_model::objects::panel::Face::Plate, at: [102.5, 600.0], rail: None }),
-                size: Some([45.0, 90.0, 75.0]),
-                manufacturer: None,
-                manufacturer_part_no: Some("PSU-5A".parse().unwrap()),
-            }),
-        }],
-    };
+    let source = Some("C:/Plans/room.dxf".parse().unwrap());
     vec![Op::CreateUnderlay {
         id: f.ids.fresh(),
-        underlay: Box::new(Underlay {
-            page: f.page,
-            enclosure: Some(e),
-            source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
-            map_source: Some("C:/Panels/+CP1.map.json".parse().unwrap()),
-            dxf: hash,
-            map: Some(map),
-            at: Pt::new(10.0, 10.0),
-            scale: 0.5,
-            crop: true,
-        }),
+        underlay: Box::new(Underlay { page: f.page, source, dxf: hash, at: Pt::new(10.0, 10.0), scale: 0.5 }),
     }]
 }
 

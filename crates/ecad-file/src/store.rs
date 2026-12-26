@@ -179,7 +179,7 @@ impl Store {
 
     /// Why a save could not be written to the file at `path`: a damaged page where the storage engine would have to go. A
     /// save is tried, with one more change on every branch, and nothing of it reaches the file. Then every place where a
-    /// picture or a drawing from 3D can come to stand is looked at, its bytes unread. `None` as well when the file cannot
+    /// picture or a background drawing can come to stand is looked at, its bytes unread. `None` as well when the file cannot
     /// be asked now, because another session is writing it. The caller has the file open for reading, which on Windows
     /// keeps others from locking what is read here.
     ///

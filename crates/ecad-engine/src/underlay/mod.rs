@@ -1,16 +1,16 @@
-//! The link to a 3D program: the panel exchange file written out ([`export`]'s `panelexport`) and the drawing
-//! that comes back placed as an underlay ([`commands`], drawn by [`draw`] from the read copies of [`cache`]).
+//! The folder and the file that take a panel to a 3D program ([`exchange_folder`], [`export`]'s `panelexport`), and a DXF as a
+//! page's background ([`commands`], drawn by [`draw`] from the read copies of [`cache`]).
 //!
 //! # Semantics
 //! - `panelexport` writes one enclosure as a panel exchange file
 //!   ([`ecad_electrical::panel::exchange`]), to a file a person names or, without one, as data in its reply
 //!   (an agent's form). It records nothing.
-//! - `underlay`, `reloadunderlay`, `modifyunderlay` and `deleteunderlay` place, read again, change and delete a
-//!   drawing from 3D; `underlayinfo` says its status and records nothing.
-//! - The app exports to and places from one folder per computer ([`exchange_folder`]); the commands only see its paths.
+//! - `underlay`, `modifyunderlay` and `deleteunderlay` place, change and take away a background drawing; `underlayinfo`
+//!   says what it is and records nothing. It has nothing to do with the 3D program.
+//! - The app exports to one folder per computer ([`exchange_folder`]); the commands only see its paths.
 //!
-//! This module excludes the exchange file's content and fingerprint (ecad-electrical's
-//! `panel::exchange`), the drawing map file (`panel::drawing_map`) and the underlay's rules (`panel::underlay`).
+//! This module excludes the exchange file's content and fingerprint (ecad-electrical's `panel::exchange`), the panel as it
+//! comes back from 3D ([`crate::from_3d`]) and the background's rules (`panel::underlay`).
 
 pub mod cache;
 pub mod commands;
@@ -27,7 +27,6 @@ use crate::commands::input::Typed;
 pub(crate) const TYPED: &[Typed] = &[
     Typed::of::<export::Panelexport>(),
     Typed::of::<commands::Place>(),
-    Typed::of::<commands::Reloadunderlay>(),
     Typed::of::<commands::Modifyunderlay>(),
     Typed::of::<commands::Deleteunderlay>(),
     Typed::of::<commands::Underlayinfo>(),
@@ -38,10 +37,9 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     use crate::commands::input::typed;
     vec![
         CommandSpec::new(export::Panelexport::ID, "Export for 3D", typed::<export::Panelexport>).noundo(),
-        CommandSpec::new(commands::Place::ID, "Place drawing from 3D", typed::<commands::Place>),
-        CommandSpec::new(commands::Reloadunderlay::ID, "Reload drawing from 3D", typed::<commands::Reloadunderlay>),
-        CommandSpec::new(commands::Modifyunderlay::ID, "Change drawing from 3D", typed::<commands::Modifyunderlay>),
-        CommandSpec::new(commands::Deleteunderlay::ID, "Delete drawing from 3D", typed::<commands::Deleteunderlay>),
-        CommandSpec::new(commands::Underlayinfo::ID, "Drawing from 3D status", typed::<commands::Underlayinfo>).noundo(),
+        CommandSpec::new(commands::Place::ID, "Place background drawing", typed::<commands::Place>),
+        CommandSpec::new(commands::Modifyunderlay::ID, "Change background drawing", typed::<commands::Modifyunderlay>),
+        CommandSpec::new(commands::Deleteunderlay::ID, "Delete background drawing", typed::<commands::Deleteunderlay>),
+        CommandSpec::new(commands::Underlayinfo::ID, "Background drawing info", typed::<commands::Underlayinfo>).noundo(),
     ]
 }

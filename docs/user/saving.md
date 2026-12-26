@@ -7,7 +7,7 @@ save, also when you close. This guide says how your work is kept and how to get 
 
 - Every change is kept on the disk at once, in a **recovery journal** beside the file. If ECAD or the computer
   stops, the next open puts it back ([Recovery](recovery.md)).
-- No command waits for the file. Only closing, Save As, a release, a branch, and adding a picture or a drawing from 3D do.
+- No command waits for the file. Only closing, Save As, a release, a branch, and adding a picture, a background or an update from 3D do.
 - The changes go into the `.ecad` file about **2 seconds after your last change**, and at least every
   **30 seconds** while you keep working. Copy the file a moment after you stop and the copy has everything.
 - Closing the project or the window writes what is left first. When the disk is busy the window says **Saving** and the

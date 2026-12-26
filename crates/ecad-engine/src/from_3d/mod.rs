@@ -14,7 +14,7 @@
 //!   hands the drawing it read to the command ([`Handover`]), which reads the folder only when it was given none.
 //!
 //! This module excludes comparing the drawing with the panel and making the step ([`ecad_electrical::panel::from_3d`], with the two link
-//! commands), and the drawing as a DXF underlay ([`crate::underlay`]).
+//! commands).
 
 pub mod commands;
 

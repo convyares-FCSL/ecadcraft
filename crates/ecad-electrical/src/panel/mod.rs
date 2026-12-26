@@ -19,9 +19,8 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
-//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s; the drawing map a 3D
-//!   program writes back, where each device lies on its drawing, is read by [`drawing_map`].
-//!   [`drawing_file`] reads the panel drawing file, with each part's picture a [`part_view`], and [`from_3d`] says what
+//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s.
+//!   [`drawing_file`] reads the panel drawing file a 3D program writes back, with each part's picture a [`part_view`], and [`from_3d`] says what
 //!   taking one would change and makes the step that does it; no command runs it yet.
 //!
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
@@ -32,7 +31,6 @@
 pub mod checks;
 pub mod commands;
 pub mod drawing_file;
-pub mod drawing_map;
 pub mod exchange;
 pub mod exchange_names;
 pub mod fill;

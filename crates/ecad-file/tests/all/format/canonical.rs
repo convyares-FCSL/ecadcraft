@@ -134,8 +134,8 @@ fn record_and_definition_hashes_are_pinned() {
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
-        // enclosure using it with its inside limit and a free-standing installation; an underlay with its
-        // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
+        // enclosure using it with its inside limit and a free-standing installation; a page's
+        // background drawing; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
@@ -158,7 +158,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel layout page's labels: both rules, one dragged and one deleted.
         // What 3D last said of a panel: the enclosure (detached, two things left out), a rail, a trunking run and a
         // cut-out that differ from ECAD's, a footprint moved since, and a page with device detail off.
-        ("head", "5b0c39e70fabef428ad4f63cc720b9306b9fdb437b5aa7eeabe13de82d17d53e"),
+        ("head", "e8b12284bf9ad2d6d400b4a4363c7a33229c7fbd3ab85627fdddff492be3f37f"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -173,8 +173,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "5b0c39e70fabef428ad4f63cc720b9306b9fdb437b5aa7eeabe13de82d17d53e",
-    snapshot: "2014ebe74bd3c05ccd7f3f481a85091aa2bb4bc37f09eac467f9466e0f88a5a2",
+    records: "e8b12284bf9ad2d6d400b4a4363c7a33229c7fbd3ab85627fdddff492be3f37f",
+    snapshot: "9c23f459bf294edd3aa8a1e2ff2dde3f34f32bc93d0f95d7b6c3cc3e7ee466f2",
 };
 
 /// See [`PIN`].

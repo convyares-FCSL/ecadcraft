@@ -7,8 +7,6 @@
 //! - An enclosure's files share its code as their name ([`stem_of`]).
 //! - A title or code that cannot be a file name on Windows is changed so that it can on every system.
 
-use std::path::Path;
-
 use ecad_model::naming::text::strip_hidden;
 use ecad_model::{EnclosureId, ProjectId};
 
@@ -51,20 +49,4 @@ pub fn stem_of(enclosure: EnclosureId, code: &str) -> String {
 pub fn subfolder_name(project: ProjectId, title: &str) -> String {
     let title = name_of(title);
     format!("{} {}", if title.is_empty() { "Project" } else { title.as_str() }, digits(project))
-}
-
-/// Whether `file` lies in `project`'s subfolder of an exchange folder: only there does a drawing without its map mean that
-/// the 3D program has not finished writing.
-pub fn holds(file: &Path, project: ProjectId) -> bool {
-    file.parent().and_then(Path::file_name).is_some_and(|n| is_of(&n.to_string_lossy(), project))
-}
-
-/// `file` of `project`'s subfolder as the project keeps it: from the home folder (`~/ECADCraft/3D link/…`, with `/`), so that
-/// it names no person and holds on another computer. `None` when it does not lie there.
-pub fn from_home(file: &Path, project: ProjectId, home: Option<&Path>) -> Option<String> {
-    if !holds(file, project) {
-        return None;
-    }
-    let below = file.strip_prefix(home?).ok()?;
-    Some(below.components().fold("~".to_string(), |path, c| format!("{path}/{}", c.as_os_str().to_string_lossy())))
 }

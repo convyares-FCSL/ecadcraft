@@ -3,9 +3,8 @@
 The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
 and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
-**The SolidCraft plugin writes this file, and the command `panelfrom3d` takes it**
-([what an update does](../design/panel-from-3d.md#what-an-update-compares)). The window has no button for it yet: what it takes from a
-3D program is the DXF and the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
+**The SolidCraft plugin writes this file, and Update from 3D, or the command `panelfrom3d`, takes it**
+([what an update does](../design/panel-from-3d.md#what-an-update-compares)).
 
 The reader is `ecad_electrical::panel::drawing_file`, and `part_view` beside it reads a view. A 3D program's plugin has no ECAD crate to
 build on, so it writes the canonical form, the names and the fingerprint with code of its own and holds it to the

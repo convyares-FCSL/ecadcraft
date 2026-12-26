@@ -6,23 +6,22 @@
 //!   ([`crate::panel::devices_of`]) whose mounting is not `elsewhere`, in natural tag order, untagged devices last by id.
 //!   A device with no footprint has `placement: null`; one with no datasheet size has `size: null`.
 //! - Ids are written with their prefix and all 32 hex digits (`cmp-…`, `enc-…`, `pni-…`, `loc-…`); they are what a
-//!   drawing map names back, while tags and designations are for people and may change.
+//!   panel drawing names back, while tags and designations are for people and may change.
 //! - Every entry (device, run, cut-out) names its enclosure, though a file holds one. Every device gives its own location
 //!   ([`ExchangeLocation`]): the enclosure's or one under it. Where the enclosure's location is in the list, and what it is
 //!   called, says nothing about other enclosures.
 //! - [`canonical`] writes the file: JSON with its keys sorted, no space, one newline at the end. Exporting
 //!   the same enclosure twice with nothing changed gives the same bytes.
 //! - The [`Fingerprint`] is the SHA-256 of the canonical JSON with `fingerprint` and what a drawing does not depend on left
-//!   out ([`fingerprint`]). A drawing map names the fingerprint of the export it was built from; [`fingerprint_now`] is
-//!   the enclosure's as it is now.
+//!   out ([`fingerprint`]). A panel drawing names the fingerprint of the export it was built from.
 //! - `drawing_taken` is the fingerprint of the drawing from 3D the enclosure last took. A 3D program hands it back in its
 //!   own file, which tells a drawing made after that update from one made before it.
 //! - [`read`] is strict: the exact format and version, no unknown field, every length a finite number within
 //!   ± [`MAX_MM`], at most [`MAX_DEVICES`] devices and [`MAX_RUNS`] runs and cut-outs, no entry of another enclosure, and
 //!   a fingerprint that matches the content. It is used by tests and the reference doc's check; ECAD itself only writes the file.
 //!
-//! This module excludes writing the file to disk (the engine's `panelexport`) and the drawing map that comes
-//! back.
+//! This module excludes writing the file to disk (the engine's `panelexport`) and the panel drawing that comes
+//! back ([`crate::panel::drawing_file`]).
 
 use std::cmp::Ordering;
 
@@ -42,7 +41,7 @@ pub const VERSION: u32 = 4;
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
 pub const MAX_RUNS: usize = 10_000;
-/// Most bytes [`read`] reads: above the 4 MiB of a drawing map, since a file at [`MAX_DEVICES`] devices and
+/// Most bytes [`read`] reads: a file at [`MAX_DEVICES`] devices and
 /// [`MAX_RUNS`] runs and cut-outs, each a few hundred bytes, can reach about 10 MB.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// The words of the file's `frame`.
@@ -514,15 +513,6 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
     };
     x.fingerprint = fingerprint(&x)?;
     Ok(x)
-}
-
-/// Enclosure `e`'s fingerprint as it is now ([`export`]'s).
-///
-/// # Errors
-/// As [`export`].
-pub fn fingerprint_now(doc: &Document, e: EnclosureId) -> Result<Fingerprint, CmdError> {
-    // The project's id is not part of it.
-    export(doc, ProjectId(0), e).map(|x| x.fingerprint)
 }
 
 fn to_value(x: &PanelExchange) -> Result<Value, CmdError> {

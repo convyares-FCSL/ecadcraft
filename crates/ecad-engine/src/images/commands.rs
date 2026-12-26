@@ -255,7 +255,7 @@ impl Command for Replaceimage {
 // ---------------------------------------------------------------------------------------------
 // cleanupimages
 
-/// Removes from the project's file the pictures (and drawings from 3D) that nothing needs any more, and says how much
+/// Removes from the project's file the pictures (and background drawings) that nothing needs any more, and says how much
 /// that freed. One is needed while a page, a device, a step that undo or History can show, a branch or an issued
 /// revision has it. It is not a step and cannot be undone.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]

@@ -154,8 +154,8 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
             d.datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(54.0, 90.0, Some(75.0)));
         }
     });
-    let before = exchange::fingerprint_now(&doc, ENC).unwrap();
-    let after = exchange::fingerprint_now(&changed, ENC).unwrap();
+    let before = export(&doc).fingerprint;
+    let after = export(&changed).fingerprint;
     assert!(before.is_well_formed() && after.is_well_formed());
     assert_ne!(before, after, "a size change gives another fingerprint");
     // A tag change is a change too: tags are written.
@@ -165,7 +165,7 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
             d.tag = TagSlot::of_text(Some("-K09"), TagState::Fixed);
         }
     });
-    assert_ne!(before, exchange::fingerprint_now(&retagged, ENC).unwrap());
+    assert_ne!(before, export(&retagged).fingerprint);
     // Which project it is, by id or title, is written but not fingerprinted.
     let other = exchange::export(&doc, ProjectId(0x02), ENC).unwrap();
     assert_eq!((other.project.id.as_str(), &other.fingerprint), (format!("prj-{:032x}", 2).as_str(), &before));
@@ -177,7 +177,7 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
         }
     });
     assert_ne!(exchange::canonical(&export(&renamed)).unwrap(), a, "written");
-    assert_eq!(before, exchange::fingerprint_now(&renamed, ENC).unwrap(), "not fingerprinted");
+    assert_eq!(before, export(&renamed).fingerprint, "not fingerprinted");
 }
 
 /// The export says which drawing from 3D the enclosure last took, and taking one does not make a drawing out of date.
@@ -255,38 +255,26 @@ fn the_reference_doc_example_reads() {
     assert_eq!(x, export(&project()), "the doc's example is the golden enclosure");
 }
 
-/// Deleting an enclosure keeps a drawing from 3D of it on its drawn page, no longer tied to the enclosure; the
-/// document still holds together.
+/// Deleting an enclosure takes its layout page, and the background drawing on it goes with the page; one on another page stays.
 #[test]
-fn deleting_the_enclosure_unties_its_underlay() {
-    use ecad_model::objects::underlay::{AssetHash, DrawingMap, MapSheet};
+fn deleting_the_enclosure_takes_the_background_on_its_layout_page() {
+    let doc = project();
+    let layout = *doc.pages().iter().find(|(_, p)| p.kind.enclosure() == Some(ENC)).expect("its layout page").0;
     let drawn = PageId(0x31);
-    let u = ecad_model::UnderlayId(0x70);
-    let mut doc = project();
+    let on = |page| ecad_model::Underlay {
+        page,
+        source: None,
+        dxf: ecad_model::objects::underlay::AssetHash([1; 32]),
+        at: ecad_model::Pt::new(0.0, 0.0),
+        scale: 1.0,
+    };
+    let (kept, gone) = (ecad_model::UnderlayId(0x70), ecad_model::UnderlayId(0x71));
+    let mut doc = doc;
     doc.edit_parts(|p| {
         p.pages.insert(drawn, Page::titled("1").unwrap());
         p.page_order.insert(0, drawn);
-        p.underlays.insert(
-            u,
-            ecad_model::Underlay {
-                page: drawn,
-                enclosure: Some(ENC),
-                source: None,
-                map_source: None,
-                dxf: AssetHash([1; 32]),
-                map: Some(DrawingMap {
-                    made_by: None,
-                    built_from: AssetHash([2; 32]),
-                    enclosure: ENC,
-                    sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
-                    views: Vec::new(),
-                    devices: Vec::new(),
-                }),
-                at: ecad_model::Pt::new(0.0, 0.0),
-                scale: 1.0,
-                crop: false,
-            },
-        );
+        p.underlays.insert(kept, on(drawn));
+        p.underlays.insert(gone, on(layout));
     });
     doc.check().unwrap();
     let plan = ecad_electrical::panel::commands::plan_delete_enclosure(&doc, "+CP1", drawn).unwrap();
@@ -294,6 +282,6 @@ fn deleting_the_enclosure_unties_its_underlay() {
         op.apply(&mut doc).unwrap();
     }
     doc.check().unwrap();
-    assert_eq!(doc.underlays()[&u].enclosure, None);
+    assert_eq!(doc.underlays().keys().copied().collect::<Vec<_>>(), [kept]);
     assert!(doc.enclosures().is_empty());
 }

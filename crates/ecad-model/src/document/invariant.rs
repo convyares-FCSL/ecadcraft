@@ -43,7 +43,7 @@
 //! | I28 | A panel item is well formed and in an existing enclosure (a dimension's anchors may be gone: it is then an orphan) | panel item → enclosure | as I27 (every panel item) |
 //! | I29 | A footprint depicts a device, lies on a panel layout page, holds no items or connection points and has a valid placement; a device has at most one; its rail is a rail of the page's enclosure on the same face; the footprint role and form go together | representation → device, page, panel item | touched representations; representations of a touched device; representations on every panel layout page when I27 is checked |
 //! | I30 | A device's datasheet values are well formed, and only a terminal strip has a pitch | device | touched devices |
-//! | I31 | An underlay is well formed, lies on an existing drawn page, at most one per page, and its enclosure, when set, exists | underlay → page, enclosure | any underlay, page or enclosure touched (every underlay: few) |
+//! | I31 | An underlay is well formed and lies on an existing page, at most one per page | underlay → page | any underlay or page touched (every underlay: few) |
 //! | I32 | An image is well formed; every image a device links to exists, once each | device → image | touched images; touched devices; every device when an image is removed |
 //! | I33 | A placed image is well formed, and its image, page and layer exist | placed image → image, page, layer | any image, placed image, page or layer touched (every placed image: few) |
 //!
@@ -100,7 +100,7 @@ pub struct Touched {
     pub panel_items: BTreeSet<crate::naming::id::PanelItemId>,
     /// Underlays made, removed or changed.
     pub underlays: BTreeSet<crate::naming::id::UnderlayId>,
-    /// An underlay, a page or an enclosure made, removed or changed: I31 is checked for every underlay.
+    /// An underlay or a page made, removed or changed: I31 is checked for every underlay.
     pub underlay_refs: bool,
     /// Images made, removed or changed.
     pub images: BTreeSet<crate::naming::id::ImageId>,
@@ -199,7 +199,6 @@ impl Touched {
             Effect::Enclosure { id, .. } => {
                 self.enclosures.insert(*id);
                 self.panel = true;
-                self.underlay_refs = true;
             }
             Effect::Underlay { id, .. } => {
                 self.underlays.insert(*id);
@@ -407,18 +406,11 @@ impl Document {
             if let Some(p) = u.problem() {
                 return bad(format!("underlay {id}: {p}"));
             }
-            match self.pages.get(&u.page) {
-                None => return bad(format!("underlay {id} is on a missing page {}", u.page)),
-                Some(p) if !p.kind.is_schematic() => return bad(format!("underlay {id} is on page {}, which is not a drawn page", u.page)),
-                Some(_) => {}
+            if !self.pages.contains_key(&u.page) {
+                return bad(format!("underlay {id} is on a missing page {}", u.page));
             }
             if !pages.insert(u.page) {
                 return bad(format!("page {} has more than one underlay", u.page));
-            }
-            if let Some(e) = u.enclosure
-                && !self.enclosures.contains_key(&e)
-            {
-                return bad(format!("underlay {id} names a missing enclosure {e}"));
             }
         }
         Ok(())

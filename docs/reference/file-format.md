@@ -641,13 +641,10 @@ Each field is left out while empty.
   `{"rail": "<id>", "from": "<device id>", "to": "<device id>", "part": <part line>}`, `part` left out while blank: a bar
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
-- An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
-  left out when the map gives none); its DXF is kept in `assets`. The names of the files it was read from are
-  text: relative to the project's folder when under it, `~/ECADCraft/3D link/…` in the exchange folder (`~` is the home folder of
-  whoever opens the project), else the full path. The map's `devices` (left out when it gives none) are
-  `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
-  it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
-  "manufacturer", "manufacturer_part_no"}`, in mm, whatever is not known left out.
+- An **underlay** is a DXF shown on a page as its background: `{"page", "source", "dxf", "at": [x, y], "scale"}`. `dxf` names its bytes in
+  `assets`, `at` is where the bottom-left corner of what the DXF holds sits on the page in mm, and `scale` is paper mm per mm of the DXF, from 0.01 to 100. `source` is
+  the path it was read from, as text: relative to the project's folder when under it, else as given; left out when it was placed from data. A page
+  has at most one. It names no device and no enclosure.
 - An **image** is `{"name", "hash", "media", "px": [width, height], "bytes", "before"}`: `hash` names its picture in
   `assets`, `media` is `image/png` or `image/jpeg`, `px` and `bytes` are the kept picture's, and `before`
   (`{"media", "px", "bytes"}`, left out when the file was kept as it came) is what the file was. Two images of one picture

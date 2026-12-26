@@ -6,9 +6,9 @@ notes, BOM refs and detail pages belong to ECAD.
 
 **Built:** the records below, with saving, opening, merging and rescuing them; comparing a drawing with the panel; the commands that update,
 detach and follow; the checks; drawing the page with what an update brings; and the window's **Update from 3D**, **Detach** and **Device
-detail** ([Panel layout in 3D](../user/panel-3d.md#update-from-3d)). **Not built:** the older way is still there. An enclosure whose drawing
-came in as an underlay with its drawing map keeps that page and its buttons until the page is deleted. The open work is FIL-41 and PAN-31 to
-PAN-34 on the [roadmap](../roadmap.md).
+detail** ([Panel layout in 3D](../user/panel-3d.md#update-from-3d)). It is the only way a panel comes back from 3D; a DXF
+placed by hand is a [background](../user/background-drawing.md) and says nothing of the panel. The open work is PAN-32 to PAN-34 on the
+[roadmap](../roadmap.md).
 
 ## What is stored
 
@@ -199,7 +199,7 @@ drawing has no link, and both are refused.
 The rows for a whole enclosure have the button **Update from 3D** while the panel follows 3D. They follow from the records, not from the file in
 the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
 for each enclosure ([the rules](../user/checks.md#panel-layout)). `footprint-overlap` leaves out two devices that both came from 3D and do not
-meet in depth: `front` and the depth say how far from the face each one reaches. An enclosure that took a drawing has none of the underlay's rows.
+meet in depth: `front` and the depth say how far from the face each one reaches.
 
 ## On the page
 

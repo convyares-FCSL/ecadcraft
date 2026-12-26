@@ -18,6 +18,9 @@ pub struct Rect {
     pub y1: f64,
 }
 
+/// How far apart two lengths may be and still be the same place or size, millimetres: what rounding in a file or a 3D
+/// program moves, and less than anyone sets on a panel.
+pub const SAME_MM: f64 = 0.5;
 /// How much two rectangles may touch without counting as overlapping: butted devices share an edge.
 const TOUCH: f64 = 1e-6;
 /// How far apart two ends of a cut path may be and still be one point.

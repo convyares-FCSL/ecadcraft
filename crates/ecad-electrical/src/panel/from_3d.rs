@@ -30,7 +30,7 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::objects::devices::{DeviceType, PartText};
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, ItemIn3d, LeftOut, LinkTo3d, NameIn3d, OtherFace, WhyLeftOut};
 use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Size2, TrunkingStyle};
-use ecad_model::objects::underlay::{AssetHash, MapText};
+use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PanelItem, PanelItemId, ProjectId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -40,11 +40,10 @@ pub use step::{Answers, Step, step};
 
 use super::checks::{RunName, code, run_names};
 use super::drawing_file::{
-    CutOutPlace, DevicePlace, DrawingFile, Drawn, DrawnDevice, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin, RunPlace, Stands,
+    CutOutPlace, DevicePlace, DrawingFile, DrawingText, Drawn, DrawnDevice, DrawnRun, DrawnRunKind, DrawnShape, LeftOutWhy, Origin, RunPlace, Stands,
 };
 use super::exchange::EnclosureFace;
-use super::geometry::item_rect;
-use super::underlay::SAME_MM;
+use super::geometry::{SAME_MM, item_rect};
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
@@ -288,7 +287,7 @@ fn run_in_3d(i: &ItemIn3d) -> Option<(RunPlace, Mm, Option<&PartText>)> {
 }
 
 /// A text of the file as a record keeps a part's; `None` for one longer than a record holds.
-fn part_text(t: &Option<MapText>) -> Option<PartText> {
+fn part_text(t: &Option<DrawingText>) -> Option<PartText> {
     t.as_ref().and_then(|t| t.as_str().parse().ok())
 }
 

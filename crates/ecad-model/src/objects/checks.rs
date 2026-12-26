@@ -540,10 +540,6 @@ check_kinds! {
     HeatNoTransfer = "heat-no-transfer", Power, Note, "Enclosure with no heat transfer chosen";
     /// An enclosure's devices with no dissipation typed (one row per enclosure).
     HeatNoLoss = "heat-no-loss", Power, Note, "Devices with no dissipation typed";
-    /// A drawing from 3D whose map was built from another export of its enclosure.
-    UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
-    /// A drawing from 3D whose map names a device the project lacks (one row each).
-    UnderlayUnknownDevice = "underlay-unknown-device", Panel, Note, "Drawing from 3D names a device not in the project";
     /// An image whose picture's bytes are gone from the project file, or damaged.
     ImageLost = "image-lost", Pages, Warning, "Picture missing or damaged";
     /// A panel that follows a 3D design and has devices or runs that stand elsewhere, or have another size or part, there (one row per

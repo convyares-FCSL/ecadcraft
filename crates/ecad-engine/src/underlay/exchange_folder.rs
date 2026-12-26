@@ -7,8 +7,8 @@
 //! - Each project has one subfolder, `<title> <the first 12 digits of the project's id>`, found again by those digits: two
 //!   projects of one title have two, and a renamed project keeps the one it had. A copy of a project made with Save As is the
 //!   same project here.
-//! - A subfolder holds, per enclosure, `<code>.panel.json` (written here), and what the 3D program writes: `<code>.panel-drawing.json`, or
-//!   `<code>.dxf` and `<code>.map.json`. Their names are [`ecad_electrical::panel::exchange_names`]'s.
+//! - A subfolder holds, per enclosure, `<code>.panel.json` (written here), and what the 3D program writes: `<code>.panel-drawing.json`.
+//!   Their names are [`ecad_electrical::panel::exchange_names`]'s.
 //! - A panel drawing longer than [`PART_BYTES`] may come in parts: `<code>.panel-drawing.json`, `.panel-drawing.2.json` and so on. A part of
 //!   exactly that length goes on in the next, and any other is the last ([`Folder::panel_drawing`]). A part missing, or one of another
 //!   sending, is refused in words; half a drawing is never read.
@@ -16,8 +16,8 @@
 //!   from the files that are there each time: a file that is damaged or belongs to another project is not in it.
 //! - Every file is written beside its place and renamed into it, so a reader never sees part of one.
 //!
-//! This module excludes the files' own formats (`ecad_electrical::panel::{exchange, drawing_map}`) and the commands: those of
-//! the underlay take paths and know no exchange folder ([`super::export`], [`super::commands`]), and an update from 3D finds its drawing here
+//! This module excludes the files' own formats (`ecad_electrical::panel::{exchange, drawing_file}`) and the commands: the export
+//! takes a path and knows no exchange folder ([`super::export`]), and an update from 3D finds its drawing here
 //! ([`crate::from_3d`]).
 
 use std::collections::BTreeSet;
@@ -27,8 +27,8 @@ use std::time::SystemTime;
 
 use ecad_electrical::CmdError;
 use ecad_electrical::panel::drawing_file::{self, DrawingFile};
-use ecad_electrical::panel::exchange_names::{holds, is_of, stem_of, subfolder_name};
-use ecad_electrical::panel::{drawing_map, exchange};
+use ecad_electrical::panel::exchange;
+use ecad_electrical::panel::exchange_names::{is_of, stem_of, subfolder_name};
 use ecad_model::{EnclosureId, ProjectId};
 use ecad_store::disk;
 use serde::{Deserialize, Serialize};
@@ -44,7 +44,6 @@ pub const INDEX_VERSION: u32 = 1;
 pub const MAX_LISTED: usize = 200;
 
 const EXPORT: &str = ".panel.json";
-const MAP: &str = ".map.json";
 const DRAWING: &str = ".panel-drawing.json";
 /// The length after which a program that cannot write a longer file cuts a panel drawing.
 pub const PART_BYTES: usize = 1024 * 1024;
@@ -90,24 +89,10 @@ pub struct IndexProject {
 }
 
 impl Folder {
-    /// The exchange folder `file` lies in, when it is in `project`'s subfolder.
-    pub(crate) fn of_file(file: &Path, project: ProjectId) -> Option<Folder> {
-        holds(file, project).then(|| file.parent()?.parent().map(Folder::at))?
-    }
-
     /// The subfolder `project` has, when there is one.
     fn subfolder(&self, project: ProjectId) -> Option<PathBuf> {
         let of_project = |f: &PathBuf| f.file_name().is_some_and(|n| is_of(&n.to_string_lossy(), project));
         disk::folders_in(&self.root).ok()?.into_iter().find(of_project)
-    }
-
-    /// Where `file`, once in `project`'s subfolder, is now: the subfolder may have been deleted and made again under the
-    /// project's new title. `None` when `file` is still there, or the project has no subfolder.
-    pub(crate) fn found_again(&self, file: &Path, project: ProjectId) -> Option<PathBuf> {
-        if disk::is_file(file) {
-            return None;
-        }
-        Some(self.subfolder(project)?.join(file.file_name()?))
     }
 
     /// The exchange folder at `root`.
@@ -137,20 +122,6 @@ impl Folder {
     pub fn export_path(&self, project: ProjectId, title: &str, enclosure: EnclosureId, code: &str) -> PathBuf {
         let folder = self.subfolder(project).unwrap_or_else(|| self.root.join(subfolder_name(project, title)));
         folder.join(format!("{}{EXPORT}", stem_of(enclosure, code)))
-    }
-
-    /// The drawing that came back for `enclosure`: the DXF whose map names it, the newest if there are two (its location was
-    /// renamed between them). `None` when none did.
-    pub fn drawing(&self, project: ProjectId, enclosure: EnclosureId) -> Option<PathBuf> {
-        let maps = disk::files_newest_first(&self.subfolder(project)?, MAP).ok()?;
-        maps.into_iter().find_map(|map| {
-            let bytes = disk::read_all(&map, drawing_map::MAX_BYTES as u64).ok()?;
-            if drawing_map::read(&bytes).ok()?.map.enclosure != enclosure {
-                return None;
-            }
-            let stem = map.file_name()?.to_string_lossy().strip_suffix(MAP)?.to_string();
-            Some(map.with_file_name(format!("{stem}.dxf")))
-        })
     }
 
     /// The panel drawing file 3D last sent of `enclosure`, whose location is `code`: the newest that names it (its location was renamed
@@ -185,11 +156,6 @@ impl Folder {
         let files = self.subfolder(project).and_then(|f| disk::files_newest_first(&f, ".json").ok()).unwrap_or_default();
         let drawings = files.into_iter().filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().contains(".panel-drawing.")));
         DrawingsNow(drawings.map(|f| (disk::modified(&f).ok(), disk::len(&f).ok(), f)).collect())
-    }
-
-    /// Where the drawing of `enclosure` is expected when none came back yet, for the words that say so.
-    pub fn expected_drawing(&self, project: ProjectId, title: &str, enclosure: EnclosureId, code: &str) -> PathBuf {
-        self.export_path(project, title, enclosure, code).with_file_name(format!("{}.dxf", stem_of(enclosure, code)))
     }
 
     /// The panels waiting, from the files that are there: newest first, one per enclosure of a project, at most [`MAX_LISTED`].

@@ -735,15 +735,23 @@ impl crate::shell::app::App {
                 self.panels_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
                 self.panels_run(run);
             }
-            App::Template => {
-                let line = template(a, target, &self.picked());
-                self.command.text = line;
-                self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
-                self.command.focus = true;
-                self.developer.open = true;
+            App::Background => {
+                if !self.choose_background()? {
+                    self.type_template(a, target);
+                }
             }
+            App::Template => self.type_template(a, target),
         }
         Ok(())
+    }
+
+    /// The command field with `a`'s command typed, for the person to fill in.
+    fn type_template(&mut self, a: &Action, target: Option<&Target>) {
+        let line = template(a, target, &self.picked());
+        self.command.text = line;
+        self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
+        self.command.focus = true;
+        self.developer.open = true;
     }
 }
 
@@ -789,12 +797,10 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
     if let Some((line, _)) = crate::commands::tools::template(tool, picked) {
         return line;
     }
-    // The link to a 3D program: the page shown fills in what it can.
+    // The commands that name a file.
     match (a.command, picked.page) {
         ("panelexport", _) => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
-        ("underlay", _) => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
-        ("reloadunderlay", Some(p)) => return format!(r#"reloadunderlay {{"page":"{}"}}"#, p.hex()),
-        ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
+        ("underlay", _) => return r#"underlay {"path":"<drawing>.dxf"}"#.to_string(),
         _ => {}
     }
     // A connector pin's new name.

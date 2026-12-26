@@ -1,4 +1,4 @@
-//! Reading a DXF a person brings in: title blocks, logos and drawings from 3D.
+//! Reading a DXF a person brings in: title blocks, logos and background drawings.
 //!
 //! # Semantics
 //! - The file is read with `craft-dxf` and its model space exploded through block references, to a depth of
@@ -61,7 +61,7 @@ impl Caps {
         max_text: 1_000,
         curves: false,
     };
-    /// A drawing from 3D.
+    /// A page's background drawing.
     pub const UNDERLAY: Caps = Caps {
         max_bytes: 16 * 1024 * 1024,
         max_shapes: 200_000,

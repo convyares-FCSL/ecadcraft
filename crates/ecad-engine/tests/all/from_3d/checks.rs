@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Panel, move_to, of};
+use super::{Panel, of};
 use crate::common::H;
 
 /// The row of `kind` can be ignored and put back, and the check turned off and on.
@@ -120,31 +120,3 @@ fn two_devices_from_3d_one_clear_before_the_other_do_not_overlap() {
         assert_eq!(found.len(), rows, "its front {front} mm from the plate: {found:?}");
     }
 }
-
-#[test]
-fn an_enclosure_that_took_a_drawing_has_none_of_the_old_ways_rows() {
-    let mut p = Panel::new("from3d-oldway", 7306);
-    let x = p.h.run("panelexport", json!({"location": "+CP1"})).unwrap()["exchange"].clone();
-    let outline = json!([[20, 20], [60, 20], [60, 80], [20, 80]]);
-    let map = json!({
-        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": DXF.len()}, "built_from": x["fingerprint"], "enclosure": x["enclosure"]["id"],
-        "sheet": {"name": "Panel", "size": [420, 297]},
-        "views": [{"name": "Plate", "looks_at": "plate", "devices": [{"id": format!("cmp-{}", "0".repeat(31) + "7"),
-            "enclosure": x["enclosure"]["id"], "location": x["enclosure"]["location"], "tag": "-K9", "outline": outline}]}]
-    });
-    p.h.run("underlay", json!({"location": "+CP1", "dxf": DXF, "map": map.to_string()})).unwrap();
-    move_in_ecad(&mut p, 0, 330.0);
-    let old = ["underlay-out-of-date", "underlay-unknown-device"];
-    assert!(old.iter().all(|k| p.rows(k).len() == 1), "{:?}", old.map(|k| p.which(k)));
-
-    let mut d = p.design();
-    let k1 = p.k[0];
-    move_to(&mut d, k1, 335.0);
-    p.send(&d);
-    p.update().unwrap();
-    move_in_ecad(&mut p, 0, 350.0);
-    assert!(old.iter().all(|k| p.rows(k).is_empty()), "{:?}", old.map(|k| p.which(k)));
-    assert_eq!(p.rows("differs-from-3d").len(), 1);
-}
-
-const DXF: &str = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nVISIBLE\n10\n10\n20\n10\n11\n200\n21\n10\n0\nENDSEC\n0\nEOF\n";
