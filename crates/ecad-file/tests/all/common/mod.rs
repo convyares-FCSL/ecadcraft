@@ -979,6 +979,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 output: v(24.0, Current::Dc),
                 output_current: Some(Amps(5.0)),
                 output_power: Some(Watts(120.0)),
+                rated_frequency: None,
                 input_current: None,
                 efficiency: None,
             })),
@@ -1053,8 +1054,12 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Protection(Protection::MotorBreaker(MotorBreaker {
+                rated_current: None,
                 current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                trip_class: None,
                 breaking: Some(KiloAmps(50.0)),
+                poles: None,
+                rated_voltage: None,
                 contacts: contacts(),
             })),
         ),

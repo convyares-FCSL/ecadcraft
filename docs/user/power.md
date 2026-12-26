@@ -92,8 +92,8 @@ load data.
 through the breakers between, and the line with the most is what is held against the rating: lamps of 4, 10 and 1 A from
 L1, L2 and L3 to N run 10 A, not 15 A, and Properties says `L2, the most loaded line`. A three-phase load counts its
 current in each line, a load between two lines in both. With one pole, or the same in every line, no line is named. Its
-peak is the largest of its lines'. Under a power supply or a transformer all of the breaker's loads count together, as
-what those give is not held by line.
+peak is the largest of its lines'. A transformer typed as `3~` is held by its lines in the same way.
+Under a power supply or any other transformer all of the breaker's loads count together.
 
 **Two fuses or breakers side by side** to one load each count all of it, as either may carry it alone. What feeds both
 counts it once, and so do the wires there.
@@ -108,7 +108,8 @@ The wires and cables on a traced net carry these currents in their ratings when 
 them (see "Current from Power" in `circuits.md`).
 
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
-current, a transformer's power over its secondary voltage, a PLC node's backplane current supplied.
+current, a transformer's rated secondary current (its **Output current** when typed, else its power over its secondary
+voltage, or for `3~` over 1.732 times that voltage), a PLC node's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
@@ -260,9 +261,8 @@ potential's **Open potentials** (Wiring ▸ Potentials).
 - No trip curves, selectivity or short-circuit currents.
 - Fans and heaters only: no air conditioners or heat exchangers.
 - A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
-- Phases are modelled for breakers and fuses only: a three-phase power supply's input from its efficiency is worked out at the
-  voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
-  secondary voltage, both as for one phase.
+- Phases are modelled for breakers, fuses and three-phase transformers only: a three-phase power supply's input from its
+  efficiency is worked out at the voltage of the net that feeds it, as for one phase.
 - A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not
   used, and a Checks row names it.
 - No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.

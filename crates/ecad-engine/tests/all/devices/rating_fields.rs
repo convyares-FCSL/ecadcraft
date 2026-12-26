@@ -249,3 +249,23 @@ fn a_datasheet_field_is_kept_through_the_rating_and_drawn_when_the_template_adds
     let e = h.run("setprop", json!({"device": lamp.hex(), "key": "rating.ip_rating", "value": "IP75"})).unwrap_err();
     assert_eq!(e, "IP rating takes an IP code, such as IP65 or IPX4.");
 }
+
+/// A motor circuit breaker's plate gives its rated current, class, poles and voltage beside its setting range; a power
+/// supply's its input frequency. A list says the range the breaker is set in, and its rated current when it has no range.
+#[test]
+fn a_motor_circuit_breaker_and_a_power_supply_take_their_whole_plate() {
+    let mut h = H::new(0x00d4_0406);
+    let q = device(&mut h, "mpcb3", (100.0, 100.0));
+    let set = |h: &mut H, c: DeviceId, key: &str, v: &str| h.run("setprop", json!({"device": c.hex(), "key": key, "value": v})).unwrap();
+    let rating = |h: &mut H, c: DeviceId| h.doc().devices()[&c].device_type.rating().unwrap();
+    let listed = |h: &mut H| ecad_electrical::devices::ratings::rated_at(&h.doc(), q)[0].clone();
+    set(&mut h, q, "rating.current", "4 A");
+    assert_eq!((listed(&mut h).parts, listed(&mut h).amps), (vec![("current", "4 A".to_string())], Some(4.0)));
+    set(&mut h, q, "rating", "2.5-4A class 10 50kA 3P 690 V AC");
+    set(&mut h, q, "rating.current", "4 A");
+    assert_eq!(rating(&mut h, q), "4 A, 2.5–4 A, class 10, 50 kA, 3P, 690 V AC");
+    assert_eq!(listed(&mut h).parts, [("current_range", "2.5–4 A".to_string()), ("trip_class", "class 10".to_string())]);
+    let g = device(&mut h, "psu", (200.0, 100.0));
+    set(&mut h, g, "rating", "230 V AC / 24 V DC 5 A 50 Hz");
+    assert_eq!(rating(&mut h, g), "230 V AC / 24 V DC, 5 A, 50 Hz");
+}

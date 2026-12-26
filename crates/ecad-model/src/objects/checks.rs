@@ -407,7 +407,7 @@ check_kinds! {
     RatingTwoDevices = "rating-two-devices", Ratings, Note, "Fed by two protective devices";
     RatingDeviceUnread = "rating-device-unread", Ratings, Note, "Device rating has no readable current";
     RatingNamedDevice = "rating-named-device", Ratings, Note, "Protected by a device that is not a protective kind";
-    RatingNoData = "rating-no-data", Ratings, Note, "Protected wires with no rating data";
+    RatingNoData = "rating-no-data", Ratings, Note, "Wires with no rating data";
     RatingNoTable = "rating-no-table", Ratings, Note, "No rating table value for this subject";
     RatingTableBadRow = "rating-table-bad-row", Ratings, Note, "Rating table rows not read";
     RatingTableOdd = "rating-table-odd", Ratings, Note, "Rating table values out of order";

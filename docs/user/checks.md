@@ -391,7 +391,7 @@ An IP address starting with 0, 127, or 224 and above is no device's.
 | Fed by two protective devices | `rating-two-devices` | Note |
 | Device rating has no readable current | `rating-device-unread` | Note |
 | Protected by a device that is not a protective kind | `rating-named-device` | Note |
-| Protected wires with no rating data | `rating-no-data` | Note |
+| Wires with no rating data | `rating-no-data` | Note |
 | No rating table value for this subject | `rating-no-table` | Note |
 | Rating table rows not read | `rating-table-bad-row` | Note |
 | Rating table values out of order | `rating-table-odd` | Note |
@@ -500,6 +500,27 @@ feeds a coil straight: 1 is counted, whatever the wire's size.
 page, type its rating under **Protected at**.
 
 **Settings.** **Protected at** in **Wiring ▸ Potentials**: once typed, what comes from that supply is no longer counted.
+
+#### Wires with no rating data
+
+**What it means.** What the wire can carry is not known, so it is not compared with what is upstream of it. A wire that is too
+thin stays unseen.
+
+**The rule.** Counted is each panel wire with no rating of its own, from its wire type or by hand, that comes from something
+that gives it a current to be sized for: a protective device, a DC power supply, a transformer, or a supply that has a
+**Protected at**. A cable or wire that is rated but lacks a value is counted too. All of them are one row.
+
+**What it leaves out.** A project that rates no wire or cable has no row. Nor is a wire counted that comes from none of these, a
+custom wire, or a cable with no rating.
+
+**Fine.** A wire from the 10 A transformer `-T01` of a type with **Rated current** 16 A: it is compared, 16 A with 10 A. **Not
+fine.** The same wire of a type with no rated current, in a project that rates its other wires: `1 wire or cable has no rating
+data`.
+
+**To put it right.** Type the **Rated current** of the wire type, choose a rating table that has the size, or rate the wire by
+hand.
+
+**Settings.** The wire types and the rating table, in **Settings ▸ Standards**.
 
 #### Device rating has no readable current
 
@@ -695,6 +716,27 @@ A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's *
 transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
 potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
 that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
+
+#### Supply runs over its capacity
+
+**What it means.** The loads take more current than the breaker, power supply or transformer may give. A breaker trips, a power
+supply's voltage falls, a transformer overheats.
+
+**The rule.** What the source runs is more than its capacity. A breaker or fuse, and a transformer typed as `3~`, run what their
+most loaded line does; a power supply and any other transformer run all their loads together. The capacity is the rated current,
+less its derating: a breaker's In, a power supply's **Output current**, a transformer's **Output current** when typed, else its
+power over its secondary voltage, or for `3~` over 1.732 times that voltage. Blank phases count as one phase on a transformer
+with at most two output points.
+
+**What it leaves out.** A source whose rated current is not known has a row of its own. A load whose current is not known counts
+as nothing, and the row then says at least.
+
+**Fine.** A transformer of 240 VA at 24 V gives 240 / 24 = 10 A, and its lamp takes 8 A. **Not fine.** The same transformer typed
+as `3~` gives 240 / (1.732 x 24) = 5.77 A in each line, and 8 A on one line is over it.
+
+**To put it right.** Choose a larger supply, move loads to another one, or correct the current typed on a load.
+
+**Settings.** The [diversity groups](power.md) of loads that are not all on at once.
 
 ## Typed
 

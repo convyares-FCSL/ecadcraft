@@ -453,6 +453,15 @@ pub fn labels_measured(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>, m: &dyn Look,
     draws: &crate::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
+    labels_clear_of(doc, lines, page, hidden, None, m, draws)
+}
+
+/// [`labels_measured`] by a caller that has the page's device texts, `beside` ([`crate::devices::texts::all_texts_measured`]),
+/// which the labels keep clear of: they are not worked out a second time.
+pub fn labels_clear_of(
+    doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
+    beside: Option<&[crate::devices::texts::PageText]>, m: &dyn Look, draws: &crate::styles::wire::WireDraws,
+) -> Vec<WireLabel> {
     // The wire label height, weight and width through the text styles.
     let style = m.text_style(doc, ecad_model::look::TextKind::WireLabel);
     let h = style.height;
@@ -587,7 +596,8 @@ pub fn labels_measured(
     // without looking at wire labels, so this never goes round in a circle.
     let mut device_texts: Grid<Bbox> = Grid::default();
     if !chosen.is_empty() {
-        for t in crate::devices::texts::all_texts_measured(doc, page, None, m).into_iter().filter(|t| t.shown) {
+        let worked_out = if beside.is_none() { crate::devices::texts::all_texts_measured(doc, page, None, m) } else { Vec::new() };
+        for t in beside.unwrap_or(&worked_out).iter().filter(|t| t.shown) {
             let d = &t.text;
             let tw = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
             let bx = crate::devices::text_place::turned_box(tw, d.height, d.at, d.halign, d.valign, d.rotation);

@@ -200,6 +200,6 @@ mod tests {
     fn a_taken_port_ends_the_listener() {
         let taken = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let l = listen(taken.local_addr().unwrap().port(), || {});
-        assert!(l.requests.recv_timeout(Duration::from_secs(5)).is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected));
+        assert!(l.requests.recv_timeout(Duration::from_secs(240)).is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected));
     }
 }

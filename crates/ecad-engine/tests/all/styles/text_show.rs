@@ -286,6 +286,20 @@ fn a_copied_symbol_carries_its_own_keys_under_the_new_representation() {
     h.check();
 }
 
+/// A redraw of a page works its device texts out once: its wire labels keep clear of those the page draws.
+#[test]
+fn a_redraw_works_the_device_texts_out_once() {
+    let mut h = H::numbered(SEED);
+    let page = h.first_page();
+    place(&mut h, "terminal_block", [20.0, 100.0], None);
+    place(&mut h, "terminal_block", [120.0, 100.0], None);
+    h.run("wire", json!({"points": [[20, 100], [120, 100]]})).unwrap();
+    assert_eq!(ecad_engine::wires::draw::labels_on_page(&h.doc(), page).len(), 1, "the wire shows its number");
+    let before = ecad_electrical::dev::text_passes(page);
+    h.s.execute("wire", &json!({"points": [[20, 60], [120, 60]]})).unwrap();
+    assert_eq!(ecad_electrical::dev::text_passes(page) - before, 1);
+}
+
 /// Counted (the counter-test pattern): a commit works texts out again only for the
 /// page on screen (which the window redraws after every commit, whatever it changed), never for
 /// another page; `changes_since` names exactly the pages a text change can alter, so other pages

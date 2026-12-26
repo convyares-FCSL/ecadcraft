@@ -14,7 +14,8 @@
     "cmd.wireorder": "Wire Order",
     "cmd.showwireorder": "Show Wire Order",
     "defaults.wires.tee_form": "T's drawn as",
-    "commands.ribbon.dot_angle": "Dot / Angle"
+    "commands.ribbon.dot_angle": "Dot / Angle",
+    "printed.ferrule_of_size": "Ferrule {size}"
   },
   "fr": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} accepte {takes} conducteurs ; {wired} sont raccordés : {wires}",
@@ -31,7 +32,8 @@
     "cmd.wireorder": "Ordre de câblage",
     "cmd.showwireorder": "Afficher l'ordre de câblage",
     "defaults.wires.tee_form": "T dessinés en",
-    "commands.ribbon.dot_angle": "Point / Angle"
+    "commands.ribbon.dot_angle": "Point / Angle",
+    "printed.ferrule_of_size": "Embout {size}"
   },
   "de": {
     "checks.which.point_takes_takes_conductors_wired_are": "{point} nimmt {takes} Leiter auf; {wired} sind angeschlossen: {wires}",
@@ -48,6 +50,7 @@
     "cmd.wireorder": "Verdrahtungsreihenfolge",
     "cmd.showwireorder": "Verdrahtungsreihenfolge zeigen",
     "defaults.wires.tee_form": "T gezeichnet als",
-    "commands.ribbon.dot_angle": "Punkt / Winkel"
+    "commands.ribbon.dot_angle": "Punkt / Winkel",
+    "printed.ferrule_of_size": "Aderendhülse {size}"
   }
 }

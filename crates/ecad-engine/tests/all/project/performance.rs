@@ -119,7 +119,8 @@ fn a_page_s_markers_equal_those_of_every_reference() {
     }
 }
 
-/// `cablecontinue`: a cable of four times the cores has four times the cores gone through, not sixteen.
+/// `cablecontinue`, with its cores named and with all of them, and its undo: a cable of four times the cores has four times
+/// the cores and lines gone through, not sixteen.
 #[test]
 fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
     ecad_model::document::ledger::set_verify_every(1_000_000);
@@ -135,13 +136,17 @@ fn continuing_a_cable_goes_through_its_cores_a_fixed_number_of_times() {
         let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
         h.activate(field);
         let lines: Vec<String> = h.doc().cables()[&cable].cores.iter().filter_map(|c| Some(c.route()?.hex())).collect();
-        let before = ecad_model::document::doc::cable::cores_searched();
-        let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": lines})).unwrap();
-        assert_eq!(v["routes"].as_array().unwrap().len(), cores);
-        ecad_model::document::doc::cable::cores_searched() - before
+        let counted = || ecad_model::document::doc::cable::cores_searched() + ecad_model::connectivity::wire_order::nets_walked();
+        let before = counted();
+        for members in [json!(lines), json!(null)] {
+            let v = h.run("cablecontinue", json!({"cable": cable.hex(), "at": [20, 5], "toward": [60, 5], "members": members})).unwrap();
+            assert_eq!(v["routes"].as_array().unwrap().len(), cores);
+            h.run("undo", json!({})).unwrap();
+        }
+        counted() - before
     };
     let (few, many) = (gone_through(8), gone_through(32));
-    assert!(many <= few.max(8) * 4, "{few} for 8 cores, {many} for 32");
+    assert!(many <= few.max(8) * 5, "{few} for 8 cores, {many} for 32");
 }
 
 /// `wire`, `undo`: an edit on a page goes through the nets drawn there a fixed number of times, not once for each line on

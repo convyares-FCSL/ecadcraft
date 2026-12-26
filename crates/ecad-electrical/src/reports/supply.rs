@@ -1,8 +1,8 @@
 //! What the wires and cables of the drawing buy.
 //!
 //! # Semantics
-//! - A **wire** is bought by the part number of the wire type of its size ([`WireDraws::bought_as`]), in metres. When its own type
-//!   names a part and no type is of the wire's size, it is listed by its size and colour with no part. Its metres: the length typed on it, else the type's allowance,
+//! - A **wire** is bought by the part number of the wire type of its size and colour ([`WireDraws::bought_as`]), in metres. When its own type
+//!   names a part and no type is of the wire's size and colour, it is listed by its size and colour with no part. Its metres: the length typed on it, else the type's allowance,
 //!   which is an estimate and is said to be one. A wire with neither is counted, never guessed.
 //! - A **cable** is bought as it is supplied: a premade one by the piece, one cut from a reel by the metre of its typed
 //!   length. A cable with no length is counted beside the metres, never guessed.
@@ -33,7 +33,7 @@ pub enum Supply {
 /// What a wire buys, when its wire type has a part number.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WirePart {
-    /// None when the type's part is of another size than the wire.
+    /// None when the type's part is of another size or colour than the wire.
     pub manufacturer_part_no: Option<String>,
     pub manufacturer: Option<String>,
     pub description: Option<String>,
@@ -70,7 +70,7 @@ impl WirePart {
         })
     }
 
-    /// What a wire drawn as `draw` buys; `None` when neither its type nor the one of its size has a part number.
+    /// What a wire drawn as `draw` buys; `None` when neither its type nor the one of its size and colour has a part number.
     pub(crate) fn of_wire(doc: &Document, draws: &WireDraws, draw: &WireDraw) -> Option<WirePart> {
         let own = draw.wire_type.as_ref()?;
         let bought = draws.bought_as(doc, draw);

@@ -15,8 +15,8 @@
 //! type's. A cable core takes no type colour: its core is its colour.
 //!
 //! # What a wire buys
-//! A type's part and ferrule are for wire of the type's size. [`WireDraws::bought_as`] says which type's count for a wire:
-//! every list of what is bought asks it.
+//! A type's part is for wire of the type's size and colours. [`WireDraws::bought_as`] says which type's counts for a wire: every
+//! list of what is bought asks it. A ferrule goes by the size alone.
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
@@ -552,8 +552,9 @@ pub struct WireDraws {
     pub label_shows: crate::defaults::wires::LabelShows,
     /// The minimum size of each potential's wires.
     minimums: crate::wires::minimum::Minimums,
-    /// The wire types of the project and its standard by what their wire is, read when first asked for.
-    by_wire: std::cell::OnceCell<BTreeMap<WireOf, Vec<StyleRef>>>,
+    /// The wire type of the project and its standard that each wire is bought by, `None` where several name different parts.
+    /// Read when first asked for.
+    by_wire: std::cell::OnceCell<BTreeMap<WireOf, Option<StyleRef>>>,
 }
 
 /// What tells one wire to buy from another: its size, colours and insulation, each as stored, blank when not set.
@@ -573,8 +574,21 @@ impl WireOf {
     }
 }
 
+/// The size of wire type `id`, as the type has it.
+pub(crate) fn size_of_type(doc: &Document, id: &StyleRef) -> Option<String> {
+    ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "size", None).and_then(|r| text_of(&r))
+}
+
+/// The part wire type `id` names, by manufacturer and part number, whatever their case; blank when it names none.
+fn part_named(doc: &Document, id: &StyleRef) -> [String; 2] {
+    ["manufacturer", "manufacturer_part_no"].map(|key| {
+        let text = ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, key, None).and_then(|r| filled(&r));
+        text.map(|t| t.trim().to_lowercase()).unwrap_or_default()
+    })
+}
+
 /// `size` as every size is written: `2.5`, `18 AWG`; blank when it is none.
-fn size_as_stored(size: &str) -> String {
+pub(crate) fn size_as_stored(size: &str) -> String {
     WireSize::parse(size).map(|s| s.to_string()).unwrap_or_default()
 }
 
@@ -654,33 +668,38 @@ impl WireDraws {
 
     /// The size of conductor `c`'s wire type, as the type has it.
     pub(crate) fn type_size(&self, doc: &Document, c: WireId) -> Option<String> {
-        let id = self.wire_type(doc, c).0?;
-        ecad_model::registry::styles::field_of(doc, &CATALOGUE, &id, "size", None).and_then(|r| text_of(&r))
+        size_of_type(doc, &self.wire_type(doc, c).0?)
     }
 
-    /// The wire type that a wire drawn as `draw` is bought by: whose part and ferrule are its own. It is the wire's type
-    /// while the wire has that type's size. A wire typed or raised to another size is bought by the one type of the project
-    /// or its standard with that size, the wire's colour and its type's insulation; with none, or several, by no type.
+    /// The wire type that a wire drawn as `draw` is bought by. It is the wire's own type while the wire has that type's size
+    /// and colours. Any other wire is bought by the type of the project or its standard with the wire's size and colours and
+    /// its own type's insulation. With none, or with several that name different parts, it is bought by no type.
     pub fn bought_as(&self, doc: &Document, draw: &WireDraw) -> Option<StyleRef> {
         let own = draw.wire_type.as_ref()?;
-        let size = draw.cross_section.as_ref().map(|(t, _)| size_as_stored(t)).unwrap_or_default();
         let of_type = WireOf::wire_type(doc, own);
-        if size == of_type.size {
+        let wire = WireOf {
+            size: draw.cross_section.as_ref().map(|(t, _)| size_as_stored(t)).unwrap_or_default(),
+            colours: draw.colour.as_ref().map(|(c, _)| c.to_string()).unwrap_or_default(),
+            insulation: of_type.insulation.clone(),
+        };
+        if wire == of_type {
             return Some(own.clone());
         }
         let by_wire = self.by_wire.get_or_init(|| {
-            let mut all: BTreeMap<WireOf, Vec<StyleRef>> = BTreeMap::new();
+            let mut all: BTreeMap<WireOf, Option<StyleRef>> = BTreeMap::new();
             let rows = ecad_model::registry::styles::rows(doc, &CATALOGUE);
             for row in rows.into_iter().filter(|r| r.overridden || r.layer != ecad_model::registry::styles::Layer::Builtin) {
-                all.entry(WireOf::wire_type(doc, &row.id)).or_default().push(row.id);
+                all.entry(WireOf::wire_type(doc, &row.id))
+                    .and_modify(|one| {
+                        if one.as_ref().is_some_and(|id| part_named(doc, id) != part_named(doc, &row.id)) {
+                            *one = None;
+                        }
+                    })
+                    .or_insert(Some(row.id));
             }
             all
         });
-        let colours = draw.colour.as_ref().map(|(c, _)| c.to_string()).unwrap_or_default();
-        match by_wire.get(&WireOf { size, colours, insulation: of_type.insulation }).map(Vec::as_slice) {
-            Some([one]) => Some(one.clone()),
-            _ => None,
-        }
+        by_wire.get(&wire).cloned().flatten()
     }
 
     /// The look of conductor `c`.

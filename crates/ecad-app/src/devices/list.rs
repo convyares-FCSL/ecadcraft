@@ -224,7 +224,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.dissipation).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
         user: doc.devices().get(&e.id).map(|d| d.user.clone()).unwrap_or_default(),
-        rated: doc.devices().get(&e.id).map(|d| rated_at(&d.device_type)).unwrap_or_default(),
+        rated: rated_at(doc, e.id),
         web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
     }

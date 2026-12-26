@@ -102,6 +102,18 @@ fn wires_from_the_incoming_supply_are_sized_for_what_it_is_protected_at() {
     h.run_steps(2);
     let row = under(h, "23");
     assert!(row.len() == 1 && row[0].ends_with("L1 is protected at 50 A"), "{row:?}");
+
+    // With no rating of its own a wire is counted while something says what it is sized for.
+    let unrated = |h: &mut H| rows(h, "rating-no-data").iter().filter_map(|r| r.split(' ').next()?.parse::<usize>().ok()).sum::<usize>();
+    incoming(h, "32 A");
+    let rated = unrated(h);
+    run(h, "rating", json!({"wire": second.hex(), "basis": null, "manual": null}));
+    assert_eq!(unrated(h), rated + 1);
+    incoming(h, "none");
+    let blank = unrated(h);
+    incoming(h, "32 A");
+    assert_eq!(unrated(h), rated + 1);
+    assert!(blank <= rated, "nothing says what it is sized for: {blank}");
 }
 
 /// Typed over the potentials table: one undo step, shown again as a current, and a word that is none is refused there.

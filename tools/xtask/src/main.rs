@@ -67,8 +67,26 @@ mod ui_text;
 mod unsafe_guards;
 mod views_guards;
 
-fn ecad_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."))
+/// The checkout a command works on: the one cargo runs this program from, else the one around the current folder. Never
+/// the folder it was compiled in, which is another checkout when two share a build folder.
+///
+/// # Errors
+/// Neither is in an ECAD checkout.
+fn ecad_root() -> Result<PathBuf, String> {
+    let current = std::env::current_dir().map_err(|e| format!("the current folder cannot be read: {e}"))?;
+    let given = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    given.as_deref().and_then(checkout_around).or_else(|| checkout_around(&current)).map(Path::to_path_buf).ok_or_else(|| {
+        format!("no ECAD checkout found in {} or a folder above it; run cargo xtask inside the checkout to work on", current.display())
+    })
+}
+
+/// The first folder from `folder` upwards that holds this workspace: its manifest, and this program's package.
+fn checkout_around(folder: &Path) -> Option<&Path> {
+    let is_ours = |p: &&Path| {
+        let package = std::fs::read_to_string(p.join("tools").join("xtask").join("Cargo.toml"));
+        p.join("Cargo.toml").is_file() && package.is_ok_and(|t| t.lines().any(|l| l.trim() == "name = \"ecad-xtask\""))
+    };
+    folder.ancestors().find(is_ours)
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -187,7 +205,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn metadata() -> Result<Value, String> {
     let out = Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1", "--no-deps"])
-        .current_dir(ecad_root())
+        .current_dir(ecad_root()?)
         .output()
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
@@ -210,7 +228,7 @@ fn layers() -> Result<(), String> {
     v.extend(starter_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
-    v.extend(unsafe_guards::violations(&ecad_root())?);
+    v.extend(unsafe_guards::violations(&ecad_root()?)?);
     if v.is_empty() {
         println!("layers: OK");
         Ok(())
@@ -224,7 +242,7 @@ fn layers() -> Result<(), String> {
 /// and the tests in sharded nextest jobs (`.github/workflows/ci.yml`), so a check added here
 /// reaches CI without a workflow change.
 fn lint() -> Result<(), String> {
-    let root = ecad_root();
+    let root = ecad_root()?;
     let cargo = env!("CARGO");
     run(Command::new(cargo).args(["fmt", "--all", "--check"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]).current_dir(&root))?;
@@ -238,7 +256,7 @@ fn doc() -> Result<(), String> {
     run(Command::new(env!("CARGO"))
         .args(["doc", "--workspace", "--no-deps", "--document-private-items", "--keep-going"])
         .env("RUSTDOCFLAGS", DOC_FLAGS)
-        .current_dir(ecad_root()))
+        .current_dir(ecad_root()?))
 }
 
 /// The rustdoc flags of [`doc`]: warnings fail, links from public docs to private items do not.
@@ -248,7 +266,7 @@ fn ci() -> Result<(), String> {
     lint()?;
     // All features: the fault-injection containment tests run in CI, never in normal builds.
     // The slow set too (`#[ignore = "slow: …"]`): this is the QA gate's full suite.
-    run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
+    run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
 const USAGE: &str = "usage: cargo xtask <layers|lint|doc|ci|bench|bench-gate|demo|release|test-changed|clean-builds|i18n>
@@ -293,14 +311,14 @@ fn demo(args: &[String]) -> Result<(), String> {
     run(Command::new(env!("CARGO"))
         .args(["run", "--release", "--package", "ecad-mcp", "--bin", "ecad-demo", "--"])
         .args(args)
-        .current_dir(ecad_root()))
+        .current_dir(ecad_root()?))
 }
 
 /// The load benchmark in release, with `args` passed through. Never called by [`ci`]. It times whole calls through the
 /// `ecad-mcp` program, which is built first.
 fn bench(args: &[String]) -> Result<(), String> {
-    run(Command::new(env!("CARGO")).args(["build", "--release", "--package", "ecad-mcp", "--bin", "ecad-mcp"]).current_dir(ecad_root()))?;
-    run(Command::new(env!("CARGO")).args(["run", "--release", "--package", "ecad-bench", "--"]).args(args).current_dir(ecad_root()))
+    run(Command::new(env!("CARGO")).args(["build", "--release", "--package", "ecad-mcp", "--bin", "ecad-mcp"]).current_dir(ecad_root()?))?;
+    run(Command::new(env!("CARGO")).args(["run", "--release", "--package", "ecad-bench", "--"]).args(args).current_dir(ecad_root()?))
 }
 
 /// Files that change every crate's build: the workspace manifest and lock file, cargo's
@@ -438,7 +456,7 @@ fn test_changed(args: &[String]) -> Result<(), String> {
             other => return Err(format!("test-changed: unknown argument {other:?}\n{USAGE}")),
         }
     }
-    let root = ecad_root();
+    let root = ecad_root()?;
     let repo = root.as_path();
     let base = match base {
         Some(b) => b.to_string(),
@@ -483,8 +501,21 @@ fn test_changed(args: &[String]) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match work(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs the command `args` names, after saying which checkout it works on.
+fn work(args: &[String]) -> Result<(), String> {
+    let root = ecad_root()?;
+    eprintln!("ecad-xtask: works on {}", root.display());
     let rest = args.get(1..).unwrap_or_default();
-    let r = match args.first().map(String::as_str).unwrap_or_default() {
+    match args.first().map(String::as_str).unwrap_or_default() {
         "layers" => layers(),
         "lint" => lint(),
         "doc" => doc(),
@@ -495,16 +526,9 @@ fn main() -> ExitCode {
         "readme-shots" => readme_shots::readme_shots(rest),
         "release" => release::release(rest),
         "test-changed" => test_changed(rest),
-        "clean-builds" => clean::clean_builds(rest, &ecad_root()),
+        "clean-builds" => clean::clean_builds(rest, &root),
         "i18n" => i18n::run(rest),
         _ => Err(USAGE.into()),
-    };
-    match r {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{e}");
-            ExitCode::FAILURE
-        }
     }
 }
 
@@ -645,7 +669,7 @@ mod tests {
     /// Every `layers` rule on this workspace: no violation, and every allowlist entry is still needed.
     #[test]
     fn this_workspace_keeps_developer_tools_apart() {
-        let root = ecad_root();
+        let root = ecad_root().unwrap();
         let out = Command::new(env!("CARGO")).args(["metadata", "--format-version", "1", "--no-deps"]).current_dir(&root).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let meta: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -720,7 +744,7 @@ mod tests {
     /// `test-changed` on the real workspace graph.
     #[test]
     fn test_changed_on_this_workspace() {
-        let root = ecad_root();
+        let root = ecad_root().unwrap();
         let out = Command::new(env!("CARGO")).args(["metadata", "--format-version", "1"]).current_dir(&root).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let meta: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1102,7 +1126,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
     /// `tr!` depend on it (the real ecad-app does; a crate with no sources does not).
     #[test]
     fn the_macro_crate_stands_alone_and_only_its_callers_use_it() {
-        let app = format!("{}/crates/ecad-app/Cargo.toml", ecad_root().display());
+        let app = format!("{}/crates/ecad-app/Cargo.toml", ecad_root().unwrap().display());
         let rows: &[(&str, &str, &str, Value, usize, &str)] = &[
             ("ecad-text-macros", "", "serde_json", Value::Null, 0, "the macro on the catalog reader"),
             ("ecad-text-macros", "", "syn", Value::Null, 0, "the macro on the macro toolkit"),
@@ -1239,7 +1263,7 @@ ui.add_space(4.0);"
     /// The recorded list itself is laid out as the gate reads it.
     #[test]
     fn the_recorded_figures_are_read() {
-        let text = std::fs::read_to_string(ecad_root().join("docs/reference/benchmarks.md")).unwrap();
+        let text = std::fs::read_to_string(ecad_root().unwrap().join("docs/reference/benchmarks.md")).unwrap();
         let list = bench_gate::List::of(&text, "windows-pc").unwrap();
         assert_eq!(list.written(&text), text);
     }

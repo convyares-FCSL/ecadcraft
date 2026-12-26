@@ -282,3 +282,28 @@ fn a_run_starts_at_the_device_that_feeds_it() {
     assert_eq!(run(&[80.0, 200.0], &[110.0]), ["-Q01 -K01", "-K01 -Q02"]);
     assert_eq!(run(&[200.0, 80.0], &[110.0]), ["-Q02 -K01", "-K01 -Q01"]);
 }
+
+/// A point given twice in a row, at the start, at the end or between, counts once: the same line on the same side of each
+/// terminal as without it. A line whose points are all in one place is refused.
+#[test]
+fn a_point_given_twice_counts_once() {
+    let mut h = H::new(0x70_01);
+    for x in [100.0, 160.0] {
+        crate::common::place(&mut h, "terminal_block", (x, 100.0));
+    }
+    let (a, m, b) = ([100, 100], [130, 100], [160, 100]);
+    let mut draw = |points: serde_json::Value| {
+        let v = h.run("wire", json!({"points": points})).unwrap();
+        let route = h.doc().routes()[&id::<ecad_model::RouteId>(&v, "route")].clone();
+        h.run("u", json!({})).unwrap();
+        (v["attached"].clone(), route.points, route.ends)
+    };
+    let plain = draw(json!([a, m, b]));
+    assert_eq!(plain.0.as_array().unwrap().len(), 2, "both ends are on a terminal");
+    for points in [json!([a, a, m, b]), json!([a, m, b, b]), json!([a, m, m, b]), json!([a, a, a, m, b, b])] {
+        assert_eq!(draw(points.clone()), plain, "{points}");
+    }
+    for points in [json!([a, a]), json!([a, a, a]), json!([[10, 10], [10, 10]])] {
+        assert_eq!(h.run("wire", json!({"points": points})).unwrap_err(), "A wire needs two points in different places.");
+    }
+}

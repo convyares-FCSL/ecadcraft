@@ -96,6 +96,12 @@ fn joined(mut a: Vec<Pt>, b: &[Pt]) -> Vec<Pt> {
     a
 }
 
+/// Drops each point that is where the one before it is: a line has no segment without a length, and its end comes from the
+/// next place it goes to.
+fn drop_repeats(points: &mut Vec<Pt>) {
+    points.dedup_by(|a, b| a.near(*b, 1e-9));
+}
+
 fn reversed(v: &[Pt]) -> Vec<Pt> {
     v.iter().rev().copied().collect()
 }
@@ -307,14 +313,16 @@ pub struct WireInput<'a> {
 /// (two such ends make the two routes one), an end on a route's middle lands there (a T), and free
 /// ends of other routes lying on the line land on it (the reverse T). The wires come from the
 /// commit's rewrite pass; a line from one connection point straight to another also makes that
-/// wire, to carry the tool's potential.
+/// wire, to carry the tool's potential. A point given twice in a row counts once.
 ///
 /// # Errors
-/// The refusals (potentials, fixed numbers, too many points or ends crossed);
+/// The refusals (points all in one place, potentials, fixed numbers, too many points or ends crossed);
 /// nothing is planned then.
 pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) -> Result<WirePlan, CmdError> {
     let WireInput { page, style, points: mut pts, potential, join, tol, quiet, max_points } = input;
-    let (Some(first), Some(last)) = (pts.first().copied(), pts.last().copied()) else { return Err(CmdError::refused("a wire needs two points")) };
+    drop_repeats(&mut pts);
+    let one_place = || CmdError::refused("A wire needs two points in different places.");
+    let (Some(first), Some(last), true) = (pts.first().copied(), pts.last().copied(), pts.len() >= 2) else { return Err(one_place()) };
     let mut shown = ShownOnce::new(doc, page);
     // 1. The ends.
     let mut meets: Vec<Meets> = Vec::with_capacity(2);
@@ -335,6 +343,11 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
             *s = p;
         }
         meets.push(m);
+    }
+    // An end moved onto a terminal's circle may meet the point after it.
+    drop_repeats(&mut pts);
+    if pts.len() < 2 {
+        return Err(one_place());
     }
     let mut mb = meets.pop().unwrap_or(Meets::Free);
     let mut ma = meets.pop().unwrap_or(Meets::Free);

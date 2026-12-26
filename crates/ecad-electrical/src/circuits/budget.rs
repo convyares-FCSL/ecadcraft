@@ -16,13 +16,13 @@
 //!   starts at `all`, the sum of every peak. A load's peak is its datasheet peak current, else its running.
 //! - A **protective device** is checked by its poles: it runs what its most loaded line does (each load and branch on the
 //!   poles that feed it, [`super::load::Flows::most_loaded`]), and peaks as the line with the largest peak. A three-phase
-//!   load counts its current once in each line. Under a power supply or a transformer it counts all its loads together, as
-//!   the capacity of those is not by line.
+//!   load counts its current once in each line. A three-phase transformer is checked by its lines too; a power supply and any
+//!   other transformer count all their loads together.
 //! - A load that two sources feed side by side (two fuses in parallel) counts once in each source above both.
 //! - Sources that feed each other in a loop leave one draw out ([`Budget::loops`]), so each of them, and each source above, runs
 //!   at least what is given.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
-//!   current, a transformer's power over its secondary voltage, a node's backplane current supplied),
+//!   current, a transformer's rated secondary current as typed or worked out for its phases, a node's backplane current supplied),
 //!   derated by its datasheet derating where the inside temperature at its location is above the start;
 //!   the factor rounded to 2 dp. The inside temperature ([`inside_temperatures`]) is the location box's
 //!   typed panel temperature, else the computed inside temperature of the location's enclosure (from the
@@ -431,20 +431,22 @@ fn supply_input(doc: &Document, c: DeviceId, out: f64, net: Option<NetKey>) -> (
     }
 }
 
-/// A transformer's output current at its rated power.
-pub(crate) fn transformer_output(t: &ecad_model::objects::devices::Transformer) -> Option<f64> {
-    let (va, v) = (t.rated_power?.0, t.output?.volts.0);
-    (v > 0.0).then(|| va / v)
-}
-
 /// A source's rated current.
 pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> {
     let d = doc.devices().get(&key.device)?;
     match (ty, &d.device_type) {
-        (SourceType::Transformer, DeviceType::PowerSupply(PowerSupply::Transformer(t))) => transformer_output(t),
         (SourceType::PlcBackplane, DeviceType::PlcNode(_)) => crate::plc::overview::backplane_supplied(doc, key.device).map(|ma| ma / 1000.0),
         _ => super::trace::amps_of(doc, key.device, key.output.as_deref()),
     }
+}
+
+/// Whether what source `key` runs is held against its rating line by line: a device current passes through, or a transformer
+/// typed as three-phase, whose rated current is that of each line.
+fn by_line(doc: &Document, key: &SourceKey, ty: SourceType) -> bool {
+    use ecad_model::objects::devices::Phases;
+    let three =
+        |d: &ecad_model::Device| matches!(&d.device_type, DeviceType::PowerSupply(PowerSupply::Transformer(t)) if t.phases == Some(Phases::Three));
+    ty.passes_through() || (ty == SourceType::Transformer && doc.devices().get(&key.device).is_some_and(three))
 }
 
 /// The derating factor of source device `c` at temperature `t`, rounded to 2 dp.
@@ -650,7 +652,7 @@ fn sum<'a>(
         },
     );
     // From its own loads and the sums under it: by its lines, or all together.
-    if let Some(most) = if ty.passes_through() { flows.most_loaded(b, key) } else { flows.together(b, key) }
+    if let Some(most) = if by_line(doc, key, *ty) { flows.most_loaded(b, key) } else { flows.together(b, key) }
         && let Some(s) = b.sources.get_mut(key)
     {
         (s.running, s.peak, s.line) = (most.running, most.peak, most.line);
