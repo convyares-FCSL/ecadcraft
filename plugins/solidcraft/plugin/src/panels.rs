@@ -8,7 +8,7 @@
 
 use serde::Serialize;
 
-/// The panel: the last result, and the list of what a part can be.
+/// The panel: the list of what a part can be, with the last result under it.
 pub const PANEL: &str = "devices";
 
 #[derive(Debug, Serialize)]
@@ -23,6 +23,8 @@ pub struct Panel {
     pub id: &'static str,
     pub title: &'static str,
     pub zones: &'static [Zone],
+    /// The height it opens at, in points. The manifest alone tells SolidCraft: its records of a panel have no height.
+    pub default_height: u32,
     pub layout: Layout,
 }
 
@@ -127,10 +129,11 @@ pub const UI: Ui = Ui {
         id: PANEL,
         title: "ECAD Devices",
         zones: &[Zone::Right, Zone::Left],
+        default_height: 900,
         layout: Layout {
             root: 0,
             nodes: &[
-                node(Widget::Group(&[1, 2, 3])),
+                node(Widget::Group(&[2, 1, 3])),
                 node(Widget::Table(Table {
                     bind: "/said",
                     row_id: "id",
@@ -147,9 +150,7 @@ pub const UI: Ui = Ui {
                     on_select: Some("goto"),
                     on_edit: Some("goto"),
                 })),
-                node(Widget::Text(
-                    "For each part: select it in 3D, click what it is in the list, press Assign. After an undo, or a part added or deleted, press Refresh.",
-                )),
+                node(Widget::Text("After an undo, or a part added or deleted, press Refresh.")),
             ],
         },
     }],

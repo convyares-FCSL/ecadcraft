@@ -1,8 +1,9 @@
 //! The entry `goto`: keep the row clicked for the ribbon, and show its part.
 //!
 //! # Semantics
-//! - A click on a row while a part that is nothing of the panel yet is selected in 3D is the click before Assign: the part stays
-//!   selected. A double-click always goes.
+//! - A click on a row while a part is selected in 3D that is nothing of the panel, or is one of several the row has, is the click before
+//!   Assign: the part stays selected. A double-click always goes.
+//! - An agent names a `device` instead, which is kept as a row clicked is.
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
@@ -33,30 +34,31 @@ const LEAST_MM: f64 = 20.0;
 /// # Errors
 /// `invalid-input` when no row is named; whatever a command refuses.
 pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let row = params["row"].as_str().map(str::trim).filter(|s| !s.is_empty());
-    if let Some(row) = row {
-        pick::keep(host, &Pick { row: row.to_string(), is_done: false })?;
-        if waiting::file_of(row).is_some() {
-            return Ok(json!({}));
-        }
+    let word = |key: &str| params[key].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let named = word("device").or(word("row")).ok_or_else(|| Error::invalid("device", "name the device to go to: its tag or its id"))?;
+    // Kept first: after a click on a row that is gone, a button must not take the row before it.
+    pick::keep(host, &Pick { row: named.to_string(), is_done: false })?;
+    if waiting::file_of(named).is_some() {
+        return Ok(json!({}));
     }
     let l = links::links(host)?;
-    let (subject, _) = links::subject(host, &l, params)?;
+    let subject = links::named_by(&l, named)?;
     let (name, about) = (subject.name(), subject.about(&l));
     let parts = subject.parts(&l);
     let say = |words: String| format!("{about} {words}").trim().to_string();
     if (params["event"] == "select" || parts.is_empty())
+        && matches!(subject, Subject::Wanted(_))
         && let Selected::One(p, _) = links::selected(host, &l)?
-        && p.role.is_none()
+        && (l.is_free(p) || parts.len() > 1 && parts.iter().any(|q| q.id == p.id))
     {
         let or = if parts.is_empty() { String::new() } else { format!(", or double-click {name} to go to the part it has") };
         let words = say(format!("`{}` is selected: press Assign to make it {name}{or}.", p.name));
-        links::fill(host, &l, &words);
+        links::fill(host, &l, Some(&format!("Press Assign: it is {name}")));
         return Ok(json!({"selected": [], "said": words}));
     }
     if parts.is_empty() {
         let words = say(format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign."));
-        links::fill(host, &l, &words);
+        links::fill(host, &l, Some(&format!("{name}: select its part in 3D")));
         return Ok(json!({"selected": [], "said": words}));
     }
     let paths: Vec<Vec<i64>> = parts.iter().flat_map(|p| l.placements(p)).collect();
@@ -64,8 +66,9 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     // A sheet that is open lies over the design.
     host.run("drawing.close", &json!({}))?;
     host.run("select.set", &json!({"items": items}))?;
-    let words = say(look(host, &l, &subject, &paths)?);
-    links::fill(host, &l, &words);
+    let (seen, next) = look(host, &l, &subject, &paths)?;
+    let words = say(seen);
+    links::fill(host, &l, next.as_deref());
     Ok(json!({"selected": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "said": words}))
 }
 
@@ -74,8 +77,8 @@ fn set_visible(host: &mut dyn Host, visible: bool, paths: &[&Vec<Value>]) -> Res
     if paths.is_empty() { Ok(()) } else { host.run("browser.visibility", &json!({"visible": visible, "paths": paths})).map(|_| ()) }
 }
 
-/// Look at the placements `paths` of `subject` from the front, with nothing of the cabinet before them. What to say of it.
-fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<String, Error> {
+/// Look at the placements `paths` of `subject` from the front, with nothing of the cabinet before them. What to say of it, and in the panel.
+fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<(String, Option<String>), Error> {
     let design = design::read(host, &l.enclosure)?;
     let paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let is_asked = |c: &&Built| paths.contains(&c.path);
@@ -95,13 +98,13 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     set_visible(host, true, &shown)?;
     set_visible(host, false, &hidden.iter().map(|c| &c.path).collect::<Vec<_>>())?;
     let around = Block::around("part", design.built.iter().filter(is_asked).filter_map(Built::block).collect::<Vec<_>>().iter());
-    let Some(around) = around else { return Ok(format!("{} has no body yet, so there is nothing to see.", subject.name())) };
+    let Some(around) = around else { return Ok((format!("{} has no body yet, so there is nothing to see.", subject.name()), None)) };
     let ([w, _, h], [x, _, z]) = (around.size(), around.centre());
     let half = (w.hypot(h) / 2.0 * ROOM).max(LEAST_MM);
     let camera = json!({"target": [x, around.min[1], z], "yaw": 0.0, "pitch": 0.0, "distance": half / HALF_HEIGHT, "fov": 0.0});
     host.run("view.apply", &json!({"camera": camera}))?;
     if hidden.is_empty() {
-        return Ok(String::new());
+        return Ok((String::new(), None));
     }
     let has = |role: Role| hidden.iter().any(|c| c.role == role);
     let mut names: Vec<&str> = Vec::new();
@@ -113,5 +116,6 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
         [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
         all => all.concat(),
     };
-    Ok(format!("Hidden, so that {} can be seen: {list}. Click {back} in the list to show them again.", subject.name()))
+    let words = format!("Hidden, so that {} can be seen: {list}. Click {back} in the list to show them again.", subject.name());
+    Ok((words, Some(format!("{back} is hidden: click it"))))
 }

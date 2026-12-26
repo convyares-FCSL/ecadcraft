@@ -11,7 +11,11 @@
 //!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! What an entry says when it is done is shown to the person as well as returned ([`Host::say`]).
+//! What an entry says when it is done is shown to the person whole in SolidCraft's notice ([`Host::say`]) as well as returned; the panel has the
+//! count and what to do next.
+//!
+//! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
+//! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the JSON formats only
@@ -176,16 +180,16 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     };
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
-        "import-picked" => entries::import_picked(host, &params)?,
+        "import-picked" => entries::import_picked(host)?,
         "open" => links::open(host)?,
-        "refresh" => links::show(host, "")?,
+        "refresh" => links::show(host, None)?,
         "goto" => go::goto(host, &params)?,
-        "assign" => links::assign(host, &params)?,
-        "unassign" => links::unassign(host, &params)?,
+        "assign" => links::assign(host)?,
+        "unassign" => links::unassign(host)?,
         "assign-by-name" => links::assign_by_name(host)?,
-        "make-box" => boxes::make_box(host, &params)?,
+        "make-box" => boxes::make_box(host)?,
         "send" | "send-with" => send::send(host, &params)?,
-        "detailed" | "outline" => links::draw_as(host, &params, entry)?,
+        "detailed" | "outline" => links::draw_as(host, entry)?,
         _ => {
             return Err(Error::invalid(
                 "entry",
@@ -196,8 +200,10 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         }
     };
     if let Some(message) = reply["message"].as_str() {
-        host.say(message);
-        links::show(host, message)?;
+        let list = links::show(host, reply["next"].as_str())?;
+        host.say(format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end());
+    } else if let Some(said) = reply["said"].as_str() {
+        host.say(said);
     }
     Ok(reply.to_string())
 }

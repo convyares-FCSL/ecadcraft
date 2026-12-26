@@ -55,7 +55,7 @@ fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<(Exchange, 
         Some(name) => name.replace('\\', "/"),
         None => {
             let newest = waiting::panels(host)?.map(|p| p.into_iter().next().map(|p| p.file).unwrap_or_default());
-            newest.map_err(|why| Error::invalid("file", why))?
+            newest.map_err(|none| Error::invalid("file", none.why))?
         }
     };
     let reason = match host.read_file(GRANT, &name) {
@@ -93,21 +93,20 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<(Exchange, Option<Place
 ///
 /// # Errors
 /// `invalid-input` when several are waiting and none is clicked; as [`import`].
-pub(crate) fn import_picked(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let row = |r: Option<&str>| r.and_then(waiting::file_of).map(str::to_string);
+pub(crate) fn import_picked(host: &mut dyn Host) -> Result<Value, Error> {
     let own = match record::held(&record::document(host)?) {
         Held::Panel(p) => Place::kept(&p["place"]).map(|p| p.file(".panel.json")),
         Held::Older => return Err(Error::Unsupported(record::OLDER.into())),
         Held::Nothing => None,
     };
-    let clicked = match row(params["row"].as_str()).or(own) {
-        None => pick::kept(host)?.and_then(|p| row(Some(&p.row))),
-        named => named,
+    let clicked = match own {
+        None => pick::kept(host)?.and_then(|p| waiting::file_of(&p.row).map(str::to_string)),
+        own => own,
     };
     let file = match clicked {
         Some(file) => file,
         None => {
-            let panels = waiting::panels(host)?.map_err(|why| Error::invalid("file", why))?;
+            let panels = waiting::panels(host)?.map_err(|none| Error::invalid("file", none.why))?;
             match panels.as_slice() {
                 [one] => one.file.clone(),
                 several => {

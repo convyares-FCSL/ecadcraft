@@ -1,7 +1,7 @@
 //! The panels waiting: what the list shows of them in a design with no panel, and what is said when there is none or the file is damaged.
 
 use ecad_solidcraft_plugin::waiting::{MAX_ON_OPENING, Place};
-use ecad_solidcraft_plugin::{Error, execute};
+use ecad_solidcraft_plugin::{Error, PANEL_LINE_CHARS, execute};
 use serde_json::{Value, json};
 
 use crate::common::{index_of, of_project};
@@ -13,7 +13,7 @@ fn panel() -> String {
     of_project("prj-11111111111100000000000000000001", Some("Pump"))
 }
 
-/// What `entry` shows with `index` in the folder: its words and how many rows.
+/// What `entry` says with `index` in the folder, in the notice and then in the panel, and how many rows it lists.
 fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
     let reply: Value = serde_json::from_str(&execute(&mut h, entry, "{}").unwrap()).unwrap();
@@ -21,8 +21,10 @@ fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
     if entry == "refresh" {
         assert_eq!(reply["panels"].as_array().unwrap().len(), waiting.len());
     }
-    assert!(h.said.is_empty(), "listing is no result to announce");
-    (lines.join(" "), waiting.len())
+    // SolidCraft shows no notice of the run on opening the workspace.
+    assert_eq!(h.said.len(), usize::from(entry == "refresh"));
+    assert!(lines.len() == 2 && lines.iter().all(|l| l.chars().count() <= PANEL_LINE_CHARS), "{lines:?}");
+    (h.said.iter().chain(lines).cloned().collect::<Vec<_>>().join(" "), waiting.len())
 }
 
 #[test]
@@ -43,7 +45,7 @@ fn with_nothing_waiting_the_folder_looked_in_is_named_and_how_to_change_it() {
         let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove ECAD Panel first, then Install", "restart SolidCraft"];
         assert!(rows == 0 && parts.iter().all(|p| said.contains(p)), "{said}");
         // SolidCraft does not say it to the run on opening the workspace.
-        assert!(shown(index, "open").0.contains("press Refresh"));
+        assert!(shown(index, "open").0.contains("Press Refresh"));
     }
 }
 
@@ -70,9 +72,9 @@ fn a_long_list_is_left_for_the_button_when_the_workspace_opens() {
     let (short, long) = (index_of(&[(FILE, &panel)]), index_of(&[(FILE, panel.as_str()); 100]));
     assert!(long.len() > MAX_ON_OPENING);
     assert_eq!(shown(Some(&short), "open").1, 1);
-    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("press Refresh"), "a damaged one too");
+    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("Press Refresh"), "a damaged one too");
     let (said, rows) = shown(Some(&long), "open");
-    assert!(said.contains("press Refresh") && rows == 0, "{said}");
+    assert!(said.contains("Press Refresh") && rows == 0, "{said}");
     assert_eq!(shown(Some(&long), "refresh").1, 100);
 }
 

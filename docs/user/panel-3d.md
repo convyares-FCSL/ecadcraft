@@ -101,7 +101,8 @@ A part whose device is gone from ECAD has the row `(not in the export)`: unassig
 ### Say which part is what
 
 The list has the **Mounting plate**, the **Door** and the **Enclosure** first, then every device, each with its part number and its **3D part**. What has
-no part yet stands on top, and above the list is the count, `3 of 15 assigned`.
+no part yet stands on top, and under the list are the count, `3 of 15 assigned`, and what to do next. SolidCraft's notice, top right, says in full what a button did.
+Drag the panel to the size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.
 2. Click its row.
@@ -116,7 +117,7 @@ Then the next one: the list is up to date after each.
 - **Assign by name** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
   `Mounting plate`, `Door` and `Enclosure`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
   never happens by itself.
-- **Another part for a device:** assign it. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, a
+- **Another part for a device:** click its row, select the other part, press Assign. The old one is no device any more; delete it if you do not need it. While it stands in the cabinet, a
   send names it as not placed.
 - **Unassign:** click the row, press **Unassign**. The part stays as it is.
 
@@ -128,7 +129,7 @@ in ECAD, or no mounting plate assigned, the box stands beside the cabinet. For a
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and the line above the list says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+hidden, and the line under the list says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
 
 **Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
@@ -137,7 +138,7 @@ plugin enough time to follow those by itself.
 | The list says | What to do |
 | --- | --- |
 | `not assigned` | It has no part: assign one |
-| `on 2 parts: …` | A copy pasted as a new component (**Paste New**) keeps the tag. Select the right part and press Assign: the other loses it |
+| `on 2 parts: …` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
 | `…, placed 2 times` | One component is in the design twice: delete one, or make it independent |
 | `(not in the export)`, `(of another cabinet)` | The part carries a device that is not in this panel's export. Assign it to a device, or unassign it |
 | `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
@@ -180,7 +181,7 @@ commands.
   place, so a send is refused: import it from the folder.
 
 **Detailed or outline.** Each device is drawn with every line seen from the front, and the plate, the door, rails and trunking as plain outlines.
-To change that, click a row in **ECAD Devices** and press **Outline** or **Detailed**; the line above the list says how it is sent. It is kept with
+To change that, click a row in **ECAD Devices** and press **Outline** or **Detailed**; a click on the row says in the notice how it is sent. It is kept with
 the device in the design and is one undo step.
 
 A part with too many lines to pass to the plugin at once is sent as its outline, and the message names it. To have its lines, choose **Send to

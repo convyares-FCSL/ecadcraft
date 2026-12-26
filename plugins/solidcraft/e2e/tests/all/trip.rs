@@ -128,6 +128,15 @@ fn names(list: &Value) -> Vec<&str> {
     list.as_array().unwrap().iter().map(|l| l["name"].as_str().unwrap()).collect()
 }
 
+/// Make the component `new` the part of `tag`, as an agent does: go to the device, select the component, assign.
+fn assign(sc: &mut SolidCraft, tag: &str, new: &Value) {
+    ok(sc.plugin("goto", json!({"device": tag})));
+    let listed = ok(sc.command("component.list", json!({})));
+    let at = listed["components"].as_array().unwrap().iter().find(|c| c["id"] == *new).unwrap_or_else(|| panic!("no {new}"));
+    ok(sc.command("select.set", json!({"items": [{"type": "occurrence", "path": [at["occurrences"][0]["id"]]}]})));
+    ok(sc.plugin("assign", json!({})));
+}
+
 /// Put another model in the place of the part of `tag`, 10 mm higher and with a round recess, give it the part number `number` and assign
 /// it.
 fn swap(sc: &mut SolidCraft, tag: &str, number: &str) {
@@ -140,7 +149,7 @@ fn swap(sc: &mut SolidCraft, tag: &str, number: &str) {
     ok(sc.command("solid.cylinder", recess));
     ok(sc.command("component.metadata.set", json!({"component": new, "part_number": number})));
     ok(sc.command("component.activate", json!({"component": 0})));
-    ok(sc.plugin("assign", json!({"device": tag, "component": new})));
+    assign(sc, tag, &new);
     ok(sc.command("component.delete", json!({"component": old})));
 }
 
@@ -195,7 +204,7 @@ fn a_panel_goes_there_and_back() {
     let gone = component(&mut sc, "-K03")["id"].clone();
     ok(sc.command("component.delete", json!({"component": gone})));
     let breaker = draw(&mut sc, &json!(0), "Breaker", [lo, [lo[0] + 18.0, lo[1] + 70.0, lo[2] + 90.0]]);
-    ok(sc.plugin("assign", json!({"device": "-K03", "component": breaker})));
+    assign(&mut sc, "-K03", &breaker);
     draw(&mut sc, &json!(0), "Earth bar", [[40.0, -20.0, 60.0], [240.0, 0.0, 75.0]]);
     ok(sc.plugin("send", json!({})));
 
@@ -288,7 +297,10 @@ fn a_panel_goes_there_and_back() {
     assert_eq!(steps(&mut sc), undo + 1);
 
     // A box for each of the new ones: -K06 at its place in ECAD, -K07 beside the cabinet, as it has none.
-    let [k6_box, k7_box] = ["-K06", "-K07"].map(|k| ok(sc.plugin("make-box", json!({"device": k}))));
+    let [k6_box, k7_box] = ["-K06", "-K07"].map(|k| {
+        ok(sc.plugin("goto", json!({"device": k})));
+        ok(sc.plugin("make-box", json!({})))
+    });
     assert_eq!((&k6_box["at_ecad_place"], &k7_box["at_ecad_place"]), (&json!(true), &json!(false)));
     let [lo, hi] = corners(&mut sc, "-K06");
     assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [400.0, 600.0]);

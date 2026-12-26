@@ -200,6 +200,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
         "views_drawn_now": views.drawn_now,
         "left_out": file["left_out"],
         "message": words,
+        "next": "Sent: press Update from 3D",
     }))
 }
 
@@ -219,6 +220,7 @@ fn ask(host: &mut dyn Host, parts: &[(String, String)], params: &Value) -> Value
     json!({
         "files": [],
         "not_sure": names,
+        "next": "Not sent: answer the form",
         "message": format!(
             "Nothing was sent yet: it cannot be told whether {names} changed shape since the last drawing ({}). Choose in the form: draw again, or keep the last drawing.",
             left_off(parts)

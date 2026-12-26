@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::built::{assigned, imported};
 use crate::common::{door_device, plate_device, with_devices};
-use crate::entries::Stand;
+use crate::entries::{Stand, press};
 use crate::send::Cabinet;
 
 const SIZE: Option<[f64; 3]> = Some([45.0, 90.0, 60.0]);
@@ -41,13 +41,18 @@ fn run(h: &mut Stand, entry: &str, params: Value) -> Result<Value, Error> {
     execute(h, entry, &params.to_string()).map(|r| serde_json::from_str(&r).unwrap())
 }
 
-fn said(h: &mut Stand, entry: &str, params: Value) -> String {
-    run(h, entry, params).unwrap()["message"].as_str().unwrap().to_string()
+/// What the button `entry` says, with `row` clicked last; with `None` whatever was clicked before.
+fn said(h: &mut Stand, entry: &str, row: Option<&str>) -> String {
+    button(h, entry, row).unwrap()["message"].as_str().unwrap().to_string()
 }
 
-fn refused(h: &mut Stand, entry: &str, params: Value) -> String {
+fn button(h: &mut Stand, entry: &str, row: Option<&str>) -> Result<Value, Error> {
+    if let Some(row) = row { press(h, entry, row) } else { run(h, entry, json!({})) }
+}
+
+fn refused(h: &mut Stand, entry: &str, row: Option<&str>) -> String {
     let before: Vec<Value> = h.components.iter().map(|c| c.properties.clone()).collect();
-    let e = run(h, entry, params).unwrap_err().to_string();
+    let e = button(h, entry, row).unwrap_err().to_string();
     assert_eq!(before, h.components.iter().map(|c| c.properties.clone()).collect::<Vec<_>>(), "a refusal changes nothing");
     e
 }
@@ -89,7 +94,7 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         pick(&mut h, &[name]);
         click(&mut h, row);
         // The ribbon's button is given no row.
-        said(&mut h, "assign", json!({}));
+        said(&mut h, "assign", None);
         assert!(words(&h).starts_with(&format!("{} of 6 assigned.", n + 1)), "{}", words(&h));
     }
     assert_eq!(tags(&h), ["Enclosure", "-K1", "-K10", "Mounting plate", "Door", "-K2"], "what has no part stays on top");
@@ -102,14 +107,14 @@ fn a_device_just_assigned_is_not_given_the_next_part_by_a_click_forgotten() {
     own_part(&mut h, "My relay");
     pick(&mut h, &["My relay"]);
     click(&mut h, &id(1));
-    said(&mut h, "assign", json!({}));
+    said(&mut h, "assign", None);
     // The part -K1 had is assigned to nothing now.
     pick(&mut h, &["-K1"]);
-    assert!(refused(&mut h, "assign", json!({})).contains("-K1 was assigned just now"));
+    assert!(refused(&mut h, "assign", None).contains("-K1 was assigned just now"));
     // The other buttons still mean that row.
-    assert!(said(&mut h, "outline", json!({})).contains("draws -K1 as an outline"));
+    assert!(said(&mut h, "outline", None).contains("draws -K1 as an outline"));
     click(&mut h, &id(1));
-    assert!(said(&mut h, "assign", json!({})).starts_with("-K1 is `-K1` now."));
+    assert!(said(&mut h, "assign", None).starts_with("-K1 is `-K1` now."));
 }
 
 #[test]
@@ -142,7 +147,7 @@ fn devices_with_no_part_come_first_and_the_reply_says_the_same_as_the_list() {
     h.delete_component("-K10");
     let reply = run(&mut h, "refresh", json!({})).unwrap();
     assert_eq!(table(&h)[0], ("-K10".to_string(), "not assigned".to_string()));
-    assert_eq!((words(&h).as_str(), &reply["said"]), ("5 of 6 assigned.", &json!("5 of 6 assigned.")));
+    assert_eq!((words(&h).as_str(), &reply["said"]), ("5 of 6 assigned. Select a part, its row, Assign", &json!("5 of 6 assigned.")));
     let of = |list: &str| reply[list].as_array().unwrap().iter().map(|d| (d["tag"].clone(), d["assigned"].clone())).collect::<Vec<_>>();
     assert_eq!(of("cabinet"), CABINET.map(|t| (json!(t), json!(true))));
     assert_eq!(of("devices"), [("-K1", true), ("-K2", true), ("-K10", false)].map(|(t, a)| (json!(t), json!(a))));
@@ -156,7 +161,7 @@ fn devices_with_no_part_come_first_and_the_reply_says_the_same_as_the_list() {
 #[test]
 fn a_design_with_no_panel_says_so_and_opening_the_workspace_leaves_the_list_of_one_with_a_panel() {
     let mut h = Stand::default();
-    assert!(refused(&mut h, "assign", json!({"device": "-K1"})).contains("no panel is imported"));
+    assert!(refused(&mut h, "assign", Some("-K1")).contains("no panel is imported"));
     let mut h = three();
     let (calls, shown) = (h.calls.len(), h.shown.len());
     run(&mut h, "open", json!({"workspace": "ecad"})).unwrap();
@@ -188,7 +193,7 @@ fn assigning_a_part_drawn_by_hand_moves_the_link_and_leaves_shapes_names_and_par
     h.components[at].manufacturer_part_no = json!("MINE-1");
     pick(&mut h, &["My relay"]);
     let bodies = [h.corners("My relay"), h.corners("-K1")];
-    let words = said(&mut h, "assign", json!({"row": id(1)}));
+    let words = said(&mut h, "assign", Some(&id(1)));
     assert_eq!(words, "-K1 is `My relay` now. `-K1` is not assigned any more.");
     assert_eq!([h.corners("My relay"), h.corners("-K1")], bodies);
     assert_eq!((&h.components[at].manufacturer_part_no, h.components[at].id), (&json!("MINE-1"), own));
@@ -197,7 +202,7 @@ fn assigning_a_part_drawn_by_hand_moves_the_link_and_leaves_shapes_names_and_par
     assert_eq!((&p["ecad.role"], &p["ecad.device"]), (&json!("device"), &json!(id(1))));
     assert_eq!(part(&h, "-K1"), "My relay");
     // The same again changes nothing, and says so.
-    assert!(said(&mut h, "assign", json!({"device": "-K1"})).contains("is `My relay` already"));
+    assert!(said(&mut h, "assign", Some("-K1")).contains("is `My relay` already"));
 }
 
 #[test]
@@ -205,7 +210,8 @@ fn a_part_assigned_by_hand_is_sent_with_its_own_size_and_where_it_is_moved_to() 
     let mut h = three();
     own_part(&mut h, "My relay");
     let at = h.at("My relay");
-    run(&mut h, "assign", json!({"device": "-K1", "component": "My relay"})).unwrap();
+    pick(&mut h, &["My relay"]);
+    said(&mut h, "assign", Some("-K1"));
     let mut c = Cabinet::holding(h);
     let device = |c: &mut Cabinet| {
         c.send();
@@ -238,10 +244,10 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     let at = h.at("-K1");
     let before = h.corners("-K1");
     click(&mut h, &id(1));
-    assert_eq!(said(&mut h, "unassign", json!({})), "-K1 has no part now. `-K1` keeps its shape and name.");
+    assert_eq!(said(&mut h, "unassign", None), "-K1 has no part now. `-K1` keeps its shape and name.");
     assert_eq!((h.corners("-K1"), &h.components[at].properties), (before, &json!({})));
     assert_eq!(table(&h)[0], ("-K1".to_string(), "not assigned".to_string()));
-    assert!(said(&mut h, "unassign", json!({"device": "-K1"})).contains("nothing to unassign"));
+    assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
 /// The plate, the door and the enclosure are assigned as a device is, and one part is one of them.
@@ -249,11 +255,11 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
 fn a_part_that_was_something_else_leaves_that_without_and_says_so() {
     let mut h = three();
     pick(&mut h, &["-K2"]);
-    let words = said(&mut h, "assign", json!({"device": "-K1"}));
+    let words = said(&mut h, "assign", Some("-K1"));
     assert!(words.contains("It was -K2, which has no part now."), "{words}");
     assert_eq!((part(&h, "-K2"), part(&h, "-K1")), ("not assigned".to_string(), "-K2".to_string()));
     pick(&mut h, &["Mounting plate"]);
-    assert!(said(&mut h, "assign", json!({"device": "Enclosure"})).contains("It was Mounting plate, which has no part now."));
+    assert!(said(&mut h, "assign", Some("Enclosure")).contains("It was Mounting plate, which has no part now."));
     assert_eq!((part(&h, "Mounting plate"), part(&h, "Enclosure")), ("not assigned".to_string(), "Mounting plate".to_string()));
 }
 
@@ -266,12 +272,16 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     h.components.push(copy);
     run(&mut h, "refresh", json!({})).unwrap();
     assert_eq!(part(&h, "-K1"), "on 2 parts: -K1, -K1 (2)");
-    assert!(words(&h).starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
+    assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
     click(&mut h, &id(1));
     assert_eq!(h.selection.len(), 2, "both are shown");
-    run(&mut h, "assign", json!({"device": "-K1", "component": 9000})).unwrap();
+    // Selecting one of them and clicking the row again keeps that one selected.
+    pick(&mut h, &["-K1 (2)"]);
+    click(&mut h, &id(1));
+    assert_eq!(h.selection.len(), 1);
+    said(&mut h, "assign", None);
     assert_eq!(part(&h, "-K1"), "-K1 (2)");
-    assert!(words(&h).starts_with("6 of 6 assigned. -K1 is"), "{}", words(&h));
+    assert_eq!(words(&h), "6 of 6 assigned. Next: Send to ECADCraft");
 }
 
 #[test]
@@ -282,7 +292,13 @@ fn a_part_placed_twice_is_not_assigned_and_cannot_be() {
     run(&mut h, "refresh", json!({})).unwrap();
     assert_eq!(part(&h, "-K1"), "-K1, placed 2 times");
     assert!(words(&h).starts_with("5 of 6 assigned."));
-    assert!(refused(&mut h, "assign", json!({"device": "-K2", "component": "-K1"})).contains("in the design 2 times"));
+    assert!(
+        {
+            pick(&mut h, &["-K1"]);
+            refused(&mut h, "assign", Some("-K2"))
+        }
+        .contains("in the design 2 times")
+    );
 }
 
 #[test]
@@ -293,37 +309,45 @@ fn a_part_that_is_nothing_of_this_export_has_a_row_and_can_be_unassigned_there()
     h.components[plate].properties["ecad.enclosure"] = json!("enc-00000000000000000000000000000099");
     run(&mut h, "refresh", json!({})).unwrap();
     assert_eq!((part(&h, "(not in the export)"), part(&h, "(of another cabinet)")), ("-K1".to_string(), "Mounting plate".to_string()));
-    assert!(words(&h).contains("2 parts are assigned to nothing of this export"), "{}", words(&h));
+    assert!(h.said.last().unwrap().contains("2 parts are assigned to nothing of this export"), "{:?}", h.said);
+    assert!(words(&h).ends_with("Not in the export: 2"), "{}", words(&h));
     let row = h.shown.last().unwrap().1.iter().find(|r| r.tag == "(not in the export)").unwrap().id.clone();
     click(&mut h, &row);
     assert_eq!(h.selection.len(), 1);
-    assert!(refused(&mut h, "assign", json!({"row": row, "component": "-K2"})).contains("click the device it should be"));
-    assert!(said(&mut h, "unassign", json!({"row": row})).contains("`-K1` is assigned to nothing now"));
+    pick(&mut h, &["-K2"]);
+    assert!(refused(&mut h, "assign", Some(&row)).contains("click the device it should be"));
+    assert!(said(&mut h, "unassign", Some(&row)).contains("`-K1` is assigned to nothing now"));
     assert!(table(&h).iter().all(|(t, _)| t != "(not in the export)"));
-    assert!(refused(&mut h, "unassign", json!({"row": row})).contains("press Refresh"));
+    // The other one can be given to a device: its own row goes to it, and another row keeps it selected for Assign.
+    let stray = h.shown.last().unwrap().1.iter().find(|r| r.tag == "(of another cabinet)").unwrap().id.clone();
+    pick(&mut h, &["Mounting plate"]);
+    assert!(!click(&mut h, &stray).contains("press Assign"));
+    assert!(click(&mut h, "plate").contains("`Mounting plate` is selected: press Assign to make it Mounting plate"));
+    said(&mut h, "assign", None);
+    assert_eq!(part(&h, "Mounting plate"), "Mounting plate");
+    assert!(refused(&mut h, "unassign", Some(&row)).contains("press Refresh"));
 }
 
 #[test]
 fn what_cannot_be_assigned_is_refused_in_words() {
     let mut h = three();
     own_part(&mut h, "My relay");
-    let device = || json!({"device": "-K1"});
-    assert!(refused(&mut h, "assign", device()).contains("nothing is selected in 3D"));
-    assert!(refused(&mut h, "assign", json!({})).contains("no device is picked"));
-    assert!(refused(&mut h, "assign", json!({"device": "-K99"})).contains("`-K99` is no device"));
-    assert!(refused(&mut h, "assign", json!({"device": "-K1", "component": "Nothing"})).contains("no component"));
+    let device = Some("-K1");
+    assert!(refused(&mut h, "assign", None).contains("no device is picked"));
+    assert!(refused(&mut h, "assign", device).contains("nothing is selected in 3D"));
+    assert!(refused(&mut h, "assign", Some("-K99")).contains("`-K99` is no device"));
     pick(&mut h, &["My relay", "-K2"]);
-    assert!(refused(&mut h, "assign", device()).contains("2 parts are selected (`My relay`, `-K2`)"));
+    assert!(refused(&mut h, "assign", device).contains("2 parts are selected (`My relay`, `-K2`)"));
     // The folder of the rails and trunking, and what is in it.
     for name in ["Rails and trunking", "Rail 2"] {
         pick(&mut h, &[name]);
-        assert!(refused(&mut h, "assign", device()).contains("holds the rails and trunking"), "{name}");
+        assert!(refused(&mut h, "assign", device).contains("holds the rails and trunking"), "{name}");
     }
     h.selection = vec![json!({"kind": "body", "component": {"id": 0}})];
-    assert!(refused(&mut h, "assign", device()).contains("in no component"));
+    assert!(refused(&mut h, "assign", device).contains("in no component"));
     // Two faces of one part are one part.
     pick(&mut h, &["My relay", "My relay"]);
-    assert!(said(&mut h, "assign", device()).starts_with("-K1 is `My relay` now."));
+    assert!(said(&mut h, "assign", device).starts_with("-K1 is `My relay` now."));
 }
 
 #[test]
@@ -332,18 +356,18 @@ fn a_body_stands_for_the_device_it_lies_in_or_the_linked_design_it_came_from() {
     let block = h.corners("-K2");
     h.insert_model("-K2", "Maker's model", block);
     pick(&mut h, &["Maker's model"]);
-    assert!(said(&mut h, "assign", json!({"device": "-K2"})).contains("is `-K2` already"));
+    assert!(said(&mut h, "assign", Some("-K2")).contains("is `-K2` already"));
     // In a holder that is no device, the piece picked is taken, and the message names the holder.
     let holder = own_part(&mut h, "Relay and socket");
     h.insert_model("Relay and socket", "Socket", block);
     pick(&mut h, &["Socket"]);
-    let words = said(&mut h, "assign", json!({"device": "-K1"}));
+    let words = said(&mut h, "assign", Some("-K1"));
     assert!(words.starts_with("-K1 is `Socket` now. That part lies inside `Relay and socket`"), "{words}");
     // A piece of a linked design carries nothing of its own.
     let at = h.at("Socket");
     h.components[at].properties = json!({});
     h.components[at].link = Some(holder);
-    assert!(said(&mut h, "assign", json!({"device": "-K1"})).starts_with("-K1 is `Relay and socket` now."));
+    assert!(said(&mut h, "assign", Some("-K1")).starts_with("-K1 is `Relay and socket` now."));
 }
 
 /// The whole cabinet may lie in one component, as an assembly that was inserted does: that is no holder to offer.
@@ -354,7 +378,7 @@ fn an_assembly_with_other_parts_of_the_panel_in_it_is_not_offered_for_a_device()
     own_part(&mut h, "My relay");
     h.components.iter_mut().filter(|c| c.parent == 0 && c.id != all).for_each(|c| c.parent = all);
     pick(&mut h, &["My relay"]);
-    assert_eq!(said(&mut h, "assign", json!({"device": "-K1"})), "-K1 is `My relay` now. `-K1` is not assigned any more.");
+    assert_eq!(said(&mut h, "assign", Some("-K1")), "-K1 is `My relay` now. `-K1` is not assigned any more.");
 }
 
 #[test]
@@ -363,7 +387,7 @@ fn a_device_with_no_tag_is_found_by_its_id() {
     untagged["tag"] = Value::Null;
     let mut h = assigned(&with_devices(vec![untagged]));
     assert!(table(&h).contains(&(id(5), id(5))));
-    assert!(said(&mut h, "unassign", json!({"device": id(5)})).starts_with(&format!("{} has no part now.", id(5))));
+    assert!(said(&mut h, "unassign", Some(&id(5))).starts_with(&format!("{} has no part now.", id(5))));
 }
 
 /// The person says how each part is drawn; the plate and the door are plain and the devices detailed until they do.
@@ -377,15 +401,16 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
     };
     assert_eq!(drawn(&mut h), ["outline", "outline", "outline", "detailed", "detailed", "detailed"]);
     click(&mut h, &id(1));
-    assert!(said(&mut h, "outline", json!({})).contains("draws -K1 as an outline"));
+    assert!(said(&mut h, "outline", None).contains("draws -K1 as an outline"));
     assert!(click(&mut h, &id(1)).contains("Sent as an outline."));
     click(&mut h, "plate");
-    said(&mut h, "detailed", json!({}));
+    said(&mut h, "detailed", None);
     assert_eq!(drawn(&mut h), ["detailed", "outline", "outline", "outline", "detailed", "detailed"]);
     own_part(&mut h, "My relay");
-    run(&mut h, "assign", json!({"device": "-K1", "component": "My relay"})).unwrap();
+    pick(&mut h, &["My relay"]);
+    said(&mut h, "assign", Some("-K1"));
     assert_eq!(drawn(&mut h)[3], "outline", "the new part is drawn as the old one was");
-    assert!(refused(&mut h, "detailed", json!({"device": "enclosure"})).contains("sent as its size alone"));
+    assert!(refused(&mut h, "detailed", Some("enclosure")).contains("sent as its size alone"));
     h.delete_component("-K10");
-    assert!(refused(&mut h, "outline", json!({"device": "-K10"})).contains("has no part"));
+    assert!(refused(&mut h, "outline", Some("-K10")).contains("has no part"));
 }

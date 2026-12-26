@@ -31,12 +31,12 @@ for every project. The steps a person follows are in the user guide
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
 | `refresh` | edit | Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing; it is an `edit` because only such an entry may ask for the folder's path. |
 | `open` | read | SolidCraft runs it when the workspace **ECAD** opens ([its budget](#run)): in a design with no panel it lists the panels waiting. |
-| `goto` | edit | A click on a row. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
-| `assign` | edit | Makes a component the part of a `device` (its tag, its id, or `plate`, `door`, `enclosure`) or of a `row`, or with neither of the row clicked: `component` (its name or id), or with none the one selected in 3D. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
-| `unassign` | edit | Takes the device off its part. One undo step. |
+| `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`). It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
+| `assign` | edit | Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
+| `unassign` | edit | Takes the device of the row clicked off its part. One undo step. |
 | `assign-by-name` | edit | Assigns all that has no part to the one component called as it is. Returns `assigned`, `no_component` and `several`. One undo step. |
-| `make-box` | edit | [A box](#make-box) for a device with no part, assigned to it. One undo step. |
-| `detailed`, `outline` | edit | How `send` draws a device, the plate or the door. One undo step. |
+| `make-box` | edit | [A box](#make-box) for the device of the row clicked, which has no part, assigned to it. One undo step. |
+| `detailed`, `outline` | edit | How `send` draws what the row clicked is: a device, the plate or the door. One undo step. |
 | `send` | edit | **Send to ECADCraft**: writes the panel drawing file ([below](#the-panel-drawing-file)). Returns `files`, `fingerprint`, `devices_placed`, `views`, `views_drawn_now` and `left_out`. |
 | `send-with` | edit | As `send`, with `not_sure` (`draw` or `keep`: what to do with a part that may have changed) and `folder` (the exchange folder, to read a view of more than 1 MiB). Its form opens by itself when `send` has to ask; without a window that run ends instead, naming the parts and this entry. |
 
@@ -89,7 +89,8 @@ exchange folder, and of each device its id, tag, description, location, size, pa
 A device's tag, location and part number are in the record alone: they follow ECAD at the next import, and a component keeps the name and part number it has.
 
 **The row clicked**, in the user's settings and not in the design, so a click is no undo step. SolidCraft gives a ribbon button nothing of what is picked
-in a panel, so the click keeps the row and the button reads it. **Assign** takes it once: the next part needs a click of its own, or it would be given the
+in a panel, so the click keeps the row and the button reads it. An entry with a button in the ribbon has no parameters at all: with one, SolidCraft opens a form
+instead of running it. **Assign** takes it once: the next part needs a click of its own, or it would be given the
 device before it.
 
 A design whose record is of another version was drawn by an earlier plugin, and every entry refuses it in words.
@@ -210,12 +211,14 @@ them, and the plugin returns the same declaration, as SolidCraft compares the tw
 would take most of the budget of the run on opening the workspace.
 
 - **The list** has the tag, the part number and the 3D part, what has no part first. In a design with no panel it has the panels waiting.
-- **What a run did** is above the list, as lines of at most 30 characters broken at words, as SolidCraft wraps no text a plugin gives it. It is also in
-  SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. A run that failed shows its reason in a banner of SolidCraft's own.
+- **What a run did** is said whole in SolidCraft's finish message, which shows only what a plugin logs as a warning: it is not a fault. Under the list is the
+  count, what to do next and how many rows need a look, each a line of at most 30 characters, as SolidCraft wraps no text a plugin gives it. A run that failed shows its reason in a banner of SolidCraft's own.
 - **Opening the workspace.** SolidCraft gives that run one second and 1,000,000 fuel. It reads a list of up to 4.5 KiB, about 14 panels, and a longer one waits for
   **Refresh**. Reading a cabinet of 48 components takes more than twice that, so in a design with a panel the list stays as it was: the panel says to press **Refresh**.
   The same holds after an undo.
-- **A click on a row** goes to the device's part, except while a component that is nothing of the panel is selected: then it stays
+- **The panel's size.** It opens 900 points high (`default_height`), and as wide as SolidCraft makes it, as a plugin cannot ask for a width. A size it was dragged to
+  SolidCraft keeps, for this workspace.
+- **A click on a row** goes to the device's part, except while a component is selected that is nothing of the panel, or is one of several the device is on: then it stays
   selected, as the row is being picked for **Assign**. A double-click always goes.
 - **Button names.** SolidCraft writes a button with its entry's title and runs an entry that asks nothing on the click, so each button is such an entry.
 
@@ -223,7 +226,8 @@ Parts may be hidden or sorted into browser folders: `send` takes them all the sa
 
 An agent with SolidCraft's MCP server calls `plugin.inspect` on the package folder, then `plugin.run` with the
 hash, `entry: "import-text"` and `params: {"exchange": <the JSON ECAD's panelexport returned>}`, and later
-`entry: "send"`; `refresh` gives the list, and `assign`, `unassign` and `make-box` take a device by its tag or id. A panel from `import-text` keeps no place in the exchange
+`entry: "send"`; `refresh` gives the list. To assign it does as a person does: `goto` with the `device`, `select.set` with the component, then `assign` with no
+parameters; `unassign`, `make-box`, `detailed` and `outline` follow a `goto` too. A panel from `import-text` keeps no place in the exchange
 folder, so `send` refuses it: import it from the file to send it back.
 
 ## Tests

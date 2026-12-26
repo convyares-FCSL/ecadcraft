@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::built::{assigned, build, door_offset};
 use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
-use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO};
+use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO, press};
 
 const SIZE: Option<[f64; 3]> = Some([40.0, 80.0, 60.0]);
 /// The sheet of the temporary drawing, and the middle of the view on it.
@@ -597,14 +597,14 @@ fn the_person_chooses_what_is_drawn_in_detail() {
     let mut c = cabinet();
     c.send();
     let before = c.file();
-    execute(&mut c, "outline", r#"{"device": "-K1"}"#).unwrap();
+    press(&mut c, "outline", "-K1").unwrap();
     assert_eq!(c.send()["views_drawn_now"], 0, "its outline is known");
     let f = c.file();
     let k1 = device(&f, "-K1");
     assert_eq!((&k1["drawn"], &view(&f, k1)["lines"]), (&json!("outline"), &json!([])));
     assert_eq!(view(&f, k1)["outline"], view(&before, device(&before, "-K1"))["outline"]);
     assert_eq!(device(&f, "-K2")["drawn"], "detailed");
-    execute(&mut c, "detailed", r#"{"device": "-K1"}"#).unwrap();
+    press(&mut c, "detailed", "-K1").unwrap();
     c.send();
     assert_eq!(c.file(), before);
 }
@@ -677,7 +677,7 @@ fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     execute(&mut c, "import-text", &json!({"exchange": sealed(example_value())}).to_string()).unwrap();
     assert!(matches!(c.send_with(json!({})), Err(Error::Unsupported(s)) if s.contains("exchange folder")));
     let mut c = cabinet();
-    execute(&mut c, "unassign", r#"{"device": "plate"}"#).unwrap();
+    press(&mut c, "unassign", "plate").unwrap();
     let r = c.send_with(json!({}));
     assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in the list and press Assign")), "{r:?}");
 }
@@ -849,7 +849,7 @@ fn a_drawing_goes_back_to_its_own_project_when_two_are_waiting() {
     for picked in [ONE.0, TWO.0] {
         let mut c = Cabinet::holding(Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index)]));
         build(&mut c.stand, &one);
-        execute(&mut c, "import-picked", &json!({"row": format!("panel:{picked}")}).to_string()).unwrap();
+        press(&mut c, "import-picked", &format!("panel:{picked}")).unwrap();
         execute(&mut c, "assign-by-name", "{}").unwrap();
         c.stand.from_ecad.remove(picked);
         let folder = picked.split_once('/').unwrap().0;

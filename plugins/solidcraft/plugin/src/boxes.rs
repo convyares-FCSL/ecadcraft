@@ -31,12 +31,12 @@ const MIN_SIDE_MM: f64 = 0.1;
 /// `make-box`: make the device picked a box and assign it.
 ///
 /// # Errors
-/// `invalid-input` when no device is named or picked, or it has a part; whatever a command refuses.
-pub(crate) fn make_box(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+/// `invalid-input` when no device is picked, or it has a part; whatever a command refuses.
+pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let mut document = record::document(host)?;
     let panel = record::panel(&document)?;
     let l = links::links(host)?;
-    let (subject, _) = links::subject(host, &l, params)?;
+    let (subject, _) = links::picked(host, &l)?;
     let w = match subject {
         Subject::Wanted(w) if w.role == Role::Device => w,
         other => return Err(Error::invalid("device", format!("{} is no device: a box is made for a device only", other.name()))),

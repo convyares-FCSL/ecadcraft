@@ -503,7 +503,7 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
     assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
 }
 
-/// What a run returns as its message is what the person is shown, whole, in lines a panel as wide as the Browser has room for.
+/// What a run returns as its message is what the notice says, whole. The panel has the count and what to do next, a line each.
 #[test]
 fn each_run_shows_the_person_its_message() {
     let mut h = Stand::default();
@@ -512,19 +512,41 @@ fn each_run_shows_the_person_its_message() {
     assert_eq!((h.said.len(), h.shown.len()), (2, 2));
     for ((message, (lines, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
         assert_eq!(*message, returned);
-        assert!(lines.join(" ").contains(message.as_str()), "{lines:?}");
-        assert!(lines.len() > 1 && lines.iter().all(|l| l.chars().count() <= PANEL_LINE_CHARS), "{lines:?}");
+        assert_eq!(lines, &["0 of 6 assigned.", "Select a part, its row, Assign"]);
     }
 }
 
-/// A folder's path has no spaces to break it at, and none of it may be cut off.
+/// A tag may be longer than a line, with no spaces to break it at, and none of it may be cut off.
 #[test]
 fn a_word_longer_than_a_line_goes_on_in_the_next() {
-    let title = "C:/Users/somebody/ECADCraft/a-very-long-folder-name/3D-link";
+    let tag = "=PUMPING-STATION-NORTH+CONTROL-ROOM-K1";
+    let mut device = plate_device(1, [100.0, 300.0], None, 0, false);
+    device["tag"] = json!(tag);
     let mut h = Stand::default();
-    h.import(&of_project("prj-00000000000000000000000000000009", Some(title)));
-    let lines = &h.shown[0].0;
-    assert!(lines.iter().all(|l| l.chars().count() <= PANEL_LINE_CHARS) && lines.concat().contains(title), "{lines:?}");
+    h.import(&with_devices(vec![device]));
+    run(&mut h, "goto", json!({"device": tag})).unwrap();
+    let lines = &h.shown.last().unwrap().0;
+    assert!(lines.iter().all(|l| l.chars().count() <= PANEL_LINE_CHARS) && lines.concat().contains(tag), "{lines:?}");
+}
+
+/// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
+#[test]
+fn every_button_of_the_ribbon_runs_on_the_click() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let runtime = &manifest["runtime"];
+    let list = |v: &Value| v.as_array().unwrap().clone();
+    let (mut buttons, entries) = (Vec::new(), list(&runtime["entries"]));
+    for tab in list(&runtime["ui"]["workspaces"]).iter().flat_map(|w| list(&w["ribbon"])) {
+        buttons.extend(list(&tab["groups"]).iter().flat_map(|g| list(&g["entries"])));
+    }
+    // One with a button in SolidCraft's own ribbon or menus and no form is held to the same.
+    buttons.extend(entries.iter().filter(|e| e["slots"].is_array()).map(|e| e["name"].clone()));
+    assert!(buttons.len() > 9);
+    for name in buttons {
+        let schema = &entries.iter().find(|e| e["name"] == name).unwrap()["input_schema"];
+        assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{name}");
+        assert!(schema["required"].is_null(), "{name}");
+    }
 }
 
 #[test]
@@ -550,12 +572,14 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
-    for (entry, device) in [("goto", "-K1"), ("goto", "door"), ("unassign", "-K1"), ("make-box", "-K1"), ("outline", "-K1"), ("refresh", "")] {
-        run(&mut h, entry, json!({"device": device})).unwrap();
+    run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
+    run(&mut h, "goto", json!({"device": "door"})).unwrap();
+    for entry in ["unassign", "make-box", "outline", "refresh"] {
+        press(&mut h, entry, "-K1").unwrap();
     }
     let at = h.at("-K1");
     h.selection = vec![json!({"kind": "body", "component": {"id": h.components[at].id}})];
-    run(&mut h, "assign", json!({"device": "-K1"})).unwrap();
+    press(&mut h, "assign", "-K1").unwrap();
     run(&mut Stand::default(), "import", json!({})).unwrap_err();
     // What `send` asks for, with a view drawn again, a part cut at the door and one that is turned.
     let sent = crate::send::commands_of_a_full_run();
@@ -580,12 +604,11 @@ fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entrie
     let rows: Vec<&Value> = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
     assert_eq!(rows, ["goto", "goto"]);
     let workspace = &ui["workspaces"][0];
-    // SolidCraft writes a button with its entry's title, and runs it on the click only when it asks nothing.
+    // SolidCraft writes a button with its entry's title.
     let groups: Vec<(String, Vec<String>)> = (workspace["ribbon"][0]["groups"].as_array().unwrap().iter())
         .map(|g| {
             let shown = g["entries"].as_array().unwrap().iter().map(|e| {
                 let e = entry(e);
-                assert_eq!((&e["input_schema"]["x-solidcraft-dialog"], &e["input_schema"]["required"]), (&json!(false), &Value::Null), "{e}");
                 e["input_schema"]["title"].as_str().unwrap().to_string()
             });
             (g["name"].as_str().unwrap().to_string(), shown.collect())
@@ -609,6 +632,8 @@ fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entrie
 fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
+    // SolidCraft installs no plugin with a longer one.
+    assert!(entries.iter().all(|e| e["description"].as_str().unwrap().chars().count() <= 240));
     let forms: Vec<&Value> = entries.iter().filter(|e| e["host_ui"] != false).collect();
     assert!(forms.iter().any(|e| e["name"] == "import") && forms.iter().any(|e| e["name"] == "send-with"));
     for e in forms {
@@ -634,6 +659,12 @@ fn an_agent_imports_the_content_without_a_file() {
         execute(&mut h, "import-text", &json!({"exchange": exchange}).to_string()).unwrap();
         assert!(h.stored.unwrap()["panel"].is_object());
     }
+}
+
+/// Press the ribbon's button `entry` with the row `row` clicked last, a row's id or a device's tag. What the click itself does is tested apart.
+pub(crate) fn press(h: &mut dyn Host, entry: &str, row: &str) -> Result<Value, Error> {
+    h.remember(&json!({"row": row, "is_done": false})).unwrap();
+    execute(h, entry, "{}").map(|r| serde_json::from_str(&r).unwrap())
 }
 
 pub(crate) const ONE: (&str, &str) = ("Pump 111111111111/+CP1.panel.json", "prj-11111111111100000000000000000001");

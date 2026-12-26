@@ -1,12 +1,12 @@
 //! Make box against the stand-in SolidCraft: the size, the place and the link of the box, and what is said when ECAD gives no size or no
 //! place.
 
-use ecad_solidcraft_plugin::{Error, execute};
+use ecad_solidcraft_plugin::Error;
 use serde_json::{Value, json};
 
 use crate::built::{assigned, door_offset};
 use crate::common::{door_device, example_value, plate_device, with_devices};
-use crate::entries::{Corners, Stand};
+use crate::entries::{Corners, Stand, press};
 use crate::send::Cabinet;
 
 const SIZE: [f64; 3] = [40.0, 80.0, 60.0];
@@ -19,7 +19,7 @@ fn without_first(devices: Vec<Value>) -> Stand {
 }
 
 fn make(h: &mut Stand, device: &str) -> Result<Value, Error> {
-    execute(h, "make-box", &json!({"device": device}).to_string()).map(|r| serde_json::from_str(&r).unwrap())
+    press(h, "make-box", device)
 }
 
 fn near(a: Corners, b: Corners) {
@@ -79,7 +79,7 @@ fn a_box_with_no_place_to_stand_at_stands_beside_everything_and_says_why() {
     for (device, plate, why) in [(nowhere, true, "no place in ECADCraft"), (placed, false, "mounting plate is not assigned")] {
         let mut h = without_first(vec![device, plate_device(2, [300.0, 300.0], Some(SIZE), 0, false)]);
         if !plate {
-            execute(&mut h, "unassign", r#"{"device": "plate"}"#).unwrap();
+            press(&mut h, "unassign", "plate").unwrap();
         }
         let right = h.bodies.values().map(|b| b.1[0]).fold(f64::MIN, f64::max);
         let r = make(&mut h, "-K1").unwrap();
