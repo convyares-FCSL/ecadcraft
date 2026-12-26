@@ -16,7 +16,8 @@
 //!   is a 50 mm cube and is flagged as a placeholder. A device not in panel yet goes in a row right of the
 //!   enclosure, standing on the enclosure's floor line, 20 mm from it and from each other.
 //!
-//! - **Rails and trunking.** Each run is a part of its own, in one component for all runs of its face.
+//! - **Rails and trunking.** Each run is a part of its own, in one component for all runs of its face, with the name ECAD has for it
+//!   (`Rail 2`).
 //! - **Cut-outs** are holes in the plate or the door. A device's own cut-out is not made: the hole would stay behind when the
 //!   device is moved.
 //!
@@ -34,6 +35,9 @@ pub const DOOR_MM: f64 = 2.0;
 pub const PLACEHOLDER_MM: f64 = 50.0;
 /// The gap between the enclosure and the row of devices not in panel yet, and between those devices.
 pub const ROW_GAP_MM: f64 = 20.0;
+/// The words of a run's name, before its number.
+const RAIL: &str = "Rail";
+const TRUNKING: &str = "Trunking";
 
 /// An axis-aligned box in world millimetres, named as its body.
 #[derive(Debug, Clone, PartialEq)]
@@ -188,15 +192,16 @@ pub fn plan(x: &Exchange) -> Plan {
     if x.enclosure.door.is_some() {
         pieces.push(door(&f, holes(Face::Door)));
     }
+    let named = run_names(&x.runs);
     for face in [Face::Plate, Face::Door] {
-        let runs: Vec<&Run> = x.runs.iter().filter(|r| run_face(r) == face).collect();
+        let runs: Vec<&(String, &Run)> = named.iter().filter(|(_, r)| run_face(r) == face).collect();
         if !runs.is_empty() {
             let name = match face {
                 Face::Plate => "Rails and trunking",
                 Face::Door => "Door rails and trunking",
             };
             pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks: Vec::new(), holes: Vec::new(), manufacturer_part_no: None });
-            pieces.extend(runs.iter().enumerate().map(|(i, r)| run(&f, r, i)));
+            pieces.extend(runs.iter().map(|(name, r)| run(&f, r, name)));
         }
     }
     let (outside_lo, outside_hi) = f.outside();
@@ -266,13 +271,34 @@ fn run_type(r: &Run) -> &'static str {
     }
 }
 
-fn run(f: &Frame, r: &Run, i: usize) -> Piece {
-    let (face, from, length, axis, across, height, name) = match r {
+/// Each run with ECAD's name for it. ECAD lists them in the order of their numbers, and counts rails and trunking apart.
+fn run_names(runs: &[Run]) -> Vec<(String, &Run)> {
+    let (mut rails, mut trunking) = (0, 0);
+    let named = runs.iter().map(|r| {
+        let (word, n) = match r {
+            Run::Rail { .. } => (RAIL, &mut rails),
+            Run::Trunking { .. } => (TRUNKING, &mut trunking),
+        };
+        *n += 1;
+        (format!("{word} {n}"), r)
+    });
+    named.collect()
+}
+
+/// Whether `name` is one the import gives a run, or what SolidCraft made of one for a copy (`Rail 1 (2)`).
+pub(crate) fn is_run_name(name: &str) -> bool {
+    let is_number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let first = name.strip_suffix(')').and_then(|n| n.rsplit_once(" (")).filter(|(_, n)| is_number(n)).map_or(name, |(first, _)| first);
+    first.rsplit_once(' ').is_some_and(|(word, n)| [RAIL, TRUNKING].contains(&word) && is_number(n))
+}
+
+fn run(f: &Frame, r: &Run, name: &str) -> Piece {
+    let (face, from, length, axis, across, height) = match r {
         Run::Rail { face, from, length, axis, profile, .. } => {
             let (w, h) = profile.section();
-            (*face, *from, *length, *axis, w, h, format!("Rail {}", i + 1))
+            (*face, *from, *length, *axis, w, h)
         }
-        Run::Trunking { face, from, length, axis, width, depth, .. } => (*face, *from, *length, *axis, *width, *depth, format!("Trunking {}", i + 1)),
+        Run::Trunking { face, from, length, axis, width, depth, .. } => (*face, *from, *length, *axis, *width, *depth),
     };
     let s = f.world_xz(face, from);
     let (base, out) = f.base_y(face);
@@ -284,7 +310,7 @@ fn run(f: &Frame, r: &Run, i: usize) -> Piece {
         Run::Rail { part, .. } | Run::Trunking { part, .. } => part,
     };
     Piece {
-        name: name.clone(),
+        name: name.into(),
         role: Role::Run { id: r.id().to_string(), face, run_type: run_type(r) },
         blocks: vec![Block::new(name, [lo[0], base, lo[1]], [hi[0], base + out * height, hi[1]])],
         holes: Vec::new(),

@@ -403,12 +403,12 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     // Its size is before the turn.
     let k3 = device(&f, "-K3");
     assert_eq!((&k3["placement"]["turn"], &k3["placement"]["rail"], &k3["size"]), (&json!(90), &Value::Null, &json!([40.0, 80.0, 60.0])));
-    let runs = f["runs"].as_array().unwrap();
+    let [duct, rail_run] = f["runs"].as_array().unwrap().as_slice() else { panic!("a trunking run and a rail: {}", f["runs"]) };
     let given = |r: &Value| ["id", "kind", "from", "axis", "length", "width", "depth"].map(|k| r[k].clone());
-    assert_eq!(given(&runs[0]), [json!(rail), json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
-    assert_eq!((&runs[0]["profile"], &runs[1]["style"], &runs[1]["depth"]), (&json!("ts35x7.5"), &json!("slotted"), &json!(80.0)));
-    assert!(runs[0].get("style").is_none() && runs[1].get("profile").is_none());
-    assert_eq!(runs[1]["agreed"], json!({"face": "plate", "from": [40.0, 660.0], "axis": "horizontal"}));
+    assert_eq!(given(rail_run), [json!(rail), json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
+    assert_eq!((&rail_run["profile"], &duct["style"], &duct["depth"]), (&json!("ts35x7.5"), &json!("slotted"), &json!(80.0)));
+    assert!(rail_run.get("style").is_none() && duct.get("profile").is_none());
+    assert_eq!(duct["agreed"], json!({"face": "plate", "from": [40.0, 660.0], "axis": "horizontal"}));
 }
 
 /// The import's box for a device with no size says where the device is; its 50 mm never reach the file.

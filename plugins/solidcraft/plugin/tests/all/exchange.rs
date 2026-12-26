@@ -134,7 +134,7 @@ fn a_real_ecad_export_reads_with_its_fingerprint() {
 /// not an id and a designation.
 #[test]
 fn an_entry_of_another_enclosure_and_a_broken_location_are_refused_in_words() {
-    for (list, name) in [("devices", "-K01"), ("runs", "pni-00000000000000000000000000000041")] {
+    for (list, name) in [("devices", "-K01"), ("runs", "pni-00000000000000000000000000000040")] {
         let mut v = example_value();
         v[list][1]["enclosure"] = json!("enc-000000000000000000000000000000ff");
         assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains(&format!("{name} is in enclosure enc-"))), "{list}");
