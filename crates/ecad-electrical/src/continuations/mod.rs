@@ -77,7 +77,7 @@ const CAPTION_INDEX: u32 = 4;
 pub fn continuation(doc: &Document, a: AidId) -> Option<(Option<&str>, Option<&str>)> {
     match doc.aids().get(&a)? {
         Aid::Continuation { name, caption } => Some((name.as_ref().map(|n| n.as_str()), caption.as_ref().map(|c| c.as_str()))),
-        Aid::Box(_) => None,
+        Aid::Box(_) | Aid::Cloud(_) => None,
     }
 }
 
@@ -831,7 +831,7 @@ pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Re
     match doc.aids().get(&a) {
         Some(Aid::Continuation { .. }) => caption_text(value),
         Some(Aid::Box(_)) => Err(CmdError::refused("Only continuation arrows have a caption; that is a location box.")),
-        None => Err(CmdError::refused(NO_SUCH_ARROW)),
+        Some(Aid::Cloud(_)) | None => Err(CmdError::refused(NO_SUCH_ARROW)),
     }
 }
 

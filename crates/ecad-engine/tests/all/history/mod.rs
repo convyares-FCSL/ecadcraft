@@ -1,4 +1,5 @@
 pub(crate) mod branches_and_versions;
+mod clouds;
 mod compare;
 mod make_one;
 mod merged_connector;

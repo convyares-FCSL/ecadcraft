@@ -125,7 +125,7 @@ ecad-electrical/src/
   numbering/       renumber, fixed and provisional tags
   pages/           page types, folders, frames, generated pages, the cover, their views
   title_blocks/    what a block's fields show (bind), the checks
-  releases/        revisions, issue, release, the pre-release check
+  releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), kept/, bom, view,
                    commands/
   checks/          checks split by family: mod (kinds, rows, scope), nets, places, grid, devices, cables; kept,

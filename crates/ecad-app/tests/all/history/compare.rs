@@ -11,10 +11,10 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-type H = Harness<'static, App>;
+pub(super) type H = Harness<'static, App>;
 
 /// The demo with Rev 1 issued, on its first page with symbols, and two of that page's devices.
-fn issued(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H, PageId, Vec<(DeviceId, RepresentationId)>) {
+pub(super) fn issued(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H, PageId, Vec<(DeviceId, RepresentationId)>) {
     let tmp = tempfile::Builder::new().prefix(&format!("ecad-compare-{tag}-")).tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness_with(deltas);
@@ -39,7 +39,7 @@ fn issued(tag: &str, deltas: Option<Deltas>) -> (tempfile::TempDir, H, PageId, V
     (tmp, h, page, symbols)
 }
 
-fn moved(h: &mut H, symbol: RepresentationId) {
+pub(super) fn moved(h: &mut H, symbol: RepresentationId) {
     h.state_mut().goto_symbols(&[symbol]).unwrap();
     let handles: Vec<String> = h.state_mut().cad.session.state().unwrap().selection.iter().map(|x| x.hex()).collect();
     h.state_mut().cad.run("move", json!({"handles": handles, "delta": [0.0, -5.0]})).unwrap();

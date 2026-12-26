@@ -604,6 +604,8 @@ Each field is left out while empty.
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
 - A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
   printed beside its rows in the contact table. No other representation has one.
+- A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
+  that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is
   `{"anchor": "e", "rotation": 90}`: the side or corner of the box the label sits inside, and its turn.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's

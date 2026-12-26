@@ -23,6 +23,7 @@
 
 pub mod branches;
 pub mod checkpoints;
+pub mod clouds;
 pub mod compare;
 pub mod event_log;
 pub mod merging;

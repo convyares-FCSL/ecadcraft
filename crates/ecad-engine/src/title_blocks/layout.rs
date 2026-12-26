@@ -14,6 +14,7 @@ use ecad_model::{LengthUnit, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::Part;
+use ecad_electrical::pages::frames::FRAME_ACI;
 use ecad_electrical::pages::frames::FrameInput;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::LAYER;
@@ -178,6 +179,25 @@ pub(crate) fn watermark(pen: &mut Pen, input: &FrameInput) {
         p.watermark = true;
         if let EntityKind::Text(t) = &mut p.kind {
             t.rotation = h.atan2(w);
+        }
+    }
+}
+
+/// The weight of a cloud's triangle, hundredths of a millimetre.
+const TRIANGLE_WEIGHT: u16 = 25;
+
+/// The triangle of each revision cloud, its rev in it.
+pub(crate) fn clouds(pen: &mut Pen, input: &FrameInput) {
+    let k = pen.k;
+    for t in &input.clouds {
+        let from = pen.out.len();
+        let [a, b, c] = t.corners.map(|p| (p.x / k, p.y / k));
+        for (p, q) in [(a, b), (b, c), (c, a)] {
+            pen.line(p, q, TRIANGLE_WEIGHT, Some(FRAME_ACI));
+        }
+        pen.text((t.at.x / k, t.at.y / k), input.text.value, &t.rev, (HAlign::Center, VAlign::Middle), None, None);
+        for p in pen.out.iter_mut().skip(from) {
+            p.cloud = Some(t.item);
         }
     }
 }

@@ -121,7 +121,7 @@ impl Request for Comparerevisions {
 }
 
 /// The project as issued at `rev`: the state Compare or a revision opened read-only holds already, else read.
-fn issued(p: &Project, rev: &str) -> Result<Compared, CmdError> {
+pub(super) fn issued(p: &Project, rev: &str) -> Result<Compared, CmdError> {
     let row = revisions::issued(p.ledger.document()).into_iter().find(|r| r.rev().eq_ignore_ascii_case(rev.trim()));
     let row = row.ok_or_else(|| CmdError::refused(format!("Rev {} has not been issued.", rev.trim())))?;
     let name = row.rev().to_string();

@@ -50,9 +50,14 @@ pub(crate) struct Ctx<'a> {
     pub clips: &'a BTreeMap<u64, ClipSnapshot>,
     pub ids: &'a mut IdAllocator,
     pub tol: f64,
+    /// The command that drew this.
+    pub command: &'a str,
     /// Tag numbers for copied devices, caught up with the ledger before the edit.
     pub tags: &'a mut ecad_electrical::devices::tags::TagHigh,
 }
+
+/// The command that draws a revision cloud.
+const REVISION_CLOUD: &str = "revcloud";
 
 /// The History label of a symbol's tag or label moved on its own.
 pub(crate) const MOVE_TEXT: &str = "Move text";
@@ -593,8 +598,8 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
                 let item = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
-                if let Some((rid, _)) = cx.ledger.document().representation_of_item(id) {
-                    linked_removed = true;
+                if let Some((rid, r)) = cx.ledger.document().representation_of_item(id) {
+                    linked_removed |= r.role != ecad_model::Role::RevisionCloud;
                     rep(&mut reps, rid, cx.ledger.document())?;
                     if let Some(r) = reps.get_mut(&rid) {
                         r.items.retain(|i| *i != id);
@@ -706,7 +711,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                     if let Some(m) = ecad_electrical::locations::reshape_refusal(cx.ledger.document(), id, &item) {
                         return Err(ProjectError::refused(m));
                     }
-                    linked_changed |= cx.ledger.document().representation_of_item(id).is_some();
+                    linked_changed |= cx.ledger.document().representation_of_item(id).is_some_and(|(_, r)| r.role != ecad_model::Role::RevisionCloud);
                     if let Some((rid, points)) = reference_points_follow(cx.ledger.document(), id, &old, &item) {
                         rep(&mut reps, rid, cx.ledger.document())?;
                         if let Some(r) = reps.get_mut(&rid) {
@@ -826,6 +831,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 }
                 let id: ItemId = cx.ids.fresh();
                 t.ops.push(Op::AddItem { id, item });
+                if cx.command == REVISION_CLOUD {
+                    t.ops.extend(ecad_electrical::releases::clouds::cloud_ops(cx.ledger.document(), cx.ids, cx.page, id));
+                }
                 t.new_items.push((id, *h));
                 counts[0] += 1;
             }
@@ -1221,6 +1229,13 @@ fn copy_batch(
         });
     }
 
+    // A copy of a revision cloud is one too.
+    let clouds: BTreeSet<Handle> = sdoc
+        .representations_on(src_page)
+        .into_iter()
+        .filter(|(_, r)| r.role == ecad_model::Role::RevisionCloud)
+        .flat_map(|(_, r)| r.items.iter().filter_map(|i| smap.item(*i)))
+        .collect();
     // Everything else in the batch: plain copies of plain or partly copied items.
     for (new, src) in batch {
         if consumed.contains(new) {
@@ -1251,6 +1266,9 @@ fn copy_batch(
         }
         let id: ItemId = cx.ids.fresh();
         t.ops.push(Op::AddItem { id, item });
+        if clouds.contains(&sh) {
+            t.ops.extend(ecad_electrical::releases::clouds::cloud_ops(cx.ledger.document(), cx.ids, cx.page, id));
+        }
         t.new_items.push((id, *new));
     }
     Ok(())

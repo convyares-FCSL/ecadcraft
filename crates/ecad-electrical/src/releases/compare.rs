@@ -237,6 +237,8 @@ impl<'a> Compare<'a> {
             Subject::Device(x) => Some(named(tag_words(d, x))),
             Subject::Cable(x) => Some(cable_name(d, x)),
             Subject::Aid(x) => Some(match d.aids().get(&x)? {
+                // A cloud marks a change; it is none.
+                Aid::Cloud(_) => return None,
                 Aid::Continuation { .. } => Sentence::new("Continuation {name}").with("name", crate::continuations::display_name(d, x)),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());

@@ -248,6 +248,8 @@ pub enum RevisionRun {
     Tab,
     /// List and mark what changed since the picked revision, or since the last one issued.
     Compare,
+    /// Draw revision clouds round what changed since the last one issued.
+    Clouds,
 }
 
 /// What a Library ribbon button does.
@@ -1213,6 +1215,7 @@ const REVISIONS: &[Group] = &[
         &[
             b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
             b("Compare", Icon::History, None, Run::Shell(ShellRun::Revision(RevisionRun::Compare))),
+            b("Cloud what changed", Icon::Cloud, None, Run::Shell(ShellRun::Revision(RevisionRun::Clouds))),
         ],
         &[],
     ),

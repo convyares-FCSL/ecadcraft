@@ -1452,6 +1452,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("closerevision", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("comparerevisions", "Release ▸ Revisions ▸ Compare"),
     ("closecompare", "Release ▸ Revisions ▸ Compare"),
+    ("cloudchanges", "Release ▸ Revisions ▸ Cloud what changed"),
     ("undoissue", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("cablecores", "Lists ▸ Reports"),
     ("textstyle", "Settings ▸ Standards"),

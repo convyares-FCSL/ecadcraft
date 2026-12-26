@@ -378,7 +378,7 @@ fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInp
 
 /// [`parts_as_of`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
 pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
-    let input = input_in(doc, page, book, total).as_of(doc, when);
+    let input = input_in(doc, page, book, total).as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
 }
 
@@ -394,7 +394,7 @@ pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) ->
 /// issue, and the foot which day it is.
 pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.as_of(doc, when);
+    let input = input.as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
 }
 
@@ -402,6 +402,6 @@ pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>,
 /// page window shows it.
 pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf, sheet: usize) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.as_of(doc, when);
+    let input = input.as_of(doc, page, when);
     sheet_parts(doc, page, &input, reports, total, sheet)
 }

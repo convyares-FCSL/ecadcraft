@@ -67,6 +67,7 @@ impl DocumentOwner for Project {
             clips: &self.clips,
             ids: &mut self.ids,
             tol: self.tolerance,
+            command: c.command,
         });
         let t = match t {
             Ok(t) => t,

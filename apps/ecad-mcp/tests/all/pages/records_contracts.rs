@@ -144,6 +144,7 @@ fn describe_command_shows_the_page_commands() {
         "closerevision",
         "comparerevisions",
         "closecompare",
+        "cloudchanges",
         "undoissue",
     ]);
 }

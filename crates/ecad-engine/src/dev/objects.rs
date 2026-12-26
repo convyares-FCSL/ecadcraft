@@ -586,6 +586,7 @@ fn subject_label(doc: &Document, s: Subject) -> String {
             ecad_model::Aid::Continuation { name: Some(n), .. } => format!("continuation {n}"),
             ecad_model::Aid::Continuation { name: None, .. } => "unnamed continuation".into(),
             ecad_model::Aid::Box(_) => "location box".into(),
+            ecad_model::Aid::Cloud(_) => "revision cloud".into(),
         }),
     };
     t.unwrap_or_else(|| format!("untagged {}", ObjectId::from(s).kind()))

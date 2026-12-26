@@ -63,6 +63,18 @@ they are not printed and nothing is stored for them. Against **Now**, the list f
 
 Typed: `comparerevisions {"from":"A","to":"B"}` (leave `to` out for the drawing as it stands), `closecompare {}`.
 
+## Clouds round what changed
+
+**Cloud what changed**, beside Compare and over its drawing, draws a revision cloud round everything Compare lists between
+the last issued revision (or the one Compare starts from) and the drawing as it stands, on every page. Changes near each
+other share a cloud. A thing removed has its cloud where it was.
+
+They are ordinary [clouds](drawing.md#revision-clouds) of the next revision: move them, delete them, or undo the lot in one
+step. Used again after more changes, it adds clouds only for what has none. A change with no place on a page, such as a
+part number of a device not drawn, has no cloud; generated pages have none.
+
+Typed: `cloudchanges {}`, or `cloudchanges {"from":"A"}`.
+
 ## Pending changes
 
 Once the drawing changes after the newest issue, the title block's revision box shows a marker.

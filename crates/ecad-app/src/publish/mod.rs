@@ -808,7 +808,7 @@ impl App {
         let typed = self.typed_paths();
         let mut choose: Option<crate::shell::pick::PickFor> = None;
         // What every page carries, as the project has it.
-        let mut marks = [(&print::DRAFT, false), (&print::PRINT_DATE, false)];
+        let mut marks = [(&print::CURRENT_CLOUDS, false), (&print::DRAFT, false), (&print::PRINT_DATE, false)];
         let read = self.project.clone().and_then(|p| {
             let flag = |doc: &ecad_model::Document, e| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).flag();
             p.read(&mut self.cad.session, |p, _| marks.map(|(e, _)| flag(p.ledger.document(), e))).ok()
@@ -902,10 +902,8 @@ impl App {
                                 .map_or_else(|| tr!("publish.none_pending").to_string(), |r| tr!("publish.r_pending", r = r.to_string()));
                             ui.label(egui::RichText::new(words).color(c32(s.text_2)));
                         });
-                        let mut off = false;
-                        ecad_widgets::control::switch_row(ui, &mut off, tr!("publish.revision_clouds_since_the_last_release"), false)
-                            .on_disabled_hover_text(tr!("publish.comes_later"));
-                        for ((entry, now), words) in marks.iter_mut().zip([tr!("publish.watermark"), tr!("publish.print_date")]) {
+                        let words = [tr!("publish.current_clouds"), tr!("publish.watermark"), tr!("publish.print_date")];
+                        for ((entry, now), words) in marks.iter_mut().zip(words) {
                             let r = ecad_widgets::control::switch_row(ui, now, words, !read_only);
                             ecad_widgets::prim::author_id(&r, &format!("publish.{}", entry.key));
                             if r.changed() {

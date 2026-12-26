@@ -543,6 +543,8 @@ impl Project {
         let start = std::time::Instant::now();
         match (path, front) {
             (Path::Command, _) => self.redraw_touched(pg, Some(command), pages.as_ref()),
+            // The edit drew its page before its frame was known to change: the first change after an issue, a revision cloud.
+            (Path::Interactive { .. }, _) if self.frame.stale => self.redraw_window(pg, Some(command)),
             (Path::Interactive { .. }, _) => {}
             (Path::History { .. }, Some((was_active, Some(page)))) if self.open_page(pg, page).is_ok() => {
                 // The page the undo or redo changed comes to the front, so the change is seen

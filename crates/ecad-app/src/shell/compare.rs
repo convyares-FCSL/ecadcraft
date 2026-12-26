@@ -1,5 +1,5 @@
 //! Compare revisions: the changes between two issued revisions, or between one and the drawing as it stands, as a list
-//! under the canvas and marked on the pages. A header over the canvas picks the two and closes it.
+//! under the canvas and marked on the pages. A header over the canvas picks the two, draws clouds round what changed, and closes it.
 //!
 //! # Semantics
 //! - The changes are `comparerevisions`' ([`ecad_engine::history::compare`]). Against the drawing as it stands they are read
@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ecad_electrical::releases::compare::{Kind, Outline, Row};
+use ecad_engine::history::clouds::{Cloudchanges, CloudchangesParams};
 use ecad_engine::history::compare::{Closecompare, ClosecompareParams, Comparerevisions, ComparerevisionsParams};
 use ecad_model::{Document, PageId, Pt};
 use ecad_text_macros::{en, tr};
@@ -29,6 +30,8 @@ use crate::shell::{Slots, bar};
 
 /// The header's Close compare button.
 pub const CLOSE: &str = "Close compare";
+/// Its button that draws clouds round what is listed.
+pub const CLOUD: &str = "Cloud what changed";
 /// The author ids of the header's two choices.
 pub const FROM: &str = "ecad.compare.from";
 pub const TO: &str = "ecad.compare.to";
@@ -238,6 +241,11 @@ impl App {
         self.compare_read();
     }
 
+    /// Draw clouds round what changed since revision `from`, or since the newest issued; why not, when it is refused.
+    pub(crate) fn cloud_changes(&mut self, from: Option<String>) -> Option<String> {
+        self.call::<Cloudchanges>(CloudchangesParams { from }).err().map(|e| e.to_string())
+    }
+
     /// Close Compare, dropping what it holds.
     pub fn close_compare(&mut self) {
         self.shell.state.compare = false;
@@ -348,7 +356,7 @@ impl App {
 }
 
 /// The header's width under which its key gives the counts alone.
-const KEY_WORDS_W: f32 = 820.0;
+const KEY_WORDS_W: f32 = 980.0;
 
 /// How many of each kind there are, each after a piece of its line: the marks' key.
 fn key(ui: &mut egui::Ui, rows: &[Row]) {
@@ -377,7 +385,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let hair = Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line));
     crate::shell::fill(ui, head, s.panel);
     ui.painter().hline(head.x_range(), head.bottom() - 0.5, hair);
-    let mut close = false;
+    let (mut close, mut cloud) = (false, false);
     let mut choice: Option<(Option<String>, Option<String>)> = None;
     crate::shell::in_rect(ui, head, "ecad.compare.head", |ui| {
         ui.allocate_ui_with_layout(head.size(), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -408,6 +416,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(space::M);
                 close = ui.add(Button::new(crate::text::label(CLOSE))).clicked();
+                // Clouds are drawn on the drawing as it stands.
+                if t.shell.compare.to.is_none() {
+                    cloud = ui.add(Button::new(crate::text::label(CLOUD))).clicked();
+                }
             });
         });
     });
@@ -431,6 +443,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     }
     if let Some((from, to)) = choice {
         t.compare(from, to);
+    }
+    if cloud {
+        let from = t.shell.compare.from.clone();
+        t.shell.compare.error = t.cloud_changes(from);
     }
     if close {
         t.close_compare();

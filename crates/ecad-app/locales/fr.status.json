@@ -6095,10 +6095,6 @@
     "en": "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",
     "status": "draft"
   },
-  "publish.comes_later": {
-    "en": "Comes later",
-    "status": "draft"
-  },
   "publish.comes_with_output_sets": {
     "en": "Comes with output sets",
     "status": "draft"
@@ -6229,10 +6225,6 @@
   },
   "publish.revision": {
     "en": "Revision",
-    "status": "draft"
-  },
-  "publish.revision_clouds_since_the_last_release": {
-    "en": "Revision clouds since the last release",
     "status": "draft"
   },
   "publish.scale": {

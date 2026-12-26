@@ -382,13 +382,13 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
     }
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    // A location box goes with its outline.
-    let boxes: BTreeSet<ecad_model::AidId> = erased
+    // A location box and a revision cloud go with their outline.
+    let outlined: BTreeSet<ecad_model::AidId> = erased
         .iter()
         .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
-        .filter(|a| crate::locations::box_values(doc, *a).is_some())
+        .filter(|a| doc.aids().get(a).is_some_and(|a| matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Cloud(_))))
         .collect();
-    for a in boxes {
+    for a in outlined {
         if doc.representations_of(Subject::Aid(a)).all(|(id, _)| gone.contains(&id))
             && let Some(aid) = doc.aids().get(&a)
         {
