@@ -134,6 +134,12 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.state_mut().open_new_page_picker(None, false, None, None);
         h.run_steps(3);
         seen.push(("+ page", english_left(&mut h, language)));
+        // The picture of the title block in Project info reads as the pages print: in the drawing's language.
+        run(
+            &mut h,
+            "setdefault",
+            serde_json::json!({"key": "print.language", "level": "project", "value": if language == "fr" { "french" } else { "german" }}),
+        );
         for section in Section::ALL.into_iter().chain([Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);

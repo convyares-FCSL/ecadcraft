@@ -267,6 +267,21 @@ What each one is: [PLC](../design/plc.md).
 | Channel: signal (its kind and exact name) | typed | no: it has its slot's |
 | Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |
 
+## Project
+
+What the title block and the cover print of the project. Each has one box, in **Settings ▸ Project info**, and one place
+in the built-in title block.
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Project title | typed | no |
+| Project number | typed | no |
+| Drawing number | typed | no |
+| Customer | typed | no |
+| Site: where it is built for or stands | typed | no |
+| Company: who makes the drawing | typed | no |
+| Status | typed | no |
+
 ## Page
 
 | Field | Kind | Required |

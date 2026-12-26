@@ -6,7 +6,16 @@
     "shell.wheel.pick_a_connector_pin": "Pick a connector pin first.",
     "shell.name_box.pin_name": "Pin name",
     "terminal_strips.edit.no_fuse_terminal_of_its_own": "Every fuse terminal is on a strip.",
-    "defaults.wires.label_copy_colour": "Colour of a copied number"
+    "defaults.wires.label_copy_colour": "Colour of a copied number",
+    "settings.project.project_title": "Project title",
+    "settings.project.project_number": "Project number",
+    "settings.project.company": "Company",
+    "settings.project.edit_title_block": "Edit title block",
+    "settings.project.lit_where_it_prints": "A lit field prints what is typed below. Click one to go to its box.",
+    "settings.project.printed_nowhere": "No title block prints it.",
+    "settings.project.printed_elsewhere": "Not in this title block; another page's prints it.",
+    "title_blocks.picture.blank": "blank",
+    "settings.project.save_first": "Save or cancel what you typed first."
   },
   "fr": {
     "shell.ribbon.side_panels": "Panneaux",
@@ -15,7 +24,16 @@
     "shell.wheel.pick_a_connector_pin": "Choisissez d'abord une broche de connecteur.",
     "shell.name_box.pin_name": "Nom de la broche",
     "terminal_strips.edit.no_fuse_terminal_of_its_own": "Toutes les bornes à fusible sont sur un bornier.",
-    "defaults.wires.label_copy_colour": "Couleur d'un numéro copié"
+    "defaults.wires.label_copy_colour": "Couleur d'un numéro copié",
+    "settings.project.project_title": "Titre du projet",
+    "settings.project.project_number": "Numéro de projet",
+    "settings.project.company": "Société",
+    "settings.project.edit_title_block": "Modifier le cartouche",
+    "settings.project.lit_where_it_prints": "Un champ éclairé imprime ce qui est saisi ci-dessous. Cliquez dessus pour aller à sa case.",
+    "settings.project.printed_nowhere": "Aucun cartouche ne l'imprime.",
+    "settings.project.printed_elsewhere": "Pas dans ce cartouche ; celui d'une autre page l'imprime.",
+    "title_blocks.picture.blank": "vide",
+    "settings.project.save_first": "Enregistrez ou annulez d'abord votre saisie."
   },
   "de": {
     "shell.ribbon.side_panels": "Bereiche",
@@ -24,6 +42,15 @@
     "shell.wheel.pick_a_connector_pin": "Zuerst einen Steckerpin wählen.",
     "shell.name_box.pin_name": "Pin-Name",
     "terminal_strips.edit.no_fuse_terminal_of_its_own": "Alle Sicherungsklemmen sitzen auf einer Leiste.",
-    "defaults.wires.label_copy_colour": "Farbe einer kopierten Nummer"
+    "defaults.wires.label_copy_colour": "Farbe einer kopierten Nummer",
+    "settings.project.project_title": "Projekttitel",
+    "settings.project.project_number": "Projektnummer",
+    "settings.project.company": "Firma",
+    "settings.project.edit_title_block": "Schriftfeld bearbeiten",
+    "settings.project.lit_where_it_prints": "Ein hervorgehobenes Feld druckt, was unten eingegeben ist. Ein Klick darauf führt zu seinem Feld.",
+    "settings.project.printed_nowhere": "Kein Schriftfeld druckt es.",
+    "settings.project.printed_elsewhere": "Nicht in diesem Schriftfeld; das einer anderen Seite druckt es.",
+    "title_blocks.picture.blank": "leer",
+    "settings.project.save_first": "Zuerst die Eingaben speichern oder abbrechen."
   }
 }

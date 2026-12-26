@@ -331,7 +331,7 @@ fn cover_texts(h: &mut H, cover: PageId) -> Vec<String> {
 #[test]
 fn the_cover_draws_its_blocks_and_notes() {
     let mut h = H::new(5420);
-    h.run("projectprops", json!({"title": "Pump station", "customer": "Northfield", "props": {"site": "Pump house 2", "cover.notes": "a\nb"}}))
+    h.run("projectprops", json!({"title": "Pump station", "customer": "Northfield", "site": "Pump house 2", "props": {"cover.notes": "a\nb"}}))
         .unwrap();
     let cover = page(&mut h, json!({"generated": "cover"}));
     let t = cover_texts(&mut h, cover);
@@ -1065,7 +1065,7 @@ fn the_cover_draws_every_block() {
     let (mut h, cover, sch) = with_cover(0x54_0801);
     h.run(
         "projectprops",
-        json!({"title": "Pump skid", "customer": "Northfield", "props": {"site": "Hull", "cover.notes": "First note\nSecond note"}}),
+        json!({"title": "Pump skid", "customer": "Northfield", "site": "Hull", "props": {"cover.notes": "First note\nSecond note"}}),
     )
     .unwrap();
     h.run("revision", json!({"description": "First issue", "drawn": "TS", "date": "2026-11-14"})).unwrap();

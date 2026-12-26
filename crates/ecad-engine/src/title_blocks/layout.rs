@@ -26,7 +26,7 @@ pub const RED_ACI: u8 = 1;
 pub(crate) const TICK_MM: f64 = 3.0;
 use ecad_electrical::title_blocks::INSET_MM;
 /// Gap under a caption before the value area, mm.
-pub(crate) const CAPTION_GAP_MM: f64 = 1.5;
+pub const CAPTION_GAP_MM: f64 = 1.5;
 /// The most of a revision row its text may fill: a fit bound (it keeps a large `TitleValue` style
 /// inside the row), not a text size.
 pub(crate) const ROW_FILL: f64 = 0.7;

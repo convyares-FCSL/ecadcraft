@@ -164,9 +164,9 @@ written".
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
 
-- **Settings ▸ Project info**: title, drawing number,
-  customer, status, the default function and location, and other properties, with a preview of
-  the title block. It also holds the project's list of functions and locations
+- **Settings ▸ Project info**: project title, project number, drawing number, customer, site, company and status, the
+  default function and location, and other properties. At the top is a picture of the title block of the page shown
+  ([Title blocks](pages.md#title-blocks)). It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
 - **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
   what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each

@@ -585,7 +585,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | --- | --- | --- | --- |
 | SET-1 | A UK or an EU style to start from: pick one, add a logo, draw. Saved as a file of its own for new projects, with the differences shown before it is applied ([brief](briefs/company-standard-file.md)) | Not built | Review |
 | SET-2 | A short everyday settings list, with the rest behind Advanced | Not built | Review |
-| SET-4 | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Placeholder | Design |
+| SET-4 W | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Built: a picture of the title block in **Settings ▸ Project info** with each field lit where it prints | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 | Which fields are required, set in Settings, Checks | Commands only | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |

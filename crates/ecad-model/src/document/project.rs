@@ -624,8 +624,12 @@ crate::word_enum! {
         Title,
         #[strum(serialize = "drawing_number")]
         DrawingNumber,
+        #[strum(serialize = "project_number")]
+        ProjectNumber,
         Customer,
         Site,
+        /// Whose drawing it is: the company that makes it.
+        Company,
         Status,
         #[strum(serialize = "cover.notes")]
         Notes,
@@ -642,9 +646,14 @@ pub struct ProjectInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing_number: Option<InfoText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_number: Option<InfoText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer: Option<InfoText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<InfoText>,
+    /// The company that makes the drawing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub company: Option<InfoText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<InfoText>,
     /// The cover's notes, one per line.
@@ -663,8 +672,10 @@ impl ProjectInfo {
         match f {
             InfoField::Title => self.title.as_ref().map(Text::as_str),
             InfoField::DrawingNumber => self.drawing_number.as_ref().map(Text::as_str),
+            InfoField::ProjectNumber => self.project_number.as_ref().map(Text::as_str),
             InfoField::Customer => self.customer.as_ref().map(Text::as_str),
             InfoField::Site => self.site.as_ref().map(Text::as_str),
+            InfoField::Company => self.company.as_ref().map(Text::as_str),
             InfoField::Status => self.status.as_ref().map(Text::as_str),
             InfoField::Notes => self.notes.as_ref().map(crate::naming::text::LongText::as_str),
         }
@@ -681,8 +692,10 @@ impl ProjectInfo {
         match f {
             InfoField::Title => out.title = line(v)?,
             InfoField::DrawingNumber => out.drawing_number = line(v)?,
+            InfoField::ProjectNumber => out.project_number = line(v)?,
             InfoField::Customer => out.customer = line(v)?,
             InfoField::Site => out.site = line(v)?,
+            InfoField::Company => out.company = line(v)?,
             InfoField::Status => out.status = line(v)?,
             InfoField::Notes => out.notes = v.map(Notes::new).transpose()?,
         }

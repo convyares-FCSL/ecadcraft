@@ -21,6 +21,7 @@ pub mod draft;
 pub(crate) mod frame_popover;
 pub mod inspector;
 pub mod list;
+pub(crate) mod picture;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
@@ -292,12 +293,20 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
         .collect()
 }
 
-/// The sample page: the page open in Draw, else the first page.
-fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleBlockLayout) -> Option<Sample> {
+/// The sample page: the page open in Draw, else the first page, with `layout` for its block or its own.
+fn sample_of(p: &ecad_engine::project::Project, active: Option<PageId>, layout: Option<&TitleBlockLayout>) -> Option<Sample> {
+    let doc = p.ledger.document();
     let page = active.filter(|p| doc.pages().contains_key(p)).or_else(|| doc.page_order().first().copied())?;
     let book = Book::of(doc);
-    let mut input = FrameInput::of(doc, page, &book);
-    input.block.layout = Arc::new(layout.clone());
+    let mut input = ecad_engine::pages::generated::input_of(doc, page, p.last_reports()).0;
+    if let Some(l) = layout {
+        input.block.layout = Arc::new(l.clone());
+    }
+    let mut props = doc.display().clone();
+    props.extend(<ecad_model::InfoField as ecad_model::Word>::ALL.iter().filter_map(|f| {
+        let v = doc.project().info.get(*f)?;
+        Some((ecad_model::Word::word(*f).to_string(), v.to_string()))
+    }));
     let issued = ecad_electrical::releases::revisions::issued(doc).into_iter().next();
     let newest = ecad_electrical::releases::revisions::FIELDS
         .iter()
@@ -308,7 +317,7 @@ fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleB
             (f, v)
         })
         .collect();
-    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props: doc.display().clone(), newest, input })
+    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input })
 }
 
 impl App {
@@ -344,7 +353,7 @@ impl App {
         let layout = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone());
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(doc, active, l)))
+            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))))
         });
         let Ok((rows, sample)) = read else { return };
         let ed = &mut self.library.tb;
@@ -379,7 +388,7 @@ impl App {
         let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
         let active = self.panel.active;
         if let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
-            self.library.tb.sample_data = p.read(&mut self.cad.session, |p, _| sample_of(p.ledger.document(), active, &layout)).ok().flatten();
+            self.library.tb.sample_data = p.read(&mut self.cad.session, |p, _| sample_of(p, active, Some(&layout))).ok().flatten();
         }
     }
 
@@ -575,10 +584,15 @@ impl App {
 
     /// The images the draft's logos show, read when they are first shown.
     fn tb_logos(&mut self, ctx: &egui::Context) {
-        let Some(d) = &self.library.tb.draft else { return };
+        let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
+        self.library.tb.logos = self.logos_of(ctx, &layout);
+    }
+
+    /// The images the logos of `layout` show.
+    fn logos_of(&mut self, ctx: &egui::Context, layout: &TitleBlockLayout) -> Logos {
         let empty = |i: &BlockItem| matches!(i, BlockItem::Logo { image: None, prims, .. } if prims.is_empty());
-        let shows_project = d.now.layout.items.iter().any(empty);
-        let mut wanted: Vec<ImageId> = d.now.layout.logos().collect();
+        let shows_project = layout.items.iter().any(empty);
+        let mut wanted: Vec<ImageId> = layout.logos().collect();
         let project = self.read_doc(|d| d.settings().logo).flatten().filter(|_| shows_project);
         wanted.extend(project);
         let images = if wanted.is_empty() {
@@ -586,7 +600,7 @@ impl App {
         } else {
             self.image_previews(ctx, &wanted).into_iter().map(|p| (p.image, (p.name, p.picture))).collect()
         };
-        self.library.tb.logos = Logos { images, project };
+        Logos { images, project }
     }
 
     /// The file of a logo: a PNG or JPEG is added to the project's images, a DXF is read as a drawing.

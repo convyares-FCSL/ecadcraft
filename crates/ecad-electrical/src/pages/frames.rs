@@ -37,7 +37,7 @@ pub const TABLE_ROWS: usize = 7;
 pub const TITLE: &str = "title";
 
 /// The text project property `key` holds: a field of the project's info:
-/// `title`, `drawing_number`, `customer`, `site`, `status`, `cover.notes`), else the free
+/// (`title`, `drawing_number`, `project_number`, `customer`, `site`, `company`, `status`, `cover.notes`), else the free
 /// property. The one reader of both.
 pub fn project_text(doc: &Document, key: &str) -> Option<String> {
     match <ecad_model::InfoField as ecad_model::Word>::parse(key) {
@@ -62,6 +62,12 @@ pub const CUSTOMER: &str = "customer";
 pub const DRAWING_NUMBER: &str = "drawing_number";
 
 pub const STATUS: &str = "status";
+
+pub const PROJECT_NUMBER: &str = "project_number";
+
+pub const SITE: &str = "site";
+
+pub const COMPANY: &str = "company";
 
 /// Words offered for the project's status; any text is allowed.
 pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];

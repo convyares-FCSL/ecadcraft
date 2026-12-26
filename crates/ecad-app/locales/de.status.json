@@ -3935,10 +3935,6 @@
     "en": "none yet",
     "status": "draft"
   },
-  "inspector.device.not_available_yet": {
-    "en": "Not available yet",
-    "status": "draft"
-  },
   "inspector.device.notes_and_attributes": {
     "en": "Notes and attributes",
     "status": "draft"
@@ -6987,10 +6983,6 @@
     "en": "Pages and sheets",
     "status": "draft"
   },
-  "settings.project.comes_with_project_details": {
-    "en": "Comes with project details",
-    "status": "draft"
-  },
   "settings.project.current": {
     "en": "Current",
     "status": "draft"
@@ -7001,10 +6993,6 @@
   },
   "settings.project.customer": {
     "en": "Customer",
-    "status": "draft"
-  },
-  "settings.project.customer_reference": {
-    "en": "Customer reference",
     "status": "draft"
   },
   "settings.project.defaults_for_this_project": {
@@ -7039,10 +7027,6 @@
     "en": "{n}  of {pages}",
     "status": "draft"
   },
-  "settings.project.optional_prints_on_the_cover_sheet": {
-    "en": "Optional, prints on the cover sheet",
-    "status": "draft"
-  },
   "settings.project.other_properties": {
     "en": "Other properties",
     "status": "draft"
@@ -7073,10 +7057,6 @@
   },
   "settings.project.title": {
     "en": "Title",
-    "status": "draft"
-  },
-  "settings.project.where_each_field_comes_from_comes": {
-    "en": "Where each field comes from: comes later",
     "status": "draft"
   },
   "settings.project_info": {
