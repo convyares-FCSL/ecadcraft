@@ -6,11 +6,14 @@
 //!   width by its middle.
 //! - A text is hit anywhere in its box, turned with it. A filled shape is hit anywhere inside, except by a click in a
 //!   placed block: there its edges count, so a symbol's background does not catch every click meant for what is on it.
+//! - A blank area is hit by its edges, wherever it stands and whether or not they are drawn. A hole is not part of it.
 //! - The shape drawn last is on top, and a click takes the topmost.
 //! - A window or a window polygon takes what is drawn wholly inside it; a crossing one also what it touches.
 //! - Selections are in draw order, [`pick_all`] topmost first.
 //!
 //! Excluded: which of them a command accepts, and the ways to ask for one (window, crossing, last); that is the session's.
+
+use std::collections::HashMap;
 
 use super::doc::{BlockBoundsCache, Drawing, Entity, EntityKind, Handle, entity_bounds_cached};
 use super::geom::{Bounds2, Line, Vec2, line_line, point_in_polygon};
@@ -24,6 +27,8 @@ struct Drawn {
     lines: Vec<Vec<Vec2>>,
     /// Closed areas.
     areas: Vec<Vec<Vec2>>,
+    /// Pieces of areas whose edges are among the lines; the seams between the pieces are nothing to hit.
+    insides: Vec<[Vec2; 3]>,
     /// The points a window must hold, when they are not those of the lines and areas: a text's letters.
     ink: Option<Vec<Vec2>>,
 }
@@ -47,7 +52,12 @@ impl Drawn {
                     let pts = list.points(m);
                     match m.kind {
                         Kind::Polyline | Kind::Point | Kind::Picture => out.lines.push(pts.to_vec()),
-                        Kind::Tris | Kind::Mask => out.areas.extend(pts.as_chunks::<3>().0.iter().map(|t| t.to_vec())),
+                        Kind::Tris => out.areas.extend(pts.as_chunks::<3>().0.iter().map(|t| t.to_vec())),
+                        Kind::Mask => {
+                            let pieces = pts.as_chunks::<3>().0;
+                            out.lines.extend(rim(pieces));
+                            out.insides.extend(pieces);
+                        }
                     }
                 }
             }
@@ -67,6 +77,11 @@ impl Drawn {
         lines.chain(areas).map(|(a, b)| Line::new(*a, *b))
     }
 
+    /// What it covers.
+    fn fills(&self) -> impl Iterator<Item = &[Vec2]> {
+        self.areas.iter().map(Vec::as_slice).chain(self.insides.iter().map(|t| t.as_slice()))
+    }
+
     fn points(&self) -> impl Iterator<Item = Vec2> {
         self.lines.iter().chain(&self.areas).flatten().copied()
     }
@@ -82,6 +97,17 @@ impl Drawn {
     fn crosses(&self, line: &Line) -> bool {
         self.edges().any(|e| line_line(line, &e).is_some())
     }
+}
+
+/// The edges of the area `pieces` make together: the sides that only one of them has.
+fn rim(pieces: &[[Vec2; 3]]) -> impl Iterator<Item = Vec<Vec2>> {
+    let key = |p: Vec2| (p.x.to_bits(), p.y.to_bits());
+    let mut sides: HashMap<_, (Vec2, Vec2, usize)> = HashMap::new();
+    for (a, b) in pieces.iter().flat_map(|[a, b, c]| [(*a, *b), (*b, *c), (*c, *a)]) {
+        let ends = if key(a) < key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
+        sides.entry(ends).or_insert((a, b, 0)).2 += 1;
+    }
+    sides.into_values().filter(|(.., times)| *times == 1).map(|(a, b, _)| vec![a, b])
 }
 
 /// The shapes that can be selected and may draw something in `area`, in draw order. The box is a quick one, a guess for a
@@ -141,7 +167,7 @@ pub fn select_window(d: &Drawing, window: Bounds2, crossing: bool) -> Vec<Handle
         // Lines reach in, or the window lies in a filled area.
         drawn.points().any(|p| window.contains(p))
             || sides().any(|side| drawn.crosses(&side))
-            || drawn.areas.iter().any(|a| corners.iter().any(|c| point_in_polygon(a, *c)))
+            || drawn.fills().any(|a| corners.iter().any(|c| point_in_polygon(a, *c)))
     };
     near(d, window).filter(takes).map(|e| e.handle).collect()
 }
