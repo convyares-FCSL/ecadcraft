@@ -150,6 +150,7 @@ pub const fn of_app(app: App) -> Reach {
         App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
         App::Finalise => Command("finalise"),
         // The action names the command its template types: [`of_action`] reads it.
+        App::RenamePin => Command("pinlabel"),
         App::Template => Window("types the action's own command in the command field"),
         App::NewSymbol => Command("symbolnew"),
         App::EditSymbol => Command("symboledit"),
@@ -185,6 +186,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
             b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),
             b"wireorder" => Command("showwireorder"),
+            b"hiddentext" => Command("hiddentext"),
             b"teeform" => Command("setdefault"),
             // Any other mode names no command, and the test says so.
             _ => Command(""),
@@ -273,6 +275,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             TerminalsRun::Accessory => Command("accessory"),
             TerminalsRun::Paste => Command("strippaste"),
             TerminalsRun::PlaceByRule => Command("placebyrule"),
+            TerminalsRun::ToPosition => Command("toposition"),
         },
         ShellRun::Potential(_) => Command("wiresettings"),
         ShellRun::PanelLabel(l) => Command(match l {
@@ -292,6 +295,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Library(l) => match l {
             LibraryRun::Edit => Command("symboledit"),
             LibraryRun::Place => Command("place"),
+            LibraryRun::FromDrawing => Command("convertcomponent"),
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(EDITOR),
             LibraryRun::NewBlock => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),

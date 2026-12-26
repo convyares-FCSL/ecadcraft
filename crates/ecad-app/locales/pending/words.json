@@ -1,11 +1,29 @@
 {
   "en": {
-    "shell.ribbon.side_panels": "Panels"
+    "shell.ribbon.side_panels": "Panels",
+    "commands.actions.copy_number": "Copy number",
+    "commands.actions.symbol_from_drawing": "Symbol from drawing",
+    "shell.wheel.pick_a_connector_pin": "Pick a connector pin first.",
+    "shell.name_box.pin_name": "Pin name",
+    "terminal_strips.edit.no_fuse_terminal_of_its_own": "Every fuse terminal is on a strip.",
+    "defaults.wires.label_copy_colour": "Colour of a copied number"
   },
   "fr": {
-    "shell.ribbon.side_panels": "Panneaux"
+    "shell.ribbon.side_panels": "Panneaux",
+    "commands.actions.copy_number": "Copier le numéro",
+    "commands.actions.symbol_from_drawing": "Symbole depuis le dessin",
+    "shell.wheel.pick_a_connector_pin": "Choisissez d'abord une broche de connecteur.",
+    "shell.name_box.pin_name": "Nom de la broche",
+    "terminal_strips.edit.no_fuse_terminal_of_its_own": "Toutes les bornes à fusible sont sur un bornier.",
+    "defaults.wires.label_copy_colour": "Couleur d'un numéro copié"
   },
   "de": {
-    "shell.ribbon.side_panels": "Bereiche"
+    "shell.ribbon.side_panels": "Bereiche",
+    "commands.actions.copy_number": "Nummer kopieren",
+    "commands.actions.symbol_from_drawing": "Symbol aus Zeichnung",
+    "shell.wheel.pick_a_connector_pin": "Zuerst einen Steckerpin wählen.",
+    "shell.name_box.pin_name": "Pin-Name",
+    "terminal_strips.edit.no_fuse_terminal_of_its_own": "Alle Sicherungsklemmen sitzen auf einer Leiste.",
+    "defaults.wires.label_copy_colour": "Farbe einer kopierten Nummer"
   }
 }

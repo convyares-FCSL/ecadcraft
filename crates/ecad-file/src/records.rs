@@ -294,7 +294,8 @@ pub struct Route {
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
-    /// Where its wire labels sit, millimetres along it from its first point, one per leg moved; left out for the automatic places.
+    /// Where its wire labels sit, millimetres along it from its first point: its number's own place, then its copies in the order made
+    /// (for a cable drawn as text, one per leg moved); left out for the automatic places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub label_at: Vec<f64>,
     /// Where its cable's length text sits, millimetres along it from its first point; left out for the automatic place.

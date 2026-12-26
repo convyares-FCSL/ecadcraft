@@ -20,6 +20,7 @@ use crate::reports::panel::{accessory_menu, accessory_menu_at};
 use crate::shell::Workspace;
 use crate::shell::ribbon::Greyed;
 use crate::shell::state::Tab;
+use ecad_electrical::terminal_strips::commands::levels::{Toposition, TopositionParams};
 use ecad_electrical::terminal_strips::commands::levels_apart::{Todevice, TodeviceParams};
 use ecad_electrical::terminal_strips::commands::paste::{Strippaste, StrippasteParams};
 use ecad_electrical::terminal_strips::rule::{Placebyrule, PlacebyruleParams};
@@ -36,6 +37,11 @@ pub(crate) enum TerminalRow {
     Terminal,
     Accessory,
 }
+
+/// The list of fuse terminals Make strip position opens: a row's height, the most rows before it pages, and its width.
+const FUSE_ROW_H: f32 = 28.0;
+const FUSE_ROWS: usize = 12;
+const FUSE_LIST_W: f32 = 200.0;
 
 impl crate::shell::app::App {
     /// The strip the terminal manager shows, and the row picked in it.
@@ -106,7 +112,7 @@ impl crate::shell::app::App {
         match (run, self.picked_position()) {
             (TerminalsRun::New, _) | (TerminalsRun::Renumber | TerminalsRun::Insert, Some(_)) => Ok(()),
             (_, None) => no(tr!("terminal_strips.edit.no_strip_yet")),
-            (TerminalsRun::Accessory | TerminalsRun::PlaceByRule | TerminalsRun::Paste, Some(_)) => Ok(()),
+            (TerminalsRun::Accessory | TerminalsRun::ToPosition | TerminalsRun::PlaceByRule | TerminalsRun::Paste, Some(_)) => Ok(()),
             (TerminalsRun::JumperBar, Some((strip, _))) if self.picked_blocks(strip).len() < 2 => no(tr!("terminal_strips.edit.pick_two_to_join")),
             (TerminalsRun::JumperBar, Some(_)) => Ok(()),
             (TerminalsRun::RemoveJumperBar, Some((strip, _))) => self.picked_bar(strip).map(|_| ()).or_else(no),
@@ -148,6 +154,10 @@ impl crate::shell::app::App {
             TerminalsRun::PlaceByRule => return self.place_by_rule(),
             TerminalsRun::Accessory => {
                 self.ribbon.accessories = true;
+                return;
+            }
+            TerminalsRun::ToPosition => {
+                self.ribbon.fuses = true;
                 return;
             }
             TerminalsRun::JumperBar => {
@@ -349,6 +359,63 @@ impl crate::shell::app::App {
                 }
             }
             Err(e) => self.position_edited(row, Some(e.to_string())),
+        }
+    }
+
+    /// The list Make strip position opens under `under`: the fuse terminals that are devices of their own. The one chosen
+    /// becomes a terminal of the strip picked, and is picked there.
+    pub(crate) fn show_fuse_terminals(&mut self, ui: &egui::Ui, under: egui::Rect) {
+        if !self.ribbon.fuses {
+            return;
+        }
+        let strip = self.picked_position().map(|(strip, _)| strip).filter(|_| self.terminals_run_enabled(TerminalsRun::ToPosition).is_ok());
+        let (Some(strip), Some(p)) = (strip, self.project.clone()) else {
+            self.ribbon.fuses = false;
+            return;
+        };
+        let fuses = p
+            .read(&mut self.cad.session, |p, _| {
+                let doc = p.ledger.document();
+                let own = doc.devices().keys().filter(|d| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, **d).is_some());
+                let mut v: Vec<(String, DeviceId)> = own.map(|d| (ecad_electrical::devices::tags::tag_words(doc, *d), *d)).collect();
+                v.sort_by_cached_key(|(tag, _)| ecad_electrical::references::devices::table::natural_key(tag));
+                v
+            })
+            .unwrap_or_default();
+        let mut chosen = None;
+        egui::Popup::new(egui::Id::unique("ecad.ribbon.fuses"), ui.ctx().clone(), under, ui.layer_id())
+            .kind(egui::PopupKind::Menu)
+            .open_bool(&mut self.ribbon.fuses)
+            .style(egui::containers::menu::menu_style)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                if fuses.is_empty() {
+                    ui.label(tr!("terminal_strips.edit.no_fuse_terminal_of_its_own"));
+                    return;
+                }
+                let height = FUSE_ROW_H * (fuses.len() + 1).min(FUSE_ROWS) as f32;
+                ui.allocate_ui(egui::vec2(FUSE_LIST_W, height), |ui| {
+                    ecad_widgets::paging::list(ui, egui::Id::unique("ecad.ribbon.fuses.list"), fuses.len(), FUSE_ROW_H, None, |ui, i| {
+                        if let Some((tag, device)) = fuses.get(i)
+                            && ui.button(tag).clicked()
+                        {
+                            chosen = Some(*device);
+                        }
+                    });
+                });
+            });
+        if crate::shell::keys::escape_pressed(ui.ctx()) {
+            self.ribbon.fuses = false;
+        }
+        let Some(device) = chosen else { return };
+        self.ribbon.fuses = false;
+        match self.call::<Toposition>(TopositionParams { device, strip: Some(strip), position: None }) {
+            Ok(r) => {
+                if let Some(v) = self.dialogs.reports.as_mut() {
+                    v.connection_points.pick = Some((strip, r.position));
+                }
+            }
+            Err(e) => self.ribbon.said = Some(e.to_string()),
         }
     }
 

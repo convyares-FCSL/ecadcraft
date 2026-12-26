@@ -36,6 +36,8 @@ pub const ROTATION: &str = "ecad.inspector.layout.rotation";
 pub(crate) const MIRROR: &str = "ecad.inspector.layout.mirror";
 pub const CONTACT_TABLE: &str = "ecad.inspector.layout.contacts";
 pub(crate) const CONTACT_ROWS: &str = "ecad.inspector.layout.contact-rows";
+/// The button that makes an additional main symbol the main one.
+pub(crate) const MAIN_SYMBOL: &str = "ecad.inspector.symbol.main";
 /// The button that resets every text set here.
 pub(crate) const RESET_TEXTS: &str = "Reset to standard";
 /// A text's position box: `<POSITION>.<its row>` (the tag is row 0, then each labelled point), its shown box
@@ -111,6 +113,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         ui.label(w::rich(ui, standard, ui_type::SMALL, w::text_3()));
     });
     cx.insp.show_symbol_update(ui, cx.writable, out);
+    if let Some(rep) = d.rep.filter(|_| d.additional && cx.writable) {
+        let label = tr!("commands.actions.make_main_symbol");
+        let r = ui.add(ecad_widgets::prim::Button::new(label).small());
+        ecad_widgets::prim::author_id(&r, MAIN_SYMBOL);
+        if r.clicked() {
+            out.push(InspectorAction::RunLine(Ok(format!("mainsymbol {}", serde_json::json!({"representation": rep.hex()})))));
+        }
+    }
     // A contact table selected: only its own settings.
     let table = cx.insp.table;
     if !table {

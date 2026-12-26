@@ -358,13 +358,16 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
-**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+Space **Wire number at another
-place** and click the wire wherever the number helps: it is shown there too, and stays where it was. Enter ends it. A wire you place a number on
+**The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
+(Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
+Enter ends it. On the wire's wheel, **Copy number** beside **Fix number** puts the copy where you right-clicked. A copy is
+drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
+number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
 **Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
-`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the second one along the
-wire (they count from 0), to move it with `at` or take it away with `"reset":true`.
+`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
+(0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
 
 - **Fix a number:** the wire wheel's **Fix number** (or Ctrl+Space **Fix wire number**), type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.

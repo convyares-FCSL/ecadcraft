@@ -59,7 +59,7 @@ Single pins and pin pairs can also be placed from the symbol picker (`socket4`, 
 - From the datasheet, a connector takes **Rated current per contact**, **Rated voltage**, **IP rating
   (mated)** and **Largest cross-section**, one field at a time. They show in the inspector's Device tab
   and in a BOM rating column; a connector draws no rating line.
-- **Rename pin** (search with Ctrl+Space, or `pinlabel`) renames a pin on both halves, or moves one drawn
+- **Rename pin** (on the pin's wheel beside **Edit symbol**: it asks for the name in a box; or `pinlabel`) renames a pin on both halves, or moves one drawn
   pin to its half's next free pin.
 - The BOM has one row per half, each at its own location, with its own description (`D-sub socket,
   9-way`, `D-sub plug, 9-way`). A connector bought as one part, both halves under one number, takes that part itself

@@ -61,17 +61,19 @@ prompts; Enter finishes, Esc cancels).",
 newpage, openpage, ecadinspect. Drawing commands work as usual.",
 ];
 
-/// What the page name box does on OK.
+/// What the name box does on OK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameBoxKind {
     /// `newpage` with the typed title; the new page is shown.
     New,
     /// `renamepage` of this page with the typed title.
     Rename(PageId),
+    /// `pinlabel` of this connector pin with the typed name.
+    Pin(ecad_model::ConnectionPointId),
 }
 
-/// The small page name box opened by the New Page tool and Rename Page and the Project
-/// panel's **+**: prefilled, OK or Enter runs one command (one transaction,
+/// The small name box opened by the New Page tool, Rename Page, the Project
+/// panel's **+** and Rename pin: prefilled, OK or Enter runs one command (one transaction,
 /// one `u`), Cancel or Esc does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameBox {
@@ -360,6 +362,8 @@ pub struct Seen {
     pub(crate) book_pages: Option<((u64, u64, Option<u64>), usize)>,
     /// The pages show Wire order (the open project's view, read each frame).
     pub(crate) wire_order: bool,
+    /// The pages show hidden text (the open project's view, read each frame).
+    pub(crate) hidden_text: bool,
     /// The open project draws its T's as angles (its setting, read each frame).
     pub(crate) tee_angle: bool,
     /// The Labels card showed a device's BOM number in the last frame.
@@ -545,6 +549,7 @@ impl App {
                 followed: None,
                 book_pages: None,
                 wire_order: false,
+                hidden_text: false,
                 tee_angle: false,
                 bom_number_shown: false,
                 props_seen: None,

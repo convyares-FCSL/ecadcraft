@@ -204,7 +204,7 @@ fn a_cable_is_duplicated_and_the_copy_deleted() {
 }
 
 /// Every list's ribbon has room for its buttons that work. Only the Editors group (Split, Detach, New window), which every
-/// screen has, folds away where there is no room for it.
+/// screen has, folds away where there is no room for it. A button used now and then may be in its group's list instead.
 #[test]
 fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
     let (_tmp, mut h, _) = demo("rows-ribbons");
@@ -214,15 +214,23 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
         h.run_steps(6);
         let (workspace, tab) = list.home();
         let groups = ecad_app::commands::ribbon::groups(workspace, tab, Default::default());
-        for b in groups
-            .iter()
-            .filter(|g| g.caption != "Editors")
-            .flat_map(|g| g.buttons)
-            .filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_)))
-        {
-            let named = |l: String| l.strip_prefix(b.label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
-            if !h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named)) {
-                missing.push((list, b.label));
+        let on_screen = |h: &H, label: &str| {
+            let named = |l: String| l.strip_prefix(label).is_some_and(|rest| rest.is_empty() || rest.starts_with(" ("));
+            h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(|n| n.accesskit_node().label().is_some_and(named))
+        };
+        for g in groups.iter().filter(|g| g.caption != "Editors") {
+            for b in g.buttons.iter().filter(|b| !matches!(b.run, ecad_app::commands::ribbon::Run::Off(_))) {
+                let mut found = on_screen(&h, b.label);
+                if !found && b.early {
+                    h.state_mut().ribbon.open = Some(g.caption);
+                    h.run_steps(3);
+                    found = on_screen(&h, b.label);
+                    h.state_mut().ribbon.open = None;
+                    h.run_steps(3);
+                }
+                if !found {
+                    missing.push((list, b.label));
+                }
             }
         }
     }

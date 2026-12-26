@@ -116,7 +116,7 @@ command line says so.
 - Hovering any of its main symbols says where the others are (**Also drawn on: 110/B3**). A row of **Where it is
   drawn** goes to one, and so does `refgoto {"source": "<symbol id>"}` from a main symbol with no contacts (with them,
   give the `target`).
-- **Make main symbol** (Ctrl+Space, or `mainsymbol {"representation": id}`) makes an additional main symbol
+- **Make main symbol** (on the symbol's wheel beside **Edit symbol**, in Properties under **Symbol**, or `mainsymbol {"representation": id}`) makes an additional main symbol
   the main one; the main one it had becomes additional.
 - An additional main symbol never removes a drawing: a PLC CPU placed from the PLC list and then drawn
   again with a symbol of your own is drawn twice. To keep only your symbol, delete the first drawing and
@@ -132,8 +132,8 @@ command line says so.
 Two or more symbols of one device that work together, such as an emergency stop's two contacts drawn side by side,
 can be joined by a **mechanical link**: a dashed line between them, with the tag shown once.
 
-- **Link symbols** (Ctrl+Space, or `linksymbols`): click the symbol that keeps the tag, then the others, then Enter. The
-  others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
+- **Link symbols** (Draw ▸ Schematic ▸ Place, or `linksymbols`): click the symbol that keeps the tag, then the others,
+  then Enter. From a symbol's wheel, beside **Edit symbol**, that symbol keeps the tag. The others' tags are hidden. `linksymbols {"symbols": [id, …]}` does the same, the first ID leading.
 - The line runs from one symbol's edge into the next one as far as its blade, straight across when they sit side by
   side or one above the other, with one bend when they are offset both ways. It is drawn on the `ECAD-LINKS` layer
   and follows the symbols when they move; it is never stored as drawing.
@@ -476,12 +476,13 @@ Enter or **Run**.
 
 1. **Draw a rectangle.** `line 0,0 40,0 40,20 0,20 c` draws four lines.
 2. **Make it a device.** Select the four lines by dragging a box around them, then type
-   `convertcomponent` (or Ctrl+Space **Make component**). The reply is
+   `convertcomponent` (or click **Symbol from drawing** in Library ▸ Symbols). The reply is
    `Device <id> created from 4 objects.` Note the ID. The rectangle now selects as one.
 3. **Give it a connection point.**
    `addconnectionpoint {"handle":"<handle of the right-hand line>","at":[40,10]}` puts connection
    point `1` at 40,10 on the right-hand edge. Or type `addconnectionpoint` alone, then `40,10`,
-   Enter, and Enter again to finish; clicking on an edge works too, and `N` names the next point.
+   Enter, and Enter again to finish; clicking on an edge works too, and `N` names the next point. The device's wheel has
+   **Add connection point** beside **Make symbol**.
 4. **Place a coil.** `place {"at":[100,0],"rotation":90}` places the coil turned 90°; its
    connection points land at 95,0 and 105,0.
 5. **Wire them.** `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`. Both ends land on connection

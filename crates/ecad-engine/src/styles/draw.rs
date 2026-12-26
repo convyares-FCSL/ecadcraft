@@ -242,6 +242,8 @@ pub struct DrawStyles {
     pub rules: fonts::DrawStyles,
     /// The sheet the texts are drawn on: a style's colour code takes that sheet's colour.
     pub sheet: &'static ecad_model::palette::Sheet,
+    /// The colour of a copy of a wire's number; none: as the number.
+    pub number_copy: Option<ecad_canvas::doc::color::Rgb>,
 }
 
 impl std::ops::Deref for DrawStyles {
@@ -255,7 +257,8 @@ impl std::ops::Deref for DrawStyles {
 impl DrawStyles {
     /// Resolve every kind's style and the fonts of `doc`, for texts drawn on `sheet`.
     pub fn new(doc: &Document, sheet: &'static ecad_model::palette::Sheet) -> DrawStyles {
-        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet }
+        let number_copy = crate::cables::draw::colour_rgb(&ecad_electrical::defaults::wires::label_copy_colour(doc), sheet);
+        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy }
     }
 }
 

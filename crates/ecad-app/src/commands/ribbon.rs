@@ -295,6 +295,8 @@ pub enum LibraryRun {
     Edit,
     /// Place the picked symbol on the page that was open.
     Place,
+    /// Make a symbol of the lines picked on the page that was open, or picked there now.
+    FromDrawing,
     /// The title block editor's tool, by its place in its list.
     Tool(u8),
     /// Show sample values in the title block.
@@ -393,6 +395,8 @@ pub enum TerminalsRun {
     PlaceByRule,
     /// Open the accessory menu for the picked terminal and its strip.
     Accessory,
+    /// Open the list of fuse terminals that are devices of their own: the one chosen becomes a terminal of the picked strip.
+    ToPosition,
 }
 
 /// What a Publish ribbon button does.
@@ -469,6 +473,8 @@ pub struct Button {
     /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
+    /// It leaves the ribbon for its group's list before any group folds, when the window is too narrow.
+    pub early: bool,
 }
 
 /// One captioned group.
@@ -507,10 +513,14 @@ impl PageType {
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
-    Button { label, icon, key, run }
+    Button { label, icon, key, run, early: false }
+}
+/// A button that is the first to go into its group's list on a narrow window.
+const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
+    Button { label, icon, key: None, run, early: true }
 }
 const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why) }
+    Button { label, icon, key: None, run: Run::Off(why), early: false }
 }
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
@@ -552,6 +562,7 @@ const SCHEMATIC: &[Group] = &[
             b("Terminal", Icon::TerminalBlockPin, Some("tool.terminal"), Run::Group(ToolGroup::TerminalBlock)),
             b("PLC slot", Icon::Plc, None, Run::Group(ToolGroup::Plc)),
             b("Connector", Icon::Connector, None, Run::Action("place.connector")),
+            early("Link symbols", Icon::Connect, Run::Action("device.linksymbols")),
         ],
         &[ToolGroup::Device, ToolGroup::TerminalBlock, ToolGroup::Plc],
     ),
@@ -564,6 +575,7 @@ const SCHEMATIC: &[Group] = &[
             b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
             b("Potential", Icon::Line, None, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
+            early("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
         ],
         &[ToolGroup::Wire, ToolGroup::Cable],
     ),
@@ -592,7 +604,11 @@ const SCHEMATIC: &[Group] = &[
     g(
         "Number",
         1,
-        &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)), b("Not used", Icon::Close, None, Run::Action("point.notused"))],
+        &[
+            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
+            b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)),
+            b("Not used", Icon::Close, None, Run::Action("point.notused")),
+        ],
         &[],
     ),
 ];
@@ -804,6 +820,7 @@ const VIEW: &[Group] = &[
             b("Snap", Icon::Snap, None, Run::Shell(ShellRun::Mode("snap"))),
             b("Ortho", Icon::Ortho, None, Run::Shell(ShellRun::Mode("ortho"))),
             b("Points", Icon::ConnectionPoint, None, Run::Shell(ShellRun::Mode("points"))),
+            early("Show hidden text", Icon::Eye, Run::Shell(ShellRun::Mode("hiddentext"))),
         ],
         &[],
     ),
@@ -931,6 +948,7 @@ const TERMINALS: &[Group] = &[
             b("Swap top and bottom", Icon::Mirror, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Swap))),
             b("Promote", Icon::ChevronsLeft, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Promote))),
             b("Demote", Icon::ChevronsRight, None, Run::Shell(ShellRun::Terminals(TerminalsRun::Demote))),
+            early("Make strip position", Icon::TerminalBlock, Run::Shell(ShellRun::Terminals(TerminalsRun::ToPosition))),
         ],
         &[],
     ),
@@ -1299,7 +1317,16 @@ const WHY_ECADLIB: &str = "Shared libraries come later.";
 
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
-    g("New", 3, &[b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")), off("Open .ecadlib", Icon::Folder, WHY_ECADLIB)], &[]),
+    g(
+        "New",
+        3,
+        &[
+            b("Symbol", Icon::NewSymbol, None, Run::Action("symbol.new")),
+            b("Symbol from drawing", Icon::Pencil, None, Run::Shell(ShellRun::Library(LibraryRun::FromDrawing))),
+            off("Open .ecadlib", Icon::Folder, WHY_ECADLIB),
+        ],
+        &[],
+    ),
     g(
         "Symbol",
         2,
@@ -1394,6 +1421,12 @@ pub fn all() -> impl Iterator<Item = &'static Group> {
         LIBRARY_PARTS,
         TITLE_BLOCKS,
         IMAGES,
+        PARTS_LIST,
+        WIRES,
+        CABLES,
+        POTENTIALS,
+        POWER,
+        HEAT,
     ]
     .into_iter()
     .flatten()

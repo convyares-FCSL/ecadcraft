@@ -14,6 +14,7 @@
 "wiring.label_size" = "yes"
 "wiring.label_colour" = "yes"
 "wiring.label_ends" = "no"
+"wiring.label_copy_colour" = "BU"
 "wiring.number_auto" = "no"
 "wiring.number_cores" = "no"
 "wiring.number_order" = "columns"

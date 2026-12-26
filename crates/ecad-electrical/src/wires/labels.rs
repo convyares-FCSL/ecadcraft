@@ -30,6 +30,9 @@ pub struct WireLabel {
     pub shape: LabelShape,
     /// Which of its line's labels it is.
     pub which: Which,
+    /// Whether it is a copy of a number shown elsewhere on the page: a line's second place and on, or the place a person
+    /// gave a line whose net shows its number on another.
+    pub copy: bool,
 }
 
 /// Which label of a line one is, where a line may show several.
@@ -40,7 +43,7 @@ pub enum Which {
     Only,
     /// The core line on this leg (0 is the first) of a cable drawn as text.
     Leg(usize),
-    /// The number shown at several places: this one of them, counted from 0 along the line
+    /// The number shown at several places: the number itself is 0, its copies follow in the order they were made
     /// ([`ecad_model::Route::label_places`]).
     Place(usize),
     /// Where the wire goes, at the first (0) or the last (1) point of its line.
@@ -495,6 +498,8 @@ pub fn labels_clear_of(
     // A busbar shows its tag once a page, above the start of its first run (left, then top), whatever the label rule.
     let busbar_tags = busbar_first_runs(doc, &routes);
     let mut always_chosen: Vec<usize> = Vec::new();
+    // The lines whose number the label rule shows on another line of the net, and shows here because a person placed it.
+    let mut copies: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
     let plain = |text: &str| ecad_model::connectivity::wiring::Label {
         text: text.to_string(),
         number: text.to_string(),
@@ -533,6 +538,7 @@ pub fn labels_clear_of(
                 // Where a person placed it, it is shown, whichever of the net's lines the rule chooses.
                 if anchors.get(i).is_some_and(|v| !v.is_empty()) {
                     always_chosen.push(routes_in.len());
+                    copies.insert(i);
                 }
                 let net = conn.net_of_conductor(*c);
                 routes_in.push(LabelCandidate { rep: *rid, conductor: *c, net, text: label.text.clone(), longest: a.dist(b) });
@@ -554,7 +560,13 @@ pub fn labels_clear_of(
             Some(ecad_model::connectivity::wiring::LabelRule::Net) => LabelRule::Net,
             None => project_rule,
         };
-        chosen_ix.extend(labelled(&subset, r).into_iter().filter_map(|j| keep.get(j).copied()));
+        let by_rule: Vec<usize> = labelled(&subset, r).into_iter().filter_map(|j| keep.get(j).copied()).collect();
+        // Only one a net leaves a line out for another; the lengths rule leaves it out for being short.
+        let own = if matches!(r, LabelRule::Net) { &by_rule } else { &keep };
+        for (i, _, _) in own.iter().filter_map(|k| texts.get(*k)) {
+            copies.remove(i);
+        }
+        chosen_ix.extend(by_rule);
     }
     chosen_ix.sort_unstable();
     chosen_ix.dedup();
@@ -741,6 +753,11 @@ pub fn labels_clear_of(
             own,
             shape,
             which,
+            copy: match which {
+                Which::Place(n) => n > 0 || copies.contains(&i),
+                Which::Only => copies.contains(&i),
+                Which::Leg(_) | Which::End(_) => false,
+            },
         });
     }
     out
