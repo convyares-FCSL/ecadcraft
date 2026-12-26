@@ -263,7 +263,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-41 ✓ | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
-| TER-44 | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` look for circles and find none, so eleven of them fail | Not built | Found by the words lane |
+| TER-44 W | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` find it by its shape and its size, so a dot that is missing, too small or elsewhere fails them | Built | Found by the words lane |
 | TER-22 ✓ | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 ✓ | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |

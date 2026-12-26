@@ -1,7 +1,7 @@
 //! Which side of a fuse a jumper bar is on, on the demo: a fuse or disconnect terminal is two nets, so the strip page
 //! draws a bar beside the clamp it joins and the terminal plan, the strip report and its CSV name that clamp.
 
-use super::strip_page_on_the_demo::strip_page;
+use super::strip_page_on_the_demo::{dot, strip_page};
 use crate::pages::project_panel::{doc, ok};
 use crate::shell::on_the_demo::{H, demo};
 use ecad_canvas::doc::EntityKind;
@@ -97,7 +97,7 @@ pub(super) fn drawn(h: &mut H, s: DeviceId, count: usize) -> Drawn {
         })
         .collect();
     let lines = page.iter().filter_map(|e| if let EntityKind::Line(l) = e { Some(((l.a.x, l.a.y), (l.b.x, l.b.y))) } else { None }).collect();
-    let dots = page.iter().filter_map(|e| if let EntityKind::Circle(c) = e { Some((key(c.center.x), key(c.center.y))) } else { None }).collect();
+    let dots = page.iter().filter_map(dot).map(|(x, y)| (key(x), key(y))).collect();
     Drawn { bodies, lines, dots, numbers, boxes }
 }
 

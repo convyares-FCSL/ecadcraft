@@ -61,6 +61,18 @@ pub(super) fn strip_page(h: &mut H, s: DeviceId) -> Vec<EntityKind> {
     h.state().cad.session.doc().unwrap().model.iter().map(|e| e.kind.clone()).collect()
 }
 
+/// The middle of the filled dot `e` is, of the size of a wire T's: one closed line of two half circles as wide as its
+/// own radius, so that it covers its middle and reaches the dot's edge. `None` for anything else, a smaller dot too.
+pub(super) fn dot(e: &EntityKind) -> Option<(f64, f64)> {
+    let EntityKind::LwPolyline(p) = e else { return None };
+    let [a, b] = &p.vertices[..] else { return None };
+    let round = p.closed && [a, b].iter().all(|v| (v.bulge - 1.0).abs() < 1e-9);
+    let ring = (a.p.x - b.p.x).hypot(a.p.y - b.p.y) / 2.0;
+    let filled = p.const_width / 2.0 >= ring - 1e-9;
+    let radius = ring + p.const_width / 2.0;
+    (round && filled && (radius - ecad_electrical::wires::TEE_DOT_RADIUS).abs() < 1e-6).then_some(((a.p.x + b.p.x) / 2.0, (a.p.y + b.p.y) / 2.0))
+}
+
 /// The page's jumper bars: per drawn line, the terminals with a dot on it.
 fn bars(h: &mut H, s: DeviceId, page: &[EntityKind]) -> Vec<BTreeSet<String>> {
     let shown: BTreeSet<String> = h.state_mut().cad.run("stripplan", json!({"strip": s, "limit": 200})).unwrap()["strips"][0]["rows"]
@@ -100,12 +112,9 @@ fn bars(h: &mut H, s: DeviceId, page: &[EntityKind]) -> Vec<BTreeSet<String>> {
         for (a, b) in joined {
             let on: BTreeSet<String> = page
                 .iter()
-                .filter_map(|e| match e {
-                    EntityKind::Circle(c) if key(c.center.y) == y && a - 0.1 <= c.center.x && c.center.x <= b + 1.1 => {
-                        columns.iter().min_by(|p, q| (p.0 - c.center.x).abs().total_cmp(&(q.0 - c.center.x).abs())).map(|(_, l)| l.clone())
-                    }
-                    _ => None,
-                })
+                .filter_map(dot)
+                .filter(|at| key(at.1) == y && a - 0.1 <= at.0 && at.0 <= b + 1.1)
+                .filter_map(|at| columns.iter().min_by(|p, q| (p.0 - at.0).abs().total_cmp(&(q.0 - at.0).abs())).map(|(_, l)| l.clone()))
                 .collect();
             if on.len() > 1 {
                 out.push(on);
