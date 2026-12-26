@@ -9,7 +9,7 @@ use super::pline::poly;
 use super::select::is_locked;
 use super::then::{SelectThen, Then, finished};
 use crate::own::doc::color::Color;
-use crate::own::doc::{Common, Drawing, Entity, EntityKind, Handle, Insert};
+use crate::own::doc::{Common, Drawing, Entity, EntityKind, Handle};
 use crate::own::geom::{Mat3, PolyVertex, Segment, Vec2};
 use crate::own::session::{Accept, CommandSpec, Input, Prompt, Result, Session, Step};
 
@@ -27,14 +27,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 fn pieces(d: &Drawing, e: &Entity) -> Option<Vec<(Common, EntityKind)>> {
     match &e.kind {
         EntityKind::LwPolyline(p) => Some(p.outline().segments().iter().map(|s| (e.common.clone(), shape(s))).collect()),
-        EntityKind::Insert(i) => block_pieces(d, e, i),
+        EntityKind::Insert(_) => block_pieces(d, e),
         _ => None,
     }
 }
 
 /// The shapes of a placed block where they stand. What they take from the block they get for themselves: the layer it stands
-/// on, and its colour.
-fn block_pieces(d: &Drawing, e: &Entity, i: &Insert) -> Option<Vec<(Common, EntityKind)>> {
+/// on, and its colour. `None` for a shape that places no block of `d`.
+pub fn block_pieces(d: &Drawing, e: &Entity) -> Option<Vec<(Common, EntityKind)>> {
+    let EntityKind::Insert(i) = &e.kind else { return None };
     let block = d.block(&i.block)?;
     let m = i.transform(block.base.xy());
     let piece = |inner: &Entity| {

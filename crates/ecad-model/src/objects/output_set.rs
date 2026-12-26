@@ -83,6 +83,9 @@ pub struct OutputSettings {
     pub format: OutputFormat,
     #[merge(label = "DXF version")]
     pub dxf_version: DxfVersion,
+    /// Symbols as plain shapes in a DXF, else as blocks.
+    #[merge(label = "exploded symbols")]
+    pub explode: bool,
     /// Everything in black, else wires and texts in their colours.
     #[merge(label = "black")]
     pub black: bool,

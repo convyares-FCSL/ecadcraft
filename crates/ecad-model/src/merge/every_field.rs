@@ -450,11 +450,11 @@ fn an_output_set() {
     use crate::objects::output_set::{OutputSet, OutputSettings};
     let key = || -> crate::OutputSetId { serde_json::from_value(id(ID)).unwrap() };
     let set = json!({
-        "name": "Customer", "format": "dxf", "dxf_version": "2013", "black": true, "line_weights": true, "regular_text": true, "watermark": true, "print_date": true,
+        "name": "Customer", "format": "dxf", "dxf_version": "2013", "explode": true, "black": true, "line_weights": true, "regular_text": true, "watermark": true, "print_date": true,
         "without": ["wire_labels", "link_lines"], "release": true
     });
     let unset = json!({
-        "name": "New set", "format": "pdf", "dxf_version": "2018", "black": false, "line_weights": false, "regular_text": false,
+        "name": "New set", "format": "pdf", "dxf_version": "2018", "explode": false, "black": false, "line_weights": false, "regular_text": false,
         "watermark": false, "print_date": false, "release": false
     });
     Record {

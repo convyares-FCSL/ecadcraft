@@ -25,13 +25,13 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   revision, and the **Watermark** with its words and the **Print date**, [below](#watermark-and-print-date); **Revision
   clouds** is greyed for now) and **File** (the
   **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
-  ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
+  ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version**, **Explode symbols** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
 
 ## Output sets
 
-An output set is what one reader gets: the workshop, the customer, the site. It keeps which pages are ticked, PDF or DXF
-and the DXF version, the colour, the line and text weights, its watermark and print date, what is drawn on its pages and whether a release
+An output set is what one reader gets: the workshop, the customer, the site. It keeps which pages are ticked, PDF or DXF,
+the DXF version and whether symbols are exploded, the colour, the line and text weights, its watermark and print date, what is drawn on its pages and whether a release
 writes it. The sets are in the project, so everyone who opens it has them.
 
 - **New set** (or **+** above the list) makes one with every page, printed as the project prints. Type its name in the
@@ -103,9 +103,13 @@ which version and how large.
 Each file holds the page as Print Book prints it, at 1:1 in model space, with the sheet's
 lower-left corner at the origin, in the project's unit (millimetres or inches):
 
-- **Symbols** are blocks named by their symbol (`Coil`, `NO contact`), inserted where they are.
+- **Symbols** are blocks named by their symbol (`Coil`, `NO contact`), inserted where they are. Each has its device's tag
+  as the attribute `TAG`, so a CAD program can list or edit it with the symbol. With **Explode symbols** on there are no
+  blocks: every symbol is plain lines and text, its tag a text too, for a laser or a program that reads blocks badly.
+- **PLC slots**: the tag of a slot drawn with its frame is text in the frame. Each edge of a slot is written once; a slot body
+  under a frame is a block of its own, named `… (in slot)`.
 - **Wires**, cable views, the frame, the title block and generated tables are lines and text.
-- **Text** (device tags, connection point labels, wire labels, references, title block fields) is
+- **Text** (connection point labels, wire labels, references, title block fields) is
   plain text in ECAD's text styles. The sheet font's styles name its font files:
   `BarlowSemiCondensed-Regular.ttf`, and `BarlowSemiCondensed-SemiBold.ttf` or
   `BarlowSemiCondensed-Bold.ttf` for bold (Bold when the whole family is installed where you
@@ -160,7 +164,7 @@ exist is left out and named in the reply's notes. It records nothing.
 
 `outputset {"name":"Customer","watermark":true,"left_out":[{"page":"<id>"}]}` makes an output set, and with `"set":"Customer"`
 changes one; `"copy":"Customer"` starts from another's. `left_out` is the whole list (`sheets` for some sheets of a report,
-from 0); `format`, `dxf_version`, `colour`, `lineweights`, `regular_text`, `print_date`, `without` (`wire_labels`, `location_boxes`,
+from 0); `format`, `dxf_version`, `explode`, `colour`, `lineweights`, `regular_text`, `print_date`, `without` (`wire_labels`, `location_boxes`,
 `link_lines`, `panel_labels`) and `release` are its settings. `outputsetremove {"set":"Customer"}` removes it.
 `printbook {"set":"Customer"}` and `exportdxf {"set":"Customer"}` write its pages with its settings; what you give beside `set`
 wins.
@@ -168,7 +172,7 @@ wins.
 An agent cannot give a `path`: without one, `printbook` returns the PDF as data.
 
 `exportdxf {"folder":"C:/tmp/dxf"}` exports every page as DXF; `scope`, `colour` and `text_weight` as for
-`printbook`, `"version":"2013"` (`2000`, `2004`, `2007`, `2010`, `2013` or `2018`). It records nothing.
+`printbook`, `"version":"2013"` (`2000`, `2004`, `2007`, `2010`, `2013` or `2018`), `"explode":true` for symbols without blocks. It records nothing.
 An agent cannot give a `folder`: without one, `exportdxf` returns each file as data.
 
 ## Limits
@@ -176,8 +180,8 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
 - No printing to a printer: it is greyed in Publish.
 - A DXF is a drawing, not a project: it holds no devices, connections or ids, and ECAD does not
   read it back as pages.
-- In a DXF, device tags are plain text, not block attributes; everything is in model space (no
-  layouts); there is no DWG or binary DXF, and no choice to explode symbols into lines.
+- In a DXF only a symbol's tag is an attribute, its other texts are plain; everything is in model space (no
+  layouts); there is no DWG or binary DXF.
 - Page numbering options are greyed: they come later.
 - The page a title block or a panel detail names is not a link.
 - Pages print in book order only: reordering comes with output sets.

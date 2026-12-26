@@ -34,6 +34,10 @@ pub struct ExportdxfParams {
     /// "all" (default), {folder: id} or {pages: "100, 105-110"} (a report's sheet by its own number: "401").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeParam>,
+    /// Symbols as plain lines and texts, for a reader that takes no blocks; else blocks, each with its tag as attribute
+    /// `TAG` (default no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explode: Option<bool>,
     /// An output set, by its id or name: its pages and settings, but for what is given here. Its name follows the
     /// project's in the files' names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,6 +157,7 @@ pub(crate) fn dxf_options(set: &OutputSettings) -> Options {
         when: printed.when,
         text_weight: printed.text_weight,
         wire_order: false,
+        explode: set.explode,
         without: printed.without,
     }
 }
@@ -182,6 +187,7 @@ impl Command for Exportdxf {
                 colour: colour.map_or(base.colour, |_| !ecad_electrical::defaults::print::mono_of(doc, colour)),
                 version: params.version.unwrap_or(base.version),
                 text_weight: params.text_weight.unwrap_or(base.text_weight),
+                explode: params.explode.unwrap_or(base.explode),
                 ..base
             };
             let scope = scope.unwrap_or_else(|| set.map_or(Scope::All, |(id, _)| Scope::Set(id)));

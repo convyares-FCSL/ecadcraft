@@ -110,6 +110,9 @@ pub struct OutputsetParams {
     /// The DXF version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dxf_version: Option<DxfVersion>,
+    /// Symbols as plain shapes in the DXF files, not blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explode: Option<bool>,
     /// `mono` (all in black) or `colour`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<crate::commands::input::Said<PrintColour>>,
@@ -164,6 +167,7 @@ fn as_printed(doc: &Document) -> Result<OutputSet, CmdError> {
         name: free_name(doc, "New set")?,
         format: OutputFormat::default(),
         dxf_version: DxfVersion::default(),
+        explode: false,
         black: print::mono_of(doc, None),
         line_weights: true,
         regular_text: false,
@@ -192,6 +196,7 @@ impl OutputsetParams {
             name,
             format: self.format.unwrap_or(s.format),
             dxf_version: self.dxf_version.unwrap_or(s.dxf_version),
+            explode: self.explode.unwrap_or(s.explode),
             black: self.colour.map_or(s.black, |c| c.0 == PrintColour::Mono),
             line_weights: self.lineweights.unwrap_or(s.line_weights),
             regular_text: self.regular_text.unwrap_or(s.regular_text),

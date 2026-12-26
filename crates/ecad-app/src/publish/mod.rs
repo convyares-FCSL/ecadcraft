@@ -72,6 +72,8 @@ pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
 pub const DXF_FOLDER_SPEC: crate::shell::pick::PathSpec = crate::shell::pick::PathSpec::folder(crate::shell::pick::OUTPUTS);
 /// The watermark's words.
 pub const WATERMARK_TEXT: &str = "publish.watermark.text";
+/// The switch for symbols without blocks.
+pub const DXF_EXPLODE: &str = "publish.dxf.explode";
 pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
 pub(crate) const PREVIEW: &str = "publish.preview";
@@ -138,6 +140,8 @@ pub struct Publish {
     pub dxf_folder: String,
     /// The DXF version written.
     pub dxf_version: DxfVersion,
+    /// Symbols are written to the DXF as plain shapes, not blocks.
+    pub dxf_explode: bool,
     /// The output sets, and the one shown.
     pub sets: sets::Sets,
     /// Thumbnails drawn so far (tests: only when a change touched the page).
@@ -715,6 +719,7 @@ impl App {
                 folder: Some(folder),
                 colour: p.colour,
                 version: Some(self.publish.dxf_version),
+                explode: Some(self.publish.dxf_explode),
                 text_weight: p.text_weight,
             },
         };
@@ -853,6 +858,7 @@ impl App {
         let versions = DxfVersion::ALL;
         let version_words: Vec<&str> = versions.iter().map(|v| v.word()).collect();
         let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
+        let mut explode = self.publish.dxf_explode;
         let can_pick = !self.typed_paths();
         let typed = self.typed_paths();
         let mut choose: Option<crate::shell::pick::PickFor> = None;
@@ -921,6 +927,8 @@ impl App {
                         kv(ui, tr!("publish.version"), &mut |ui| {
                             ecad_widgets::control::Select::new(&mut version, &version_words, tr!("publish.version")).author_id(DXF_VERSION).show(ui);
                         });
+                        let r = ecad_widgets::control::switch_row(ui, &mut explode, tr!("publish.explode_symbols"), true);
+                        ecad_widgets::prim::author_id(&r, DXF_EXPLODE);
                         kv(ui, tr!("devices.renumber_dialog.folder"), &mut |ui| {
                             crate::shell::pick::path_field(ui, &mut folder, DXF_FOLDER, DXF_FOLDER_SPEC, None);
                         });
@@ -1111,6 +1119,7 @@ impl App {
             });
         });
         self.publish.dxf_folder = folder;
+        self.publish.dxf_explode = explode;
         if let Some(v) = versions.get(version) {
             self.publish.dxf_version = *v;
         }

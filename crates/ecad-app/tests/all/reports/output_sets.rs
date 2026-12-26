@@ -107,10 +107,17 @@ fn a_set_keeps_its_pages_and_settings_and_publish_starts_with_the_last_one() {
     assert!(export.ends_with("demo Customer.pdf"), "a file of its own: {export}");
     let printed = h.state_mut().print_from_dialog().unwrap();
     assert_eq!(printed.sheets, all - 1);
+    press(&mut h, publish::FORMAT_DXF);
+    press(&mut h, publish::DXF_EXPLODE);
+    assert!(doc(&mut h).output_sets()[&customer].settings.explode, "symbols without blocks, for this set");
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = shot(&h, &deltas, &out.join("rep18-explode-symbols.png"));
+    }
     h.state_mut().close_project();
     h.run_steps(4);
     h.state_mut().open_project(&path).unwrap();
     open(&mut h);
     assert_eq!(shown(&h), customer);
     assert_eq!(sheets(&h), all - 1);
+    assert!(h.state().publish.dxf && h.state().publish.dxf_explode);
 }

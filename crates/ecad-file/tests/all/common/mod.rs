@@ -745,6 +745,7 @@ pub(crate) fn fixture() -> Fixture {
                 name: name.parse().unwrap(),
                 format: OutputFormat::Pdf,
                 dxf_version: DxfVersion::V2018,
+                explode: false,
                 black: true,
                 line_weights: true,
                 regular_text: false,
@@ -761,6 +762,7 @@ pub(crate) fn fixture() -> Fixture {
         let after = OutputSettings {
             format: OutputFormat::Dxf,
             dxf_version: DxfVersion::V2013,
+            explode: true,
             without: PrintLayer::ALL.iter().copied().collect(),
             release: true,
             ..before.clone()

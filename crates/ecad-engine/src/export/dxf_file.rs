@@ -9,7 +9,9 @@
 //!   line is a text.
 //! - The drawing's groups (a device's symbols) are written with their members.
 //!
-//! Excluded: what an exported page holds ([`super::dxf`]), binary DXF, layouts and block attributes.
+//! - A block reference's tag is its attribute, and its block defines it where the first such reference has it.
+//!
+//! Excluded: what an exported page holds ([`super::dxf`]), binary DXF and layouts.
 
 use craft_dxf::model::write::{BlockDef, Drawing as Out, Format, fixed};
 use craft_dxf::model::{self as m, parse_handle};
@@ -22,6 +24,7 @@ use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
 use ecad_canvas::text::{self, Fonts};
 use ecad_model::geometry::units::{Degrees, Radians};
 
+use super::dxf_symbols::{Attributes, TAG};
 use crate::ProjectError;
 
 /// Added to a drawing's handles, so none is one of the library's fixed objects.
@@ -166,27 +169,69 @@ fn paragraph(t: &Text) -> Option<m::MText> {
 }
 
 /// `e` without its fill as the library writes it; `handle` when something names it.
-fn entities(d: &Drawing, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
+fn entities(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
     match &e.kind {
         EntityKind::Text(t) if t.value.contains('\n') => {
             if let Some(paragraph) = paragraph(t) {
                 return vec![m::Entity { common: common(&e.common, handle), kind: m::EntityKind::MText(paragraph) }];
             }
-            let line = |(i, t): (usize, Text)| entity(d, &Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
+            let line = |(i, t): (usize, Text)| entity(d, tags, &Entity { kind: EntityKind::Text(t), ..e.clone() }, handle.filter(|_| i == 0));
             t.lines().into_iter().enumerate().map(line).collect()
         }
         // A DXF names its images' files and does not hold them: the export leaves them out.
         EntityKind::Picture(_) => Vec::new(),
-        _ => vec![entity(d, e, handle)],
+        _ => vec![entity(d, tags, e, handle)],
     }
 }
 
 /// All of `store`, the fills first: they lie under everything.
-fn shapes(d: &Drawing, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
-    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(d, e, handle(e)))).collect()
+fn shapes(d: &Drawing, tags: &Attributes, store: &EntityStore, handle: &dyn Fn(&Entity) -> Option<u64>) -> Vec<m::Entity> {
+    store.iter().filter_map(|e| fill(e)).chain(store.iter().flat_map(|e| entities(d, tags, e, handle(e)))).collect()
 }
 
-fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
+/// `t` as the library writes it.
+fn line_text(d: &Drawing, t: &Text) -> m::Text {
+    m::Text {
+        // Where its baseline starts, also when it is placed by another point: some programs read only this one.
+        insert: if t.align_pt.is_some() { point(text::place(Fonts::shared(), d, t).start.to3(0.0)) } else { point(t.insert) },
+        align: t.align_pt.map(point),
+        height: t.height,
+        value: t.value.clone(),
+        rotation: degrees(t.rotation),
+        width_factor: t.width_factor,
+        oblique: degrees(t.oblique),
+        style: t.style.clone(),
+        generation: if t.backwards { 2 } else { 0 } + if t.upside_down { 4 } else { 0 },
+        halign: t.halign as i64,
+        valign: t.valign as i64,
+    }
+}
+
+/// Text `t` as the tag attribute of a reference, or with `value` empty as its definition in the block.
+fn tag(d: &Drawing, t: &Text) -> m::Attrib {
+    m::Attrib { tag: TAG.into(), text: line_text(d, t), prompt: "Tag".into(), flags: 0, lock_position: false, multiline: None }
+}
+
+/// The tag `e` of a reference.
+fn attribute(d: &Drawing, e: &Entity) -> Option<(m::Common, m::Attrib)> {
+    let EntityKind::Text(t) = &e.kind else { return None };
+    Some((common(&e.common, Some(e.handle.0.saturating_add(HANDLE_OFFSET))), tag(d, t)))
+}
+
+/// The definition of the tag in block `name`, where the first reference that has one has it.
+fn tag_definition(d: &Drawing, tags: &Attributes, name: &str) -> Option<m::Entity> {
+    let (i, e) = d.model.iter().find_map(|e| match &e.kind {
+        EntityKind::Insert(i) if i.block == name => Some((i, tags.get(&e.handle)?)),
+        _ => None,
+    })?;
+    let mut kind = e.kind.clone();
+    kind.transform(&i.transform(d.blocks.get(name)?.base.xy()).inverse()?);
+    let EntityKind::Text(t) = kind else { return None };
+    let attribute = tag(d, &Text { value: String::new(), ..t });
+    Some(m::Entity { common: common(&e.common, None), kind: m::EntityKind::AttDef(attribute) })
+}
+
+fn entity(d: &Drawing, tags: &Attributes, e: &Entity, handle: Option<u64>) -> m::Entity {
     let kind = match &e.kind {
         EntityKind::Line(l) => m::EntityKind::Line { start: point(l.a), end: point(l.b) },
         EntityKind::Circle(c) => m::EntityKind::Circle { center: point(c.center), radius: c.radius },
@@ -208,20 +253,7 @@ fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
             const_width: p.const_width,
             elevation: 0.0,
         }),
-        EntityKind::Text(t) => m::EntityKind::Text(m::Text {
-            // Where its baseline starts, also when it is placed by another point: some programs read only this one.
-            insert: if t.align_pt.is_some() { point(text::place(Fonts::shared(), d, t).start.to3(0.0)) } else { point(t.insert) },
-            align: t.align_pt.map(point),
-            height: t.height,
-            value: t.value.clone(),
-            rotation: degrees(t.rotation),
-            width_factor: t.width_factor,
-            oblique: degrees(t.oblique),
-            style: t.style.clone(),
-            generation: if t.backwards { 2 } else { 0 } + if t.upside_down { 4 } else { 0 },
-            halign: t.halign as i64,
-            valign: t.valign as i64,
-        }),
+        EntityKind::Text(t) => m::EntityKind::Text(line_text(d, t)),
         EntityKind::Insert(i) => m::EntityKind::Insert(m::Insert {
             block: i.block.clone(),
             insert: point(i.insert),
@@ -231,7 +263,7 @@ fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
             rows: 1,
             column_spacing: 0.0,
             row_spacing: 0.0,
-            attribs: Vec::new(),
+            attribs: tags.get(&e.handle).and_then(|a| attribute(d, a)).into_iter().collect(),
         }),
     };
     m::Entity { common: common(&e.common, handle), kind }
@@ -359,7 +391,7 @@ fn mask_class(format: Format, count: usize) -> Vec<DxfTag> {
 ///
 /// # Errors
 /// A shape the version cannot hold.
-pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectError> {
+pub(super) fn write(d: &Drawing, tags: &Attributes, version: Version) -> Result<Vec<u8>, ProjectError> {
     let format = Format::from(version);
     let mut blocks = Vec::with_capacity(d.blocks.len());
     for (name, b) in d.blocks.iter() {
@@ -368,10 +400,10 @@ pub(super) fn write(d: &Drawing, version: Version) -> Result<Vec<u8>, ProjectErr
             base: point(b.base),
             description: b.description.clone(),
             // No handle: a block's shapes may repeat the model's, and nothing names them.
-            entities: shapes(d, &b.entities, &|_| None),
+            entities: shapes(d, tags, &b.entities, &|_| None).into_iter().chain(tag_definition(d, tags, name)).collect(),
         });
     }
-    let entities = shapes(d, &d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
+    let entities = shapes(d, tags, &d.model, &|e| Some(e.handle.0.saturating_add(HANDLE_OFFSET)));
     let masks = d.model.iter().chain(d.blocks.values().flat_map(|b| b.entities.iter())).filter(|e| matches!(e.kind, EntityKind::Wipeout(_))).count();
     let b = d.extents();
     let extents = if b.is_empty() { [0.0; 4] } else { [b.min.x, b.min.y, b.max.x, b.max.y] };
@@ -486,7 +518,7 @@ mod tests {
     use ecad_canvas::doc::Circle;
 
     fn read_back(d: &Drawing) -> Vec<m::EntityKind> {
-        let tags = craft_dxf::parse(&write(d, Version::R2018).unwrap()).unwrap();
+        let tags = craft_dxf::parse(&write(d, &Default::default(), Version::R2018).unwrap()).unwrap();
         Document::read(&tags).entities.iter().map(|e| m::Entity::read(e).kind).collect()
     }
 

@@ -12,7 +12,8 @@
 //!   (connection point marks) is left out, in blocks too, with its layers; every layer is on and
 //!   unlocked; a symbol's block is named by its symbol; the sheet font's styles name its font
 //!   files (other families stay as family names); the header says the units and the sheet's
-//!   limits. Images are left out; the export says so in its notes.
+//!   limits. A symbol's tag is an attribute of its block, or the symbols are exploded, and a PLC slot's edge is
+//!   written once ([`super::dxf_symbols`]). Images are left out; the export says so in its notes.
 //! - Before DXF 2007 text is in one code page; the writer keeps a character outside it as a
 //!   `\U+XXXX` escape, which CAD readers show as the character.
 //! - Files are named `<project> <sheet number> <page title>.dxf` ([`file_name`]): the project's
@@ -53,6 +54,8 @@ pub struct Options {
     pub text_weight: crate::styles::draw::TextWeight,
     /// The pages show Wire order, so the files do.
     pub wire_order: bool,
+    /// Symbols as the shapes they draw, with their tags as texts; else blocks, with their tags as attributes.
+    pub explode: bool,
     /// What the pages are drawn without.
     pub without: BTreeSet<PrintLayer>,
 }
@@ -201,7 +204,7 @@ fn block_name(symbol: &str) -> String {
 }
 
 /// `name`, or `name (2)`, `name (3)`… the first not in `taken` (without case); taken from then on.
-fn unique(name: &str, taken: &mut BTreeSet<String>) -> String {
+pub(super) fn unique(name: &str, taken: &mut BTreeSet<String>) -> String {
     let mut out = name.to_string();
     let mut n = 2;
     while taken.contains(&out.to_lowercase()) {
@@ -327,13 +330,20 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.when, *sheet);
-        let (mut d, _) =
+        let (mut d, map) =
             super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour, o.wire_order, &o.without)?;
         tidy(&mut d, doc, *page, o.colour);
+        super::dxf_symbols::single_edges(&mut d, doc, &map);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);
         }
-        let bytes = super::dxf_file::write(&d, o.writer())?;
+        let tags = if o.explode {
+            super::dxf_symbols::explode(&mut d);
+            Default::default()
+        } else {
+            super::dxf_symbols::attributes(&mut d, doc, &map)
+        };
+        let bytes = super::dxf_file::write(&d, &tags, o.writer())?;
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
         let name = file_name(project, &shown, &title);
         let name = format!("{}.dxf", unique_stem(name.trim_end_matches(".dxf"), &mut taken));

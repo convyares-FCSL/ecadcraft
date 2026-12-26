@@ -137,7 +137,7 @@ fn insert_places(d: &Drawing) -> Vec<(i64, i64, i64)> {
     out
 }
 
-fn texts(d: &Drawing) -> Vec<String> {
+pub(crate) fn texts(d: &Drawing) -> Vec<String> {
     let mut t: Vec<String> = d.model.iter().filter_map(|e| if let EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None }).collect();
     t.sort();
     t

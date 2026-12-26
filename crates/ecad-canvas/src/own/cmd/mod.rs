@@ -43,6 +43,7 @@ mod documents;
 mod drafting;
 mod erase;
 mod explode;
+pub use explode::block_pieces;
 mod fill;
 mod find;
 mod grip;

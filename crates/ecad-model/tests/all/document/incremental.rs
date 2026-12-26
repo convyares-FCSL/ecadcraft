@@ -401,6 +401,7 @@ fn set_named(name: &str) -> ecad_model::objects::output_set::OutputSet {
         name: name.parse().unwrap(),
         format: OutputFormat::Pdf,
         dxf_version: DxfVersion::V2018,
+        explode: false,
         black: true,
         line_weights: true,
         regular_text: false,

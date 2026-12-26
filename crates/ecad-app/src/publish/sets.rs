@@ -60,6 +60,7 @@ struct Kept {
     path: String,
     dxf: bool,
     version: DxfVersion,
+    explode: bool,
 }
 
 /// The pages `was` leaves out, made to be what is ticked: only a page whose sheets are ticked otherwise differs.
@@ -106,6 +107,7 @@ impl App {
             name: set.settings.name.clone(),
             format: if self.publish.dxf { OutputFormat::Dxf } else { OutputFormat::Pdf },
             dxf_version: self.publish.dxf_version,
+            explode: self.publish.dxf_explode,
             black: d.mono,
             line_weights: d.lineweights,
             regular_text: d.regular_text,
@@ -190,7 +192,7 @@ impl App {
             (d.mono, d.lineweights, d.regular_text) = (s.black, s.line_weights, s.regular_text);
         }
         self.publish.dxf = s.format == OutputFormat::Dxf;
-        self.publish.dxf_version = s.dxf_version;
+        (self.publish.dxf_version, self.publish.dxf_explode) = (s.dxf_version, s.explode);
         let sets = &mut self.publish.sets;
         (sets.marks, sets.release, sets.without) = (print::Marks::of_set(s), s.release, s.without.clone());
         sets.loaded = Some((set, self.panel.rebuilds, self.publish.excluded_rev));
@@ -207,6 +209,7 @@ impl App {
                 path: d.path.clone(),
                 dxf: self.publish.dxf,
                 version: self.publish.dxf_version,
+                explode: self.publish.dxf_explode,
             });
         }
         self.publish.sets.shown = set;
@@ -220,7 +223,7 @@ impl App {
         {
             self.publish.excluded = k.excluded;
             self.publish.excluded_rev += 1;
-            (self.publish.dxf, self.publish.dxf_version) = (k.dxf, k.version);
+            (self.publish.dxf, self.publish.dxf_version, self.publish.dxf_explode) = (k.dxf, k.version, k.explode);
             if let Some(d) = &mut self.dialogs.print_book {
                 (d.mono, d.lineweights, d.regular_text, d.path) = (k.mono, k.lineweights, k.regular_text, k.path);
             }
@@ -267,6 +270,7 @@ impl App {
             left_out: Some(listed(&pages)),
             format: Some(if self.publish.dxf { OutputFormat::Dxf } else { OutputFormat::Pdf }),
             dxf_version: Some(self.publish.dxf_version),
+            explode: Some(self.publish.dxf_explode),
             colour: Some(Said(if d.mono { PrintColour::Mono } else { PrintColour::Colour })),
             lineweights: Some(d.lineweights),
             regular_text: Some(d.regular_text),
@@ -340,6 +344,7 @@ fn said(s: &OutputSettings, pages: Option<&BTreeMap<PageId, LeftOut>>) -> Output
         left_out: pages.map(listed),
         format: Some(s.format),
         dxf_version: Some(s.dxf_version),
+        explode: Some(s.explode),
         colour: Some(Said(if s.black { PrintColour::Mono } else { PrintColour::Colour })),
         lineweights: Some(s.line_weights),
         regular_text: Some(s.regular_text),
