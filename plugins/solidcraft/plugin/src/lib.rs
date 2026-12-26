@@ -1,7 +1,7 @@
 //! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then draws it
 //! back as a sheet's DXF and its drawing map, which ECAD places as an underlay page.
 //!
-//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `panel-plugin`) with two entries:
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `panel-plugin`) with two main entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
 //! - `drawing`: keeps a sheet with the plate and door views (`page`), as plain shapes (`outline`) or in full detail,
@@ -10,6 +10,8 @@
 //!
 //! `import-text` is `import` for agents, and `open-import` and `open-drawing` are the workspace's buttons, which open the two
 //! forms. What `import` and `drawing` say when they are done is shown to the person as well as returned ([`Host::say`]).
+//!
+//! `devices`, `goto`, `assign` and `unassign` list the panel's devices with the part in 3D each is, and link them by hand (`links`).
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the two JSON formats only
@@ -23,8 +25,10 @@ pub mod dxf_tags;
 pub mod entries;
 pub mod exchange;
 pub mod layout;
+pub mod links;
 mod outline;
 mod page;
+pub mod panels;
 pub mod projection;
 pub mod standing;
 pub mod waiting;
@@ -92,6 +96,9 @@ pub trait Host {
     fn say(&mut self, message: &str);
     /// Fill the plugin's panel: the last result as `lines` and the table of the panels waiting.
     fn show(&mut self, lines: &[String], waiting: &[waiting::Waiting]);
+    /// Fill the panel of devices: `lines` above the table and its rows. With no rows given it changes those lines only and leaves
+    /// the rest as it is.
+    fn show_devices(&mut self, lines: &[String], rows: Option<&[links::Row]>);
     /// Note a cause that SolidCraft adds to the error when it stops the run itself.
     fn note(&mut self, cause: &str);
     /// Open the form of `entry` in SolidCraft's window, as it opens from the Plugins menu.
@@ -100,27 +107,19 @@ pub trait Host {
     fn cancelled(&mut self) -> bool;
 }
 
-/// The plugin's manifest, which declares its panel and its workspace.
+/// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// The manifest's `runtime.ui`, which SolidCraft asks the plugin to give again on every run. Only that part is parsed: the whole
-/// manifest would take most of the budget of the run on opening the workspace. `null` if it is not found, which SolidCraft refuses.
-pub fn manifest_ui() -> Value {
-    let key = "\"ui\": {";
-    let part = MANIFEST.find(key).and_then(|at| MANIFEST.get(at + key.len() - 1..)).unwrap_or_default();
-    serde_json::Deserializer::from_str(part).into_iter().next().and_then(Result::ok).unwrap_or_default()
-}
-
-/// Most characters on one line of the plugin's panel, which draws each in one row and does not wrap it.
+/// Most characters on one line of the panel of panels waiting, which draws each in one row and does not wrap it.
 const PANEL_LINE_CHARS: usize = 44;
 
-/// `message` as lines for the plugin's panel: a new one after each `;`, broken between words.
-fn panel_lines(message: &str) -> Vec<String> {
+/// `message` as lines of at most `width` characters for a panel: a new one after each `;`, broken between words.
+fn panel_lines(message: &str, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for part in message.split_inclusive("; ") {
         let mut line = String::new();
         for word in part.split_whitespace() {
-            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > PANEL_LINE_CHARS {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
                 lines.push(std::mem::take(&mut line));
             }
             if !line.is_empty() {
@@ -148,16 +147,40 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
         "import-selected" => entries::import_selected(host, &params)?,
-        "refresh" => waiting::refresh(host, &params)?,
+        "refresh" => {
+            let reply = waiting::refresh(host, &params)?;
+            if params["workspace"].is_string() {
+                links::opened(host);
+            }
+            reply
+        }
+        "devices" => links::devices(host)?,
+        "goto" => links::goto(host, &params)?,
+        "assign" => links::assign(host, &params)?,
+        "unassign" => links::unassign(host, &params)?,
         "drawing" => entries::drawing(host, &params)?,
         "open-import" | "open-drawing" => {
             host.open_form(entry.trim_start_matches("open-"))?;
             Value::Object(Default::default())
         }
-        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import, import-text, drawing and refresh"))),
+        _ => {
+            return Err(Error::invalid(
+                "entry",
+                format!("there is no entry `{entry}`; the entries are import, import-text, drawing, refresh, devices, goto, assign and unassign"),
+            ));
+        }
     };
     if let Some(message) = reply["message"].as_str() {
         host.say(message);
+        match entry {
+            "goto" => return Ok(reply.to_string()),
+            "assign" | "unassign" => {
+                links::show(host, message)?;
+                return Ok(reply.to_string());
+            }
+            "import" | "import-text" | "import-selected" => links::imported(host, reply["components"].as_u64()),
+            _ => {}
+        }
         // Filling the panel takes out what it showed, so the table is filled again. A run that did without the folder may do
         // without its approval, and SolidCraft ends a run that asks for a file with none.
         let used_folder = match entry {
@@ -166,7 +189,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             _ => true,
         };
         let waiting = if used_folder { waiting::panels(host)?.unwrap_or_default() } else { Vec::new() };
-        host.show(&panel_lines(message), &waiting);
+        host.show(&panel_lines(message, PANEL_LINE_CHARS), &waiting);
     }
     Ok(reply.to_string())
 }

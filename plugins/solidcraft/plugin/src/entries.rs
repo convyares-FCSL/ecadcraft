@@ -5,7 +5,7 @@
 //!   ECADCraft keeps there (`waiting`); `import-selected` takes the row picked in the table of them. It refuses a design that already holds an imported panel, makes
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
 //!   of the export in the design's plugin data: the exchange file's version, the fingerprint, the enclosure, the plate and door
-//!   and each device's id, enclosure, location, tag, turn, place, size and part, and the place in the folder it was read from. Every component carries `ecad.role` and
+//!   and each device's id, enclosure, location, tag, description, place, size and part, and the place in the folder it was read from. Every component carries `ecad.role` and
 //!   `ecad.enclosure` (the cabinet's ECAD id); a device's also `ecad.device` (its ECAD id), `ecad.location` and
 //!   `ecad.location_id` (its own location's full designation and ECAD id), `ecad.face` (where the import put it; the drawing
 //!   does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
@@ -179,9 +179,8 @@ fn exported(d: &exchange::Device) -> State {
 
 /// What the design keeps of the export it was built from and of where its files are.
 fn summary(x: &Exchange, place: Option<&Place>) -> Value {
-    let turn = |d: &exchange::Device| d.placement.as_ref().map_or(0, |p| p.turn);
     let devices: Vec<Value> = (x.devices.iter())
-        .map(|d| json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "turn": turn(d), "exported": exported(d).to_json()}))
+        .map(|d| json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "description": d.description, "exported": exported(d).to_json()}))
         .collect();
     json!({
         "version": x.version,
@@ -320,8 +319,11 @@ fn built_devices(panel: &Value, stood: &[Stood], built: &[Built]) -> Vec<BuiltDe
     let state = |d: &Value, s: &Stood| -> Option<State> {
         let (c, b) = s.component.and_then(|i| built.get(i)).and_then(|c| Some((c, c.block()?)))?;
         let [x, y, z] = b.size();
-        // The box as it stands is the device's own size turned; a placeholder's size says nothing.
-        let (w, h) = if d["turn"].as_u64().is_some_and(|t| t % 180 == 90) { (z, x) } else { (x, z) };
+        // The box as it stands is the device's own size, turned or not: a part put in by hand may stand either way, so the way
+        // nearer the exported size counts. A placeholder's size says nothing.
+        let own = side(&d["exported"]["size"]).unwrap_or([x, z]);
+        let off = |w: f64, h: f64| (w - own[0]).abs() + (h - own[1]).abs();
+        let (w, h) = if off(z, x) < off(x, z) { (z, x) } else { (x, z) };
         // The map holds one place: for a device on both faces, the one ECAD has it on.
         let on = s.faces.as_ref().ok().and_then(|f| f.iter().find(|f| d["exported"]["placement"]["face"] == face_word(Some(**f))).or(f.first()));
         Some(State {

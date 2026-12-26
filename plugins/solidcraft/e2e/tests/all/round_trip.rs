@@ -19,10 +19,15 @@
 //! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
 //!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
 //!
-//! It skips, saying why, when SolidCraft or `ecad-mcp` is not there. It writes only in the one folder
-//! (`ecad_solidcraft_e2e::e2e_dir`) and grants the plugin only that folder.
+//! A second test links a device to a part drawn by hand, lying on its side and with its own zero far from it: it is drawn as
+//! the device, and moved and sent again it is drawn there, and ECAD names the device as moved and not as resized.
+//!
+//! They skip, saying why, when SolidCraft or `ecad-mcp` is not there. They write only in the one folder
+//! (`ecad_solidcraft_e2e::e2e_dir`) and grant the plugin only that folder.
 
-use ecad_solidcraft_e2e::{Mcp, build_package, draw_in_solidcraft, dxf_segments, dxf_texts, e2e_dir, ecad_mcp, solidcraft_cli};
+use std::path::PathBuf;
+
+use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, draw_in_solidcraft, dxf_segments, dxf_texts, e2e_dir, ecad_mcp, solidcraft_cli};
 use ecad_solidcraft_plugin::drawing_map::DxfMark;
 use serde_json::{Value, json};
 
@@ -70,17 +75,21 @@ fn skip(why: &str) {
     eprintln!("skipped: {why}");
 }
 
+/// SolidCraft's program and ECAD's, or `None` having said which is not there.
+fn programs() -> Option<(PathBuf, PathBuf)> {
+    let (solidcraft, ecad) = (solidcraft_cli(), ecad_mcp());
+    if solidcraft.is_none() {
+        skip("SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
+    } else if ecad.is_none() {
+        skip("ecad-mcp is not built (cargo build -p ecad-mcp, or set ECAD_MCP)");
+    }
+    solidcraft.zip(ecad)
+}
+
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
 fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() {
-    let Some(solidcraft) = solidcraft_cli() else {
-        skip("SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
-        return;
-    };
-    let Some(ecad_bin) = ecad_mcp() else {
-        skip("ecad-mcp is not built (cargo build -p ecad-mcp, or set ECAD_MCP)");
-        return;
-    };
+    let Some((solidcraft, ecad_bin)) = programs() else { return };
     let dir = e2e_dir();
     std::fs::create_dir_all(&dir).unwrap();
     let sub = "Round trip 0a1b2c3d4e5f";
@@ -251,4 +260,69 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     exec(&mut ecad, "setprop", json!({"device": k2, "key": "size", "value": "30x90x70"}));
     let info = exec(&mut ecad, "underlayinfo", json!({"page": placed["page"]}));
     assert_eq!(info["status"], json!("out of date"), "a changed device makes the drawing out of date: {info}");
+}
+
+#[test]
+#[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
+fn a_part_assigned_by_hand_is_drawn_and_drawn_again_where_it_is_moved_to() {
+    let Some((solidcraft, ecad_bin)) = programs() else { return };
+    let dir = e2e_dir().join("by-hand");
+    let sub = "By hand 0a1b2c3d4e5f";
+    std::fs::create_dir_all(dir.join(sub)).unwrap();
+    let panel = format!("{sub}/+CP1.panel.json");
+    for f in ["by-hand.ecad", "by-hand.ecad.lock", &panel, &format!("{sub}/+CP1.dxf"), &format!("{sub}/+CP1.map.json")] {
+        let _ = std::fs::remove_file(dir.join(f));
+    }
+    let zip = build_package(&dir.join("package")).unwrap_or_else(|e| panic!("{e}"));
+
+    let project = dir.join("by-hand.ecad");
+    let root = dir.to_str().unwrap();
+    let args = ["--automation-read-root", root, "--automation-write-root", root, "--write", "--create", project.to_str().unwrap()];
+    let mut ecad = Mcp::start("ecad-mcp", &ecad_bin, &args, &dir.join("ecad-mcp.log")).unwrap();
+    let devices = [100.0, 140.0].map(|x| place_device(&mut ecad, [x, 100.0], Some("45x90x75"), "plate"));
+    let page = exec(&mut ecad, "newpage", json!({"location": "+CP1"}));
+    for (k, x) in devices.iter().zip([100, 200]) {
+        exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
+    }
+    let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
+    std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();
+    let id = format!("cmp-{}", devices[0]);
+
+    let mut sc = SolidCraft::start(&solidcraft, &dir, &zip).unwrap_or_else(|e| panic!("{e}"));
+    let ok = |r: Result<Value, String>| r.unwrap_or_else(|e| panic!("{e}"));
+    ok(sc.plugin("import", json!({"file": panel})));
+    // By hand: 90 wide and 45 high, so the device on its side, its middle 300 mm from the plate's left edge and 200 from its
+    // foot, made 1 m to the right of that and moved into place.
+    let measured = ok(sc.command("inspect.measure", json!({})));
+    let plate = &measured["bodies"].as_array().unwrap().iter().find(|b| b["name"] == "Mounting plate").unwrap()["bbox"]["min"];
+    let [left, front, foot] = [0, 1, 2].map(|k| plate[k].as_f64().unwrap());
+    let own = ok(sc.command("component.create", json!({"name": "My relay", "parent": 0, "activate": true})));
+    let corner = json!([left + 255.0 + 1000.0, front - 75.0, foot + 177.5]);
+    ok(sc.command("solid.box", json!({"corner": corner, "length": 90, "width": 75, "height": 45, "operation": "new_body", "body_name": "relay"})));
+    ok(sc.command("component.activate", json!({"component": 0})));
+    let shift = |sc: &mut SolidCraft, by: f64| ok(sc.command("occurrence.move", json!({"occurrence": own["occurrence"], "translate": [by, 0, 0]})));
+    shift(&mut sc, -1000.0);
+    ok(sc.command("select.set", json!({"items": [{"type": "occurrence", "path": [own["occurrence"]]}]})));
+    ok(sc.plugin("assign", json!({"device": id})));
+    let listed = ok(sc.plugin("devices", json!({})));
+    let row = listed["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id)).unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!((&row["linked"], &row["parts"][0]["name"]), (&json!(true), &json!("My relay")), "{listed}");
+
+    for (by, x) in [(0.0, 300.0), (60.0, 360.0)] {
+        if by != 0.0 {
+            shift(&mut sc, by);
+        }
+        let drawn = ok(sc.plugin("drawing", json!({"include_dxf": true})));
+        assert_eq!(drawn["not_drawn"], json!([]), "{drawn}");
+        let device = drawn["map"]["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id)).unwrap();
+        let at = &device["in_3d"]["placement"]["at"];
+        assert!((at[0].as_f64().unwrap() - x).abs() < 0.01 && (at[1].as_f64().unwrap() - 200.0).abs() < 0.01, "{device}");
+        assert_eq!(device["in_3d"]["size"], json!([45.0, 90.0, 75.0]), "its own size, though it lies on its side");
+        let [dxf, map] = ["dxf", "map.json"].map(|e| std::fs::read_to_string(dir.join(format!("{sub}/+CP1.{e}"))).unwrap());
+        let placed = exec(&mut ecad, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map}));
+        let info = exec(&mut ecad, "underlayinfo", json!({"page": placed["page"]}));
+        let moved = format!("moved in 3D on the plate from x 100, y 600 mm to x {x}, y 200 mm");
+        let changes = info["changes"].as_array().unwrap();
+        assert!(changes.len() == 1 && changes[0].as_str().unwrap().ends_with(&moved), "only this device, and only moved: {info}");
+    }
 }
