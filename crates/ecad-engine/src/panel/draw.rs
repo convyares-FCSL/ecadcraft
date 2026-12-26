@@ -126,8 +126,8 @@ struct Pen<'a> {
 }
 
 const CONTINUOUS: &str = "Continuous";
-const DASHED: &str = "DASHED";
-const DASHDOT: &str = "DASHDOT";
+const DASHED: &str = ecad_model::palette::line::DASHED;
+const DASHDOT: &str = ecad_model::palette::line::DASHDOT;
 
 impl Pen<'_> {
     /// Paper millimetres `mm` in face millimetres.

@@ -168,13 +168,17 @@ fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
     assert!((width_of(&p, PanelObject::Face(ENC, Face::Plate)) - 530.0 / 4.0).abs() < 1e-9);
     assert!((width_of(&p, PanelObject::Footprint(F1)) - 45.0 / 4.0).abs() < 1e-9);
     // A rail's centre line is dash-dot, a cut-out dashed; the duct is hatched.
-    assert!(p.iter().any(|x| x.of == PanelObject::Item(RAIL) && x.linetype == "DASHDOT"));
-    assert!(p.iter().any(|x| x.of == PanelObject::Item(CUT) && x.linetype == "DASHED"));
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(RAIL) && x.linetype == ecad_model::palette::line::DASHDOT));
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(CUT) && x.linetype == ecad_model::palette::line::DASHED));
     assert!(p.iter().filter(|x| x.of == PanelObject::Item(DUCT) && matches!(x.kind, EntityKind::Line(_))).count() > 5, "hatch");
     // The footprint with no size is dashed in the missing-data colour.
-    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F2) && x.linetype == "DASHED" && x.tone == Tone::Missing));
+    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F2) && x.linetype == ecad_model::palette::line::DASHED && x.tone == Tone::Missing));
     // The door device's cut-out is a dashed circle under it.
-    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F3) && x.linetype == "DASHED" && matches!(x.kind, EntityKind::Circle(_))));
+    assert!(
+        p.iter().any(|x| x.of == PanelObject::Footprint(F3)
+            && x.linetype == ecad_model::palette::line::DASHED
+            && matches!(x.kind, EntityKind::Circle(_)))
+    );
     // Nothing is in the orphan colour while every anchor is there.
     assert!(p.iter().all(|x| x.tone != Tone::Orphan));
 }
