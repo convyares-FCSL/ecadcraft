@@ -7,6 +7,7 @@ mod clear_texts_on_the_demo;
 mod devices;
 mod first_location;
 mod footprint_select;
+mod from_3d;
 mod labels_on_the_demo;
 mod no_part_numbers_on_the_demo;
 mod notes_beside_items_on_the_demo;

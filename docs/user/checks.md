@@ -566,8 +566,9 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Picture from 3D missing or damaged | `view-lost` | Warning, one per enclosure | |
 | Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
 
-The last update a panel took from 3D (`panelfrom3d`, [Panel layout in 3D](panel-3d.md#update-a-panel-by-command)) has the four rows below in place of
-the two **Drawing from 3D** rows, which are for a drawing placed on a page of its own. An enclosure never has both.
+The last update a panel took from 3D (`panelfrom3d`, [Panel layout in 3D](panel-3d.md#update-from-3d)) has the four rows below in place of
+the two **Drawing from 3D** rows, which are for a drawing placed on a page of its own. An enclosure never has both. The rows about the whole
+panel have the button **Update from 3D** while the panel follows 3D; a row about one device goes to that device.
 
 #### Panel not as in 3D
 

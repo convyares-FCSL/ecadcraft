@@ -317,7 +317,7 @@
               {"widget": {"text": "Last result"}},
               {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
               {"widget": {"text": "Import into a new design, or again into the panel's own: what is new comes in and nothing you laid out moves. A double-click imports too."}},
-              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft the command panelfrom3d takes it."}},
+              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft, press Update from 3D."}},
               {"widget": {"text": "Send drawing: draws the plate and the door on a sheet, where your views, dimensions and notes stay, for Place drawing and Update drawing in ECADCraft."}}
             ]
           }

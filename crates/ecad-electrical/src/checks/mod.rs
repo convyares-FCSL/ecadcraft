@@ -217,6 +217,8 @@ pub enum Fix {
     ShowHeat(ecad_model::EnclosureId),
     /// **Choose heat transfer**: the enclosure's Conditions in Project ▸ Power ▸ Heat.
     ChooseHeatTransfer(ecad_model::EnclosureId),
+    /// **Update from 3D**: take the drawing 3D last sent of the enclosure, or answer its questions.
+    UpdateFrom3d(ecad_model::EnclosureId),
     /// **Open Standards ▸ Power**: Settings ▸ Standards at the heat-transfer catalogue.
     OpenPowerStandards,
     /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.

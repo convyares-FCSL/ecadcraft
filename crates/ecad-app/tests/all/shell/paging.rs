@@ -75,6 +75,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("library/browser.rs", 1, "a gallery of symbol tiles under group names"),
     ("library/review.rs", 1, "a grid of the review's rows in the drawer"),
     ("library/view.rs", 1, "a panel's form"),
+    ("panels/questions_from_3d.rs", 1, "a dialog body: questions that wrap, under headings, with folded lists below"),
     ("publish/mod.rs", 2, "a gallery of page tiles; the right panel's form"),
     ("settings/mod.rs", 1, "a settings section: a form"),
     ("settings/pages.rs", 1, "a form"),

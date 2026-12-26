@@ -8,7 +8,9 @@
 //! another enclosure is picked.
 
 pub mod labels;
+pub mod questions_from_3d;
 pub mod three_d;
+pub(crate) mod update_from_3d;
 
 use ecad_electrical::locations::designations;
 use ecad_electrical::panel;
@@ -234,6 +236,7 @@ pub struct PanelsView {
     /// The enclosure of the layout page shown, when Properties shows it (nothing selected on the page).
     pub(crate) on_page: Option<EnclosureId>,
     pub(crate) three_d: three_d::ThreeD,
+    pub(crate) from_3d: update_from_3d::From3d,
 }
 
 impl Default for PanelsView {
@@ -263,6 +266,7 @@ impl Default for PanelsView {
             },
             contents_table,
             picture: Picture::default(),
+            from_3d: update_from_3d::From3d::default(),
             stack: Stack::new(3),
             seen: None,
             picked_enclosure: None,
@@ -779,6 +783,9 @@ impl App {
 const SCALES: &[(&str, &str)] =
     &[("1:1", "1:1"), ("1:2", "1:2"), ("1:2.5", "1:2.5"), ("1:4", "1:4"), ("1:5", "1:5"), ("1:10", "1:10"), ("1:20", "1:20")];
 
+/// How a panel layout page draws the devices that have a picture from 3D, as `pageprops` takes it.
+const DEVICE_DETAILS: &[(&str, &str)] = &[("automatic", "Automatic"), ("on", "On"), ("off", "Off")];
+
 /// Whether an enclosure has a door, as a selector's choices.
 const DOORS: &[(&str, &str)] = &[("door", "Has a door"), ("none", "No door")];
 
@@ -809,10 +816,19 @@ pub(crate) fn door_fields(id: EnclosureId, code: &str, typed: &str, door: &str) 
     out
 }
 
+/// The layout page an enclosure's form is shown on.
+pub(crate) struct OnPage<'a> {
+    pub(crate) page: PageId,
+    pub(crate) scale: ecad_model::objects::panel::Scale,
+    pub(crate) device_detail: ecad_model::objects::panel::DeviceDetail,
+    /// Its link to 3D, when it has one or a drawing waits.
+    pub(crate) in_3d: Option<&'a three_d::OnForm>,
+}
+
 /// An enclosure as Properties shows it wherever Panels shows one: a bought part, so its Identity (its sizes,
 /// typed here and written with `enclosure`) and its Parts (BOM) line; on its layout page, the page's scale.
 pub(crate) fn enclosure_detail(
-    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<(PageId, ecad_model::objects::panel::Scale)>, go: Option<PageId>,
+    id: EnclosureId, code: &str, enc: &ecad_model::Enclosure, page: Option<OnPage<'_>>, go: Option<PageId>,
 ) -> crate::workspace::detail::Detail {
     use crate::workspace::detail::{Detail, FieldEdit, FieldOn, Go, Parts, PartsOwner, Section, kind_line, parts_section, read};
     use ecad_model::Word;
@@ -840,20 +856,23 @@ pub(crate) fn enclosure_detail(
         ..Section::default()
     }];
     sections.push(parts_section(Parts { owner: PartsOwner::Enclosure(id, code.to_string()), lines: vec![card.part.clone()] }));
-    if let Some((pg, scale)) = page {
-        sections.push(Section {
-            title: ecad_text_macros::tr!("cables.detail.page"),
-            hint: String::new(),
-            fields: vec![FieldEdit {
-                label: ecad_text_macros::tr!("publish.scale").into(),
-                on: FieldOn::PanelPage(id, pg),
-                key: "scale",
-                value: scale.word().to_string(),
-                choices: SCALES,
-                placeholder: String::new(),
-            }],
-            ..Section::default()
-        });
+    if let Some(on) = page {
+        sections.extend(on.in_3d.map(|s| s.section(id)));
+        let field = |label: &'static str, key: &'static str, value: String, choices| FieldEdit {
+            label: label.into(),
+            on: FieldOn::PanelPage(id, on.page),
+            key,
+            value,
+            choices,
+            placeholder: String::new(),
+        };
+        let mut fields = vec![field(ecad_text_macros::tr!("publish.scale"), "scale", on.scale.word().to_string(), SCALES)];
+        // Only a panel that came from 3D has pictures to draw in detail.
+        if enc.in_3d.is_some() {
+            let detail = ecad_text_macros::tr!("panels.update_3d.device_detail");
+            fields.push(field(detail, "device_detail", on.device_detail.word().to_string(), DEVICE_DETAILS));
+        }
+        sections.push(Section { title: ecad_text_macros::tr!("cables.detail.page"), fields, ..Section::default() });
     }
     Detail {
         title: code.to_string(),

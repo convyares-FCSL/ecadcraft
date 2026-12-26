@@ -120,6 +120,8 @@ keeps its rectangle.
   note, else the top of the drawing area, left of the view, so on a rail's detail page it never runs down the rest
   of the page. A list too tall for one column goes on in further columns to the left; when the box is full, its
   last line counts the rest and names the cable schedule's page (`and 12 more: Cable schedule, page 8`).
+- **Device detail.** On a panel that came from 3D, whether its devices are drawn with their lines or as outlines
+  ([Panel layout in 3D](panel-3d.md#device-detail)).
 
 Deleting an enclosure deletes its overview and its detail pages. A detail page whose rail is deleted shows its face
 whole.

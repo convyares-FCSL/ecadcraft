@@ -285,6 +285,12 @@ pub enum PanelsRun {
     Place,
     /// Read the drawing shown again from its files.
     Update,
+    /// Take the panel as its 3D design has it.
+    UpdateFrom3d,
+    /// Stop following the 3D design.
+    Detach,
+    /// Follow the 3D design again.
+    Follow,
 }
 
 /// What a Cables ribbon button does.
@@ -409,13 +415,15 @@ pub enum PageType {
     Report,
     /// A panel layout page (shown in Panels ▸ Layout).
     Panel,
+    /// A panel's drawing placed as a page of its own (shown in Panels ▸ 3D).
+    PlacedDrawing,
 }
 
 impl PageType {
     /// Draw's first tab's name on this page type, in the language shown.
     pub fn tab_label(self) -> &'static str {
         match self {
-            PageType::Schematic => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
+            PageType::Schematic | PageType::PlacedDrawing => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
             PageType::SingleLine => ecad_text_macros::tr!("page_types.single_line"),
             PageType::Report => ecad_text_macros::tr!("reports.list.report"),
             PageType::Panel => ecad_text_macros::tr!("commands.ribbon.layout_tab"),
@@ -796,7 +804,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     match (workspace, tab) {
         (_, Tab::View) => VIEW,
         (Workspace::Draw, Tab::Page) => match page {
-            PageType::Schematic => SCHEMATIC,
+            PageType::Schematic | PageType::PlacedDrawing => SCHEMATIC,
             PageType::SingleLine => SINGLE_LINE,
             PageType::Report => REPORT,
             PageType::Panel => LAYOUT,
@@ -805,6 +813,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Draw, Tab::Check) => CHECK,
         (Workspace::Panels, Tab::Layout) => LAYOUT,
         (Workspace::Panels, Tab::PanelsManager) => PANELS_MANAGER,
+        (Workspace::Panels, Tab::ThreeD) if page == PageType::PlacedDrawing => PLACED_DRAWING,
         (Workspace::Panels, Tab::ThreeD) => THREE_D,
         (Workspace::Devices, Tab::Structure) => STRUCTURE,
         (Workspace::Devices, Tab::PartsList) => PARTS_LIST,
@@ -1083,9 +1092,42 @@ const PANELS_MANAGER: &[Group] = &[
     EDITORS,
 ];
 
-/// Panels ▸ 3D: the files that carry a panel to a 3D program and back, then the tools that annotate the
-/// drawing that came back.
+/// Panels ▸ 3D: a panel's way to its 3D design and back onto its layout page.
 const THREE_D: &[Group] = &[
+    g(
+        "SolidCraft",
+        3,
+        &[
+            b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
+            b("Update from 3D", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::UpdateFrom3d))),
+            off("Send", Icon::Share, WHY_SOLIDCRAFT),
+            off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
+        ],
+        &[],
+    ),
+    g(
+        "3D link",
+        2,
+        &[
+            b("Detach from 3D", Icon::Disconnect, None, Run::Shell(ShellRun::Panels(PanelsRun::Detach))),
+            b("Follow 3D again", Icon::Connect, None, Run::Shell(ShellRun::Panels(PanelsRun::Follow))),
+        ],
+        &[],
+    ),
+    g(
+        "This panel",
+        1,
+        &[
+            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
+            b("Layout page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::Layout))),
+        ],
+        &[],
+    ),
+];
+
+/// Panels ▸ 3D on a panel's drawing placed as a page of its own: the files that carry the panel to a 3D program and
+/// back, then the tools that annotate the drawing.
+const PLACED_DRAWING: &[Group] = &[
     g(
         "SolidCraft",
         4,

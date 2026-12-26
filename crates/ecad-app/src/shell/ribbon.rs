@@ -722,6 +722,7 @@ impl App {
             let doc = p.ledger.document();
             match doc.pages().get(&page).map(|x| &x.kind) {
                 Some(ecad_model::PageKind::PanelLayout { .. }) => PageType::Panel,
+                _ if doc.underlay_on(page).is_some_and(|(_, u)| crate::panels::three_d::is_placed(doc, u.enclosure)) => PageType::PlacedDrawing,
                 Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => PageType::Report,
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
                     ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,

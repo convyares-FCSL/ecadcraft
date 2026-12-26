@@ -958,7 +958,7 @@ impl Sending<'_> {
         for n in &self.notes {
             words.push_str(&format!("; {n}"));
         }
-        words.push_str(". In ECADCraft the command panelfrom3d takes it.");
+        words.push_str(". In ECADCraft, press Update from 3D.");
         words
     }
 }

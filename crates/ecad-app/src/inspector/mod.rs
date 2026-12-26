@@ -231,6 +231,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     }
     // A panel layout page with nothing selected: the Page card shows its enclosure as Panels ▸ Panels shows it.
     if card == Card::Page && t.sync_panel_page_enclosure() {
+        t.sync_form_3d();
         crate::workspace::detail::show(t, ui, rect);
         return;
     }

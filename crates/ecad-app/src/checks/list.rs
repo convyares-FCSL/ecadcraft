@@ -125,6 +125,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
             Fix::ShowPower(_) => tr!("checks.list.show_in_power"),
             Fix::ShowHeat(_) => tr!("checks.list.show_in_heat"),
+            Fix::UpdateFrom3d(_) => tr!("cmd.panelfrom3d"),
             Fix::ChooseHeatTransfer(_) => tr!("checks.list.choose_heat_transfer"),
             Fix::OpenPowerStandards => tr!("checks.list.open_standards_power"),
             Fix::OpenPotentials => tr!("checks.list.open_potentials"),

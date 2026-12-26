@@ -1,7 +1,7 @@
 # Panel layout in 3D
 
 An enclosure's panel can be laid out in a 3D program: ECAD writes the enclosure and its devices to a **panel
-exchange file**, the 3D program builds the panel from it, and its 2D drawing comes back to an ECAD page. ECAD
+exchange file**, the 3D program builds the panel from it, and what you laid out there comes back onto the panel's layout page. ECAD
 itself draws nothing in 3D.
 
 Words used here are in the [glossary](../reference/glossary.md). The file's contents are in the
@@ -9,10 +9,9 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 ## Export for 3D
 
-A panel is drawn one of two ways: in ECAD on its layout page, or sent to a 3D program and its 2D drawing placed
-on a page of its own. On either you add the tags, dimensions and notes. **Panels ▸ 3D** is where the second
-way lives. For an enclosure with no drawing yet it shows a card with the steps and the **folder for the 3D link**. There is nothing
-to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and **Place drawing** reads the drawing back from it.
+**Panels ▸ 3D** is where a panel goes to 3D and comes back. Its card shows the three steps, the state of the link and the **folder for the
+3D link**. There is nothing to fill in: **Export for 3D**, in the ribbon, writes the panel to that folder, and
+[**Update from 3D**](#update-from-3d) reads what the 3D program sent from it.
 
 ### The folder for the 3D link
 
@@ -160,9 +159,7 @@ design for that design. Where it is one piece of a larger assembly, the message 
 ### Send to ECADCraft
 
 **Send to ECADCraft** writes how the panel stands in 3D: where each device is, the rails, trunking, plate, door and cut-outs as what they
-are, and one view of each different part. The command `panelfrom3d` takes it ([Update a panel by
-command](#update-a-panel-by-command)). **ECADCraft's window has no button for it yet, and does not draw the views**: there, bring the panel back
-with **Send the drawing to ECAD**. The file is `+CP1.panel-drawing.json`, beside the panel's other files
+are, and one view of each different part. In ECADCraft, [**Update from 3D**](#update-from-3d) takes it. The file is `+CP1.panel-drawing.json`, beside the panel's other files
 ([what is in it](../reference/panel-drawing.md)); a very large one goes on in `+CP1.panel-drawing.2.json` and so on. It needs the plugin's **File**
 commands.
 
@@ -253,13 +250,13 @@ in ECAD:
 - the DXF can be replaced and the map cannot: SolidCraft says `publication failed`. Close what holds the map first;
 - a run in full detail is stopped, with Cancel or by a limit, after SolidCraft has written the DXF.
 
-ECAD notices: the map says which DXF it belongs to, so **Place drawing** and **Update drawing** refuse the two with
+ECAD notices: the map says which DXF it belongs to, so **Place this drawing** and **Update drawing** refuse the two with
 `The drawing … and its map do not belong together`, and what ECAD shows stays as it was. Send the drawing again.
 
 **A plate or door that is gone.** When the plate or the door has no body in 3D any more and the drawing still has its view, the run
 is refused and nothing is written: put its model back in `Mounting plate` or `Door`, or delete that view from the drawing.
 
-Then place the drawing in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
+Then [place the drawing](#place-the-drawing-from-3d) in ECAD. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's `import-text`, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
 reply's `dxf` and `map` to `underlay`.
 
@@ -281,10 +278,56 @@ Import a panel into the design that holds it already whenever ECAD has changed. 
 
 A part you deleted in 3D is not made again; it is named. Another panel's export is refused: one design holds one cabinet.
 
-## Update a panel by command
+## Update from 3D
 
-What **Send to ECADCraft** wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs. You run it on ECADCraft's
-command line, or an agent does. No file is named: it takes the last one sent for that enclosure from the folder for the 3D link.
+Press **Update from 3D**. What **Send to ECADCraft** wrote becomes the panel layout itself: places, sizes, rails, trunking and cut-outs, each
+device drawn as it looks in 3D. You name no file: it takes the last one sent for that enclosure. It happens only when you press, never by
+itself, and it is one undo step.
+
+The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties of the layout page once a drawing waits
+(**3D design**), and on the [Checks](checks.md#panel-not-as-in-3d) rows it puts right. Ctrl+K finds it as `update from 3d`.
+
+- **Nothing to decide:** the panel is updated, its layout page is shown, and one line says what changed, what stayed as ECAD has it and how
+  many things in 3D were not placed: `+CP1 updated from 3D: 12 devices moved, 2 rails added, 1 in 3D not placed`.
+- **Something to decide:** one dialog lists it, each line with both values and an answer already chosen. Change the ones you disagree with and press
+  **Update**. **Cancel** changes nothing.
+
+| The dialog asks about | What the answer does |
+| --- | --- |
+| **Values to accept**: a size, a part, a length | **As in 3D** changes the device itself, and so the parts list (BOM). **As in ECAD** keeps yours |
+| **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
+| **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
+
+Below the questions, folded, is what is taken without asking, what you changed only here and so stays, and what is left out, with the reason.
+What was left out stays listed on the card and in Properties until the next update.
+
+If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
+still the same.
+
+### What the card says
+
+| It says | It means |
+| --- | --- |
+| `Nothing sent from 3D yet` | In SolidCraft, run **Send to ECADCraft** |
+| `A drawing from 3D is waiting, sent at 14:05` | Press **Update from 3D**. One sent more than a day ago says how many days |
+| `Up to date with 3D` | The last drawing sent was taken |
+| `Detached from 3D` | Updates do not reach this panel |
+| `The drawing from 3D cannot be used` | The file is not whole, or not of this project. The reason is below it. Send again |
+
+### Detach
+
+**Detach from 3D**, in the ribbon of **Panels ▸ 3D** or in Properties, leaves the panel as it is: an ordinary layout that you change here. Updates no longer
+reach it, and Checks no longer compares it with 3D. **Follow 3D again** takes updates again; the next one shows every difference.
+
+### Device detail
+
+A device that came from 3D is drawn with its lines. In Properties of the layout page, under **Page**, **Device detail** is **Automatic** (lines
+down to a scale of 1:5, outlines alone when the page is smaller), **On** or **Off**. It is kept for each page
+(`pageprops {"page":"<id>","device_detail":"off"}`).
+
+### By command
+
+An agent, or you on the command line, does the same:
 
 | Command | Does |
 | --- | --- |
@@ -309,8 +352,11 @@ the `drawing` and each `question` as they came: `ecad` keeps ECAD's value and `i
 The 3D program (the plugin, above) writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
 (`<same name>.map.json`) that says where each device lies on the sheet.
 
-Click **Place drawing** in the ribbon: it takes the drawing that came back for this enclosure. For a drawing of another program, open
-**A drawing from another program** on the card, choose the DXF and click **Place this drawing**; or run
+A panel goes one way or the other. One whose drawing came with a map and stands on a page of its own has that page's buttons and is not updated
+onto its layout page: delete the drawing's page to use **Update from 3D**. One that took an update from 3D has no drawing placed here. A DXF
+with no map is a plain background and stands in nobody's way.
+
+Open **A drawing from another program** on the card, choose the DXF and click **Place this drawing**; or run
 `underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
 project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted inside the page's
 frame and above its title block. The new page opens in Panels ▸ 3D (a drawing from 3D is never shown in Draw),
@@ -318,7 +364,7 @@ with this message under its **Drawing from 3D** section:
 
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
 
-- Before the 3D program has written the DXF, **Place drawing** places nothing and says
+- Before the 3D program has written the DXF, **Place this drawing** places nothing and says
   `No drawing at <path> yet.` with the steps that make it.
 - `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
 - A file under the project's folder is kept by its path relative to that folder, so the project folder can be

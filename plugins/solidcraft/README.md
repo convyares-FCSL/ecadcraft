@@ -274,7 +274,7 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 ## Run
 
 In a new design: open the workspace **ECAD**, pick a panel in the list, **Import selected**, lay the panel out, then **Send the
-drawing to ECAD** (or **Send to ECADCraft**, for the command `panelfrom3d`). **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
+drawing to ECAD** (or **Send to ECADCraft**, for **Update from 3D**). **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
 **ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
 commands, SolidCraft's browser, the panel **ECAD Panel** with the list of panels waiting and the last result, and along the bottom the panel **ECAD Devices**. The manifest declares
 them, and the plugin returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, as reading it from the manifest on every run

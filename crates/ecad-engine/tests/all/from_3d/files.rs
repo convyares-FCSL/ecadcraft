@@ -1,5 +1,8 @@
 //! Which file is the panel's drawing, and one that came in parts: joined, or refused in words, never half read.
 
+use std::sync::Arc;
+
+use ecad_engine::from_3d::Source;
 use ecad_engine::underlay::exchange_folder::PART_BYTES;
 use serde_json::{Value, json};
 
@@ -106,4 +109,48 @@ fn a_program_with_no_folder_says_that_a_person_sets_it() {
     for e in [p.info().unwrap_err(), p.update().unwrap_err()] {
         assert!(e.contains("A person sets it"), "{e}");
     }
+}
+
+/// The window reads the drawing off its thread and hands it over; the command takes it for the drawing it names only.
+#[test]
+fn a_drawing_handed_over_is_taken_for_the_one_it_is_and_no_other() {
+    let (mut p, mut d) = Panel::linked("from3d-handed", 7405);
+    let e = p.enclosure;
+    let k = p.k[0];
+    let source = p.h.p(|p| Source::of(p, e));
+    let before = source.drawings_now();
+    move_to(&mut d, k, 140.0);
+    p.send(&d);
+    assert_ne!(source.drawings_now(), before, "another one lies there");
+    let first = Arc::new(source.sent().unwrap().drawing.unwrap());
+
+    // The file is gone: only the one handed over is left to take.
+    std::fs::remove_file(p.file("+CP1.panel-drawing.json")).unwrap();
+    let given = first.clone();
+    p.h.cfg(|p| p.storage.from_3d.drawing = Some(given));
+    p.h.run("panelfrom3d", json!({"location": "+CP1", "drawing": first.fingerprint.0})).unwrap();
+    assert_eq!(p.x(k), 140.0);
+    assert!(p.h.p(|p| p.storage.from_3d.said.is_some() && p.storage.from_3d.drawing.is_none()));
+
+    move_to(&mut d, k, 150.0);
+    p.send(&d);
+    p.h.cfg(|p| p.storage.from_3d.drawing = Some(first));
+    p.update().unwrap();
+    assert_eq!(p.x(k), 150.0, "none was named: the newest in the folder");
+}
+
+#[test]
+fn a_layout_page_keeps_its_device_detail_and_no_other_page_has_one() {
+    let mut p = Panel::new("from3d-detail", 7406);
+    let pages: Vec<_> = p.h.doc().pages().iter().map(|(id, x)| (*id, x.kind.enclosure().is_some())).collect();
+    let layout = pages.iter().find(|x| x.1).unwrap().0;
+    let schematic = pages.iter().find(|x| !x.1).unwrap().0;
+    let v = p.h.run("pageprops", json!({"page": layout})).unwrap();
+    assert_eq!(v["device_detail"], "automatic");
+    let v = p.h.run("pageprops", json!({"page": layout, "device_detail": "off"})).unwrap();
+    assert_eq!(v["device_detail"], "off");
+    p.h.run("u", json!({})).unwrap();
+    assert_eq!(p.h.run("pageprops", json!({"page": layout})).unwrap()["device_detail"], "automatic");
+    let said = p.h.run("pageprops", json!({"page": schematic, "device_detail": "off"})).unwrap_err();
+    assert!(said.contains("Only a panel layout page has a device detail."), "{said}");
 }

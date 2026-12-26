@@ -172,7 +172,7 @@ pub const UI: Ui = Ui {
                         "Import into a new design, or again into the panel's own: what is new comes in and nothing you laid out moves. A double-click imports too.",
                     )),
                     node(Widget::Text(
-                        "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft the command panelfrom3d takes it.",
+                        "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft, press Update from 3D.",
                     )),
                     node(Widget::Text(
                         "Send drawing: draws the plate and the door on a sheet, where your views, dimensions and notes stay, for Place drawing and Update drawing in ECADCraft.",

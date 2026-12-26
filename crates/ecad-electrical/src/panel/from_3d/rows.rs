@@ -18,7 +18,7 @@ use ecad_model::{DeviceId, Document, Enclosure, EnclosureId};
 
 use super::{Placed as _, device_place, ecad_run, place_in_3d, run_in_3d, same, same_front, same_shape, same_size, size_to_take};
 use crate::checks::images::LostImages;
-use crate::checks::{About, Check, CheckSource, Fill, Key, Kind, Object, Scope, Sentence};
+use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
 use crate::panel::checks::{code, run_names};
 use crate::panel::{Footprint, footprint_size, footprints, page_of};
@@ -94,8 +94,10 @@ fn listed(mut names: Vec<Sentence>) -> Fill {
     Fill::Saids(names)
 }
 
+/// A row about enclosure `e`. While the panel follows 3D its button is the update.
 fn row(doc: &Document, e: EnclosureId, kind: Kind, said: Sentence) -> Check {
-    Check { kind, page: page_of(doc, e), at: None, object: Object::Enclosure(e), said, fix: None }
+    let follows = doc.enclosures().get(&e).and_then(|x| x.in_3d.as_ref()).is_some_and(|s| s.link == LinkTo3d::Follows);
+    Check { kind, page: page_of(doc, e), at: None, object: Object::Enclosure(e), said, fix: follows.then_some(Fix::UpdateFrom3d(e)) }
 }
 
 /// The footprints on enclosure `e`'s page, by tag.
@@ -201,6 +203,8 @@ fn old_pictures(doc: &Document, e: EnclosureId) -> Vec<Check> {
     let old = by_tag(doc, e).into_iter().filter(|(_, f)| picture_fits(doc, f) == Some(false));
     old.map(|(tag, f)| Check {
         object: Object::Device(f.device),
+        // Its row goes to the device: an update puts it right only once 3D has sent the new size.
+        fix: None,
         ..row(
             doc,
             e,

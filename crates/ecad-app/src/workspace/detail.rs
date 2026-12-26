@@ -189,6 +189,14 @@ pub(crate) fn later(label: &'static str, why: &'static str) -> Prop {
     }
 }
 
+/// What a section's last button did, in words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Said {
+    Done(String),
+    /// Why it did nothing.
+    Refused(String),
+}
+
 /// A folding section.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Section {
@@ -209,6 +217,12 @@ pub(crate) struct Section {
     pub(crate) fields: Vec<FieldEdit>,
     /// Buttons that run a command line (a slot's Draw the missing channel): the label and the line.
     pub(crate) actions: Vec<(String, String)>,
+    /// Buttons the window answers itself (Update from 3D).
+    pub(crate) asks: Vec<(&'static str, crate::pages::project_panel::Action)>,
+    /// What its last button did, or why it did nothing.
+    pub(crate) said: Option<Said>,
+    /// Sentences before its buttons, wrapped.
+    pub(crate) texts: Vec<String>,
     /// A part list: a line to pick a part from, then the picked part's detail.
     pub(crate) parts: Option<Parts>,
     /// Greyed buttons with their reason.
@@ -625,8 +639,10 @@ fn detail(t: &App, key: Option<Selected>) -> Option<Detail> {
         let page = t.shell.panels.picked().and_then(|r| r.page.as_ref().map(|p| p.0));
         return Some(crate::panels::enclosure_detail(id, &code, enc, None, page));
     }
-    if let Some(v) = t.panel_page_enclosure() {
-        return Some(crate::panels::enclosure_detail(v.0, &v.1.code, &v.1.enclosure, Some((v.1.page, v.1.scale)), None));
+    if let Some((id, v)) = t.panel_page_enclosure() {
+        let in_3d = t.shell.panels.three_d.on_form.as_ref();
+        let on = crate::panels::OnPage { page: v.page, scale: v.scale, device_detail: v.device_detail, in_3d };
+        return Some(crate::panels::enclosure_detail(id, &v.code, &v.enclosure, Some(on), None));
     }
     match key? {
         Selected::Device(c) => crate::devices::detail::device(t, c),
@@ -786,6 +802,26 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
                     }
                 }
             });
+        }
+        for words in &sec.texts {
+            ui.add(egui::Label::new(egui::RichText::new(words).size(ui_type::BODY.size).color(ecad_widgets::color(s.text))).wrap());
+        }
+        if !sec.asks.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = space::XS;
+                for (label, ask) in &sec.asks {
+                    if ui.add_enabled(writable, prim::Button::new(label).small()).clicked() {
+                        out.push(Out::Panel(ask.clone()));
+                    }
+                }
+            });
+        }
+        if let Some(said) = &sec.said {
+            let (words, ink) = match said {
+                Said::Done(what) => (what, s.ok),
+                Said::Refused(why) => (why, s.error),
+            };
+            ui.add(egui::Label::new(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(ink))).wrap());
         }
         for (i, (a, b)) in sec.lines.iter().enumerate() {
             let go = sec.line_go.get(i).cloned().flatten();

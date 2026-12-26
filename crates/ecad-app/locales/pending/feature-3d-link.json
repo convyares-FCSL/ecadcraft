@@ -8,7 +8,6 @@
     "panels.three_d.no_home_folder": "ECAD cannot find your home folder, so there is no folder for the 3D link.",
     "panels.three_d.place_this": "Place this drawing",
     "panels.three_d.step_export": "1. Export for 3D, in the ribbon, writes this enclosure and its devices for SolidCraft.",
-    "panels.three_d.step_place": "3. Place drawing, in the ribbon, puts the drawing that came back on a page of its own.",
     "panels.three_d.step_solidcraft": "2. In SolidCraft, open the ECAD workspace and import the panel from the list. Lay it out, then send the drawing."
   },
   "fr": {
@@ -20,7 +19,6 @@
     "panels.three_d.no_home_folder": "ECAD ne trouve pas votre dossier personnel : il n'y a donc pas de dossier pour le lien 3D.",
     "panels.three_d.place_this": "Placer ce dessin",
     "panels.three_d.step_export": "1. Exporter pour la 3D, dans le ruban, écrit cette armoire et ses appareils pour SolidCraft.",
-    "panels.three_d.step_place": "3. Placer le dessin, dans le ruban, met le dessin revenu sur une page à lui.",
     "panels.three_d.step_solidcraft": "2. Dans SolidCraft, ouvrez l'espace de travail ECAD et importez l'armoire depuis la liste. Disposez-la, puis envoyez le dessin."
   },
   "de": {
@@ -32,7 +30,6 @@
     "panels.three_d.no_home_folder": "ECAD findet Ihren Benutzerordner nicht, daher gibt es keinen Ordner für die 3D-Verbindung.",
     "panels.three_d.place_this": "Diese Zeichnung platzieren",
     "panels.three_d.step_export": "1. Export für 3D im Menüband schreibt dieses Gehäuse und seine Betriebsmittel für SolidCraft.",
-    "panels.three_d.step_place": "3. Zeichnung platzieren im Menüband legt die zurückgekommene Zeichnung auf eine eigene Seite.",
     "panels.three_d.step_solidcraft": "2. Öffnen Sie in SolidCraft den Arbeitsbereich ECAD und importieren Sie den Schaltschrank aus der Liste. Bauen Sie ihn auf und senden Sie dann die Zeichnung."
   }
 }
