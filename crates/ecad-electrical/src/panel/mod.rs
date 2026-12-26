@@ -21,6 +21,7 @@
 //!
 //! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s; the drawing map a 3D
 //!   program writes back, where each device lies on its drawing, is read by [`drawing_map`].
+//!   [`drawing_file`] reads the panel drawing file, with each part's picture a [`part_view`]; nothing uses it yet.
 //!
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
