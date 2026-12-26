@@ -29,20 +29,20 @@ fn heat_from_the_known_loads_only_says_so() {
     let (_tmp, mut h) = demo(deltas.clone());
     all_supplies(&mut h);
     let g = device(&mut h, "G01");
-    for (key, v) in [("dissipation", "40"), ("location", "+CP1")] {
+    for (key, v) in [("heat_loss", "40"), ("location", "+CP1")] {
         run(&mut h, "setprop", json!({"device": g.hex(), "key": key, "value": v}));
     }
-    // It can lose 5 W/K × (40 − 30) K = 50 W.
+    // Its capacity is 5 W/K × (40 − 30) K = 50 W.
     run(&mut h, "enclosure", json!({"location": "+CP1", "ambient": 30, "inside_limit": 40, "transfer": "5 W/K"}));
     draws(&mut h, "K01", Some("2"));
 
     // 2 A known of 5 A: 40 W × 2 / 5 = 16 W, and the lamps add to it. 30 + 16 / 5 = 33.2 °C.
     let (card, row) = heat(&mut h);
-    assert_eq!((card["heat_in"].as_f64(), card["at_least"].as_bool()), (Some(16.0), Some(true)), "{card}");
-    assert_eq!((row["heat"].as_f64(), row["at_least"].as_bool()), (Some(16.0), Some(true)), "{row}");
-    assert_eq!(card["check"], json!("no load data"), "within what it can lose proves nothing: {card}");
+    assert_eq!((card["heat_loss"].as_f64(), card["at_least"].as_bool()), (Some(16.0), Some(true)), "{card}");
+    assert_eq!((row["heat_loss"].as_f64(), row["at_least"].as_bool()), (Some(16.0), Some(true)), "{row}");
+    assert_eq!(card["check"], json!("no load data"), "within its capacity proves nothing: {card}");
     let said = of(&mut h, "heat-load-missing", "+CP1");
-    assert!(matches!(said.as_slice(), [r] if r.contains("at least 16 W") && r.contains("not checked against the 50 W")), "{said:?}");
+    assert!(matches!(said.as_slice(), [r] if r.contains("at least 16 W") && r.contains("not checked against its capacity of 50 W")), "{said:?}");
 
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     show(&mut h, ListsView::Power);
@@ -61,10 +61,10 @@ fn heat_from_the_known_loads_only_says_so() {
     let csv = h.state().dialogs.reports.as_ref().unwrap().power.csv();
     assert!(csv.lines().any(|l| l.contains("-G01") && l.contains("at least 16 W") && l.contains("known loads only")), "{csv}");
 
-    // It can lose 1 W/K × 10 K = 10 W: over by the coil alone, whatever the lamps draw.
+    // Its capacity is 1 W/K × 10 K = 10 W: over by the coil alone, whatever the lamps draw.
     run(&mut h, "enclosure", json!({"location": "+CP1", "transfer": "1 W/K"}));
     let over = of(&mut h, "heat-over", "+CP1");
-    assert!(matches!(over.as_slice(), [r] if r.contains("makes at least 16 W") && r.contains("can lose 10 W")), "{over:?}");
+    assert!(matches!(over.as_slice(), [r] if r.contains("heat loss is at least 16 W") && r.contains("capacity is 10 W")), "{over:?}");
     assert!(of(&mut h, "heat-load-missing", "+CP1").is_empty(), "found over, so checked");
 
     // Every current known: 2 + 0.3 + 0.2 = 2.5 A of 5 A, 20 W, said as it is.
@@ -72,23 +72,23 @@ fn heat_from_the_known_loads_only_says_so() {
     draws(&mut h, "H01", Some("0.3"));
     draws(&mut h, "H02", Some("0.2"));
     let (card, row) = heat(&mut h);
-    assert_eq!((card["heat_in"].as_f64(), card["at_least"].as_bool(), row["at_least"].as_bool()), (Some(20.0), Some(false), Some(false)));
+    assert_eq!((card["heat_loss"].as_f64(), card["at_least"].as_bool(), row["at_least"].as_bool()), (Some(20.0), Some(false), Some(false)));
     assert_eq!(card["check"], json!("ok"), "{card}");
     assert!(of(&mut h, "heat-load-missing", "+CP1").is_empty());
 }
 
-/// A breaker with no rating has no share of it to scale its loss by: it counts in full, so nothing is left out.
+/// A breaker with no rating has no share of it to scale its heat loss by: it counts in full, so nothing is left out.
 #[test]
 fn a_loss_counted_at_rated_is_whole() {
     let (_tmp, mut h) = demo(Deltas::default());
     all_supplies(&mut h);
     let q = device(&mut h, "Q03");
-    for (key, v) in [("dissipation", "3"), ("location", "+CP1")] {
+    for (key, v) in [("heat_loss", "3"), ("location", "+CP1")] {
         run(&mut h, "setprop", json!({"device": q.hex(), "key": key, "value": v}));
     }
     let r = run(&mut h, "heat", json!({"enclosure": "+CP1"}));
     let row = r["sources"].as_array().unwrap().iter().find(|s| s["device"] == "-Q03").unwrap();
-    assert_eq!((row["heat"].as_f64(), row["at_least"].as_bool()), (Some(3.0), Some(false)), "{row}");
+    assert_eq!((row["heat_loss"].as_f64(), row["at_least"].as_bool()), (Some(3.0), Some(false)), "{row}");
 }
 
 /// A supply derated by an inside temperature that rests on the known loads only: it may give less, and says so.
@@ -98,7 +98,7 @@ fn a_supply_derated_by_such_a_temperature_gives_at_most() {
     let (_tmp, mut h) = demo(deltas.clone());
     all_supplies(&mut h);
     let g = device(&mut h, "G01");
-    for (key, v) in [("dissipation", "40"), ("location", "+CP1"), ("derating", "30C 5%/K")] {
+    for (key, v) in [("heat_loss", "40"), ("location", "+CP1"), ("derating", "30C 5%/K")] {
         run(&mut h, "setprop", json!({"device": g.hex(), "key": key, "value": v}));
     }
     run(&mut h, "enclosure", json!({"location": "+CP1", "ambient": 30, "inside_limit": 60, "transfer": "5 W/K"}));
@@ -123,14 +123,14 @@ fn a_supply_derated_by_such_a_temperature_gives_at_most() {
         draws(&mut h, tag, amps);
     }
     let q = device(&mut h, "Q94");
-    for (key, v) in [("dissipation", "0.1"), ("location", "+CP1"), ("rating", "C6")] {
+    for (key, v) in [("heat_loss", "0.1"), ("location", "+CP1"), ("rating", "C6")] {
         run(&mut h, "setprop", json!({"device": q.hex(), "key": key, "value": v}));
     }
     let row = g01(&mut h);
     assert_eq!((row["at_least"].as_bool(), row["capacity_at_most"].as_bool()), (Some(false), Some(true)), "{row}");
-    assert_eq!(row["check"], json!("no load data"), "within what it gives at most proves nothing: {row}");
+    assert_eq!(row["check"], json!("no load data"), "within what its capacity is at most proves nothing: {row}");
     let said = of(&mut h, "power-load-missing", "-G01");
-    assert!(matches!(said.as_slice(), [r] if r.contains("runs 2.5 A") && r.contains("at most 4 A")), "{said:?}");
+    assert!(matches!(said.as_slice(), [r] if r.contains("draw 2.5 A") && r.contains("at most 4 A")), "{said:?}");
 
     h.set_size(eframe::egui::vec2(1920.0, 1400.0));
     show(&mut h, ListsView::Power);
@@ -143,10 +143,10 @@ fn a_supply_derated_by_such_a_temperature_gives_at_most() {
         assert!(painted(&h, words), "{words} in the window");
     }
 
-    // Over what it gives at most is over, whatever the lamp draws.
+    // Over what its capacity is at most is over, whatever the lamp draws.
     draws(&mut h, "K01", Some("4.2"));
     let over = of(&mut h, "power-over", "-G01");
-    assert!(matches!(over.as_slice(), [r] if r.contains("it gives at most")), "{over:?}");
+    assert!(matches!(over.as_slice(), [r] if r.contains("its capacity is at most")), "{over:?}");
 
     // Below the start of its derating too: it may be warmer than that.
     draws(&mut h, "K01", Some("2"));

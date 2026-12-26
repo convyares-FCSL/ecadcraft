@@ -396,7 +396,7 @@ pub fn group_key(label: &str) -> String {
 /// # Errors
 /// No such core; a value that is not a whole number from 1.
 pub(crate) fn group_op(doc: &Document, k: CableId, label: &str, value: Option<&str>) -> Result<Option<ecad_model::Op>, CmdError> {
-    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
     let group = match value.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => Some(v.parse::<u16>().ok().filter(|g| (1..=MAX_GROUP).contains(g)).ok_or_else(|| {
@@ -469,7 +469,7 @@ pub(crate) fn purpose_ops(doc: &Document, k: CableId, key: &str, value: Option<&
             "{word} names a core of the cable: {prefix}<core>, the core 1 to {MAX_LABEL_CHARS} characters with no control characters."
         )));
     };
-    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::refused("No cable with that ID."))?;
+    let cab = doc.cables().get(&k).ok_or_else(|| CmdError::not_found("cable", "No cable with that ID."))?;
     // A core with no label is named by its place (`core_labels`): ticking it labels it so.
     let by_place = label.parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|i| cab.cores.get(*i).is_some_and(|m| m.label.is_none()));
     let stored = cab.cores.iter().position(|m| m.label.as_ref() == Some(&text)).or(by_place.filter(|_| tick));

@@ -182,8 +182,8 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 4/B3 -H02 has no rating",
             "NoRating 4/C1 -M01 has no rating",
             // The power supply and the motor breaker feed loads with no current typed: one note for each.
-            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against the 5 A it gives",
-            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against the 4 A it gives",
+            "PowerLoadMissing 1/D5 -G01 has no load whose current is known; not checked against its capacity of 5 A",
+            "PowerLoadMissing 2/B1 -Q11 has no load whose current is known; not checked against its capacity of 4 A",
             // The demo buys parts for its supply, motor and starter only; the rest have none, so no BOM row.
             "NoPart 2/C1 -F11",
             // The built-in gland types have no diameters, so none is chosen for -W01. A typed cable is rated, and the demo has chosen no rating table.
@@ -232,7 +232,7 @@ fn the_demo_nets_and_wire_numbers() {
             // -W01 is rated by its cable type, and its volt drop says what it lacks.
             "VoltdropMissing  Cables with no volt drop, no length: 1",
             "VoltdropMissing  Cables with no volt drop, no supply typed for the potential: 1",
-            "PowerNoLoadData  5 loads under sources have no current, power or supply current",
+            "PowerNoLoadData  5 loads under sources have no current and no power",
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",

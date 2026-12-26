@@ -1,6 +1,6 @@
 //! Panels ▸ Panels: every location with what its enclosure holds, as three panels on the backdrop like the
 //! other data workspaces. **Enclosures** is one row a location (its size, what is placed and still to place,
-//! how full its rails and trunking are, its heat, whether it has a drawing from 3D); **Detail** draws the
+//! how full its rails and trunking are, its heat loss against its capacity, whether it has a drawing from 3D); **Detail** draws the
 //! picked enclosure's plate and door as they are laid out; **Contents** lists its rails, trunking, cut-outs
 //! and devices. Its commands are the ribbon's; Properties shows the picked enclosure.
 //!
@@ -65,7 +65,7 @@ pub(crate) struct Row {
     pub(crate) trunking: usize,
     /// The fullest run against its limit, 1 is at the limit.
     pub(crate) trunking_fill: Option<f64>,
-    /// Heat in over what it can lose, 1 is all of it, and whether it is at least that: a load's current is not known.
+    /// Its heat loss over its capacity, 1 is all of it, and whether it is at least that: a load's current is not known.
     pub(crate) heat: Option<(f64, bool)>,
     pub(crate) page: Option<(PageId, String)>,
     pub(crate) from_3d: Option<(PageId, String)>,
@@ -92,7 +92,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
         read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
-        read(HEAT, ecad_text_macros::en!("power.list.heat"), 150.0),
+        read(HEAT, ecad_text_macros::en!("power.load_percent"), 150.0),
         read(PAGE, ecad_text_macros::en!("devices.structure.layout_page"), 110.0),
         Column::read(FROM_3D.0, ecad_text_macros::en!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
     ];
@@ -607,7 +607,7 @@ impl App {
             .dialogs
             .reports
             .as_ref()
-            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.used.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
+            .map(|r| r.power.cards.iter().filter_map(|(id, row)| row.load.map(|u| (*id, (u / 100.0, row.at_least)))).collect())
             .unwrap_or_default();
         let mut view = std::mem::take(&mut self.shell.panels);
         let _ = p.read(&mut self.cad.session, |p, _| {

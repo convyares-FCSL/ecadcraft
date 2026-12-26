@@ -13,6 +13,7 @@
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
 //!   current through the subject's net from the load tree ([`load::NetLoads`]).
+//! - A conductor on the way back to a supply is held against the circuits whose return it is ([`returns`]) in place of In.
 //! - A volt drop assumes nothing, for a wire and a cable alike: the supply is what the potentials and the loads give
 //!   ([`supply`]) or what is typed on the cable, and with a value missing there is no figure but the reason
 //!   ([`circuit::NoDrop`]). [`circuit::RestsOn`] says what current a figure rests on.
@@ -29,8 +30,10 @@
 //! | a device's `tag` | subjects it protects or that name it (result only) |
 //! | a location box's panel temperature or location (`ModifyAid`), a device's `location` | every wire's result |
 //! | connectivity (conductors, ends, points, components, definitions, links, cable members) | subjects whose path holds a touched net, and those on a touched net (re-traced) |
+//! | the loads or the rating of what feeds them, from Power's tree | the wires whose circuits, current or return changed (result only) |
 //! | `SetStyle` of a wire type or cable type | its users (result only) |
 //! | `SetStyle` of a rating table, `SetStandard`, a project or standard `rating.*` / `wire.*` key, the potentials | every result (no trace) |
+//! | what Heat gives an enclosure | the wires in it now rated at another temperature (result only) |
 //! | anything else | nothing |
 //!
 //! The calculations are split by side: [`circuit`] works out a subject's Iz,
@@ -39,7 +42,7 @@
 //! project keeps [`kept::Kept`] in a view of its own ([`view::RatingView`]), which the Checks list reads.
 //!
 //! Power's load tree ([`load_tree`]) and its sums ([`budget`]) live here too: each source, what it
-//! feeds, and its running, peak and capacity. The project keeps the tree in a view of its own
+//! feeds, and its current drawn, inrush and capacity. The project keeps the tree in a view of its own
 //! ([`power_view::PowerView`], with its update map), which the Checks list's Power and Heat rows read.
 //!
 //! This module reads the document; it changes nothing.
@@ -62,6 +65,7 @@ pub mod power_command;
 pub mod power_view;
 pub mod powergroup_command;
 pub(crate) mod protection;
+mod returns;
 pub mod rows;
 pub mod supply;
 pub mod trace;
@@ -251,7 +255,7 @@ impl Circuit for ecad_model::objects::wire::Wire {
         Inputs::Wire(self.rating)
     }
     fn load(&self) -> Option<f64> {
-        self.load.map(|a| a.0)
+        self.current_drawn.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
@@ -266,7 +270,7 @@ impl Circuit for ecad_model::Cable {
         Inputs::Cable(self.rating)
     }
     fn load(&self) -> Option<f64> {
-        self.load.map(|a| a.0)
+        self.current_drawn.map(|a| a.0)
     }
     fn length(&self) -> Option<f64> {
         self.length.map(|l| l.0 as f64 / 1000.0)
@@ -282,7 +286,7 @@ use ecad_model::objects::wire::Basis;
 pub(crate) const BASIS: &str = "rating.basis";
 pub(crate) const MANUAL: &str = "rating.manual";
 pub(crate) const BUNDLING: &str = "rating.bundling";
-pub(crate) const LOAD: &str = "load";
+pub(crate) const CURRENT_DRAWN: &str = "current_drawn";
 pub(crate) const PROTECTED_BY: &str = "protected_by";
 pub(crate) const METHOD: &str = "rating.method";
 pub const AMBIENT: &str = "rating.ambient";

@@ -10,10 +10,11 @@ use serde_json::{Map, Value, json};
 
 use crate::ProjectHandle;
 use ecad_canvas::Session;
+use ecad_electrical::ErrorKind;
 
-use crate::agent::MAX_TRANSACTIONS_PER_CALL;
 use crate::agent::gate::{self, Call, tx_summary};
-use crate::agent::policy;
+use crate::agent::{MAX_TRANSACTIONS_PER_CALL, Refused};
+use crate::agent::{canvas_commands, policy};
 use ecad_file::history::logged_author_text;
 
 /// Names of the tools this module answers.
@@ -141,7 +142,7 @@ pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}}}}),
         json!({"name": "ecad_inspect", "description": "ecadinspect's read-only JSON snapshot of the project (live, or at transaction `seq`).",
             "inputSchema": {"type": "object", "properties": {"seq": {"type": "integer", "minimum": 0}}}}),
-        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`) and of its reply (`reply`), whether it reads or writes (`agent`), and whether execute can dry-run it (`dry_run`).",
+        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`; null for a drawing command, whose text says them), of its reply (`reply`), of what a change adds to it (`recorded`) and of a failed call's `structuredContent` (`refusal`), whether it reads or writes (`agent`), and whether execute can dry-run it (`dry_run`).",
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}),
         json!({"name": "save", "description": save, "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "ecad_connection", "description": "Where this server's calls go: `mode` headless (no window) or bridged (the ECAD window, the person watches), the port, the window's project and whether it lets this agent write (`app.writes`, `app.why`), the agent name, the session id and whether this session is the window's writer.",
@@ -159,9 +160,9 @@ pub fn text(v: &Value) -> Value {
     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(v).unwrap_or_default()}]})
 }
 
-/// An `isError` tool result.
-pub fn err_text(e: &str) -> Value {
-    json!({"content": [{"type": "text", "text": e}], "isError": true})
+/// An `isError` tool result: the sentence as text, and the sentence with its kind in `structuredContent`.
+pub fn err_text(e: &Refused) -> Value {
+    json!({"content": [{"type": "text", "text": e.error}], "structuredContent": e.json(), "isError": true})
 }
 
 /// Add to `reply`, the answer to a call, that the project's changes are only in ECAD's memory, because neither a recovery
@@ -185,13 +186,13 @@ fn object(name: &str, args: &Value, ints: &[&str]) -> Result<Map<String, Value>,
     let o = match args {
         Value::Null => Map::new(),
         Value::Object(o) => o.clone(),
-        _ => return Err(ProjectError::refused(format!("`arguments` of `{name}` must be an object"))),
+        _ => return Err(ProjectError::of(ErrorKind::NeedsValue, format!("`arguments` of `{name}` must be an object"))),
     };
     for k in ints {
         if let Some(v) = o.get(*k).filter(|v| !v.is_null())
             && v.as_u64().is_none()
         {
-            return Err(ProjectError::refused(format!("`{k}` of `{name}` must be a non-negative integer")));
+            return Err(ProjectError::of(ErrorKind::NeedsValue, format!("`{k}` of `{name}` must be a non-negative integer")));
         }
     }
     Ok(o)
@@ -209,67 +210,74 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, Projec
             object(name, args, &[])?;
             Ok(match project(st) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e.to_string()),
+                Err(e) => err_text(&e.into()),
             })
         }
         "ecad_history" => {
             let o = object(name, args, &["offset", "limit"])?;
             Ok(match history(st, int(&o, "offset"), int(&o, "limit")) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e.to_string()),
+                Err(e) => err_text(&e.into()),
             })
         }
         "ecad_inspect" => {
             let o = object(name, args, &["seq"])?;
             let params = int(&o, "seq").map_or_else(|| json!({}), |s| json!({ "seq": s }));
-            Ok(match st.session.execute("ecadinspect", &params) {
+            Ok(match crate::agent::run(st.session, "ecadinspect", &params) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e.to_string()),
+                Err(e) => err_text(&e.into()),
             })
         }
         "describe_command" => {
             let o = object(name, args, &[])?;
-            let id = o.get("id").and_then(Value::as_str).ok_or(ProjectError::refused("`id` of `describe_command` must be a command id"))?;
+            let id = o
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or(ProjectError::of(ErrorKind::NeedsValue, "`id` of `describe_command` must be a command id"))?;
             Ok(match describe(id) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e.to_string()),
+                Err(e) => err_text(&e.into()),
             })
         }
         "save" => {
             let o = object(name, args, &[])?;
             if o.get("path").is_some_and(|v| !v.is_null()) {
-                return Ok(err_text(
+                return Ok(err_text(&Refused::new(
+                    ErrorKind::NotAllowed,
                     "Refused: `save` writes the project to its own file; Save As stays with the person who started the \
                      server. Nothing was written.",
-                ));
+                )));
             }
             Ok(match save(st) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e.to_string()),
+                Err(e) => err_text(&e.into()),
             })
         }
-        other => Err(ProjectError::refused(crate::agent::not_offered(other))),
+        other => Err(ProjectError::not_found("tool", crate::agent::not_offered(other))),
     }
 }
 
-/// `describe_command`: an offered typed command's parameters text, params schema, reply schema,
-/// access and whether it can be dry-run.
+/// `describe_command`: an offered command's parameters text, its params schema, its reply schema, its access and whether
+/// it can be dry-run. A command of the canvas has the text alone for its parameters.
 ///
 /// # Errors
-/// A command that is not offered to agents, or whose input is not typed.
+/// A command that is not offered to agents.
 fn describe(id: &str) -> Result<Value, ProjectError> {
-    let offer = policy::offered(id).ok_or_else(|| crate::agent::not_offered(id)).map_err(ProjectError::refused)?;
-    let params = crate::commands::schema_of(id)
-        .ok_or_else(|| format!("`{id}` has no typed parameters; list_commands shows its parameter docs."))
-        .map_err(ProjectError::refused)?;
-    Ok(json!({
+    let offer = policy::offered(id).ok_or_else(|| ProjectError::not_found("command", crate::agent::not_offered(id)))?;
+    let canvas = ecad_canvas::find_command(id).filter(|_| crate::commands::schema_of(id).is_none());
+    let mut v = json!({
         "id": id,
         "agent": offer.word(),
-        "help": crate::commands::help_of(id),
-        "params": params,
-        "reply": crate::commands::reply_schema_of(id),
+        "help": canvas.map_or_else(|| crate::commands::help_of(id), |c| c.params),
+        "params": crate::commands::schema_of(id),
+        "reply": crate::commands::reply_schema_of(id).or_else(|| canvas_commands::reply_schema_of(id)),
+        "refusal": ecad_electrical::commands::input::schema::<Refused>(),
         "dry_run": crate::commands::is_generic(id),
-    }))
+    });
+    if offer == policy::Offered::Write {
+        v["recorded"] = ecad_electrical::commands::input::schema::<gate::Recorded>();
+    }
+    Ok(v)
 }
 
 fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
@@ -341,7 +349,7 @@ fn history(st: &mut Host<'_>, offset: Option<u64>, limit: Option<u64>) -> Result
             .skip(offset)
             .take(limit)
             .map(|t| {
-                let mut v = tx_summary(t);
+                let mut v = json!(tx_summary(t));
                 if let Some(o) = v.as_object_mut() {
                     o.insert("kind".into(), json!(ecad_file::history::tx_kind(t, log)));
                     o.insert("timeMs".into(), json!(t.time_ms));

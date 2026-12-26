@@ -226,7 +226,7 @@ fn a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files() {
     let mut v = Value::Null;
     for _ in 0..200 {
         v = ask(&mut ws, json!({"v":1,"id":5,"op":"verify"}));
-        if v["ok"]["state"] != "running" {
+        if v["ok"]["state"] != "current_drawn" {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));

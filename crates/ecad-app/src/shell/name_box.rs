@@ -1,7 +1,8 @@
-//! The page name box (New Page and Rename Page).
+//! The name box (New Page, Rename Page and Rename pin).
 
 use crate::shell::app::*;
 use ecad_electrical::pages::commands::page_edits::{Renamepage, RenamepageParams};
+use ecad_engine::connectors::commands::{Pinlabel, PinlabelParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use ecad_text_macros::tr;
@@ -11,7 +12,12 @@ impl App {
     pub fn open_new_page_box(&mut self) {
         self.dialogs.new_page_folder = None;
         let n = self.project_page_count() + 1;
-        self.dialogs.name_box = Some(NameBox { kind: NameBoxKind::New, text: n.to_string(), error: None, focused: false });
+        self.open_name_box(NameBoxKind::New, n.to_string());
+    }
+
+    /// Open the name box for `kind`, with `text` in it and picked, ready to be typed over.
+    pub(crate) fn open_name_box(&mut self, kind: NameBoxKind, text: String) {
+        self.dialogs.name_box = Some(NameBox { kind, text, error: None, focused: false });
     }
 
     /// Open the page name box to rename `page` (the active page when `None`), prefilled with its
@@ -23,9 +29,7 @@ impl App {
             Some((page, p.ledger.document().pages().get(&page)?.title.to_string()))
         });
         match found {
-            Ok(Some((page, title))) => {
-                self.dialogs.name_box = Some(NameBox { kind: NameBoxKind::Rename(page), text: title, error: None, focused: false })
-            }
+            Ok(Some((page, title))) => self.open_name_box(NameBoxKind::Rename(page), title),
             _ => self.cad.session.echo(tr!("shell.name_box.rename_page_show_the_page_to")),
         }
     }
@@ -35,7 +39,7 @@ impl App {
         p.read(&mut self.cad.session, |p, _| p.ledger.document().page_order().len()).unwrap_or(0)
     }
 
-    /// OK in the page name box: one `newpage` (the new page is shown at once) or `renamepage`. A
+    /// OK in the name box: one `newpage` (the new page is shown at once), `renamepage` or `pinlabel`. A
     /// refusal keeps the box open with the message.
     pub fn confirm_name_box(&mut self) {
         let Some(b) = self.dialogs.name_box.clone() else { return };
@@ -48,12 +52,15 @@ impl App {
                 self.run_typed::<Newpage>(&p)
             }
             NameBoxKind::Rename(page) => self.run_typed::<Renamepage>(&RenamepageParams { page, title: b.text.clone() }),
+            NameBoxKind::Pin(point) => {
+                self.run_typed::<Pinlabel>(&PinlabelParams { connection_point: Some(point), to: b.text.clone(), ..Default::default() })
+            }
         };
         match refused {
             None => {
                 self.dialogs.name_box = None;
                 self.refresh_panel();
-                if let Some(page) = self.panel.active {
+                if let Some(page) = self.panel.active.filter(|_| !matches!(b.kind, NameBoxKind::Pin(_))) {
                     self.panel.reveal(page);
                 }
             }
@@ -66,23 +73,24 @@ impl App {
         }
     }
 
-    /// Cancel in the page name box: nothing is written.
+    /// Cancel in the name box: nothing is written.
     pub fn cancel_name_box(&mut self) {
         self.dialogs.name_box = None;
     }
 
     pub(crate) fn name_box_dialog(&mut self, ctx: &egui::Context) {
         let Some(b) = &mut self.dialogs.name_box else { return };
-        let heading = match b.kind {
-            NameBoxKind::New => tr!("commands.actions.new_page"),
-            NameBoxKind::Rename(_) => tr!("shell.name_box.rename_page"),
+        let (heading, label) = match b.kind {
+            NameBoxKind::New => (tr!("commands.actions.new_page"), crate::text::label(NAME_BOX_FIELD)),
+            NameBoxKind::Rename(_) => (tr!("shell.name_box.rename_page"), crate::text::label(NAME_BOX_FIELD)),
+            NameBoxKind::Pin(_) => (tr!("commands.actions.rename_pin"), tr!("shell.name_box.pin_name")),
         };
         let mut enter = false;
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique("ecad.page_name_box"), heading, "ecad.page_name_box").small().show(
             ctx,
             |ui| {
                 let id = egui::Id::unique("ecad.page_name_box.field");
-                let field = ecad_widgets::control::TextEntry::new(&mut b.text, crate::text::label(NAME_BOX_FIELD)).id(id).show(ui);
+                let field = ecad_widgets::control::TextEntry::new(&mut b.text, label).id(id).show(ui);
                 if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     enter = true;
                 } else if !b.focused {

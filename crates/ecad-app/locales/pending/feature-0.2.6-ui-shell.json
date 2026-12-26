@@ -315,7 +315,6 @@
     "power.list.none_above_warn": "none above {warn} %",
     "shell.ribbon.pick_a_source_first": "Pick a source first.",
     "shell.ribbon.above_warn": "Above warn",
-    "power.detail.boost_a": "Boost (A)",
     "power.detail.derating": "Derating",
     "power.detail.source_type_feeds": "Source · {kind} · feeds {potential}",
     "power.detail.source_type": "Source · {kind}",
@@ -332,7 +331,6 @@
     "power.detail.the_faces_listed_lose_heat": "The faces listed are those that lose heat.",
     "power.detail.transfer_how": "Heat transfer: an entry's name from the project's table, or a value for the whole enclosure such as 11.9 W/K.",
     "power.list.rated": "rated",
-    "power.list.heat_w_of_lose_w": "{heat} W of {lose} W",
     "power.list.n_fan": {
       "one": "{n} fan",
       "other": "{n} fans"
@@ -701,7 +699,6 @@
     "power.list.none_above_warn": "aucune au-dessus de {warn} %",
     "shell.ribbon.pick_a_source_first": "Choisissez d'abord une source.",
     "shell.ribbon.above_warn": "Au-dessus du seuil",
-    "power.detail.boost_a": "Surintensité (A)",
     "power.detail.derating": "Déclassement",
     "power.detail.source_type_feeds": "Source · {kind} · alimente {potential}",
     "power.detail.source_type": "Source · {kind}",
@@ -718,7 +715,6 @@
     "power.detail.the_faces_listed_lose_heat": "Les faces listées sont celles qui dissipent la chaleur.",
     "power.detail.transfer_how": "Transfert thermique : le nom d'une entrée de la table du projet, ou une valeur pour toute l'enveloppe, par exemple 11.9 W/K.",
     "power.list.rated": "nominal",
-    "power.list.heat_w_of_lose_w": "{heat} W sur {lose} W",
     "power.list.n_fan": {
       "one": "{n} ventilateur",
       "other": "{n} ventilateurs"
@@ -1087,7 +1083,6 @@
     "power.list.none_above_warn": "keine über {warn} %",
     "shell.ribbon.pick_a_source_first": "Wählen Sie zuerst eine Quelle.",
     "shell.ribbon.above_warn": "Über Warnwert",
-    "power.detail.boost_a": "Boost (A)",
     "power.detail.derating": "Derating",
     "power.detail.source_type_feeds": "Quelle · {kind} · speist {potential}",
     "power.detail.source_type": "Quelle · {kind}",
@@ -1104,7 +1099,6 @@
     "power.detail.the_faces_listed_lose_heat": "Die aufgeführten Flächen geben Wärme ab.",
     "power.detail.transfer_how": "Wärmeübergang: der Name eines Eintrags aus der Projekttabelle oder ein Wert für das ganze Gehäuse, etwa 11.9 W/K.",
     "power.list.rated": "Nennwert",
-    "power.list.heat_w_of_lose_w": "{heat} W von {lose} W",
     "power.list.n_fan": {
       "one": "{n} Lüfter",
       "other": "{n} Lüfter"

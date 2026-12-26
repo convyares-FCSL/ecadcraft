@@ -26,7 +26,7 @@ const NO_ROUTE: &str = "no such wire";
 pub fn connect(doc: &Document, r: RouteId, end: End, t: ConnectionPointId) -> Result<Vec<Op>, CmdError> {
     let page: PageId = doc.routes().get(&r).ok_or(CmdError::refused(NO_ROUTE))?.page;
     if !doc.connection_points().contains_key(&t) {
-        return Err(CmdError::refused("no such connection point"));
+        return Err(CmdError::not_found("connection point", "no such connection point"));
     }
     let at = ecad_model::connectivity::derive::connection_point_position(doc, page, t)
         .ok_or(CmdError::refused("the connection point is not shown on this page"))?;

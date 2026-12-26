@@ -153,16 +153,22 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | Word | In code | Means |
 | --- | --- | --- |
 | **source** | — | A device that feeds others and has a capacity: a fuse, MCB, RCBO or motor circuit breaker, one output of a fuse bank, one channel of an electronic circuit protector, a fuse position of a terminal strip, a power supply's output. |
-| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed supply current. |
+| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed current drawn. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
-| **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |
-| **running**, **peak**, **spare** | — | The current a source's loads draw together after diversity; running plus the largest start; capacity minus running. |
+| **rating** | — | The figure the manufacturer gives for a device, as typed: its rated current, power or voltage. What it gives in its place is worked out from it. |
+| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a source can give, or an enclosure can lose, for as long as it is asked: a source's rated current, derated where typed; an enclosure's W/K together times (inside limit − ambient). |
+| **current drawn** (A; from a backplane in mA) | `current_drawn` | What a load takes when running. Of a source, a wire or a cable: what the loads on it take together, after diversity, in the most loaded line. |
+| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity. |
+| **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' together. |
+| **inrush** (A) | `inrush` | The short current at switch-on, the whole of it. Of a source: the current drawn while its largest load switches on, or all of them when the project says so. |
+| **boost** (A) | `PowerValues::boost` | What a source gives for a short time above its rating. |
+| **spare** (A) | — | Capacity minus current drawn. |
 | **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
 | **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
-| **power values** | `PowerValues` | The power part of a device's datasheet values: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, its diversity group. |
-| **dissipation** | `PowerValues::dissipation` | The heat a device gives off at its rated load, in watts, from its datasheet. |
+| **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
+
 | **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
 | **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure's manufacturer) times its free surface, or typed for the whole enclosure (W/K). |
 

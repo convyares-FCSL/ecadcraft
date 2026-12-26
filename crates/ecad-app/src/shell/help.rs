@@ -1,7 +1,7 @@
 //! Help: the user guides, read inside ECAD. The guides are the files of `docs/user`, built into the program,
 //! so what Help shows is the guide of this build and needs nothing else on the computer. Home's **Help** view
 //! lists them in groups at the left and shows the picked one at the right; Home's search box filters the list
-//! to the guides whose title or text holds what is typed. F1 opens the guide of the workspace shown.
+//! to the guides that hold what is typed, those with it in their title first, then the checks. F1 opens the guide of the workspace shown.
 //!
 //! The checks are listed too, by their groups: each opens at its own heading. A group has a page of its own, or a
 //! table in the Checks guide. A row's **?** on the Checks screen opens the check it is of ([`App::open_help_on`]).
@@ -110,13 +110,16 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Project", "Agent access", "agent-access"),
 ];
 
-/// Whether guide `g` holds `find` (lower case) in its title, in either language, or in its text.
-fn holds(i: usize, g: &Guide, find: &str) -> bool {
+/// Whether guide `g` holds `find` (lower case) in its title, in either language.
+fn titled(g: &Guide, find: &str) -> bool {
+    crate::text::label(g.title).to_lowercase().contains(find) || g.title.to_lowercase().contains(find)
+}
+
+/// Whether guide `i` holds `find` (lower case) in its text.
+fn tells(i: usize, find: &str) -> bool {
     static TEXTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let texts = TEXTS.get_or_init(|| GUIDES.iter().map(|g| g.text.to_lowercase()).collect());
-    crate::text::label(g.title).to_lowercase().contains(find)
-        || g.title.to_lowercase().contains(find)
-        || texts.get(i).is_some_and(|t| t.contains(find))
+    texts.get(i).is_some_and(|t| t.contains(find))
 }
 
 /// The guide's place in [`GUIDES`] by its file name.
@@ -157,26 +160,32 @@ enum Line {
     Topic(Topic),
 }
 
-/// The list's rows with `find` (lower case) typed and `topic` picked: every guide under its group, and under Checks each
-/// group of checks with its checks below it, for the picked group or, while something is typed, those it finds.
+/// The list's rows with `find` (lower case) typed and `topic` picked. With nothing typed: every guide under its group, and
+/// under Checks each group of checks, the picked one with its checks below it. Else what is found, the nearest first: the
+/// guides with it in their title, those with it in their text, then the checks.
 fn lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
+    let mut checks = check_lines(find, topic);
+    if !checks.is_empty() {
+        checks.insert(0, Line::Head(CHECKS));
+    }
+    let guides = GUIDES.iter().enumerate().filter(|(_, g)| g.group != CHECKS);
+    if !find.is_empty() {
+        let (first, rest): (Vec<_>, Vec<_>) = guides.partition(|(_, g)| titled(g, find));
+        let rest = rest.into_iter().filter(|(i, _)| tells(*i, find));
+        return first.into_iter().chain(rest).map(|(i, _)| Line::Guide(i)).chain(checks).collect();
+    }
     let mut out = Vec::new();
     let mut group = "";
     for (i, g) in GUIDES.iter().enumerate() {
-        if g.group == CHECKS {
-            if group != CHECKS {
-                let checks = check_lines(find, topic);
-                if !checks.is_empty() {
-                    out.push(Line::Head(CHECKS));
-                    out.extend(checks);
-                }
-            }
-            group = CHECKS;
-        } else if find.is_empty() || holds(i, g, find) {
-            if g.group != group {
-                out.push(Line::Head(g.group));
-            }
+        if g.group != group {
             group = g.group;
+            if group == CHECKS {
+                out.append(&mut checks);
+            } else {
+                out.push(Line::Head(group));
+            }
+        }
+        if group != CHECKS {
             out.push(Line::Guide(i));
         }
     }
@@ -194,7 +203,7 @@ fn check_lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
         let mut kinds: Vec<Line> = shown.map(|k| Line::Topic(Topic::Check(*k))).collect();
         let named = find.is_empty() || g.label().to_lowercase().contains(find) || crate::text::label(g.label()).to_lowercase().contains(find);
         let page = page_of(g);
-        if named || !kinds.is_empty() || GUIDES.get(page).is_some_and(|p| holds(page, p, find)) {
+        if named || !kinds.is_empty() || GUIDES.get(page).is_some_and(|p| titled(p, find) || tells(page, find)) {
             out.push(Line::Topic(Topic::Group(g)));
             out.append(&mut kinds);
         }
@@ -515,6 +524,19 @@ mod tests {
             let stray: Vec<_> = headings(page_of(g)).filter(|w| !CheckKind::ALL.iter().any(|k| k.group() == g && k.words() == *w)).collect();
             assert!(stray.is_empty(), "topics of no check of {g:?}: {stray:?}");
         }
+    }
+
+    #[test]
+    fn a_search_lists_guides_by_title_then_by_text_then_the_checks() {
+        let found = lines("cable", None);
+        let rank = |l: &Line| match l {
+            Line::Guide(i) if titled(&GUIDES[*i], "cable") => 0,
+            Line::Guide(_) => 1,
+            Line::Head(_) | Line::Topic(_) => 2,
+        };
+        let ranks: Vec<_> = found.iter().map(rank).collect();
+        assert!(ranks.is_sorted(), "{found:?}");
+        assert!([0, 1, 2].iter().all(|r| ranks.contains(r)), "{found:?}");
     }
 
     #[test]

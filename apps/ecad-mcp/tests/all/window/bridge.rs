@@ -1866,7 +1866,7 @@ fn hostile_ecad_requests_are_refused_without_running() {
     for i in [1, 2, 3, 7, 8, 9] {
         // `ecad.tool` answers with the tool's own MCP result: `isError` there.
         assert!(
-            r[i]["ok"] == json!(false) || r[i]["result"]["isError"] == json!(true) || r[i]["result"]["protocolError"].is_string(),
+            r[i]["ok"] == json!(false) || r[i]["result"]["isError"] == json!(true) || r[i]["result"]["protocolError"]["kind"].is_string(),
             "line {i}: {}",
             r[i]
         );

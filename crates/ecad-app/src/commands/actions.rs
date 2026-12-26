@@ -277,6 +277,8 @@ pub enum IdOf {
     End,
     /// `{"jumper_bar": {"strip": id, "n": number}, "shown": false}`: the jumper bar whose line was clicked.
     HideJumperBar,
+    /// `{"kind": "wire_label", "route": id, "at": [x, y], "another": true}`: a copy of the wire's number where the wheel opened.
+    CopyNumber,
 }
 
 /// What the window itself does for an [`Params::App`] action.
@@ -333,6 +335,8 @@ pub enum App {
     /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
     NumberWires(WireRun),
     Finalise,
+    /// Type a connector pin's new name in a box.
+    RenamePin,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
     /// Library ▸ the symbol builder, empty.
@@ -385,7 +389,7 @@ pub enum Params {
     /// Start the command's prompts (a tool).
     Start,
     /// Start the command's prompts and type these answers at its first prompts (a flyout item that is one
-    /// choice of the tool: Rail ▸ TS35 × 15 types `PRofile` and `ts35x15`).
+    /// choice of the tool: Rail ▸ TS35 × 15 types `PRofile` and `ts35x15`), then give it the object a wheel opened on.
     StartWith(&'static [&'static str]),
     /// Start the command's prompts, then give it the point the wheel opened at as the click that
     /// picks the object (the form then asks for what else it needs).
@@ -1250,7 +1254,14 @@ pub const ACTIONS: &[Action] = &[
         searchable: true,
         enabled: ok,
     },
-    search_only("component.convert", "convertcomponent", Params::Selected, "Make component", Icon::Devices, &["convert to component"]),
+    search_only(
+        "component.convert",
+        "convertcomponent",
+        Params::Selected,
+        "Symbol from drawing",
+        Icon::Devices,
+        &["drawn lines into a symbol", "make component", "device"],
+    ),
     search_only("component.addpoint", "addconnectionpoint", Params::Start, "Add connection point", Icon::Connect, &["terminal", "pin"]),
     search_only("device.mirrortable", "mirrormove", Params::Start, "Move contact table", Icon::Move, &["mirror table", "cross reference"]),
     search_only(
@@ -1285,9 +1296,7 @@ pub const ACTIONS: &[Action] = &[
     search_only("wire.disconnecttool", "disconnect", Params::Start, "Disconnect", Icon::Disconnect, &["detach"]),
     search_only("point.notused", "pointnotused", Params::Start, "Not used", Icon::Close, &["connection point", "spare", "unused", "no connection"]),
     search_only("wire.numbertool", "wirenumber", Params::Start, "Fix wire number", Icon::Number, &["number"]),
-    // The terminal wheel holds strip terminals only (its jumper, plan
-    // and accessory slots do not apply to a connector pin), so Rename pin is a Ctrl+Space action.
-    search_only("connector.renamepin", "pinlabel", Params::App(App::Template), "Rename pin", Icon::Edit, &["pinlabel", "connector pin", "pin name"]),
+    search_only("connector.renamepin", "pinlabel", Params::App(App::RenamePin), "Rename pin", Icon::Edit, &["pinlabel", "connector pin", "pin name"]),
     search_only(
         "terminal_block.accessorytool",
         "accessory",
@@ -1296,10 +1305,10 @@ pub const ACTIONS: &[Action] = &[
         Icon::TerminalBlock,
         &["endplate", "partition", "marker"],
     ),
-    search_only("terminal_block.toposition", "toposition", Params::Start, "Make strip position", Icon::TerminalBlock, &["fuse terminal"]),
+    search_only("terminal_block.toposition", "toposition", Params::Id(IdOf::Device), "Make strip position", Icon::TerminalBlock, &["fuse terminal"]),
     search_only("cable.viewtool", "cableview", Params::Start, "Cable view", Icon::Eye, &["fan", "traditional"]),
     // A mechanical link between symbols of one device: pick the one keeping the tag, then the others.
-    search_only("device.linksymbols", "linksymbols", Params::Start, "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
+    search_only("device.linksymbols", "linksymbols", Params::StartWith(&[]), "Link symbols", Icon::Connect, &["mechanical link", "dashed line"]),
     search_only("cable.astext", "cableview", Params::CableView(ViewParam::Text), "Draw cable as text", Icon::Cable, &["no slash", "core text"]),
     search_only("cable.asslash", "cableview", Params::CableView(ViewParam::Traditional), "Draw cable with a slash", Icon::Cable, &["traditional"]),
     search_only("cable.corestool", "cablecore", Params::Start, "Core label", Icon::Number, &["core", "colour"]),
@@ -1313,10 +1322,12 @@ pub const ACTIONS: &[Action] = &[
         "wire.numberagain",
         "textplace",
         Params::StartWith(&["Another"]),
-        "Wire number at another place",
+        "Copy number",
         Icon::Number,
-        &["show number again", "second number"],
+        &["wire number at another place", "show number again", "second number"],
     ),
+    // The same from a wire's wheel: the copy goes where the wheel opened.
+    Action { searchable: false, ..search_only("wire.copynumberhere", "textplace", Params::Id(IdOf::CopyNumber), "Copy number", Icon::Number, &[]) },
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
     search_only("wire.order", "showwireorder", Params::Start, "Show wire order", Icon::Number, &["order", "sequence", "run"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
@@ -1654,9 +1665,18 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
     out
 }
 
+/// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
+/// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
+pub const ALSO: &[(&str, &[&str])] = &[("wire.fixnumber", &["wire.copynumberhere"]), ("symbol.edit", ON_SYMBOL), ("symbol.make", ON_DRAWN)];
+
+const ON_SYMBOL: &[&str] = &["connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
+/// A device whose drawing is plain lines has no points until they are added.
+const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
+
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, and a jumper bar's line has Hide
-/// jumper bar on its strip's wheel.
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a jumper bar's line has Hide
+/// jumper bar on its strip's wheel, and several wires have Make busbar where a
+/// selection has Mirror (which keeps its key and its button).
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
     let mut out = wheel(target.kind);
     if target.kind == ObjectKind::Device
@@ -1670,6 +1690,11 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && let Some(slot) = out.get_mut(Slot::Left.index())
     {
         *slot = find("jumper.hide");
+    }
+    if target.wires
+        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
+    {
+        *slot = find("wire.busbar");
     }
     out
 }

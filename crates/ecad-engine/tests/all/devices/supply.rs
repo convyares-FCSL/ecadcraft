@@ -223,7 +223,7 @@ fn a_device_on_split_phase_sees_the_voltage_it_is_connected_to() {
     let amps = |h: &mut H, c: DeviceId| {
         let doc = h.doc();
         let net = doc.connection_points_of(c).find_map(|(t, _)| doc.connectivity().net_of(&ecad_model::connectivity::Node::ConnectionPoint(t)));
-        ecad_electrical::circuits::budget::running_of(&doc, c, net).0
+        ecad_electrical::circuits::budget::current_of(&doc, c, net).0
     };
     assert!((amps(&mut h, lamp_between) - 0.1).abs() < 1e-9 && (amps(&mut h, lamp_neutral) - 0.2).abs() < 1e-9);
     // A motor rated for the other voltage is a row, unless its potentials are left out.

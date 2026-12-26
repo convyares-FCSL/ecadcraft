@@ -39,6 +39,8 @@ pub struct Open {
     pub specs: [Option<SlotSpec>; 8],
     /// Each slot's list.
     pub lists: [Listed; 8],
+    /// The actions of each slot's list, where its rows are actions of their own ([`actions::ALSO`]).
+    pub also: [Vec<&'static Action>; 8],
     /// How many times the project was read to open it (once; the update map).
     pub reads: u64,
 }
@@ -149,6 +151,7 @@ impl crate::shell::app::App {
         let cx = Context { target: Some(&target), writable };
         let mut specs: [Option<SlotSpec>; 8] = Default::default();
         let mut lists: [Listed; 8] = Default::default();
+        let mut also: [Vec<&'static Action>; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
             let mut spec = SlotSpec::new(crate::text::label(a.label), a.icon);
@@ -163,6 +166,13 @@ impl crate::shell::app::App {
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
+                }
+            } else if let Some((_, ids)) = actions::ALSO.iter().find(|(id, _)| *id == a.id) {
+                let rows = self.apply_to(ids, &target);
+                spec.quick = true;
+                spec.list = (!rows.is_empty()).then(|| rows.iter().map(|a| Row::from(crate::text::label(a.label).to_string())).collect());
+                if let Some(x) = also.get_mut(i) {
+                    *x = rows;
                 }
             }
             if let Some(s) = specs.get_mut(i) {
@@ -184,7 +194,31 @@ impl crate::shell::app::App {
             }
             None => at,
         };
-        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, reads: 1 });
+        self.shell.tools.wheel = Some(Open { widget: Wheel::new(at, held), target, slots, specs, lists, also, reads: 1 });
+    }
+
+    /// Those of the actions `ids` that can be done to `target`: a main symbol only from an additional one, a pin's name only
+    /// on a connector pin, a strip position only from a fuse terminal of its own.
+    fn apply_to(&mut self, ids: &[&str], target: &Target) -> Vec<&'static Action> {
+        let writable = self.writable();
+        let open = ids.iter().filter_map(|id| actions::find(id)).filter(|a| (a.enabled)(&Context { target: Some(target), writable }) == Enabled::Ok);
+        let Some(p) = self.project.clone() else { return Vec::new() };
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let rep = target.representation.and_then(|r| doc.representations().get(&r));
+            open.filter(|a| match a.id {
+                "device.mainsymbol" => rep.is_some_and(|r| r.role.part() == Some(ecad_model::PartRole::Additional)),
+                "component.addpoint" => target.drawn,
+                "device.linksymbols" => rep.is_some_and(|r| r.form == ecad_model::Form::Symbol),
+                "connector.renamepin" => pin_of(doc, target).is_some(),
+                "terminal_block.toposition" => {
+                    target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
+                }
+                _ => true,
+            })
+            .collect()
+        })
+        .unwrap_or_default()
     }
 
     /// The page row's wheel (the Pages tab's right-click).
@@ -317,7 +351,7 @@ impl crate::shell::app::App {
     fn show_wheel(&mut self, ctx: &egui::Context) {
         let Some(open) = self.shell.tools.wheel.as_mut() else { return };
         let ev = ecad_widgets::wheel::show(ctx, &mut open.widget, &open.target.name, &open.specs);
-        let (slots, target, lists) = (open.slots, open.target.clone(), open.lists.clone());
+        let (slots, target, lists, also) = (open.slots, open.target.clone(), open.lists.clone(), open.also.clone());
         let run = |t: &mut crate::shell::app::App, a: Option<&'static Action>, choice: Option<Value>| {
             t.shell.tools.wheel = None;
             if let Some(a) = a
@@ -330,6 +364,7 @@ impl crate::shell::app::App {
             Event::None => {}
             Event::Cancel => self.shell.tools.wheel = None,
             Event::Run(i) => run(self, slots.get(i).copied().flatten(), None),
+            Event::Choose(i, j) if also.get(i).is_some_and(|l| !l.is_empty()) => run(self, also.get(i).and_then(|l| l.get(j)).copied(), None),
             Event::Choose(i, j) => {
                 let v = lists.get(i).and_then(|l| l.values.get(j)).cloned();
                 run(self, slots.get(i).copied().flatten(), v);
@@ -449,7 +484,11 @@ impl crate::shell::app::App {
             Params::Start => self.start_command(a.command),
             Params::StartWith(answers) => {
                 self.start_command(a.command)?;
-                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))
+                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))?;
+                match target.filter(|t| t.pointed) {
+                    Some(t) => self.give_object(t).unwrap_or(Ok(())),
+                    None => Ok(()),
+                }
             }
             Params::StartAt => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
@@ -789,6 +828,15 @@ impl crate::shell::app::App {
             App::UpdateStarters => {
                 let _ = self.run_line("starterupdate {}");
             }
+            App::RenamePin => {
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+                let pin = match target {
+                    Some(t) => p.read(&mut self.cad.session, |p, _| pin_of(p.ledger.document(), t))?,
+                    None => None,
+                };
+                let (point, name) = pin.ok_or_else(|| AppError::refused(tr!("shell.wheel.pick_a_connector_pin")))?;
+                self.open_name_box(crate::shell::app::NameBoxKind::Pin(point), name);
+            }
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;
@@ -820,6 +868,7 @@ fn id_params(of: IdOf, t: &Target) -> Option<Value> {
         IdOf::Representation => json!({"representation": t.representation?.hex()}),
         IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
+        IdOf::CopyNumber => json!({"kind": "wire_label", "route": t.route?.hex(), "at": t.at, "another": true}),
         IdOf::HideJumperBar => json!({"jumper_bar": {"strip": t.component?.hex(), "n": t.jumper_bar?}, "shown": false}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
@@ -851,17 +900,28 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
         _ => {}
     }
-    // A connector pin's new name.
-    if a.command == "pinlabel" {
-        return match target.and_then(|t| t.connection_point) {
-            Some(term) => format!(r#"pinlabel {{"connection_point":"{}","to":"<new pin name>"}}"#, term.hex()),
-            None => r#"pinlabel {"device":"<connector tag>","pin":"<pin name>","to":"<new pin name>"}"#.to_string(),
-        };
-    }
     match target.and_then(|t| t.connection_point) {
         Some(term) => format!(r#"{} {{"connection_point":"{}","position":"<new label>"}}"#, a.command, term.hex()),
         None => format!(r#"{} {{"connection_point":"<terminal id>","position":"<new label>"}}"#, a.command),
     }
+}
+
+/// The connector pin whose symbol is `t` (of a half drawn as one symbol, the pin nearest the point clicked), and its name.
+fn pin_of(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::ConnectionPointId, String)> {
+    use ecad_model::PartRole;
+    ecad_electrical::connectors::connector_of(doc, t.component?).filter(|c| c.mating)?;
+    let r = doc.representations().get(&t.representation?)?;
+    let point = match ecad_electrical::symbols::reps::rep_type(doc, r) {
+        PartRole::Pin => *r.connection_points.keys().next()?,
+        PartRole::Half => {
+            let at = ecad_model::Pt::new(t.at[0], t.at[1]);
+            let drawn = ecad_model::connectivity::derive::connection_point_positions(doc, r.page);
+            let own = drawn.into_iter().filter(|(p, _, _)| r.connection_points.contains_key(p));
+            own.min_by(|a, b| a.2.dist(at).total_cmp(&b.2.dist(at)))?.0
+        }
+        _ => return None,
+    };
+    Some((point, doc.connection_points().get(&point)?.label.as_ref()?.to_string()))
 }
 
 /// The strip and connection point of the terminal clicked: the point itself, any point its symbol shows, or the one the

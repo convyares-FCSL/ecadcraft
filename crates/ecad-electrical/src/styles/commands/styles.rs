@@ -40,7 +40,7 @@ pub(crate) const MAX_FIELDS_PER_CALL: usize = ecad_model::objects::styles::MAX_F
 
 /// `No catalogue "x"; the catalogues are text, location, …`
 fn no_catalogue(registry: &Registry, w: &str) -> CmdError {
-    CmdError::refused(format!("No catalogue {w:?}; the catalogues are {}.", styles::words(registry)))
+    CmdError::not_found("catalogue", format!("No catalogue {w:?}; the catalogues are {}.", styles::words(registry)))
 }
 
 /// The registry's catalogue `c`.
@@ -136,7 +136,7 @@ pub enum FieldInput {
 fn field_of(cat: &Catalogue, key: &str) -> Result<&'static ecad_model::registry::styles::Field, CmdError> {
     cat.field(key).ok_or_else(|| {
         let keys: Vec<&str> = cat.fields.iter().map(|f| f.key).collect();
-        CmdError::refused(format!("No field {key:?}; {} have {}.", cat.plural, keys.join(", ")))
+        CmdError::not_found("field", format!("No field {key:?}; {} have {}.", cat.plural, keys.join(", ")))
     })
 }
 
@@ -558,7 +558,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             return Err(CmdError::refused(super::custom::RESERVED));
         }
         if !ecad_model::registry::styles::called(doc, cat, &name).is_empty() {
-            return Err(CmdError::refused(format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
+            return Err(CmdError::in_use(name.to_string(), format!("A {} is already called {name:?}; choose another name.", cat.one.to_lowercase())));
         }
         // A catalogue with no built-in styles (cable types, rating tables) starts an
         // empty style.
@@ -608,7 +608,7 @@ pub(crate) fn plan_style(doc: &Document, ids: &mut IdAllocator, cat: &Catalogue,
             return Err(CmdError::refused("A built-in style keeps its name; make a new style from it (`new`, `copy_of`) instead."));
         }
         if ecad_model::registry::styles::rows(doc, cat).iter().any(|r| r.id != id && r.name.eq_ignore_ascii_case(n)) {
-            return Err(CmdError::refused(format!("A {} is already called {n:?}; choose another name.", cat.one.to_lowercase())));
+            return Err(CmdError::in_use(n.to_string(), format!("A {} is already called {n:?}; choose another name.", cat.one.to_lowercase())));
         }
     }
     if rename.is_none() && fields.is_empty() {
@@ -716,7 +716,7 @@ pub(crate) fn plan_delete(doc: &Document, cat: &Catalogue, id: StyleRef, replace
 /// # Errors
 /// No default has that key.
 pub(crate) fn promote_entry(registry: &Registry, key: &str) -> Result<&'static Entry, CmdError> {
-    registry.find(key).ok_or_else(|| CmdError::refused(format!("No default \"{key}\".")))
+    registry.find(key).ok_or_else(|| CmdError::not_found("default", format!("No default \"{key}\".")))
 }
 
 /// The project's standard, which a promotion needs.

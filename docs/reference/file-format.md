@@ -460,8 +460,8 @@ breaks a rule here is a read error, naming the field.
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
 - `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `mounting`, `cut_out`,
-  `pitch` (a terminal strip's width per position) and `power`: `dissipation`, `supply_current`, `peak_current`,
-  `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
+  `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+  `boost`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
   designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
@@ -540,8 +540,8 @@ Each field is left out while empty.
 - A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, a word (`coupler`, `digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": "gateway"}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
-- A slot has its own `supply`, `power`, `backplane_budget` (what it supplies to its node) and `backplane_current` (what it
-  draws), each left out when not said.
+- A slot has its own `supply`, `power`, `backplane_capacity` (what it can give its node, mA) and `backplane_current_drawn` (what it
+  takes, mA), each left out when not said.
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.
@@ -555,8 +555,8 @@ Each field is left out while empty.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or
   `{"custom": "<name>"}`) and `safety` (`"safety"` or `"standard"`, left out when it is its slot's).
-- A `backplane_current` of 0 is a slot that draws nothing; left out, it is not known. A slot's heat is its datasheet's
-  `dissipation`.
+- A `backplane_current_drawn` of 0 is a slot that draws nothing; left out, it is not known. A slot's heat loss is its datasheet's
+  `heat_loss`.
 
 ### Wires, routes and cables
 

@@ -441,14 +441,14 @@ pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
-/// input, a CPU or bus coupler, a PLC slot with a typed power, or any device with a typed supply current.
+/// input, a CPU or bus coupler, a PLC slot with a typed power, or any device with a typed current drawn.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {
     let Some(d) = doc.devices().get(&c) else { return false };
     match &d.device_type {
         DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) => true,
-        DeviceType::PlcSlot(m) => m.feeds_backplane() || m.power.is_some() || d.datasheet.power.usable().supply_current.is_some(),
+        DeviceType::PlcSlot(m) => m.feeds_backplane() || m.power.is_some() || d.datasheet.power.usable().current_drawn.is_some(),
         DeviceType::Switching(s) => {
-            matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
+            matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().current_drawn.is_some()
         }
         DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)
@@ -456,12 +456,12 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
         | DeviceType::Connector(_)
         | DeviceType::PlcNode(_)
         | DeviceType::Busbar(_)
-        | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
+        | DeviceType::General => d.datasheet.power.usable().current_drawn.is_some(),
     }
 }
 
 /// What reaching a connection point means for a walk.
-enum Reach {
+pub(super) enum Reach {
     Load(DeviceId),
     Branch(Vec<SourceKey>),
     Cross(Vec<ConnectionPointId>),
@@ -521,7 +521,8 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
     (supply.iter().any(|(p, _)| *p == t) && !outs.is_empty()).then_some(Reach::Through(c, outs))
 }
 
-fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
+/// What connection point `t` leads to, or takes in.
+pub(super) fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Reach::Stop };
     let Some(d) = doc.devices().get(&c) else { return Reach::Stop };
     if crate::terminal_strips::strip_of(doc, c).is_some() {
@@ -976,7 +977,7 @@ fn unreached(doc: &Document, t: &LoadTree, unfed: &BTreeMap<NetKey, String>, pas
     for (c, d) in doc.devices() {
         // A volt-free contact and a thermocouple draw nothing.
         let draws = match &d.device_type {
-            DeviceType::Sensor(s) => s.output.is_powered() || s.no_load_current.is_some() || d.datasheet.power.usable().supply_current.is_some(),
+            DeviceType::Sensor(s) => s.output.is_powered() || s.no_load_current.is_some() || d.datasheet.power.usable().current_drawn.is_some(),
             _ => is_load(doc, *c),
         };
         if !draws || fed.contains(c) {

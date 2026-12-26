@@ -159,6 +159,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-1 ✓ | The 3D link names a device that was moved, resized or given another part | Built | Use |
+| FIL-46 | **Save As** works beside the drawing: the window goes on, the bottom bar says it is copying, and the new file is confirmed to the disk once, when it is complete | The copy is made on the window's own thread and waits for the disk many times: the window stood still 3 s for a 130 MB project and 45 s for a damaged one of 2 MB on a busy disk | Hand trial of 0.2.8 |
 
 ## Release 0.2.9: devices, terminals and wires
 
@@ -237,9 +238,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
-| DEV-78 | The test that places every starter symbol knows that a PLC slot's terminal is placed for a slot: `a_bridge_to_an_unknown_key_is_refused` names one | Today: the test fails, as `place` rightly asks for the slot | Found building REP-6 |
-| DEV-82 | The test that gives every project setting a value has one for the project's logo: `the_project_its_settings_and_its_standard` in `ecad-model` | Today: the test fails, as the logo came with DRW-26 and has no value there | Found building DRW-31 |
-| DEV-83 | Tests that fail in `ecad-mcp` and `ecad-inspector`: `every_generic_edit_command_has_a_row` (no row for `outputset` and `outputsetremove`, new with REP-6), `every_op_kind_renders_raw_and_readable` (no case for the three output set changes) and `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` (the check of a motor's rated voltage against its supply lists nothing) | Not built: found while building DRW-7, which touches neither | Found with DRW-7 |
+| DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
+| DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
+| DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
+| DEV-83 | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | It fails: `CreateOutputSet`, `ModifyOutputSet` and `DeleteOutputSet`, new with REP-6, have no case in it | Found building DRW-22 |
 
 **Terminals**
 
@@ -265,7 +267,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | TER-17 ✓ | A part line that is for some terminals follows them when one is renumbered by typing its number | Built | Use |
 | TER-21 ✓ | Each terminal is kept as an item of its strip, in order, with its type, fuse, marker and labels, and so is each end stop, end plate, partition and strip label; before TER-2, TER-3, TER-5, TER-8 and TER-14 | Built | Review |
 | TER-41 ✓ | A terminal not drawn yet has any number or name (`N`, `PE1`, 20 after a gap), typed or pasted | Built | Use |
-| TER-44 | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` look for circles and find none, so eleven of them fail | Not built | Found by the words lane |
+| TER-44 W | The strip tests know a jumper bar's dot is one filled line: `bar_clamps_on_the_demo`, `bridge_clamps_on_the_demo` and `strip_page_on_the_demo` find it by its shape and its size, so a dot that is missing, too small or elsewhere fails them | Built | Found by the words lane |
 | TER-22 ✓ | The stored and command names say jumper bar and bridge as the screens do: the command `jumperbar`, the strip part `jumper_bar`, the check `strip-not-joined`, `stripplan`'s `bridge` | Built | Review |
 | TER-23 ✓ | A strip's parts typed under a heading per item, with supplier, pack and description; terminal type and part number as two columns in the plan | Built | Review |
 | TER-37 ✓ | A table plan of one strip is titled by its strip in the Book and the title block, as the drawn strip's sheets are | Built | Use |
@@ -360,7 +362,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-78 W | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Built: one wire on a page of 200 terminals, a fifth of them screens, with wire numbers shown takes 12 ms, 15 ms before; of 400, 38 ms, 44 before | Found building WIR-72 |
 | WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
 | WIR-80 W | A wire of another size or colour than its wire type's is not bought by the type's part: it takes the part of the type with its size, colour and insulation, else none. Types that name the same part count as one. Its ferrules go by its size, and are counted with no part when no type has one | Built | Found building WIR-79 |
-| WIR-81 | A copy of a wire's number at another place is one click from the wire (its wheel, and a button on the Draw ribbon) and is told from the number itself by its colour: blue unless Settings says another | A wire's number can be shown at any number of places and always follows the number; it is found only by searching the commands, and looks the same as the first | Owner |
+| WIR-81 W | A copy of a wire's number at another place is one click from the wire (its wheel, and a button on the Draw ribbon) and is told from the number itself by its colour: blue unless Settings says another | Built: **Copy number**, in Draw ▸ Schematic ▸ Number and on a wire's wheel; the colour in Settings ▸ Wire labels | Owner |
+| WIR-82 | A wire's number moves like any other text: drag it, or pick it and press M, or **Move** on its right-click; it follows the mouse along its wire until the click. Its right-click offers only what works on a wire's number | Move asks for a place on the wire without showing where the number will go; **Position**, for the texts of a device, is offered too | Owner |
+| WIR-83 | One wire's number, or all those selected, changes between above the wire and inline from its right-click and the ribbon. The setting stays the default for the rest | Only for the whole project or a wire type, in Settings | Owner |
+| WIR-84 | **Align** wire numbers: pick one, then the others, and each slides along its own wire until it lines up with the first. On the ribbon with the wire tools, and on the right-click of a wire's number | Not built | Owner |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -381,6 +386,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | TOOL-15 ✓ | Every release is timed the same way against a [recorded list](reference/benchmarks.md): each step by itself, an agent's whole call and a wire by hand, on the medium and the large project. The recorded figures are the targets, and a higher one needs the value it brings written down and the owner's yes | Built | Owner |
+| TER-45 | **Copy** (Ctrl+C) on the rows of a terminal strip takes the rows as cells, for a spreadsheet or another strip, and **Paste** takes them back | Paste takes cells from a spreadsheet; Ctrl+C on a row does nothing, or copies what is selected on the page | Hand trial of 0.2.8 |
 
 ## Release 0.2.10: PLC, network and tests
 
@@ -502,7 +508,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
-| PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
+| PAN-21 W | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
@@ -515,11 +521,13 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-29 W | The volt drop from the supply to the load, all wires and cables on the way added up, is held against a limit of its own | Built: one row for each load above 5 %, or the limit in Defaults, with the total and the wire or cable that drops the most; **at least** where a length or a load is missing | Found writing the Help topics |
 | CHK-30 W | A wire that two protective devices feed at once is sized for both added up | Built: what breakers, fuses or supplies feed together, in parallel or joined at a terminal, is sized for the sum, and the row names them all. Devices on different potentials are not added up. Ways that are never closed together count as if they were | Found writing the Help topics |
 | CHK-31 W | A motor past a contactor, an overload relay or terminals is compared with the supply that feeds it | Built: its supply is traced back through terminals, plugs, cables, contacts, overload relays, breakers and fuses. A drive, a soft starter with or without a bypass, and an inverter end the way back and nothing is compared | Found writing the Help topics |
-| CHK-32 | The return (0 V, N) of a supply is sized as its line is | Not sized | Found writing the Help topics |
-| CHK-33 | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | The typed temperature counts | Found writing the Help topics |
+| CHK-32 W | The return (0 V, N) of a supply is sized as its line is | Built: for the protective device of its circuit, or for all that share it, never more than the supply gives; on three phases for its largest line. The volt drop to a load counts the way back by its own size and length where all of it has them | Found writing the Help topics |
+| CHK-33 W | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | Built: at the temperature Heat gives the enclosure either end is in, where its heat transfer is given; the Rating section and the location box say so | Found writing the Help topics |
 | CHK-34 | A DC motor is a type of its own | Any motor on DC gets a warning | Found writing the Help topics |
+| CHK-37 | A wire between two cabinets that is in no cable is listed in Checks: what runs between cabinets is a cable. A door or a mounting plate counts as its cabinet | Not checked | Owner |
 | CHK-35 W | Three checks say what is right: two DC lines of one voltage are a warning whether a bar, a wire or an arrow joins them; a - point belongs on a line whose supply is typed as negative; the row for a colour that can't be drawn says why. A motor's figures take no voltage from before a soft starter | Built | Found writing the Help topics |
-| CHK-36 | Five checks say only what is so: a location used by symbols that are in none is not called unused; a PLC text that is too high is not called too wide; no row for a missing address where the project gives none on purpose; the style limits row names no limit that nothing counts; a mounting plate as large as its enclosure gets a row | Each says something that is not right, or nothing | Found writing CHK-25 |
+| CHK-36 W | Five checks say only what is so: a location used by symbols that are in none is not called unused; a PLC text that is too high is not called too wide; no row for a missing address where the project gives none on purpose; the style limits row names no limit that nothing counts; a mounting plate as large as its enclosure gets a row | Built, each with its Help topic | Found writing CHK-25 |
+| CHK-38 | The currents of many breakers fed one from the next on one supply are worked out in a time that grows with their number, not faster | 0.11 s for 500, 0.5 s for 1000, 2.2 s for 2000 | Found building CHK-32 |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply, whose DC voltage may be negative (`-15 V DC`); two lines of one DC voltage joined are a warning, of two an error | Owner |
 
 ## Release 0.2.13: reports, issue and share
@@ -572,7 +580,11 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
 | UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
 | UI-24 W | **View ▸ Panels** lists every side panel with a tick: off, it is gone from the screen; on, it is back as it was. `[` folds the panels that stand on the left and `]` those on the right | Built | Owner |
-| UI-26 | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. Now by search only: **Show hidden text**, **Make busbar**, **Link symbols**, **Make component**, **Rename pin**, **Make strip position**, **Make main symbol**, and a wire's number at another place (WIR-81). A guard fails on a new one | Ctrl+Space finds them; nothing on screen says they exist | Owner |
+| UI-26 W | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. A guard fails on a new one | Built: **Copy number**, **Make busbar**, **Link symbols**, **Symbol from drawing**, **Make strip position** and **Show hidden text** on the ribbon; **Rename pin** and **Make main symbol** on the wheel. The guard's list names where each other action is clicked | Owner |
+| UI-27 | The keyboard goes back to the page when a menu closes: after **File**, **Workspace**, **Help** or the search box and Esc, W starts a wire. Enter in **New project** creates it | After Esc in any of these four the next tool key does nothing | Hand trial of 0.2.8 |
+| UI-28 | What the hand trial found to read: a project put back after a crash says only how many changes were put back; a message uses the empty room of the bottom bar and is named for what it is about; the page numbers in the bar are this project's; no tooltip shows an object's id; the **New project** box lines up and offers no template before there is one | A message speaks of transactions, processes and locks; a paste's answer is cut off; *Saved to* is headed Wire; a new project of one page shows 494 to 500 | Hand trial of 0.2.8 |
+| UI-29 | The side panels are made wider or narrower by dragging their edge: one drag sets every panel on that side, in every workspace, and the width is remembered on this computer | Their widths are fixed | Owner |
+| UI-30 | After an update a banner on Home says so, with a button to **What's new**; it goes when it is read or closed. The list of changes under the recent projects goes, as What's new has its own page | Home lists the first three changes at every start | Owner |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
@@ -582,7 +594,6 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SET-1 | A UK or an EU style to start from: pick one, add a logo, draw. Saved as a file of its own for new projects, with the differences shown before it is applied ([brief](briefs/company-standard-file.md)) | Not built | Review |
 | SET-2 | A short everyday settings list, with the rest behind Advanced | Not built | Review |
 | SET-4 | Project details that print: title, site, company, customer and project number, each with one name, one box and a place in the title block, where you see and choose what fills each field | Placeholder | Design |
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
@@ -595,7 +606,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Both can edit; undo is the way back | Owner |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
+| AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 | AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
 
@@ -711,11 +722,12 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip | In the code | Owner |
+| SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip. A library also holds cables, manufacturers' parts, reports and styles: the ISO, the US and a company's own standard are each built this way | In the code | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings. The standard brings the rest with it, not a setting for each: IEC is mm, A sizes and IEC symbols; US is inches, US paper sizes and US symbols; a company's is what it chooses | IEC only | Owner |
+| SET-1 | A UK, an EU, a US or a company style to start a project from: pick one, add a logo, draw. It is a library file (SYM-4), with the differences shown before it is applied ([brief](briefs/company-standard-file.md)) | Not built | Review |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-9 | US style: symbols and tag letters, a grid right in both inch and millimetres, and ladder pages (two rails, numbered rungs, references by line number) | Not built | Owner |
-| SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in; filtered by poles, contact, standard and manufacturer | Work-in-progress screen | Owner |
+| SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in (manufacturer, supplier, description, pack sizes, links); filtered by poles, contact, standard and manufacturer. What is typed on a device is its override, and blank is as the part says | Work-in-progress screen | Owner |
 | SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/ratings-from-parts.md)) | Not built | Owner |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |

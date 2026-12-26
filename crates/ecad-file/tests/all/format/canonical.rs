@@ -133,7 +133,7 @@ fn record_and_definition_hashes_are_pinned() {
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
-        // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
+        // current, a boost and a heater, a group counted by a factor, a heat-transfer entry and an
         // enclosure using it with its inside limit and a free-standing installation; an underlay with its
         // drawing map; a cable whose cabinet end is its wires' end B; a motor circuit breaker and an overload relay; a terminal's
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
@@ -156,7 +156,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A panel busbar and a page of a band of two rails. A cable's from_end; a fuse bank output's own designation.
         // An item ticked as a consumable, and a rail as an item in metres with its stock length.
         // A panel layout page's labels: both rules, one dragged and one deleted.
-        ("head", "26c2c26b521bf4bb59c0ba8e0fc5963094ab297f3aab4126d28d18d416567074"),
+        ("head", "87b9b2d30fd027aec85bb323fa1a5baa944f8414543ba7e4e2318af6ad4d667d"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -170,8 +170,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// new number and hashes. A changed hash under an unchanged number is the forgotten bump.
 const PIN: Pin = Pin {
     version: 13,
-    records: "26c2c26b521bf4bb59c0ba8e0fc5963094ab297f3aab4126d28d18d416567074",
-    snapshot: "96d785cb3b9d18adfe22ba43839ec6f8760306b78a9704524dc26e45b852888d",
+    records: "87b9b2d30fd027aec85bb323fa1a5baa944f8414543ba7e4e2318af6ad4d667d",
+    snapshot: "768dc5c044237f1f2bfdc3060754cca148515da9f38f952b2907929b6003fc4e",
 };
 
 /// See [`PIN`].

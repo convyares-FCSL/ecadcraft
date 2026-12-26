@@ -49,30 +49,30 @@ fn a_load_that_is_not_all_known_never_passes_as_the_whole_load() {
     };
     shot(&h, "wir46-load.png");
     // The coil's 2 A are known, the lamp's current is not: 2 A within 4 A proves nothing.
-    let load = run(&mut h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"].clone();
+    let load = run(&mut h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["current_drawn"].clone();
     assert_eq!((load["shown"].as_str(), load["why"].as_str()), (Some("at least 2 A"), Some("known loads only")));
     let (said, wires) = (of(&mut h, "power-load-missing", "-Q03"), of(&mut h, "rating-load-missing", "-Q03"));
-    assert!(matches!(said.as_slice(), [r] if r.contains("at least 2 A") && r.contains("not checked against the 4 A")), "{said:?}");
+    assert!(matches!(said.as_slice(), [r] if r.contains("at least 2 A") && r.contains("not checked against its capacity of 4 A")), "{said:?}");
     assert!(wires.is_empty(), "one row for the breaker, not another for its wires: {wires:?}");
     assert_eq!(rows(&mut h, "rating-load-over"), [""; 0]);
     let q = source(&mut h, "-Q03");
     assert_eq!((q["at_least"].as_bool(), q["check"].as_str()), (Some(true), Some("no load data")));
 
     // The window says it too.
-    assert!(h.query_by_label("Load: at least 2 A known loads only").is_some(), "the Load row");
+    assert!(h.query_by_label("Current drawn: at least 2 A known loads only").is_some(), "the Current drawn row");
 
     // At 5 A the coil alone is over 4 A, whatever the lamp draws.
     draws(&mut h, "K01", Some("5"));
     let over = of(&mut h, "rating-load-over", "-Q03");
     assert!(matches!(over.as_slice(), [r] if r.contains("at least 5 A") && r.contains("4 A")), "{over:?}");
     let over = of(&mut h, "power-over", "-Q03");
-    assert!(matches!(over.as_slice(), [r] if r.contains("runs at least 5 A") && r.contains("gives 4 A")), "{over:?}");
+    assert!(matches!(over.as_slice(), [r] if r.contains("draw at least 5 A") && r.contains("capacity is 4 A")), "{over:?}");
     assert!(of(&mut h, "power-load-missing", "-Q03").is_empty(), "found over, so checked");
 
     // Every current known: the plain figure and a check that is made.
     draws(&mut h, "K01", Some("2"));
     draws(&mut h, "H01", Some("0.3"));
-    let load = run(&mut h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["load"].clone();
+    let load = run(&mut h, "ratings", json!({"wire": w.hex()}))["ratings"][0]["current_drawn"].clone();
     assert_eq!((load["shown"].as_str(), load["why"].as_str()), (Some("2.3 A"), Some("from Power")));
     for kind in ["power-load-missing", "rating-load-missing", "rating-load-over", "power-over"] {
         assert!(of(&mut h, kind, "-Q03").is_empty(), "{kind}");
@@ -80,7 +80,7 @@ fn a_load_that_is_not_all_known_never_passes_as_the_whole_load() {
     assert_eq!(source(&mut h, "-Q03")["at_least"], json!(false));
 }
 
-/// A device Power has no row of: its wires' load is said not checked in one row for the device, however many wires.
+/// A device Power has no row of: its wires' current drawn is said not checked in one row for the device, however many wires.
 #[test]
 fn wires_with_no_known_load_make_one_row_for_their_device() {
     let (_tmp, mut h) = demo(Deltas::default());
@@ -95,7 +95,7 @@ fn wires_with_no_known_load_make_one_row_for_their_device() {
         run(&mut h, "rating", json!({"wire": w.hex(), "basis": "manual", "manual": 10, "protected_by": "-Q03"}));
     }
     let said = rows(&mut h, "rating-load-missing");
-    assert!(matches!(said.as_slice(), [r] if r.contains("-Q03: the load of 2 wires and cables is not checked")), "{q:?} {said:?}");
+    assert!(matches!(said.as_slice(), [r] if r.contains("-Q03: the current drawn through 2 wires and cables is not checked")), "{q:?} {said:?}");
     // The way back carries no load of its own: nothing is asked of it.
     let back = wire(&mut h, "K01:A2", "H01:X2");
     run(&mut h, "rating", json!({"wire": back.hex(), "basis": "manual", "manual": 10, "protected_by": "-Q03"}));

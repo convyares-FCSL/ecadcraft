@@ -176,12 +176,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         }
     }
     let names = name_rects(ctx, w.center, chip, slots);
-    let list_rect = w.list.and_then(|i| {
-        slots.get(i).and_then(|s| s.as_ref()).map(|sp| {
-            let name = names.iter().find(|(j, _)| *j == i).map_or(Rect::NOTHING, |(_, r)| *r);
-            list_rect(ctx, w.center, i, sp, name)
-        })
-    });
+    let chip_rect = chip_rect(ctx, w.center, chip);
+    let list_rect = w.list.and_then(|i| slots.get(i)?.as_ref().map(|sp| list_rect(ctx, w.center, i, sp, &names, chip_rect)));
     // Every slot names itself beside the ring; the tooltip is a greyed slot's, hovered or clicked (which keeps it), and
     // says why.
     let tip_slot = hovered.filter(|i| slots.get(*i).is_some_and(|s| s.as_ref().is_some_and(|s| s.greyed.is_some()))).or(w.reason);
@@ -226,7 +222,6 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         painter.circle_stroke(w.center, wheel::INNER_RADIUS, Stroke::new(1.0, crate::color(s.line_strong)));
         let font = crate::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
         let galley = painter.layout_no_wrap(chip.to_string(), font, crate::color(s.text));
-        let chip_rect = Rect::from_center_size(pos2(w.center.x, w.center.y - o - space::L - 6.0), galley.size() + vec2(2.0 * space::M, space::S));
         painter.rect_filled(chip_rect, crate::style::corner(radius::CHIP), crate::color(s.raised));
         painter.rect_stroke(chip_rect, crate::style::corner(radius::CHIP), Stroke::new(1.0, crate::color(s.line_strong)), egui::StrokeKind::Inside);
         painter.galley(chip_rect.center() - galley.size() / 2.0, galley, crate::color(s.text));
@@ -445,10 +440,48 @@ fn step(ui: &egui::Ui, r: &egui::Response, key: egui::Key) -> bool {
     ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
 }
 
-/// Where slot `i`'s list goes: beside the slot, away from the centre, wide enough for its longest row and inside the
-/// window. A quick slot's list leaves the slot's `name` readable and grows away from the slots next to it, so the way
-/// to a row crosses none of them.
-fn list_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, name: Rect) -> Rect {
+/// Where the chip that names the object goes: above the ring.
+fn chip_rect(ctx: &Context, center: Pos2, chip: &str) -> Rect {
+    let font = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
+    let text = ctx.fonts_mut(|f| f.layout_no_wrap(chip.to_string(), font, Color32::WHITE).size());
+    Rect::from_center_size(pos2(center.x, center.y - wheel::OUTER_RADIUS - space::L - 6.0), text + vec2(2.0 * space::M, space::S))
+}
+
+/// Where the wheel's words are: the chip, each slot's name, then the open list.
+pub fn label_rects(ctx: &Context, w: &Wheel, chip: &str, slots: &[Option<SlotSpec>; 8]) -> Vec<Rect> {
+    let names = name_rects(ctx, w.center, chip, slots);
+    let at = chip_rect(ctx, w.center, chip);
+    let list = w.list.and_then(|i| slots.get(i)?.as_ref().map(|sp| list_rect(ctx, w.center, i, sp, &names, at)));
+    std::iter::once(at).chain(names.iter().map(|(_, r)| *r)).chain(list).collect()
+}
+
+/// Where slot `i`'s list goes: beside the slot, away from the centre, wide enough for its longest row, inside the window
+/// and off the slots' `names` and the `chip`. The top slot's list is above its name, and a quick slot's grows away from
+/// the slots next to it, so the way to a row crosses none of them.
+fn list_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, names: &[(usize, Rect)], chip: Rect) -> Rect {
+    let list = list_beside(ctx, center, i, sp, names, chip);
+    let screen = ctx.content_rect().shrink(space::S);
+    let words = || names.iter().map(|(_, r)| *r).chain([chip]);
+    let (right, up) = (list.center().x >= center.x, list.center().y < center.y);
+    // Off each name in turn, outwards; where the window ends, up or down away from the centre,
+    // and shorter if need be.
+    let mut at = list;
+    for _ in 0..=2 * names.len() {
+        let Some(on) = words().find(|r| r.intersects(at)) else { return at };
+        let out = if right { on.right() + space::S - at.left() } else { on.left() - space::S - at.right() };
+        let aside = at.translate(vec2(out, 0.0));
+        let away = if up { on.top() - space::S - at.bottom() } else { on.bottom() + space::S - at.top() };
+        at = if screen.contains_rect(aside) { aside } else { at.translate(vec2(0.0, away)).intersect(screen) };
+        if at.height() < ROW_H + space::S {
+            break;
+        }
+    }
+    list
+}
+
+/// [`list_rect`] before it is moved off the names of the other slots.
+fn list_beside(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, names: &[(usize, Rect)], chip: Rect) -> Rect {
+    let name = names.iter().find(|(j, _)| *j == i).map_or(Rect::NOTHING, |(_, r)| *r);
     let rows = sp.list.as_deref().unwrap_or_default();
     let c = slot_center(center, i);
     let screen = ctx.content_rect().shrink(space::S);
@@ -459,6 +492,13 @@ fn list_rect(ctx: &Context, center: Pos2, i: usize, sp: &SlotSpec, name: Rect) -
     let w = w.max(LIST_W).min(screen.width());
     let mut h = (rows.len().min(MAX_LIST) as f32) * ROW_H + space::S;
     let x = if c.x >= center.x { center.x + wheel::OUTER_RADIUS + space::S } else { center.x - wheel::OUTER_RADIUS - space::S - w };
+    if i == 0 {
+        let bottom = name.top().min(chip.top()) - space::XS;
+        let above = Rect::from_min_size(pos2(name.left().min(screen.right() - w).max(screen.left()), bottom - h), vec2(w, h));
+        if above.top() >= screen.top() {
+            return above;
+        }
+    }
     if !sp.quick {
         return Rect::from_min_size(pos2(x, c.y - h / 2.0), vec2(w, h));
     }
@@ -530,8 +570,7 @@ fn ring(center: Pos2, a0: f32, a1: f32, fill: Color32) -> Shape {
 /// half, to its left on the left half); the top slot's beside the chip, which sits above it. Kept on screen.
 fn name_rects(ctx: &Context, center: Pos2, chip: &str, slots: &[Option<SlotSpec>; 8]) -> Vec<(usize, Rect)> {
     let small = crate::fonts::font(ctx, ui_type::SMALL);
-    let title = crate::fonts::font(ctx, ui_type::BODY_EMPHASIS);
-    let chip_w = ctx.fonts_mut(|f| f.layout_no_wrap(chip.to_string(), title, Color32::WHITE).size().x) + 2.0 * space::M;
+    let chip = chip_rect(ctx, center, chip);
     let screen = ctx.content_rect();
     let mut out = Vec::new();
     for (i, slot) in slots.iter().enumerate() {
@@ -542,9 +581,12 @@ fn name_rects(ctx: &Context, center: Pos2, chip: &str, slots: &[Option<SlotSpec>
         let dir = vec2(a.sin(), -a.cos());
         let at = center + dir * (wheel::OUTER_RADIUS + space::XS);
         let r = if i == 0 {
-            // Level with the chip, right of it.
+            // Level with the chip, right of it; left of it where the window ends too soon.
             let y = center.y - wheel::OUTER_RADIUS - space::L - 6.0;
-            Rect::from_min_size(pos2(center.x + chip_w / 2.0 + space::S, y - size.y / 2.0), size)
+            let right = chip.right() + space::S;
+            let left = chip.left() - space::S - size.x;
+            let x = if right + size.x > screen.right() && left >= screen.left() { left } else { right };
+            Rect::from_min_size(pos2(x, y - size.y / 2.0), size)
         } else {
             let x = if dir.x > 0.3 {
                 at.x
@@ -565,7 +607,13 @@ fn name_rects(ctx: &Context, center: Pos2, chip: &str, slots: &[Option<SlotSpec>
         // On screen: moved in from an edge rather than cut.
         let dx = (screen.left() - r.left()).max(0.0) + (screen.right() - r.right()).min(0.0);
         let dy = (screen.top() - r.top()).max(0.0) + (screen.bottom() - r.bottom()).min(0.0);
-        out.push((i, r.translate(vec2(dx, dy))));
+        let mut r = r.translate(vec2(dx, dy));
+        // Moved in, it can meet the name across the wheel: it goes past it, away from the centre.
+        for _ in 0..wheel::SLOTS {
+            let Some(on) = out.iter().map(|(_, r)| *r).chain([chip]).find(|x: &Rect| x.intersects(r)) else { break };
+            r = r.translate(vec2(0.0, if dir.y < 0.0 { on.top() - space::XS - r.bottom() } else { on.bottom() + space::XS - r.top() }));
+        }
+        out.push((i, r));
     }
     out
 }
@@ -609,8 +657,7 @@ mod tests {
             let mut slots: [Option<SlotSpec>; 8] = Default::default();
             slots[1] = Some(sp.clone());
             for c in [pos2(640.0, 360.0), pos2(1160.0, 200.0), pos2(1160.0, 600.0), pos2(120.0, 200.0)] {
-                let name = name_rects(&ctx, c, "wire 1", &slots)[0].1;
-                let list = list_rect(&ctx, c, 1, &sp, name);
+                let list = list_rect(&ctx, c, 1, &sp, &name_rects(&ctx, c, "wire 1", &slots), chip_rect(&ctx, c, "wire 1"));
                 assert!(window.contains_rect(list), "{rows} rows at {c:?}: {list:?}");
                 for j in 0..wheel::SLOTS {
                     let icon = Rect::from_center_size(slot_center(c, j), vec2(24.0, 24.0));

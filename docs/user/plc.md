@@ -321,7 +321,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   its **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **First slot** (the number it counts from) are typed here too. A node has no part
   and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current** or, on a CPU or a coupler, **Backplane current supplied**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current drawn** or, on a CPU or a coupler, **Backplane capacity**), **Parts (BOM)**, **[Network connections](devices.md#network-connections)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -445,22 +445,22 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ## Datasheet fields
 
-A CPU or a coupler takes **Supply**, **Backplane current supplied** and **Power**; any slot takes **Backplane current**.
+A CPU or a coupler takes **Supply**, **Backplane capacity** and **Power**; any slot takes **Backplane current drawn**.
 They show in the inspector's Device tab and a BOM rating column; there is no rating line.
 
 A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
-past the **Slot limit** is `Slot number its node does not have`. The slots' backplane currents are summed under
-**Backplane current**: more than the slots of the node supply is an error, and near it a warning, as for any supply
+past the **Slot limit** is `Slot number its node does not have`. What the slots draw is summed under
+**Backplane current drawn**: more than the node's backplane capacity is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
-is known`, and Checks says the node is not checked against its load. A slot that draws nothing, such as a power feed, says
-so with `0 mA`. Only a slot's backplane current counts: what it draws
+is known`, and Checks says the node is not checked against its capacity. A slot that draws nothing, such as a power feed, says
+so with `0 mA`. Only a slot's **Backplane current drawn** counts: what it draws
 from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
 wired to two supplies is a `Load fed by two sources`.
 
 The top of a node's and a slot's Properties shows what Checks says of it, the worst first.
 
 A slot's heat
-loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, and a slot its
+loss is the **Heat loss** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, and a slot its
 network connections, a signal and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
 
@@ -469,7 +469,7 @@ certificate.
 Slot number given twice in one node · Slot names a node that is not in the project · Slot number its node does
 not have · PLC slots in no node · Channel drawn twice · Channel beyond the slot's count · Channel drawn as
 another kind of channel · PLC common with no wire · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
-channels with no address · Wire runs through a PLC slot · PLC texts wider than their cells · PLC variable
+channels with no address · Wire runs through a PLC slot · PLC texts too large for their cells · PLC variable
 given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
 
@@ -555,4 +555,4 @@ outside its slots). `plcexport` says where the table went in `to`: `file` (with 
 - A tag table is read up to 16 MB and 20 000 rows; more is refused.
 - The **Test** column and section show no tests yet.
 - The **PLC nodes** page stays when the last node is deleted; it then says `No PLC nodes.`
-- A backplane current is more than 0 mA, so a slot that draws nothing from the backplane counts as not known.
+- A backplane current drawn is more than 0 mA, so a slot that draws nothing from the backplane counts as not known.

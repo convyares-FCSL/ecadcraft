@@ -267,7 +267,7 @@ impl Scope {
             None => None,
             Some(t) => {
                 let entry = designations::lookup(doc, Aspect::Location, t)?;
-                Some(entry.ok_or_else(|| CmdError::refused(format!("{t} is not in the project's list of locations.")))?.designation)
+                Some(entry.ok_or_else(|| CmdError::not_found("location", format!("{t} is not in the project's list of locations.")))?.designation)
             }
         };
         Ok(Scope { location, wire_label })

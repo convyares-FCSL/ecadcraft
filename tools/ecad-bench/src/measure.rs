@@ -412,9 +412,9 @@ pub fn rail_cut(runs: usize, wires: usize, rated: bool) -> Result<(Vec<f64>, eca
         });
         let order = u16::try_from(i + 1).unwrap_or(u16::MAX);
         // The default table's 0V row.
-        let load = rated.then_some(ecad_model::geometry::units::Amps(1.0));
+        let current_drawn = rated.then_some(ecad_model::geometry::units::Amps(1.0));
         let wire = Wire {
-            load,
+            current_drawn,
             potential: Some(ecad_model::connectivity::wiring::default_potential_id("0V")),
             net_order: order,
             ..Wire::new(net, k, hub, t)

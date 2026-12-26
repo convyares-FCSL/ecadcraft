@@ -51,6 +51,7 @@ const LIST_W: f32 = 14.0;
 
 /// Terminals' button that opens a menu.
 const ACCESSORY: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::Accessory));
+const TO_POSITION: Run = Run::Shell(ShellRun::Terminals(crate::commands::ribbon::TerminalsRun::ToPosition));
 const SIDE_PANELS: Run = Run::Shell(ShellRun::SidePanels);
 
 /// What a click in the ribbon asks for, done after the frame's drawing.
@@ -72,6 +73,8 @@ pub struct RibbonState {
     pub popout: Option<&'static str>,
     /// Terminals' Accessory menu is open.
     pub accessories: bool,
+    /// Terminals' list of fuse terminals to make strip positions of is open.
+    pub fuses: bool,
     /// View ▸ Panels' list is open.
     pub panels: bool,
     /// The name typed in Accessory's menu for one of one's own.
@@ -362,9 +365,28 @@ fn button_width(ui: &egui::Ui, b: &Button, one_row: bool) -> f32 {
     widget(b, key_text(b).as_deref(), one_row).width(ui)
 }
 
-/// A group's width unfolded.
-fn group_width(ui: &egui::Ui, g: &Group, one_row: bool) -> f32 {
-    let buttons: f32 = g.buttons.iter().map(|b| button_width(ui, b, one_row)).sum();
+/// How much of a group the ribbon shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// Every button.
+    Whole,
+    /// All but its early buttons, which are in its caption's list.
+    Short,
+    /// Its caption alone.
+    Folded,
+}
+
+/// The buttons of `g` on the ribbon.
+fn on_ribbon(g: &Group, shown: Shown) -> impl Iterator<Item = &'static Button> {
+    g.buttons.iter().filter(move |b| shown == Shown::Whole || !b.early)
+}
+
+/// A group's width with `shown` of it.
+fn group_width(ui: &egui::Ui, g: &Group, shown: Shown, one_row: bool) -> f32 {
+    if shown == Shown::Folded {
+        return folded_width(ui, g);
+    }
+    let buttons: f32 = on_ribbon(g, shown).map(|b| button_width(ui, b, one_row)).sum();
     let caption = bar::text_width(ui, crate::text::label(g.caption), ui_type::CAPTION) + 2.0 * space::M;
     // In one row the list opens from a narrow button at the group's right end.
     let list = if one_row { LIST_W } else { 0.0 };
@@ -376,32 +398,54 @@ fn folded_width(ui: &egui::Ui, g: &Group) -> f32 {
     bar::text_width(ui, crate::text::label(g.caption), ui_type::BODY) + size::TOOL_ICON + size::CHEVRON + 2.0 * FOLDED_PAD
 }
 
-/// Which groups fold so the rest fit in `room`: in their `fold` order, lowest first.
-fn folded(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<bool> {
-    let mut folded = vec![false; groups.len()];
-    let width = |f: &[bool]| -> f32 { groups.iter().zip(f).map(|(g, f)| if *f { folded_width(ui, g) } else { group_width(ui, g, one_row) }).sum() };
+/// How much of each group is shown so that they fit in `room`: first the early buttons go into their groups' lists, then
+/// whole groups fold, each in the groups' `fold` order, lowest first. Early buttons that fit in the room left come back.
+fn fitted(ui: &egui::Ui, groups: &[Group], room: f32, one_row: bool) -> Vec<Shown> {
+    let mut shown = vec![Shown::Whole; groups.len()];
+    let width = |f: &[Shown]| -> f32 { groups.iter().zip(f).map(|(g, f)| group_width(ui, g, *f, one_row)).sum() };
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|i| (groups.get(*i).map_or(0, |g| g.fold), std::cmp::Reverse(*i)));
-    for i in order {
-        if width(&folded) <= room {
+    let has_early = |i: &usize| groups.get(*i).is_some_and(|g| g.buttons.iter().any(|b| b.early));
+    let steps = order.iter().filter(|i| has_early(i)).map(|i| (*i, Shown::Short)).chain(order.iter().map(|i| (*i, Shown::Folded)));
+    for (i, to) in steps {
+        if width(&shown) <= room {
             break;
         }
-        if let Some(f) = folded.get_mut(i) {
-            *f = true;
+        if let Some(s) = shown.get_mut(i) {
+            *s = to;
         }
     }
-    folded
+    // The room a folded group left takes the early buttons that fit in it again, but never beside a group that folded
+    // just before theirs: a whole group is worth more than an early button.
+    for (n, i) in order.iter().enumerate().rev() {
+        let before = n.checked_sub(1).and_then(|n| shown.get(*order.get(n)?));
+        if before == Some(&Shown::Folded) {
+            continue;
+        }
+        let Some(s) = shown.get_mut(*i).filter(|s| **s == Shown::Short) else { continue };
+        *s = Shown::Whole;
+        if width(&shown) > room
+            && let Some(s) = shown.get_mut(*i)
+        {
+            *s = Shown::Short;
+        }
+    }
+    shown
 }
 
 /// The groups in the tools row, and their captions under it in two rows.
 fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect>, groups: &[Group], one_row: bool, asks: &mut Vec<Ask>) {
-    let folded = folded(ui, groups, tools.width() - 2.0 * space::S, one_row);
+    let fitted = fitted(ui, groups, tools.width() - 2.0 * space::S, one_row);
     let mut x = tools.left() + space::S;
-    for (g, fold) in groups.iter().zip(folded) {
-        let w = if fold { folded_width(ui, g) } else { group_width(ui, g, one_row) };
+    for (g, shown) in groups.iter().zip(fitted) {
+        let w = group_width(ui, g, shown, one_row);
         let area = Rect::from_min_size(pos2(x, tools.top()), vec2(w, tools.height()));
         let caption = captions.map(|c| Rect::from_min_size(pos2(x, c.top()), vec2(w, c.height())));
-        if fold {
+        // The list of a button that is not on the ribbon opens under its group.
+        if g.buttons.iter().any(|b| b.run == TO_POSITION && (shown == Shown::Folded || (b.early && shown == Shown::Short))) {
+            t.show_fuse_terminals(ui, area.union(caption.unwrap_or(area)));
+        }
+        if shown == Shown::Folded {
             let r = area.union(caption.unwrap_or(area));
             folded_group(t, ui, r, g, asks);
             if g.buttons.iter().any(|b| b.run == ACCESSORY) {
@@ -412,10 +456,15 @@ fn groups_row(t: &mut App, ui: &mut egui::Ui, tools: Rect, captions: Option<Rect
             }
         } else {
             let mut bx = area.left() + space::S;
-            for b in g.buttons {
+            for b in on_ribbon(g, shown) {
                 let bw = button_width(ui, b, one_row);
                 let r = Rect::from_min_size(pos2(bx, area.top() + space::XXS), vec2(bw, area.height() - 2.0 * space::XXS));
-                let was_open = (b.run == ACCESSORY && t.ribbon.accessories) || (b.run == SIDE_PANELS && t.ribbon.panels);
+                let was_open = (b.run == ACCESSORY && t.ribbon.accessories)
+                    || (b.run == TO_POSITION && t.ribbon.fuses)
+                    || (b.run == SIDE_PANELS && t.ribbon.panels);
+                if b.run == TO_POSITION {
+                    t.show_fuse_terminals(ui, r);
+                }
                 if b.run == ACCESSORY {
                     t.accessory_popup(ui, r);
                 }
@@ -656,7 +705,7 @@ fn folded_group(t: &mut App, ui: &mut egui::Ui, r: Rect, g: &Group, asks: &mut V
     if resp.hovered() || open {
         ui.painter().rect_filled(r, ecad_widgets::style::corner(radius::BUTTON), ecad_widgets::color(if open { s.active } else { s.hover }));
     }
-    let icon = g.buttons.first().map_or(Icon::ChevronDown, |b| b.icon);
+    let icon = on_ribbon(g, Shown::Short).next().map_or(Icon::ChevronDown, |b| b.icon);
     let icon_rect = Rect::from_center_size(pos2(r.left() + FOLDED_PAD + size::TOOL_ICON / 2.0, r.center().y), vec2(size::TOOL_ICON, size::TOOL_ICON));
     ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, ecad_widgets::color(s.text_2));
     let end = bar::text_at(ui, icon_rect.right() + space::S, r.center().y, caption, ui_type::BODY, ecad_widgets::color(s.text));

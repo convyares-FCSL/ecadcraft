@@ -337,7 +337,7 @@ check_kinds! {
     WireThroughSlot = "wire-through-slot", Plc, Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Note; nothing is shrunk).
-    PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts wider than their cells";
+    PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts too large for their cells";
     /// A connector pin drawn twice on one half.
     ConnectorPinTwice = "connector-pin-twice", Connectors, Error, "Connector pin drawn twice on one half";
     /// One pin of a half on two pages, each with a wire of its own.
@@ -398,9 +398,9 @@ check_kinds! {
     CoverNotesCut = "cover-notes-cut", Pages, Warning, "The cover's notes are past 40 notes of 400 characters; the rest are not shown";
     RatingUnder = "rating-under", Ratings, Error, "Wire or cable rated below its protective device";
     RatingTooHot = "rating-too-hot", Ratings, Error, "Conductor at or above its maximum temperature";
-    RatingLoadOver = "rating-load-over", Ratings, Warning, "Load above the protective device's rating";
+    RatingLoadOver = "rating-load-over", Ratings, Warning, "Current drawn above the protective device's rating";
     /// The load on a device's wires and cables is not all known, so it is not checked against its rating: one row per device.
-    RatingLoadMissing = "rating-load-missing", Ratings, Note, "Load not checked against the protective device's rating (a current is not known)";
+    RatingLoadMissing = "rating-load-missing", Ratings, Note, "Current drawn not checked against the protective device's rating (a current is not known)";
     VoltdropOver = "voltdrop-over", Ratings, Warning, "Volt drop over its limit";
     /// All that drops on the way from the supply to a load, added up: one row per load.
     VoltdropLoad = "voltdrop-load", Ratings, Warning, "Volt drop from the supply to the load over its limit";
@@ -418,7 +418,7 @@ check_kinds! {
     RatingTableBadRow = "rating-table-bad-row", Ratings, Note, "Rating table rows not read";
     RatingTableOdd = "rating-table-odd", Ratings, Note, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Ratings, Note, "Cables with no cable type (values assumed)";
-    RatingNoCurrent = "rating-no-current", Ratings, Note, "Cables with no load and no device (no volt drop)";
+    RatingNoCurrent = "rating-no-current", Ratings, Note, "Cables with no known current and no device (no volt drop)";
     /// Rated wires and cables whose volt drop cannot be worked out: one row for each thing missing, wires and cables apart.
     VoltdropMissing = "voltdrop-missing", Ratings, Note, "Wires and cables with no volt drop (a value is missing)";
     /// A cable whose rated voltage is below that of a supply its cores are on, or come from.
@@ -500,7 +500,7 @@ check_kinds! {
     /// An enclosure's faces do not fit the sheet at its page's scale.
     PanelTooBig = "panel-too-big", Panel, Warning, "Panel does not fit the sheet at its scale";
     /// An enclosure's mounting plate is wider or taller than the enclosure itself.
-    PlateTooBig = "plate-too-big", Panel, Warning, "Mounting plate bigger than its enclosure";
+    PlateTooBig = "plate-too-big", Panel, Warning, "Mounting plate too large for its enclosure";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.
@@ -511,20 +511,20 @@ check_kinds! {
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Panel, Note, "Loose part also drawn on a panel";
     /// A source running more than its capacity.
-    PowerOver = "power-over", Power, Error, "Supply runs over its capacity";
+    PowerOver = "power-over", Power, Error, "Current drawn above the supply's capacity";
     /// A source running above the warn level of its capacity.
     PowerAboveWarn = "power-above-warn", Power, Warning, "Supply above its warn level";
-    /// A source's peak past its peak limit.
-    PowerPeakOver = "power-peak-over", Power, Warning, "Supply peak over its limit";
-    /// A source with a load whose current is not known, so it is not checked against what it gives: one row per source.
-    PowerLoadMissing = "power-load-missing", Power, Note, "Supply not checked against its load (a load's current is not known)";
+    /// A source's inrush above its boost.
+    PowerPeakOver = "power-peak-over", Power, Warning, "Inrush above the supply's boost";
+    /// A source with a load whose current is not known, so it is not checked against its capacity: one row per source.
+    PowerLoadMissing = "power-load-missing", Power, Note, "Supply not checked against its capacity (a load's current is not known)";
     /// A load fed by more than one source.
     PowerTwoSources = "power-two-sources", Power, Warning, "Load fed by two sources";
     /// A load with a wire on it that no source reaches: it counts nowhere.
     PowerLoadUnreached = "power-load-unreached", Power, Note, "Load reached by no source";
     /// A source with loads and no rated current.
     PowerNoCapacity = "power-no-capacity", Power, Note, "Supply with loads but no rated current";
-    /// Loads under sources with no current, power or supply current (one count row).
+    /// Loads under sources with no current and no power (one count row).
     PowerNoLoadData = "power-no-load-data", Power, Note, "Loads with no current data", count;
     /// A motor with power and no rated current.
     PowerMotorNoCurrent = "power-motor-no-current", Power, Note, "Motor with no rated current";
@@ -542,20 +542,20 @@ check_kinds! {
     PowerNoSupplySide = "power-no-supply-side", Power, Note, "Power supply with no supply side";
     /// A potential's Fed by names a device no longer in the project.
     PowerFedByMissing = "power-fed-by-missing", Power, Warning, "Potential fed by a device that is gone";
-    /// An enclosure making more heat than it can lose at its limit.
-    HeatOver = "heat-over", Power, Error, "Enclosure makes more heat than it can lose";
-    /// An enclosure above the warn level of what it can lose.
-    HeatAboveWarn = "heat-above-warn", Power, Warning, "Enclosure heat above its warn level";
-    /// An enclosure whose heat rests on a load whose current is not known, so it is not checked against what it can lose.
-    HeatLoadMissing = "heat-load-missing", Power, Note, "Enclosure not checked against its heat (a load's current is not known)";
+    /// an enclosure whose heat loss is above its capacity.
+    HeatOver = "heat-over", Power, Error, "Heat loss above the enclosure's capacity";
+    /// An enclosure whose heat loss is above the warn level of its capacity.
+    HeatAboveWarn = "heat-above-warn", Power, Warning, "Enclosure heat loss above its warn level";
+    /// An enclosure whose heat rests on a load whose current is not known, so it is not checked against its capacity.
+    HeatLoadMissing = "heat-load-missing", Power, Note, "Enclosure not checked against its capacity (a load's current is not known)";
     /// A heated enclosure whose heaters give less than it needs.
     HeatHeaterShort = "heat-heater-short", Power, Warning, "Enclosure heater too small";
     /// An enclosure whose inside limit is not above its ambient.
     HeatLimitBelowAmbient = "heat-limit-below-ambient", Power, Error, "Enclosure limit not above its ambient";
     /// An enclosure with heat conditions and no heat transfer chosen.
     HeatNoTransfer = "heat-no-transfer", Power, Note, "Enclosure with no heat transfer chosen";
-    /// An enclosure's devices with no dissipation typed (one row per enclosure).
-    HeatNoLoss = "heat-no-loss", Power, Note, "Devices with no dissipation typed";
+    /// An enclosure's devices with no heat loss typed (one row per enclosure).
+    HeatNoLoss = "heat-no-loss", Power, Note, "Devices with no heat loss typed";
     /// A drawing from 3D whose map was built from another export of its enclosure.
     UnderlayOutOfDate = "underlay-out-of-date", Panel, Warning, "Drawing from 3D out of date";
     /// A drawing from 3D whose map names a device the project lacks (one row each).

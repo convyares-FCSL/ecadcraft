@@ -1315,10 +1315,6 @@
     "en": "Continue cable",
     "status": "draft"
   },
-  "commands.actions.convert_to_component": {
-    "en": "convert to component",
-    "status": "draft"
-  },
   "commands.actions.copy": {
     "en": "Copy",
     "status": "draft"
@@ -1565,10 +1561,6 @@
   },
   "commands.actions.location_box": {
     "en": "Location box",
-    "status": "draft"
-  },
-  "commands.actions.make_component": {
-    "en": "Make component",
     "status": "draft"
   },
   "commands.actions.make_symbol": {
@@ -9225,10 +9217,6 @@
   },
   "wires.rating.input_computed": {
     "en": "{input} · computed",
-    "status": "draft"
-  },
-  "wires.rating.load": {
-    "en": "Load",
     "status": "draft"
   },
   "wires.rating.manual": {

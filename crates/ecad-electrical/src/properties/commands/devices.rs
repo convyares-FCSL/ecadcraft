@@ -226,7 +226,7 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
 /// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
 /// terminal strip's) pitch, and its power values.
 pub(crate) const DATASHEET_KEYS: [&str; 11] =
-    ["size", "mounting", "cut_out", "pitch", "dissipation", "supply_current", "peak_current", "peak_limit", "derating", "climate", "diversity_group"];
+    ["size", "mounting", "cut_out", "pitch", "heat_loss", "current_drawn", "inrush", "boost", "derating", "climate", "diversity_group"];
 
 /// The refusal of a size that does not read.
 pub(crate) const SIZE_WORDS: &str = "Size is width x height in mm, with the depth when it is known: 45x90x75, or 45x90.";
@@ -242,7 +242,7 @@ pub(crate) const DERATING_WORDS: &str = "A derating is the temperature it starts
 pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or a heater's power, e.g. fan 100 (m³/h) or heater 150 (W).";
 
 /// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `pitch`
-/// `5.2`, `dissipation` `12` W, `supply_current`, `peak_current` and `peak_limit` in A, `derating` `40C
+/// `5.2`, `heat_loss` `12` W, `current_drawn`, `inrush` and `boost` in A, `derating` `40C
 /// 2.5%/K`, `climate` `fan 100` or `heater 150`, `diversity_group` a name; null clears it), read through the
 /// model's one reader and stored typed: one `ModifyDevice`.
 ///
@@ -289,10 +289,10 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
                 .map(|v| read_mm(v, 1).map(|n| ecad_model::geometry::units::Mm(n[0])).ok_or_else(|| CmdError::refused(PITCH_WORDS)))
                 .transpose()?;
         }
-        "dissipation" => sheet.power.dissipation = number("W")?.map(Watts),
-        "supply_current" => sheet.power.supply_current = number("A")?.map(Amps),
-        "peak_current" => sheet.power.peak_current = number("A")?.map(Amps),
-        "peak_limit" => sheet.power.peak_limit = number("A")?.map(Amps),
+        "heat_loss" => sheet.power.heat_loss = number("W")?.map(Watts),
+        "current_drawn" => sheet.power.current_drawn = number("A")?.map(Amps),
+        "inrush" => sheet.power.inrush = number("A")?.map(Amps),
+        "boost" => sheet.power.boost = number("A")?.map(Amps),
         "derating" => sheet.power.derating = value.map(|v| Derating::read(v).ok_or_else(|| CmdError::refused(DERATING_WORDS))).transpose()?,
         "climate" => sheet.power.climate = value.map(|v| Climate::read(v).ok_or_else(|| CmdError::refused(CLIMATE_WORDS))).transpose()?,
         "diversity_group" => {

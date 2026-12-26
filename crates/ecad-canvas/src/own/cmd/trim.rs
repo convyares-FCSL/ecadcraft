@@ -210,7 +210,7 @@ fn run(s: &mut Session, p: &Value, extending: bool) -> Result<Value> {
         bad(cmd, format!("`pick` ([x, y]) is required: {what}"))
     })?;
     let now = work.one(s.doc_mut()?, h, pick, &mut Vec::new())?;
-    Ok(if extending { Value::Null } else { json!({ "handles": hex(&now) }) })
+    Ok(if extending { json!({ "extended": 1 }) } else { json!({ "handles": hex(&now) }) })
 }
 
 #[derive(Clone, PartialEq)]

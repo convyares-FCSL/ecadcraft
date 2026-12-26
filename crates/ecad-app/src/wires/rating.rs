@@ -136,7 +136,7 @@ fn rows(r: &Rating) -> Vec<Row> {
                 // project default).
                 x.edit = Some("panel");
                 x.loc = match &f.from {
-                    circuits::circuit::FactorSource::Location(l) => Some(l.clone()),
+                    circuits::circuit::FactorSource::Location(l) | circuits::circuit::FactorSource::Heat(l) => Some(l.clone()),
                     _ => r.locations.first().cloned(),
                 };
             }
@@ -233,7 +233,15 @@ fn carries(r: &Rating) -> Row {
     let iz = r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))).unwrap_or_else(|| "\u{2014}".into());
     let mut x = row(tr!("wires.rating.carries"), iz, tr!("wires.rating.no_protective_device"));
     x.strong = true;
-    if let Some(d) = &r.device {
+    let back = r.limit.as_ref().and_then(|l| Some((l, l.back.as_ref()?)));
+    if let Some((limit, back)) = back {
+        let amps = circuits::circuit::fmt_amps(limit.amps, None);
+        let ok = r.iz.map(|iz| iz >= limit.amps);
+        let mark = ok.map_or("", |ok| if ok { " \u{2713}" } else { " \u{d7}" });
+        x.note = format!("{}{mark}", tr!("wires.rating.return_amps", amps = amps));
+        x.tone = ok.map(|ok| if ok { Tone::Ok } else { Tone::Error });
+        x.tip = tr!("wires.rating.return_of_circuits", circuits = back.words(), amps = circuits::circuit::fmt_amps(limit.whole, None));
+    } else if let Some(d) = &r.device {
         // A device's tag, or the supply on no page in the language shown.
         let tag = if d.of == circuits::upstream::Upstream::Incoming { crate::text::label(&d.tag).to_string() } else { d.tag.to_string() };
         // What it is sized for, when that is less than all of the device upstream.
@@ -257,23 +265,19 @@ fn carries(r: &Rating) -> Row {
             (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = tag.clone()),
             (Some(a), None) => x.note = of(a),
         }
-        if let Some(l) = &r.limit {
-            let mut why = Vec::new();
-            if let Some(b) = &l.breakers {
-                why.push(tr!("wires.rating.sized_for_breakers", amps = circuits::circuit::fmt_amps(b.amps, None), breakers = b.words()));
-            }
-            if let Some(s) = &l.share {
-                let n = s.among.to_string();
-                why.push(if s.taken_as_equal {
-                    tr!("wires.rating.shared_equally", n = n)
-                } else {
-                    tr!("wires.rating.shared_by_size_and_length", n = n)
-                });
-            }
-            for w in why {
-                x.tip.push_str(if x.tip.is_empty() { "" } else { "\n" });
-                x.tip.push_str(&w);
-            }
+    }
+    if let Some(l) = &r.limit {
+        let mut why = Vec::new();
+        if let Some(b) = &l.breakers {
+            why.push(tr!("wires.rating.sized_for_breakers", amps = circuits::circuit::fmt_amps(b.amps, None), breakers = b.words()));
+        }
+        if let Some(s) = &l.share {
+            let n = s.among.to_string();
+            why.push(if s.taken_as_equal { tr!("wires.rating.shared_equally", n = n) } else { tr!("wires.rating.shared_by_size_and_length", n = n) });
+        }
+        for w in why {
+            x.tip.push_str(if x.tip.is_empty() { "" } else { "\n" });
+            x.tip.push_str(&w);
         }
     }
     x
@@ -307,7 +311,7 @@ fn drop_words(vd: &VoltDrop) -> (String, String) {
     match &vd.rests_on {
         RestsOn::Load(_) => (format!("{percent} %"), vd.rests_on.words()),
         RestsOn::KnownLoads => (tr!("wires.rating.at_least", percent = percent), tr!("wires.rating.known_loads_only").to_string()),
-        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_load", tag = tag.clone())),
+        RestsOn::Device(tag) => (format!("{percent} %"), tr!("wires.rating.device_stands_for_current", tag = tag.clone())),
     }
 }
 
@@ -389,7 +393,7 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
     }
     v.extend(from_supply.map(FromSupply::row));
     if let Some(l) = r.load {
-        let (amps, load) = (dataset::amps_text(l.amps), tr!("wires.rating.load"));
+        let (amps, load) = (dataset::amps_text(l.amps), tr!("devices.list.current_drawn"));
         let mut x = match RestsOn::of_loads(l.from, l.whole) {
             RestsOn::KnownLoads => {
                 let mut x = row(load, tr!("power.list.at_least", value = amps), tr!("wires.rating.only_known_loads"));
@@ -408,7 +412,7 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
             };
             x.tip = tr!("wires.rating.all_of_how", net = net).to_string();
         }
-        x.edit = Some("load");
+        x.edit = Some("current_drawn");
         v.push(x);
         // Contacts beside it: the most that can come its way.
         if let Some(b) = r.beside {
@@ -422,9 +426,9 @@ fn after(r: &Rating, from_supply: Option<&FromSupply>) -> Vec<Row> {
         // In words: a dash would read as no current.
         let back = matches!(&r.voltdrop, Err(why) if why.contains(&NoDrop::Return));
         let note = if back { tr!("wires.rating.no_drop.return") } else { tr!("wires.rating.no_known_load") };
-        let mut x = row(tr!("wires.rating.load"), tr!("wires.rating.not_known"), note);
-        x.tip = if back { note } else { tr!("wires.rating.load_not_known_how") }.to_string();
-        x.edit = Some("load");
+        let mut x = row(tr!("devices.list.current_drawn"), tr!("wires.rating.not_known"), note);
+        x.tip = if back { note } else { tr!("wires.rating.current_not_known_how") }.to_string();
+        x.edit = Some("current_drawn");
         v.push(x);
     }
     v

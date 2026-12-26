@@ -171,7 +171,7 @@ fn a_datasheet_and_its_power_values() {
         unset: unset::<Datasheet>(),
         set: json!({
             "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "pitch": 5.0,
-            "power": {"dissipation": 5.0}
+            "power": {"heat_loss": 5.0}
         }),
         same: &[],
         asks: &[],
@@ -183,7 +183,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<PowerValues>(),
         set: json!({
-            "dissipation": 5.0, "supply_current": 1.0, "peak_current": 2.0, "peak_limit": 3.0, "derating": {"from": 40.0, "slope": 2.0},
+            "heat_loss": 5.0, "current_drawn": 1.0, "inrush": 2.0, "boost": 3.0, "derating": {"from": 40.0, "slope": 2.0},
             "climate": {"fan": {"airflow": 20.0}}, "diversity_group": "Lights"
         }),
         same: &[],
@@ -234,7 +234,7 @@ fn a_cable_and_a_core() {
         unset: unset::<Cable>(),
         set: json!({
             "tag": {"state": "fixed", "tag": "-W01"}, "description": "Motor", "properties": {"remark": "typed"}, "cores": [core],
-            "offer": {"counted": {"n": 3}}, "cable_type": "custom_a", "shield": "overall", "rating": {"grouped": 2}, "load": 4.0,
+            "offer": {"counted": {"n": 3}}, "cable_type": "custom_a", "shield": "overall", "rating": {"grouped": 2}, "current_drawn": 4.0,
             "protected_by": {"device": id(5)}, "from_end": id(6), "part": part_line(), "supplied": "premade", "length": "12.5", "user": user(),
             "ends": {"from": {"shield_inside": true}}, "form": "text"
         }),
@@ -267,7 +267,7 @@ fn a_wire_and_a_line() {
         unset: serde_json::to_value(Wire::new(NetId(2), ConductorId(3), ConnectionPointId(4), ConnectionPointId(5))).unwrap(),
         set: json!({
             "net": id(12), "conductor": id(3), "net_order": 2, "ends": [id(14), id(15)], "order_from": "B", "wire_type": "custom_a", "size": "1.5",
-            "colours": "BN", "number": {"text": "12"}, "potential": id(6), "rating": {"basis": "manual"}, "load": 4.0,
+            "colours": "BN", "number": {"text": "12"}, "potential": id(6), "rating": {"basis": "manual"}, "current_drawn": 4.0,
             "protected_by": {"device": id(7)}, "busbar": id(8), "length": "2.5", "display": {"remark": "typed"}
         }),
         same: &["conductor"],
@@ -384,7 +384,7 @@ fn a_plc_slot_and_a_node() {
         unset: unset::<PlcSlot>(),
         set: json!({
             "node": id(2), "slot_number": 3, "plc_type": "digital_out", "groups": [{"signal": {"digital_in": "dc24v"}, "count": 4}], "attributes": {"safety_rated": true},
-            "address": {"size": 2}, "supply": {"volts": 24.0, "current": "dc"}, "power": 5.0, "backplane_budget": 100.0, "backplane_current": 20.0, "first_channel": "1",
+            "address": {"size": 2}, "supply": {"volts": 24.0, "current": "dc"}, "power": 5.0, "backplane_capacity": 100.0, "backplane_current_drawn": 20.0, "first_channel": "1",
             "pins": "channel", "channel_bytes": 2, "address_style": "iec", "terminals": {"terminals": [{"name": "1", "role": "supply_in"}]}
         }),
         same: &[],

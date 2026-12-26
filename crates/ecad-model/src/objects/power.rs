@@ -129,16 +129,16 @@ pub enum Climate {
 pub struct PowerValues {
     /// The heat it gives off at its rated load.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dissipation: Option<Watts>,
-    /// The current it draws, for a device whose group has no current field of its own.
+    pub heat_loss: Option<Watts>,
+    /// The current it draws when running, for a device whose group has no current field of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub supply_current: Option<Amps>,
-    /// The current it draws when it starts (inrush).
+    pub current_drawn: Option<Amps>,
+    /// The current it takes for a short time at switch-on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub peak_current: Option<Amps>,
-    /// The most a source gives for a short time (a power supply's boost).
+    pub inrush: Option<Amps>,
+    /// The current a source gives for a short time, above its rating.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub peak_limit: Option<Amps>,
+    pub boost: Option<Amps>,
     /// How a source's capacity falls with temperature.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub derating: Option<Derating>,
@@ -151,7 +151,7 @@ pub struct PowerValues {
     pub diversity_group: Option<GroupName>,
 }
 
-/// The highest dissipation or heater power typed.
+/// The highest heat loss or heater power typed.
 pub const MAX_WATTS: f64 = 10_000.0;
 /// The highest fan airflow typed, cubic metres per hour.
 pub const MAX_AIRFLOW: f64 = 10_000.0;
@@ -210,10 +210,10 @@ impl PowerValues {
         let mut v = self.clone();
         for f in self.ignored() {
             match f {
-                "dissipation" => v.dissipation = None,
-                "supply current" => v.supply_current = None,
-                "peak current" => v.peak_current = None,
-                "peak limit" => v.peak_limit = None,
+                "heat loss" => v.heat_loss = None,
+                "current drawn" => v.current_drawn = None,
+                "inrush" => v.inrush = None,
+                "boost" => v.boost = None,
                 "derating" => v.derating = None,
                 "cooling or heating" => v.climate = None,
                 _ => v.diversity_group = None,
@@ -222,22 +222,22 @@ impl PowerValues {
         v
     }
 
-    /// The values out of range, by name (`dissipation`, `peak limit`…): a calculation leaves them out.
+    /// The values out of range, by name (`heat loss`, `boost`…): a calculation leaves them out.
     pub fn ignored(&self) -> Vec<&'static str> {
         let one = |v: PowerValues| v.problem().is_some();
         let mut out = Vec::new();
         let only = PowerValues::default;
-        if one(PowerValues { dissipation: self.dissipation, ..only() }) {
-            out.push("dissipation");
+        if one(PowerValues { heat_loss: self.heat_loss, ..only() }) {
+            out.push("heat loss");
         }
-        if one(PowerValues { supply_current: self.supply_current, ..only() }) {
-            out.push("supply current");
+        if one(PowerValues { current_drawn: self.current_drawn, ..only() }) {
+            out.push("current drawn");
         }
-        if one(PowerValues { peak_current: self.peak_current, ..only() }) {
-            out.push("peak current");
+        if one(PowerValues { inrush: self.inrush, ..only() }) {
+            out.push("inrush");
         }
-        if one(PowerValues { peak_limit: self.peak_limit, ..only() }) {
-            out.push("peak limit");
+        if one(PowerValues { boost: self.boost, ..only() }) {
+            out.push("boost");
         }
         if one(PowerValues { derating: self.derating, ..only() }) {
             out.push("derating");
@@ -254,10 +254,10 @@ impl PowerValues {
     /// Why a value is out of range, if one is, in words.
     pub fn problem(&self) -> Option<String> {
         let between = |x: f64, lo: f64, hi: f64| x.is_finite() && x >= lo && x <= hi;
-        if self.dissipation.is_some_and(|w| !between(w.0, 0.0, MAX_WATTS)) {
-            return Some(format!("its dissipation must be 0 to {MAX_WATTS} W"));
+        if self.heat_loss.is_some_and(|w| !between(w.0, 0.0, MAX_WATTS)) {
+            return Some(format!("its heat loss must be 0 to {MAX_WATTS} W"));
         }
-        for (what, a) in [("supply current", self.supply_current), ("peak current", self.peak_current), ("peak limit", self.peak_limit)] {
+        for (what, a) in [("current drawn", self.current_drawn), ("inrush", self.inrush), ("boost", self.boost)] {
             if a.is_some_and(|a| !between(a.0, MIN_AMPS, MAX_AMPS)) {
                 return Some(format!("its {what} must be {MIN_AMPS} to {MAX_AMPS} A"));
             }

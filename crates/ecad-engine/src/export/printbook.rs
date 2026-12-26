@@ -537,7 +537,7 @@ pub fn print(
     reports: Option<&ReportModels>, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Printed, ProjectError> {
     if pages.is_empty() {
-        return Err(ProjectError::refused("No page matches."));
+        return Err(ProjectError::not_found("page", "No page matches."));
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();

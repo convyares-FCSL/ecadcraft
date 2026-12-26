@@ -470,6 +470,15 @@ fn shown_text(h: &mut Harness<'static, App>) -> String {
         .unwrap_or_default()
 }
 
+/// Where the mark of the current page's one reference is drawn: just past the point of its flag.
+fn mark(h: &mut Harness<'static, App>) -> Pos2 {
+    let page = current_page(h);
+    let d = doc(h);
+    let marks = ecad_electrical::references::cables::marks_on_page(&d, page, &ecad_engine::styles::draw::LOOK);
+    let [(_, at)] = marks.as_slice() else { panic!("one reference: {marks:?}") };
+    screen(h, at.x, at.y)
+}
+
 /// Park the pointer on empty canvas (no hover) and let the frame settle.
 fn park(h: &mut Harness<'static, App>) {
     let away = screen(h, 40.0, 40.0);
@@ -613,7 +622,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     assert_eq!(shown_text(&mut h), "1/F2");
     park(&mut h);
     let target = take(&h, &deltas, "010-ref-target.png");
-    let target_ring = screen(&h, 20.0, 5.0);
+    let (target_point, target_ring) = (screen(&h, 20.0, 5.0), mark(&mut h));
     let (target_text, _) = common::drawn_text(&mut h, "1/F2");
     // Soft checks, asserted at the end so the screenshots are still written.
     let mut soft: Vec<String> = Vec::new();
@@ -638,7 +647,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     zoom_e(&mut h);
     park(&mut h);
     let source = take(&h, &deltas, "010-ref-source.png");
-    let source_ring = screen(&h, 65.0, 5.0);
+    let (source_point, source_ring) = (screen(&h, 65.0, 5.0), mark(&mut h));
     let (source_text, _) = common::drawn_text(&mut h, "2/F1");
     // Hover the reference: the lens names Field and K2.
     let r = screen(&h, 65.0, 5.0);
@@ -685,7 +694,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     zoom_e(&mut h);
     park(&mut h);
     let orphan = take(&h, &deltas, "010-ref-orphan.png");
-    let orphan_ring = screen(&h, 65.0, 5.0);
+    let orphan_ring = mark(&mut h);
     let (orphan_text, orphan_colour) = common::drawn_text(&mut h, "?");
     ok(&mut h, "u");
     // The undo brings Field, where the erase was, to the front.
@@ -706,8 +715,9 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     for at in preview_stubs {
         assert!(common::colour_near(&preview, at, 2, ink), "a previewed stub at {at:?} in 010-continue-preview.png");
     }
-    assert!(source_text.x > source_ring.x, "2/F1 right of Supply's reference");
-    assert!(target_text.x < target_ring.x, "1/F2 left of Field's reference");
+    // The flag points away from the wires, its text in it and its mark past its point.
+    assert!(source_point.x < source_text.x && source_text.x < source_ring.x, "2/F1 right of Supply's reference, its ring past it");
+    assert!(target_ring.x < target_text.x && target_text.x < target_point.x, "1/F2 left of Field's reference, its ring past it");
     assert!(common::colour_near(&source, source_ring, 8, ring), "ring at Supply's reference");
     assert!(common::colour_near(&source, source_text, 6, ink), "2/F1 at Supply's reference");
     assert!(common::colour_near(&target, target_ring, 8, ring), "ring at Field's reference");

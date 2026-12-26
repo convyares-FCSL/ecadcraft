@@ -187,7 +187,8 @@ counts them all and names the catalogues.
 
 **What it leaves out.** Styles nobody uses, as long as they are within the limits.
 
-**Fine.** 30 wire types. **Not fine.** 1002 of them, from a list another program wrote: `2 style records past the limits ignored`.
+**Fine.** 30 wire types. **Not fine.** 1002 of them, from a list another program wrote: `2 style records past the limits ignored
+(wire): at most 1000 styles per catalogue, names of 1 to 64 characters`.
 
 **To put it right.** Delete the styles nobody uses in **Settings ▸ Standards**, or give the one that is named wrongly a shorter name.
 

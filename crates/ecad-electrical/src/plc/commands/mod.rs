@@ -1130,7 +1130,13 @@ pub fn after_page(doc: &Document, book: &Book, slot: DeviceId, after: Option<&st
         if n.is_empty() || n.chars().count() > MAX_AFTER {
             return Err(CmdError::refused("`after` is a page number such as \"107\"."));
         }
-        return book.order.iter().copied().find(|p| book.number(doc, *p) == n).map(Some).ok_or_else(|| CmdError::refused(format!("No page {n}.")));
+        return book
+            .order
+            .iter()
+            .copied()
+            .find(|p| book.number(doc, *p) == n)
+            .map(Some)
+            .ok_or_else(|| CmdError::not_found("page", format!("No page {n}.")));
     }
     // The last page on which a slot of the same node is drawn.
     let mates: Vec<DeviceId> = match node::node_ref(doc, slot) {

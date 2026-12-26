@@ -82,7 +82,7 @@ fn each_channel_is_what_the_wires_past_it_are_sized_for() {
     assert_eq!(amps(h, feed), 10.0);
     // 5 A past a channel set to 4 A.
     let over = of(h, "power-over", "-F95:1");
-    assert!(over.len() == 1 && over[0].contains("runs 5 A") && over[0].contains("4 A"), "{over:?}");
+    assert!(over.len() == 1 && over[0].contains("draw 5 A") && over[0].contains("4 A"), "{over:?}");
     set(h, "F95", "rating.1", json!("6 A"));
     assert!(of(h, "power-over", "-F95:1").is_empty());
     assert_eq!([amps(h, w), amps(h, feed)], [6.0, 12.0]);

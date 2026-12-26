@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_electrical::ErrorKind;
 
 use ecad_electrical::views::Changes;
 
@@ -412,7 +413,7 @@ impl Project {
         }
         // A past state shown read-only takes no edit, from the person or an agent.
         if let Some(m) = self.view_refusal() {
-            return Err(ProjectError::refused(m));
+            return Err(ProjectError::of(ErrorKind::ReadOnly, m));
         }
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {

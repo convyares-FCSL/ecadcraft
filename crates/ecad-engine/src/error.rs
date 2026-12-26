@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use ecad_electrical::CmdError;
+use ecad_electrical::{CmdError, ErrorKind};
 use ecad_model::{ModelError, PageId, ParseError};
 
 use crate::file::ProjectFileError;
@@ -78,6 +78,53 @@ impl ProjectError {
     pub fn refused(why: impl Into<Cow<'static, str>>) -> Self {
         ProjectError::Cmd(CmdError::refused(why))
     }
+
+    /// A refusal in words, of a kind that is known.
+    pub fn of(kind: ErrorKind, why: impl Into<Cow<'static, str>>) -> Self {
+        ProjectError::Cmd(CmdError::Of { kind, said: why.into() })
+    }
+
+    /// The input names something, a `what` (`page`), that is not there, in words.
+    pub fn not_found(what: &str, why: impl Into<Cow<'static, str>>) -> Self {
+        ProjectError::Cmd(CmdError::not_found(what, why))
+    }
+
+    /// What sort of failure it is.
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            ProjectError::Busy => ErrorKind::Busy,
+            ProjectError::NotAttached => ErrorKind::Failed,
+            ProjectError::NoPage(_) => ErrorKind::not_found("page"),
+            ProjectError::File(e) => file_kind(e),
+            ProjectError::Store(e) => e.into(),
+            ProjectError::Open(e) => e.into(),
+            ProjectError::Format(e) => e.into(),
+            ProjectError::Text(_) | ProjectError::Rev(_) => ErrorKind::NeedsValue,
+            ProjectError::Layout(_) => ErrorKind::NotAllowed,
+            ProjectError::Save(e) => e.into(),
+            ProjectError::Model(e) => CmdError::Model(e.clone()).kind(),
+            ProjectError::Parse(e) => CmdError::Parse(e.clone()).kind(),
+            ProjectError::Agent(e) => e.kind(),
+            ProjectError::Cmd(e) => e.kind(),
+        }
+    }
+}
+
+fn file_kind(e: &ProjectFileError) -> ErrorKind {
+    match e {
+        ProjectFileError::Path(_) => ErrorKind::NeedsValue,
+        ProjectFileError::NotFound(_) | ProjectFileError::NoFileYet(_) => ErrorKind::not_found("file"),
+        ProjectFileError::NoStandard(_) => ErrorKind::not_found("standard"),
+        ProjectFileError::NotAProject(_) | ProjectFileError::OtherVersion(_) | ProjectFileError::Refused(_) => ErrorKind::NotAllowed,
+        ProjectFileError::Damaged(_) => ErrorKind::DamagedFile,
+        ProjectFileError::Locked(_) => ErrorKind::Busy,
+        ProjectFileError::ReadOnly(_) => ErrorKind::ReadOnly,
+        ProjectFileError::Denied(_)
+        | ProjectFileError::Replaced(_)
+        | ProjectFileError::Unconfirmed(_)
+        | ProjectFileError::Io(_)
+        | ProjectFileError::Other(_) => ErrorKind::Failed,
+    }
 }
 
 impl From<ProjectError> for CmdError {
@@ -86,7 +133,7 @@ impl From<ProjectError> for CmdError {
             ProjectError::Cmd(e) => e,
             ProjectError::Model(e) => CmdError::Model(e),
             ProjectError::Parse(e) => CmdError::Parse(e),
-            other => CmdError::refused(other.to_string()),
+            other => CmdError::Of { kind: other.kind(), said: other.to_string().into() },
         }
     }
 }

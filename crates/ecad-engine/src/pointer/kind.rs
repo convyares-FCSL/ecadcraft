@@ -55,6 +55,8 @@ pub struct Target {
     pub jumper_bar: Option<u32>,
     /// The continuation whose arrow, or an arrow's reference, was clicked.
     pub arrow: Option<ecad_model::AidId>,
+    /// Several objects are selected and every one is a wire's (its line, its number, its dots).
+    pub wires: bool,
 }
 
 impl Target {
@@ -79,6 +81,7 @@ impl Target {
             drawn: false,
             arrow: None,
             jumper_bar: None,
+            wires: false,
         }
     }
 }
@@ -114,6 +117,11 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         t.kind = ObjectKind::Mixed;
         t.name = format!("{} objects", selection.len());
         t.handles = selection.iter().take(MAX_HANDLES).copied().collect();
+        t.wires = selection.iter().all(|h| match map.get(*h) {
+            Some(Mapped::Item(i)) => doc.representation_of_item(i).is_some_and(|(_, r)| matches!(r.subject, Subject::Route(_) | Subject::Wire(_))),
+            Some(Mapped::Label(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)) => true,
+            _ => false,
+        });
         return t;
     }
     let c = pt(cursor);

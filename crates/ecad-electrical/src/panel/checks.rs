@@ -286,9 +286,15 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     }
     // Accepted as typed (a check never refuses), and said here.
     let (plate, size) = (enc.plate, enc.size);
-    if plate.width.0 > size.width.0 + 1e-6 || plate.height.0 > size.height.0 + 1e-6 {
+    let over = (plate.width.0 - size.width.0).max(plate.height.0 - size.height.0);
+    if over > -1e-6 {
         let mm = |v: f64| number_text(v, "");
-        let said = Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is bigger than the enclosure {ew} \u{d7} {eh}")
+        let said = if over > 1e-6 {
+            Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is bigger than the enclosure {ew} \u{d7} {eh}")
+        } else {
+            Sentence::new("{code}'s mounting plate {pw} \u{d7} {ph} is as large as the enclosure {ew} \u{d7} {eh}")
+        };
+        let said = said
             .with("code", Fill::own(cp.clone()))
             .with("pw", mm(plate.width.0))
             .with("ph", mm(plate.height.0))

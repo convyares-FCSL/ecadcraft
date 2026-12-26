@@ -300,27 +300,27 @@ pub(super) fn merge_device_type(
                 supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
                     words(&|| x.map(|v| v.to_string()))
                 }),
-                backplane_budget: field(
+                backplane_capacity: field(
                     ctx,
                     obj,
-                    "plc.backplane_budget",
-                    format!("{what} · backplane current supplied"),
-                    &a.backplane_budget,
-                    &t.backplane_budget,
-                    &s.backplane_budget,
+                    "plc.backplane_capacity",
+                    format!("{what} · backplane capacity"),
+                    &a.backplane_capacity,
+                    &t.backplane_capacity,
+                    &s.backplane_capacity,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
                 power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| {
                     words(&|| x.map(|v| v.to_string()))
                 }),
-                backplane_current: field(
+                backplane_current_drawn: field(
                     ctx,
                     obj,
-                    "plc.backplane_current",
-                    format!("{what} · backplane current"),
-                    &a.backplane_current,
-                    &t.backplane_current,
-                    &s.backplane_current,
+                    "plc.backplane_current_drawn",
+                    format!("{what} · backplane current drawn"),
+                    &a.backplane_current_drawn,
+                    &t.backplane_current_drawn,
+                    &s.backplane_current_drawn,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
                 first_channel: field(

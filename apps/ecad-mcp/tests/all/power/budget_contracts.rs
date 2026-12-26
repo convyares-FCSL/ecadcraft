@@ -1,7 +1,7 @@
 //! Power's sums through `execute`, with made-up values (follows "Current" in `docs/user/power.md`; none
 //! of these values is from a standard or a real datasheet). An MCB `-Q01` of 6 A feeds the supply side of
-//! a power supply `-G01` (output 10 A, peak limit 15 A, input 1.1 A), whose `+` feeds on `24V` (24 V DC)
-//! six valves of 0.5 A (peak 1.2 A), a 2 W lamp and a 24 W load (standing in for a PLC node); its `-`
+//! a power supply `-G01` (output 10 A, boost 15 A, input 1.1 A), whose `+` feeds on `24V` (24 V DC)
+//! six valves of 0.5 A (inrush 1.2 A), a 2 W lamp and a 24 W load (standing in for a PLC node); its `-`
 //! is on `0V`. `powergroup` records one transaction as the agent, is undone by one undo and is refused
 //! with writes off.
 
@@ -76,7 +76,7 @@ fn circuit(c: &mut Client) -> Vec<String> {
     let q = place(c, "mcb1", [30.0, 200.0], "Q01");
     c.exec("setprop", json!({"device": q, "key": "rating.current", "value": "6 A"}));
     let g = place(c, "psu", [80.0, 200.0], "G01");
-    for (k, v) in [("rating.current", "10 A"), ("rating.input_current", "1.1 A"), ("peak_limit", "15 A")] {
+    for (k, v) in [("rating.current", "10 A"), ("rating.input_current", "1.1 A"), ("boost", "15 A")] {
         c.exec("setprop", json!({"device": g, "key": k, "value": v}));
     }
     let (_, q_out) = ends(c, &q);
@@ -101,7 +101,7 @@ fn circuit(c: &mut Client) -> Vec<String> {
             }
             _ => {
                 c.exec("setprop", json!({"device": d, "key": "rating.current", "value": "0.5 A"}));
-                c.exec("setprop", json!({"device": d, "key": "peak_current", "value": "1.2 A"}));
+                c.exec("setprop", json!({"device": d, "key": "inrush", "value": "1.2 A"}));
             }
         }
         loads.push(d);
@@ -139,7 +139,7 @@ fn has(c: &mut Client, kind: &str) -> bool {
 }
 
 #[test]
-fn a_power_supplys_loads_diversity_peak_branch_and_overload() {
+fn a_power_supplys_loads_diversity_inrush_branch_and_overload() {
     let mut c = writer(SEED);
     let loads = circuit(&mut c);
 
@@ -147,13 +147,13 @@ fn a_power_supplys_loads_diversity_peak_branch_and_overload() {
     let g = source(&mut c, "-G01");
     assert_eq!(g["loads"].as_array().map(Vec::len), Some(8), "{g}");
     let r = row(&mut c, "-G01");
-    assert!(close(&r["running"], 4.083), "{r}");
-    assert!(close(&r["used"], 40.83), "{r}");
+    assert!(close(&r["current_drawn"], 4.083), "{r}");
+    assert!(close(&r["load"], 40.83), "{r}");
     assert_eq!(r["potential"], json!("24V"), "{r}");
 
     // 4. A branch: -Q01 carries -G01's input scaled by its output share, 1.1 × 0.408.
     let q = row(&mut c, "-Q01");
-    assert!(close(&q["running"], 1.1 * 4.0833 / 10.0), "{q}");
+    assert!(close(&q["current_drawn"], 1.1 * 4.0833 / 10.0), "{q}");
 
     // 2. Diversity: four of the six valves on at once, then a 70 % factor; one undo each.
     let before = c.log().len();
@@ -165,31 +165,31 @@ fn a_power_supplys_loads_diversity_peak_branch_and_overload() {
     let r = c.exec("powergroup", json!({"devices": valves, "group": "Valves"}));
     assert_eq!(r["members"], json!(6), "{r}");
     assert_one_by_agent(&mut c, before, "powergroup devices");
-    assert!(close(&row(&mut c, "-G01")["running"], 3.083));
-    assert!(close(&c.exec("power", json!({"source": "-G01", "diversity": false}))["sources"][0]["running"], 4.083));
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 3.083));
+    assert!(close(&c.exec("power", json!({"source": "-G01", "diversity": false}))["sources"][0]["current_drawn"], 4.083));
     c.exec("powergroup", json!({"name": "Valves", "factor": 70}));
-    assert!(close(&row(&mut c, "-G01")["running"], 6.0 * 0.5 * 0.7 + 1.0833));
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 6.0 * 0.5 * 0.7 + 1.0833));
     c.exec("undo", json!({"count": 1}));
-    assert!(close(&row(&mut c, "-G01")["running"], 3.083), "one undo brings the count back");
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 3.083), "one undo brings the count back");
 
     // 3. Peak: running plus the largest start, 3.08 + (1.2 − 0.5).
-    assert!(close(&row(&mut c, "-G01")["peak"], 3.783));
+    assert!(close(&row(&mut c, "-G01")["inrush"], 3.783));
     assert!(!has(&mut c, "power-peak-over"));
     let g1 = loads_supply(&mut c);
-    c.exec("setprop", json!({"device": g1, "key": "peak_limit", "value": "3.5 A"}));
+    c.exec("setprop", json!({"device": g1, "key": "boost", "value": "3.5 A"}));
     assert!(has(&mut c, "power-peak-over"));
-    c.exec("setprop", json!({"device": g1, "key": "peak_limit", "value": "15 A"}));
+    c.exec("setprop", json!({"device": g1, "key": "boost", "value": "15 A"}));
     assert!(!has(&mut c, "power-peak-over"));
 
     // A rename carries the members; a removal frees them.
     let r = c.exec("powergroup", json!({"rename": "Valves", "to": "Solenoids"}));
     assert_eq!((r["group"].clone(), r["members"].clone()), (json!("Solenoids"), json!(6)), "{r}");
-    assert!(close(&row(&mut c, "-G01")["running"], 3.083));
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 3.083));
     let r = c.exec("powergroup", json!({"remove": "Solenoids"}));
     assert_eq!(r["members"], json!(6), "{r}");
-    assert!(close(&row(&mut c, "-G01")["running"], 4.083));
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 4.083));
     c.exec("undo", json!({"count": 1}));
-    assert!(close(&row(&mut c, "-G01")["running"], 3.083), "one undo restores the group and its members");
+    assert!(close(&row(&mut c, "-G01")["current_drawn"], 3.083), "one undo restores the group and its members");
 
     // 7. Over: the lamp at 300 W is 12.5 A, over -G01's 10 A.
     assert!(!has(&mut c, "power-over"));

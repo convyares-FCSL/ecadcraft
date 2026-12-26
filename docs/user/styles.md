@@ -130,7 +130,7 @@ position number once: a block with two clamps (fuse, disconnect, each level of a
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
-- **Show hidden text**: draws hidden texts dimmed. It records nothing and never prints.
+- **Show hidden text** (View ▸ Display, on or off): draws hidden texts dimmed. It records nothing and never prints.
 - The Properties panel sets the same per kind: for a device, its Layout tab's **Text on the sheet**
   (each text's On box); for a page or another object, the Device tab's **Texts shown** group.
 

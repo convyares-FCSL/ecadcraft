@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use craft_control::client::{CallError, Connection};
 use ecad_engine::agent::bridge::{ALLOWED_METHODS, SAY_HELLO, not_offered};
-use ecad_engine::agent::channel;
+use ecad_engine::agent::{ErrorKind, Refused, channel};
 use serde_json::{Value, json};
 
 /// The port the desktop app listens on by default.
@@ -91,17 +91,17 @@ enum Failure {
     /// The connection was lost during the call.
     Lost,
     /// The window's own answer: a refusal, or a failed call.
-    Answered(String),
+    Answered(Refused),
 }
 
 impl Failure {
     /// The error for the agent: what happened to `method` at the window on `port`, and whether anything can have
     /// changed.
-    fn say(&self, port: u16, method: &str) -> String {
+    fn say(&self, port: u16, method: &str) -> Refused {
         const SAFE: &str = "nothing was changed, so it is safe to send it again";
         let at = addr(port);
         let unsure = format!("`{method}` may or may not have been applied; check ecad_history");
-        match self {
+        let said = match self {
             Failure::Closed => not_answering(port),
             Failure::AtTheDoor(e) => {
                 format!("The ECAD window at {at} refused this server ({e}); {SAFE} once ECAD is restarted with agent access on.")
@@ -116,8 +116,10 @@ impl Failure {
             }
             Failure::ClosedDuring => format!("The ECAD window at {at} closed during the call: {unsure} once ECAD is open again"),
             Failure::Lost => format!("The ECAD window at {at} went away or stopped answering during the call: {unsure}"),
-            Failure::Answered(e) => e.clone(),
-        }
+            Failure::Answered(e) => return e.clone(),
+        };
+        let kind = if matches!(self, Failure::Busy(_) | Failure::NotBegun) { ErrorKind::Busy } else { ErrorKind::Failed };
+        Refused::new(kind, said)
     }
 
     /// The failure of a call that got no reply.
@@ -130,12 +132,17 @@ impl Failure {
         if v["ok"] == json!(true) {
             return Ok(v.get("result").cloned().unwrap_or(Value::Null));
         }
-        let e = v["error"].as_str().unwrap_or("error");
-        Err(match e.strip_prefix("busy: ") {
+        let e = refused_in(v);
+        Err(match e.error.strip_prefix("busy: ") {
             Some(why) if v["state"] == json!("not-run") => Failure::Busy(why.to_string()),
-            _ => Failure::Answered(e.to_string()),
+            _ => Failure::Answered(e),
         })
     }
+}
+
+/// The refusal in the window's reply `v`. One without a kind is the transport's own.
+fn refused_in(v: &Value) -> Refused {
+    serde_json::from_value(v.clone()).unwrap_or_else(|_| Refused::new(ErrorKind::Failed, v["error"].as_str().unwrap_or("error")))
 }
 
 /// `method` at the window on `port`, once.
@@ -198,7 +205,7 @@ impl Link {
     ///
     /// # Errors
     /// The window answered but `ecad.hello` failed (the error in words); the mode is unchanged.
-    pub fn decide(&mut self, name: &str, write: bool) -> Result<bool, String> {
+    pub fn decide(&mut self, name: &str, write: bool) -> Result<bool, Refused> {
         match self.mode {
             Mode::Bridged => return Ok(true),
             Mode::Headless { stuck: true } => return Ok(false),
@@ -206,7 +213,7 @@ impl Link {
         }
         if !probe(self.port) {
             if self.launch && self.mode == Mode::Undecided {
-                crate::launch::launch_and_wait(self.port)?;
+                crate::launch::launch_and_wait(self.port).map_err(|e| Refused::new(ErrorKind::Failed, e))?;
             } else {
                 self.mode = Mode::Headless { stuck: false };
                 return Ok(false);
@@ -217,7 +224,7 @@ impl Link {
         Ok(true)
     }
 
-    fn raw(&self, method: &str, params: &Value) -> Result<Value, String> {
+    fn raw(&self, method: &str, params: &Value) -> Result<Value, Refused> {
         call(self.port, method, params).map_err(|e| e.say(self.port, method))
     }
 
@@ -225,7 +232,7 @@ impl Link {
     ///
     /// # Errors
     /// The window's refusal or a transport error.
-    pub fn say_hello(&mut self, name: &str, write: bool) -> Result<Value, String> {
+    pub fn say_hello(&mut self, name: &str, write: bool) -> Result<Value, Refused> {
         let p = json!({"session": self.session, "name": name, "write": write, "client_version": env!("CARGO_PKG_VERSION")});
         let v = self.raw("ecad.hello", &p)?;
         self.hello = Some(v.clone());
@@ -234,13 +241,13 @@ impl Link {
 
     /// An `ecad.*` request with the session and name; a window that forgot the session (it
     /// restarted) gets a new hello and the request once more (it did not run).
-    fn ecad(&mut self, method: &str, mut params: Value, name: &str, write: bool) -> Result<Value, String> {
+    fn ecad(&mut self, method: &str, mut params: Value, name: &str, write: bool) -> Result<Value, Refused> {
         if let Some(o) = params.as_object_mut() {
             o.insert("session".into(), json!(self.session));
             o.insert("name".into(), json!(name));
         }
         match self.raw(method, &params) {
-            Err(e) if e.contains(SAY_HELLO) => {
+            Err(e) if e.error.contains(SAY_HELLO) => {
                 self.say_hello(name, write)?;
                 self.raw(method, &params)
             }
@@ -253,7 +260,7 @@ impl Link {
     ///
     /// # Errors
     /// The refusal or the window's error, in words.
-    pub fn call(&mut self, method: &str, params: Value, name: &str, write: bool, line: u64) -> Result<Value, String> {
+    pub fn call(&mut self, method: &str, params: Value, name: &str, write: bool, line: u64) -> Result<Value, Refused> {
         match method {
             "engine.execute" | "command" => {
                 let command = params.get("command").cloned().unwrap_or(Value::Null);
@@ -263,11 +270,14 @@ impl Link {
             }
             m if ALLOWED_METHODS.contains(&m) => {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {
-                    return Err("Refused: the image comes back in the reply; agents cannot write files. Nothing was written.".into());
+                    return Err(Refused::new(
+                        ErrorKind::NotAllowed,
+                        "Refused: the image comes back in the reply; agents cannot write files. Nothing was written.",
+                    ));
                 }
                 self.raw(m, &params)
             }
-            other => Err(not_offered(other)),
+            other => Err(Refused::new(ErrorKind::NotAllowed, not_offered(other))),
         }
     }
 
@@ -276,10 +286,10 @@ impl Link {
     ///
     /// # Errors
     /// The transport or the window refused the call (an `isError` result for the agent).
-    pub fn tool(&mut self, tool: &str, arguments: Value, name: &str, write: bool, line: u64) -> Result<Result<Value, String>, String> {
+    pub fn tool(&mut self, tool: &str, arguments: Value, name: &str, write: bool, line: u64) -> Result<Result<Value, Refused>, Refused> {
         let v = self.ecad("ecad.tool", json!({"line": line, "tool": tool, "arguments": arguments}), name, write)?;
-        if let Some(e) = v.get("protocolError").and_then(Value::as_str) {
-            return Ok(Err(e.to_string()));
+        if let Some(e) = v.get("protocolError") {
+            return Ok(Err(refused_in(e)));
         }
         Ok(Ok(v))
     }
@@ -300,21 +310,26 @@ mod tests {
 
     #[test]
     fn every_failure_says_whether_anything_can_have_changed() {
-        let busy = Failure::of_reply(&channel::not_run("busy: too many queued requests")).unwrap_err();
+        let busy = Failure::of_reply(&channel::not_run("busy: too many queued requests", ErrorKind::Busy)).unwrap_err();
         assert_eq!(busy, Failure::Busy("too many queued requests".into()));
         for f in [busy, Failure::NotBegun, Failure::AtTheDoor("unauthorized".into())] {
-            let r = f.say(47823, "ecad.execute");
+            let Refused { error: r, kind } = f.say(47823, "ecad.execute");
             assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 "), "{r}");
             assert!(r.contains("nothing was changed") && r.contains("safe to send it again"), "{r}");
+            assert_eq!(kind, if matches!(f, Failure::AtTheDoor(_)) { ErrorKind::Failed } else { ErrorKind::Busy }, "{r}");
         }
         for f in [Failure::Late, Failure::Lost, Failure::ClosedDuring] {
-            let r = f.say(47823, "ecad.execute");
+            let Refused { error: r, kind } = f.say(47823, "ecad.execute");
             assert!(r.starts_with("The ECAD window at 127.0.0.1:47823 ") && r.contains("may or may not") && r.contains("check ecad_history"), "{r}");
             assert!(!r.contains("safe to send"), "{r}");
+            assert_eq!(kind, ErrorKind::Failed, "{r}");
         }
         // The window's own refusals keep their sentence.
         let own = "Refused: paused by the designer; nothing was changed.";
-        assert_eq!(Failure::of_reply(&channel::not_run(own)).unwrap_err().say(1, "ecad.execute"), own);
+        assert_eq!(
+            Failure::of_reply(&channel::not_run(own, ErrorKind::Busy)).unwrap_err().say(1, "ecad.execute"),
+            Refused::new(ErrorKind::Busy, own)
+        );
         assert_eq!(new_session_id().len(), 16);
         assert!(not_offered("cmdline.input").contains("execute only"));
         assert!(not_offered("ui.click").contains("mouse and keyboard"));

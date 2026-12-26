@@ -210,6 +210,8 @@ fn text_entity(
     // An error or provisional label keeps its own colour over the style's.
     if l.error || l.provisional {
         e.common.color = color;
+    } else if let Some(rgb) = draw.number_copy.filter(|_| l.copy) {
+        e.common.color = ecad_canvas::doc::color::Color::True(rgb);
     }
     e
 }

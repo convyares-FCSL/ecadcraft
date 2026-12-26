@@ -322,7 +322,8 @@ pub struct Route {
     /// The potential chosen for a line with a free end; left out when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub potential: Option<m::PotentialId>,
-    /// Where its wire labels sit, millimetres along it from its first point, one per leg moved; left out for the automatic places.
+    /// Where its wire labels sit, millimetres along it from its first point: its number's own place, then its copies in the order made
+    /// (for a cable drawn as text, one per leg moved); left out for the automatic places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub label_at: Vec<f64>,
     /// Where its cable's length text sits, millimetres along it from its first point; left out for the automatic place.
@@ -396,7 +397,7 @@ pub struct Wire {
     #[serde(default, skip_serializing_if = "m::objects::wire::WireInputs::is_empty")]
     pub rating: m::objects::wire::WireInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<m::geometry::units::Amps>,
+    pub current_drawn: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     /// The busbar the wire is a run of; left out when none.
@@ -511,7 +512,7 @@ pub struct Cable {
     #[serde(default, skip_serializing_if = "m::objects::wire::CableInputs::is_empty")]
     pub rating: m::objects::wire::CableInputs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub load: Option<m::geometry::units::Amps>,
+    pub current_drawn: Option<m::geometry::units::Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_by: Option<m::objects::wire::ProtectedBy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1520,7 +1521,7 @@ impl From<&m::Wire> for Wire {
             number: c.number.clone(),
             potential: c.potential,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
@@ -1592,7 +1593,7 @@ impl From<&m::Cable> for Cable {
             supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             from_end: c.from_end,
             part: c.part.clone(),
@@ -1991,7 +1992,7 @@ impl From<Wire> for m::Wire {
             number: c.number,
             potential: c.potential,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             busbar: c.busbar,
             length: c.length,
@@ -2027,7 +2028,7 @@ impl From<Cable> for m::Cable {
             supplied: c.supplied,
             shield: c.shield,
             rating: c.rating,
-            load: c.load,
+            current_drawn: c.current_drawn,
             protected_by: c.protected_by,
             from_end: c.from_end,
             part: c.part,

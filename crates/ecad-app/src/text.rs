@@ -12,7 +12,8 @@
 //!   id and its placeholder names against `en.json`.
 //! - [`by_id`] reads one whose id is built at run time (a table row); the catalog tests check those.
 //! - [`label`] reads English held in a const or a table field (which tests name): its id is found by
-//!   its English in `en.json`, or, where two ids share it, in `rekey-map.json`.
+//!   its English in `en.json`, or, where two ids share it, in `rekey-map.json`. A const holds the id itself where its
+//!   English has a second meaning with a word of its own in another language.
 //! - [`overlay`] gives the page view's lookup the same translations by English, so ECAD's words the page view
 //!   draws (tool prompts, command labels) follow the language too.
 //!
@@ -88,14 +89,14 @@ pub fn count_of<T: Copy + TryInto<u64>>(n: &T) -> u64 {
 }
 
 /// English held in a const or a table field, in the language shown: its id is found by its English in
-/// `en.json`. English no message carries (or two carry) is returned as it is.
+/// `en.json`. Also a message id, read as [`by_id`] does. English no message carries (or two carry) is returned as it is.
 pub fn label(english: &str) -> &str {
     match catalogs().by_english.get(english) {
         Some(id) => match shown(id) {
             Some(Message::Text(t)) => t,
             _ => english,
         },
-        None => english,
+        None => by_id(english),
     }
 }
 

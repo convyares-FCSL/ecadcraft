@@ -234,8 +234,8 @@ nets are numbered, and, when typed:
 
 The table also reads, from the drawing and from [Power](power.md):
 
-- **Load**: what the potential's source runs against what it may give (`-G01: 6.2 A of 10 A`), one after the other when
-  it has several. A source fed from another of the same potential is part of that one's load. Of a breaker on several
+- **Current drawn**: what the loads of the potential's source draw, against its capacity (`-G01: 6.2 A of 10 A`), one after the other when
+  it has several. A source fed from another of the same potential is part of what that one's loads draw. Of a breaker on several
   lines it is the most loaded one, which it names. It says `at least` when some loads have no known current, and `over`
   or `above 80 %` as Power does; a dash when no source is drawn
   or none of its loads has a known current.
@@ -296,7 +296,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Current drawn, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -358,13 +358,16 @@ potential on a wire with an automatic number numbers it in that potential's sequ
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
 
-**The number at more than one place.** On a long wire, or one that turns away, run Ctrl+Space **Wire number at another
-place** and click the wire wherever the number helps: it is shown there too, and stays where it was. Enter ends it. A wire you place a number on
+**The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
+(Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
+Enter ends it. On the wire's wheel, **Copy number** beside **Fix number** puts the copy where you right-clicked. A copy is
+drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
+number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, run
 **Move text** (`textplace`), press `R` and click it. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
-`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the second one along the
-wire (they count from 0), to move it with `at` or take it away with `"reset":true`.
+`textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
+(0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
 
 - **Fix a number:** the wire wheel's **Fix number** (or Ctrl+Space **Fix wire number**), type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.

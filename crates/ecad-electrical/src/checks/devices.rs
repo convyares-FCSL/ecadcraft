@@ -171,6 +171,10 @@ pub(super) fn designation_checks(places: &mut Places<'_>, c: DeviceId, out: &mut
         if contexts.iter().any(|x| x.key.as_deref() == Some(key.as_str())) {
             continue;
         }
+        // Symbols in no location say nothing against the one typed.
+        if a == Aspect::Location && contexts.iter().all(|x| x.key.is_none()) {
+            continue;
+        }
         // **Use +CP1** when every symbol is in one context that has a value.
         let shared = contexts.first().filter(|f| f.value.is_some() && contexts.iter().all(|x| x.key == f.key)).and_then(|f| f.value.clone());
         // The entry by its id: its code may change.

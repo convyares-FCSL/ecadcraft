@@ -31,6 +31,7 @@ use super::circuit::is_panel_wire;
 use super::graph::Graph;
 use super::kept::Touch;
 use super::protection::Device;
+pub use super::returns::Most;
 use super::trace::{self, How};
 use super::{Circuit as _, RatedSubject};
 use crate::locations::location_id;
@@ -96,11 +97,7 @@ pub struct Breakers {
 impl Breakers {
     /// `-F01, -F02`, with `…` after the first few.
     pub fn words(&self) -> String {
-        let mut s = self.first.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join(", ");
-        if self.more {
-            s.push_str(", \u{2026}");
-        }
-        s
+        named(&self.first, self.more)
     }
 }
 
@@ -125,6 +122,37 @@ pub struct Limit {
     pub breakers: Option<Breakers>,
     /// It is a part of it.
     pub share: Option<Share>,
+    /// It is the return of these circuits, and they say how much.
+    pub back: Option<ReturnOf>,
+}
+
+/// The circuits a conductor is the return of, as a row names them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReturnOf {
+    /// The first of them, each once, with its tag, and whether there are more.
+    pub first: Vec<(DeviceId, String)>,
+    pub more: bool,
+    pub most: Most,
+    pub one_line: bool,
+}
+
+impl ReturnOf {
+    /// `-F01, -F02`, with `…` after the first few.
+    pub fn words(&self) -> String {
+        named(&self.first, self.more)
+    }
+
+    pub fn alone(&self) -> bool {
+        self.first.len() == 1 && !self.more
+    }
+}
+
+fn named(first: &[(DeviceId, String)], more: bool) -> String {
+    let mut s = first.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join(", ");
+    if more {
+        s.push_str(", \u{2026}");
+    }
+    s
 }
 
 /// The current subject `s` is sized for with `device` upstream; none when that has no known current.
@@ -157,7 +185,28 @@ pub(super) fn limit(doc: &Document, ctx: &mut super::circuit::Context, s: RatedS
         }
     };
     let whole = breakers.as_ref().map_or(rated, |b| b.amps);
-    Some(Limit { amps: share.map_or(whole, |s| exact(whole * s.part)), whole, breakers, share })
+    Some(Limit { amps: share.map_or(whole, |s| exact(whole * s.part)), whole, breakers, share, back: None })
+}
+
+/// The current subject `s` is sized for as the return of the circuits that come back by it ([`super::returns`]); of a cable's
+/// cores the largest.
+pub(super) fn limit_back(doc: &Document, ctx: &mut super::circuit::Context, s: RatedSubject) -> Option<Limit> {
+    let wires: Vec<WireId> = match s {
+        RatedSubject::Wire(w) => vec![w],
+        RatedSubject::Cable(k) => doc.cables().get(&k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect(),
+    };
+    let power = ctx.power();
+    let mut most: Option<Limit> = None;
+    for w in wires {
+        let Some(b) = power.returns().wire(w) else { continue };
+        let share = ctx.parallel.share(doc, &ctx.draws, &mut ctx.strips, w);
+        let amps = share.map_or(b.amps, |s| exact(b.amps * s.part));
+        if most.as_ref().is_none_or(|m| amps > m.amps) {
+            let back = ReturnOf { first: b.named(doc), more: b.more, most: b.most, one_line: b.one_line };
+            most = Some(Limit { amps, whole: b.amps, breakers: None, share, back: Some(back) });
+        }
+    }
+    most
 }
 
 /// The terminal strips asked for, read once each.
@@ -166,19 +215,19 @@ pub(super) struct Strips(BTreeMap<DeviceId, Strip>);
 
 /// A strip's points by its terminals and its jumper bars.
 #[derive(Debug, Default)]
-struct Strip {
+pub(super) struct Strip {
     /// The clamps joined at each point: those of its terminal's level.
-    levels: BTreeMap<ConnectionPointId, Arc<[ConnectionPointId]>>,
+    pub(super) levels: BTreeMap<ConnectionPointId, Arc<[ConnectionPointId]>>,
     /// The points of its fuse terminals: the position, and whether it is the side the fuse protects.
     fuses: BTreeMap<ConnectionPointId, (String, bool)>,
     bars: Vec<Vec<ConnectionPointId>>,
     /// The bars at each point.
-    on: BTreeMap<ConnectionPointId, Vec<usize>>,
+    pub(super) on: BTreeMap<ConnectionPointId, Vec<usize>>,
 }
 
 impl Strips {
     /// Strip `c`; none for any other device.
-    fn of(&mut self, doc: &Document, c: DeviceId) -> Option<&Strip> {
+    pub(super) fn of(&mut self, doc: &Document, c: DeviceId) -> Option<&Strip> {
         let d = doc.devices().get(&c).filter(|d| matches!(d.device_type, DeviceType::TerminalStrip(_)))?;
         Some(self.0.entry(c).or_insert_with(|| {
             use crate::terminal_strips::terminal_blocks::{level_of, positions};
@@ -203,9 +252,14 @@ impl Strips {
     }
 }
 
+/// The outputs of power supply `c` of one polarity.
+fn outputs(doc: &Document, c: DeviceId, of: Polarity) -> impl Iterator<Item = ConnectionPointId> + '_ {
+    doc.connection_points_of(c).filter(move |(_, x)| x.role == Some(ecad_model::PointRole::Output) && x.polarity == Some(of)).map(|(t, _)| t)
+}
+
 /// The + outputs of power supply `c`.
 fn plus_outputs(doc: &Document, c: DeviceId) -> impl Iterator<Item = ConnectionPointId> + '_ {
-    doc.connection_points_of(c).filter(|(_, x)| x.role == Some(ecad_model::PointRole::Output) && x.polarity == Some(Polarity::Plus)).map(|(t, _)| t)
+    outputs(doc, c, Polarity::Plus)
 }
 
 /// A place of a supply's walk.
@@ -512,8 +566,10 @@ impl Parallel {
         if let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) {
             if let Some(strip) = strips.of(doc, c) {
                 all.extend(strip.levels.get(&t).into_iter().flat_map(|l| l.iter().copied()));
-            } else if trace::is_power_supply(doc, c) && plus_outputs(doc, c).any(|x| x == t) {
-                all.extend(plus_outputs(doc, c));
+            } else if trace::is_power_supply(doc, c) {
+                all.extend(
+                    [Polarity::Plus, Polarity::Minus].into_iter().filter(|p| outputs(doc, c, *p).any(|x| x == t)).flat_map(|p| outputs(doc, c, p)),
+                );
             }
         }
         for x in all.clone() {

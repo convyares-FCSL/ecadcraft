@@ -372,7 +372,10 @@ pub fn new_cable_tag(ledger: &Ledger, high: &mut TagHigh, typed: Option<&str>) -
             if let Some(h) = variable_holder(doc, &given.key(), None) {
                 let next = tag::prefix_of(&given.text).and_then(|p| high.peek(doc, &p).ok());
                 let way = next.map_or_else(|| "Choose another tag.".to_string(), |n| format!("Choose another tag (the next free one is {n})."));
-                return Err(CmdError::refused(format!("Tag {} is already used by {}. {way}", given.shown(), holder_words_of(doc, h))));
+                return Err(CmdError::in_use(
+                    holder_words_of(doc, h),
+                    format!("Tag {} is already used by {}. {way}", given.shown(), holder_words_of(doc, h)),
+                ));
             }
             Ok(given.placed())
         }
@@ -467,7 +470,7 @@ pub fn device_or_half_named(doc: &Document, t: &str) -> Result<DeviceOrHalf, Cmd
             }
         }
     }
-    Err(CmdError::refused(format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
+    Err(CmdError::not_found("device", format!("No device {}.", tag::normalise(t, style).unwrap_or_else(|_| t.to_string()))))
 }
 
 /// The device with tag, printed name or connector half `t`, no place in front.
@@ -521,7 +524,7 @@ pub fn point_named(doc: &Document, t: &str) -> Result<ConnectionPointId, CmdErro
         return Ok(p);
     }
     let Some((device, name)) = t.split_once(':') else {
-        return Err(CmdError::refused(format!("No connection point {t}: name one by its device and point, such as -K01:A1.")));
+        return Err(CmdError::not_found("connection point", format!("No connection point {t}: name one by its device and point, such as -K01:A1.")));
     };
     let (c, name) = (device_named(doc, device)?, name.trim());
     let printed = |p: ConnectionPointId| crate::terminal_strips::terminal_blocks::connection_point_name(doc, p);

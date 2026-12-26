@@ -821,7 +821,10 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
         Some(f) => match doc.definitions().get(&f) {
             Some(d) => Comes::of(d, d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS)),
             None => {
-                let s = symbols::catalogue::STARTERS.iter().find(|s| s.id == f).ok_or(CmdError::refused("No such definition to copy from."))?;
+                let s = symbols::catalogue::STARTERS
+                    .iter()
+                    .find(|s| s.id == f)
+                    .ok_or(CmdError::not_found("definition", "No such definition to copy from."))?;
                 let d = s.definition()?;
                 Comes::of(d, d.origin.clone())
             }
