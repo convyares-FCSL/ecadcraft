@@ -330,7 +330,7 @@ calculate is in [circuits.md](circuits.md).
 | [Address block past byte 65535](checks/plc.md#address-block-past-byte-65535) | `address-overflow` | Warning |
 | [Used channels with no address](checks/plc.md#used-channels-with-no-address) | `no-address` | Note |
 | [Wire runs through a PLC slot](checks/plc.md#wire-runs-through-a-plc-slot) | `wire-through-slot` | Warning |
-| [PLC texts wider than their cells](checks/plc.md#plc-texts-wider-than-their-cells) | `plc-text-wide` | Note |
+| [PLC texts too large for their cells](checks/plc.md#plc-texts-too-large-for-their-cells) | `plc-text-wide` | Note |
 | [PLC variable given twice in one PLC](checks/plc.md#plc-variable-given-twice-in-one-plc) | `plc-variable-twice` | Error |
 | [PLC variable an export leaves out](checks/plc.md#plc-variable-an-export-leaves-out) | `plc-variable-chars` | Warning |
 
@@ -379,7 +379,7 @@ calculate is in [circuits.md](circuits.md).
 | [Placed device with no size](checks/panel.md#placed-device-with-no-size) | `no-size` | Note |
 | [Devices not in the panel yet](checks/panel.md#devices-not-in-the-panel-yet) | `not-in-panel` | Note (a warning in the release check) |
 | [Panel does not fit the sheet at its scale](checks/panel.md#panel-does-not-fit-the-sheet-at-its-scale) | `panel-too-big` | Warning |
-| [Mounting plate bigger than its enclosure](checks/panel.md#mounting-plate-bigger-than-its-enclosure) | `plate-too-big` | Warning |
+| [Mounting plate too large for its enclosure](checks/panel.md#mounting-plate-too-large-for-its-enclosure) | `plate-too-big` | Warning |
 | [A dimension lost its end](checks/panel.md#a-dimension-lost-its-end) | `dimension-orphan` | Note |
 | [Busbar not drawn: a device left its rail](checks/panel.md#busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
 | [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |

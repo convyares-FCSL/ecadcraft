@@ -55,7 +55,10 @@
     "checks.which.who_carries_return_supply_not_known": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together; what their supply can give is not known",
     "checks.which.the_whole_a_of_the_return_of": "the {whole} A of the return of {circuits}",
     "wires.rating.return_amps": "return, {amps} A",
-    "wires.rating.return_of_circuits": "The return of {circuits}: {amps} A"
+    "wires.rating.return_of_circuits": "The return of {circuits}: {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag}: point labels at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ connection point label)",
+    "checks.which.tag_addresses_too_high": "{tag}: addresses at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ address)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "{code}'s mounting plate {pw} × {ph} is as large as the enclosure {ew} × {eh}"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -113,7 +116,10 @@
     "checks.which.who_carries_return_supply_not_known": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total ; ce que l'alimentation peut fournir n'est pas connu",
     "checks.which.the_whole_a_of_the_return_of": "des {whole} A du retour de {circuits}",
     "wires.rating.return_amps": "retour, {amps} A",
-    "wires.rating.return_of_circuits": "Le retour de {circuits} : {amps} A"
+    "wires.rating.return_of_circuits": "Le retour de {circuits} : {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag} : les repères de point de {height} mm sont trop hauts pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ repère de point de connexion)",
+    "checks.which.tag_addresses_too_high": "{tag} : les adresses de {height} mm sont trop hautes pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ adresse)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "La platine de montage de {code}, {pw} × {ph}, est aussi grande que l'armoire, {ew} × {eh}"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -171,6 +177,9 @@
     "checks.which.who_carries_return_supply_not_known": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A; was die Versorgung liefern kann, ist nicht bekannt",
     "checks.which.the_whole_a_of_the_return_of": "von den {whole} A des Rückleiters von {circuits}",
     "wires.rating.return_amps": "Rückleiter, {amps} A",
-    "wires.rating.return_of_circuits": "Rückleiter von {circuits}: {amps} A"
+    "wires.rating.return_of_circuits": "Rückleiter von {circuits}: {amps} A",
+    "checks.which.tag_point_labels_too_high": "{tag}: Anschlussbezeichnungen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Anschlussbezeichnung)",
+    "checks.which.tag_addresses_too_high": "{tag}: Adressen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Adresse)",
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "Die Montageplatte von {code}, {pw} × {ph}, ist so groß wie das Gehäuse, {ew} × {eh}"
   }
 }

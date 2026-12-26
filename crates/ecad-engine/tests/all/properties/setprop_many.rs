@@ -125,7 +125,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("address-overflow", "Address block past byte 65535", Severity::Warning),
     ("no-address", "Used channels with no address", Severity::Note),
     ("wire-through-slot", "Wire runs through a PLC slot", Severity::Warning),
-    ("plc-text-wide", "PLC texts wider than their cells", Severity::Note),
+    ("plc-text-wide", "PLC texts too large for their cells", Severity::Note),
     ("connector-pin-twice", "Connector pin drawn twice on one half", Severity::Error),
     ("connector-pin-two-wires", "Connector pin drawn on two pages with different wires", Severity::Error),
     ("connector-family", "Connector halves of two families", Severity::Warning),

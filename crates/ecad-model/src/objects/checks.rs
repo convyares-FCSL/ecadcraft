@@ -337,7 +337,7 @@ check_kinds! {
     WireThroughSlot = "wire-through-slot", Plc, Warning, "Wire runs through a PLC slot";
     /// A run's texts are wider or deeper than its cells at the
     /// project's text styles (Note; nothing is shrunk).
-    PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts wider than their cells";
+    PlcTextWide = "plc-text-wide", Plc, Note, "PLC texts too large for their cells";
     /// A connector pin drawn twice on one half.
     ConnectorPinTwice = "connector-pin-twice", Connectors, Error, "Connector pin drawn twice on one half";
     /// One pin of a half on two pages, each with a wire of its own.
@@ -500,7 +500,7 @@ check_kinds! {
     /// An enclosure's faces do not fit the sheet at its page's scale.
     PanelTooBig = "panel-too-big", Panel, Warning, "Panel does not fit the sheet at its scale";
     /// An enclosure's mounting plate is wider or taller than the enclosure itself.
-    PlateTooBig = "plate-too-big", Panel, Warning, "Mounting plate bigger than its enclosure";
+    PlateTooBig = "plate-too-big", Panel, Warning, "Mounting plate too large for its enclosure";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Panel, Note, "A dimension lost its end";
     /// A busbar with an end device not on its rail: it draws nothing and counts 0 on the BOM.

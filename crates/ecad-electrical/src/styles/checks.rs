@@ -16,7 +16,7 @@
 //! properties and the style records.
 
 use ecad_model::document::effect::Effect;
-use ecad_model::objects::styles::{MAX_FIELD_CHARS, MAX_FIELDS_PER_STYLE, MAX_STYLES_PER_CATALOGUE, StyleLayer, StyleRef, is_choice_key, is_name};
+use ecad_model::objects::styles::{MAX_NAME_CHARS, MAX_STYLES_PER_CATALOGUE, StyleLayer, StyleRef, is_choice_key, is_name};
 use ecad_model::registry::data::Registry;
 use ecad_model::registry::styles::Catalogue;
 use ecad_model::{Document, ObjectRef, Properties};
@@ -293,14 +293,13 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
             at: None,
             object: Object::None,
             said: if past == 1 {
-                Sentence::new("1 style record past the limits ignored ({catalogues}): at most {styles} styles per catalogue, {fields} fields, 64-character names, {chars}-character values")
+                Sentence::new("1 style record past the limits ignored ({catalogues}): at most {styles} styles per catalogue, names of 1 to {chars} characters")
             } else {
-                Sentence::new("{n} style records past the limits ignored ({catalogues}): at most {styles} styles per catalogue, {fields} fields, 64-character names, {chars}-character values").with("n", past)
+                Sentence::new("{n} style records past the limits ignored ({catalogues}): at most {styles} styles per catalogue, names of 1 to {chars} characters").with("n", past)
             }
             .with("catalogues", cats.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))
             .with("styles", MAX_STYLES_PER_CATALOGUE)
-            .with("fields", MAX_FIELDS_PER_STYLE)
-            .with("chars", MAX_FIELD_CHARS),
+            .with("chars", MAX_NAME_CHARS),
             fix: Some(Fix::OpenStandards(first)),
         });
     }

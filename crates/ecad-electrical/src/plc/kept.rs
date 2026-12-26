@@ -239,7 +239,7 @@ impl Plc {
     /// Work out group `g`'s Checks rows.
     fn set_checks(&mut self, doc: &Document, g: Group, m: &dyn Look) {
         if self.nodes.contains_key(&g) {
-            let n = self.no_address_of(g);
+            let n = self.no_address_of(doc, g);
             if n > 0 {
                 self.no_address.insert(g, n);
             }
@@ -269,10 +269,11 @@ impl Plc {
         address::automatic(style, b, slot_number, if output { out } else { input }?, i.saturating_add(slot.first), output)
     }
 
-    /// Used channels of node `r`'s slots with no address.
-    fn no_address_of(&self, r: DeviceId) -> usize {
+    /// Used channels of node `r`'s slots with no address, but in the slots that give none as the project gives none.
+    fn no_address_of(&self, doc: &Document, r: DeviceId) -> usize {
+        let on_purpose = address::Style::of_project(doc) == address::Style::None;
         let mut n = 0;
-        for slot in self.slots_of(r) {
+        for slot in self.slots_of(r).into_iter().filter(|s| !(on_purpose && s.style == Some(address::Style::None))) {
             for (i, ch) in &slot.chans {
                 if ch.used && !ch.not_used && self.address_of(slot.id, *i).0.is_none() {
                     n += 1;

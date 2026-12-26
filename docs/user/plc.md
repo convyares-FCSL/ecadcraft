@@ -469,7 +469,7 @@ certificate.
 Slot number given twice in one node · Slot names a node that is not in the project · Slot number its node does
 not have · PLC slots in no node · Channel drawn twice · Channel beyond the slot's count · Channel drawn as
 another kind of channel · PLC common with no wire · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
-channels with no address · Wire runs through a PLC slot · PLC texts wider than their cells · PLC variable
+channels with no address · Wire runs through a PLC slot · PLC texts too large for their cells · PLC variable
 given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
 
