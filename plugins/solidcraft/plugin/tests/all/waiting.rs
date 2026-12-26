@@ -17,9 +17,9 @@ fn panel() -> String {
 fn shown(index: Option<&str>) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
-    let (status, waiting) = h.shown.last().unwrap();
+    let (status, waiting) = (h.status(), h.rows());
     assert_eq!((reply["panels"].as_array().unwrap().len(), h.said.len()), (waiting.len(), 1));
-    (h.said.iter().cloned().chain([status.clone()]).collect::<Vec<_>>().join(" "), waiting.len())
+    (h.said.iter().cloned().chain([status.to_string()]).collect::<Vec<_>>().join(" "), waiting.len())
 }
 
 #[test]
@@ -29,7 +29,10 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
     let list = h.rows();
-    assert_eq!([h.status().into(), list[0].id(), list[0].text()], ["Press Import".into(), format!("panel:{FILE}"), "+CP1  Pump  3 devices".into()]);
+    assert_eq!(
+        [h.status().into(), list[0].id(), list[0].cells().join(" | ")],
+        ["Ready to import".into(), format!("panel:{FILE}"), "+CP1 | Pump, 3 devices".into()]
+    );
 }
 
 /// The folder approved may be the wrong one, so it is named, with how to approve another.

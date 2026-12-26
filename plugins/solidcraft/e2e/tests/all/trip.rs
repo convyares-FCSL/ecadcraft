@@ -15,7 +15,7 @@ use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir};
 use serde_json::{Value, json};
 
 use crate::common::{draw, draw_cabinet, exec, import_and_assign, place_device, programs};
-use crate::send::{component, corners, ok, steps};
+use crate::export::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.
 struct Trip {
@@ -69,7 +69,7 @@ impl Trip {
         ok(sc.command("file.save", json!({"path": self.design()})));
     }
 
-    /// **Send to SolidCraft**: the export in the project's folder, named from the approved folder. Gives also what was exported.
+    /// **Export for 3D**: the export in the project's folder, named from the approved folder. Gives also what was exported.
     fn export(&self, ecad: &mut Mcp) -> (String, Value) {
         let of = exec(ecad, "panelexport", json!({"location": "+CP1"}));
         let project = of["exchange"]["project"]["id"].as_str().unwrap();
@@ -196,7 +196,7 @@ fn a_panel_goes_there_and_back() {
     let (drawn, undo) = (boxes(&mut sc), steps(&mut sc));
     ok(sc.plugin("import", json!({"file": file})));
     assert_eq!((boxes(&mut sc), steps(&mut sc)), (drawn.clone(), undo + 1), "nothing in 3D is changed, and one step undoes it");
-    let named = ok(sc.plugin("assign-by-name", json!({})));
+    let named = ok(sc.plugin("auto-assign", json!({})));
     assert_eq!((named["assigned"].as_array().unwrap().len(), &named["no_component"], &named["several"]), (8, &json!([]), &json!([])));
     assert_eq!((boxes(&mut sc), steps(&mut sc)), (drawn, undo + 2));
     swap(&mut sc, "-K01", "CON-45-B");
@@ -206,7 +206,7 @@ fn a_panel_goes_there_and_back() {
     let breaker = draw(&mut sc, &json!(0), "Breaker", [lo, [lo[0] + 18.0, lo[1] + 70.0, lo[2] + 90.0]]);
     assign(&mut sc, "-K03", &breaker);
     draw(&mut sc, &json!(0), "Earth bar", [[40.0, -20.0, 60.0], [240.0, 0.0, 75.0]]);
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
 
     let line = |tags: &str, number: &str, count: &str| [tags, number, count].map(str::to_string);
     assert_eq!(parts(&mut ecad), [line("-K01, -K02", "CON-45-A", "2")]);
@@ -234,14 +234,14 @@ fn a_panel_goes_there_and_back() {
 
     // Both opened again: the same drawing, and nothing to do.
     let (mut sc, mut ecad) = (trip.solidcraft(), trip.ecad());
-    let sent = ok(sc.plugin("send", json!({})));
+    let sent = ok(sc.plugin("export", json!({})));
     assert_eq!((&sent["views_drawn_now"], &sent["fingerprint"]), (&json!(0), &done["drawing"]));
     let info = exec(&mut ecad, "panelfrom3dinfo", json!({"location": "+CP1"}));
     assert_eq!((&info["changes"], &info["questions"], &info["stays"]), (&json!([]), &json!([]), &json!([])), "{info}");
 
     // Moved in 3D only: ECAD follows, in one step of the device and the enclosure.
     shift(&mut sc, "-K02", [30.0, 0.0, 0.0]);
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let (asked, done) = update(&mut ecad, |_| "ecad");
     assert_eq!((asked.len(), ops(&done)), (0, 2));
     let mut wanted = places(&after);
@@ -251,7 +251,7 @@ fn a_panel_goes_there_and_back() {
     // Moved in ECAD only: it stays, while another that moved in 3D follows.
     exec(&mut ecad, "panelmove", json!({"device": k3, "by": [20, 0]}));
     shift(&mut sc, "-K04", [0.0, 0.0, 50.0]);
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let (asked, done) = update(&mut ecad, |_| "in3d");
     assert_eq!((asked.len(), ops(&done)), (0, 2));
     wanted.insert(k3.clone(), json!([260.0, 600.0]));
@@ -261,7 +261,7 @@ fn a_panel_goes_there_and_back() {
     // Moved in both: asked, and answered with 3D's.
     exec(&mut ecad, "panelmove", json!({"device": k2, "by": [0, 100]}));
     shift(&mut sc, "-K02", [30.0, 0.0, 0.0]);
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let (asked, done) = update(&mut ecad, |_| "in3d");
     assert_eq!((asked.len(), &asked[0]["question"]["of"]["device"], &asked[0]["preset"]), (1, &json!(k2), &json!("ecad")));
     assert_eq!(ops(&done), 2);
@@ -310,7 +310,7 @@ fn a_panel_goes_there_and_back() {
     assert_eq!([0, 1, 2].map(|k| hi[k] - lo[k]), [36.0, 70.0, 90.0]);
 
     // And back: -K07 is not on the panel yet, what ECAD changed stays as it is there, and nothing is asked.
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let info = exec(&mut ecad, "panelfrom3dinfo", json!({"location": "+CP1"}));
     assert_eq!((&info["changes"], &info["questions"]), (&json!([]), &json!([])), "{info}");
     let stays: Vec<&str> = info["stays"].as_array().unwrap().iter().map(|s| s["said"].as_str().unwrap()).collect();
@@ -336,7 +336,7 @@ fn updates_are_undone_and_repeated_and_the_project_grows_by_what_changed() {
     for (tag, number) in [("-K01", "CON-45-B"), ("-K02", "CON-45-C")] {
         swap(&mut sc, tag, number);
     }
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let (questions, done) = update(&mut ecad, |_| "in3d");
 
     // Undone, the panel is as before, and the same drawing is taken again.
@@ -352,7 +352,7 @@ fn updates_are_undone_and_repeated_and_the_project_grows_by_what_changed() {
     let mut bytes = vec![trip.bytes(&mut ecad)];
     for n in 0..12 {
         shift(&mut sc, "-K04", [0.0, 0.0, if n % 2 == 0 { 25.0 } else { -25.0 }]);
-        ok(sc.plugin("send", json!({})));
+        ok(sc.plugin("export", json!({})));
         let (asked, done) = update(&mut ecad, |_| "ecad");
         assert_eq!((asked.len(), ops(&done)), (0, 2));
         bytes.push(trip.bytes(&mut ecad));
@@ -368,7 +368,7 @@ fn updates_are_undone_and_repeated_and_the_project_grows_by_what_changed() {
     let before = trip.export(&mut ecad).1;
     exec(&mut ecad, "paneldetach", json!({"location": "+CP1"}));
     shift(&mut sc, "-K04", [40.0, 0.0, 0.0]);
-    ok(sc.plugin("send", json!({})));
+    ok(sc.plugin("export", json!({})));
     let refused = ecad.tool("execute", json!({"command": "panelfrom3d", "params": {"location": "+CP1"}})).unwrap_err();
     assert!(refused.contains("detached from 3D"), "{refused}");
     assert_eq!(trip.export(&mut ecad).1, before);
@@ -403,7 +403,7 @@ fn a_panel_of_150_devices_goes_there_and_back() {
     for n in (0..150).step_by(10) {
         swap(&mut sc, &format!("-K{:02}", n + 1), &format!("CON-{n}"));
     }
-    let sent = ok(sc.plugin("send", json!({})));
+    let sent = ok(sc.plugin("export", json!({})));
     assert_eq!((&sent["devices_placed"], &sent["left_out"]), (&json!(150), &json!([])));
     let (asked, _) = update(&mut ecad, |q| if q["question"]["what"] == "part" { "in3d" } else { "ecad" });
     assert_eq!((asked.len(), parts(&mut ecad).len()), (30, 15), "a size and a part of each that was swapped");
@@ -416,7 +416,7 @@ fn a_panel_of_150_devices_goes_there_and_back() {
     let (mut sc, mut ecad) = (trip.solidcraft(), trip.ecad());
     shift(&mut sc, "-K75", [0.0, 0.0, 10.0]);
     exec(&mut ecad, "panelmove", json!({"device": devices[80], "by": [0, 10]}));
-    assert_eq!(ok(sc.plugin("send", json!({})))["views_drawn_now"], json!(0));
+    assert_eq!(ok(sc.plugin("export", json!({})))["views_drawn_now"], json!(0));
     let (asked, done) = update(&mut ecad, |_| "in3d");
     assert_eq!((asked.len(), ops(&done)), (0, 2));
     for k in [&devices[74], &devices[80]] {

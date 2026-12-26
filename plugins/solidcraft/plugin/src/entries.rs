@@ -4,13 +4,14 @@
 //! - It reads one panel exchange file from the approved folder: the one named, or with no name the newest in the list ECADCraft
 //!   keeps there (`waiting`), and puts what it says into the design's own data (`record`). It draws nothing, assigns nothing and
 //!   changes no part, in a design that holds the panel already as in one that does not. One run is one undo step.
-//! - `import-picked` is the ribbon's button, which asks nothing: the panel this design holds, from its own file; else the one waiting,
-//!   or the one clicked in the list.
+//! - `import-refresh` is the person's button, which asks nothing. In a design that holds a panel it imports that panel's own file again, and
+//!   the list is read again from 3D whether or not that file is there. In one that holds none it imports the panel clicked in the list, or
+//!   the only one waiting, and else lists those waiting.
 //! - One design holds one panel: another is refused.
 //! - A file the approved folder refuses is reported with the approval it needs and how to do without it. One that is not there is
 //!   named with the folder looked in.
 //!
-//! Excludes: which part is which device (`links`) and how the panel goes back to ECAD (`send`).
+//! Excludes: which part is which device (`links`) and how the panel goes back to ECAD (`export`).
 
 use std::collections::BTreeMap;
 
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::exchange::{self, Exchange};
 use crate::record::{self, Held};
-use crate::waiting::{self, Place, REINSTALL, approved_folder, project_word};
+use crate::waiting::{self, EXPORT, Place, REINSTALL, approved_folder, project_word};
 use crate::{Error, Host, links, pick};
 
 /// The folder grant the plugin reads exchange files from and writes the panel drawing file to.
@@ -89,33 +90,46 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<(Exchange, Option<Place
     }
 }
 
-/// `import-picked`: import again what the design holds, or the one panel waiting, or the one clicked.
+/// `import-refresh`: bring the panel this design holds up to date from ECADCraft's export, if that is there and newer, and have the list read
+/// again; in a design that holds none, import the panel clicked, or the only one waiting.
 ///
 /// # Errors
-/// `invalid-input` when several are waiting and none is clicked; as [`import`].
-pub(crate) fn import_picked(host: &mut dyn Host) -> Result<Value, Error> {
-    let own = match record::held(&record::document(host)?) {
-        Held::Panel(p) => Place::kept(&p["place"]).map(|p| p.file(".panel.json")),
-        Held::Older => return Err(Error::Unsupported(record::OLDER.into())),
-        Held::Nothing => None,
-    };
-    let clicked = match own {
-        None => pick::kept(host)?.pick.and_then(|p| waiting::file_of(&p.row).map(str::to_string)),
-        own => own,
-    };
-    let file = match clicked {
-        Some(file) => file,
-        None => {
-            let panels = waiting::panels(host)?.map_err(|none| Error::invalid("file", none.why))?;
-            match panels.as_slice() {
-                [one] => one.file.clone(),
-                several => {
-                    return Err(Error::invalid("row", format!("{} panels are waiting: click one in the list, then press Import", several.len())));
-                }
+/// `unsupported` for an older record; as [`import`] in a design that holds no panel.
+pub(crate) fn import_or_refresh(host: &mut dyn Host) -> Result<Value, Error> {
+    match record::held(&record::document(host)?) {
+        Held::Panel(panel) => refreshed(host, &panel),
+        Held::Older => Err(Error::Unsupported(record::OLDER.into())),
+        Held::Nothing => {
+            let clicked = pick::kept(host)?.pick.and_then(|p| waiting::file_of(&p.row).map(str::to_string));
+            let waits = waiting::panels(host)?.unwrap_or_default();
+            let only = if let [one] = waits.as_slice() { Some(&one.file) } else { None };
+            match clicked.as_ref().filter(|file| waits.iter().any(|w| w.file == **file)).or(only) {
+                Some(file) => import(host, &json!({"file": file})),
+                None => waiting::show(host),
             }
         }
+    }
+}
+
+/// Bring `panel`, which this design holds, up to date. An export that cannot be had is said and stops nothing: the list is read again all the
+/// same, as it is after every run with a message.
+fn refreshed(host: &mut dyn Host, panel: &Value) -> Result<Value, Error> {
+    let at = panel["location"].as_str().unwrap_or("?");
+    let Some(place) = Place::kept(&panel["place"]) else {
+        let words = format!("The list was read again. Panel {at} was imported as text, so there is no export of it to look for.");
+        return Ok(json!({"changed": false, "status": "List read again", "message": words}));
     };
-    import(host, &json!({"file": file}))
+    let file = place.file(EXPORT);
+    let read = host.read_file(GRANT, &file).and_then(|bytes| exchange::read(&bytes));
+    let why = match read {
+        Ok(x) => return bring_in(host, &x, Some(place)),
+        Err(e @ (Error::Cancelled | Error::Limit(_))) => return Err(e),
+        Err(e) => e,
+    };
+    let words = format!(
+        "The list was read again, but the export of panel {at} was not found: `{file}` could not be read ({why}). Press Export for 3D in ECADCraft; if that does not help, the folder approved here is not the one ECADCraft shows under Panels > 3D."
+    );
+    Ok(json!({"changed": false, "status": "Export not found", "message": words}))
 }
 
 /// Each device of the record `panel` by its id, with what the person calls it.
@@ -131,10 +145,17 @@ fn some_of(names: &[String]) -> String {
 /// `import`: bring the panel of one exchange file into the design's data, for the first time or again.
 ///
 /// # Errors
-/// `invalid-input` for a missing or broken file; `unsupported` for a design that holds another panel or an older record; whatever a
-/// command refuses.
+/// `invalid-input` for a missing or broken file; as [`bring_in`].
 pub(crate) fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let (x, place) = source(host, params)?;
+    bring_in(host, &x, place)
+}
+
+/// Put what the export `x` says into the design's data.
+///
+/// # Errors
+/// `unsupported` for a design that holds another panel or an older record; whatever a command refuses.
+fn bring_in(host: &mut dyn Host, x: &Exchange, place: Option<Place>) -> Result<Value, Error> {
     let mut document = record::document(host)?;
     let before = match record::held(&document) {
         Held::Nothing => None,
@@ -148,7 +169,7 @@ pub(crate) fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error
             x.location_name()
         )));
     }
-    let panel = record::of(&x, place.as_ref(), before.as_ref());
+    let panel = record::of(x, place.as_ref(), before.as_ref());
     let (mut new, mut gone, mut retagged) = (Vec::new(), Vec::new(), Vec::new());
     if let Some(b) = &before {
         let (had, has) = (names(b), names(&panel));
@@ -172,11 +193,16 @@ pub(crate) fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error
     let (at, devices) = (x.location_name(), count(x.devices.len(), "device", "devices"));
     let mut words = match &before {
         None => format!(
-            "Imported panel {at} of project {} with {devices}. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign.",
+            "Imported panel {at} of project {} with {devices}. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign/Unassign.",
             project_word(x.project.name.as_deref())
         ),
         Some(_) if !changed => format!("Panel {at} is up to date: ECADCraft has nothing new."),
         Some(_) => format!("Panel {at} is brought up to date, with {devices}. Nothing in 3D was changed."),
+    };
+    let status = match &before {
+        None => format!("{at} imported"),
+        Some(_) if !changed => "Nothing new".to_string(),
+        Some(_) => "Brought up to date".to_string(),
     };
     for (what, which) in [("New in ECADCraft", &new), ("No longer in ECADCraft", &gone), ("Another tag", &retagged)] {
         if !which.is_empty() {
@@ -186,7 +212,7 @@ pub(crate) fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error
     Ok(json!({
         "project": x.project.name,
         "enclosure": at,
-        "file": place.map(|p| p.file(".panel.json")),
+        "file": place.map(|p| p.file(EXPORT)),
         "fingerprint": x.fingerprint,
         "devices": x.devices.len(),
         "updated": before.is_some(),
@@ -194,6 +220,7 @@ pub(crate) fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error
         "new": new,
         "gone_from_ecad": gone,
         "retagged": retagged,
+        "status": status,
         "message": words,
     }))
 }

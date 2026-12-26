@@ -5,7 +5,7 @@
 //!   the part number. A device with no size gets none, and the person is told.
 //! - **At ECAD's place** it stands on the plate or on the rail there, measured from the plate's bottom left corner as it is in 3D. On
 //!   the door its front stands [`BEFORE_DOOR_MM`] before the door and the rest goes through it, as a push button does; what lies wholly behind
-//!   the door would not be sent.
+//!   the door would not be exported.
 //! - With no place in ECAD, or with that face not in 3D to measure from, it stands beside all there is, and the message says which.
 //! - Only a box at ECAD's place has 3D agree with ECAD (`record`).
 //!
@@ -19,7 +19,7 @@ use crate::links::{self, Subject};
 use crate::record;
 use crate::role::Role;
 use crate::standing::Sheet;
-use crate::{Error, Host, kept, send};
+use crate::{Error, Host, export, kept};
 
 /// The room between a box with no place and all there is.
 const BESIDE_MM: f64 = 20.0;
@@ -42,16 +42,16 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
         other => return Err(Error::invalid("device", format!("{} is no device: a box is made for a device only", other.name()))),
     };
     if let Some(p) = l.parts_of(w).first() {
-        return Err(Error::invalid("device", format!("{} has a part, `{}`: press Unassign first to give it a box", w.name(), p.name)));
+        return Err(Error::invalid("device", format!("{} has a part, `{}`: press Assign/Unassign first to give it a box", w.name(), p.name)));
     }
     let device = record::devices(&panel).find(|d| d["id"] == w.id.as_str()).cloned().unwrap_or_default();
     let exported = &device["exported"];
-    let Some([width, height, depth]) = send::sizes::<3>(&exported["size"]) else {
+    let Some([width, height, depth]) = export::sizes::<3>(&exported["size"]) else {
         let words = format!(
             "{} has no size in ECADCraft, so no box was made. Give it a size there and import again, or put a part of your own here and assign it.",
             w.name()
         );
-        return Ok(json!({"changed": false, "message": words}));
+        return Ok(json!({"changed": false, "status": format!("{} has no size", w.name()), "message": words}));
     };
     let place = &exported["placement"];
     let turn = place["turn"].as_u64().unwrap_or(0);
@@ -59,10 +59,10 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let size = [on_face[0], depth, on_face[1]].map(|v| v.max(MIN_SIDE_MM));
 
     let design = design::read(host, &l.enclosure)?;
-    let (plate, door) = send::sheets(&design.built);
+    let (plate, door) = export::sheets(&design.built);
     let is_on_door = place["face"] == "door";
     let sheet = if is_on_door { &door } else { &plate };
-    let at = send::sizes::<2>(&place["at"]);
+    let at = export::sizes::<2>(&place["at"]);
     let (corner, why) = match (at, sheet) {
         (Some(at), Sheet::At(face)) => {
             let front = if is_on_door {
@@ -109,7 +109,9 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
         None => format!("Made a box of {shown} mm for {} at its place in ECADCraft.", w.name()),
         Some(why) => format!("Made a box of {shown} mm for {} beside the cabinet, as {why}.", w.name()),
     };
-    Ok(json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "message": words}))
+    Ok(
+        json!({"device": w.id, "component": component, "changed": true, "at_ecad_place": why.is_none(), "status": format!("Box made for {}", w.name()), "message": words}),
+    )
 }
 
 /// The corner of a box of `size` to the right of `all`, on its floor and level with its back.
