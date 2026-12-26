@@ -120,7 +120,7 @@ fn a_click_on_the_tag_takes_the_device_and_the_next_one_the_tag() {
             let d = p.h.state().cad.session.doc().unwrap().clone();
             let is_tag =
                 |e: &&std::sync::Arc<ecad_canvas::doc::Entity>| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "-K01");
-            let e = d.model.iter().find(|e| is_tag(&e) && e.common.layer == LABEL_LAYER).unwrap();
+            let e = d.model.iter().find(|e| is_tag(e) && e.common.layer == LABEL_LAYER).unwrap();
             let b = ecad_canvas::doc::entity_bounds(&d, e, 0);
             (e.handle, b.center())
         };

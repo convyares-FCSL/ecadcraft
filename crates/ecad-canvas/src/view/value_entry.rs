@@ -322,7 +322,7 @@ mod tests {
         // A view at 1:5: a millimetre typed is 0.2 on the page.
         let base = Vec2::new(100.0, 50.0);
         let f = Frame { unit: Some(0.2), ..second_point(base) };
-        assert_eq!(f.live(Format::Cartesian, Vec2::new(103.0, 50.0)).0, 15.000_000_000_000_002);
+        assert!((f.live(Format::Cartesian, Vec2::new(103.0, 50.0)).0 - 15.0).abs() < 1e-9);
         let held = |text: &str| constrain(&parse(text, &f).unwrap(), &f, Vec2::new(120.0, 50.0), true);
         assert!(close(Some(held("15<0")), Vec2::new(103.0, 50.0)));
         assert!(close(Some(held("15,10")), Vec2::new(103.0, 52.0)));
