@@ -94,8 +94,8 @@ impl App {
         self.library.builder = Some(Builder::new(draft));
         self.library.compare = None;
         self.shell.state.builder = true;
-        self.open_card(crate::shell::cards::Card::Device);
         self.set_workspace(crate::shell::Workspace::Library);
+        self.open_card(crate::shell::cards::Card::Device);
     }
 
     /// Library ▸ New symbol.

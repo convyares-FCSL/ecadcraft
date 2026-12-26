@@ -38,7 +38,7 @@ pub const NOT_YET: &str = "The changes since the last revision, with their cloud
 impl App {
     /// Open Compare revisions over the canvas (Draw).
     pub fn open_compare(&mut self) {
-        self.shell.state.workspace = crate::shell::Workspace::Draw;
+        self.shell.state.set_workspace(crate::shell::Workspace::Draw);
         self.shell.state.compare = true;
     }
 

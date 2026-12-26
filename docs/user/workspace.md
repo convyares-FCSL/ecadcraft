@@ -82,6 +82,9 @@ Four panels show what is selected, top to bottom ([The panels](panels.md)):
   style), **Connections**, the **Contact table** and **Line and colour**.
 - **Checks**: the checks about the page, the device and the symbol, each once.
 
+The pages and the lists each keep which of these panels are open. Picking a row in a list opens **Device** beside the list; back
+in Draw or Panels the four are as they were left there.
+
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
 panels on its side fold, so it has their room)
