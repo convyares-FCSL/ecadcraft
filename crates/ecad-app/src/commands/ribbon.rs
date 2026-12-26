@@ -36,11 +36,13 @@ pub enum Run {
 /// What the window does for a [`Run::Shell`] button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellRun {
+    /// Open the list of the side panels, each ticked while it is on.
+    SidePanels,
     /// Open or close a left panel.
     Panel(LeftTab),
     /// Flip one of the page view's drawing modes: `snap`, `grid` or `ortho`.
     Mode(&'static str),
-    /// Open or close the Device card (the Edit and Properties buttons).
+    /// Open or close the Device card (the Edit buttons).
     Properties,
     /// The Checks list, every check in the project.
     Checks,
@@ -795,6 +797,9 @@ const CHECK: &[Group] = &[
     ),
 ];
 
+/// View's button for the list of the side panels.
+pub(crate) const SIDE_PANELS: &str = "Panels";
+
 /// Every workspace's View tab.
 const VIEW: &[Group] = &[
     g(
@@ -812,11 +817,7 @@ const VIEW: &[Group] = &[
         "Panels",
         3,
         &[
-            b("Browser", Icon::Book, None, Run::Shell(ShellRun::Panel(LeftTab::Pages))),
-            b("Devices", Icon::DeviceGrid, None, Run::Shell(ShellRun::Panel(LeftTab::Devices))),
-            b("Symbol library", Icon::Place, None, Run::Shell(ShellRun::Panel(LeftTab::SymbolLibrary))),
-            b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
-            b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
+            b(SIDE_PANELS, Icon::Properties, None, Run::Shell(ShellRun::SidePanels)),
             b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
             b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters)),
         ],

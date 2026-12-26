@@ -36,9 +36,9 @@ its status.
 
 ## The panels: Browser, Devices, Symbol library, History and Properties
 
-Five panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
-column; **Properties** starts in the right one. Open one from View ▸ Panels, the tool strip's buttons or its
-header; its header, the same button or its "…" menu closes it. Drag a card by the grip in its header to the
+Eight panels float over the page as cards. **Browser** (Book), **Devices**, **Symbol library** and **History** start in the left
+column; the four of [Properties](#properties) (**Page**, **Device**, **Symbol** and **Checks**) in the right one. Open one from its
+header; its header or its "…" menu closes it. **View ▸ Panels** turns panels off and on. Drag a card by the grip in its header to the
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
 remembered. See [The panels](panels.md).
 
@@ -88,7 +88,8 @@ in Draw or Panels the four are as they were left there.
 With nothing selected for a panel it says so in one line (`No device selected`). Every field is described in
 [Properties](properties.md). While agent access is on, the Agent panel opens in the Device panel (with Auto-collapse on, the other unpinned
 panels on its side fold, so it has their room)
-([Agent access](agent-access.md#the-agent-panel)). `]` closes the four panels, or opens them again.
+([Agent access](agent-access.md#the-agent-panel)). `]` folds the panels on the right and `[` those on the left; pressed again,
+each opens the ones it folded ([The panels](panels.md#fold-a-whole-side)).
 
 The project's checks are on Release ▸ **Checks**; the bottom bar's checks counter opens it ([Checks](checks.md)).
 

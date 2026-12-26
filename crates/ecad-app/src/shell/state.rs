@@ -376,7 +376,7 @@ pub struct ShellState {
     /// in a window under [`crate::shell::layout::TWO_ROW_MIN_H`] tall.
     pub ribbon_one_row: bool,
     pub left: LeftState,
-    /// Where the four floating panel cards sit on a page ([`crate::shell::cards`]).
+    /// Where the floating panel cards sit on a page ([`crate::shell::cards`]).
     pub cards: crate::shell::cards::CardPlaces,
     /// A card being dragged by its grip. View state, never stored.
     #[serde(skip)]
@@ -407,7 +407,7 @@ pub struct ShellState {
     pub bar_drag: Option<crate::shell::cards::BarDrag>,
     /// How tall each open card is (its "…" menu and its resize bar).
     pub card_size: [crate::shell::cards::CardSize; crate::shell::cards::Card::N],
-    /// Which cards are open and pinned, and Auto-collapse.
+    /// Which cards are on, open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
     /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
     /// tables when a page is ([`ShellState::set_workspace`]). View state, never stored.
@@ -523,7 +523,7 @@ impl ShellState {
         if !crosses {
             return;
         }
-        let here = Card::SELECTION.map(|c| self.card_open.is_open(c));
+        let here = Card::SELECTION.map(|c| self.card_open.open[c.index()]);
         if let Some(there) = self.other_side_open.replace(here) {
             for (c, open) in Card::SELECTION.into_iter().zip(there) {
                 self.card_open.open[c.index()] = open;

@@ -46,7 +46,7 @@ replaced only with `cargo xtask demo --force`.
   Release** (Ctrl+1 to Ctrl+9), and search (Ctrl+Space) for pages, tags, symbols and actions.
 - **Tool strip** (left, in Draw): the **Book**, **Devices** and **History** panels, then the
   tool groups, then **Snap**, **Grid** and **Ortho**.
-- **Inspector** (right): **Device**, **Layout** and **Checks**. `]` folds it.
+- **Inspector** (right): **Device**, **Layout** and **Checks**. `]` folds the panels on the right, `[` those on the left.
 - **Bottom bar:** the save state, the page well (page buttons, ‹ ›, **+**), and the sheet view
   (sheet size, sheet colour, Fit and zoom).
 

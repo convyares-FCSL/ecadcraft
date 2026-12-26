@@ -79,7 +79,7 @@ fn every_listed_key_has_words_in_french_and_german() {
         let shown = names(lang);
         for ((e, en), words) in keymap::TABLE.iter().zip(&english).zip(&shown) {
             assert!(!words.is_empty(), "{lang}: {} has words", e.id);
-            if matches!(e.id, "forward" | "properties") {
+            if matches!(e.id, "forward" | "panels_left" | "panels_right") {
                 assert_ne!(words, en, "{lang}: {} is translated", e.id);
             }
         }

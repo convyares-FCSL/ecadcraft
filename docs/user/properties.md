@@ -7,7 +7,7 @@ agent or a script uses (`setprop`, `pageprops`, `projectprops`).
 
 ## Opening it
 
-Click the card's header, use View ▸ Panels ▸ Properties, or press `]`; the same closes it. The card holds three
+Click the card's header; the same closes it. If the panel is turned off, tick it in **View ▸ Panels**. The card holds three
 levels, top to bottom: **Page**, **Device** and **Symbol**. Each level's band names what it is about
 (`03 · Control`, `-K01 · Pump contactor`, `coil A1–A2 · 3/C1`) and folds with a click; its pin keeps it open.
 A level with nothing selected says so in one line, such as `No device selected`.

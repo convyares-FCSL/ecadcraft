@@ -1108,6 +1108,8 @@ impl App {
         self.shell.state.text_panel = !self.shell.state.text_panel;
         self.developer.open = self.shell.state.text_panel;
         if self.shell.state.text_panel {
+            // It opens over the Device card.
+            self.set_card_on(crate::shell::cards::Card::Device, true);
             self.command.focus = true;
         }
     }

@@ -54,7 +54,7 @@ pub const HALF_MIN: f32 = 360.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slots {
     pub title_bar: Rect,
-    /// The seven floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
+    /// The eight floating cards' headers, in [`Card::index`] order, wherever they sit (`Rect::NOTHING`
     /// when not shown). Each open card's body is in [`Slots::bodies`], under its header; the Device card's
     /// is also [`Slots::right`].
     pub card_heads: [Rect; Card::N],
@@ -179,19 +179,20 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let table = !draw && !own_right;
     let swapped = table && state.table_swapped;
     // Beside a table the Device card is always open (it says to select a row when none is).
-    let mut right_rail = !own_right && !table && !Card::SELECTION.iter().any(|c| state.card_open.is_open(*c)) && !state.text_panel;
+    // Turned off, it leaves its column to the table.
+    let beside = table && state.card_open.is_on(Card::Device);
+    // The window is too narrow for the cards about what is selected: they fold to their headers.
+    let mut narrow = false;
     let strip_w = if builder { bar_w } else { 0.0 };
     // On a page the selection cards float over the canvas; a table keeps the inspector's column clear.
-    let column = |_right_rail: bool| if own_right || draw { 0.0 } else { right_w + 2.0 * inset };
+    let column = if beside { right_w + 2.0 * inset } else { 0.0 };
     // The left card floats over the drawing and takes no width from it.
-    let main_w = |right_rail: bool| window.width() - strip_w - column(right_rail);
+    let main_w = window.width() - strip_w - column;
     // Collapse order: the inspector to its tabs, then the left card closes. The Text panel keeps
     // the inspector open (it is drawn over it).
-    if main_w(right_rail) < MAIN_MIN_W {
-        right_rail = !own_right && !state.text_panel;
-        if main_w(right_rail) < MAIN_MIN_W {
-            panel_open = false;
-        }
+    if main_w < MAIN_MIN_W {
+        narrow = !own_right && !state.text_panel;
+        panel_open = false;
     }
     let title_bar = Rect::from_min_size(window.min, vec2(window.width(), size::TITLE_BAR));
     let one_row = state.ribbon_one_row || window.height() < TWO_ROW_MIN_H;
@@ -239,33 +240,27 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         let left = if swapped { window.left() + inset } else { (window.right() - inset - right_w).max(window.left()) };
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
-    let right = if right_rail || own_right {
-        Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom()))
-    } else {
-        Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.right(), bottom.max(rail.bottom())))
-    };
-    // Library and Publish draw their own right column there.
-    let right =
-        if own_right { Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), y), pos2(window.right(), bottom)) } else { right };
+    // Library and Publish draw their own right column.
+    let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), y), pos2(window.right(), bottom));
     // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
     // when the table was dragged to the right.
     let view_right = if own_right {
-        right.left()
-    } else if swapped {
+        own_column.left()
+    } else if table && (swapped || !beside) {
         window.right() - inset
     } else {
-        window.right() - column(right_rail)
+        window.right() - column
     };
     let tool_strip = builder.then(|| Rect::from_min_max(pos2(window.left(), y), pos2((window.left() + strip_w).min(view_right), bottom)));
     let x = tool_strip.map_or(window.left(), |s| s.right());
-    let x = if swapped {
-        window.left() + column(right_rail)
+    let x = if swapped && beside {
+        window.left() + column
     } else if table {
         x + inset
     } else {
         x
     };
-    // The seven cards: Browser, Devices and History on a page only, the selection cards wherever the
+    // The eight cards: Browser, Devices, Symbol library and History on a page only, the selection cards wherever the
     // inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
         let x0 = window.left() + inset;
@@ -279,7 +274,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     let is_open = |c: Card| {
         if c.is_navigation() {
             panel_open && state.card_open.is_open(c)
-        } else if right_rail || own_right {
+        } else if narrow || own_right {
             false
         } else if table {
             // Beside a table the Device card (the selected row) is always open.
@@ -301,7 +296,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         }
     };
     // A table shows only the Device card (its selected row) beside it, as tall as there is room.
-    let shown = |c: Card| if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
+    let shown = |c: Card| state.card_open.is_on(c) && if c.is_navigation() { draw } else { !own_right && (!table || c == Card::Device) };
     let mut places = if draw { state.cards.normalized() } else { CardPlaces::default() };
     let drag = state.card_drag.filter(|d| draw && shown(d.card));
     if let Some(d) = drag {
@@ -389,10 +384,19 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     };
     let right = match bodies[Card::Device.index()] {
         Some(b) if !own_right => b,
-        _ if own_right => right,
+        _ if own_right => own_column,
         _ => Rect::from_min_max(pos2(rail.left(), rail.bottom()), pos2(rail.left(), rail.bottom())),
     };
-    let drop = drop.map(|d| (d, gap));
+    let right_rail = narrow || !own_right && !table && !places.right.iter().any(|c| bodies[c.index()].is_some());
+    // The gap is counted among the cards drawn; the drop, among all of the column's.
+    let drop = drop.map(|d| match d {
+        Drop::Column(col, i) => {
+            let all = places.column(col);
+            let before = all.iter().enumerate().filter(|(_, c)| shown(**c)).nth(i).map_or(all.len(), |(n, _)| n);
+            (Drop::Column(col, before), gap)
+        }
+        free => (free, gap),
+    });
     // On a page the canvas runs under the ribbon and the bottom bar to the window's edges; a table, the
     // Library and Publish keep clear of them.
     let view_bottom = if draw { window.bottom() } else { bottom };
