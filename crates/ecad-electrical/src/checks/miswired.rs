@@ -69,7 +69,7 @@ pub(super) fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
     }
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
     let mut out: Vec<Pole> = Vec::new();
-    for p in crate::references::devices::classify::device(doc, c).poles {
+    for p in crate::references::devices::classify::device(doc, c).poles.into_iter().filter(|p| !p.channel) {
         let mut points = p.labels.iter().filter_map(|l| by_label.get(l.as_str()).copied());
         if let Some(a) = points.next() {
             let main = p.power || (protects && is_main(label(doc, a)));
@@ -78,7 +78,9 @@ pub(super) fn poles(doc: &Document, c: DeviceId) -> Vec<Pole> {
     }
     if protects || crate::circuits::trace::crossed(doc, c) {
         let drawn: BTreeSet<ConnectionPointId> = out.iter().flat_map(|p| p.others.iter().copied().chain([p.a])).collect();
-        for (l, a) in by_label.iter().filter(|(_, t)| !drawn.contains(t)) {
+        // Two outputs of a fuse bank or an electronic circuit protector are no pole.
+        let outputs = crate::symbols::rules::outputs(doc, c);
+        for (l, a) in by_label.iter().filter(|(l, t)| !drawn.contains(t) && !outputs.contains(**l)) {
             if let Some(b) = crate::circuits::trace::pair(l).and_then(|o| by_label.get(o.as_str()).copied())
                 && !drawn.contains(&b)
                 && label(doc, *a) < label(doc, b)

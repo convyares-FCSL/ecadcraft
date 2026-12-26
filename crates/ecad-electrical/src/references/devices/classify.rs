@@ -1,6 +1,8 @@
 //! Which objects a representation belongs to and what it is in them: groups, classes, devices and their drawn poles.
 
 use ecad_model::objects::devices::PoleKind;
+
+use crate::symbols::StarterKey;
 use ecad_model::{CableId, DeviceId, Document, Form, PageId, Pt, Representation, RepresentationId, Subject};
 
 // ---------------------------------------------------------------- classes
@@ -22,7 +24,7 @@ pub enum Class {
     End,
     /// A device's head: its exclusive symbol.
     Head,
-    /// A symbol with contact poles.
+    /// A symbol with contact poles, or a part of an electronic circuit protector drawn apart (a channel, its reset input).
     Child,
     /// A connector half's whole-half symbol. A
     /// pin-only half has none.
@@ -43,7 +45,7 @@ pub(super) fn raw_class(doc: &Document, r: &Representation) -> Class {
         return Class::Head;
     }
     match crate::devices::tags::rep_starter(doc, r) {
-        Some(s) if !s.poles.is_empty() => Class::Child,
+        Some(s) if !s.poles.is_empty() || matches!(s.key, StarterKey::Ecpchannel | StarterKey::Ecpreset) => Class::Child,
         _ => Class::Other,
     }
 }
@@ -58,6 +60,8 @@ pub struct DrawnPole {
     pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
+    /// A channel of an electronic circuit protector, from its feed to its output: no contact, so no part offers it.
+    pub channel: bool,
     pub page: PageId,
     /// Its symbol's anchor, when it can be located.
     pub at: Option<Pt>,
@@ -167,12 +171,19 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
         }
         children.push(rid);
         let Some(s) = crate::devices::tags::rep_starter(doc, r) else { continue };
-        let kinds = s.poles;
         let pts = crate::devices::merge::shown_connection_points(doc, c, r);
         let at = anchor(doc, r);
+        let description = r.description.as_ref().map(ToString::to_string);
+        if s.key == StarterKey::Ecpchannel {
+            let fed = doc.connection_points_of(c).find(|(_, p)| p.polarity == Some(ecad_model::Polarity::Plus));
+            let labels = [fed.map(|(t, _)| t), pts.first().map(|(t, _)| *t)];
+            let labels = labels.map(|t| t.map_or_else(|| "?".to_string(), |t| crate::devices::merge::label_of(doc, t))).to_vec();
+            poles.push(DrawnPole { rep: rid, labels, kind: PoleKind::No, power: true, channel: true, page: r.page, at, description });
+            continue;
+        }
         // Each pole takes its points in order: two, or three for a change-over (common, NC side, NO side).
         let mut next = 0;
-        for (kind, power) in kinds {
+        for (kind, power) in s.poles {
             let n = if *kind == PoleKind::Co { 3 } else { 2 };
             let labels =
                 (next..next + n).map(|j| pts.get(j).map_or_else(|| "?".to_string(), |(t, _)| crate::devices::merge::label_of(doc, *t))).collect();
@@ -182,9 +193,10 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
                 labels,
                 kind: *kind,
                 power: *power,
+                channel: false,
                 page: r.page,
                 at,
-                description: r.description.as_ref().map(ToString::to_string),
+                description: description.clone(),
             });
         }
     }

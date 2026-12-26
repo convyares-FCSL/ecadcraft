@@ -1,0 +1,5 @@
+## Protection
+
+- An electronic circuit protector is a device of its own: one 24 V feed and 2, 4, 8 or any number of channels, each set to a current of its own. A channel can stand on the page where its load is.
+- What a channel is set to is what everything after it is sized for, and Power counts the loads of each channel by themselves.
+- A rated frequency is typed as the plate gives it: 50 Hz, 50/60 Hz or 47–63 Hz.

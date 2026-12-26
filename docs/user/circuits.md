@@ -139,7 +139,7 @@ any other device stops it. With no protective device between, a wire on the + of
 **Output current**: `24V-01 carries 3 A; -G01 is 20 A`, and a wire from a transformer by its rated secondary current.
 One from the incoming supply is judged by what that is **Protected at**, when typed ([Wires](wires.md#what-a-supply-is-protected-at)). Wires from
 a DC supply that feed breakers only count those breakers, and wires in parallel share the current: the rule and its exceptions
-are in [checks.md](checks.md#wire-or-cable-rated-below-its-protective-device). A motor circuit breaker's In is the top of its setting range, or its rated current when no range is typed. If two devices are found
+are in [checks.md](checks/ratings.md#wire-or-cable-rated-below-its-protective-device). A motor circuit breaker's In is the top of its setting range, or its rated current when no range is typed. If two devices are found
 at the same depth, the larger In is used and Checks says so. The trace stops after 64 nets; set
 **Protected by** by hand then (`-Q01`, `-F01:3` for one fuse of a bank, or `-X01:F2` for one fuse terminal of a strip).
 A power supply can be named too (`-G01`), once its **Output current** is typed, and a transformer once its secondary current is known.
@@ -237,7 +237,8 @@ power supplies, drives) add up in the neutral and are not counted, so with many 
 
 Three line cores, or one line and a neutral core, say it themselves. For anything else (one line with no neutral core,
 two lines, a switched line) ECAD follows the wiring to the loads, and from each load's other side back through
-terminals, plugs, contacts, fuses and breakers: from any way of a fuse bank to the bank's own feed, and through a fuse
+terminals, plugs, contacts, fuses and breakers: from any way of a fuse bank, or channel of an electronic circuit
+protector, to its own feed, and through a fuse
 terminal to its own other side. The neutral does not have to run in the cable: the way back is then
 counted as long as the cable and of its size, so type the length with that in mind when the return runs elsewhere.
 
@@ -315,7 +316,7 @@ resistance,5,1.5,10.0
 A motor's rated voltage and frequency are checked against the supply of the potential on its nets
 (a supply such as `400/230 V 3~ 50 Hz`, in **Wiring ▸ Potentials**; the earth's row is not read for this). Checks warns **Rating
 differs from its supply** when the voltage is further off than the **Motor voltage tolerance** (5 %: a
-motor is built to run within about ±5 % of its rated voltage), the frequency differs, or the phases do
+motor is built to run within about ±5 % of its rated voltage), the motor is not rated for the supply's frequency (`50 Hz`; `50/60 Hz` is made for both, `47–63 Hz` for all between), or the phases do
 not fit. An empty **Rated voltage** on a supplied net offers **Use 400 V**; nothing is filled in until
 you click it. The [motor's other figures](devices.md#a-motors-figures) are worked out at that voltage all the same.
 

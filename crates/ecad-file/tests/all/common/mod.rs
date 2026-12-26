@@ -1073,6 +1073,17 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         ),
         (
             f.ids.fresh(),
+            DeviceType::Protection(Protection::ElectronicProtector(ElectronicProtector {
+                channels: 4,
+                settings: [(1, Amps(4.0)), (2, Amps(6.0))].into(),
+                current_range: Some(CurrentRange { low: Amps(1.0), high: Amps(10.0) }),
+                poles: None,
+                rated_voltage: None,
+                contacts: contacts(),
+            })),
+        ),
+        (
+            f.ids.fresh(),
             DeviceType::Switching(Switching {
                 operator: Operator::Coil(Control { voltage: v(24.0, Current::Dc), power: Some(Watts(3.5)) }),
                 ac3_current: Some(Amps(12.0)),
@@ -1138,7 +1149,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 rated_power: Some(Watts(7500.0)),
                 rated_voltage: Some(ecad_model::geometry::units::Volts(400.0)),
                 rated_current: Some(Amps(15.2)),
-                rated_frequency: Some(ecad_model::geometry::units::Hertz(50.0)),
+                rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(ecad_model::geometry::units::Hertz(50.0))),
                 rated_speed: None,
                 power_factor: Some(0.85),
                 efficiency: Some(Percent(91.0)),

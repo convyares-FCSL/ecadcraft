@@ -19,7 +19,6 @@
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::id::PotentialId;
-use ecad_model::objects::devices::ProtectionKind;
 use ecad_model::{DeviceType, connectivity};
 
 use super::miswired::{net_of, on_twice, poles};
@@ -298,7 +297,7 @@ fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<Dev
             Step::Cross(ts) => ts,
             Step::Found(..) | Step::Stop => Vec::new(),
         },
-        Some(DeviceType::Protection(p)) if p.kind() == ProtectionKind::FuseBank => {
+        Some(DeviceType::Protection(p)) if p.kind().by_output() => {
             // At its own feed, not at its minus, which banks of different supplies share.
             if let Step::Found(c, output) = step(doc, t) { fed_at(doc, t, c, output) } else { Vec::new() }
         }

@@ -244,6 +244,9 @@ pub enum Cell {
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
+    /// A **?** button that opens Help: its name for a screen reader and its tip. A click reports
+    /// [`crate::table::TableEvent::Button`].
+    Help(String),
     /// A terminal of a strip, drawn: its body with its label, a ring each side (green and yellow bars
     /// for PE), the rail above the first and below the last of the strip.
     Terminal(TerminalCell),
@@ -312,7 +315,7 @@ impl Cell {
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) | Cell::Check(on) => Cow::Borrowed(if *on { &words.yes } else { &words.no }),
             Cell::Terminal(t) => Cow::Borrowed(&t.label),
-            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
+            Cell::Swatch(_) | Cell::Buttons(_) | Cell::Help(_) | Cell::Picture(_) | Cell::Empty => Cow::Borrowed(""),
         }
     }
 

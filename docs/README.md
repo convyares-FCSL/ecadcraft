@@ -52,7 +52,8 @@ docs below and the brief moves to the archive.
 - [Properties](user/properties.md): the Properties panel.
 - [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
-- [Checks](user/checks.md): the Checks tab and what each check means.
+- [Checks](user/checks.md): the Checks tab and the list of every check. What each check of a group means has a page of its own:
+  [ratings](user/checks/ratings.md), [power and heat](user/checks/power.md).
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [Labels](user/labels.md): the files for the ferrule and label printer.
 - [History](user/history.md): history, checkpoints, branches and merge.

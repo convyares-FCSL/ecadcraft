@@ -12,6 +12,7 @@ pub(crate) mod on_the_demo;
 pub(crate) mod order;
 pub(crate) mod power_lines;
 mod protected_incoming;
+mod protector;
 pub(crate) mod rating;
 pub(crate) mod routing;
 pub(crate) mod same_build;

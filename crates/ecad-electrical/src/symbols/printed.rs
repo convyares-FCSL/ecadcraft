@@ -12,7 +12,7 @@
 //! - Every connection point stays on the 5 mm point grid ([`super::graphics::POINT_GRID_MM`]). A kind whose half size
 //!   would put a point between grid lines keeps that direction's design size (a change-over contact's width, a fuse
 //!   bank's height) or is moved by a grid step.
-//! - PLC slots and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
+//! - An electronic circuit protector, PLC slots and channels, connector bodies and pins are already at the reference's pitch and print as drawn.
 //!
 //! This module excludes the drawings themselves ([`super::graphics`]) and text sizes (the text styles).
 
@@ -41,6 +41,9 @@ fn fit(s: &Starter) -> Fit {
         return AS_DRAWN;
     }
     let k = s.key;
+    if k.protector_channels().is_some() {
+        return AS_DRAWN;
+    }
     if matches!(k, K::Mcb1 | K::Mcb2 | K::Mcb3 | K::Mpcb3) {
         // A breaker: 15 mm from point to point, the line side on the grid line above the origin's.
         Fit { sy: 0.75, dy: 2.5, ..HALF }
@@ -101,6 +104,23 @@ pub(super) fn printed(s: &Starter) -> (Vec<Primitive>, Vec<ConnectionPointDef>) 
         })
         .collect();
     (g, c)
+}
+
+/// The texts a starter places itself: beside each channel of an electronic circuit protector, right of its contact, the
+/// current it is set to.
+pub(super) fn texts(key: StarterKey, c: &[ConnectionPointDef]) -> Vec<ecad_model::TextSlot> {
+    if key.protector_channels().is_none() {
+        return Vec::new();
+    }
+    let channel = |d: &&ConnectionPointDef| d.key.as_def().is_some_and(ecad_model::naming::words::is_digits);
+    let slot = |d: &ConnectionPointDef| ecad_model::TextSlot {
+        text: ecad_model::SlotText::PointRating(d.key.to_string()),
+        at: Pt::new(d.at.x + 1.5, 2.5),
+        h: Default::default(),
+        v: Default::default(),
+        rotation: Default::default(),
+    };
+    c.iter().filter(channel).map(slot).collect()
 }
 
 /// `c` with each point named in `spots` moved there.

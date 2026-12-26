@@ -610,6 +610,7 @@ impl App {
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
             A::OpenPotentials => self.open_potentials(),
+            A::HelpOn(kind) => self.open_help_on(kind),
             A::ProjectDevices => self.show_list(shell::ListsView::Devices),
             A::PrintBook(folder) => {
                 self.open_print_book(folder);

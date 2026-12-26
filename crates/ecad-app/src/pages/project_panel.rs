@@ -144,6 +144,8 @@ pub enum Action {
     RunLine(String),
     /// Checks tab: show this row's page, centre on it, select it, ring it.
     GotoCheck(Box<ecad_electrical::checks::Check>),
+    /// Checks tab: open Help at what this check means.
+    HelpOn(ecad_electrical::checks::Kind),
     /// Checks tab: `joinwires {at}` on this page.
     JoinWires(PageId, ecad_model::Pt),
     /// Checks tab: `renumberwires {scope: "unnumbered"}`.

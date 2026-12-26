@@ -497,6 +497,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // slot instead of in a tag block.
         if !def.texts.is_empty() {
             out.extend(slot_texts(doc, c, rid, r, def, &pl, sizes, &shown, &mut boxes, m, &mut fixed));
+        }
+        if def.places_own_texts() {
             continue;
         }
         // The tag block: the tag, then the description and part number.
@@ -759,7 +761,15 @@ fn slot_texts(
                 device.and_then(|d| crate::devices::ratings::line(doc, d)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
                 None,
             ),
-            other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location | SlotText::PointRating(_)) => {
+            SlotText::PointRating(key) => {
+                // A part drawn apart takes its number when it is placed.
+                let at = def.connection_points.iter().find(|td| td.key.as_def() == Some(key.as_str())).map(|td| td.at);
+                let point = at.and_then(|at| r.connection_points.iter().find(|(_, p)| p.near(at, 1e-9)));
+                let label = point.and_then(|(t, _)| doc.connection_points().get(t)?.label.as_ref()).map_or(key.as_str(), |l| l.as_str());
+                let word = SlotText::PointRating(label.to_string()).word().into_owned();
+                (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&word), None)
+            }
+            other @ (SlotText::Manufacturer | SlotText::SupplierPartNo | SlotText::Function | SlotText::Location) => {
                 (TextOf::Slot(u8::try_from(i).unwrap_or(u8::MAX)), TextKind::Description, prop(&other.word()), None)
             }
             // A contact table row's texts: only the table fills them.

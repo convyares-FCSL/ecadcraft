@@ -335,6 +335,12 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
             }
             return hit;
         }
+        Cell::Help(name) => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout(Align::Center)));
+            if child.add(prim::IconButton::new(crate::Icon::Help, name)).clicked() {
+                return Some(Hit::Button(0));
+            }
+        }
         Cell::Empty => {}
     }
     None

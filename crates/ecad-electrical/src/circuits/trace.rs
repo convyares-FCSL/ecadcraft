@@ -1,11 +1,11 @@
 //! Which device protects a rated subject.
 //!
 //! # Semantics
-//! - **By hand:** a subject's `protected_by` (`-Q01`, or `-F01:3` for a fuse of a bank or a strip's
+//! - **By hand:** a subject's `protected_by` (`-Q01`, or `-F01:3` for a fuse of a bank, a channel of an electronic circuit protector or a strip's
 //!   fuse position) wins ([`named`]).
 //! - **Traced** ([`trace_nets`]): from the subject's net (a cable: each core's net), breadth-first
 //!   through the connectivity graph. A net reaching a protective device's **load-side** pin
-//!   ([`ProtectionKind::load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
+//!   ([`Protection::load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
 //!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
 //!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
@@ -30,7 +30,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
 use super::upstream::Upstream;
 use crate::circuits::RatedSubject;
-use ecad_model::objects::devices::{Phases, PowerSupply, ProtectionKind};
+use ecad_model::objects::devices::{Phases, PowerSupply, Protection, ProtectionKind};
 use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
@@ -89,11 +89,11 @@ pub(super) fn supply_of(doc: &Document, nets: impl IntoIterator<Item = NetKey>) 
     nets.into_iter().filter_map(of).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-/// The kind of device `c` when it is an overcurrent protective device.
-pub(super) fn overcurrent_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
+/// Device `c` when it is an overcurrent protective device.
+pub(super) fn overcurrent(doc: &Document, c: DeviceId) -> Option<&Protection> {
     use crate::devices::traits::Protects;
     let ecad_model::DeviceType::Protection(p) = &doc.devices().get(&c)?.device_type else { return None };
-    p.overcurrent().then(|| p.kind())
+    p.overcurrent().then_some(p)
 }
 
 /// Whether device `c` is an overcurrent protective device: its typed kind, never
@@ -187,7 +187,7 @@ pub(crate) fn crossed(doc: &Document, c: DeviceId) -> bool {
 
 /// What reaching terminal `t` means.
 pub(crate) enum Step {
-    /// A protective device's load side (with a bank's fuse or a strip's position).
+    /// A protective device's load side (with a bank's fuse, a protector's channel or a strip's position).
     Found(DeviceId, Option<String>),
     /// Cross to these terminals.
     Cross(Vec<ConnectionPointId>),
@@ -224,9 +224,9 @@ pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
         let other = d.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default();
         return Step::Cross(other);
     }
-    if let Some(kind) = overcurrent_kind(doc, c) {
-        if kind.load_side(&label) {
-            let fuse = (kind == ProtectionKind::FuseBank).then(|| label.clone());
+    if let Some(p) = overcurrent(doc, c) {
+        if p.load_side(&label) {
+            let fuse = p.kind().by_output().then(|| label.clone());
             return Step::Found(c, fuse);
         }
         return Step::Stop;
@@ -398,9 +398,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     if let Some(f) = &fuse {
         let has = matches!(FuseOf::named(doc.devices().get(&c)?, f), Some(FuseOf::Terminal(_)))
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))
-                && doc.devices().get(&c).is_some_and(
-                    |d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind() == ecad_model::objects::devices::ProtectionKind::FuseBank),
-                );
+                && doc.devices().get(&c).is_some_and(|d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind().by_output()));
         if !has {
             return None;
         }

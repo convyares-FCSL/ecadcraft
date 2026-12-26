@@ -499,7 +499,7 @@ fn a_motor_s_rating_is_typed() {
         rated_power: Some(Watts(7500.0)),
         rated_voltage: Some(Volts(400.0)),
         rated_current: Some(Amps(15.2)),
-        rated_frequency: Some(Hertz(50.0)),
+        rated_frequency: Some(ecad_model::objects::devices::RatedFrequency::One(Hertz(50.0))),
         power_factor: Some(0.85),
         efficiency: Some(Percent(91.0)),
         starting: Some(Starting::StarDelta),

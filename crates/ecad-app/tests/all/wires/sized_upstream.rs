@@ -1,5 +1,5 @@
 //! What a wire is sized for by what is upstream of it, on pages added to the demo, each case worked by hand
-//! (docs/user/checks.md, "Wire or cable rated below what feeds it").
+//! (docs/user/checks/ratings.md, "Wire or cable rated below what feeds it").
 
 use ecad_model::{PageId, WireId};
 use serde_json::{Value, json};

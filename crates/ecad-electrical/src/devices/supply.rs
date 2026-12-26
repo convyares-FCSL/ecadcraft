@@ -151,7 +151,7 @@ pub(crate) fn motor_mismatch(tag: &str, motor: &Motor, fed: &Fed, tolerance: f64
         }
     }
     match (motor.rated_frequency, fed.supply.frequency()) {
-        (Some(r), Some(s)) if (r.0 - s.0).abs() > FREQUENCY_TOLERANCE => Some(
+        (Some(r), Some(s)) if !r.covers(s, FREQUENCY_TOLERANCE) => Some(
             said(Sentence::new("{tag} is rated {rated}; its supply is {supply}, {from}")).with("rated", r.to_string()).with("supply", s.to_string()),
         ),
         _ => None,
@@ -236,6 +236,7 @@ pub(crate) fn read(text: &str) -> Result<Supply, CmdError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ecad_model::objects::devices::{FrequencyRange, RatedFrequency};
 
     fn fed(supply: Supply) -> Fed {
         Fed { potential: "L1".into(), supply, between_lines: false }
@@ -273,10 +274,17 @@ mod tests {
 
     #[test]
     fn frequencies_are_compared_only_when_both_are_known() {
-        let at = |hz: f64| Motor { rated_frequency: Some(Hertz(hz)), ..Motor::empty(Phases::Three) };
+        let rated = |f| Motor { rated_frequency: Some(f), ..Motor::empty(Phases::Three) };
+        let at = |hz: f64| rated(RatedFrequency::One(Hertz(hz)));
         assert!(motor_mismatch("-M1", &at(60.0), &fed(THREE), 5.0).is_some_and(|w| w.english().contains("rated 60 Hz")));
         assert_eq!(motor_mismatch("-M1", &at(50.0), &fed(THREE), 5.0), None);
         assert_eq!(motor_mismatch("-M1", &at(60.0), &fed(THREE_NO_N), 5.0), None);
+        // Made for both, or for all of a range.
+        let both = |a, b| rated(RatedFrequency::Either([Hertz(a), Hertz(b)]));
+        let range = |low, high| rated(RatedFrequency::Range(FrequencyRange { low: Hertz(low), high: Hertz(high) }));
+        assert_eq!(motor_mismatch("-M1", &both(50.0, 60.0), &fed(THREE), 5.0), None);
+        assert_eq!(motor_mismatch("-M1", &range(47.0, 63.0), &fed(THREE), 5.0), None);
+        assert!(motor_mismatch("-M1", &range(55.0, 65.0), &fed(THREE), 5.0).is_some_and(|w| w.english().contains("rated 55–65 Hz")));
     }
 
     #[test]

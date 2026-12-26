@@ -128,6 +128,19 @@ fn help_search_finds_a_word_in_the_guide_text() {
     assert!(h.query_by_id("ecad.help.guide.quick-start").is_none(), "a guide without the word is left out");
 }
 
+/// The checks are in Help by their groups, and its search finds one by its words and by its kind's word.
+#[test]
+fn help_search_finds_a_check_by_its_name_and_its_kind() {
+    let mut h = home();
+    h.state_mut().shell.home.view = ecad_app::shell::home::View::Learn;
+    for (typed, there) in [("volt drop over", "ecad.help.check.voltdrop-over"), ("rating-under", "ecad.help.check.rating-under")] {
+        h.state_mut().shell.home.guides = typed.into();
+        h.run_steps(4);
+        assert!(h.query_by_id(there).is_some(), "{typed}");
+        assert!(h.query_by_id("ecad.help.check.open-end").is_none(), "{typed}: another check is left out");
+    }
+}
+
 /// What's new reads areas and their changes from the release's files, as plain sentences; every build has at least
 /// one change listed while a release is being built.
 #[test]

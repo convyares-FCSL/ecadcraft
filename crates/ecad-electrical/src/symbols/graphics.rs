@@ -206,6 +206,12 @@ impl Connector {
             | K::Mcb3
             | K::Mpcb3
             | K::Overload3
+            | K::Ecp2
+            | K::Ecp4
+            | K::Ecp8
+            | K::Ecpfeed
+            | K::Ecpchannel
+            | K::Ecpreset
             | K::Fuse
             | K::Psu
             | K::Pbno
@@ -432,10 +438,64 @@ fn fuse_bank(n: usize) -> Vec<Primitive> {
     g
 }
 
-/// Graphics of the sized keys (fuse banks, connectors).
+/// The distance between two channels of an electronic circuit protector: room for the current each is set to.
+const CHANNEL_PITCH: f64 = 10.0;
+/// The common line of a protector, inside its frame, that its feed gives to every channel.
+const FEED_LINE: f64 = 8.0;
+
+/// Whether symbol `key` of an electronic circuit protector draws its feed.
+fn has_feed(key: StarterKey) -> bool {
+    matches!(key, K::Ecp2 | K::Ecp4 | K::Ecp8 | K::Ecpfeed)
+}
+
+/// One channel of an electronic circuit protector at `x`, from the common line to its output: a circuit-breaker contact,
+/// and the electronic trip that measures its current.
+fn protector_channel(x: f64) -> Vec<Primitive> {
+    vec![
+        line((x, FEED_LINE), (x, 5.0)),
+        line((x - 0.75, 4.25), (x + 0.75, 5.75)),
+        line((x - 0.75, 5.75), (x + 0.75, 4.25)),
+        line((x, 0.0), (x - 2.0, 4.5)),
+        line((x, 0.0), (x, -2.0)),
+        rect((x - 2.5, -6.0), (x + 2.5, -2.0)),
+        text((x - 1.7, -4.9), 2.0, "I>"),
+        line((x, -6.0), (x, -15.0)),
+    ]
+}
+
+/// A symbol of an electronic circuit protector, drawn at its printed size: a frame, the feed to a common line, and its
+/// channels. Where a part of the device is drawn apart the common line leaves the frame dashed.
+fn protector(key: StarterKey) -> Vec<Primitive> {
+    if key == K::Ecpreset {
+        return vec![rect((-2.5, -2.5), (2.5, 2.5)), text((-0.8, -1.0), 2.0, "R"), line((0.0, 2.5), (0.0, 5.0))];
+    }
+    let channels = key.protector_channels().unwrap_or_default();
+    let first = if has_feed(key) { CHANNEL_PITCH } else { 0.0 };
+    let last = first + f64::from(channels.max(1) - 1) * CHANNEL_PITCH;
+    let mut g = Vec::new();
+    if has_feed(key) {
+        // The feed, and the 0 V its electronics take.
+        g.extend([line((0.0, 15.0), (0.0, FEED_LINE)), line((0.0, -15.0), (0.0, -7.0)), line((-1.5, -7.0), (1.5, -7.0))]);
+    }
+    if channels > 0 && has_feed(key) {
+        g.push(rect((-5.0, -10.0), (last + 7.5, 11.0)));
+        g.push(line((0.0, FEED_LINE), (last, FEED_LINE)));
+    } else {
+        g.push(rect((-5.0, -10.0), (7.5, 11.0)));
+        let (from, to) = if has_feed(key) { (0.0, 10.0) } else { (-7.5, 0.0) };
+        g.extend(dashed(from, to, FEED_LINE));
+    }
+    g.extend((0..channels).flat_map(|i| protector_channel(first + f64::from(i) * CHANNEL_PITCH)));
+    g
+}
+
+/// Graphics of the sized keys (fuse banks, electronic circuit protectors, connectors).
 fn sized_graphics(key: StarterKey) -> Vec<Primitive> {
     if let Some(n) = key.fuse_bank_ways() {
         return fuse_bank(n);
+    }
+    if key.protector_channels().is_some() {
+        return protector(key);
     }
     Connector::of(key).map(Connector::graphics).unwrap_or_default()
 }
@@ -446,6 +506,19 @@ fn sized_connection_points(key: StarterKey, t: &dyn Fn(&str, f64, f64) -> Connec
         let on = |polarity, d| ConnectionPointDef { polarity: Some(polarity), ..d };
         let mut v = vec![on(Polarity::Plus, t("L+", -10.0, 20.0)), on(Polarity::Minus, t("M", -10.0, -15.0))];
         v.extend((1..=n).map(|i| t(&i.to_string(), pin_x(i, 10.0), -15.0)));
+        return v;
+    }
+    if let Some(n) = key.protector_channels() {
+        let on = |polarity, d| ConnectionPointDef { polarity: Some(polarity), ..d };
+        let first = if has_feed(key) { CHANNEL_PITCH } else { 0.0 };
+        let mut v = Vec::new();
+        if has_feed(key) {
+            v.extend([on(Polarity::Plus, t("L+", 0.0, 15.0)), on(Polarity::Minus, t("M", 0.0, -15.0))]);
+        }
+        if key == K::Ecpreset {
+            v.push(t("RST", 0.0, 5.0));
+        }
+        v.extend((0..n).map(|i| t(&(i + 1).to_string(), first + f64::from(i) * CHANNEL_PITCH, -15.0)));
         return v;
     }
     Connector::of(key).map(|c| c.connection_points(t)).unwrap_or_default()
@@ -815,7 +888,13 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Pinp => plug_pin(),
         K::Twist => twist(),
         K::Screen => screen(),
-        K::Fusebank4
+        K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
+        | K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
         | K::Fusebank10
@@ -1006,7 +1085,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Pinp => vec![side(PLUG_KEY, 0.0, -PIN_REACH)],
         // A cable mark has no connection points: it never touches a net.
         K::Twist | K::Screen => Vec::new(),
-        K::Fusebank4
+        K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
+        | K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
         | K::Fusebank10

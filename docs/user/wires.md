@@ -112,7 +112,7 @@ Some devices work one way round only: a power supply, a sensor, a coil with a di
   goes back. Typed: `setprop {"device": "-K01", "key": "has_polarity", "value": "yes"}` (`no`, or `as_symbol` to go back).
 
 Checks reports a device that has a polarity and is connected the wrong way round: **DC device connected the wrong way
-round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank and the supply points of
+round**. A power supply, the PNP proximity switch, the solid-state relay's input, a fuse bank, an electronic circuit protector and the supply points of
 PLC nodes, slots and IO-Link ports have a polarity. The coil, the solenoid valves and the lamp have their signs (`A1` and `X1`
 +, `A2` and `X2` -) but no polarity, as a plain one works either way round: switch it on for one with a diode or an LED.
 
@@ -260,7 +260,7 @@ line to the neutral is then at the lower voltage and one between the two lines a
 
 **Protected at**, beside **Incoming supply**, is the rating of the breaker or fuse ahead of the panel, which is on no page:
 `32 A`. Every wire and cable from the incoming supply, up to the first breaker or fuse drawn, is then sized for it in full
-([Checks](checks.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
+([Checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device)). It is blank until you type it, and blank says nothing.
 Clear it to go back to that. A company can set it in its standard: **Incoming supply protected at** under **Wires**.
 
 It counts for the potentials that follow the incoming supply, and for `L` and `L1`–`L3` while they have no supply. A potential with a

@@ -1,3 +1,4 @@
+pub(crate) mod help;
 pub(crate) mod ignored;
 pub(crate) mod joined;
 pub(crate) mod left_out;

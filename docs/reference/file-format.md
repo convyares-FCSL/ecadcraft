@@ -463,10 +463,13 @@ breaks a rule here is a read error, naming the field.
   `peak_limit`, `derating`, `climate` (a fan's airflow or a heater's power) and `diversity_group`.
 - **Protection.** A fuse or fuse terminal is `{"rating": {…}, "serves": "…"}`: what it supplies in one line of 1 to 64
   characters, its rating left out while nothing is rated. A fuse bank has `serves` and `marks` (each output's own
-  designation, at most 16 characters) by output number. `motor_breaker` has a `rated_current`,
+  designation, at most 16 characters) by output number. `electronic_protector` has a number of `channels`, `settings` (the
+  current each channel is set to, in amperes, by channel number), a `current_range`, `poles`, a `rated_voltage` and signal
+  `contacts`. `motor_breaker` has a `rated_current`,
   a `current_range` (`{low, high}` in amperes), a `trip_class`, a `breaking` capacity, `poles`, a `rated_voltage` and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
   `class30`) and auxiliary `contacts`.
-- **Power supply.** `psu` and `transformer` both have a `rated_frequency` (hertz), of the input.
+- **Rated frequency.** `psu`, `transformer` and `motor` have a `rated_frequency` in hertz, a supply's of its input: a number (`50.0`), a list of
+  two for a device made for both (`[50.0, 60.0]`), or a range (`{"low": 47.0, "high": 63.0}`).
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
   `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.

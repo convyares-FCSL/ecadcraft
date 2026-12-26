@@ -68,6 +68,12 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Mcb3
         | K::Mpcb3
         | K::Overload3
+        | K::Ecp2
+        | K::Ecp4
+        | K::Ecp8
+        | K::Ecpfeed
+        | K::Ecpchannel
+        | K::Ecpreset
         | K::Fuse
         | K::Psu
         | K::Pbno

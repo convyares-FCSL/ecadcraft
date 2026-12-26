@@ -1,5 +1,5 @@
 //! What the incoming supply is protected at, on a page added to the demo: the wires and cables from it are sized for that up
-//! to the first protective device drawn (docs/user/checks.md, "Wire or cable rated below its protective device").
+//! to the first protective device drawn (docs/user/checks/ratings.md, "Wire or cable rated below its protective device").
 
 use ecad_app::settings::potentials::INCOMING_PROTECTED_AT;
 use eframe::egui::Key;

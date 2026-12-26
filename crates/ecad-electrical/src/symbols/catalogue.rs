@@ -56,6 +56,8 @@ const PART: Kind = Kind::Fixed { exclusive: false };
 
 // Aliases, shared by several entries.
 const FUSE_BANK: &[&str] = &["fuse bank", "fuse block", "distribution", "protection"];
+const PROTECTOR: &[&str] =
+    &["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection"];
 const ISOLATOR: &[&str] = &[
     "isolator",
     "main isolator",
@@ -179,6 +181,13 @@ pub const STARTERS: &[Starter] = &[
     st(K::Mcb3, "MCB 3-pole", &["mcb", "breaker", "circuit breaker", "3-pole", "protection"], HEAD, cp(16)).of(SymbolFamily::Protection),
     st(K::Mpcb3, "Motor circuit breaker, 3-pole", MPCB, HEAD, cp(17)).of(SymbolFamily::Protection),
     st(K::Overload3, "Overload relay, 3-pole", OVERLOAD, HEAD, cp(18)).of(SymbolFamily::Protection),
+    // ---- Electronic circuit protectors: whole, or the feed with each channel where its load is.
+    st(K::Ecp2, "Electronic circuit protector, 2 channels", PROTECTOR, HEAD, cp(21)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp4, "Electronic circuit protector, 4 channels", PROTECTOR, HEAD, cp(22)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecp8, "Electronic circuit protector, 8 channels", PROTECTOR, HEAD, cp(23)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpfeed, "Electronic circuit protector, feed", PROTECTOR, HEAD, cp(24)).of(SymbolFamily::Protection).quiet_at(Quiet::AllBut(&["L+"])),
+    st(K::Ecpchannel, "Electronic circuit protector, channel", PROTECTOR, PART, cp(25)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
+    st(K::Ecpreset, "Electronic circuit protector, reset input", PROTECTOR, PART, cp(26)).of(SymbolFamily::Protection).quiet_at(Quiet::All),
     // ---- Sensors and field devices.
     st(K::Prox3, "Proximity switch, 3-wire PNP", &["proximity", "prox", "inductive", "sensor"], HEAD, sa(1)).of(SymbolFamily::Sensors),
     st(K::Floatno, "Float switch, NO", &["float", "level", "sensor"], Kind::Contact { make: true }, sa(2)).of(SymbolFamily::Sensors),

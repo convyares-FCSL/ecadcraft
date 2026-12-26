@@ -110,6 +110,14 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
             .with("drawn", drawn);
         out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), said, fix: None });
     }
+    if let Some((stored, drawn)) = crate::symbols::rules::channels_past(doc, c) {
+        let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+        let said = Sentence::new("{who} draws channel {drawn}; its Channels is {stored}")
+            .with("who", Fill::own(crate::devices::tags::tag_words(doc, c)))
+            .with("stored", stored)
+            .with("drawn", drawn);
+        out.push(Check { kind: Kind::SymbolMismatch, page, at, object: Object::Device(c), said, fix: None });
+    }
     for (t, stored) in crate::symbols::rules::pe_mismatches(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
         let point = format!("{}:{}", crate::devices::tags::tag_words(doc, c), crate::devices::merge::label_of(doc, t));

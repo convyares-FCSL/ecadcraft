@@ -191,6 +191,9 @@ impl Device {
                     let n = n.parse::<u8>().ok()?;
                     b.outputs.get(&n).map(ToString::to_string).filter(|t| !t.is_empty())
                 }
+                (DeviceType::Protection(crate::objects::devices::Protection::ElectronicProtector(p)), Some(n)) if n.parse::<u8>().is_ok() => {
+                    p.settings.get(&n.parse().ok()?).map(ToString::to_string)
+                }
                 (DeviceType::TerminalStrip(s), Some(p)) => s.fuse_rating(p),
                 _ => self.get(key).map(str::to_string),
             },
