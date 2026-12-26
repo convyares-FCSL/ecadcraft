@@ -240,6 +240,45 @@ pub(crate) fn end_names(
     ecad_electrical::wires::end_names::on_page(doc, page, quiet, height).into_iter().map(|n| (n.clone(), entity(&n))).collect()
 }
 
+/// The wire order numbers of `page` as they are drawn, in the colour of what is worked out: none at a line in `hidden`
+/// (a cable shown as a fan).
+pub(crate) fn order_numbers(
+    doc: &Document, page: PageId, hidden: &std::collections::BTreeSet<ecad_model::ItemId>, draw: &crate::styles::draw::DrawStyles,
+    colours: &ecad_model::palette::Sheet,
+) -> Vec<(ecad_electrical::wires::order_numbers::OrderNumber, Entity)> {
+    use ecad_model::look::{Look as _, TextKind};
+    let height = LOOK.text_style(doc, TextKind::WireLabel).height;
+    let mut out = Vec::new();
+    for n in ecad_electrical::wires::order_numbers::on_page(doc, page, height) {
+        if ecad_electrical::wires::routes::route_item(doc, n.route).is_some_and(|(_, item, _)| hidden.contains(&item)) {
+            continue;
+        }
+        let p = Vec3::new(n.at.x, n.at.y, 0.0);
+        let mut e = Entity {
+            handle: Handle(0),
+            common: Common { layer: LABEL_LAYER.into(), ..Common::default() },
+            kind: EntityKind::Text(Text {
+                insert: p,
+                align_pt: Some(p),
+                height,
+                value: n.text.clone(),
+                rotation: 0.0,
+                width_factor: 1.0,
+                oblique: 0.0,
+                style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
+                halign: if n.ends_here { HAlign::Right } else { HAlign::Center },
+                valign: VAlign::Middle,
+                backwards: false,
+                upside_down: false,
+            }),
+        };
+        draw.apply(&mut e, TextKind::WireLabel);
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(colours.color(ecad_model::palette::Meaning::Selection)));
+        out.push((n, e));
+    }
+    out
+}
+
 /// The quiet wire ends on `page` (cable reference ends): the ends a new wire
 /// never joins and that show no loose-end square. Derived from the document and the cables shown
 /// as fans (`fan`), never from what is on screen. Only a page with a

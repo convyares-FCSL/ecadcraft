@@ -105,6 +105,8 @@ pub struct Options {
     pub pending: bool,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
+    /// The pages show Wire order, so the files do.
+    pub wire_order: bool,
 }
 
 /// One DXF file made.
@@ -366,7 +368,7 @@ pub fn export(
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
-        let (mut d, _) = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour)?;
+        let (mut d, _) = super::printbook::printed_page(doc, *page, &Default::default(), fan, tol, &parts, reports, o.colour, o.wire_order)?;
         tidy(&mut d, doc, *page, o.colour);
         if o.text_weight == crate::styles::draw::TextWeight::Regular {
             crate::styles::draw::plain_text(&mut d, doc);

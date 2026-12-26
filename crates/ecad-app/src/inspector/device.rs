@@ -173,6 +173,12 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspec
         }
         fields::buttons(ui, sh, &s.buttons);
     });
+    if let (SectionKind::Wire, Some(ecad_electrical::properties::Target::Wire(wire)), Some(order)) = (s.kind, &s.target, &mut insp.wire_order) {
+        let summary = if order.run.chosen { tr!("inspector.wire_order.chosen") } else { tr!("inspector.wire_order.automatic") };
+        w::section(ui, &mut folded, full, "wire-order", tr!("inspector.wire_order.title"), summary, false, |ui| {
+            order.show(ui, *wire, writable, out);
+        });
+    }
     user_fields(ui, &mut folded, full, sh, s, s.kind.word());
     if !texts.is_empty() {
         let set = texts.iter().filter(|r| !r.inherited).count();

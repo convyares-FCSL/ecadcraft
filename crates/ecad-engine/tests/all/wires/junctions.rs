@@ -136,8 +136,8 @@ fn a_tee_dot_shows_in_the_raster_and_the_print() {
     assert_eq!(circles(&mut h), printed + ecad_electrical::wires::TEE_DOT_RADII.len(), "the dot prints");
 }
 
-/// A T whose line comes from a device's point has a stroke towards the end its wire shares a terminal with, whichever
-/// end that is; a line that carries no wire has none; `wiring.tee_direction` takes them off.
+/// A T whose line comes from a device's point has, in a project that draws angles, a stroke towards the end its wire
+/// shares a terminal with, whichever end that is; a line that carries no wire has none.
 #[test]
 fn a_tee_shows_which_end_its_wire_goes_to() {
     use ecad_electrical::wires::tee_marks::{TeeStroke, strokes_on_page};
@@ -146,6 +146,7 @@ fn a_tee_shows_which_end_its_wire_goes_to() {
         crate::common::place(&mut h, "coil", at);
     }
     let page = h.first_page();
+    h.run("setdefault", json!({"key": "wiring.tee_form", "value": "angle"})).unwrap();
     let doc = h.doc();
     let point = |tag: &str, label: &str| {
         let c = doc.components_tagged(tag)[0];
@@ -181,7 +182,86 @@ fn a_tee_shows_which_end_its_wire_goes_to() {
     h.cmdline("u");
     h.run("wire", json!({"points": pts(&[(pc.x, pc.y), (pc.x, y)])})).unwrap();
     assert_eq!(strokes_on_page(&h.doc(), page).len(), 1);
-    h.run("setdefault", json!({"key": "wiring.tee_direction", "value": "no"})).unwrap();
+    h.run("setdefault", json!({"key": "wiring.tee_form", "value": "dot"})).unwrap();
     assert!(strokes_on_page(&h.doc(), page).is_empty());
+    h.check();
+}
+
+/// A new project draws a T as a dot alone. As an angle it has no dot: the line ends 2 mm short of the T and slants to the line
+/// it lands on, in print and in a DXF; on the page in the window the whole line is there to edit, its end covered. A T whose way
+/// is open keeps its dot.
+#[test]
+fn a_tee_is_a_dot_or_an_angle() {
+    let mut h = H::new(0x0002_1120);
+    for at in [(50.0, 100.0), (250.0, 100.0), (150.0, 200.0)] {
+        crate::common::place(&mut h, "coil", at);
+    }
+    let page = h.first_page();
+    let doc = h.doc();
+    let place = |tag: &str, label: &str| {
+        let c = doc.components_tagged(tag)[0];
+        let t = doc.connection_points_of(c).find(|(_, t)| t.label.as_deref() == Some(label)).unwrap().0;
+        ecad_model::connectivity::derive::connection_point_positions(&doc, page).into_iter().find(|(x, _, _)| *x == t).unwrap().2
+    };
+    let (a, b, c) = (place("-K01", "A1"), place("-K02", "A1"), place("-K03", "A2"));
+    let y = a.y + 20.0;
+    h.run("wire", json!({"points": pts(&[(a.x, a.y), (a.x, y), (b.x, y), (b.x, b.y)])})).unwrap();
+    let tee: RouteId = id(&h.run("wire", json!({"points": pts(&[(c.x, c.y), (c.x, y)])})).unwrap(), "route");
+    let (rings, near) = (ecad_electrical::wires::TEE_DOT_RADII.len(), |p: Pt, x: f64, y: f64| p.near(Pt::new(x, y), 1e-6));
+    // The dots drawn at the T, the slants that start on its line, and where its line ends.
+    let printed = |h: &mut H| {
+        let doc = h.doc();
+        let (d, _) = ecad_engine::export::printbook::build_in(&doc, &[page], &Default::default(), 0.01, None, false, false).unwrap();
+        // The page lies somewhere on the book's sheet: the T is where the line across at its height is met.
+        let lines: Vec<(Pt, Pt)> = d
+            .model
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EntityKind::Line(l) => Some((Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y))),
+                _ => None,
+            })
+            .collect();
+        let slants = lines.iter().filter(|(p, q)| ((p.x - q.x).abs() - 2.0).abs() < 1e-6 && ((p.y - q.y).abs() - 2.0).abs() < 1e-6).count();
+        let circles = d.model.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_))).count();
+        let covers = d.model.iter().filter(|e| matches!(&e.kind, EntityKind::LwPolyline(p) if p.const_width > 1.0)).count();
+        (slants, circles, covers)
+    };
+    assert_eq!(dots(&mut h, page).len(), rings, "a new project has dots");
+    let (slants, circles, _) = printed(&mut h);
+    h.check();
+
+    h.run("setdefault", json!({"key": "wiring.tee_form", "value": "angle"})).unwrap();
+    assert!(dots(&mut h, page).is_empty(), "an angle has no dot");
+    assert_eq!(printed(&mut h), (slants + 1, circles - rings, 0), "one slant, no dot and nothing covered in print");
+    let ends = |h: &mut H, e: RouteId| {
+        let line = h.line_handle(page, e);
+        h.pv(|p, pg| pg.entities_of(p, page))
+            .iter()
+            .find(|e| e.handle == line)
+            .map(|e| match &e.kind {
+                EntityKind::LwPolyline(p) => p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect::<Vec<_>>(),
+                EntityKind::Line(l) => vec![Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y)],
+                other => panic!("{other:?}"),
+            })
+            .unwrap()
+    };
+    assert!(near(*ends(&mut h, tee).last().unwrap(), c.x, y), "the line to edit is whole");
+    let picture = h.p(|p| ecad_engine::pages::preview::preview_drawing(p, page)).unwrap();
+    let short = picture.model.iter().any(|e| match &e.kind {
+        EntityKind::Line(l) => near(Pt::new(l.b.x, l.b.y), c.x, y + 2.0),
+        EntityKind::LwPolyline(p) => p.vertices.last().is_some_and(|v| near(Pt::new(v.p.x, v.p.y), c.x, y + 2.0)),
+        _ => false,
+    });
+    assert!(short, "a picture of the page has the line cut back");
+    h.check();
+    // Moving the T's line along keeps it whole and landed.
+    let line = h.line_handle(page, tee);
+    h.run("move", json!({"handles": [line.hex()], "delta": [10, 0]})).unwrap();
+    assert!(near(*ends(&mut h, tee).last().unwrap(), c.x + 10.0, y));
+    h.check();
+    h.cmdline("u");
+    // A line with a free end carries no wire, so its T stays a dot.
+    h.run("wire", json!({"points": pts(&[(c.x + 20.0, y + 15.0), (c.x + 20.0, y)])})).unwrap();
+    assert_eq!(dots(&mut h, page).len(), rings);
     h.check();
 }

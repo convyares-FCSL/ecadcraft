@@ -216,15 +216,14 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, pending, colour)
+    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, Options { mono: !colour, pending, ..Options::default() })
 }
 
 /// [`build_in`] with the files of the images on the pages ([`crate::Project::images_for`]); without them an image prints
 /// as a lost one.
 #[allow(clippy::too_many_arguments)]
 fn build_with(
-    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
-    colour: bool,
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
@@ -236,8 +235,8 @@ fn build_with(
     let mut references = References::new(doc);
     let mut x = 0.0;
     for page in pages {
-        let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        let (d, map) = printed_page(doc, *page, images, fan, tol, &parts, reports, colour)?;
+        let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, o.pending);
+        let (d, map) = printed_page(doc, *page, images, fan, tol, &parts, reports, !o.mono, o.wire_order)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -305,17 +304,19 @@ fn build_with(
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
 /// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
-/// Print Book places these side by side; the DXF export writes each on its own.
+/// `wire_order` prints the wire order numbers with it. Print Book places these side by side; the DXF export writes each on its own.
 ///
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colour: bool,
+    reports: Option<&ReportModels>, colour: bool, wire_order: bool,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
-    let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
+    let extras = crate::project::Extras { wire_order, finished: true, ..Default::default() };
+    let (mut d, map) =
+        project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, extras, reports, &ecad_model::palette::sheet::PAPER)?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
@@ -374,11 +375,13 @@ pub struct Options {
     pub pending: bool,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
+    /// The pages show Wire order, so the sheets do.
+    pub wire_order: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
+        Options { mono: true, lineweights: true, pending: false, text_weight: crate::styles::draw::TextWeight::Semibold, wire_order: false }
     }
 }
 
@@ -445,7 +448,7 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let (mut scratch, mut sheets) = build_with(doc, pages, images, fan, tol, reports, o.pending, !o.mono)?;
+    let (mut scratch, mut sheets) = build_with(doc, pages, images, fan, tol, reports, o)?;
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
     if o.text_weight == crate::styles::draw::TextWeight::Regular {
         crate::styles::draw::plain_text(&mut scratch, doc);

@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::order::WireRun;
 use super::wires::{self as rules, Conflict, NetChoice, Numbered, PotentialRow, WireSettingsChange, Wires};
 use crate::checks::CheckRow;
 use crate::commands::input::MAX_HANDLES;
@@ -132,6 +133,9 @@ pub struct NetReply {
     pub continuations: BTreeSet<String>,
     /// The pages it is drawn on, in page order.
     pub pages: Vec<NetPage>,
+    /// The order it is wired in: one run of wires, or one for each part a jumper bar or a bridge joins
+    /// (`wireorder` changes it).
+    pub runs: Vec<WireRun>,
 }
 impl Reply for NetReply {}
 

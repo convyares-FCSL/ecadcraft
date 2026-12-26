@@ -36,7 +36,7 @@ use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::{Operator, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
-use super::trace::{contact_points, crossed, load_side, pair};
+use super::trace::{contact_points, crossed, pair};
 
 /// Most nets one source's walk visits.
 pub const MAX_TREE_NETS: usize = 4096;
@@ -294,7 +294,7 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
             DeviceType::Protection(_) => match protective_kind(doc, *c) {
                 Some(ProtectionKind::FuseBank) => {
                     let mut outs: Vec<String> =
-                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| load_side(ProtectionKind::FuseBank, l)).collect();
+                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| ProtectionKind::FuseBank.load_side(l)).collect();
                     outs.sort_by_key(|l| (l.parse::<u32>().unwrap_or(u32::MAX), l.clone()));
                     outs.dedup();
                     out.extend(outs.into_iter().map(|o| (SourceKey { device: *c, output: Some(o) }, SourceType::FuseBankOutput)));
@@ -344,7 +344,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
         SourceType::FuseBankOutput => doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect(),
         SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::MotorBreaker | SourceType::FuseTerminal => {
             let Some(kind) = protective_kind(doc, c) else { return Vec::new() };
-            doc.connection_points_of(c).filter(|(t, _)| load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
+            doc.connection_points_of(c).filter(|(t, _)| kind.load_side(&label(doc, *t))).map(|(t, _)| t).collect()
         }
         SourceType::StripFuse => crate::terminal_strips::terminal_blocks::positions(doc, c)
             .into_iter()
@@ -370,7 +370,7 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
     let Some(kind) = protective_kind(doc, key.device) else { return Vec::new() };
     let feeds =
         |x: &ecad_model::ConnectionPoint| ty != SourceType::FuseBankOutput || !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus);
-    let points = doc.connection_points_of(key.device).filter(|(t, x)| !load_side(kind, &label(doc, *t)) && feeds(x));
+    let points = doc.connection_points_of(key.device).filter(|(t, x)| !kind.load_side(&label(doc, *t)) && feeds(x));
     points.map(|(t, _)| t).collect()
 }
 
@@ -529,7 +529,7 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
         return Reach::Cross(drawn.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default());
     }
     if let Some(kind) = protective_kind(doc, c) {
-        if load_side(kind, &l) {
+        if kind.load_side(&l) {
             return Reach::Stop;
         }
         let keys = device_sources(doc, c).into_iter().map(|(k, _)| k).collect();

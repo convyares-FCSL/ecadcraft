@@ -95,7 +95,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
@@ -205,7 +205,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
@@ -392,7 +392,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,

@@ -104,6 +104,20 @@ impl ProtectionKind {
         }
     }
 
+    /// Whether the pin labelled `label` is on the load side of an overcurrent protective device of this kind: the
+    /// even-numbered pins of a fuse, a fuse terminal, an MCB, a motor circuit breaker and an RCBO (and an RCBO's `N2`); a
+    /// fuse bank's numbered outputs. An RCD and an overload relay have none: they pass on what feeds them.
+    pub fn load_side(self, label: &str) -> bool {
+        let n = label.parse::<u32>().ok();
+        let even = n.is_some_and(|n| n % 2 == 0 && n > 0);
+        match self {
+            ProtectionKind::FuseBank => n.is_some_and(|n| n >= 1),
+            ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb | ProtectionKind::MotorBreaker => even,
+            ProtectionKind::Rcbo => label == "N2" || even,
+            ProtectionKind::Rcd | ProtectionKind::Overload => false,
+        }
+    }
+
     /// A device of this kind with nothing rated.
     pub fn empty(self) -> Protection {
         match self {

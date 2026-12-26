@@ -91,6 +91,50 @@ impl Interactive for JoinWires {
     }
 }
 
+// ---------------------------------------------------------------- Turn
+
+/// `wireorder`: click a T to wire it the next way round, until Enter.
+pub(crate) fn wireorder(s: &Session) -> R<Box<dyn Interactive>> {
+    can_start(s)?;
+    Ok(Box::new(Safe(Turn)))
+}
+
+struct Turn;
+
+impl Turn {
+    fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        match i {
+            Input::Point(p) => {
+                let tol = pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
+                let tee = read(s, |proj, page| Ok(ecad_electrical::wires::tee_marks::tee_at(proj.ledger.document(), page, pt(p), tol)));
+                let Some((line, end)) = tee.map_err(other)? else {
+                    return Err(other("No T there. Click where a line ends on another line."));
+                };
+                let r = commit(s, "wireorder", &json!({"line": line.hex(), "end": if end == 0 { "A" } else { "B" }}))?;
+                let points = r.pointer("/run/points").and_then(Value::as_array).into_iter().flatten();
+                let words: Vec<&str> = points.filter_map(|x| x.get("label").and_then(Value::as_str)).collect();
+                s.echo(format!("Wired {}.", words.join(" \u{2192} ")));
+                Ok(Step::Continue)
+            }
+            Input::Enter | Input::Cancel => Ok(Step::Done),
+            Input::Text(t) => Err(not_a_point(&t)),
+            _ => Ok(Step::Continue),
+        }
+    }
+}
+
+impl Interactive for Turn {
+    fn name(&self) -> &'static str {
+        "WIREORDER"
+    }
+    fn prompt(&self, _s: &Session) -> Prompt {
+        Prompt::new("Click a T to wire it the next way", Accept::POINT)
+    }
+    fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
+        safely(s, "wireorder", |s| self.step(s, i))
+    }
+}
+
 // ---------------------------------------------------------------- Draw a Potential
 
 /// `potentialline`: pick the potential, then click where its line starts and where it ends; the next line is of the same

@@ -409,13 +409,13 @@ fn fed_at(doc: &Document, supply: DeviceId, c: DeviceId, t: ConnectionPointId, s
     let Some(point) = doc.connection_points().get(&t) else { return Feeds::Other };
     let label = point.label.as_deref().unwrap_or_default();
     match trace::overcurrent_kind(doc, c) {
-        Some(kind) if trace::load_side(kind, label) || point.protective_earth => Feeds::Other,
+        Some(kind) if kind.load_side(label) || point.protective_earth => Feeds::Other,
         Some(ProtectionKind::FuseBank) if point.polarity == Some(Polarity::Minus) => Feeds::Other,
         Some(ProtectionKind::FuseBank) => {
             let mut amps = 0.0;
             for (out, x) in doc.connection_points_of(c) {
                 let label = x.label.as_deref().unwrap_or_default();
-                if !trace::load_side(ProtectionKind::FuseBank, label) {
+                if !ProtectionKind::FuseBank.load_side(label) {
                     continue;
                 }
                 match trace::amps_of(doc, c, Some(label)) {

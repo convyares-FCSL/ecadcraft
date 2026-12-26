@@ -221,6 +221,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
+    Entry::of::<ecad_electrical::wires::commands::order::Wireorder>().interactive(crate::wires::interact::wireorder),
     Entry::of::<net::Potential>(),
     Entry::of::<net::Wiretype>(),
     Entry::of::<net::Wiresettings>(),

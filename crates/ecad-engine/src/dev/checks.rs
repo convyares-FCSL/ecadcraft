@@ -20,8 +20,8 @@ pub struct ProjectionInputs {
     /// Cables shown in fan view: the fresh projection uses the same views.
     pub views: std::collections::BTreeSet<ecad_model::CableId>,
     pub tolerance: f64,
-    /// Show Hidden Text: the fresh projection draws hidden texts the same way.
-    pub hidden_text: bool,
+    /// What the pages show beside the drawing: the fresh projection shows the same.
+    pub extras: crate::project::Extras,
     /// The report models the pages were drawn from, when these are older than `doc`; none: they are worked out here.
     pub reports: Option<ecad_electrical::reports::kept::ReportModels>,
     /// The project's pending flag, so the fresh frame shows the same Rev box.
@@ -308,7 +308,7 @@ pub fn verify_projection(inputs: &ProjectionInputs) -> Check {
             &p.map,
             &inputs.views,
             inputs.tolerance,
-            inputs.hidden_text,
+            inputs.extras,
             inputs.pending,
             p.sheet,
             reports.as_ref(),
@@ -333,7 +333,7 @@ pub fn verify_projection(inputs: &ProjectionInputs) -> Check {
             &p.map,
             &inputs.views,
             inputs.tolerance,
-            inputs.hidden_text,
+            inputs.extras,
             inputs.pending,
             p.sheet,
             reports.as_ref(),
