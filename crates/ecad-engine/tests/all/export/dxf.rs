@@ -70,6 +70,60 @@ fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
     (v, files)
 }
 
+/// A wire's T in a DXF is as in print: a filled dot, one closed line as wide as its radius, in ink; or, in a project that
+/// draws angles, no dot, the line ends 2 mm short of the T, with a slant from there to the line it lands on.
+#[test]
+fn a_tee_is_a_filled_dot_or_an_angle_in_a_dxf() {
+    let mut h = H::new(0xdf_33);
+    for at in [(50.0, 100.0), (250.0, 100.0), (150.0, 200.0)] {
+        place(&mut h, "coil", at);
+    }
+    let page = h.first_page();
+    let doc = h.doc();
+    let point = |tag: &str, label: &str| {
+        let c = doc.components_tagged(tag)[0];
+        let t = doc.connection_points_of(c).find(|(_, t)| t.label.as_deref() == Some(label)).unwrap().0;
+        ecad_model::connectivity::derive::connection_point_positions(&doc, page).into_iter().find(|(x, _, _)| *x == t).unwrap().2
+    };
+    let (a, b, c) = (point("-K01", "A1"), point("-K02", "A1"), point("-K03", "A2"));
+    let y = a.y + 20.0;
+    h.run("wire", json!({"points": pts(&[(a.x, a.y), (a.x, y), (b.x, y), (b.x, b.y)])})).unwrap();
+    h.run("wire", json!({"points": pts(&[(c.x, c.y), (c.x, y)])})).unwrap();
+    // The dots, the slants of 2 mm by 2 mm, and how near the T an end of an upright line comes.
+    let read = |h: &mut H| {
+        let (_, files) = export(h, json!({"colour": "mono"}));
+        let d = &files[0].2;
+        let (mut dots, mut slants, mut ends) = (0, Vec::new(), Vec::new());
+        for e in d.model.iter() {
+            match &e.kind {
+                EntityKind::LwPolyline(p) if p.closed && p.vertices.len() == 2 && p.vertices.iter().all(|v| v.bulge == 1.0) => {
+                    assert!((p.const_width - ecad_electrical::wires::TEE_DOT_RADIUS).abs() < 1e-9 && e.common.color == Color::Index(7), "{e:?}");
+                    dots += 1;
+                }
+                EntityKind::Line(l) => {
+                    let (x, y) = ((l.a.x - l.b.x).abs(), (l.a.y - l.b.y).abs());
+                    if (x - 2.0).abs() < 1e-6 && (y - 2.0).abs() < 1e-6 {
+                        slants.push(l.a);
+                    }
+                    ends.extend([l.a.xy(), l.b.xy()]);
+                }
+                EntityKind::LwPolyline(p) => ends.extend(p.vertices.iter().map(|v| v.p)),
+                _ => {}
+            }
+        }
+        (dots, slants, ends)
+    };
+    let (dots, slants, _) = read(&mut h);
+    assert_eq!((dots, slants.len()), (1, 0), "a dot");
+    h.run("setdefault", json!({"key": "wiring.tee_form", "value": "angle"})).unwrap();
+    let (dots, slants, ends) = read(&mut h);
+    assert_eq!((dots, slants.len()), (0, 1), "an angle");
+    let from = slants[0].xy();
+    assert!(ends.iter().filter(|p| p.dist(from) < 1e-6).count() >= 2, "the line ends where the slant starts: {from:?} {ends:?}");
+    let tee = ecad_canvas::geom::Vec2::new(from.x, from.y - 2.0);
+    assert!(ends.iter().all(|p| p.dist(tee) > 1e-6), "nothing is drawn on to the T");
+}
+
 /// Each insert's place and angle: (x, y, rotation), rounded to 0.001.
 fn insert_places(d: &Drawing) -> Vec<(i64, i64, i64)> {
     let r = |v: f64| (v * 1000.0).round() as i64;

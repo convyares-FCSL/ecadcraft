@@ -25,6 +25,8 @@ pub struct CanvasState {
     pub rect: Option<Rect>,
     /// How the page lies on the screen.
     pub xf: Option<Xf>,
+    /// Where the owner's ground is painted: over the page's background and under all that is drawn on it.
+    pub ground: Option<egui::layers::ShapeIdx>,
     /// The object under the pointer.
     pub hover: Option<Handle>,
     /// Where the cursor is, on the page: on a snap, a path or the grid. `None`: the pointer is elsewhere.

@@ -29,6 +29,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
     let p = &ui.painter_at(xf.rect);
     let bg = Rgb(t.canvas.r(), t.canvas.g(), t.canvas.b());
     p.rect_filled(xf.rect, 0.0, t.canvas);
+    app.canvas.ground = Some(p.add(Shape::Noop));
     ensure_list(app, xf, ui.ctx());
     grid::draw_grid(app, p, xf);
     let lineweights = app.session.settings.lwdisplay;

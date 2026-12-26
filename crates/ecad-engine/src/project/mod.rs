@@ -255,11 +255,11 @@ pub(crate) fn device_reference_entity(
     e
 }
 
-/// One piece of a jumper bar on the jumper bar layer: a dashed segment of its line, or a ring of a dot.
+/// One piece of a jumper bar on the jumper bar layer: a dashed segment of its line, or a dot.
 pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_bars::JumperBarPart, handle: Handle) -> Entity {
     let (kind, linetype) = match part.dot {
-        Some(radius) => (ecad_model::Primitive::Circle { center: part.a, radius }, "Continuous"),
-        None => (ecad_model::Primitive::Line { a: part.a, b: part.b }, ecad_electrical::locations::LINETYPE),
+        Some(radius) => (dot_kind(part.a, radius), "Continuous"),
+        None => (kind_for_primitive(&ecad_model::Primitive::Line { a: part.a, b: part.b }), ecad_electrical::locations::LINETYPE),
     };
     Entity {
         handle,
@@ -270,7 +270,7 @@ pub(crate) fn jumper_bar_entity(part: &ecad_electrical::terminal_strips::jumper_
             lineweight: Lineweight::Mm100(ecad_electrical::cables::words::WIRE_WEIGHT),
             ..Common::default()
         },
-        kind: kind_for_primitive(&kind),
+        kind,
     }
 }
 
@@ -404,7 +404,9 @@ pub fn project_page_pending(
     project_page_kept(doc, page, base, prev, fan, tol, &frame, extras, reports, None, colours)
 }
 
-/// The first part number of a T's strokes, after its dot's rings.
+/// The part of a T that is its dot.
+const TEE_DOT: u8 = 0;
+/// The first part number of a T's strokes, after its dot.
 const TEE_STROKE: u8 = 8;
 /// The part of a T that covers the last piece of a line that turns there.
 const TEE_COVER: u8 = 10;
@@ -728,12 +730,10 @@ pub(crate) fn project_page_kept(
                 above.push((line, vec![h]));
             }
         }
-        let rings: &[f64] = if turns.is_empty() { &ecad_electrical::wires::TEE_DOT_RADII } else { &[] };
-        for (ring, radius) in (0u8..).zip(rings.iter().copied()) {
-            let h = prev.tee(r, end, ring).unwrap_or_else(|| d.new_handle());
-            let kind = kind_for_primitive(&ecad_model::Primitive::Circle { center: at, radius });
-            ents.push(Entity { handle: h, common: common.clone(), kind });
-            map.insert_tee(r, end, ring, h);
+        if turns.is_empty() {
+            let h = prev.tee(r, end, TEE_DOT).unwrap_or_else(|| d.new_handle());
+            ents.push(Entity { handle: h, common: common.clone(), kind: dot_kind(at, ecad_electrical::wires::TEE_DOT_RADIUS) });
+            map.insert_tee(r, end, TEE_DOT, h);
         }
         for s in turns {
             let part = TEE_STROKE + s.towards;
@@ -1445,6 +1445,21 @@ fn end_line_at(kind: &mut ecad_canvas::doc::EntityKind, at: ecad_model::Pt, to: 
         }
         _ => {}
     }
+}
+
+/// A filled dot: a closed line round the middle of its radius, as wide as the radius, so the dot is of its line's colour
+/// on screen, in print and in a DXF.
+pub(crate) fn dot_kind(center: ecad_model::Pt, radius: f64) -> ecad_canvas::doc::EntityKind {
+    let side = |x: f64| ecad_model::Pt::new(center.x + x, center.y);
+    let mut kind = kind_for_primitive(&ecad_model::Primitive::Polyline {
+        vertices: vec![side(-radius / 2.0), side(radius / 2.0)],
+        closed: true,
+        bulges: ecad_model::Bulges::from_values([1.0, 1.0]),
+    });
+    if let ecad_canvas::doc::EntityKind::LwPolyline(p) = &mut kind {
+        p.const_width = radius;
+    }
+    kind
 }
 
 /// What covers the last piece of a line that turns at the T `at`, back to where its stroke starts: a wide line in the

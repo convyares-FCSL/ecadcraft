@@ -200,4 +200,3 @@ the **ECAD command** field, **Run**, and the reply under it, plus the read-only 
 - Tab does not cycle through connection points under the cursor. A typed point attaches only when
   it is exactly a connection point's point.
 - Markers are drawn only in the main drawing area.
-- Grid dots are painted over the drawing, so a dot can sit on a wire.

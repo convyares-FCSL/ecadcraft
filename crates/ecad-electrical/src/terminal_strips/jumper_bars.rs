@@ -50,14 +50,14 @@ pub const LAYER: &str = "ecad.jumper_bar";
 /// Said when a jumper bar line is moved or stretched.
 pub const JUMPER_BAR_DERIVED: &str = "A jumper bar line is drawn from its jumper bar: select it and use Extend, Shorten, Split, Hide or Delete (Jumper bar). Erasing it deletes the jumper bar; to keep the jumper bar and only stop drawing it, use Hide.";
 
-/// One piece of a drawn jumper bar: a segment of its line, or a ring of the dot on a terminal it joins.
+/// One piece of a drawn jumper bar: a segment of its line, or the dot on a terminal it joins.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JumperBarPart {
     pub strip: DeviceId,
     pub n: u32,
     pub a: Pt,
     pub b: Pt,
-    /// A ring of a dot, its radius, round `a` (`b` is the same point); the rings are a wire T's.
+    /// A dot, its radius, round `a` (`b` is the same point); it is as big as a wire T's.
     pub dot: Option<f64>,
 }
 
@@ -97,7 +97,7 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<JumperBarPart> {
         for cell in row.cells.iter().filter(|c| l.raised && unit.has(c)) {
             let Some(n) = unit.bar_of(&cell.key) else { continue };
             let at = point(cell.at, l.off);
-            out.extend(crate::wires::TEE_DOT_RADII.map(|r| JumperBarPart { strip: unit.strip, n, a: at, b: at, dot: Some(r) }));
+            out.push(JumperBarPart { strip: unit.strip, n, a: at, b: at, dot: Some(crate::wires::TEE_DOT_RADIUS) });
             // The dot is on the terminal's wire; where no wire runs there, a lead takes it to the clamp.
             if !on_a_wire(doc, page, at) {
                 out.push(JumperBarPart { strip: unit.strip, n, a: point(cell.at, row.clear), b: at, dot: None });

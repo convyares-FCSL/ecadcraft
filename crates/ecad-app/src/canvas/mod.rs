@@ -10,7 +10,7 @@
 //!
 //! # Semantics
 //! - Everything painted here is overlay: egui shapes over the page, never entities, so none of it
-//!   can reach a plot.
+//!   can reach a plot. The grid alone lies under what is drawn, at the place the page view keeps for it.
 //! - **Update map.** What is painted from the project is cached per (project serial, change
 //!   count, page, selection, sheet), the key the app already keeps for the Properties section
 //!   (`App::seen`'s `props_seen`), and read again only when that key moves: a frame with the same key
@@ -158,7 +158,7 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
         let pitch = if d.gridunit.x > 0.0 { d.gridunit.x } else { sheet::GRID_MM };
         sheet::Grid { pitch, lines: t.shell.state.grid_lines, major: d.gridmajor }
     });
-    sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid);
+    sheet::paint(&painter, &xf, sheet, &st.page.frames, rect, grid, t.cad.canvas.ground);
     markers::paint(&painter, &xf, sheet, t, &st.page);
     if leader::paint(&painter, sheet, &mut st.leader, now) {
         ctx.request_repaint();
