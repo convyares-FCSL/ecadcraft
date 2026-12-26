@@ -102,7 +102,7 @@ fn closed_word_sets_are_listed() {
         ("projectprops", r#"colour_style?: "code2"|"code3"|"name""#),
         ("projectprops", r#"tag_case?: "upper"|"typed""#),
         ("projectprops", r#"revision_pending?: "star"|"draft"|"off""#),
-        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"bom-location"|"terminal_blocks"|"cables"|"plcnodes"|"iolist""#),
+        ("newpage", r#"generated?: "cover"|"contents"|"revisions"|"bom-location"|"terminal_blocks"|"plcnodes"|"iolist""#),
         ("newpage", r#"style?: "table"|"graphic""#),
         ("bom", r#"group?: "location"|"part""#),
         ("printbook", r#"colour?: "mono"|"colour""#),

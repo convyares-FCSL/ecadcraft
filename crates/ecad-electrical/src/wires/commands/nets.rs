@@ -704,7 +704,7 @@ impl Generic for Net {
 }
 
 impl Generic for Wirenumber {
-    const TITLE: &'static str = "Fix Wire Number";
+    const TITLE: &'static str = "Edit Wire Number";
 
     fn check(p: &WirenumberParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         if p.value.is_none() && p.fixed.is_none() {
