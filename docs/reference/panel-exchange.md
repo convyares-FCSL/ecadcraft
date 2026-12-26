@@ -38,8 +38,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 **Which devices.** Every device whose location is the enclosure's, or one under it with no enclosure of its own between,
 except those mounted `elsewhere`, in natural
 tag order (`-K2` before `-K10`), untagged devices last by id. `placement: null` is a device not in panel yet; a
-3D program sets it aside. `size: null` is a device with no datasheet size; a 3D program draws a placeholder and
-says so.
+3D program says so. `size: null` is a device with no datasheet size, of which a 3D program can make no box.
 
 **Locations.** An enclosure's location may be at the top level (`+CP1`) or under another (`+CP1+A`). A designation is for
 people to read: a reader takes nothing from its parts. That `+CP1+A` and `+CP1+B` start alike does not say that the two

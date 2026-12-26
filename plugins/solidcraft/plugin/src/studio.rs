@@ -14,13 +14,14 @@
 
 use serde_json::{Value, json};
 
+use crate::block::Block;
 use crate::design::{self, World};
 use crate::entries::{GRANT, granted};
 use crate::facing::{Flat, Pose};
-use crate::layout::Block;
 use crate::part_view::{Line, Mm, Region};
 use crate::picture::{self, Picture};
 use crate::silhouette::{self, Rows};
+use crate::waiting::REINSTALL;
 use crate::{Error, Host};
 
 /// The sheet's name in the temporary drawing.
@@ -116,7 +117,7 @@ impl Studio {
             let args = json!({"occurrence": s.path.last(), "path": s.path, "space": "world", "matrix": s.matrix(), "move_grounded": true});
             host.run("occurrence.move", &args)?;
         }
-        design::measure(host, Some(bodies)).map(|(world, _)| world)
+        design::measure(host, Some(bodies))
     }
 
     /// The drawing, on a sheet that takes a part `largest` millimetres wide or high.
@@ -148,8 +149,8 @@ impl Studio {
                     r => r.map(|_| ())?,
                 }
             }
-            let (world, _) = design::measure(host, Some(&s.bodies))?;
-            flat = Block::around("drawn", world.values().map(design::Measured::block)).map_or(flat, |b| s.pose.side.flat_box(&b));
+            let world = design::measure(host, Some(&s.bodies))?;
+            flat = Block::around("drawn", world.values().map(|m| &m.block)).map_or(flat, |b| s.pose.side.flat_box(&b));
             here = checkpoint(host)?;
         }
         let front = self.view(host, s, &flat, [0.0, 0.0], &here)?;
@@ -205,7 +206,7 @@ impl Studio {
         let path = format!("grant:{GRANT}/{}", self.file);
         let made = host.run("drawing.export", &json!({"sheet": SHEET, "format": "svg", "path": path})).map_err(|e| match e {
             Error::Permission(s) => Error::Permission(format!(
-                "{s}: SolidCraft writes each view to a file, so install ECAD Panel again and approve both its `file` commands and the folder `{GRANT}` (read and write)"
+                "{s}: SolidCraft writes each view to a file, so both its `file` commands and the folder `{GRANT}` (read and write) have to be approved: {REINSTALL}"
             )),
             other => other,
         })?;

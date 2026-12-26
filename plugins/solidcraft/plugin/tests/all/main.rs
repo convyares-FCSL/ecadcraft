@@ -1,10 +1,11 @@
 //! The plugin's tests, natively: one test executable, one module per area.
 
-mod again;
+mod boxes;
+mod built;
 mod common;
 mod entries;
 mod exchange;
-mod layout;
+mod go;
 mod links;
 mod panel_drawing;
 mod scan;

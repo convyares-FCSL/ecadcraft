@@ -10,7 +10,7 @@
 //!
 //! Excludes: which face a part is on (`standing`, `send`).
 
-use crate::layout::Block;
+use crate::block::Block;
 use crate::part_view::Mm;
 
 /// A face of the enclosure. Left and right are as seen from the front.

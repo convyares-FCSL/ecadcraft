@@ -1,18 +1,17 @@
-//! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then sends it back as it
-//! stands in 3D, from which ECAD lays its panel out.
+//! ECAD's panel plugin for SolidCraft: brings the data of an ECAD panel into a design of the finished cabinet, takes from the person
+//! which part is which device, and sends the panel back as it stands in 3D, from which ECAD lays its panel out.
 //!
-//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`) with two main entries:
-//! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
-//!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`. In the
-//!   design that holds the panel already it brings in what ECAD changed (`again`).
-//! - `send`: writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`). Its entries:
+//! - `import` reads a `*.panel.json` from the approved folder and keeps its data in the design (`entries`, `record`). It draws nothing.
+//!   `import-picked` is the ribbon's button, and `import-text` is for agents.
+//! - `assign`, `unassign` and `assign-by-name` say which part the mounting plate, the door, the enclosure and each device is;
+//!   `detailed` and `outline` choose how `send` draws one (`links`). `goto` shows it (`go`), `refresh` lists them all again.
+//! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
+//! - `send` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
 //!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
+//! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! `import-text` is `import` for agents, and `open-import` is the workspace's button, which opens its
-//! form. What an entry says when it is done is shown to the person as well as returned ([`Host::say`]).
-//!
-//! `devices`, `goto`, `assign` and `unassign` list the panel's devices with the part in 3D each is, and link them by hand;
-//! `detailed` and `outline` choose how `send` draws them (`links`).
+//! What an entry says when it is done is shown to the person as well as returned ([`Host::say`]).
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the JSON formats only
@@ -20,24 +19,29 @@
 //!
 //! Excludes: anything ECAD does (exporting, laying the panel out from the file).
 
-mod again;
+pub mod block;
+mod boxes;
 mod design;
 mod door;
 pub mod entries;
 pub mod exchange;
 pub mod facing;
+mod go;
 mod kept;
-pub mod layout;
 pub mod links;
 pub mod panel_drawing;
 pub mod panels;
 pub mod part_view;
+mod pick;
 pub mod picture;
+mod record;
+mod role;
 pub mod scan;
 mod send;
 pub mod shape;
 pub mod silhouette;
 pub mod standing;
+mod stood;
 mod studio;
 pub mod waiting;
 
@@ -112,11 +116,12 @@ pub trait Host {
     fn progress(&mut self, fraction: f32, message: &str);
     /// Show the person what a run did, in its finish message.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's panel: the last result as `lines` and the table of the panels waiting.
-    fn show(&mut self, lines: &[String], waiting: &[waiting::Waiting]);
-    /// Fill the panel of devices: `lines` above the table and its rows. With no rows given it changes those lines only and leaves
-    /// the rest as it is.
-    fn show_devices(&mut self, lines: &[String], rows: Option<&[links::Row]>);
+    /// Fill the plugin's panel: `lines` under Last result, and the rows of the list.
+    fn show(&mut self, lines: &[String], rows: &[links::Row]);
+    /// Keep `value` in the plugin's own settings of this user, for the design that is open.
+    fn remember(&mut self, value: &Value) -> Result<(), Error>;
+    /// What [`Host::remember`] kept last, when it was for the design that is open.
+    fn remembered(&mut self) -> Result<Option<Value>, Error>;
     /// Note a cause that SolidCraft adds to the error when it stops the run itself.
     fn note(&mut self, cause: &str);
     /// Open the form of `entry` in SolidCraft's window, filled in with `values`.
@@ -128,22 +133,29 @@ pub trait Host {
 /// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// Most characters on one line of the panel of panels waiting, which draws each in one row and does not wrap it.
-const PANEL_LINE_CHARS: usize = 44;
+/// Most characters on one line of the panel: what fits in it at the width SolidCraft gives its Browser, as a table does not wrap.
+pub const PANEL_LINE_CHARS: usize = 30;
 
-/// `message` as lines of at most `width` characters for a panel: a new one after each `;`, broken between words.
-fn panel_lines(message: &str, width: usize) -> Vec<String> {
+/// `parts` as lines for the panel, each part beginning a new one, broken between words.
+pub(crate) fn panel_lines(parts: &[&str]) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for part in message.split_inclusive("; ") {
+    for part in parts {
         let mut line = String::new();
         for word in part.split_whitespace() {
-            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            let mut rest = word;
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > PANEL_LINE_CHARS {
                 lines.push(std::mem::take(&mut line));
+            }
+            // A path has no spaces to break at.
+            while let Some((at, _)) = rest.char_indices().nth(PANEL_LINE_CHARS).filter(|_| line.is_empty()) {
+                let (first, after) = rest.split_at(at);
+                lines.push(first.to_string());
+                rest = after;
             }
             if !line.is_empty() {
                 line.push(' ');
             }
-            line.push_str(word);
+            line.push_str(rest);
         }
         if !line.is_empty() {
             lines.push(line);
@@ -164,52 +176,28 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     };
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
-        "import-selected" => entries::import_selected(host, &params)?,
-        "refresh" => {
-            let reply = waiting::refresh(host, &params)?;
-            if params["workspace"].is_string() {
-                links::opened(host);
-            }
-            reply
-        }
-        "devices" => links::devices(host)?,
-        "goto" => links::goto(host, &params)?,
+        "import-picked" => entries::import_picked(host, &params)?,
+        "open" => links::open(host)?,
+        "refresh" => links::show(host, "")?,
+        "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host, &params)?,
         "unassign" => links::unassign(host, &params)?,
+        "assign-by-name" => links::assign_by_name(host)?,
+        "make-box" => boxes::make_box(host, &params)?,
         "send" | "send-with" => send::send(host, &params)?,
         "detailed" | "outline" => links::draw_as(host, &params, entry)?,
-        "open-import" => {
-            host.open_form("import", &Value::Object(Default::default()))?;
-            Value::Object(Default::default())
-        }
         _ => {
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; the entries are import, import-text, send, send-with, refresh, devices, goto, assign, unassign, detailed and outline"
+                    "there is no entry `{entry}`; the entries are import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, detailed, outline, send and send-with"
                 ),
             ));
         }
     };
     if let Some(message) = reply["message"].as_str() {
         host.say(message);
-        match entry {
-            "goto" => return Ok(reply.to_string()),
-            "assign" | "unassign" | "detailed" | "outline" => {
-                links::show(host, message)?;
-                return Ok(reply.to_string());
-            }
-            "import" | "import-text" | "import-selected" => links::imported(host, reply["components"].as_u64()),
-            _ => {}
-        }
-        // Filling the panel takes out what it showed, so the table is filled again. A run that did without the folder may do
-        // without its approval, and SolidCraft ends a run that asks for a file with none.
-        let used_folder = match entry {
-            "import" | "import-text" => params["exchange"].is_null(),
-            _ => true,
-        };
-        let waiting = if used_folder { waiting::panels(host)?.unwrap_or_default() } else { Vec::new() };
-        host.show(&panel_lines(message, PANEL_LINE_CHARS), &waiting);
+        links::show(host, message)?;
     }
     Ok(reply.to_string())
 }

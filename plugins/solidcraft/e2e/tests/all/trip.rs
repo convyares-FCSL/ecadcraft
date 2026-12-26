@@ -3,7 +3,7 @@
 //! - what comes back is where it stands in 3D, and the parts list changes only where an answer said so;
 //! - a part moved on one side only moves the other, or stays, without a question; one moved on both is asked about;
 //! - a step holds what changed and nothing else, and the project file grows by that;
-//! - what ECAD adds, retags and resizes comes into the same design, and nothing that is laid out there moves;
+//! - what ECAD adds and retags comes into the same design as data, and nothing in 3D is moved, made or renamed;
 //! - undone, the same drawing is taken again; detached, the panel stays as it is.
 //!
 //! They skip, saying why, when a program is not there, and write only in the one folder.
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir};
 use serde_json::{Value, json};
 
-use crate::common::{exec, place_device, programs};
+use crate::common::{draw, draw_cabinet, exec, import_and_assign, place_device, programs};
 use crate::send::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.
@@ -128,32 +128,20 @@ fn names(list: &Value) -> Vec<&str> {
     list.as_array().unwrap().iter().map(|l| l["name"].as_str().unwrap()).collect()
 }
 
-/// Make a body of its own in the active component.
-fn solid(sc: &mut SolidCraft, command: &str, mut shape: Value) {
-    shape["operation"] = json!("new_body");
-    ok(sc.command(command, shape));
-}
-
-/// Draw a part of one's own: a component with one box.
-fn draw(sc: &mut SolidCraft, name: &str, corner: [f64; 3], [w, d, h]: [f64; 3]) -> Value {
-    let made = ok(sc.command("component.create", json!({"name": name, "parent": 0, "activate": true})));
-    solid(sc, "solid.box", json!({"body_name": name, "corner": corner, "length": w, "width": d, "height": h}));
-    ok(sc.command("component.activate", json!({"component": 0})));
-    made["component"].clone()
-}
-
-/// Put another model beside the import's box of `tag`, 10 mm higher and with a round recess, and give the part the number `number`.
+/// Put another model in the place of the part of `tag`, 10 mm higher and with a round recess, give it the part number `number` and assign
+/// it.
 fn swap(sc: &mut SolidCraft, tag: &str, number: &str) {
     let [lo, hi] = corners(sc, tag);
-    let device = component(sc, tag)["id"].clone();
-    ok(sc.command("component.create", json!({"name": number, "parent": device, "activate": true})));
-    let (at, size) = ([lo[0], lo[1], lo[2] - 5.0], [0, 1, 2].map(|k| hi[k] - lo[k]));
-    solid(sc, "solid.box", json!({"body_name": number, "corner": at, "length": size[0], "width": size[1], "height": size[2] + 10.0}));
+    let old = component(sc, tag)["id"].clone();
+    let new = draw(sc, &json!(0), number, [[lo[0], lo[1], lo[2] - 5.0], [hi[0], hi[1], hi[2] + 5.0]]);
+    ok(sc.command("component.activate", json!({"component": new})));
     let middle = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0];
-    let recess = json!({"operation": "cut", "targets": [number], "diameter": size[0] / 2.0, "height": 5, "base": middle, "axis": "Y"});
+    let recess = json!({"operation": "cut", "targets": [number], "diameter": (hi[0] - lo[0]) / 2.0, "height": 5, "base": middle, "axis": "Y"});
     ok(sc.command("solid.cylinder", recess));
-    ok(sc.command("component.metadata.set", json!({"component": device, "part_number": number})));
+    ok(sc.command("component.metadata.set", json!({"component": new, "part_number": number})));
     ok(sc.command("component.activate", json!({"component": 0})));
+    ok(sc.plugin("assign", json!({"device": tag, "component": new})));
+    ok(sc.command("component.delete", json!({"component": old})));
 }
 
 /// Every body in 3D by its component's device, or its own name, with the box round it.
@@ -193,27 +181,43 @@ fn a_panel_goes_there_and_back() {
     let ([k1, k2, k3, k4, _], page) = small_panel(&mut ecad);
     let (file, first) = trip.export(&mut ecad);
 
-    // In 3D -K01 gets another model, -K03 is a part drawn by hand, and there is an earth bar that is no device.
+    // The cabinet is there before the import. -K01 gets another model, -K03 is a part drawn by hand, and an earth bar is no device.
     let mut sc = trip.solidcraft();
+    draw_cabinet(&mut sc, &first);
+    let (drawn, undo) = (boxes(&mut sc), steps(&mut sc));
     ok(sc.plugin("import", json!({"file": file})));
+    assert_eq!((boxes(&mut sc), steps(&mut sc)), (drawn.clone(), undo + 1), "nothing in 3D is changed, and one step undoes it");
+    let named = ok(sc.plugin("assign-by-name", json!({})));
+    assert_eq!((named["assigned"].as_array().unwrap().len(), &named["no_component"], &named["several"]), (8, &json!([]), &json!([])));
+    assert_eq!((boxes(&mut sc), steps(&mut sc)), (drawn, undo + 2));
     swap(&mut sc, "-K01", "CON-45-B");
     let [lo, _] = corners(&mut sc, "-K03");
     let gone = component(&mut sc, "-K03")["id"].clone();
     ok(sc.command("component.delete", json!({"component": gone})));
-    let breaker = draw(&mut sc, "Breaker", lo, [18.0, 70.0, 90.0]);
+    let breaker = draw(&mut sc, &json!(0), "Breaker", [lo, [lo[0] + 18.0, lo[1] + 70.0, lo[2] + 90.0]]);
     ok(sc.plugin("assign", json!({"device": "-K03", "component": breaker})));
-    draw(&mut sc, "Earth bar", [40.0, -20.0, 60.0], [200.0, 20.0, 15.0]);
+    draw(&mut sc, &json!(0), "Earth bar", [[40.0, -20.0, 60.0], [240.0, 0.0, 75.0]]);
     ok(sc.plugin("send", json!({})));
 
     let line = |tags: &str, number: &str, count: &str| [tags, number, count].map(str::to_string);
     assert_eq!(parts(&mut ecad), [line("-K01, -K02", "CON-45-A", "2")]);
-    let (asked, done) = update(&mut ecad, |q| if q["question"]["what"] == "part" { "in3d" } else { "ecad" });
+    let (asked, done) = update(&mut ecad, |q| if q["said"].as_str().unwrap().starts_with("-K01: 45") { "ecad" } else { "in3d" });
     let said: Vec<&str> = asked.iter().map(|q| q["said"].as_str().unwrap()).collect();
-    assert_eq!(said, ["-K01: 45 × 90 → 45 × 100", "-K01: part CON-45-A → CON-45-B"]);
+    // The rail and the trunking are 3D's own, so they take the place of ECAD's once.
+    assert_eq!(
+        said,
+        [
+            "rail 1: 3D has one of its own at the same place, 450 mm; it takes this one's place",
+            "trunking 1: 3D has one of its own at the same place, 450 mm; it takes this one's place",
+            "-K01: 45 × 90 → 45 × 100",
+            "-K01: part CON-45-A → CON-45-B",
+            "-K04: no size → 50 × 50 × 50"
+        ]
+    );
     assert_eq!(names(&done["left_out"]), ["-K05", "Earth bar"]);
     assert_eq!(parts(&mut ecad), [line("-K01", "CON-45-B", "1"), line("-K02", "CON-45-A", "1")]);
     let after = trip.export(&mut ecad).1;
-    assert_eq!(places(&after), places(&first), "all stand where the import put them");
+    assert_eq!(places(&after), places(&first), "all stand where they did");
     assert_eq!(after["devices"][0]["size"], first["devices"][0]["size"], "the size was answered with ECAD's");
     trip.save(&mut sc);
     ok(ecad.tool("save", json!({})));
@@ -277,41 +281,28 @@ fn a_panel_goes_there_and_back() {
     let (stood, undo) = (boxes(&mut sc), steps(&mut sc));
     let pulled = ok(sc.plugin("import", json!({"file": file})));
     assert_eq!(steps(&mut sc), undo + 1, "one step to undo");
-    // A run's number in 3D is its place in the export, rails and trunking counted together.
-    let new: Vec<&str> = pulled["new"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect();
-    assert!(new[0].starts_with("Trunking ") && new[1..] == ["a cut-out in the door", "-K06", "-K07"], "{pulled}");
-    let rail = stood.keys().find(|n| n.starts_with("Rail ")).unwrap().clone();
-    assert_eq!((&pulled["not_in_panel"], &pulled["resized"]), (&json!(["-K07"]), &json!([rail, "-K04"])));
-    assert_eq!(pulled["retagged"], json!(["-K01 is -K02", "-K02 is -K12"]));
-    let stands = boxes(&mut sc);
-    for (name, was) in &stood {
-        // The import's boxes are named by tag; a name that was still taken is numbered.
-        let now = match name.as_str() {
-            "-K01" => "-K02 (2)",
-            "-K02" => "-K12",
-            // These have the size ECAD gave them: below.
-            "-K04" => continue,
-            other if other == rail => continue,
-            other => other,
-        };
-        for (end, k) in [("min", 0), ("min", 2), ("max", 0), ("max", 2)] {
-            let at = |v: &Value| v[end][k].as_f64().unwrap();
-            assert!((at(was) - at(&stands[now])).abs() < 1e-6, "{name} moved");
-        }
-    }
-    let [lo, hi] = corners(&mut sc, "-K04");
-    assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [300.0, 350.0], "about the same middle");
-    let [lo, hi] = corners(&mut sc, &rail);
-    assert_eq!((lo[0], hi[0]), (40.0, 510.0), "from the same beginning");
+    assert_eq!((&pulled["new"], &pulled["retagged"]), (&json!(["-K06", "-K07"]), &json!(["-K01 is -K02", "-K02 is -K12"])), "{pulled}");
+    assert_eq!(boxes(&mut sc), stood, "nothing in 3D is moved, made or renamed");
     let again = ok(sc.plugin("import", json!({"file": file})));
-    assert!(again["message"].as_str().unwrap().contains("nothing in 3D had to change"), "{again}");
-    assert_eq!(boxes(&mut sc), stands);
+    assert!(again["message"].as_str().unwrap().contains("up to date"), "{again}");
+    assert_eq!(steps(&mut sc), undo + 1);
 
-    // And back: -K07 is not on the panel yet, -K03 stays where ECAD moved it, and nothing is asked.
+    // A box for each of the new ones: -K06 at its place in ECAD, -K07 beside the cabinet, as it has none.
+    let [k6_box, k7_box] = ["-K06", "-K07"].map(|k| ok(sc.plugin("make-box", json!({"device": k}))));
+    assert_eq!((&k6_box["at_ecad_place"], &k7_box["at_ecad_place"]), (&json!(true), &json!(false)));
+    let [lo, hi] = corners(&mut sc, "-K06");
+    assert_eq!([0, 2].map(|k| (lo[k] + hi[k]) / 2.0), [400.0, 600.0]);
+    assert_eq!([0, 1, 2].map(|k| hi[k] - lo[k]), [36.0, 70.0, 90.0]);
+
+    // And back: -K07 is not on the panel yet, what ECAD changed stays as it is there, and nothing is asked.
     ok(sc.plugin("send", json!({})));
     let info = exec(&mut ecad, "panelfrom3dinfo", json!({"location": "+CP1"}));
     assert_eq!((&info["changes"], &info["questions"]), (&json!([]), &json!([])), "{info}");
-    assert_eq!((info["stays"].as_array().unwrap().len(), names(&info["left_out"])), (1, vec!["-K05", "-K07", "Earth bar"]));
+    let stays: Vec<&str> = info["stays"].as_array().unwrap().iter().map(|s| s["said"].as_str().unwrap()).collect();
+    assert_eq!(
+        (stays, names(&info["left_out"])),
+        (vec!["-K03 stays at rail 1, x 260, y 600 mm; in 3D rail 1, x 240, y 600 mm"], vec!["-K05", "-K07", "Earth bar"])
+    );
     let before = places(&trip.export(&mut ecad).1);
     update(&mut ecad, |_| "in3d");
     assert_eq!(places(&trip.export(&mut ecad).1), before);
@@ -325,7 +316,8 @@ fn updates_are_undone_and_repeated_and_the_project_grows_by_what_changed() {
     let ([_, _, _, k4, _], _) = small_panel(&mut ecad);
     let (file, first) = trip.export(&mut ecad);
     let mut sc = trip.solidcraft();
-    ok(sc.plugin("import", json!({"file": file})));
+    draw_cabinet(&mut sc, &first);
+    import_and_assign(&mut sc, &file);
     for (tag, number) in [("-K01", "CON-45-B"), ("-K02", "CON-45-C")] {
         swap(&mut sc, tag, number);
     }
@@ -391,7 +383,8 @@ fn a_panel_of_150_devices_goes_there_and_back() {
     }
     let (file, first) = trip.export(&mut ecad);
     let mut sc = trip.solidcraft();
-    ok(sc.plugin("import", json!({"file": file})));
+    draw_cabinet(&mut sc, &first);
+    import_and_assign(&mut sc, &file);
     for n in (0..150).step_by(10) {
         swap(&mut sc, &format!("-K{:02}", n + 1), &format!("CON-{n}"));
     }
@@ -423,9 +416,5 @@ fn a_panel_of_150_devices_goes_there_and_back() {
     let stood = boxes(&mut sc);
     let pulled = ok(sc.plugin("import", json!({"file": file})));
     assert_eq!((&pulled["retagged"], &pulled["new"]), (&json!(["-K11 is -K200"]), &json!([])));
-    assert_eq!(pulled["elsewhere_in_ecad"], json!(["-K81"]));
-    let mut wanted = stood;
-    let own = wanted.remove("-K11").unwrap();
-    wanted.insert("-K200".into(), own);
-    assert_eq!(boxes(&mut sc), wanted);
+    assert_eq!(boxes(&mut sc), stood);
 }

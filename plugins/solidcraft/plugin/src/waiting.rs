@@ -4,14 +4,16 @@
 //! # Semantics
 //! - The list is read, never the folder: SolidCraft gives a plugin no list of a folder's files.
 //! - It is newest first, so the first entry is what an import with no file name takes.
-//! - A list that is not there, cannot be read or holds no panel says to run Export for 3D in ECADCraft.
+//! - While the design holds no panel, the plugin's own list shows the panels waiting instead of the devices.
+//! - A list that is not there or holds no panel names the folder looked in, as it may not be the one ECADCraft writes to.
 //!
 //! Excludes: the panel exchange files themselves (`exchange`).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::entries::{GRANT, granted};
+use crate::entries::{GRANT, count, granted};
+use crate::links::Row;
 use crate::{Error, Host};
 
 /// The list, in the root of the exchange folder.
@@ -24,6 +26,8 @@ pub const VERSION: u64 = 1;
 pub const MAX_ON_OPENING: usize = 4608;
 /// What an exchange file's name ends with; what is before it names the panel's files.
 const EXPORT: &str = ".panel.json";
+/// What the id of a panel's row starts with; its file follows.
+const PANEL_ROW: &str = "panel:";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +110,31 @@ impl Place {
     }
 }
 
+/// What to do about a wrong folder: SolidCraft keeps the one approved first when the plugin is only installed over.
+pub(crate) const REINSTALL: &str =
+    "in SolidCraft's Plugins, Remove ECAD Panel first, then Install it and approve that folder, then restart SolidCraft";
+
+/// The approved folder's path, for a message, or its name in the approval when SolidCraft does not say it.
+pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
+    // Only its reply's `folder` is of use: the command lists the lock files in it.
+    let listed = host.run("file.locks", &json!({"folder": format!("grant:{GRANT}/")}));
+    let path = listed.ok().and_then(|r| r["folder"].as_str().map(str::to_string));
+    path.unwrap_or_else(|| format!("approved as `{GRANT}`"))
+}
+
+/// That no panel is waiting, and where that was looked up. SolidCraft does not say it to the run on opening the workspace, which may only read.
+fn none_waiting(host: &mut dyn Host, opening: bool) -> String {
+    if opening {
+        return "No panel is waiting: press Refresh to see which folder was looked in".into();
+    }
+    // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
+    host.note("no panel is waiting in the approved folder");
+    let folder = approved_folder(host);
+    format!(
+        "No panel is waiting in {folder}. That must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
+    )
+}
+
 /// What the list holds: `Ok(Err(why))` when there is no list to be had, in words for the person. `opening` is the run on opening the
 /// workspace, whose budget is too small for a long list and for finding out what is wrong with one.
 ///
@@ -113,16 +142,14 @@ impl Place {
 /// The folder is not approved, or whatever else SolidCraft refuses.
 fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, String>, Error> {
     let bytes = match host.read_file(GRANT, INDEX) {
-        Err(Error::Invalid { .. }) => return Ok(Err("No panel is waiting: run Export for 3D in ECADCraft".into())),
+        Err(Error::Invalid { .. }) => return Ok(Err(none_waiting(host, opening))),
         read => granted(read, Some("give the exchange file's content to the entry `import-text` as `exchange`"))?,
     };
     if opening && bytes.len() > MAX_ON_OPENING {
         return Ok(Err("Many panels are waiting: press Refresh to list them".into()));
     }
     Ok(match serde_json::from_slice::<Index>(&bytes) {
-        Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => {
-            Err("No panel is waiting: run Export for 3D in ECADCraft".into())
-        }
+        Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => Err(none_waiting(host, opening)),
         Ok(x) if x.format == FORMAT && x.version == VERSION => Ok(x.panels),
         _ if opening => Err("The list of panels waiting cannot be read: press Refresh to see why".into()),
         _ => Err(unread(&bytes).into()),
@@ -135,7 +162,7 @@ fn unread(bytes: &[u8]) -> &'static str {
     if v["format"] == FORMAT && v["version"].is_u64() && v["version"] != VERSION {
         "The list of panels waiting was written for another version of ECAD Panel: install the one that belongs to your ECADCraft"
     } else {
-        "The list of panels waiting is damaged: run Export for 3D in ECADCraft, which writes it again"
+        "The list of panels waiting is damaged: press Export for 3D in ECADCraft, which writes it again"
     }
 }
 
@@ -143,32 +170,46 @@ fn unread(bytes: &[u8]) -> &'static str {
 ///
 /// # Errors
 /// As [`listed`].
-pub fn panels(host: &mut dyn Host) -> Result<Result<Vec<Waiting>, String>, Error> {
+pub(crate) fn panels(host: &mut dyn Host) -> Result<Result<Vec<Waiting>, String>, Error> {
     listed(host, false)
 }
 
-/// `refresh`: list the panels waiting in the plugin's panel. SolidCraft runs it on opening the workspace too, naming the
-/// workspace, and then a long list waits for the button.
+/// The file of the panel whose row in the list is `row`.
+pub(crate) fn file_of(row: &str) -> Option<&str> {
+    row.strip_prefix(PANEL_ROW)
+}
+
+/// Fill the panel, in a design that holds none, with the panels waiting, and say so under `message`.
 ///
 /// # Errors
 /// As [`listed`].
-pub fn refresh(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let opening = params["workspace"].is_string();
+pub(crate) fn show(host: &mut dyn Host, message: &str, opening: bool) -> Result<Value, Error> {
     let (panels, said) = match listed(host, opening)? {
         Ok(panels) => {
-            let n = panels.len();
-            (panels, format!("{n} {} waiting. Pick one, then press Import selected.", if n == 1 { "panel is" } else { "panels are" }))
+            let said = match panels.len() {
+                1 => "1 panel is waiting. Press Import to bring its devices into this design.".to_string(),
+                n => format!("{n} panels are waiting. Click one, then press Import."),
+            };
+            (panels, said)
         }
         Err(why) => (Vec::new(), format!("{why}.")),
     };
-    host.show(&crate::panel_lines(&said, crate::PANEL_LINE_CHARS), &panels);
+    let rows: Vec<Row> = (panels.iter())
+        .map(|p| Row {
+            id: format!("{PANEL_ROW}{}", p.file),
+            tag: p.designation.clone(),
+            part_number: project_word(p.project.title.as_deref()).to_string(),
+            part: count(usize::try_from(p.devices).unwrap_or(usize::MAX), "device", "devices"),
+        })
+        .collect();
+    host.show(&crate::panel_lines(&[message, &said]), &rows);
     if opening {
         // Nobody reads that run's reply.
-        return Ok(json!({"said": said}));
+        return Ok(json!({}));
     }
-    let rows: Vec<Value> = panels
+    let waiting: Vec<Value> = panels
         .iter()
         .map(|p| json!({"project": project_word(p.project.title.as_deref()), "panel": p.designation, "devices": p.devices, "exported": p.exported_at(), "file": p.file}))
         .collect();
-    Ok(json!({"panels": rows, "said": said}))
+    Ok(json!({"panels": waiting, "said": said}))
 }

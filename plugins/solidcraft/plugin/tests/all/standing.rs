@@ -1,7 +1,7 @@
 //! Which face a device stands on: the cases a real panel brings, and the ones that must not be guessed.
 
+use ecad_solidcraft_plugin::block::Block;
 use ecad_solidcraft_plugin::exchange::Face;
-use ecad_solidcraft_plugin::layout::Block;
 use ecad_solidcraft_plugin::standing::{Sheet, faces_of};
 
 /// A box `across` wide, 100 high and `from`..`to` in depth (the front is towards minus), its middle at x and z 300.

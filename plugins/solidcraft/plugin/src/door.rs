@@ -14,8 +14,8 @@ use std::f64::consts::TAU;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::block::Block;
 use crate::design::Built;
-use crate::layout::Block;
 use crate::part_view::Mm;
 use crate::standing::REACH_MM;
 use crate::{Error, Host};

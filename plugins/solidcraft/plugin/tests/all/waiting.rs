@@ -1,4 +1,4 @@
-//! The list of the panels waiting: what the plugin's panel shows of it, and what it says when there is none or it is damaged.
+//! The panels waiting: what the list shows of them in a design with no panel, and what is said when there is none or the file is damaged.
 
 use ecad_solidcraft_plugin::waiting::{MAX_ON_OPENING, Place};
 use ecad_solidcraft_plugin::{Error, execute};
@@ -13,12 +13,12 @@ fn panel() -> String {
     of_project("prj-11111111111100000000000000000001", Some("Pump"))
 }
 
-/// What `refresh` shows with `index` in the folder: its words and how many rows.
-fn shown(index: Option<&str>, params: Value) -> (String, usize) {
+/// What `entry` shows with `index` in the folder: its words and how many rows.
+fn shown(index: Option<&str>, entry: &str) -> (String, usize) {
     let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
-    let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", &params.to_string()).unwrap()).unwrap();
+    let reply: Value = serde_json::from_str(&execute(&mut h, entry, "{}").unwrap()).unwrap();
     let (lines, waiting) = h.shown.last().unwrap();
-    if params["workspace"].is_null() {
+    if entry == "refresh" {
         assert_eq!(reply["panels"].as_array().unwrap().len(), waiting.len());
     }
     assert!(h.said.is_empty(), "listing is no result to announce");
@@ -31,24 +31,36 @@ fn refresh_lists_each_panel_waiting_with_the_file_import_takes() {
     let reply: Value = serde_json::from_str(&execute(&mut h, "refresh", "{}").unwrap()).unwrap();
     let row = json!({"project": "Pump", "panel": "+CP1", "devices": 3, "exported": "2026-03-04 15:06", "file": FILE});
     assert_eq!(reply["panels"], json!([row]));
-    assert_eq!(h.shown.last().unwrap().1[0].file, FILE);
+    let shown = &h.shown.last().unwrap().1[0];
+    assert_eq!([&shown.id, &shown.tag, &shown.part_number, &shown.part], [&format!("panel:{FILE}"), "+CP1", "Pump", "3 devices"]);
+}
+
+/// The folder approved may be the wrong one, so it is named, with how to approve another.
+#[test]
+fn with_nothing_waiting_the_folder_looked_in_is_named_and_how_to_change_it() {
+    for index in [None, Some(index_of(&[]).as_str())] {
+        let (said, rows) = shown(index, "refresh");
+        let parts = ["D:/Panels/Line 3", "Panels > 3D", "press Export for 3D", "Remove ECAD Panel first, then Install", "restart SolidCraft"];
+        assert!(rows == 0 && parts.iter().all(|p| said.contains(p)), "{said}");
+        // SolidCraft does not say it to the run on opening the workspace.
+        assert!(shown(index, "open").0.contains("press Refresh"));
+    }
 }
 
 #[test]
-fn a_missing_empty_or_damaged_list_says_to_export_from_ecad() {
+fn a_damaged_list_or_a_newer_one_is_said_to_be_so() {
     let whole = index_of(&[(FILE, &panel())]);
     let half = &whole[..whole.len() / 2];
     let other = r#"{"format": "something else", "version": 1, "panels": []}"#;
     let unknown_shape = r#"{"format": "ecad.panel-index", "version": 1, "panels": [{"file": 7}]}"#;
-    for index in [None, Some(index_of(&[]).as_str()), Some(half), Some(""), Some(other), Some(unknown_shape)] {
-        let (said, rows) = shown(index, json!({}));
-        assert!(said.contains("run Export for 3D in ECADCraft") && rows == 0, "{index:?}: {said}");
-        let mut h = Stand::with_files(&index.map(|t| ("index.json", t)).into_iter().collect::<Vec<_>>());
-        let r = execute(&mut h, "import", "{}");
+    for index in [half, "", other, unknown_shape] {
+        let (said, rows) = shown(Some(index), "refresh");
+        assert!(said.contains("press Export for 3D in ECADCraft") && rows == 0, "{index:?}: {said}");
+        let r = execute(&mut Stand::with_files(&[("index.json", index)]), "import", "{}");
         assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("Export for 3D")), "{index:?}: {r:?}");
     }
     let newer = r#"{"format": "ecad.panel-index", "version": 2, "panels": []}"#;
-    assert!(shown(Some(newer), json!({})).0.contains("another version"));
+    assert!(shown(Some(newer), "refresh").0.contains("another version"));
 }
 
 /// The run on opening the workspace has a small budget: a long list waits for the button.
@@ -57,12 +69,11 @@ fn a_long_list_is_left_for_the_button_when_the_workspace_opens() {
     let panel = panel();
     let (short, long) = (index_of(&[(FILE, &panel)]), index_of(&[(FILE, panel.as_str()); 100]));
     assert!(long.len() > MAX_ON_OPENING);
-    let opening = json!({"workspace": "ecad"});
-    assert_eq!(shown(Some(&short), opening.clone()).1, 1);
-    assert!(shown(Some(&short[..short.len() / 2]), opening.clone()).0.contains("press Refresh"), "a damaged one too");
-    let (said, rows) = shown(Some(&long), opening);
+    assert_eq!(shown(Some(&short), "open").1, 1);
+    assert!(shown(Some(&short[..short.len() / 2]), "open").0.contains("press Refresh"), "a damaged one too");
+    let (said, rows) = shown(Some(&long), "open");
     assert!(said.contains("press Refresh") && rows == 0, "{said}");
-    assert_eq!(shown(Some(&long), json!({})).1, 100);
+    assert_eq!(shown(Some(&long), "refresh").1, 100);
 }
 
 #[test]

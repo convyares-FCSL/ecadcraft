@@ -17,8 +17,8 @@
 //! Excludes: the enclosure's walls, which may be replaced or deleted without a device changing face, and which
 //! bodies make up a device (`design`).
 
+use crate::block::Block;
 use crate::exchange::Face;
-use crate::layout::Block;
 
 /// How far clear of a face a device may be and still be at it, in millimetres: the deepest rail (15 mm) and a little
 /// play.

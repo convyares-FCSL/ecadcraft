@@ -1,9 +1,9 @@
-//! **Send to ECADCraft**, for real: ECAD exports a panel, SolidCraft builds it and gets models with holes and round parts in it, the
-//! plugin sends it, and ECAD's own reader takes the file. Checked by relations:
+//! **Send to ECADCraft**, for real: ECAD exports a panel, the cabinet drawn in SolidCraft has models with holes and round parts in it,
+//! the panel is imported and the parts assigned, the plugin sends it, and ECAD's own reader takes the file. Checked by relations:
 //! - each device is in the file where it stands, with a view of what is seen of it; two alike have one view;
 //! - of a push button through the door one sees only what stands in front of the door, though it is wider behind;
 //! - the design has one step more to undo after the first send and none after the next, which gives the same bytes;
-//! - a device with no size, a stand-in box in SolidCraft, reaches ECAD as a place without one;
+//! - a device with no size in ECAD gets that of its part;
 //! - a device that was moved has the same view at another place;
 //! - a part drawn by hand on its side and linked to a device is that device, turned, and follows where it is moved;
 //! - a large panel of models with many faces stays within what SolidCraft allows a run.
@@ -16,7 +16,7 @@ use std::process::Command;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir, panel_drawing_reader};
 use serde_json::{Value, json};
 
-use crate::common::{exec, place_device, programs, skip};
+use crate::common::{draw_cabinet, exec, import_and_assign, place_device, programs, skip};
 
 pub(crate) fn ok<T>(r: Result<T, String>) -> T {
     r.unwrap_or_else(|e| panic!("{e}"))
@@ -99,8 +99,9 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     };
 
     let mut sc = ok(SolidCraft::start(&solidcraft, &dir, &zip, &["file"]));
-    ok(sc.plugin("import", json!({"file": panel})));
-    // Two contactors with a round recess in the front, and a button: a cap before the door, a stem through it, a block behind.
+    draw_cabinet(&mut sc, &export["exchange"]);
+    // Two contactors with a round recess in the front, and a button: a cap before the door, a stem through it, a block behind,
+    // beside the plain box the part has already, which goes 50 mm in from the door.
     for k in [&k1, &k2] {
         let [lo, hi] = corners(&mut sc, &tag(k));
         let base = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0];
@@ -121,12 +122,14 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     }
     ok(sc.command("component.activate", json!({"component": 0})));
 
+    import_and_assign(&mut sc, &panel);
+
     let before = steps(&mut sc);
     let sent = ok(sc.plugin("send", json!({})));
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let first = std::fs::read(&path).unwrap();
-    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 4 stand in 3D, 1 without a size, 1 runs, 1 cut-outs, 1 left out, 4 views");
-    // The contactor, the button and the door with its hole.
+    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 4 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 1 left out, 5 views");
+    // The contactor, the button and the door with its hole; a plain box needs no drawing of its own.
     assert_eq!((&sent["views_drawn_now"], steps(&mut sc)), (&json!(3), before + 1), "{sent}");
     let file: Value = serde_json::from_slice(&first).unwrap();
     assert_eq!(file["built_from"], export["exchange"]["fingerprint"]);
@@ -134,18 +137,18 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!((&c1["placement"]["at"], &c2["placement"]["at"], &c1["view"]), (&json!([80.0, 600.0]), &json!([180.0, 600.0]), &c2["view"]));
     assert_eq!(c1["placement"]["rail"], file["runs"][0]["id"]);
     let hole = &file["cut_outs"][0];
-    assert_eq!((&hole["id"], &hole["shape"]), (&export["exchange"]["cut_outs"][0]["id"], &json!({"rect": [92.0, 45.0]})));
-    assert_eq!(hole["at"], hole["agreed"]["at"]);
+    assert_eq!((&hole["at"], &hole["shape"]), (&json!([300.0, 300.0]), &json!({"rect": [92.0, 45.0]})));
     let view = |d: &Value| file["views"][d["view"].as_str().unwrap()].clone();
     assert!(view(c1)["lines"].as_array().unwrap().contains(&json!({"circle": [2250, 4500, 1000]})), "{}", view(c1));
     assert_eq!((&button["placement"]["face"], &button["placement"]["at"]), (&json!("door"), &json!([120.0, 500.0])));
-    assert_eq!((&button["front"], &button["size"]), (&json!(12.0), &json!([60.0, 60.0, 57.0])));
+    assert_eq!((&button["front"], &button["size"]), (&json!(12.0), &json!([60.0, 60.0, 64.0])));
     // A circle, or as many arcs as SolidCraft has it in: nothing of it past the cap's 30 mm.
     let outer = view(button)["outline"][0]["outer"].clone();
     assert_eq!(outer, json!({"circle": [3000, 3000, 1500]}), "only the cap");
     assert_eq!(device(&file, &unplaced)["placement"], Value::Null);
     let bare = device(&file, &bare);
-    assert_eq!((&bare["placement"]["at"], &bare["size"], &bare["view"]), (&json!([300.0, 300.0]), &Value::Null, &Value::Null));
+    assert_eq!((&bare["placement"]["at"], &bare["size"]), (&json!([300.0, 300.0]), &json!([50.0, 50.0, 50.0])));
+    assert!(bare["view"].is_string());
 
     let again = ok(sc.plugin("send", json!({})));
     assert_eq!((&again["views_drawn_now"], steps(&mut sc)), (&json!(0), before + 1), "{again}");
@@ -167,8 +170,8 @@ fn ecad_reads_what_send_writes_and_an_unchanged_part_keeps_its_view() {
     assert_eq!(now, file, "nothing else is different");
 }
 
-/// A part of 90 wide and 45 high, with its own zero 1 m from where it stands. The box it takes the place of still stands on the plate, and is
-/// left out by name.
+/// A part of 90 wide and 45 high, with its own zero 1 m from where it stands. The part it takes the place of still stands on the plate, and
+/// is left out by name.
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
 fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
@@ -189,7 +192,8 @@ fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
     let id = format!("cmp-{}", devices[0]);
 
     let mut sc = ok(SolidCraft::start(&solidcraft, &dir, &zip, &["file"]));
-    ok(sc.plugin("import", json!({"file": panel})));
+    draw_cabinet(&mut sc, &export["exchange"]);
+    import_and_assign(&mut sc, &panel);
     // Its middle is 300 mm from the plate's left edge and 200 from its foot.
     let [[left, front, foot], _] = corners(&mut sc, "Mounting plate");
     let own = ok(sc.command("component.create", json!({"name": "My relay", "parent": 0, "activate": true})));
@@ -199,10 +203,12 @@ fn a_part_assigned_by_hand_is_sent_and_sent_again_where_it_is_moved_to() {
     let shift = |sc: &mut SolidCraft, by: f64| ok(sc.command("occurrence.move", json!({"occurrence": own["occurrence"], "translate": [by, 0, 0]})));
     shift(&mut sc, -1000.0);
     ok(sc.command("select.set", json!({"items": [{"type": "occurrence", "path": [own["occurrence"]]}]})));
-    ok(sc.plugin("assign", json!({"device": id})));
-    let listed = ok(sc.plugin("devices", json!({})));
+    // As in the window: the row is clicked, and the button is given none.
+    ok(sc.plugin("goto", json!({"event": "select", "row": id})));
+    ok(sc.plugin("assign", json!({})));
+    let listed = ok(sc.plugin("refresh", json!({})));
     let row = listed["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id)).unwrap_or_else(|| panic!("{listed}"));
-    assert_eq!((&row["linked"], &row["parts"][0]["name"]), (&json!(true), &json!("My relay")), "{listed}");
+    assert_eq!((&row["assigned"], &row["parts"][0]["name"]), (&json!(true), &json!("My relay")), "{listed}");
 
     for (by, x) in [(0.0, 300.0), (60.0, 360.0)] {
         if by != 0.0 {
@@ -248,7 +254,7 @@ fn a_large_panel_is_sent_within_what_solidcraft_allows_a_run() {
     std::fs::write(dir.join(&panel), format!("{}\n", export["exchange"])).unwrap();
 
     let mut sc = ok(SolidCraft::start(&solidcraft, &dir, &zip, &["file"]));
-    ok(sc.plugin("import", json!({"file": panel})));
+    draw_cabinet(&mut sc, &export["exchange"]);
     let measured = ok(sc.command("inspect.measure", json!({})));
     for (i, d) in export["exchange"]["devices"].as_array().unwrap().iter().enumerate() {
         let tag = d["tag"].as_str().unwrap();
@@ -262,6 +268,8 @@ fn a_large_panel_is_sent_within_what_solidcraft_allows_a_run() {
         let all = json!({"features": [hole], "dir1": [1, 0, 0], "count1": 6, "spacing1": dx, "dir2": [0, 0, 1], "count2": 8, "spacing2": dy});
         ok(sc.command("solid.pattern.rectangular", all));
     }
+    let assigned = import_and_assign(&mut sc, &panel);
+    assert_eq!(assigned["assigned"].as_array().unwrap().len(), 153, "{assigned}");
     for drawn in [40, 0] {
         let (sent, usage) = ok(sc.measured("send", json!({})));
         println!("{} views drawn: {usage}", sent["views_drawn_now"]);

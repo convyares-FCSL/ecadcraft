@@ -1,18 +1,17 @@
 //! The plugin's side of the WebAssembly glue, hand-written and free of `unsafe`: a [`Host`] over SolidCraft's
 //! imports and the `entry` export that runs [`crate::execute`]. The generated bindings are in `bindings`.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::bindings::craft::plugin::types::{CommandFailure, Datum, FieldFailure, PluginError, Value as Cell};
 use crate::bindings::craft::plugin::ui::{
-    self, ButtonSpec, Column, Declarations, DesignKind, DockZone, Layout, ListSpec, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode,
-    TableSpec, UiEvent, Widget, WorkspaceSpec,
+    self, Column, Declarations, DesignKind, DockZone, Layout, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode, TableSpec, UiEvent, Widget,
+    WorkspaceSpec,
 };
-use crate::bindings::craft::plugin::{commands, control, files, folders, forms, log, storage};
+use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
 use crate::links::Row;
-use crate::panels::{self, DEVICES_PANEL, Kind, UI, WAITING_PANEL, Zone};
-use crate::waiting::{Waiting, project_word};
+use crate::panels::{self, Kind, PANEL, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -20,11 +19,18 @@ pub(crate) struct Plugin;
 
 struct Guest;
 
-/// Where the lists and tables of the plugin's panels read their rows.
-const LAST_RUN: &str = "/last_run";
-const WAITING: &str = "/waiting";
-const STATE: &str = "/state";
-const DEVICES: &str = "/devices";
+/// Where the tables of the plugin's panel read their rows.
+const SAID: &str = "/said";
+const ROWS: &str = "/rows";
+/// The key of the one thing kept in the plugin's settings.
+const KEPT: &str = "pick";
+
+/// SolidCraft's own id of the design that is open.
+fn open_design() -> Result<Value, Error> {
+    let token = design_state::get_token().map_err(from_host)?;
+    let token: Value = serde_json::from_str(&token).map_err(|e| Error::Other(format!("the design's id is not JSON ({e})")))?;
+    Ok(token["document_id"].clone())
+}
 
 fn from_host(e: PluginError) -> Error {
     match e {
@@ -90,47 +96,30 @@ impl Host for Guest {
         log::log(log::Level::Warn, message);
     }
 
-    fn show(&mut self, lines: &[String], waiting: &[Waiting]) {
-        let last_run = lines.iter().enumerate().flat_map(|(i, line)| {
-            let cell = |key: &str, text: String| Datum { path: format!("{LAST_RUN}/{i}/{key}"), value: Cell::Text(text) };
-            [cell("id", i.to_string()), cell("label", line.clone())]
-        });
-        let table = waiting.iter().enumerate().flat_map(|(i, w)| {
-            let cell = |key: &str, value: Cell| Datum { path: format!("{WAITING}/{i}/{key}"), value };
-            [
-                cell("file", Cell::Text(w.file.clone())),
-                cell("project", Cell::Text(project_word(w.project.title.as_deref()).to_string())),
-                cell("panel", Cell::Text(w.designation.clone())),
-                cell("devices", Cell::Integer(i64::try_from(w.devices).unwrap_or(i64::MAX))),
-                cell("exported", Cell::Text(w.exported_at())),
-            ]
-        });
+    fn show(&mut self, lines: &[String], rows: &[Row]) {
+        let cell = |path: String, text: &str| Datum { path, value: Cell::Text(text.to_string()) };
+        let mut cells = Vec::with_capacity(2 * lines.len() + 4 * rows.len());
+        for (i, line) in lines.iter().enumerate() {
+            cells.push(cell(format!("{SAID}/{i}/id"), &i.to_string()));
+            cells.push(cell(format!("{SAID}/{i}/line"), line));
+        }
+        for (i, r) in rows.iter().enumerate() {
+            let of = [("id", &r.id), ("tag", &r.tag), ("part_number", &r.part_number), ("part", &r.part)];
+            cells.extend(of.map(|(key, text)| cell(format!("{ROWS}/{i}/{key}"), text)));
+        }
         // The run is done: a panel that cannot show it does not undo it.
-        let _ = ui::clear_data(WAITING_PANEL).and_then(|()| ui::set_data(WAITING_PANEL, &last_run.chain(table).collect::<Vec<_>>()));
+        let _ = ui::clear_data(PANEL).and_then(|()| ui::set_data(PANEL, &cells));
     }
 
-    fn show_devices(&mut self, lines: &[String], rows: Option<&[Row]>) {
-        let cell = |path: String, text: &str| Datum { path, value: Cell::Text(text.to_string()) };
-        let mut cells = Vec::with_capacity(2 * lines.len() + 7 * rows.map_or(0, <[Row]>::len));
-        for (i, line) in lines.iter().enumerate() {
-            cells.push(cell(format!("{STATE}/{i}/id"), &i.to_string()));
-            cells.push(cell(format!("{STATE}/{i}/label"), line));
-        }
-        for (i, r) in rows.into_iter().flatten().enumerate() {
-            let of = [
-                ("id", &r.id),
-                ("tag", &r.tag),
-                ("description", &r.description),
-                ("part_number", &r.part_number),
-                ("location", &r.location),
-                ("part", &r.part),
-                ("drawn", &r.drawn),
-            ];
-            cells.extend(of.map(|(key, text)| cell(format!("{DEVICES}/{i}/{key}"), text)));
-        }
-        let cleared = if rows.is_some() { ui::clear_data(DEVICES_PANEL) } else { Ok(()) };
-        // As with the other panel, one that cannot show it does not undo the run.
-        let _ = cleared.and_then(|()| ui::set_data(DEVICES_PANEL, &cells));
+    fn remember(&mut self, value: &Value) -> Result<(), Error> {
+        let kept = json!({"design": open_design()?, "value": value});
+        user_storage::set(KEPT, &kept.to_string()).map_err(from_host)
+    }
+
+    fn remembered(&mut self) -> Result<Option<Value>, Error> {
+        let kept = user_storage::get(KEPT).map_err(from_host)?.and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let design = open_design()?;
+        Ok(kept.filter(|k| k["design"] == design).map(|mut k| k["value"].take()))
     }
 
     fn note(&mut self, cause: &str) {
@@ -152,7 +141,7 @@ impl entry::Guest for Plugin {
     }
 }
 
-/// The panel's buttons and rows run entries, which get the event as their parameters, so there is nothing to do here.
+/// The panel's rows run entries, which get the event as their parameters, so there is nothing to do here.
 impl ui_provider::Guest for Plugin {
     fn describe() -> Declarations {
         declared()
@@ -186,24 +175,21 @@ fn zone(z: Zone) -> DockZone {
 /// [`UI`] as SolidCraft's records.
 fn declared() -> Declarations {
     let maybe = |v: Option<&str>| v.map(str::to_string);
-    let button = |b: &panels::Button| ButtonSpec { label: b.label.into(), icon: maybe(b.icon), entry: b.entry.into() };
     let column = |c: &panels::Column| Column { key: c.key.into(), label: c.label.into(), unit: maybe(c.unit) };
     let widget = |w: &panels::Widget| match w {
         panels::Widget::Group(of) => Widget::Group(of.to_vec()),
         panels::Widget::Text(text) => Widget::Text((*text).into()),
-        panels::Widget::Toolbar(of) => Widget::Toolbar(of.iter().map(button).collect()),
         panels::Widget::Table(t) => Widget::Table(TableSpec {
             bind: t.bind.into(),
             row_id: t.row_id.into(),
             columns: t.columns.iter().map(column).collect(),
             select: match t.select {
+                panels::Pick::None => SelectionMode::None,
                 panels::Pick::Single => SelectionMode::Single,
-                panels::Pick::Multi => SelectionMode::Multi,
             },
             on_select: maybe(t.on_select),
             on_edit: maybe(t.on_edit),
         }),
-        panels::Widget::ItemList(l) => Widget::ItemList(ListSpec { bind: l.bind.into(), on_select: maybe(l.on_select) }),
     };
     let panel = |p: &panels::Panel| PanelSpec {
         id: p.id.into(),

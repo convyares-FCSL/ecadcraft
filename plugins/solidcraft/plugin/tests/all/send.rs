@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use ecad_solidcraft_plugin::links::Row;
-use ecad_solidcraft_plugin::waiting::Waiting;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
+use crate::built::{assigned, build, door_offset};
 use crate::common::{door_device, door_location, example_value, index_of, of_project, plate_device, sealed, with_devices};
 use crate::entries::{Component, Corners, FOLDER, ONE, Stand, TWO};
 
@@ -46,12 +46,16 @@ fn refused(command: &str) -> Error {
 }
 
 impl Cabinet {
+    /// The cabinet of the exchange file `text` drawn, with its cut-outs, imported and every part assigned.
     pub(crate) fn of(text: String) -> Cabinet {
-        let mut c = Cabinet::default();
-        let file = format!("{FOLDER}/+CP1.panel.json");
-        c.stand.from_ecad.insert(file.clone(), text);
-        execute(&mut c, "import", &json!({"file": file}).to_string()).unwrap();
-        c
+        let x: Value = serde_json::from_str(&text).unwrap();
+        let off = if x["enclosure"]["door"].is_null() { [0.0; 2] } else { door_offset(&x) };
+        let hole = |c: &Value| {
+            let (body, off) = if c["face"] == "door" { ("Door", off) } else { ("Mounting plate", [0.0; 2]) };
+            let shape = if c["shape"]["round"].is_null() { &c["shape"]["rect"] } else { &c["shape"]["round"] };
+            (body.to_string(), [0, 1].map(|k| c["at"][k].as_f64().unwrap() - off[k]), shape.clone())
+        };
+        Cabinet { holes: x["cut_outs"].as_array().unwrap().iter().map(hole).collect(), ..Cabinet::holding(assigned(&text)) }
     }
 
     /// The design as `stand` has it.
@@ -295,17 +299,6 @@ impl Host for Cabinet {
                 let (faces, edges) = self.topology(body);
                 if command == "model.faces" { faces } else { edges }
             }
-            "solid.cylinder" | "solid.box" if args["name"] == "ECAD cut-out" => {
-                let n = |v: &Value| v.as_f64().unwrap();
-                let (at, shape) = if command == "solid.box" {
-                    let (w, h) = (n(&args["length"]), n(&args["height"]));
-                    ([n(&args["corner"][0]) + w / 2.0, n(&args["corner"][2]) + h / 2.0], json!([w, h]))
-                } else {
-                    ([n(&args["base"][0]), n(&args["base"][2])], args["diameter"].clone())
-                };
-                self.holes.push((args["targets"][0].as_str().unwrap().into(), at, shape));
-                json!({"feature": 1})
-            }
             "solid.box" if args["operation"] == "cut" => {
                 if self.cannot_cut {
                     return Err(refused(command));
@@ -350,11 +343,14 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, lines: &[String], waiting: &[Waiting]) {
-        self.stand.show(lines, waiting);
+    fn show(&mut self, lines: &[String], rows: &[Row]) {
+        self.stand.show(lines, rows);
     }
-    fn show_devices(&mut self, lines: &[String], rows: Option<&[Row]>) {
-        self.stand.show_devices(lines, rows);
+    fn remember(&mut self, value: &Value) -> Result<(), Error> {
+        self.stand.remember(value)
+    }
+    fn remembered(&mut self) -> Result<Option<Value>, Error> {
+        self.stand.remembered()
     }
     fn note(&mut self, cause: &str) {
         self.stand.note(cause);
@@ -400,49 +396,26 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     assert_eq!((&e["id"], &e["location"], &e["size"]), (&x["enclosure"]["id"], &x["enclosure"]["location"], &json!([600.0, 800.0, 250.0])));
     assert_eq!((&e["plate"]["size"], &e["door"]["size"]), (&json!([530.0, 730.0]), &json!([600.0, 800.0])));
     let k1 = device(&f, "-K1");
-    let rail = "pni-00000000000000000000000000000040";
-    assert_eq!(k1["placement"], json!({"face": "plate", "at": [100.0, 600.0], "turn": 0, "rail": rail}));
+    let [rail_run, duct] = ["rail", "trunking"].map(|k| f["runs"].as_array().unwrap().iter().find(|r| r["kind"] == k).unwrap());
+    assert_eq!(k1["placement"], json!({"face": "plate", "at": [100.0, 600.0], "turn": 0, "rail": rail_run["id"]}));
     // On a rail 7.5 mm deep.
     assert_eq!(
         (&k1["front"], &k1["size"], &k1["size_from"], &k1["drawn"]),
         (&json!(67.5), &json!([40.0, 80.0, 60.0]), &json!("measured"), &json!("detailed"))
     );
-    assert_eq!((&k1["exported_size"], &k1["agreed"]), (&json!([40.0, 80.0, 60.0]), &json!({"face": "plate", "at": [100.0, 600.0], "turn": 0})));
+    assert_eq!((&k1["exported_size"], &k1["agreed"]), (&json!([40.0, 80.0, 60.0]), &Value::Null), "3D did not take the place from ECAD");
     // Its size is before the turn.
     let k3 = device(&f, "-K3");
     assert_eq!((&k3["placement"]["turn"], &k3["placement"]["rail"], &k3["size"]), (&json!(90), &Value::Null, &json!([40.0, 80.0, 60.0])));
-    let [duct, rail_run] = f["runs"].as_array().unwrap().as_slice() else { panic!("a trunking run and a rail: {}", f["runs"]) };
-    let given = |r: &Value| ["id", "kind", "from", "axis", "length", "width", "depth"].map(|k| r[k].clone());
-    assert_eq!(given(rail_run), [json!(rail), json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
-    assert_eq!((&rail_run["profile"], &duct["style"], &duct["depth"]), (&json!("ts35x7.5"), &json!("slotted"), &json!(80.0)));
+    let given = |r: &Value| ["kind", "from", "axis", "length", "width", "depth"].map(|k| r[k].clone());
+    assert_eq!(given(rail_run), [json!("rail"), json!([40.0, 600.0]), json!("horizontal"), json!(450.0), json!(35.0), json!(7.5)]);
+    assert_eq!(
+        (&rail_run["profile"], &duct["style"], &duct["depth"]),
+        (&json!("ts35x7.5"), &Value::Null, &json!(80.0)),
+        "3D does not say what style it is"
+    );
     assert!(rail_run.get("style").is_none() && duct.get("profile").is_none());
-    assert_eq!(duct["agreed"], json!({"face": "plate", "from": [40.0, 660.0], "axis": "horizontal"}));
-}
-
-/// The import's box for a device with no size says where the device is; its 50 mm never reach the file.
-#[test]
-fn a_stand_in_is_sent_by_its_place_alone() {
-    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [100.0, 600.0], None, 0, true), door_device(2, [200.0, 500.0], None)]));
-    let sent = c.send();
-    let f = c.file();
-    let words = sent["message"].as_str().unwrap();
-    assert!(words.contains("sent by place only") && words.contains("-K1, -K2"), "{words}");
-    for (tag, face, at) in [("-K1", "plate", [100.0, 600.0]), ("-K2", "door", [200.0, 500.0])] {
-        let d = device(&f, tag);
-        assert_eq!((&d["placement"]["face"], &d["placement"]["at"], &d["exported_size"]), (&json!(face), &json!(at), &Value::Null), "{tag}");
-        assert!(["front", "size", "size_from", "drawn", "view"].iter().all(|k| d[k].is_null()), "{d}");
-    }
-    assert_eq!(f["left_out"], json!([]));
-    assert_eq!(f["views"].as_object().unwrap().len(), 2, "the plate's and the door's");
-
-    // A box somebody gave a size, and a model beside the box, are the device's own.
-    let (_, hi) = c.stand.bodies.get_mut("-K1").unwrap();
-    hi[2] += 30.0;
-    c.stand.insert_model("-K2", "button", ([180.0, -40.0, 480.0], [220.0, -10.0, 520.0]));
-    c.send();
-    let f = c.file();
-    assert_eq!((&device(&f, "-K1")["size"], &device(&f, "-K1")["size_from"]), (&json!([50.0, 80.0, 50.0]), &json!("measured")));
-    assert_eq!(device(&f, "-K2")["size"], json!([40.0, 40.0, 30.0]));
+    assert_eq!((&duct["from"], &duct["agreed"]), (&json!([40.0, 660.0]), &Value::Null));
 }
 
 #[test]
@@ -504,7 +477,6 @@ fn a_moved_part_keeps_its_view_and_one_that_changed_is_drawn_again() {
     let now = c.file();
     assert_eq!(device(&now, "-K2")["view"], device(&was, "-K2")["view"]);
     assert_eq!(device(&now, "-K2")["placement"]["at"], json!([266.667, 312.5]));
-    assert_eq!(device(&now, "-K2")["agreed"]["at"], json!([300.0, 300.0]), "where the export has it");
     // 0.005 mm is no change, 0.2 mm is one.
     c.stand.bodies.get_mut(&body).unwrap().1[0] += 0.005;
     assert_eq!(c.send()["views_drawn_now"], 0);
@@ -638,27 +610,43 @@ fn the_person_chooses_what_is_drawn_in_detail() {
 }
 
 #[test]
-fn a_run_keeps_its_id_and_a_copy_or_a_new_one_gets_its_own_for_good() {
+fn each_run_and_a_copy_of_one_has_an_id_of_its_own_for_good() {
     let mut c = cabinet();
-    c.copy("Rail 1", [0.0, 0.0, -200.0]);
+    c.copy("Rail 2", [0.0, 0.0, -200.0]);
     let (lo, _) = c.stand.corners("Mounting plate");
-    let holder = c.stand.components[c.stand.at("Rail 1")].parent;
-    let holder = c.stand.components.iter().find(|h| h.id == holder).unwrap().name.clone();
-    c.stand.insert_model(&holder, "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
+    c.stand.insert_model("Rails and trunking", "My trunking", ([lo[0] + 500.0, lo[1] - 40.0, lo[2] + 100.0], [lo[0] + 525.0, lo[1], lo[2] + 600.0]));
     c.send();
     let first = c.file();
     let runs: BTreeMap<String, Value> =
         first["runs"].as_array().unwrap().iter().map(|r| (r["id"].as_str().unwrap().to_string(), r.clone())).collect();
     assert_eq!(runs.len(), 4, "each has an id of its own");
+    assert!(runs.keys().all(|id| id.len() == 36 && id.starts_with("pni-")));
     let at = |x: f64, y: f64| runs.values().find(|r| r["from"] == json!([x, y])).unwrap_or_else(|| panic!("{runs:#?}"));
-    let (own, copied, new) = (at(40.0, 600.0), at(40.0, 400.0), at(512.5, 100.0));
-    assert_eq!(own["id"], "pni-00000000000000000000000000000040");
-    assert_eq!((&copied["agreed"], &copied["profile"]), (&Value::Null, &json!("ts35x7.5")));
+    assert_eq!((&at(40.0, 600.0)["profile"], &at(40.0, 400.0)["profile"]), (&json!("ts35x7.5"), &json!("ts35x7.5")));
+    let new = at(512.5, 100.0);
     let given = ["kind", "axis", "length", "width", "depth", "style", "agreed"].map(|k| new[k].clone());
     assert_eq!(given, [json!("trunking"), json!("vertical"), json!(500.0), json!(25.0), json!(40.0), Value::Null, Value::Null]);
-    assert!(copied["id"].as_str().unwrap().len() == 36 && new["id"].as_str().unwrap().starts_with("pni-"));
+    // Another import, and another place, change none of them.
+    c.stand.import(&with_devices(vec![plate_device(1, [100.0, 600.0], SIZE, 0, true)]));
+    c.stand.shift("My trunking", [5.0, 0.0, 0.0]);
     c.send();
-    assert_eq!(c.file(), first);
+    let ids = |f: &Value| f["runs"].as_array().unwrap().iter().map(|r| r["id"].clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&c.file()), ids(&first));
+}
+
+/// Rails and trunking are known by the component they lie in alone, so none found is worth a word.
+#[test]
+fn a_send_that_finds_no_rails_says_how_to_say_what_they_are() {
+    let mut c = cabinet();
+    let at = c.stand.at("Rails and trunking");
+    c.stand.components[at].name = "Rails".into();
+    let words = c.send()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("no rails or trunking were found") && words.contains("one component named `Rails and trunking`"), "{words}");
+    let f = c.file();
+    assert_eq!(f["runs"], json!([]));
+    assert!(left_out(&f).contains(&["Rails", "no_device"]), "one name for all that is in it: {}", f["left_out"]);
+    c.stand.components[at].name = "rails and trunking:1".into();
+    assert!(!c.send()["message"].as_str().unwrap().contains("no rails"));
 }
 
 #[test]
@@ -683,14 +671,15 @@ fn what_is_no_device_or_stands_nowhere_or_twice_is_left_out_by_name() {
 }
 
 #[test]
-fn a_panel_imported_as_text_or_with_no_plate_is_refused_in_words() {
+fn a_panel_imported_as_text_or_with_no_plate_assigned_is_refused_in_words() {
     let mut c = Cabinet::default();
     assert!(matches!(c.send_with(json!({})), Err(Error::Unsupported(s)) if s.contains("no panel")));
     execute(&mut c, "import-text", &json!({"exchange": sealed(example_value())}).to_string()).unwrap();
     assert!(matches!(c.send_with(json!({})), Err(Error::Unsupported(s)) if s.contains("exchange folder")));
     let mut c = cabinet();
-    c.stand.delete_bodies("Mounting plate");
-    assert!(matches!(c.send_with(json!({})), Err(Error::Unsupported(s)) if s.contains("mounting plate")));
+    execute(&mut c, "unassign", r#"{"device": "plate"}"#).unwrap();
+    let r = c.send_with(json!({}));
+    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("click Mounting plate in the list and press Assign")), "{r:?}");
 }
 
 /// A cut-out of ECAD's is written as one, and any other hole belongs to the face's own view.
@@ -707,7 +696,6 @@ fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     x["devices"] = json!([]);
     let mut c = Cabinet::of(sealed(x));
     let holes = c.holes.clone();
-    assert_eq!(holes.len(), 3, "the import makes them, the plate's first");
     let sent = |c: &mut Cabinet| {
         let r = c.send();
         let f = c.file();
@@ -719,23 +707,21 @@ fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     let given = all.clone().map(|o| (o["face"].clone(), o["at"].clone(), o["shape"].clone()));
     assert_eq!((at.len(), left), (3, [0, 0]));
     assert!(given.iter().all(|g| at.contains(g)), "{at:?}");
-    assert!(f["cut_outs"].as_array().unwrap().iter().all(|o| o["agreed"] == json!({"face": o["face"], "at": o["at"]})));
+    assert!(f["cut_outs"].as_array().unwrap().iter().all(|o| o["agreed"].is_null()));
     // Moved 40 mm to the right, with a fixing hole beside it.
-    c.holes[1].1[0] += 40.0;
-    c.holes.push((holes[1].0.clone(), [holes[1].1[0], holes[1].1[1] + 60.0], json!(9.0)));
-    let (at, left, f, _) = sent(&mut c);
+    c.holes[0].1[0] += 40.0;
+    c.holes.push((holes[0].0.clone(), [holes[0].1[0], holes[0].1[1] + 60.0], json!(9.0)));
+    let (at, left, _, _) = sent(&mut c);
     assert!(at.contains(&(json!("door"), json!([140.0, 400.0]), json!({"round": 22.5}))), "{at:?}");
     assert_eq!(left, [0, 1]);
-    let moved = f["cut_outs"].as_array().unwrap().iter().find(|o| o["id"] == all[0]["id"]).unwrap();
-    assert_eq!(moved["agreed"]["at"], json!([100.0, 400.0]));
     // Two holes that may each be the one that was moved: neither is taken for it.
-    c.holes.push((holes[1].0.clone(), [holes[1].1[0], holes[1].1[1] + 200.0], json!(22.5)));
+    c.holes.push((holes[0].0.clone(), [holes[0].1[0], holes[0].1[1] + 200.0], json!(22.5)));
     let (at, left, _, message) = sent(&mut c);
     assert_eq!((at.len(), left), (2, [0, 3]));
     assert!(message.contains("1 cut-out of the door cannot be found in 3D"), "{message}");
 }
 
-/// The import sets a device that is not in the panel yet beside the enclosure: it is on no wall there, and on one once it is put against it.
+/// A part beside the enclosure is on no wall there, and on one once it is put against it.
 #[test]
 fn a_device_is_on_a_wall_of_the_enclosure_only_when_it_touches_it() {
     let mut waiting = plate_device(1, [100.0, 600.0], SIZE, 0, false);
@@ -800,22 +786,7 @@ fn a_device_moved_from_the_plate_to_the_door_is_sent_on_the_door() {
     c.stand.stand_at("-K1", 200.0, 300.0, door + 30.0);
     c.send();
     let k1 = device(&c.file(), "-K1").clone();
-    assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"], &k1["agreed"]["face"]), (&json!("door"), &Value::Null, &json!("plate")));
-}
-
-/// A maker's model put into a device, at first beside the import's box and then alone.
-#[test]
-fn a_model_put_into_a_device_is_the_device_and_the_box_beside_it_does_not_count() {
-    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, false)]));
-    // 45 mm higher than the box, and 100 mm to its right.
-    let (lo, hi) = c.stand.corners("-K1");
-    c.stand.insert_model("-K1", "Maker's model", ([lo[0] + 100.0, lo[1], lo[2]], [hi[0] + 100.0, hi[1], hi[2] + 45.0]));
-    c.send();
-    let both = device(&c.file(), "-K1").clone();
-    assert_eq!((&both["size"], &both["placement"]["at"]), (&json!([40.0, 125.0, 60.0]), &json!([300.0, 322.5])));
-    c.stand.delete_bodies("-K1");
-    c.send();
-    assert_eq!(*device(&c.file(), "-K1"), both, "with the box and without");
+    assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"]), (&json!("door"), &Value::Null));
 }
 
 /// A terminal strip made of one block's model placed three times is as wide as all of them, and a device kept inside
@@ -838,10 +809,9 @@ fn every_placement_in_a_device_counts_and_a_device_inside_another_is_its_own() {
     assert_eq!((&device(&f, "-K2")["size"], &device(&f, "-K2")["placement"]["face"]), (&json!([40.0, 80.0, 60.0]), &json!("door")));
 }
 
-/// The walls and the plate replaced by a maker's enclosure, whose plate stands further from the back; a stud on it does not
-/// bring it forward.
+/// A maker's plate stands where the maker has it, and a stud on it does not bring it forward.
 #[test]
-fn a_makers_enclosure_in_place_of_ours_still_has_its_plate() {
+fn a_plate_with_a_stud_is_measured_from_its_sheet() {
     let mut c = Cabinet::of(with_devices(vec![unplaced(plate_device(1, [0.0, 0.0], SIZE, 0, false))]));
     let (lo, hi) = c.stand.corners("Mounting plate");
     c.stand.delete_bodies("Mounting plate");
@@ -878,8 +848,9 @@ fn a_drawing_goes_back_to_its_own_project_when_two_are_waiting() {
     let index = index_of(&[(TWO.0, &two), (ONE.0, &one)]);
     for picked in [ONE.0, TWO.0] {
         let mut c = Cabinet::holding(Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index)]));
-        let event = json!({"panel": "guide", "event": "press", "path": "import-selected", "row": picked, "value": null});
-        execute(&mut c, "import-selected", &event.to_string()).unwrap();
+        build(&mut c.stand, &one);
+        execute(&mut c, "import-picked", &json!({"row": format!("panel:{picked}")}).to_string()).unwrap();
+        execute(&mut c, "assign-by-name", "{}").unwrap();
         c.stand.from_ecad.remove(picked);
         let folder = picked.split_once('/').unwrap().0;
         assert_eq!(c.send()["files"], json!([format!("{folder}/+CP1.panel-drawing.json")]));
@@ -894,13 +865,4 @@ fn a_device_is_sent_with_its_cabinet_and_its_own_location() {
     c.send();
     let k1 = device(&c.file(), "-K1").clone();
     assert_eq!((&k1["enclosure"], &k1["location"]), (&example_value()["enclosure"]["id"], &door_location()));
-}
-
-/// A design imported before the exchange files gave locations is refused with what to do.
-#[test]
-fn a_panel_imported_from_an_older_export_is_refused_with_what_to_do() {
-    let mut c = cabinet();
-    c.stand.stored.as_mut().unwrap()["panel"].as_object_mut().unwrap().remove("version");
-    let r = c.send_with(json!({}));
-    assert!(matches!(&r, Err(Error::Unsupported(s)) if s.contains("export the panel again")), "{r:?}");
 }

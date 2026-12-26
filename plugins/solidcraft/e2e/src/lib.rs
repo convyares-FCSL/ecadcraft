@@ -86,14 +86,14 @@ impl Mcp {
     /// # Errors
     /// The program does not start or does not answer `initialize`.
     pub fn start(name: &str, program: &Path, args: &[&str], stderr: &Path) -> Result<Mcp, String> {
+        Mcp::run(name, Command::new(program).args(args), stderr)
+    }
+
+    fn run(name: &str, command: &mut Command, stderr: &Path) -> Result<Mcp, String> {
         let err = std::fs::File::create(stderr).map_err(|e| format!("{}: {e}", stderr.display()))?;
-        let mut child = Command::new(program)
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(err)
-            .spawn()
-            .map_err(|e| format!("{name} did not start ({}): {e}", program.display()))?;
+        let program = command.get_program().to_string_lossy().into_owned();
+        let mut child =
+            command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err).spawn().map_err(|e| format!("{name} did not start ({program}): {e}"))?;
         let input = child.stdin.take().ok_or("no stdin")?;
         let stdout: ChildStdout = child.stdout.take().ok_or("no stdout")?;
         let (send, output) = mpsc::channel();
@@ -230,7 +230,10 @@ impl SolidCraft {
             args.extend(["--in", design.to_str().ok_or("the design's path is not text")?]);
         }
         args.extend(["--allow-path", d]);
-        let mcp = Mcp::start("solidcraft-cli", solidcraft, &args, &folder.join("solidcraft.log"))?;
+        // The plugin keeps the row clicked in the user's settings, so these are the test's own.
+        let mut command = Command::new(solidcraft);
+        command.args(&args).env("SOLIDCRAFT_SETTINGS_DIR", folder.join("settings"));
+        let mcp = Mcp::run("solidcraft-cli", &mut command, &folder.join("solidcraft.log"))?;
         let mut sc = SolidCraft { mcp, package: plugins.join("ecad-panel"), approval: String::new() };
         let grant = json!({"command_groups": groups, "folders": [{"name": "panel", "path": d, "read": true, "write": true}]});
         sc.command("plugin.install", json!({"path": local_zip, "replace": true, "approve": grant}))?;

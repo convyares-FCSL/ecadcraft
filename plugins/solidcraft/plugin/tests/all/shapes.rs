@@ -1,7 +1,7 @@
 //! Whether a part has the shape it was drawn with, and how it stands on each face of the enclosure.
 
+use ecad_solidcraft_plugin::block::Block;
 use ecad_solidcraft_plugin::facing::{NOT_TURNED, Pose, Rotation, Side, after, back};
-use ecad_solidcraft_plugin::layout::Block;
 use ecad_solidcraft_plugin::shape::{Counted, Same, Shape};
 use serde_json::{Value, json};
 

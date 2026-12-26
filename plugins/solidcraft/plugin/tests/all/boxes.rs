@@ -1,0 +1,121 @@
+//! Make box against the stand-in SolidCraft: the size, the place and the link of the box, and what is said when ECAD gives no size or no
+//! place.
+
+use ecad_solidcraft_plugin::{Error, execute};
+use serde_json::{Value, json};
+
+use crate::built::{assigned, door_offset};
+use crate::common::{door_device, example_value, plate_device, with_devices};
+use crate::entries::{Corners, Stand};
+use crate::send::Cabinet;
+
+const SIZE: [f64; 3] = [40.0, 80.0, 60.0];
+
+/// The cabinet of `devices`, all assigned but `-K1`, which has no part in 3D.
+fn without_first(devices: Vec<Value>) -> Stand {
+    let mut h = assigned(&with_devices(devices));
+    h.delete_component("-K1");
+    h
+}
+
+fn make(h: &mut Stand, device: &str) -> Result<Value, Error> {
+    execute(h, "make-box", &json!({"device": device}).to_string()).map(|r| serde_json::from_str(&r).unwrap())
+}
+
+fn near(a: Corners, b: Corners) {
+    let off = (0..3).map(|k| (a.0[k] - b.0[k]).abs().max((a.1[k] - b.1[k]).abs())).fold(0.0, f64::max);
+    assert!(off < 1e-6, "{a:?} is not {b:?}");
+}
+
+/// The test's own cabinet has every part at its place in ECAD, so the box must stand where that part stood.
+#[test]
+fn a_box_stands_at_its_place_in_ecad_on_the_plate_and_on_the_rail_turned_as_there() {
+    for (turn, on_rail) in [(0, false), (90, false), (0, true)] {
+        let mut first = plate_device(1, [100.0, 600.0], Some(SIZE), turn, on_rail);
+        first["part"]["manufacturer_part_no"] = json!("LC1D09");
+        let mut h = assigned(&with_devices(vec![first]));
+        let stood = h.corners("-K1");
+        h.delete_component("-K1");
+        // The plate moved in 3D takes the place with it.
+        h.shift("Mounting plate", [30.0, -5.0, 0.0]);
+        let r = make(&mut h, "-K1").unwrap();
+        assert_eq!(r["at_ecad_place"], true, "{r}");
+        near(
+            h.corners("-K1"),
+            (std::array::from_fn(|k| stood.0[k] + [30.0, -5.0, 0.0][k]), std::array::from_fn(|k| stood.1[k] + [30.0, -5.0, 0.0][k])),
+        );
+        let c = &h.components[h.at("-K1")];
+        assert_eq!((&c.manufacturer_part_no, &c.properties["ecad.role"]), (&json!("LC1D09"), &json!("device")));
+        assert!(h.shown.last().unwrap().1.iter().any(|r| r.tag == "-K1" && r.part == "-K1"));
+        let mut c = Cabinet::holding(h);
+        c.send();
+        let k1 = c.file()["devices"][0].clone();
+        assert_eq!((&k1["size"], &k1["placement"]["at"], &k1["placement"]["turn"]), (&json!(SIZE), &json!([100.0, 600.0]), &json!(turn)));
+        assert_eq!(k1["agreed"], json!({"face": "plate", "at": [100.0, 600.0], "turn": turn}));
+    }
+}
+
+/// A box wholly behind the door would not be drawn: it goes through the door, as a button does.
+#[test]
+fn a_box_on_the_door_shows_in_front_of_it() {
+    let mut h = without_first(vec![door_device(1, [300.0, 500.0], Some(SIZE))]);
+    make(&mut h, "-K1").unwrap();
+    let ((lo, hi), door) = (h.corners("-K1"), h.corners("Door"));
+    assert!(lo[1] < door.0[1] && hi[1] > door.1[1]);
+    let off = door_offset(&example_value());
+    assert_eq!([(lo[0] + hi[0]) / 2.0, (lo[2] + hi[2]) / 2.0], [300.0 - off[0], 500.0 - off[1]]);
+    let mut c = Cabinet::holding(h);
+    c.send();
+    let f = c.file();
+    assert_eq!((&f["devices"][0]["placement"]["face"], &f["left_out"]), (&json!("door"), &json!([])));
+}
+
+#[test]
+fn a_box_with_no_place_to_stand_at_stands_beside_everything_and_says_why() {
+    let place = |d: &mut Value| d["placement"] = Value::Null;
+    let mut nowhere = plate_device(1, [100.0, 300.0], Some(SIZE), 0, false);
+    place(&mut nowhere);
+    let placed = plate_device(1, [100.0, 300.0], Some(SIZE), 0, false);
+    for (device, plate, why) in [(nowhere, true, "no place in ECADCraft"), (placed, false, "mounting plate is not assigned")] {
+        let mut h = without_first(vec![device, plate_device(2, [300.0, 300.0], Some(SIZE), 0, false)]);
+        if !plate {
+            execute(&mut h, "unassign", r#"{"device": "plate"}"#).unwrap();
+        }
+        let right = h.bodies.values().map(|b| b.1[0]).fold(f64::MIN, f64::max);
+        let r = make(&mut h, "-K1").unwrap();
+        assert!(r["message"].as_str().unwrap().contains(why), "{r}");
+        let (lo, hi) = h.corners("-K1");
+        assert!(lo[0] > right);
+        near(([0.0; 3], std::array::from_fn(|k| hi[k] - lo[k])), ([0.0; 3], [SIZE[0], SIZE[2], SIZE[1]]));
+        assert_eq!(h.stored.as_ref().unwrap()["panel"]["devices"][0]["agreed"], Value::Null);
+    }
+}
+
+#[test]
+fn a_device_with_no_size_gets_no_box_and_one_with_a_part_is_refused() {
+    let mut h = without_first(vec![plate_device(1, [100.0, 300.0], None, 0, false), plate_device(2, [300.0, 300.0], Some(SIZE), 0, false)]);
+    let before = h.components.len();
+    let r = make(&mut h, "-K1").unwrap();
+    assert!(r["changed"] == false && r["message"].as_str().unwrap().contains("no size in ECADCraft"), "{r}");
+    assert!(matches!(make(&mut h, "-K2"), Err(Error::Invalid { reason, .. }) if reason.contains("has a part, `-K2`")));
+    assert!(matches!(make(&mut h, "door"), Err(Error::Invalid { reason, .. }) if reason.contains("Door is no device")));
+    assert_eq!(h.components.len(), before);
+}
+
+/// Another import keeps what 3D took from ECAD only while ECAD has taken no drawing since.
+#[test]
+fn the_place_a_box_took_from_ecad_holds_until_ecad_takes_a_drawing() {
+    let text = with_devices(vec![plate_device(1, [100.0, 300.0], Some(SIZE), 0, false)]);
+    let mut h = assigned(&text);
+    h.delete_component("-K1");
+    make(&mut h, "-K1").unwrap();
+    let agreed = |h: &Stand| h.stored.as_ref().unwrap()["panel"]["devices"][0]["agreed"].clone();
+    let taken = agreed(&h);
+    assert!(taken.is_object());
+    h.import(&text);
+    assert_eq!(agreed(&h), taken);
+    let mut newer: Value = serde_json::from_str(&text).unwrap();
+    newer["drawing_taken"] = json!("0".repeat(64));
+    h.import(&crate::common::sealed(newer));
+    assert_eq!(agreed(&h), Value::Null);
+}
