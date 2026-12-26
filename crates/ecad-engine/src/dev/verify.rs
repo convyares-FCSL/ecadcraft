@@ -188,7 +188,7 @@ pub fn verify_page_pending(
     for part in ecad_electrical::devices::commands::symbol_links::parts_on_page(doc, page) {
         *fan_expected.entry(computed_key(&crate::project::symbol_link_entity(&part, Handle(0)))).or_default() += 1;
     }
-    // A panel layout page's drawing and a drawing from 3D, derived the same way.
+    // A panel layout page's drawing and a background drawing, derived the same way.
     let views = crate::panel::views::Views::of(doc, page, &drawing.picture_files);
     let mut panel_seen: BTreeMap<crate::panel::draw::PanelObject, usize> = BTreeMap::new();
     for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, reports) {

@@ -81,7 +81,7 @@ pub enum PanelObject {
     Footprint(RepresentationId),
     /// A label: a device's tag or a BOM ref, with its line and circle.
     Label(LabelKey),
-    /// A shape of a drawing from 3D on its page, by underlay: drawn from the kept DXF.
+    /// A shape of a page's background drawing, by underlay: drawn from the kept DXF.
     Underlay(ecad_model::UnderlayId),
 }
 

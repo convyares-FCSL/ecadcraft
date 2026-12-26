@@ -1,5 +1,5 @@
 //! The panel of devices and linking by hand, against the stand-in SolidCraft: what the table shows, what goes to a part, what
-//! assigning and unassigning change and refuse, and that a part assigned by hand is drawn.
+//! assigning and unassigning change and refuse, and that a part assigned by hand is sent.
 
 use ecad_solidcraft_plugin::links::Row;
 use ecad_solidcraft_plugin::{Error, execute};
@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::common::{door_device, plate_device, with_devices};
 use crate::entries::Stand;
+use crate::send::Cabinet;
 
 const SIZE: Option<[f64; 3]> = Some([45.0, 90.0, 60.0]);
 
@@ -169,22 +170,24 @@ fn assigning_a_part_drawn_by_hand_moves_the_link_and_leaves_shapes_names_and_par
 }
 
 #[test]
-fn a_part_assigned_by_hand_is_drawn_on_its_side_and_when_moved() {
+fn a_part_assigned_by_hand_is_sent_with_its_own_size_and_where_it_is_moved_to() {
     let mut h = three();
     own_part(&mut h, "My relay");
     let at = h.at("My relay");
     run(&mut h, "assign", json!({"device": "-K1", "component": "My relay"})).unwrap();
-    let device = |h: &mut Stand| {
-        let reply = h.drawing(json!({})).unwrap();
-        assert_eq!(reply["not_drawn"], json!([]), "{}", reply["message"]);
-        reply["map"]["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(1))).cloned().unwrap()
+    let mut c = Cabinet::holding(h);
+    let device = |c: &mut Cabinet| {
+        c.send();
+        let f = c.file();
+        assert!(f["left_out"].as_array().unwrap().iter().all(|l| l["device"] != json!(id(1))), "{}", f["left_out"]);
+        f["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(1))).cloned().unwrap()
     };
-    let first = device(&mut h);
+    let first = device(&mut c);
     // Its own size, 45 wide and 90 high, though it lies on its side.
-    assert_eq!(first["in_3d"]["size"], json!([45.0, 90.0, 60.0]), "{first}");
-    h.components[at].placements[0].1[0] += 40.0;
-    let moved = device(&mut h);
-    let x = |d: &Value| d["in_3d"]["placement"]["at"][0].as_f64().unwrap();
+    assert_eq!((&first["size"], &first["placement"]["turn"]), (&json!([45.0, 90.0, 60.0]), &json!(90)), "{first}");
+    c.stand.components[at].placements[0].1[0] += 40.0;
+    let moved = device(&mut c);
+    let x = |d: &Value| d["placement"]["at"][0].as_f64().unwrap();
     assert!((x(&moved) - x(&first) - 40.0).abs() < 0.01, "{moved}");
 }
 

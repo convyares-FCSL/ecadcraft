@@ -50,7 +50,6 @@
     "panels.three_d.this_location_has_an_enclosure_already": "This location has an enclosure already.",
     "panels.three_d.this_enclosure_has_its_layout_page": "This enclosure has its layout page already: On its page opens it.",
     "panels.three_d.pick_an_enclosure_with_a_layout": "Pick an enclosure with a layout page first.",
-    "panels.three_d.open_a_drawing_from_3d_first": "Open a drawing from 3D first.",
     "panels.three_d.no_enclosure_yet_give_a_location": "No enclosure yet. Give a location an enclosure in Panels ▸ Panels first.",
     "publish.revisions.issued": "issued",
     "publish.revisions.not_found": "not found",

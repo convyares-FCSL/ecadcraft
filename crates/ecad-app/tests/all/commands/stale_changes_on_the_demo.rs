@@ -20,7 +20,6 @@ const SKIP: &[&str] = &[
     "titleblockimport",
     "twofiles",
     "underlay",
-    "reloadunderlay",
     "merge",
     "undomerge",
     "branch",

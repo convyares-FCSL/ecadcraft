@@ -4,7 +4,6 @@
 
 mod commands;
 mod drawing_file;
-mod drawing_map;
 mod exchange;
 mod from_3d;
 mod geometry;

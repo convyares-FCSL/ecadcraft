@@ -114,7 +114,7 @@ impl Place {
 fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, String>, Error> {
     let bytes = match host.read_file(GRANT, INDEX) {
         Err(Error::Invalid { .. }) => return Ok(Err("No panel is waiting: run Export for 3D in ECADCraft".into())),
-        read => granted(read, "give the exchange file's content to the entry `import-text` as `exchange`")?,
+        read => granted(read, Some("give the exchange file's content to the entry `import-text` as `exchange`"))?,
     };
     if opening && bytes.len() > MAX_ON_OPENING {
         return Ok(Err("Many panels are waiting: press Refresh to list them".into()));

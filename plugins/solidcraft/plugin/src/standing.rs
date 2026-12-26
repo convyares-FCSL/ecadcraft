@@ -10,9 +10,9 @@
 //!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
 //!   on it.
 //! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it is on
-//!   both, and drawn in both views. At neither, but at most [`RAISED_MM`] off the
+//!   both, and `send` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
 //!   plate and at least twice as far from the door: on the plate (a rail on brackets). Anything else is on no face.
-//! - What is not decided is said in words for the person to act on, never guessed.
+//! - What is not decided is no face, never a guess.
 //!
 //! Excludes: the enclosure's walls, which may be replaced or deleted without a device changing face, and which
 //! bodies make up a device (`design`).
@@ -58,13 +58,6 @@ impl Sheet {
             Sheet::Unknown(_) | Sheet::Absent => None,
         }
     }
-
-    fn unknown(&self) -> Option<&str> {
-        match self {
-            Sheet::Unknown(why) => Some(why),
-            Sheet::At(_) | Sheet::Absent => None,
-        }
-    }
 }
 
 /// Whether the middle of `b`, seen from the front, lies within `sheet`.
@@ -75,11 +68,8 @@ fn in_front(b: &Block, sheet: &Block) -> bool {
     })
 }
 
-/// The faces the device whose box is `b` stands on: one, or the plate and the door when it reaches both.
-///
-/// # Errors
-/// Why it is on neither, or why that cannot be told, in words that follow the device's name.
-pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> Result<&'static [Face], String> {
+/// The faces the device whose box is `b` stands on: one, the plate and the door when it reaches both, or none.
+pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Face] {
     // The front is towards negative world Y, so a box's back is its largest Y.
     let plate_front = plate.block().filter(|p| in_front(b, p));
     let behind = plate_front.is_some_and(|p| b.min[1] >= p.min[1]);
@@ -87,27 +77,12 @@ pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> Result<&'static [Face
     let off_door = door.block().filter(|d| in_front(b, d)).map(|d| (b.min[1] - d.max[1]).max(d.min[1] - b.max[1]).max(0.0));
     let at = |off: Option<f64>| off.is_some_and(|v| v <= REACH_MM);
     match (at(off_plate), at(off_door)) {
-        (true, false) => return Ok(&[Face::Plate]),
-        (false, true) => return Ok(&[Face::Door]),
-        (true, true) => return Ok(&[Face::Plate, Face::Door]),
+        (true, false) => return &[Face::Plate],
+        (false, true) => return &[Face::Door],
+        (true, true) => return &[Face::Plate, Face::Door],
         (false, false) => {}
     }
-    let unknown: Vec<&str> = [plate, door].into_iter().filter_map(Sheet::unknown).collect();
-    // With the door not found, a device between the two could be on either.
-    if unknown.is_empty() && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) {
-        return Ok(&[Face::Plate]);
-    }
-    let mut clear = Vec::new();
-    if behind {
-        clear.push("behind the mounting plate".to_string());
-    }
-    clear.extend(off_plate.map(|v| format!("{v:.0} mm off the mounting plate")));
-    clear.extend(off_door.map(|v| format!("{v:.0} mm off the door")));
-    let unknown = unknown.join(" and ");
-    Err(match (clear.is_empty(), unknown.is_empty()) {
-        (true, true) => "stands outside the panel".into(),
-        (false, true) => format!("stands {}", clear.join(" and ")),
-        (true, false) => format!("its face cannot be told: {unknown}"),
-        (false, false) => format!("stands {}, and {unknown}", clear.join(" and ")),
-    })
+    // With the plate or the door not found, a device between the two could be on either.
+    let is_known = ![plate, door].into_iter().any(|s| matches!(s, Sheet::Unknown(_)));
+    if is_known && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) { &[Face::Plate] } else { &[] }
 }

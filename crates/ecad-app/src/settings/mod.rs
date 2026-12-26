@@ -280,8 +280,10 @@ pub struct Settings {
     pub page_tab: crate::inspector::page::PageTab,
     /// The right panel on a panel layout page.
     pub panel_tab: crate::inspector::panel_page::PanelTab,
-    /// The right panel's parts for a drawing from 3D.
-    pub underlay_tab: crate::inspector::underlay_page::UnderlayTab,
+    /// The Page card's section for a page's background drawing.
+    pub background: crate::inspector::background::BackgroundTab,
+    /// What the last step of the link to 3D did, or why it could not.
+    pub link_3d: crate::panels::three_d::LinkSaid,
     /// The Device card on an image picked on the page.
     pub images_tab: crate::inspector::images::ImagesTab,
     pub inspector: crate::inspector::Inspector,

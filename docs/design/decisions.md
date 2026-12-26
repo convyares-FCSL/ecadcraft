@@ -171,9 +171,9 @@ As in [`layout.md`](layout.md), and:
 - **There is no Save.** Every change goes into the recovery journal at once and into the file by itself; closing
   and opening ask nothing, and Save As makes a copy ([saving.md](saving.md)).
 - Nothing is written to a file that was replaced, moved or removed by something else; Save As is offered.
-- A drawing from 3D is an `Underlay` record (one per drawn page) whose DXF is a kept copy in `assets`, named by
-  hash; the project never reads the DXF from its path again on its own, so it opens the same anywhere. Agents
-  pass the drawing as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
+- A DXF placed by hand is an `Underlay` record (at most one per page), a plain background that names no device. Its DXF is a kept copy in `assets`, named by
+  hash; the project never reads the DXF from its path again, so it opens the same anywhere. Agents
+  pass it as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
   stored uncompressed until large assets get compression.
 
 ## 11. Tags and numbering

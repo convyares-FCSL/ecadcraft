@@ -1,0 +1,35 @@
+{
+  "en": {
+    "cmd.underlay": "Place background drawing",
+    "cmd.modifyunderlay": "Change background drawing",
+    "cmd.deleteunderlay": "Delete background drawing",
+    "cmd.underlayinfo": "Background drawing info",
+    "inspector.background.placed_from_data": "Placed from data",
+    "inspector.background.skipped": "Skipped",
+    "inspector.background.title": "Background",
+    "panels.three_d.title": "Drawing from 3D",
+    "shell.pick.choose_a_dxf": "Choose a DXF"
+  },
+  "fr": {
+    "cmd.underlay": "Placer un dessin de fond",
+    "cmd.modifyunderlay": "Modifier le dessin de fond",
+    "cmd.deleteunderlay": "Supprimer le dessin de fond",
+    "cmd.underlayinfo": "Infos du dessin de fond",
+    "inspector.background.placed_from_data": "Placé d'après les données",
+    "inspector.background.skipped": "Ignoré",
+    "inspector.background.title": "Fond",
+    "panels.three_d.title": "Dessin issu de la 3D",
+    "shell.pick.choose_a_dxf": "Choisir un DXF"
+  },
+  "de": {
+    "cmd.underlay": "Hintergrundzeichnung platzieren",
+    "cmd.modifyunderlay": "Hintergrundzeichnung ändern",
+    "cmd.deleteunderlay": "Hintergrundzeichnung löschen",
+    "cmd.underlayinfo": "Info zur Hintergrundzeichnung",
+    "inspector.background.placed_from_data": "Aus Daten platziert",
+    "inspector.background.skipped": "Übersprungen",
+    "inspector.background.title": "Hintergrund",
+    "panels.three_d.title": "Zeichnung aus 3D",
+    "shell.pick.choose_a_dxf": "DXF auswählen"
+  }
+}

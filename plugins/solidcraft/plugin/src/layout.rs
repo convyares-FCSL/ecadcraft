@@ -168,19 +168,6 @@ fn door_offset(plate: [f64; 2], door: [f64; 2]) -> [f64; 2] {
     [(door[0] - plate[0]) / 2.0, (door[1] - plate[1]) / 2.0]
 }
 
-/// The centre of `b` in the millimetres of `face`, on a panel with this plate and door: where a device's box stands
-/// in 3D, given as the exchange gives a placement.
-pub fn centre_on(face: Face, b: &Block, plate: [f64; 2], door: [f64; 2]) -> [f64; 2] {
-    let c = [(b.min[0] + b.max[0]) / 2.0, (b.min[2] + b.max[2]) / 2.0];
-    match face {
-        Face::Plate => c,
-        Face::Door => {
-            let o = door_offset(plate, door);
-            [c[0] + o[0], c[1] + o[1]]
-        }
-    }
-}
-
 /// The panel of `x`, as boxes.
 pub fn plan(x: &Exchange) -> Plan {
     let f = Frame::of(x);

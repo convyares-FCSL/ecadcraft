@@ -281,10 +281,6 @@ pub enum PanelsRun {
     Layout,
     /// Write the enclosure meant for a 3D program.
     Export,
-    /// Place the drawing a 3D program made.
-    Place,
-    /// Read the drawing shown again from its files.
-    Update,
     /// Take the panel as its 3D design has it.
     UpdateFrom3d,
     /// Stop following the 3D design.
@@ -415,15 +411,13 @@ pub enum PageType {
     Report,
     /// A panel layout page (shown in Panels ▸ Layout).
     Panel,
-    /// A panel's drawing placed as a page of its own (shown in Panels ▸ 3D).
-    PlacedDrawing,
 }
 
 impl PageType {
     /// Draw's first tab's name on this page type, in the language shown.
     pub fn tab_label(self) -> &'static str {
         match self {
-            PageType::Schematic | PageType::PlacedDrawing => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
+            PageType::Schematic => ecad_text_macros::tr!("terminal_strips.detail.schematic"),
             PageType::SingleLine => ecad_text_macros::tr!("page_types.single_line"),
             PageType::Report => ecad_text_macros::tr!("reports.list.report"),
             PageType::Panel => ecad_text_macros::tr!("commands.ribbon.layout_tab"),
@@ -804,7 +798,7 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
     match (workspace, tab) {
         (_, Tab::View) => VIEW,
         (Workspace::Draw, Tab::Page) => match page {
-            PageType::Schematic | PageType::PlacedDrawing => SCHEMATIC,
+            PageType::Schematic => SCHEMATIC,
             PageType::SingleLine => SINGLE_LINE,
             PageType::Report => REPORT,
             PageType::Panel => LAYOUT,
@@ -813,7 +807,6 @@ pub fn groups(workspace: Workspace, tab: Tab, page: PageType) -> &'static [Group
         (Workspace::Draw, Tab::Check) => CHECK,
         (Workspace::Panels, Tab::Layout) => LAYOUT,
         (Workspace::Panels, Tab::PanelsManager) => PANELS_MANAGER,
-        (Workspace::Panels, Tab::ThreeD) if page == PageType::PlacedDrawing => PLACED_DRAWING,
         (Workspace::Panels, Tab::ThreeD) => THREE_D,
         (Workspace::Devices, Tab::Structure) => STRUCTURE,
         (Workspace::Devices, Tab::PartsList) => PARTS_LIST,
@@ -1064,10 +1057,6 @@ const PLC: &[Group] = &[
 
 /// Why a location is not added here.
 const WHY_LOCATION: &str = "A location is made when a device is given one; adding one here comes with Devices \u{25b8} Structure.";
-/// Why a drawing from 3D takes no dimension yet.
-const WHY_DIMENSION_3D: &str = "A dimension measures an enclosure's face, a run or a placed device; measuring a drawing from 3D comes later.";
-/// Why the tags of a drawing from 3D have no switch.
-const WHY_TAGS_3D: &str = "The tags come from the drawing's map and follow the project; hiding them comes later.";
 
 /// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
 /// the layout page.
@@ -1123,54 +1112,6 @@ const THREE_D: &[Group] = &[
         ],
         &[],
     ),
-];
-
-/// Panels ▸ 3D on a panel's drawing placed as a page of its own: the files that carry the panel to a 3D program and
-/// back, then the tools that annotate the drawing.
-const PLACED_DRAWING: &[Group] = &[
-    g(
-        "SolidCraft",
-        4,
-        &[
-            b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
-            b("Place drawing", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Place))),
-            b("Update drawing", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::Update))),
-            off("Send", Icon::Share, WHY_SOLIDCRAFT),
-            off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
-        ],
-        &[],
-    ),
-    g(
-        "Annotate",
-        3,
-        &[
-            off("Tags", Icon::Text, WHY_TAGS_3D),
-            off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
-            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
-        ],
-        &[ToolGroup::Text, ToolGroup::Draw],
-    ),
-    g(
-        "Modify",
-        2,
-        &[
-            b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
-        ],
-        &[],
-    ),
-    g(
-        "This panel",
-        1,
-        &[
-            b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
-            b("Layout page", Icon::GoTo, None, Run::Shell(ShellRun::Panels(PanelsRun::Layout))),
-        ],
-        &[],
-    ),
-    g("Shapes", 0, &[off("Part shapes", Icon::Cube, WHY_SOLIDCRAFT), off("Boxes from sizes", Icon::Rectangle, WHY_SOLIDCRAFT)], &[]),
 ];
 
 /// Devices \u{25b8} Structure: the two lists' own commands, on the list last clicked in.

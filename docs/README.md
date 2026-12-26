@@ -39,6 +39,7 @@ docs below and the brief moves to the archive.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
 - [Images](user/images.md): the pictures a project keeps, and where each is used.
+- [A background drawing](user/background-drawing.md): a DXF from another program under a page.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.

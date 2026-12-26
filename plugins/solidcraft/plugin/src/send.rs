@@ -32,7 +32,6 @@ use crate::exchange::{self, Face};
 use crate::facing::{self, Flat, NOT_TURNED, Pose, Rotation, Side};
 use crate::kept::{Found, Kept};
 use crate::layout::Block;
-use crate::outline;
 use crate::panel_drawing::{self, lengths, rounded, text};
 use crate::part_view::{Hole, Line, Mm, PartView, Region};
 use crate::shape::{Counted, Same, Shape};
@@ -155,7 +154,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let place = Place::kept(&panel["place"])
         .ok_or_else(|| old_import("this design does not say which project of the exchange folder it belongs to, so its drawing has nowhere to go"))?;
     host.progress(0.0, "Measuring the design");
-    let mut design = design::read(host, outline::component_of(&document["outline"]))?;
+    let mut design = design::read(host)?;
     let opened = open_door(host, &design)?;
     let mut desk = Desk { studio: None, place, folder };
     if let Some(open) = opened {
@@ -195,7 +194,7 @@ pub(crate) fn send(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let mut files = Vec::new();
     for (i, part) in panel_drawing::parts(&text).into_iter().enumerate() {
         let name = desk.place.file(&panel_drawing::ending(i + 1));
-        granted(host.write_file(GRANT, &name, part), "draw with the older Send drawing")?;
+        granted(host.write_file(GRANT, &name, part), None)?;
         files.push(name);
     }
     host.progress(1.0, "done");
@@ -402,12 +401,17 @@ pub(crate) fn pose_of(c: &Built, side: Side, b: &Block, exported: &Value) -> Pos
     let first = if c.says.base.is_none() {
         c.says.turn
     } else {
-        // A part linked by hand stood as ECAD had the device then, unless its box says that it was not turned yet.
+        // A part linked by hand stood as ECAD had the device then, unless its box is nearer the device's size the other way round.
         let was = c.says.turn;
         let [w, h, _] = Pose { side, turn: quarter, flat }.size();
         let off = |own: [f64; 3]| (w - own[0]).abs() + (h - own[1]).abs();
         let own = sizes::<3>(&exported["exported"]["size"]);
-        if was % 180 == 90 && own.is_none_or(|o| off(o) <= off([o[1], o[0], o[2]])) { 0 } else { was }
+        let on_its_side = own.is_some_and(|o| off([o[1], o[0], o[2]]) < off(o));
+        match (was % 180 == 90, on_its_side) {
+            (true, false) => 0,
+            (false, true) => was + 90,
+            _ => was,
+        }
     };
     Pose { side, turn: (quarter + first) % 360, flat }
 }
@@ -482,8 +486,7 @@ impl Sending<'_> {
         let mut off = Vec::new();
         for RunIn3d { id, name, block: b, holder: c, is_own } in runs_in(enclosure, &self.design.built) {
             let on = standing::faces_of(&b, plate, door);
-            let Some(face) = on.ok().and_then(|f| f.iter().find(|f| c.role.starts_with(f.word())).or(f.first())).filter(|_| is_square(&c.rotation))
-            else {
+            let Some(face) = on.iter().find(|f| c.role.starts_with(f.word())).or(on.first()).filter(|_| is_square(&c.rotation)) else {
                 off.push(name);
                 continue;
             };
@@ -669,7 +672,7 @@ impl Sending<'_> {
             return Ok(());
         }
         // SolidCraft's own export makes no folder. This does, and it is written over when the run succeeds and dropped when it fails.
-        granted(host.write_file(GRANT, &desk.place.file(&panel_drawing::ending(1)), b""), "draw with the older Send drawing")?;
+        granted(host.write_file(GRANT, &desk.place.file(&panel_drawing::ending(1)), b""), None)?;
         let at_work = desk.studio(host)?;
         let largest = todo.iter().filter_map(|(i, _)| found.parts.get(*i)).flat_map(|p| p.pose.flat.size()).fold(0.0, f64::max);
         at_work.sheet(host, largest)?;

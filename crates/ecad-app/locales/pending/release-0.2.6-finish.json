@@ -170,8 +170,6 @@
     "checks.kind.heat_limit_below_ambient": "Enclosure limit not above its ambient",
     "checks.kind.heat_no_transfer": "Enclosure with no heat transfer chosen",
     "checks.kind.heat_no_loss": "Devices with no dissipation typed",
-    "checks.kind.underlay_out_of_date": "Drawing from 3D out of date",
-    "checks.kind.underlay_unknown_device": "Drawing from 3D names a device not in the project",
     "symbols.name.co": "Change-over contact",
     "symbols.name.pinpair": "Connector pin pair",
     "symbols.name.pinp": "Connector plug pin",
@@ -480,7 +478,6 @@
     "panels.three_d.this_location_has_an_enclosure_already": "Cet emplacement a déjà une armoire.",
     "panels.three_d.this_enclosure_has_its_layout_page": "Cette armoire a déjà sa page d'implantation : Sur sa page l'ouvre.",
     "panels.three_d.pick_an_enclosure_with_a_layout": "Choisissez d'abord une armoire avec une page d'implantation.",
-    "panels.three_d.open_a_drawing_from_3d_first": "Ouvrez d'abord un dessin issu de la 3D.",
     "panels.three_d.no_enclosure_yet_give_a_location": "Pas encore d'armoire. Donnez d'abord une armoire à un emplacement dans Armoires ▸ Armoires.",
     "publish.revisions.issued": "diffusée",
     "publish.revisions.not_found": "introuvable",
@@ -699,8 +696,6 @@
     "checks.kind.heat_limit_below_ambient": "Limite de l'armoire pas au-dessus de sa température ambiante",
     "checks.kind.heat_no_transfer": "Armoire sans échange thermique choisi",
     "checks.kind.heat_no_loss": "Appareils sans dissipation saisie",
-    "checks.kind.underlay_out_of_date": "Dessin issu de la 3D périmé",
-    "checks.kind.underlay_unknown_device": "Dessin issu de la 3D nommant un appareil absent du projet",
     "checks.count.errors": {
       "one": "{n} erreur",
       "other": "{n} erreurs"
@@ -1035,7 +1030,6 @@
     "panels.three_d.this_location_has_an_enclosure_already": "Dieser Einbauort hat bereits ein Gehäuse.",
     "panels.three_d.this_enclosure_has_its_layout_page": "Dieses Gehäuse hat bereits seine Aufbauseite: Auf seiner Seite öffnet sie.",
     "panels.three_d.pick_an_enclosure_with_a_layout": "Wählen Sie zuerst ein Gehäuse mit Aufbauseite.",
-    "panels.three_d.open_a_drawing_from_3d_first": "Öffnen Sie zuerst eine Zeichnung aus 3D.",
     "panels.three_d.no_enclosure_yet_give_a_location": "Noch kein Gehäuse. Geben Sie zuerst einem Einbauort ein Gehäuse unter Schaltschränke ▸ Schaltschränke.",
     "publish.revisions.issued": "freigegeben",
     "publish.revisions.not_found": "nicht gefunden",
@@ -1254,8 +1248,6 @@
     "checks.kind.heat_limit_below_ambient": "Gehäusegrenze nicht über ihrer Umgebungstemperatur",
     "checks.kind.heat_no_transfer": "Gehäuse ohne gewählte Wärmeübertragung",
     "checks.kind.heat_no_loss": "Betriebsmittel ohne eingegebene Verlustleistung",
-    "checks.kind.underlay_out_of_date": "Zeichnung aus 3D veraltet",
-    "checks.kind.underlay_unknown_device": "Zeichnung aus 3D nennt ein Betriebsmittel, das nicht im Projekt ist",
     "checks.count.errors": {
       "one": "{n} Fehler",
       "other": "{n} Fehler"

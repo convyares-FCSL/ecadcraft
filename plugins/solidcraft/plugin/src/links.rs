@@ -767,7 +767,7 @@ pub fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         return Ok(json!({"selected": [], "message": words}));
     }
     let items: Vec<Value> = parts.iter().flat_map(|p| l.placements(p)).map(|path| json!({"type": "occurrence", "path": path})).collect();
-    // After a drawing was sent its sheet is open, over the design.
+    // A sheet that is open lies over the design.
     host.run("drawing.close", &json!({}))?;
     host.run("select.set", &json!({"items": items}))?;
     host.run("view.fit", &json!({}))?;

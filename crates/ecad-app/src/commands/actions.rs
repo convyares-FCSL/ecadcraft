@@ -326,6 +326,8 @@ pub enum App {
     /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
     NumberWires(WireRun),
     Finalise,
+    /// Choose a DXF for the page shown as its background; where paths are typed, as [`App::Template`].
+    Background,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
     /// Library ▸ the symbol builder, empty.
@@ -763,6 +765,10 @@ pub const ACTIONS: &[Action] = &[
     tool("draw.circle", "circle", "Circle", Icon::Circle, ToolGroup::Draw, 3, &["geometry"]),
     tool("draw.arc", "arc", "Arc", Icon::Arc, ToolGroup::Draw, 4, &["geometry"]),
     tool("draw.image", "placeimage", "Image", Icon::Image, ToolGroup::Draw, 5, &["picture", "photo", "logo"]),
+    Action {
+        params: Params::App(App::Background),
+        ..tool("draw.background", "underlay", "Background", Icon::NewPage, ToolGroup::Draw, 6, &["background drawing", "dxf", "import dxf"])
+    },
     tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
     tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
@@ -1291,22 +1297,6 @@ pub const ACTIONS: &[Action] = &[
     ),
     search_only("panel.detach3d", "paneldetach", Params::App(App::Panels(PanelsRun::Detach)), "Detach from 3D", Icon::Disconnect, &["detach", "3d"]),
     search_only("panel.follow3d", "panelfollow", Params::App(App::Panels(PanelsRun::Follow)), "Follow 3D again", Icon::Connect, &["follow", "3d"]),
-    search_only(
-        "underlay.place",
-        "underlay",
-        Params::App(App::Template),
-        "Place drawing from 3D",
-        Icon::NewPage,
-        &["place drawing from 3d", "3d", "dxf", "underlay"],
-    ),
-    search_only(
-        "underlay.reload",
-        "reloadunderlay",
-        Params::App(App::Template),
-        "Reload drawing from 3D",
-        Icon::History,
-        &["reload drawing", "3d", "underlay"],
-    ),
 ];
 
 const fn search_only(
@@ -1354,9 +1344,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
-    ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
-    ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
-    ("underlayinfo", "a read; the drawing's right panel shows it"),
+    ("modifyunderlay", "the Page card's Background section sets the scale"),
+    ("deleteunderlay", "the Page card's Background section, Delete"),
+    ("underlayinfo", "a read; the Page card's Background section shows it"),
     ("panelfrom3dinfo", "a read, for commands and agents"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),

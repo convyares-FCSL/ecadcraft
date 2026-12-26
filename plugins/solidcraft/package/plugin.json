@@ -2,7 +2,7 @@
   "id": "ecad-panel",
   "name": "ECAD Panel",
   "version": "0.1.0",
-  "description": "Builds an ECAD enclosure in 3D from its panel exchange file and sends it back as it stands in 3D: a file with every place and view, or a DXF and its drawing map.",
+  "description": "Builds an ECAD enclosure in 3D from its panel exchange file and sends it back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
   "runtime": {
@@ -32,23 +32,9 @@
       "storage.delete_blob",
       "timeline.inspect",
       "timeline.edit",
-      "timeline.delete",
-      "config.table",
-      "config.configure",
-      "config.row",
-      "config.activate",
-      "drawing.list",
-      "drawing.open",
       "drawing.close",
       "drawing.create",
-      "drawing.status",
       "drawing.view.base",
-      "drawing.view.edit",
-      "drawing.view.inspect",
-      "drawing.note.add",
-      "drawing.note.edit",
-      "drawing.note.inspect",
-      "drawing.note.delete",
       "drawing.export",
       "view.fit",
       "file.locks"
@@ -235,53 +221,6 @@
         "effect": "read",
         "host_ui": false,
         "input_schema": {"type": "object", "title": "Import panel", "properties": {}, "x-solidcraft-dialog": false}
-      },
-      {
-        "name": "open-drawing",
-        "description": "The ECAD workspace's button: opens the form of drawing. Only in SolidCraft's window; an agent runs drawing.",
-        "effect": "read",
-        "host_ui": false,
-        "input_schema": {"type": "object", "title": "Send drawing", "properties": {}, "x-solidcraft-dialog": false}
-      },
-      {
-        "name": "drawing",
-        "description": "Draws the plate and door on a sheet and writes it for ECAD. Later runs update the same drawing and keep your views, dimensions and notes. Full detail also needs the File commands approved.",
-        "effect": "edit",
-        "job": true,
-        "slots": [{"kind": "ribbon", "name": "Model", "label": "Send drawing"}],
-        "input_schema": {
-          "type": "object",
-          "title": "Send the drawing to ECAD",
-          "x-solidcraft-field-order": "declared",
-          "x-solidcraft-sections": "collapsible",
-          "properties": {
-            "detail": {
-              "type": "string",
-              "title": "Detail",
-              "description": "Outline draws the plate, door, rails, trunking and each device as a plain shape. Full detail draws every line of the makers' models, and needs the plugin's File commands approved.",
-              "oneOf": [
-                {"const": "outline", "title": "Outline: one plain shape per part"},
-                {"const": "full", "title": "Full detail: every line of the models"}
-              ],
-              "default": "outline"
-            },
-            "paper": {"type": "string", "title": "Paper size", "description": "Used only when the drawing is first made, with the largest standard scale that fits. After that the sheet is yours", "enum": ["a3", "a2", "a1", "a0", "a4"], "default": "a3"},
-            "files": {
-              "type": "boolean",
-              "title": "Write the DXF and its map for ECADCraft",
-              "description": "For agents only: leave it on",
-              "default": true,
-              "x-solidcraft-section": "For agents",
-              "x-solidcraft-section-open": false
-            },
-            "include_dxf": {
-              "type": "boolean",
-              "title": "Return the DXF as text",
-              "description": "For agents only. At most 1 MiB: when full detail is refused as too large, use files (files: true, include_dxf: false) or detail: outline",
-              "default": false
-            }
-          }
-        }
       }
     ],
     "limits": {"fuel": 20000000000, "memory_mib": 128, "host_calls": 256, "deadline_ms": 30000},
@@ -295,7 +234,7 @@
           "layout": {
             "root": 0,
             "nodes": [
-              {"widget": {"group": [1, 2, 3, 4, 5, 6, 7, 8]}},
+              {"widget": {"group": [1, 2, 3, 4, 5, 6, 7]}},
               {"widget": {"text": "Panels waiting"}},
               {"widget": {"toolbar": [
                 {"label": "Refresh", "icon": null, "entry": "refresh"},
@@ -317,8 +256,7 @@
               {"widget": {"text": "Last result"}},
               {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
               {"widget": {"text": "Import into a new design, or again into the panel's own: what is new comes in and nothing you laid out moves. A double-click imports too."}},
-              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft, press Update from 3D."}},
-              {"widget": {"text": "Send drawing: draws the plate and the door on a sheet, where your views, dimensions and notes stay, for Place drawing and Update drawing in ECADCraft."}}
+              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft, press Update from 3D."}}
             ]
           }
         },
@@ -364,7 +302,7 @@
           "name": "ECAD",
           "icon": "ws_design",
           "applies_to": ["part", "assembly", "drawing"],
-          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "send", "open-drawing"]}]}],
+          "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "send"]}]}],
           "panels": [["right", ["guide"]], ["bottom", ["devices"]]],
           "builtin_panels": ["browser"],
           "on_enter": "refresh",

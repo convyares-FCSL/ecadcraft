@@ -22,6 +22,9 @@ pub struct Rect {
 /// maker's model differ by some tenths (a breaker of 18 mm is 17.7 in 3D), so devices butted in 3D reach into each other by ECAD's sizes. An
 /// update from 3D takes such differences for the same, in each device's size and in its place.
 pub const BUTTED_MM: f64 = 1.0;
+/// How far apart two lengths may be and still be the same place or size, millimetres: what rounding in a file or a 3D
+/// program moves, and less than anyone sets on a panel.
+pub const SAME_MM: f64 = 0.5;
 /// How far apart two ends of a cut path may be and still be one point.
 const JOINED: f64 = 1e-9;
 

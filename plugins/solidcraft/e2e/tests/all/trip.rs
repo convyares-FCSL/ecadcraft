@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ecad_solidcraft_e2e::{Mcp, SolidCraft, build_package, e2e_dir};
 use serde_json::{Value, json};
 
-use crate::round_trip::{exec, place_device, programs};
+use crate::common::{exec, place_device, programs};
 use crate::send::{component, corners, ok, steps};
 
 /// The folder both programs work in, with ECAD's project in it and SolidCraft's design.

@@ -82,7 +82,7 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     // The panel exchange file for a 3D program reads one enclosure and records nothing (a `path` is
     // refused in every mode: the reply then holds the file as data).
     "panelexport",
-    // A drawing from 3D's status reads the project and its files and records nothing.
+    // What a page's background drawing is: reads the project and records nothing.
     "underlayinfo",
     // What an update of a panel from 3D would do. It reads the drawing from this machine's exchange folder, which no parameter names.
     "panelfrom3dinfo",
@@ -179,7 +179,7 @@ pub const AGENT_SESSION: &str =
     "Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.";
 
 /// Parameter names that name a file on disk.
-pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output", "map_path", "dxf_path"];
+pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output"];
 
 /// Commands whose file-named parameter is not a file.
 const PATH_IS_NOT_A_FILE: &[&str] = &[

@@ -150,7 +150,7 @@ pub const UI: Ui = Ui {
             layout: Layout {
                 root: 0,
                 nodes: &[
-                    node(Widget::Group(&[1, 2, 3, 4, 5, 6, 7, 8])),
+                    node(Widget::Group(&[1, 2, 3, 4, 5, 6, 7])),
                     node(Widget::Text("Panels waiting")),
                     node(Widget::Toolbar(&[button("Refresh", "refresh"), button("Import selected", "import-selected")])),
                     node(Widget::Table(Table {
@@ -173,9 +173,6 @@ pub const UI: Ui = Ui {
                     )),
                     node(Widget::Text(
                         "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft, press Update from 3D.",
-                    )),
-                    node(Widget::Text(
-                        "Send drawing: draws the plate and the door on a sheet, where your views, dimensions and notes stay, for Place drawing and Update drawing in ECADCraft.",
                     )),
                 ],
             },
@@ -223,7 +220,7 @@ pub const UI: Ui = Ui {
         name: "ECAD",
         icon: "ws_design",
         applies_to: &[Kind::Part, Kind::Assembly, Kind::Drawing],
-        ribbon: &[Tab { name: "Panel", groups: &[Group { name: "ECAD Panel", entries: &["open-import", "send", "open-drawing"] }] }],
+        ribbon: &[Tab { name: "Panel", groups: &[Group { name: "ECAD Panel", entries: &["open-import", "send"] }] }],
         panels: &[(Zone::Right, &[WAITING_PANEL]), (Zone::Bottom, &[DEVICES_PANEL])],
         builtin_panels: &["browser"],
         on_enter: Some("refresh"),

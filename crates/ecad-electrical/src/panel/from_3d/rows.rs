@@ -9,8 +9,6 @@
 //! - An ignored row stays ignored while it says the same of the same things. Another device in it, or another difference of one, is
 //!   another finding.
 //! - Which views are lost is what the engine found ([`crate::checks::images::LostImages`]).
-//!
-//! This module excludes the rows of a panel's drawing placed as an underlay ([`crate::panel::checks`]): an enclosure has those or these.
 
 use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, OtherFace, WhyLeftOut};
 use ecad_model::objects::panel::{PanelItemKind, PanelPlacement, Size2};

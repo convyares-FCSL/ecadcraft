@@ -135,7 +135,7 @@ typed_id!(/// A panel item: a rail, trunking run, cut-out or dimension on an enc
     PanelItemId, "pni");
 typed_id!(/// An item on a terminal strip's rail: a terminal block or an accessory.
     StripItemId, "sti");
-typed_id!(/// An underlay: a drawing from another program on a page.
+typed_id!(/// An underlay: a DXF on a page as its background.
     UnderlayId, "ulay");
 typed_id!(/// An image kept in the project.
     ImageId, "img");

@@ -212,8 +212,8 @@ impl App {
     /// Update from 3D: look at the drawing 3D sent of `enclosure`, then take it or ask.
     pub(crate) fn update_from_3d(&mut self, enclosure: EnclosureId, code: &str) {
         if !self.shell.panels.from_3d.is_looking() && self.shell.panels.from_3d.questions.is_none() {
-            self.settings.underlay_tab.error = None;
-            self.settings.underlay_tab.result = None;
+            self.settings.link_3d.error = None;
+            self.settings.link_3d.result = None;
             self.look_from_3d(enclosure, code, For::Press);
         }
     }
@@ -313,15 +313,15 @@ impl App {
             return;
         }
         self.ribbon.said = Some(why.clone());
-        self.settings.underlay_tab.result = None;
-        self.settings.underlay_tab.error = Some(why);
+        self.settings.link_3d.result = None;
+        self.settings.link_3d.error = Some(why);
     }
 
     /// Say what a step of the link did: at the top of the page, on the card and in the enclosure's form.
     fn done_3d(&mut self, words: String) {
         self.shell.tools.intent.note = Some(words.clone());
-        self.settings.underlay_tab.error = None;
-        self.settings.underlay_tab.result = self.panel.active.map(|page| (page, words));
+        self.settings.link_3d.error = None;
+        self.settings.link_3d.result = self.panel.active.map(|page| (page, words));
     }
 
     /// Record the update: `file` as it was read, with the answers.

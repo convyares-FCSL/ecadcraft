@@ -82,6 +82,6 @@ pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-pub use crate::objects::underlay::{DrawingMap, Underlay};
+pub use crate::objects::underlay::Underlay;
 pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldNo, UserText, UserValues};
 pub use crate::objects::wire::{End, Wire};

@@ -1,18 +1,15 @@
-//! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then draws it
-//! back as a sheet's DXF and its drawing map, which ECAD places as an underlay page.
+//! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then sends it back as it
+//! stands in 3D, from which ECAD lays its panel out.
 //!
-//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`) with three main entries:
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `ecad-panel`) with two main entries:
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`. In the
 //!   design that holds the panel already it brings in what ECAD changed (`again`).
 //! - `send`: writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`send`,
 //!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
-//! - `drawing`: keeps a sheet with the plate and door views (`page`), as plain shapes (`outline`) or in full detail,
-//!   projects each device's box to an outline on the face it stands on now, and writes `<name>.dxf` and
-//!   `<name>.map.json` (and returns the map, and the DXF on request).
 //!
-//! `import-text` is `import` for agents, and `open-import` and `open-drawing` are the workspace's buttons, which open the two
-//! forms. What `import` and `drawing` say when they are done is shown to the person as well as returned ([`Host::say`]).
+//! `import-text` is `import` for agents, and `open-import` is the workspace's button, which opens its
+//! form. What an entry says when it is done is shown to the person as well as returned ([`Host::say`]).
 //!
 //! `devices`, `goto`, `assign` and `unassign` list the panel's devices with the part in 3D each is, and link them by hand;
 //! `detailed` and `outline` choose how `send` draws them (`links`).
@@ -21,26 +18,21 @@
 //! builds and tests natively. The contract with ECAD is the JSON formats only
 //! (`docs/reference/panel-exchange.md`, `docs/reference/panel-drawing.md`); no ECAD crate is a dependency.
 //!
-//! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date).
+//! Excludes: anything ECAD does (exporting, laying the panel out from the file).
 
 mod again;
 mod design;
 mod door;
-pub mod drawing_map;
-pub mod dxf_tags;
 pub mod entries;
 pub mod exchange;
 pub mod facing;
 mod kept;
 pub mod layout;
 pub mod links;
-mod outline;
-mod page;
 pub mod panel_drawing;
 pub mod panels;
 pub mod part_view;
 pub mod picture;
-pub mod projection;
 pub mod scan;
 mod send;
 pub mod shape;
@@ -184,18 +176,17 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "goto" => links::goto(host, &params)?,
         "assign" => links::assign(host, &params)?,
         "unassign" => links::unassign(host, &params)?,
-        "drawing" => entries::drawing(host, &params)?,
         "send" | "send-with" => send::send(host, &params)?,
         "detailed" | "outline" => links::draw_as(host, &params, entry)?,
-        "open-import" | "open-drawing" => {
-            host.open_form(entry.trim_start_matches("open-"), &Value::Object(Default::default()))?;
+        "open-import" => {
+            host.open_form("import", &Value::Object(Default::default()))?;
             Value::Object(Default::default())
         }
         _ => {
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; the entries are import, import-text, send, send-with, drawing, refresh, devices, goto, assign, unassign, detailed and outline"
+                    "there is no entry `{entry}`; the entries are import, import-text, send, send-with, refresh, devices, goto, assign, unassign, detailed and outline"
                 ),
             ));
         }
@@ -215,7 +206,6 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         // without its approval, and SolidCraft ends a run that asks for a file with none.
         let used_folder = match entry {
             "import" | "import-text" => params["exchange"].is_null(),
-            "drawing" => params["files"] != false,
             _ => true,
         };
         let waiting = if used_folder { waiting::panels(host)?.unwrap_or_default() } else { Vec::new() };

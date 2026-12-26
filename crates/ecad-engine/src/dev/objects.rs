@@ -498,11 +498,7 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
         },
         ObjectId::Enclosure(e) => doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(k, _)| ObjectId::PanelItem(*k)).collect(),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map(|it| vec![ObjectId::Enclosure(it.enclosure)]).unwrap_or_default(),
-        ObjectId::Underlay(i) => doc
-            .underlays()
-            .get(&i)
-            .map(|u| std::iter::once(ObjectId::Page(u.page)).chain(u.enclosure.map(ObjectId::Enclosure)).collect())
-            .unwrap_or_default(),
+        ObjectId::Underlay(i) => doc.underlays().get(&i).map(|u| vec![ObjectId::Page(u.page)]).unwrap_or_default(),
         ObjectId::Image(i) => doc
             .placed_images()
             .iter()
@@ -545,25 +541,12 @@ pub(crate) fn placed_image_label(doc: &Document, x: &ecad_model::PlacedImage) ->
     format!("{name} on page {} · {} × {} mm", ecad_model::document::book::page_number(doc, x.page), x.size[0], x.size[1])
 }
 
-/// An underlay as the debugger lists it: `underlay on page 302 · +CP1 · C:/Panels/+CP1.dxf · 1:1.41, cropped · map: 3 views,
-/// 36 devices · built from 9f2c…`.
+/// An underlay as the debugger lists it: `underlay on page 302 · C:/Drawings/plan.dxf · 1:1.41 · DXF 9f2c11d0…`.
 pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String {
-    let mut parts = vec![format!("underlay on page {}", ecad_model::document::book::page_number(doc, u.page))];
-    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location_designation(e.location)) {
-        parts.push(at);
-    }
-    parts.push(u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string));
-    let scale = if (u.scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / u.scale) };
-    parts.push(if u.crop { format!("{scale}, cropped") } else { scale });
-    match &u.map {
-        Some(m) => {
-            parts.push(format!("map: {} views, {} devices", m.views.len(), m.device_entries()));
-            parts.push(format!("built from {}…", m.built_from.hex().get(..4).unwrap_or_default()));
-        }
-        None => parts.push("lines only".to_string()),
-    }
-    parts.push(format!("DXF {}…", u.dxf.hex().get(..8).unwrap_or_default()));
-    parts.join(" · ")
+    let page = ecad_model::document::book::page_number(doc, u.page);
+    let from = u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string);
+    let scale = ecad_electrical::panel::underlay::scale_words(u.scale);
+    format!("underlay on page {page} · {from} · {scale} · DXF {}…", u.dxf.hex().get(..8).unwrap_or_default())
 }
 
 /// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`, then what 3D last said of it.

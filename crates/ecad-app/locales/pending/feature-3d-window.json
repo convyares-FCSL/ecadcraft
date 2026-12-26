@@ -16,11 +16,9 @@
     "panels.update_3d.follows_now": "{code} follows 3D again. Update from 3D shows what differs.",
     "panels.update_3d.gone": "No longer on the panel in 3D",
     "panels.update_3d.gone_means": "Take off removes it from this page only. A device stays in the project and on the parts list (BOM).",
-    "panels.update_3d.has_a_placed_drawing": "This enclosure has a drawing placed on a page of its own. Delete that page to lay the panel out from 3D.",
     "panels.update_3d.intro": "The 3D design differs from ECAD here. Nothing changes until you press Update.",
     "panels.update_3d.is_detached": "Detached from 3D: Follow 3D again first.",
     "panels.update_3d.kw_update": "update from 3d",
-    "panels.update_3d.laid_out_from_3d": "This panel is laid out from 3D: use Update from 3D.",
     "panels.update_3d.left_out": {
       "one": "{n} thing in 3D left out",
       "other": "{n} things in 3D left out"
@@ -83,11 +81,9 @@
     "panels.update_3d.follows_now": "{code} suit de nouveau la 3D. Mettre à jour depuis la 3D montre les différences.",
     "panels.update_3d.gone": "Plus sur l'armoire en 3D",
     "panels.update_3d.gone_means": "Retirer l'enlève de cette page seulement. Un appareil reste dans le projet et la nomenclature.",
-    "panels.update_3d.has_a_placed_drawing": "Cette armoire a un dessin placé sur une page à lui. Supprimez cette page pour l'implanter depuis la 3D.",
     "panels.update_3d.intro": "La conception 3D diffère d'ECAD ici. Rien ne change avant d'appuyer sur Mettre à jour.",
     "panels.update_3d.is_detached": "Détaché de la 3D : choisissez d'abord Suivre de nouveau la 3D.",
     "panels.update_3d.kw_update": "mettre à jour depuis la 3d",
-    "panels.update_3d.laid_out_from_3d": "Cette armoire est implantée depuis la 3D : utilisez Mettre à jour depuis la 3D.",
     "panels.update_3d.left_out": {
       "one": "{n} élément de la 3D laissé de côté",
       "other": "{n} éléments de la 3D laissés de côté"
@@ -150,11 +146,9 @@
     "panels.update_3d.follows_now": "{code} folgt wieder 3D. Aus 3D aktualisieren zeigt die Unterschiede.",
     "panels.update_3d.gone": "In 3D nicht mehr im Schaltschrank",
     "panels.update_3d.gone_means": "Entfernen nimmt es nur von dieser Seite. Ein Betriebsmittel bleibt im Projekt und in der Stückliste.",
-    "panels.update_3d.has_a_placed_drawing": "Dieses Gehäuse hat eine Zeichnung auf einer eigenen Seite. Löschen Sie diese Seite, um es aus 3D aufzubauen.",
     "panels.update_3d.intro": "Der 3D-Aufbau weicht hier von ECAD ab. Nichts ändert sich, bis Sie Aktualisieren drücken.",
     "panels.update_3d.is_detached": "Von 3D gelöst: wählen Sie zuerst 3D wieder folgen.",
     "panels.update_3d.kw_update": "aus 3d aktualisieren",
-    "panels.update_3d.laid_out_from_3d": "Dieser Schaltschrank wird aus 3D aufgebaut: verwenden Sie Aus 3D aktualisieren.",
     "panels.update_3d.left_out": {
       "one": "{n} Element aus 3D ausgelassen",
       "other": "{n} Elemente aus 3D ausgelassen"

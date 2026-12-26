@@ -165,11 +165,10 @@ serves headless and live, so the same project state gives the same reply text in
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.
 - **Files:** behind the allowlist, a parameter that names a file (`path`, `file`, `patternFile`, `template`,
-  `folder`, `output`, `map_path`, `dxf_path`, or a file key a command declares) is refused in every mode, except where
+  `folder`, `output`, or a file key a command declares) is refused in every mode, except where
   the name is not a file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64
-  data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` and
-  `reloadunderlay` take a drawing from 3D as data: the DXF's text (`dxf`) and the drawing map's JSON (`map`); such
-  an underlay has no file and its status is `from data`. A `reloadunderlay` without `map` keeps the kept map.
+  data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` takes a
+  background drawing as data, the DXF's text (`dxf`), and keeps no file's name for it.
   `panelfrom3d` and `panelfrom3dinfo` take no file and no data: they find the drawing 3D last sent of the enclosure by its fixed name, in the
   window's folder for the 3D link (bridged) or under the read root (headless). `panelfrom3d` with something to ask records nothing and returns
   `questions` with the `drawing` they are of; the person decides, and the second call gives that `drawing` and an answer to each.

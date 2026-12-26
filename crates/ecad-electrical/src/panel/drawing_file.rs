@@ -19,10 +19,10 @@ use std::fmt::Display;
 use std::marker::PhantomData;
 
 use ecad_model::geometry::units::Mm;
-use ecad_model::naming::text::{clip, strip_hidden};
+use ecad_model::naming::text::{Text, clip, strip_hidden};
 use ecad_model::naming::words::unknown_word_message;
 use ecad_model::objects::panel::{Axis, CutOutShape, FacePt, MAX_MM, QuarterTurn, RailProfile, Size2, Size3, TrunkingStyle};
-use ecad_model::objects::underlay::{AssetHash, MapText};
+use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, EnclosureId, LocationId, PanelItemId, PanelItemKind, ProjectId, Word};
 use serde::de::{Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -32,6 +32,9 @@ use serde_json::value::RawValue;
 use crate::CmdError;
 use crate::panel::exchange::{EnclosureFace, ExchangeShape, Fingerprint, device_id, enclosure_id, item_id, item_text, project_id, version_words};
 use crate::panel::part_view::PartView;
+
+/// A text of the file: a tag, a designation, a part's number, the program that made it.
+pub type DrawingText = Text<256>;
 
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
@@ -51,7 +54,7 @@ const SIZE_SLACK: f64 = 0.1;
 pub struct DrawingFile {
     pub fingerprint: Fingerprint,
     /// The program that made it and its version, for messages.
-    pub made_by: Option<MapText>,
+    pub made_by: Option<DrawingText>,
     pub project: ProjectId,
     /// The fingerprint of the export last imported in 3D.
     pub built_from: Fingerprint,
@@ -82,7 +85,7 @@ pub struct DrawnEnclosure {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrawnLocation {
     pub id: LocationId,
-    pub designation: MapText,
+    pub designation: DrawingText,
 }
 
 /// The mounting plate or the door in 3D.
@@ -108,9 +111,9 @@ pub enum Origin {
 #[serde(deny_unknown_fields)]
 pub struct DrawnPart {
     #[serde(deserialize_with = "written")]
-    pub manufacturer: Option<MapText>,
+    pub manufacturer: Option<DrawingText>,
     #[serde(deserialize_with = "written")]
-    pub manufacturer_part_no: Option<MapText>,
+    pub manufacturer_part_no: Option<DrawingText>,
 }
 
 /// A rail or a trunking run in 3D.
@@ -163,7 +166,7 @@ pub struct CutOutPlace {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawnDevice {
     pub location: DrawnLocation,
-    pub tag: Option<MapText>,
+    pub tag: Option<DrawingText>,
     pub part: DrawnPart,
     /// The size in the export the 3D part was made from.
     pub exported_size: Option<Size3>,
@@ -217,7 +220,7 @@ pub enum Drawn {
 /// A component of the 3D design that is not placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftOut {
-    pub name: MapText,
+    pub name: DrawingText,
     pub why: LeftOutWhy,
 }
 
@@ -259,7 +262,7 @@ struct FileText<'a> {
     #[serde(deserialize_with = "left_out")]
     left_out: Vec<FileLeftOut>,
     #[serde(deserialize_with = "written")]
-    made_by: Option<MapText>,
+    made_by: Option<DrawingText>,
     project: String,
     #[serde(deserialize_with = "runs")]
     runs: Vec<FileRun>,
@@ -287,7 +290,7 @@ struct Content<'a> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileLocation {
-    designation: MapText,
+    designation: DrawingText,
     id: String,
 }
 
@@ -410,7 +413,7 @@ struct FileDevice {
     #[serde(deserialize_with = "written")]
     size_from: Option<Origin>,
     #[serde(deserialize_with = "written")]
-    tag: Option<MapText>,
+    tag: Option<DrawingText>,
     #[serde(deserialize_with = "written")]
     view: Option<String>,
 }
@@ -439,7 +442,7 @@ enum FileWhy {
 struct FileLeftOut {
     #[serde(deserialize_with = "written")]
     device: Option<String>,
-    name: MapText,
+    name: DrawingText,
     why: FileWhy,
 }
 

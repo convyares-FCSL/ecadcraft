@@ -125,7 +125,7 @@ impl Panel {
     }
 
     fn error(&self) -> Option<String> {
-        self.h.state().settings.underlay_tab.error.clone()
+        self.h.state().settings.link_3d.error.clone()
     }
 
     fn x(&mut self, n: usize) -> f64 {
@@ -306,35 +306,6 @@ fn nothing_sent_an_unusable_file_and_no_folder_are_said_in_words() {
     click(&mut p.h, "Update from 3D");
     p.settle();
     assert_eq!(p.error().as_deref(), Some("ECAD cannot find your home folder, so there is no folder for the 3D link."));
-}
-
-/// An enclosure with a drawing placed on a page of its own keeps that page's buttons and is not updated onto its layout page; one that
-/// took an update has no drawing placed.
-#[test]
-fn an_enclosure_shows_one_way_from_3d_only() {
-    let line = "0\nLINE\n8\n0\n10\n10\n20\n10\n11\n200\n21\n10\n";
-    let dxf = format!("0\nSECTION\n2\nENTITIES\n{line}0\nENDSEC\n0\nEOF\n");
-    let mut p = Panel::new();
-    assert!(p.h.query_by_label("Update drawing").is_none() && p.h.query_by_label("Place drawing").is_none());
-    let x = run(&mut p.h, "panelexport", json!({"location": "+CP1"}));
-    let map = json!({
-        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": dxf.len()}, "built_from": x["fingerprint"],
-        "enclosure": x["exchange"]["enclosure"]["id"], "sheet": {"name": "Panel +CP1", "size": [420, 297]},
-        "views": [{"name": "Front", "looks_at": "plate", "devices": []}]
-    });
-    run(&mut p.h, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()}));
-    p.three_d();
-    assert!(p.h.query_by_label("Update drawing").is_some() && p.h.query_by_label("Update from 3D").is_none());
-    let layout = doc(&mut p.h).pages().iter().find(|(_, x)| x.kind.enclosure().is_some()).map(|(id, _)| *id).unwrap();
-    p.h.state_mut().show_page(layout).unwrap();
-    p.settle();
-    let d = p.design();
-    p.send(&d);
-    assert!(p.h.query_by_label("Update from 3D").is_none(), "nor on its layout page, though a drawing waits");
-
-    let (mut p, _) = Panel::linked();
-    p.three_d();
-    assert!(p.h.query_by_label("A drawing from another program").is_none());
 }
 
 /// Checks' button on the row runs the update, and the page's Device detail is chosen in Properties.

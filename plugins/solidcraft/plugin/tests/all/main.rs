@@ -2,14 +2,11 @@
 
 mod again;
 mod common;
-mod drawing_map;
-mod dxf_tags;
 mod entries;
 mod exchange;
 mod layout;
 mod links;
 mod panel_drawing;
-mod projection;
 mod scan;
 mod send;
 mod shapes;
