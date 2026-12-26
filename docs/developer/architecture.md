@@ -251,7 +251,7 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Authorship.** Every transaction records its author and, when known, a wall-clock time. The time never
   affects replay.
 - **Not in the file:** derived results as fact, UI state, drawing handles, a DXF or DWG copy.
-- **Versions.** Any format change bumps the file's schema version (`ecad_file::SCHEMA_VERSION`), and a file of any other
+- **Versions.** The file's schema version (`ecad_file::SCHEMA_VERSION`) moves once per release, at its first format change, and a file of any other
   version is refused in one sentence. An op of any version but the current one is refused.
 - **Damage.** A file whose history does not replay opens read-only at its last good transaction, and the error
   names the first bad one.

@@ -7,10 +7,11 @@
 //!   of them would only have to be kept in step. Ops are written flat, `{"op": name, "v": n, ...}`; any op
 //!   version but the current one is refused.
 //! - **What the schema version pins**: two hashes of the golden fixture (`tests/all/common`), checked by
-//!   `the_schema_version_is_bumped_with_every_format_change`: the head of its transaction records (record
+//!   `the_file_format_is_pinned_at_the_schema_version`: the head of its transaction records (record
 //!   fields, op names and versions, the canonical form, the chain), and its snapshot (every chunk key and the
 //!   hash of every chunk's bytes; chunks are serde's form of the model types, see [`chunks`]). A change to
-//!   either fails that test until [`record::SCHEMA_VERSION`] is bumped. The fixture holds one device of each
+//!   either fails that test until the pin is renewed, with [`record::SCHEMA_VERSION`] bumped if the last release wrote
+//!   that number. The fixture holds one device of each
 //!   type with every field written out, so a field added to a device type does not compile until the fixture
 //!   names it. Only what the fixture holds is pinned: a model field it leaves at a value serde skips can change
 //!   shape unseen.

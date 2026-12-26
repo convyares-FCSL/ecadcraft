@@ -252,5 +252,5 @@ The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
   in `ecad-mcp` ([`commands.md`](commands.md#adding-a-generic-command)).
 - **Every command is findable.** `commands::actions::every_ecad_command_is_in_an_action_or_programmatic_only` and
   `every_action_runs_a_registered_command` in `ecad-app`.
-- **The file format is pinned.** The golden file in `ecad-file` pins the record format with a hash: a format change
-  that does not bump `ecad_file::SCHEMA_VERSION` fails ([`../reference/file-format.md`](../reference/file-format.md)).
+- **The file format is pinned.** The golden file in `ecad-file` pins the record format with a hash: any format
+  change fails until the pin is renewed, at the version `ecad_file::SCHEMA_VERSION` has for this release ([`../reference/file-format.md`](../reference/file-format.md)).
