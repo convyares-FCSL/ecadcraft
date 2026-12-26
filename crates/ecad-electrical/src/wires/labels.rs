@@ -211,7 +211,7 @@ impl WireLabel {
 pub enum LabelShape {
     /// `text` in one run above (or beside) the wire.
     Above,
-    /// The number in a box across the wire, the size and colour beside the box.
+    /// The number on the wire, in a gap of it or a box, the size and colour beside it.
     Inline(Inline),
 }
 
@@ -228,16 +228,20 @@ impl LabelShape {
 /// An inline label's parts and sizes, millimetres.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Inline {
-    /// The number (with its potential when shown), in the box.
+    /// The number (with its potential when shown), on the wire.
     pub number: String,
-    /// The cross-section, below the box towards its start.
+    /// The cross-section, below the number towards its start.
     pub size: Option<String>,
-    /// The colour, below the box towards its end.
+    /// The colour, below the number towards its end.
     pub colour: Option<String>,
-    /// The box along the wire.
+    /// Whether a box is drawn round the number (the project's `wiring.label_box`).
+    pub boxed: bool,
+    /// The gap in the wire, or the box, along it.
     pub length: f64,
-    /// The box across the wire.
+    /// The gap, or the box, across the wire.
     pub across: f64,
+    /// From the size's start to the colour's end, along the wire.
+    pub beside: f64,
     /// The size and colour's text height.
     pub side_height: f64,
 }
@@ -247,20 +251,24 @@ pub const INLINE_LENGTH: f64 = 10.0;
 /// Room between an inline number and its box's long sides, millimetres (the pack's box is about 2.2 mm across a
 /// 1.5 mm number).
 pub const INLINE_PAD: f64 = 0.35;
+/// How far, in millimetres, a wire stops short of the number in its gap, at each end.
+pub const INLINE_GAP: f64 = 1.0;
+/// Room between the size and the colour beside an inline number, as a share of their height.
+const INLINE_BESIDE_ROOM: f64 = 0.6;
 /// The size and colour's text height as a share of the number's: the pack prints them at 1.72 mm beside a 2.08 mm
 /// number.
 pub const INLINE_SIDE_SCALE: f64 = 0.83;
-/// The gap between an inline box and the size and colour beside it, millimetres.
+/// The gap between an inline number, or its box, and the size and colour beside it, millimetres.
 pub const INLINE_SIDE_GAP: f64 = 0.4;
 
 impl Inline {
-    /// The box round the box and its side texts, as placement keeps clear: centre `at` on the wire, angle `theta`.
+    /// The box round the number, its gap or box, and its side texts, as placement keeps clear: centre `at` on the wire, angle `theta`.
     fn footprint(&self, at: Pt, theta: f64) -> Bbox {
         let n = Pt::new(-theta.sin(), theta.cos());
         // The side texts lie below the box (right of an upward-reading wire), as the reference pack has them.
         let below = self.across / 2.0 + INLINE_SIDE_GAP + self.side_height;
         let base = Pt::new(at.x - n.x * below, at.y - n.y * below);
-        text_box(base, theta, self.length, self.across + INLINE_SIDE_GAP + self.side_height)
+        text_box(base, theta, self.length.max(self.beside), self.across + INLINE_SIDE_GAP + self.side_height)
     }
 }
 
@@ -587,11 +595,13 @@ const UPRIGHT: f64 = 1e-6;
 /// How large a page's labels are: the project's own wire label style, read once.
 struct Sizes {
     style: ecad_model::look::TextStyle,
+    /// Whether an inline number has a box round it.
+    boxed: bool,
 }
 
 impl Sizes {
     fn new(doc: &Document, m: &dyn Look) -> Self {
-        Sizes { style: m.text_style(doc, ecad_model::look::TextKind::WireLabel) }
+        Sizes { style: m.text_style(doc, ecad_model::look::TextKind::WireLabel), boxed: crate::defaults::wires::label_box(doc) }
     }
 
     /// Wire `c`'s own label style, and the height, the width and the shape of its `label`.
@@ -616,24 +626,34 @@ impl Sizes {
             None => m.family_width(doc, None, self.style, &label.text),
         };
         let w = if w.is_finite() && w > 0.0 { w } else { label.text.chars().count() as f64 * h * 0.8 };
-        // Inline: the number's box straddles the wire, as long as the reference box or the number needs.
+        // Inline: the wire's gap is as long as the number needs; a box, as the reference box or the number needs.
         let shape = match form {
             // With no number shown there is nothing for a box to hold: the size and colour run above the wire.
             _ if label.number.is_empty() => LabelShape::Above,
             ecad_model::connectivity::wiring::LabelForm::Above => LabelShape::Above,
             ecad_model::connectivity::wiring::LabelForm::Inline => {
-                let wn = match &own {
-                    Some(o) => m.family_width(doc, o.family.as_deref(), o.style, &label.number),
-                    None => m.family_width(doc, None, self.style, &label.number),
+                let wide = |text: &str| {
+                    let w = match &own {
+                        Some(o) => m.family_width(doc, o.family.as_deref(), o.style, text),
+                        None => m.family_width(doc, None, self.style, text),
+                    };
+                    if w.is_finite() && w > 0.0 { w } else { text.chars().count() as f64 * h * 0.8 }
                 };
-                let wn = if wn.is_finite() && wn > 0.0 { wn } else { label.number.chars().count() as f64 * h * 0.8 };
+                let number = wide(&label.number);
+                let side_height = h * INLINE_SIDE_SCALE;
+                let (length, across) =
+                    if self.boxed { (INLINE_LENGTH.max(number + 2.0 * h), h + 2.0 * INLINE_PAD) } else { (number + 2.0 * INLINE_GAP, h) };
+                let sides: Vec<f64> = [&label.size, &label.colour].into_iter().flatten().map(|t| wide(t) * INLINE_SIDE_SCALE).collect();
+                let room = if sides.len() > 1 { side_height * INLINE_BESIDE_ROOM } else { 0.0 };
                 LabelShape::Inline(Inline {
                     number: label.number.clone(),
                     size: label.size.clone(),
                     colour: label.colour.clone(),
-                    length: INLINE_LENGTH.max(wn + 2.0 * h),
-                    across: h + 2.0 * INLINE_PAD,
-                    side_height: h * INLINE_SIDE_SCALE,
+                    boxed: self.boxed,
+                    length,
+                    across,
+                    beside: length.max(sides.iter().sum::<f64>() + room),
+                    side_height,
                 })
             }
         };

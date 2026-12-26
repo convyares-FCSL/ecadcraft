@@ -456,12 +456,15 @@ numbers only those, and `"take_off":true` takes numbers off (with `"clear_fixed"
 drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the wire's Rating section). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
-**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
-in a small box across the wire, the wire hidden inside the box, and the cross-section and colour in smaller text
-just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
-The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
-wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
-which wins over the project's.
+**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the wire breaks and
+the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
+(right of an upward-reading wire), the size towards its start and the colour towards its end. Only the drawing has the gap:
+the wire is still one wire. The number stands on the wire's longest straight, clear of symbols, other labels, texts and wires,
+and the label beside it moves along its own wire when there is no room for both; one you placed by hand stays where you put
+it. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
+the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
+long. It is off by default, because a box in a wire reads as a resistor or a fuse. Typed:
+`setdefault {"key": "wiring.label_box", "value": "yes"}`.
 
 One wire can differ from both: right-click it and click **Inline** on the left of the wheel, or **Above** where its number is
 inline now. The number's own wheel has it at the top right. With several wires picked, one click changes them all, in one step

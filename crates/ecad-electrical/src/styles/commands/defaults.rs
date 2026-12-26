@@ -217,6 +217,9 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
     if !entry.allows(level) {
         return Err(CmdError::refused(level_refused(entry, level)));
     }
+    // Turned off is as if never turned on, unless the standard has it on.
+    let is_box = entry.key == defaults::wires::WIRING_LABEL_BOX.key && doc.standard().is_none();
+    let value = value.filter(|v| !is_box || ecad_model::naming::words::flag(v) != Some(false));
     let property = |object: ObjectRef, props: Option<&ecad_model::Properties>, key: String| -> Result<Vec<Op>, CmdError> {
         let props = props.ok_or(CmdError::NotFound(Noun::Object))?;
         let before = props.get(&key).cloned();

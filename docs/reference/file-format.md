@@ -583,6 +583,7 @@ Each field is left out while empty.
   its first point: the number is shown at each of them. Its `label_form` is `above` or
   `inline`, left out where it follows its wire type and the project. Its `length_at` (left out for the automatic place) is where the
   length of its cable, drawn as text, sits, measured the same way.
+- The project's `display` holds `wiring.label_box`: `yes` for a box round every inline number, left out when off.
 - A wire type's `label_form` is `project`, `above` or `inline`, left out when not set.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}` or
