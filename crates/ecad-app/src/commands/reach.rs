@@ -168,7 +168,7 @@ pub fn of_run(run: Run) -> Vec<Reach> {
         Run::Action(id) => crate::commands::actions::find(id).map_or_else(|| vec![Reach::Command("")], |a| vec![of_action(a)]),
         Run::Group(g) => g.tools().into_iter().map(of_action).collect(),
         Run::Shell(s) => vec![of_shell(s)],
-        Run::Menu(m) => m.group().buttons.iter().flat_map(|b| of_run(b.run)).collect(),
+        Run::Menu(m) => m.group(Default::default()).buttons.iter().flat_map(|b| of_run(b.run)).collect(),
         // Greyed in place, as a flyout item not built yet is.
         Run::Off(_) => vec![of_app(App::Coming)],
     }

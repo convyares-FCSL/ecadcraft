@@ -398,6 +398,8 @@ pub struct ShellState {
     /// The ribbon's Export asked for the shown table's rows (done where the clipboard is). View state.
     #[serde(skip)]
     pub table_export: Option<crate::commands::ribbon::TableExport>,
+    /// The kind of file Export made last: first in its list.
+    pub last_export: crate::commands::ribbon::TableExport,
     /// Where the bottom bar sits ([`crate::shell::cards::BarPlace`]).
     pub bar_place: crate::shell::cards::BarPlace,
     /// The bottom bar being dragged. View state, never stored.
@@ -473,6 +475,7 @@ impl Default for ShellState {
             cable_panels: ([0, 1, 2], [false; 3]),
             table_drag: None,
             table_export: None,
+            last_export: Default::default(),
             bar_drag: None,
             right_tab: RightTab::Device,
             companion: None,

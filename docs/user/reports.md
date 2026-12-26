@@ -26,7 +26,7 @@ device's Properties, under Rating); **Part type** shows what each part is on its
 column for each name, filled by every device, item, enclosure and cable with a field of that name (values that differ in a row are
 listed, `C100, C200`). The cable list has its own **Columns** for a cable's user fields. The
 ribbon has **Item** (an item on no page), **By part** (group by part and not by location), **Export**
-(it asks where to save the CSV), **Excel** (the same as an Excel workbook) and **Add to project** (its page in the book). **On the sheet** is shown
+(CSV or Excel; it asks where to save the file) and **Add to project** (its page in the book). **On the sheet** is shown
 greyed.
 
 ## Missing values
@@ -326,8 +326,8 @@ each has a filter. A number is a number, with its unit in the heading (`Size (mm
 another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
 is a formula. A cell marked `?` is written `?`.
 
-Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** and
-**Excel** on the ribbon. The first copies the rows shown to the clipboard; the second asks for the
+Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
+ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
 file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
 ([Releases](releases.md)).
 

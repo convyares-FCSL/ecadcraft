@@ -7,6 +7,8 @@ use ecad_text_macros::tr;
 use ecad_widgets::{prim, table::MenuItem, tokens};
 use eframe::egui;
 
+use super::app::App;
+
 /// A part's Datasheet and its Link, each where it has one.
 pub type Addresses = [Option<WebAddress>; 2];
 
@@ -20,12 +22,23 @@ fn words(at: usize) -> &'static str {
     if at == 0 { tr!("shell.web.open_datasheet") } else { tr!("shell.web.open_link") }
 }
 
-/// Open `address` in the browser. It is read again first, since a file may come from somebody else; why it does not open
-/// is said in the bottom bar.
+/// The address a click asked for, until the window opens it at the end of the frame.
+const ASKED: &str = "ecad.web.asked";
+
+/// Ask for `address` to be opened in the browser.
 pub(crate) fn open(ctx: &egui::Context, address: &str) {
-    let opened = WebAddress::new(address).map_err(|e| e.to_string()).and_then(|a| (super::host::host().open_web)(&a).map_err(|e| e.to_string()));
-    if let Err(why) = opened {
-        super::status_bar::say(ctx, &tr!("shell.web.does_not_open", address = address.to_string(), why = why));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ASKED), address.to_string()));
+}
+
+impl App {
+    /// Open the address a click asked for. It is read again first, since a file may come from somebody else; why it does
+    /// not open is said in the bottom bar.
+    pub(crate) fn open_asked_address(&self, ctx: &egui::Context) {
+        let Some(address) = ctx.data_mut(|d| d.remove_temp::<String>(egui::Id::unique(ASKED))) else { return };
+        let opened = WebAddress::new(&address).map_err(|e| e.to_string()).and_then(|a| (self.files.open_web)(&a).map_err(|e| e.to_string()));
+        if let Err(why) = opened {
+            super::status_bar::say(ctx, &tr!("shell.web.does_not_open", address = address, why = why));
+        }
     }
 }
 

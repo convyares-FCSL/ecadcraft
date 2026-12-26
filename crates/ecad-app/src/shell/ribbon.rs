@@ -535,7 +535,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
         )),
     };
     if let Run::Menu(m) = b.run {
-        let g = m.group();
+        let g = m.group(t.shell.state.last_export);
         if resp.clicked() && can.is_ok() {
             t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
         }
@@ -852,9 +852,12 @@ impl App {
     /// Run a ribbon button.
     pub fn ribbon_run(&mut self, run: Run) {
         use crate::pages::project_panel::Action as P;
+        if let Run::Shell(ShellRun::TableExport(to) | ShellRun::Parts(crate::commands::ribbon::PartsRun::Export(to))) = run {
+            self.shell.state.last_export = to;
+        }
         match run {
             Run::Off(_) => {}
-            Run::Menu(m) => self.ribbon.open = Some(m.group().caption),
+            Run::Menu(m) => self.ribbon.open = Some(m.group(self.shell.state.last_export).caption),
             Run::Action(id) => {
                 if let Some(a) = actions::find(id) {
                     self.start_from_ribbon(a);

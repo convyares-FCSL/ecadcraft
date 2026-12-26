@@ -36,14 +36,32 @@ fn save(h: &mut H, path: &std::path::Path) {
     assert!(note.contains(" rows to "), "{note}");
 }
 
+/// Export on the ribbon, and `kind` in its list.
+fn choose(h: &mut H, kind: &str) {
+    button(h, "Export").click();
+    h.run_steps(4);
+    button(h, kind).click();
+    h.run_steps(4);
+}
+
+/// What Export's list offers, from the top; the list is closed again.
+fn kinds(h: &mut H) -> Vec<&'static str> {
+    button(h, "Export").click();
+    h.run_steps(4);
+    let mut at = ["CSV", "Excel"].map(|k| (button(h, k).rect().top(), k));
+    at.sort_by(|a, b| a.0.total_cmp(&b.0));
+    button(h, "Export").click();
+    h.run_steps(4);
+    at.map(|(_, k)| k).to_vec()
+}
+
 #[test]
 fn a_list_is_saved_as_excel_as_it_is_shown() {
     let deltas = Deltas::default();
     let (tmp, mut h) = crate::wires::volt_drop::demo(deltas.clone());
     h.state_mut().show_project_tab(ListsView::Devices);
     h.run_steps(6);
-    button(&h, "Excel").click();
-    h.run_steps(4);
+    choose(&mut h, "Excel");
     if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
         shot(&h, &deltas, &std::path::Path::new(&dir).join("excel.png"));
     }
@@ -57,6 +75,7 @@ fn a_list_is_saved_as_excel_as_it_is_shown() {
     get_by_key(&h, dialog::CLOSE).click();
     h.run_steps(2);
     assert!(h.state().dialogs.excel.is_none());
+    assert_eq!(kinds(&mut h), ["Excel", "CSV"], "the kind used last is first");
 
     let file = tmp.path().join("bom.xlsx");
     let said = run(&mut h, "bom", json!({"path": file}));
