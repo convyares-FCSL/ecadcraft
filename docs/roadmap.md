@@ -503,6 +503,12 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-26 W | An electronic circuit protector is a device of its own: a tag, its channels, and a rated current for each that can be set | Built: one tag, a feed and 2, 4, 8 or any number of channels, whole or each where its load is; each channel is set to a current, which sizes what follows it and limits it in Power | Found building CHK-23 |
 | CHK-27 W | Power uses the current and phases typed on a transformer, and a wire from a transformer or the incoming supply that has no rating is counted with the unrated ones | Built: Power, the ratings and the device list go by one rated secondary current; a transformer typed as three-phase is held by its lines | Found building CHK-23 |
 | CHK-28 | A wire on a breaker's auxiliary contact is not sized for the breaker | An even point counts as the breaker's load side, so `14` of its contact 13/14 does too, and the wire there is held against its In. Every contact of a fuse bank, a fuse or a motor circuit breaker likewise | Found building CHK-26 |
+| CHK-29 | The volt drop from the supply to the load, all wires and cables on the way added up, is held against a limit of its own | Shown as **From the supply**; only each wire and cable by itself is checked | Found writing the Help topics |
+| CHK-30 | A wire that two protective devices feed at once is sized for both added up | The larger counts | Found writing the Help topics |
+| CHK-31 | A motor past a contactor, an overload relay or terminals is compared with the supply that feeds it | Compared only with the potential at its own terminals | Found writing the Help topics |
+| CHK-32 | The return (0 V, N) of a supply is sized as its line is | Not sized | Found writing the Help topics |
+| CHK-33 | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | The typed temperature counts | Found writing the Help topics |
+| CHK-34 | A DC motor is a type of its own | Any motor on DC gets a warning | Found writing the Help topics |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
 
 ## Release 0.2.13: reports, issue and share
