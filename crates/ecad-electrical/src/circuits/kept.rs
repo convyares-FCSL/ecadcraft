@@ -131,6 +131,10 @@ impl Touch {
                 let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
                 self.all_results |= protected_at;
                 self.all_traces |= protected_at;
+                // A wire's size may be a minimum, of a potential its trace is then read to.
+                let minimums = key.raw == defaults::wires::MINIMUM_SIZES.key;
+                self.all_results |= minimums;
+                self.all_traces |= minimums;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}

@@ -4,7 +4,7 @@
 //! merges; Open potentials (a Checks fix) goes there, out of Settings.
 
 use crate::common::ById;
-use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, KIND_BLANK, MERGE, NAME, NEW_KIND, NEW_NAME, Potentials, SUPPLY};
+use ecad_app::settings::potentials::{Ask, DESCRIPTION, KIND, KIND_BLANK, MERGE, MINIMUM_SIZE, NAME, NEW_KIND, NEW_NAME, Potentials, SUPPLY};
 
 /// The ribbon's button.
 const ADD: &str = "Add potential";
@@ -104,6 +104,21 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     let [Ask::Cell(_, DESCRIPTION, line)] = asks.as_slice() else { panic!("{asks:?}") };
     ok(&mut h, line);
     assert_eq!(said(&mut h), None);
+    // The smallest size of its wires, as people write it; blank clears it.
+    let asks = edit(&mut t, k, MINIMUM_SIZE, "0.75 mm\u{b2}");
+    let [Ask::Cell(_, MINIMUM_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    let least = |h: &mut _| doc(h).settings().wiring.potential("48V").and_then(|p| p.minimum_size).map(|x| x.0);
+    assert_eq!(least(&mut h), Some(0.75));
+    let mut t = bare(h.state().settings.potentials.source.rows.clone());
+    let asks = edit(&mut t, k, KIND, "line");
+    let [Ask::Cell(_, KIND, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    assert_eq!(least(&mut h), Some(0.75), "another cell written keeps it");
+    let asks = edit(&mut t, k, MINIMUM_SIZE, "");
+    let [Ask::Cell(_, MINIMUM_SIZE, line)] = asks.as_slice() else { panic!("{asks:?}") };
+    ok(&mut h, line);
+    assert_eq!(least(&mut h), None);
     // A kind that is not line, return or earth is refused under the cell; nothing is asked.
     let asks = edit(&mut t, k, KIND, "neutral");
     assert!(asks.is_empty(), "{asks:?}");

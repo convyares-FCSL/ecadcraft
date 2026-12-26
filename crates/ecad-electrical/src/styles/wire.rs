@@ -494,6 +494,8 @@ pub struct WireDraw {
     /// Its colours and cross-section, with where they come from (`Object` = the conductor's own).
     pub colour: Option<(Colours, Source)>,
     pub cross_section: Option<(String, Source)>,
+    /// The potential whose minimum size it is, when its type's is smaller.
+    pub raised_by: Option<ecad_model::PotentialId>,
     /// What its route is drawn in: the insulation colour, ink, or one colour.
     pub line_colour: LineColour,
     /// `continuous`, `dashed`, `dashdot`.
@@ -544,6 +546,8 @@ pub struct WireDraws {
     pub twice: BTreeMap<String, Vec<StyleRef>>,
     /// What the project's wire labels show.
     pub label_shows: crate::defaults::wires::LabelShows,
+    /// The minimum size of each potential's wires.
+    minimums: crate::wires::minimum::Minimums,
 }
 
 impl WireDraws {
@@ -568,7 +572,7 @@ impl WireDraws {
                 twice.insert(p, ids);
             }
         }
-        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc) }
+        WireDraws { by_potential, twice, label_shows: crate::defaults::wires::label_shows(doc), minimums: crate::wires::minimum::Minimums::new(doc) }
     }
 
     /// Every wire type that is a potential's default.
@@ -626,7 +630,20 @@ impl WireDraws {
         let own_size = wire.and_then(|w| w.size).map(|s| (s.to_string(), Source::Object));
         let type_colours = || f("colours").and_then(|r| text_of(&r).and_then(|t| Colours::parse(&t)).map(|c| (c, r.from)));
         let colour = own_colours.or_else(|| if core { None } else { type_colours() });
-        let cross_section = own_size.or_else(|| if core { None } else { from_cat("size") });
+        let mut cross_section = own_size.or_else(|| if core { None } else { from_cat("size") });
+        // A type's size is no smaller than the minimum of the wire's potential.
+        let mut raised_by = None;
+        if self.minimums.any()
+            && crate::wires::minimum::applies(doc, c)
+            && crate::wires::minimum::typed(doc, c).is_none()
+            && let Some((size, _)) = &mut cross_section
+            && let Some(mm2) = WireSize::parse(size).and_then(WireSize::mm2)
+            && let Some(least) = doc.connectivity().net_of_conductor(c).and_then(|n| self.minimums.of_net(doc, n))
+            && mm2 < least.size.0
+        {
+            *size = WireSize::Mm2(least.size).to_string();
+            raised_by = Some(least.potential);
+        }
         let line_colour = f("line_colour").and_then(|r| LineColour::parse(&r.text())).unwrap_or(LineColour::Wire);
         let line_type = match f("line_type").map(|r| r.word()) {
             Some("dashed") => "dashed",
@@ -642,7 +659,7 @@ impl WireDraws {
         // The type's form, else (`project`) the project's.
         // The type's form; `project` (or none) takes the project's.
         let label_form = f("label_form").and_then(|r| ecad_model::Word::parse(r.word())).unwrap_or_else(|| crate::defaults::wires::label_form(doc));
-        WireDraw { wire_type, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
+        WireDraw { wire_type, from, colour, cross_section, raised_by, line_colour, line_type, line_weight, label_rule, label_form }
     }
 }
 

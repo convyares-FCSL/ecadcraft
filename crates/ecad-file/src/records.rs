@@ -702,6 +702,9 @@ pub struct PotentialDef {
     /// In amperes; left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<m::geometry::units::Amps>,
+    /// In mm²; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_size: Option<m::geometry::units::Mm2>,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::connectivity::wiring::PotentialText>,
@@ -768,6 +771,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
+                    minimum_size: p.minimum_size,
                     description: p.description.clone(),
                 })
                 .collect(),
@@ -832,6 +836,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
+                    minimum_size: p.minimum_size,
                     description: p.description,
                 })
                 .collect(),

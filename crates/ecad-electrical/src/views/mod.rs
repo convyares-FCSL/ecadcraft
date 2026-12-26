@@ -671,6 +671,10 @@ impl Views {
             changes.frame_stale = true;
             changes.list = true;
         }
+        // The minimum size of a potential reaches the wires past its contacts, on any page.
+        if feed_changed(&effects) && crate::wires::minimum::Minimums::new(after).any() {
+            changes.pages.union(PageSet::All);
+        }
         if ecad_model::document::ledger::verify_mode() {
             changes.problems.extend(self.verify(after));
         }
@@ -721,6 +725,42 @@ impl Views {
     pub fn report_models(&self, doc: &Document) -> Option<ReportModels> {
         crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build_with(doc, &*self.inputs.look))
     }
+}
+
+/// Whether what feeds a net may be another: a wire made or deleted, its potential, or what a device joins inside.
+fn feed_changed(effects: &Effects<'_>) -> bool {
+    use ecad_model::document::effect::Effect;
+    effects.into_iter().any(|e| match e {
+        Effect::Wire { before: Some(before), after: Some(after), .. } => before.potential != after.potential,
+        Effect::Wire { .. } | Effect::DeviceDefinition { .. } | Effect::Definition { .. } => true,
+        Effect::Page { .. }
+        | Effect::Layer { .. }
+        | Effect::Item { .. }
+        | Effect::Device { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Rep { .. }
+        | Effect::Route { .. }
+        | Effect::Cable { .. }
+        | Effect::Prop { .. }
+        | Effect::Settings { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::Style { .. }
+        | Effect::Standard { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::Designation { .. }
+        | Effect::Project { .. }
+        | Effect::Aid { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::PlacedImage { .. }
+        | Effect::DeviceLink { .. } => false,
+    })
 }
 
 /// Add one view's outcome to `changes`.

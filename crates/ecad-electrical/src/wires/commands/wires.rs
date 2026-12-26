@@ -605,6 +605,8 @@ pub(crate) struct PotentialRow {
     pub fed_by: Option<ecad_model::DeviceId>,
     /// What its own supply is protected at.
     pub protected_at: Option<ecad_model::geometry::units::Amps>,
+    /// The smallest size of its panel wires.
+    pub minimum_size: Option<ecad_model::geometry::units::Mm2>,
     /// What a person says of it; empty: nothing.
     pub description: String,
     /// A colour or cross-section was given (they belong to wire types now).
@@ -705,6 +707,7 @@ pub(crate) fn wire_settings(
                 kind: r.kind,
                 fed_by: r.fed_by,
                 protected_at: r.protected_at,
+                minimum_size: r.minimum_size,
                 description: Some(r.description.trim())
                     .filter(|d| !d.is_empty())
                     .map(wiring::PotentialText::new)
@@ -870,10 +873,12 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
                 name_at_ends: p.name_at_ends,
                 kind: p.kind,
                 protected_at: p.protected_at,
+                minimum_size: p.minimum_size,
                 description: p.description.clone(),
                 fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
             })
             .collect(),
+        minimum_sizes_by_default: wires::minimum::from_default(doc).into_iter().map(|(id, size)| (w.potential_name(id), size)).collect(),
         incoming: wires::incoming::setting(doc),
     }
 }

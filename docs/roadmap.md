@@ -351,8 +351,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-74 W | A line that goes out in one cable and comes back in another counts one way of each in the drop from the supply | Built, where the devices at the ends say it: the same device or the same location | Found building WIR-69 |
 | WIR-75 | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | The strokes at a T and the two ends in the Wires list say it; it changes only by drawing the lines again | Owner |
 | WIR-76 | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Always a dot, with a slanted stroke that a setting turns off | Owner |
-| WIR-77 | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | A potential sets a default size only | Owner |
+| WIR-77 W | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | Built. A size raised to the minimum keeps its wire type's part number in the BOM | Owner |
 | WIR-78 | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Each line of a net is checked against each screen on it (12 ms for 200 terminals, a fifth of them screens); the texts are worked out twice where a page shows wire labels | Found building WIR-72 |
+| WIR-79 | The BOM buys a wire of another size than its wire type's under a part of that size, or says that the part does not fit | A size typed on a wire, or raised to its potential's minimum, keeps the part number of its wire type | Found building WIR-77 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -525,6 +526,7 @@ What a small team does with a finished drawing.
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
+| REP-28 | The label lists' quantity column is named by `docs/reference/fields.md`, as every other list's | It says **Quantity**, which the test of the shown names refuses | Found building WIR-77 |
 
 ## Release 0.2.14: the window, settings and first impression
 

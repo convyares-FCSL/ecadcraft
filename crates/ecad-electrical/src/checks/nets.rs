@@ -133,7 +133,44 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         };
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
+    let (small, passed) = under_minimum(doc, id, net);
+    out.extend(small);
+    strips.nets.extend(passed);
     (out, strips.nets)
+}
+
+/// The panel wires of `net` typed smaller than the minimum size of the potential that feeds it, and the nets read to
+/// find that.
+fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use crate::wires::minimum;
+    let typed = |w: &WireId| Some((*w, minimum::typed(doc, *w)?.mm2()?));
+    let typed: Vec<(WireId, f64)> = net.wires.iter().filter_map(typed).filter(|(w, _)| minimum::applies(doc, *w)).collect();
+    if typed.is_empty() {
+        return Default::default();
+    }
+    let minimums = minimum::Minimums::new(doc);
+    if !minimums.any() {
+        return Default::default();
+    }
+    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
+    let row = |(w, size): (WireId, f64)| {
+        let (page, at) = conductor_place(doc, w, None);
+        let potential = Fill::names([About::Potential(least.potential)], doc.settings().wiring.potential_name(least.potential));
+        Check {
+            kind: Kind::WireUnderMinimum,
+            page,
+            at,
+            object: Object::Wire(w),
+            said: Sentence::new("{who} is {size} mm\u{b2}; {potential} takes {least} mm\u{b2} or more")
+                .with("who", crate::circuits::RatedSubject::Wire(w).fill(doc))
+                .with("size", size.to_string())
+                .with("potential", potential)
+                .with("least", least.size.0.to_string()),
+            fix: Some(Fix::UseSize(w, least.size.0)),
+        }
+    };
+    (typed.into_iter().filter(|(_, size)| *size < least.size.0).map(row).collect(), passed)
 }
 
 /// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.

@@ -4,7 +4,7 @@
 use ecad_file::records::Op as Rec;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::document::project::ChecksLeftOut;
-use ecad_model::geometry::units::{Amps, Volts};
+use ecad_model::geometry::units::{Amps, Mm2, Volts};
 use ecad_model::objects::checks::{About, CheckKind, Finding, Ignore};
 use ecad_model::objects::fields::RuleLevel;
 use ecad_model::*;
@@ -70,12 +70,12 @@ fn a_potentials_choices_come_back_and_are_left_out_while_unset() {
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L1").unwrap();
     (p.supply, p.follows_incoming, p.checked) = (Some(split), true, false);
     let p = after.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "L2").unwrap();
-    (p.supply, p.protected_at) = (Some(split), Some(Amps(32.0)));
+    (p.supply, p.protected_at, p.minimum_size) = (Some(split), Some(Amps(32.0)), Some(Mm2(0.75)));
     let op = Op::SetProjectSettings { before, after };
     let v = serde_json::to_value(Rec::from(&op)).unwrap();
     assert_eq!(decodes(&v), Some(op));
     let text = v.to_string();
-    for (word, times) in [("follows_incoming", 1), ("checked", 1), ("line_to_line", 2), ("protected_at", 1)] {
+    for (word, times) in [("follows_incoming", 1), ("checked", 1), ("line_to_line", 2), ("protected_at", 1), ("minimum_size", 1)] {
         assert_eq!(text.matches(word).count(), times, "{word}: {text}");
     }
 }

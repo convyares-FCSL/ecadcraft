@@ -229,6 +229,25 @@ It counts for the potentials that follow the incoming supply, and for `L` and `L
 supply of its own has a **Protected at** of its own in its row; it goes when that supply does. One with a device under **Fed
 by** is fed by that device, not by the incoming supply.
 
+### The smallest size of a potential's wires
+
+**Minimum size** in a potential's row is the smallest cross-section its panel wires may have, in mm²: `0.75`. Blank is no minimum.
+
+- A wire that takes its size from its wire type is no smaller: with a type of 0.5 mm² and a minimum of 0.75 mm² it is
+  0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
+  wires already drawn too, and they go back when the minimum is cleared.
+- A size you type on a wire stays as typed. A smaller one has a row in
+  [Checks](checks.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
+- A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
+  than one, the largest minimum counts.
+- Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
+
+A raised wire keeps its wire type, and so its type's part number in the BOM: check that the part is of the larger size, or
+choose a type that is.
+
+A company sets them in its standard: **Minimum wire sizes** under **Wires**, by potential name, `24V = 0.75, L1 = 1.5`. The table shows
+them, and a size typed in a row comes before them.
+
 ### Leaving a potential out
 
 Clear a potential's **Check** and Checks says nothing about its supply, its volt drops or its short circuits. It is on
@@ -236,7 +255,7 @@ unless you clear it, and the table shows which are cleared. A row about two pote
 others joined through it are still reported. Its volt drops are still worked out and shown. A release names the potentials
 left out, beside the checks that are off ([Checks](checks.md)).
 
-**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Kind (picked from `none`, `line`, `return` or
+**Wiring ▸ Potentials** shows the table as **Potentials**: Potential (its name), Description, Prefix, Numbered (a toggle), Supply, Supply from (`none`, `Incoming supply` or `Own`), Protected at, Check (a tick), Load, Line pattern, Name at open ends (a toggle), Minimum size, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each: select
 a cell and type (or Enter, F2 or a double-click first), then Enter. A refusal shows under the cell. Editing a name renames the
 potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
@@ -248,9 +267,9 @@ potential and Remove say why. A Checks row about a potential's supply offers **O
 potentials**, which opens this table.
 
 Typed: `setdefault {"key":"wiring.incoming_supply","value":"480/277 V 3~ 60 Hz"}` picks the incoming supply (`"none"` for
-not chosen, `"level":"standard"` for the company's), and `wiring.incoming_protected_at` with `"32 A"` what it is protected at. `wiresettings {}` shows it, the usual ones and which rows follow it.
+not chosen, `"level":"standard"` for the company's), and `wiring.incoming_protected_at` with `"32 A"` what it is protected at. `wiring.minimum_sizes` with `"24V = 0.75, L1 = 1.5"` gives potentials their minimum size by name. `wiresettings {}` shows it, the usual ones and which rows follow it.
 `wiresettings {"potentials": [...]}` writes the whole table; each row is
-`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "description"?}` (`fed_by` is a tag such as
+`{"name", "prefix", "numbered"?, "supply"?, "follows_incoming"?, "checked"?, "name_at_ends"?, "kind"?, "fed_by"?, "protected_at"?, "minimum_size"?, "description"?}` (`fed_by` is a tag such as
 `-G01`). `"follows_incoming": true` takes the incoming supply, with `supply` left out; `"checked": false` leaves the
 potential out of the checks.
 A row that wires, or lines with a free end, carry cannot be left out: `L1 is on 38 wires. Rename it into another
