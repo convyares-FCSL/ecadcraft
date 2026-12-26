@@ -286,6 +286,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         // The contact picked from the device's list, with its own numbers.
         if let Some(pin) = pin.as_deref() {
             target = match target {
+                // A slot's terminal by its printed text.
+                ecad_electrical::devices::placing::Target::Join(c) if starter.kind == ecad_electrical::symbols::Kind::SlotTerminal => {
+                    ecad_electrical::devices::placing::Target::Contact(c, vec![pin.trim().to_string()])
+                }
                 ecad_electrical::devices::placing::Target::Join(c) => {
                     let n = ecad_electrical::devices::next_symbol::contact(doc, c, pin)?;
                     if n.key() != starter.key.to_string() {
@@ -319,10 +323,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let Some(on) = &landing {
             placement = ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, starter, on, placement).0;
         }
-        // A slot body placed into its slot near the line of the slot's cells goes onto it: its L+ and M inside the
+        // A slot body or terminal placed into its slot near the line of the slot's cells goes onto it: its L+ and M inside the
         // slot's one frame.
         if let ecad_electrical::devices::placing::Target::Join(c) = &target
-            && ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some()
+            && (ecad_electrical::plc::node::SlotKind::of_symbol(starter).is_some() || starter.kind == ecad_electrical::symbols::Kind::SlotTerminal)
         {
             crate::plc::commands::channels::snap_to_slot_line(doc, *c, page, starter, &mut placement, turn);
         }

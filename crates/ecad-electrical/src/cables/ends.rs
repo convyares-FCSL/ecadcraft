@@ -3,6 +3,7 @@
 //! # Semantics
 //! - A cable has two ends, [`Side::From`] and [`Side::To`]. An end is the set of devices its cores land on at
 //!   that end; a core is drawn either way round, so its wire's end A may be the cable's From or its To.
+//! - An end at a network port is that port's device's, whatever its cores land on.
 //! - The cable stores one fact: the device at its From end ([`ecad_model::Cable::from_end`], `cableedit {swap_ends}`
 //!   writes it); with none, a device at the planned From location or function, else the device whose tag sorts first, is at From. Every other core is placed by what it lands on:
 //!   a device sits at one end, so a core that lands on a device already placed puts its other end's device at the
@@ -91,7 +92,12 @@ pub fn ends(doc: &Document, k: CableId) -> Ends {
         .filter(|d| all.contains(d))
         .or_else(|| all.iter().copied().filter(|d| planned(*d)).min_by_key(|d| key(*d)))
         .or_else(|| all.iter().copied().min_by_key(|d| key(*d)));
-    if let Some(d) = seed {
+    for (port, side) in [(&cab.ends.from.port, Side::From), (&cab.ends.to.port, Side::To)] {
+        if let Some(p) = port.as_ref().filter(|p| doc.devices().contains_key(&p.device)) {
+            out.side.insert(p.device, side);
+        }
+    }
+    if let Some(d) = seed.filter(|_| out.side.is_empty()) {
         out.side.insert(d, Side::From);
     }
     let mut placed = vec![false; edges.len()];

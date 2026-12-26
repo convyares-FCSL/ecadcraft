@@ -6,6 +6,7 @@
 //! Before the commit, for the ops given to `begin`, each looked up on the document before them:
 //! - An item, a representation or a route added, removed or changed: its pages, before and after
 //!   (also the pages the ops name).
+//! - A terminal of a PLC slot drawn, moved or removed: every page the slot is on, as its cells say where it is.
 //! - A page changed in place: that page, and when its number changed the page before it in book
 //!   order (its Next box); its folder changed: every page (the book order).
 //! - A property of a page: that page.
@@ -227,13 +228,20 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
     match effect {
         // A device link is a relationship, drawn on no page.
         Effect::DeviceLink { .. } => {}
-        Effect::Item { before, after, .. } => {
+        Effect::Item { id, before, after } => {
             for p in before.iter().chain(after.iter()).map(|i| i.page) {
                 out.insert(p);
                 scope.named.insert(p);
             }
+            // Moved: its place is said on the slot's other pages.
+            if let Some((_, r)) = doc.representation_of_item(*id) {
+                extend(out, crate::plc::terminals::pages_naming(doc, r));
+            }
         }
         Effect::Rep { before, after, .. } => {
+            for r in before.iter().chain(after.iter()) {
+                extend(out, crate::plc::terminals::pages_naming(doc, r));
+            }
             for p in before.iter().chain(after.iter()).map(|r| r.page) {
                 out.insert(p);
                 scope.named.insert(p);
@@ -291,6 +299,10 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
                 let book = ecad_model::document::book::Book::of(doc);
                 if let Some(prev) = book.position(*p).and_then(|i| i.checked_sub(2)).and_then(|i| book.order.get(i)) {
                     out.insert(*prev);
+                }
+                // A slot's cells on other pages say its number for a terminal drawn on it.
+                for (_, r) in doc.representations_on(*p) {
+                    extend(out, crate::plc::terminals::pages_naming(doc, r));
                 }
             }
         }

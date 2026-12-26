@@ -497,7 +497,8 @@ breaks a rule here is a read error, naming the field.
   point on one side of a terminal's circle is `.edge.n`, `.edge.e`, `.edge.s` or `.edge.w`. A PLC channel's point is the
   channel and a role (`.3.U+`); besides the plain ones the role may be `U+`, `U-` or `Uv` (a voltage input, its return
   and a sensor supply), or `C`, `RES`, `US` or `M` (an IO-Link port's communication point, reserved point, supply and
-  ground).
+  ground). A terminal of a PLC slot that is no channel's is `.slot.supply_out`, `.slot.common`, `.slot.shield` or
+  `.slot.supply_in`; its text is the point's label.
 
 ### Terminal strips
 
@@ -577,7 +578,8 @@ Each field is left out while empty.
 - A device's or cable's `properties` hold only how its texts are shown (`text.…`) and a device's own values of the
   defaults registry. A key that nothing reads opens the project read only, naming the key and what holds it.
 - A cable's `from_end` (left out when none) is the device at its From end; every other core's end is placed by what it
-  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function"}}`, each left out while empty: a
+  lands on. `ends` is `{"from"|"to": {"gland", "shield_inside", "shield_earthed", "location", "function", "port"}}`, each left out while empty: a
+  `port` is the network port the end is at, `{"device": "<device id>", "port": "X1 P1"}`; a
   `gland` is `{"type": "<gland type id>"}` for one picked or `"none"`, left out when ECAD chooses it; `shield_earthed` says
   which of its shields are earthed at that end (`none`, `overall`, `pairs`, `overall+pairs`), left out while nobody said.
 - A cable slash's representation has the `form` `{"slash": {"cores": ["<core id>"]}}`, the cores it shows; one that is not a

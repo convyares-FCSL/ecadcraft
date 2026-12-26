@@ -7,12 +7,20 @@
 //! - The label of a drawn point is stored on it, as any pin is. [`follow`], a pass of every edit, labels the points of the
 //!   slots whose terminals the edit changed: by the new terminals, and by counting where they no longer say.
 //! - Channels are written by the numbers the slot shows ([`read_rows`], [`rows_text`]) and stored from 0.
-//! - A terminal no point draws (a second common, a shield, a supply out) is written beside its channels ([`beside`]).
+//! - A terminal that is no channel's point (a supply, a common, a shield) is a point of its own on the slot's edge
+//!   ([`own`]). One of a single channel stands after that channel's points; one of several channels, or of none, is drawn
+//!   once in the project, after the slot's last channel ([`place_with`]) or where a person puts it.
+//! - Until it is drawn it is written in its channels' cells, and where it is drawn on another page the cells name that
+//!   place ([`elsewhere`]).
+//! - A common is the return of its channels ([`return_of`]), but for a relay's, which feeds them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::slot_terminals::{GroupName, SlotTerminal, SlotTerminals, SupplyGroup, TerminalName, TerminalRole};
-use ecad_model::{ChannelRole, ConnectionPoint, Device, DeviceId, DeviceType, Document, Op, StyleCatalogue, Word};
+use ecad_model::{
+    ChannelRole, ConnectionPoint, ConnectionPointId, Device, DeviceId, DeviceType, Document, IdAllocator, Op, PageId, Placement, PointKey, Pt, Style,
+    StyleCatalogue, Subject, Word,
+};
 
 use crate::CmdError;
 use crate::plc::points::wiring_of;
@@ -115,8 +123,275 @@ pub(crate) fn beside_words(terminals: &[(TerminalRole, String)], say: impl Fn(&'
 }
 
 /// The labels of the supply terminals that feed channel `i` of slot `c`; `None` when nobody says which do.
-pub(crate) fn fed_by(doc: &Document, c: DeviceId, i: u32) -> Option<&[TerminalName]> {
+fn fed_by(doc: &Document, c: DeviceId, i: u32) -> Option<&[TerminalName]> {
     of(doc, c)?.0.group_of(i).map(|g| g.terminals.as_slice())
+}
+
+// ---------------------------------------------------------------- points of their own
+
+/// The terminals of slot `c` that are no channel's point, in the part's order, each with the channels it serves.
+pub fn own(doc: &Document, c: DeviceId) -> Vec<(&SlotTerminal, &[u16])> {
+    let Some((t, _)) = of(doc, c) else { return Vec::new() };
+    let at_channel = |x: &SlotTerminal| match (x.point, x.channels.first()) {
+        (Some(p), Some(i)) => wiring_of(doc, c, u32::from(*i)).is_some_and(|w| w.points().contains(&p)),
+        _ => x.role == TerminalRole::Signal,
+    };
+    t.terminals().iter().filter(|x| !at_channel(x)).map(|x| (x, t.served(x))).collect()
+}
+
+/// The terminals of [`own`] that slot `c` has no point for yet.
+pub fn not_drawn(doc: &Document, c: DeviceId) -> Vec<(&SlotTerminal, &[u16])> {
+    let drawn = crate::devices::placing::labels_of(doc, c);
+    own(doc, c).into_iter().filter(|(x, _)| !drawn.contains(x.name.as_str())).collect()
+}
+
+/// The terminal `name` of slot `c`, not drawn yet.
+///
+/// # Errors
+/// No such terminal, a channel's point, or one drawn already.
+pub(crate) fn undrawn<'a>(doc: &'a Document, c: DeviceId, name: &str) -> Result<&'a SlotTerminal, CmdError> {
+    let who = || crate::devices::tags::tag_words(doc, c);
+    let name = name.trim();
+    if let Some((x, _)) = not_drawn(doc, c).into_iter().find(|(x, _)| x.name.as_str() == name) {
+        return Ok(x);
+    }
+    Err(CmdError::refused(if own(doc, c).iter().any(|(x, _)| x.name.as_str() == name) {
+        format!("{} terminal {name} is drawn already: one terminal is one point.", who())
+    } else {
+        format!("{} has no supply, common or shield terminal {name}.", who())
+    }))
+}
+
+/// The next terminal of slot `c` to draw.
+///
+/// # Errors
+/// All are drawn, or the slot has none.
+pub(crate) fn next(doc: &Document, c: DeviceId) -> Result<String, CmdError> {
+    not_drawn(doc, c).first().map(|(x, _)| x.name.to_string()).ok_or_else(|| {
+        let who = crate::devices::tags::tag_words(doc, c);
+        CmdError::refused(format!("{who} has no supply, common or shield terminal left to draw."))
+    })
+}
+
+/// How many terminals stand after channel `i`'s points: those that serve it alone.
+pub(crate) fn beside_channel(doc: &Document, c: DeviceId, i: u32) -> usize {
+    own(doc, c).iter().filter(|(_, served)| matches!(served, [one] if u32::from(*one) == i)).count()
+}
+
+/// How far a channel of slot `c` drawn by cell `s` reaches along the slot's edge, mm: its cell, or its points and the
+/// terminals that serve it alone, a point's pitch each.
+pub(crate) fn channel_width(doc: &Document, c: DeviceId, i: u32, s: &crate::symbols::Starter) -> f64 {
+    let points = crate::plc::channels::roles_of(s).len().saturating_add(beside_channel(doc, c, i));
+    s.size().0.max(points as f64 * crate::plc::points::POINT_PITCH)
+}
+
+/// A channel just drawn: its index, its first and last points across the page, and its cell's rotation.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Drawn {
+    pub index: u32,
+    pub first: Pt,
+    pub last: Pt,
+    pub rotation: ecad_model::geometry::units::Radians,
+}
+
+impl Drawn {
+    /// Channel `index` drawn by cell `s` at `pl`.
+    pub(crate) fn of(index: u32, s: &crate::symbols::Starter, pl: &Placement) -> Option<Drawn> {
+        let points = || s.definition().ok().into_iter().flat_map(|d| d.connection_points.iter().map(|td| pl.apply(td.at)));
+        let across = |a: &Pt, b: &Pt| a.x.total_cmp(&b.x);
+        Some(Drawn { index, first: points().min_by(across)?, last: points().max_by(across)?, rotation: pl.rotation })
+    }
+}
+
+/// Draw the terminals of slot `c` that go with the channels `cells` just planned on `page`, all on one line: those of one
+/// channel after its points, then with `shared`, once every channel of the slot is drawn, the others after the last. `free`
+/// says whether a point may go at a place; one with no room stays to be placed. Appends to `ops` and gives the points made.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn place_with(
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: &Style, c: DeviceId, cells: &[Drawn], shared: bool, free: impl Fn(Pt) -> bool,
+    ops: &mut Vec<Op>,
+) -> Result<Vec<(ConnectionPointId, Pt)>, CmdError> {
+    let drawn = crate::plc::channels::points(doc, c);
+    let is_drawn = |i: u32| drawn.contains_key(&i) || cells.iter().any(|x| x.index == i) || wiring_of(doc, c, i).is_none();
+    let whole = shared && (0..crate::plc::node::channel_count(doc, c)).all(is_drawn);
+    let at = places(&not_drawn(doc, c), cells, whole, free);
+    if at.is_empty() {
+        return Ok(Vec::new());
+    }
+    let def = definition(doc, ids, ops)?;
+    at.into_iter().map(|(x, q, rotation)| Ok((plan(ids, page, style, def, c, x, q, rotation, ops)?, q))).collect()
+}
+
+/// A terminal with the place of its point and how it stands.
+pub(crate) type Placed<'a> = (&'a SlotTerminal, Pt, ecad_model::geometry::units::Radians);
+
+/// Where the terminals `left` go with the channels `cells`: one of a single channel a point's pitch after its last point,
+/// short of the next channel; with `shared` the others after the last. Only at places that are `free`.
+pub(crate) fn places<'a>(left: &[(&'a SlotTerminal, &'a [u16])], cells: &[Drawn], shared: bool, free: impl Fn(Pt) -> bool) -> Vec<Placed<'a>> {
+    let line = |p: Pt| p.y.round() as i64;
+    let on_last_line = |x: &&Drawn| cells.last().is_some_and(|l| line(l.last) == line(x.last));
+    let Some(end) = cells.iter().filter(on_last_line).max_by(|a, b| a.last.x.total_cmp(&b.last.x)) else { return Vec::new() };
+    let pitch = crate::plc::points::POINT_PITCH;
+    let mut at: Vec<Placed<'a>> = Vec::new();
+    // The place of the next terminal of each channel, and after them all.
+    let mut after: BTreeMap<u32, (Pt, ecad_model::geometry::units::Radians)> = cells.iter().map(|x| (x.index, (x.last, x.rotation))).collect();
+    let mut last = end.last;
+    // The channels' first points along each line: a terminal stands short of the next one's.
+    let mut firsts: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
+    for x in cells {
+        firsts.entry(line(x.first)).or_default().push(x.first.x);
+    }
+    firsts.values_mut().for_each(|v| v.sort_by(f64::total_cmp));
+    let before_next = |q: Pt| {
+        let on = firsts.get(&line(q)).map(Vec::as_slice).unwrap_or_default();
+        on.get(on.partition_point(|x| *x < q.x - pitch + 0.5)).is_none_or(|next| next - q.x > pitch - 0.5)
+    };
+    for (x, served) in left {
+        if let [one] = served
+            && let Some((p, rotation)) = after.get_mut(&u32::from(*one))
+        {
+            let q = Pt::new(p.x + pitch, p.y);
+            if before_next(q) && free(q) {
+                *p = q;
+                at.push((x, q, *rotation));
+                last = if line(q) == line(last) && q.x > last.x { q } else { last };
+            }
+        }
+    }
+    for (x, served) in left.iter().filter(|_| shared) {
+        if matches!(served, [one] if after.contains_key(&u32::from(*one))) {
+            continue;
+        }
+        let q = Pt::new(last.x + pitch, last.y);
+        if free(q) {
+            last = q;
+            at.push((x, q, end.rotation));
+        }
+    }
+    at
+}
+
+/// The channels of slot `c` drawn on `page`.
+pub(crate) fn cells_on(doc: &Document, c: DeviceId, page: PageId) -> Vec<Drawn> {
+    let cell = |r: &ecad_model::Representation| {
+        let (i, _) = r.connection_points.keys().find_map(|t| crate::plc::channels::point_of(doc, *t))?;
+        let (d, pl) = crate::devices::tags::rep_definition(doc, r)?;
+        Drawn::of(i, crate::symbols::catalogue::of_definition(d)?, &pl)
+    };
+    doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page).filter_map(|(_, r)| cell(r)).collect()
+}
+
+/// The slot terminal's symbol in the project, embedded by `ops` where it is not there yet.
+pub(crate) fn definition(doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op>) -> Result<ecad_model::DefinitionId, CmdError> {
+    let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
+    let own = s.definition()?;
+    let embedded = ops.iter().find_map(|op| match op {
+        Op::EmbedDefinition { id, definition } if definition == own => Some(*id),
+        _ => None,
+    });
+    if let Some(d) = embedded {
+        return Ok(d);
+    }
+    crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)
+}
+
+/// Draw terminal `x` of slot `c` with its point at `at`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan(
+    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt,
+    rotation: ecad_model::geometry::units::Radians, ops: &mut Vec<Op>,
+) -> Result<ConnectionPointId, CmdError> {
+    use ecad_model::{Form, Item, ItemId, ItemKind, Representation, RepresentationId, SymbolInstance};
+    let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
+    let local = s.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
+    let turned = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror: false, scale: 1.0 }.apply(local);
+    let placement = Placement { origin: Pt::new(at.x - turned.x, at.y - turned.y), rotation, mirror: false, scale: 1.0 };
+    let (id, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
+    ops.push(Op::AddConnectionPoint {
+        id,
+        connection_point: ConnectionPoint {
+            owner: c.into(),
+            label: Some(crate::devices::point_label(x.name.as_str())?),
+            key: Some(PointKey::Slot(x.role)),
+            accepts: Default::default(),
+            polarity: x.role.polarity(),
+            protective_earth: false,
+            not_used: false,
+            role: None,
+        },
+    });
+    ops.push(Op::AddItem { id: item, item: Item { page, style: style.clone(), kind: ItemKind::Symbol(SymbolInstance { definition, placement }) } });
+    ops.push(Op::LinkRepresentation {
+        id: rep,
+        rep: Representation {
+            texts: Default::default(),
+            description: None,
+            subject: Subject::Device(c),
+            page,
+            form: Form::Symbol,
+            role: ecad_model::Role::Part(s.part_role()),
+            items: vec![item],
+            connection_points: BTreeMap::from([(id, local)]),
+        },
+    });
+    Ok(id)
+}
+
+/// Whether nothing is in the way of a new point at `at` on `page`: no wire runs through it, and no symbol's point is
+/// nearer than a point's pitch.
+pub(crate) fn is_free(doc: &Document, page: PageId) -> impl Fn(Pt) -> bool + '_ {
+    let points: Vec<Pt> = ecad_model::connectivity::derive::connection_point_positions(doc, page).into_iter().map(|(_, _, p)| p).collect();
+    let near = crate::plc::points::POINT_PITCH - 0.5;
+    move |at| {
+        points.iter().all(|p| !((p.x - at.x).abs() < near && (p.y - at.y).abs() < near))
+            && crate::wires::placing::landing_point(doc, page, at).is_none()
+    }
+}
+
+/// The channels `served` by the numbers slot `c` shows: `0-3`.
+pub(crate) fn served_words(doc: &Document, c: DeviceId, served: &[u16]) -> String {
+    channels_text(served, crate::plc::channels::first_number(doc, c))
+}
+
+/// The terminal at point `t` of slot `c`, by its printed text, and the channels it serves.
+fn at_point(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(&SlotTerminal, &[u16])> {
+    let point = doc.connection_points().get(&t).filter(|x| x.key.as_ref().is_some_and(|k| k.slot().is_some()))?;
+    let (terminals, _) = of(doc, c)?;
+    let x = terminals.terminals().iter().find(|x| point.label.as_deref() == Some(x.name.as_str()))?;
+    Some((x, terminals.served(x)))
+}
+
+/// The labels of the supply terminals that feed what point `t` of slot `c` gives out: a channel's, or a supply out's.
+pub(crate) fn feeding(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<&[TerminalName]> {
+    let i = match crate::plc::channels::point_of(doc, t) {
+        Some((i, _)) => i,
+        None => u32::from(*at_point(doc, c, t)?.1.first()?),
+    };
+    fed_by(doc, c, i)
+}
+
+/// Whether point `t` is a common that is the return of its channels: any but a relay output's, which feeds them.
+pub(crate) fn return_of(doc: &Document, t: ConnectionPointId) -> bool {
+    use ecad_model::objects::plc::{DigitalSignal, Signal};
+    let Some(x) = doc.connection_points().get(&t) else { return false };
+    if x.key.as_ref().and_then(PointKey::slot) != Some(TerminalRole::Common) {
+        return false;
+    }
+    let Some(c) = x.device() else { return false };
+    let relay = |i: &u16| {
+        let signal = crate::plc::edit::slot_of(doc, c).and_then(|m| m.signal_of(u32::from(*i)));
+        matches!(signal, Some(Signal::DigitalOut(DigitalSignal::Relay)))
+    };
+    !at_point(doc, c, t).is_some_and(|(_, served)| served.iter().any(relay))
+}
+
+/// The pages that show slot `c` where representation `r` draws one of its terminals: their cells say where it is.
+pub(crate) fn pages_naming(doc: &Document, r: &ecad_model::Representation) -> Vec<PageId> {
+    let Subject::Device(c) = r.subject else { return Vec::new() };
+    if of(doc, c).is_none() {
+        return Vec::new();
+    }
+    doc.representations_of(Subject::Device(c)).map(|(_, r)| r.page).collect()
 }
 
 // ---------------------------------------------------------------- rows
@@ -288,6 +563,7 @@ pub(crate) fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
 /// point that `was` named and nothing names now. A pin typed by hand stays where neither says.
 fn relabel(doc: &Document, c: DeviceId, was: Option<&SlotTerminals>) -> Vec<Op> {
     let now = of(doc, c).map(|x| x.0);
+    let renamed = was.zip(now).map(|(was, now)| renamed(doc, c, was, now)).unwrap_or_default();
     let mut labels = crate::devices::placing::labels_of(doc, c);
     let (mut named, mut counted) = (Vec::new(), Vec::new());
     for (i, points) in crate::plc::channels::points(doc, c) {
@@ -307,6 +583,7 @@ fn relabel(doc: &Document, c: DeviceId, was: Option<&SlotTerminals>) -> Vec<Op> 
         }
     }
     labels.extend(named.iter().map(|(_, n)| n.clone()));
+    labels.extend(renamed.iter().map(|(_, x)| x.name.to_string()));
     for (i, role, t) in counted {
         named.push((t, crate::plc::channels::counted_pin(doc, c, i, role, &mut labels)));
     }
@@ -317,6 +594,42 @@ fn relabel(doc: &Document, c: DeviceId, was: Option<&SlotTerminals>) -> Vec<Op> 
         off.push(Op::RemoveConnectionPoint { id, connection_point: point.clone() });
         on.push(Op::AddConnectionPoint { id, connection_point: ConnectionPoint { label: Some(label), ..point.clone() } });
     }
+    for (id, x) in renamed {
+        let (Some(point), Ok(label)) = (doc.connection_points().get(&id), crate::devices::point_label(x.name.as_str())) else { continue };
+        off.push(Op::RemoveConnectionPoint { id, connection_point: point.clone() });
+        let (key, polarity) = (Some(PointKey::Slot(x.role)), x.role.polarity());
+        on.push(Op::AddConnectionPoint { id, connection_point: ConnectionPoint { label: Some(label), key, polarity, ..point.clone() } });
+    }
     off.append(&mut on);
     off
+}
+
+/// The points of slot `c`'s own terminals that are another terminal's now: the one with its text and another use, else the
+/// one that is for the same and serves the same channels. A point of a terminal the slot has no more stays as it was.
+fn renamed<'a>(doc: &Document, c: DeviceId, was: &SlotTerminals, now: &'a SlotTerminals) -> Vec<(ConnectionPointId, &'a SlotTerminal)> {
+    let mut taken: BTreeSet<&TerminalName> = BTreeSet::new();
+    let points: Vec<(ConnectionPointId, &str, TerminalRole)> =
+        doc.connection_points_of(c).filter_map(|(t, x)| Some((t, x.label.as_deref()?, x.key.as_ref()?.slot()?))).collect();
+    let mut out = Vec::new();
+    let mut moved = Vec::new();
+    for (t, label, role) in points {
+        match now.terminals().iter().find(|x| x.name.as_str() == label) {
+            Some(x) => {
+                taken.insert(&x.name);
+                if x.role != role && x.role != TerminalRole::Signal {
+                    out.push((t, x));
+                }
+            }
+            None => moved.push((t, label)),
+        }
+    }
+    for (t, label) in moved {
+        let Some(old) = was.terminals().iter().find(|x| x.name.as_str() == label) else { continue };
+        let same = |x: &&SlotTerminal| x.role == old.role && now.served(x) == was.served(old) && !taken.contains(&x.name);
+        if let Some(x) = now.terminals().iter().find(same) {
+            taken.insert(&x.name);
+            out.push((t, x));
+        }
+    }
+    out
 }

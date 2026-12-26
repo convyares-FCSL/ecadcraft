@@ -317,7 +317,8 @@ impl Connector {
             | K::Chao
             | K::Chrtd
             | K::Chtc
-            | K::Chiol => return None,
+            | K::Chiol
+            | K::Chterm => return None,
         })
     }
 
@@ -877,7 +878,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm => {
             slot_body(&[(-5.0, 25.0), (5.0, 25.0)])
         }
-        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_graphics(k),
+        k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol | K::Chterm) => cell_graphics(k),
         // ---- Connector pins: a cup and a pin, no body.
         K::Pinpair => {
             let mut g = socket_pin();
@@ -1079,6 +1080,8 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
                     .collect()
             })
             .unwrap_or_default(),
+        // Its label is the terminal's printed text, given when it joins a slot.
+        K::Chterm => vec![t("1", 0.0, 5.0)],
         // ---- A pin's definition keys are its side keys.
         K::Pinpair => vec![side(SOCKET_KEY, 0.0, PIN_REACH), side(PLUG_KEY, 0.0, -PIN_REACH)],
         K::Pins => vec![side(SOCKET_KEY, 0.0, PIN_REACH)],

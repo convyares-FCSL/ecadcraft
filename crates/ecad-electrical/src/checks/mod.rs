@@ -890,6 +890,9 @@ impl Scope {
                 self.cable_references.insert(*k);
                 // The cable's own rows, and every holder of the tags it had or has.
                 self.cables.insert(*k);
+                // The devices at whose network ports it is or was.
+                let ports = before.iter().chain(after.iter()).flat_map(|c| [&c.ends.from.port, &c.ends.to.port]);
+                self.devices.extend(ports.flatten().map(|p| p.device));
                 self.tag_holders(doc, before.iter().chain(after.iter()).filter_map(|c| c.tag_key()));
                 // A cable's tag and cores are part of its members' words.
                 if let Some(cable) = doc.cables().get(k) {

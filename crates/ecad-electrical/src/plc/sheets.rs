@@ -173,7 +173,7 @@ pub fn tiles_per_row(width: f64) -> usize {
 
 /// The drawing area of `page`'s sheet in paper millimetres (left, bottom, right, top), as
 /// [`crate::pages::generated`] lays it out.
-fn page_area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
+pub(crate) fn page_area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
     let spec = ecad_model::document::sheet::sheet_of(doc, page);
     // The frame's margins and its block's height.
     let m = ecad_model::document::sheet::margins_of(doc, page);

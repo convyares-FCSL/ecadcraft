@@ -7,7 +7,7 @@ use ecad_model::{DeviceId, Document, Op, StyleCatalogue, StyleLayer, StyleRef};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::commands::input::nullable;
+use crate::commands::input::{Point, nullable};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::plc::channels::first_number;
@@ -15,7 +15,8 @@ use crate::plc::node::slot_named;
 use crate::plc::terminals::{self, Source, read_rows, rows_text};
 
 /// Sets the terminals of a PLC slot as they are printed on the part: their texts, which channels each serves, the commons
-/// and the supply groups. With `slot` alone it answers what they are. The points drawn take the texts in the same step.
+/// and the supply groups. With `slot` alone it answers what they are. The points drawn take the texts in the same step. With
+/// `draw` it draws supplies, commons and shields as points on the slot's edge.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcterminalsParams {
@@ -31,6 +32,14 @@ pub struct PlcterminalsParams {
     /// the slot's own. With `rows` null the project keeps none for the part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_part: Option<bool>,
+    /// Draw these on the page, by their printed texts, in a row: supplies, commons and shields not drawn yet. Without any,
+    /// every one not drawn yet. Each is one point in the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draw: Option<Vec<String>>,
+    /// With `draw`: the first one's point (left out: a channel's own beside it, where there is room, and the rest right of the
+    /// slot on the page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
 }
 
 /// `plcterminals`' answer.
@@ -44,6 +53,8 @@ pub struct PlcterminalsReply {
     pub from: Source,
     /// They, as `rows` takes them; none when they are counted.
     pub rows: Option<String>,
+    /// Its supplies, commons and shields that no page draws yet.
+    pub not_drawn: Vec<String>,
     /// What to tell the person.
     pub message: String,
 }
@@ -69,7 +80,8 @@ fn reply(doc: &Document, c: DeviceId, changed: bool) -> PlcterminalsReply {
         Source::Slot => format!("{who}'s terminals are those set on it."),
         Source::Part => format!("{who}'s terminals are its part's."),
     };
-    PlcterminalsReply { changed, slot: c, from, rows, message }
+    let not_drawn = terminals::not_drawn(doc, c).iter().map(|(x, _)| x.name.to_string()).collect();
+    PlcterminalsReply { changed, slot: c, from, rows, not_drawn, message }
 }
 
 /// The op that makes `terminals` what the project keeps for the part of slot `c`; `None` when it keeps that already.
@@ -89,6 +101,70 @@ fn keep_for_part(cx: &mut Cx<'_>, c: DeviceId, terminals: Option<SlotTerminals>)
     Ok((before != after).then_some(Op::SetStyle { layer: StyleLayer::Project, catalogue: StyleCatalogue::PlcPart, id, before, after }))
 }
 
+/// `plcterminals {slot, draw, at?}`: draw terminals of slot `c` on the page.
+fn draw(p: PlcterminalsParams, c: DeviceId, cx: &mut Cx<'_>) -> Result<Outcome<PlcterminalsReply>, CmdError> {
+    use ecad_model::Pt;
+    use ecad_model::geometry::units::Radians;
+    let doc = cx.doc;
+    let who = crate::devices::tags::tag_words(doc, c);
+    let Some(names) = p.draw else { return Err(CmdError::input("`at` goes with `draw`.")) };
+    if p.rows.is_some() || p.for_part.is_some() {
+        return Err(CmdError::input("`draw` goes without `rows` and `for_part`: set the terminals first."));
+    }
+    let page = cx.page.ok_or_else(|| CmdError::refused("Open the page to draw them on."))?;
+    let which: Vec<_> = if names.is_empty() {
+        terminals::next(doc, c)?;
+        terminals::not_drawn(doc, c)
+    } else {
+        for n in &names {
+            terminals::undrawn(doc, c, n)?;
+        }
+        let named = |x: &str| names.iter().any(|n| n.trim() == x);
+        terminals::not_drawn(doc, c).into_iter().filter(|(x, _)| named(x.name.as_str())).collect()
+    };
+    let run = crate::plc::draw::runs_of_slot(doc, c, page).into_iter().max_by(|a, b| a.right.total_cmp(&b.right));
+    let pitch = crate::plc::points::POINT_PITCH;
+    let (mut at, rotation) = match (p.at, run) {
+        // Onto the slot's line, when it is near it.
+        (Some(q), Some(run)) if (q.0.y - run.top).abs() <= crate::plc::channels::SNAP_TO_LINE => (Pt::new(q.0.x, run.top), run.rotation()),
+        (Some(q), _) => (q.0, Radians(0.0)),
+        (None, Some(run)) => (Pt::new(run.next_point(), run.top), run.rotation()),
+        (None, None) => return Err(CmdError::refused(format!("{who} is not on this page: give `at`, the first terminal's place."))),
+    };
+    if !at.is_finite() || at.x.abs() > crate::commands::input::MAX_COORD || at.y.abs() > crate::commands::input::MAX_COORD {
+        return Err(CmdError::refused(crate::commands::input::OUT_OF_RANGE));
+    }
+    // Beside their channel, where no place is given.
+    let mut places = match p.at {
+        None => terminals::places(&which, &terminals::cells_on(doc, c, page), false, terminals::is_free(doc, page)),
+        Some(_) => Vec::new(),
+    };
+    for (_, q, _) in places.iter().filter(|(_, q, _)| (q.y - at.y).abs() < 1.0) {
+        at.x = at.x.max(q.x + pitch);
+    }
+    for (x, _) in &which {
+        if !places.iter().any(|(y, ..)| y.name == x.name) {
+            places.push((x, at, rotation));
+            at.x += pitch;
+        }
+    }
+    let mut ops = Vec::new();
+    let def = terminals::definition(doc, cx.ids, &mut ops)?;
+    let mut points = Vec::new();
+    for (x, q, rotation) in places {
+        points.push((q, terminals::plan(cx.ids, page, &cx.plain, def, c, x, q, rotation, &mut ops)?));
+    }
+    // A wire that ends at one of them lands on it.
+    let here = ecad_model::Placement { origin: Pt::new(0.0, 0.0), rotation: Radians(0.0), mirror: false, scale: 1.0 };
+    ops.extend(crate::wires::placing::land_free_ends(doc, page, &here, points).0);
+    let drawn: Vec<String> = which.iter().map(|(x, _)| x.name.to_string()).collect();
+    let answer = move |doc: &Document| {
+        let words = if drawn.len() == 1 { "terminal" } else { "terminals" };
+        PlcterminalsReply { message: format!("Drew {who} {words} {}.", drawn.join(", ")), ..reply(doc, c, true) }
+    };
+    Ok(Outcome::edit_then("Draw PLC terminals", ops, answer).echo_message())
+}
+
 impl Generic for Plcterminals {
     const TITLE: &'static str = "PLC Terminals";
 
@@ -96,6 +172,9 @@ impl Generic for Plcterminals {
         let doc = cx.doc;
         let c = slot_named(doc, &p.slot)?;
         let own = crate::plc::edit::slot_of(doc, c).and_then(|m| m.terminals.clone());
+        if p.draw.is_some() || p.at.is_some() {
+            return draw(p, c, cx);
+        }
         let first = first_number(doc, c);
         let given = match &p.rows {
             None => None,

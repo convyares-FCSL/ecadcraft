@@ -737,6 +737,11 @@ fn core_place(d: &Document, p: ecad_model::CorePosition) -> String {
     }
 }
 
+/// The network port at the From and the To end of cable `k`, where it has one.
+fn network_ports(d: &Document, k: &ecad_model::Cable) -> [Option<String>; 2] {
+    [&k.ends.from.port, &k.ends.to.port].map(|p| p.as_ref().map(|p| format!("{} {}", device_name(d, p.device), p.port)))
+}
+
 fn cables(d: &Document) -> Vec<Value> {
     d.cables()
         .iter()
@@ -777,6 +782,7 @@ fn cables(d: &Document) -> Vec<Value> {
                 "shield": k.shield.map(ecad_model::naming::words::Word::word),
                 "protected_by": k.protected_by.map(|p| protected_name(d, p)),
                 "from_end": k.from_end.map(|d| d.hex()),
+                "network_ports": network_ports(d, k),
                 "members": members,
                 "ends": ends,
             })

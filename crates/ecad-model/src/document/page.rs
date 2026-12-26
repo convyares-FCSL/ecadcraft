@@ -50,6 +50,8 @@ crate::word_enum! {
         /// The I/O test sheet: each channel with a box to tick and a place to sign.
         #[strum(serialize = "iotest")]
         IoTest,
+        /// The network page: each network's devices and the cables between their ports.
+        Network,
         /// The cable types used: manufacturer, part number, used length and number of cables per type.
         #[strum(serialize = "cable-types")]
         CableTypes,
@@ -73,6 +75,7 @@ impl GenKind {
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
+            | GenKind::Network
             | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Wires
@@ -92,6 +95,7 @@ impl GenKind {
             | GenKind::PlcNodes
             | GenKind::IoList
             | GenKind::IoTest
+            | GenKind::Network
             | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Wires
@@ -112,6 +116,7 @@ impl GenKind {
             GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",
+            GenKind::Network => "Network",
             GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",
             GenKind::Wires => "Wire list",

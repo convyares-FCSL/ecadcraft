@@ -310,6 +310,7 @@ impl Plc {
         let mut out = Vec::new();
         if let Some(slot) = self.slots.get(&g) {
             self.channel_checks(doc, slot, &mut out);
+            Self::common_checks(doc, slot, &mut out);
             // The slot on its pages.
             draw::through_checks(doc, slot.id, &slot.tag, m, &mut out);
             draw::wide_checks(doc, slot.id, &slot.tag, |i| if slot.is_not_used(i) { None } else { self.address_of(slot.id, i).0 }, m, &mut out);
@@ -382,6 +383,42 @@ impl Plc {
             }
         }
         out
+    }
+
+    /// Rows of one slot: a common with no wire, drawn or not, though a channel it serves is used.
+    fn common_checks(doc: &Document, slot: &SlotData, out: &mut Vec<Check>) {
+        use ecad_model::objects::slot_terminals::TerminalRole;
+        let commons: Vec<_> = terminals::own(doc, slot.id).into_iter().filter(|(x, _)| x.role == TerminalRole::Common).collect();
+        if commons.is_empty() {
+            return;
+        }
+        let conn = doc.connectivity();
+        let points: BTreeMap<&str, ecad_model::ConnectionPointId> =
+            doc.connection_points_of(slot.id).filter_map(|(t, x)| Some((x.label.as_deref()?, t))).collect();
+        for (x, served) in commons {
+            let used: Vec<u16> =
+                served.iter().copied().filter(|i| slot.chans.get(&u32::from(*i)).is_some_and(|ch| ch.used && !ch.not_used)).collect();
+            let point = points.get(x.name.as_str()).copied();
+            if used.is_empty() || point.is_some_and(|t| is_wired(conn, t)) {
+                continue;
+            }
+            let shown = point.and_then(|t| doc.representations_showing(t).next());
+            out.push(Check {
+                kind: Kind::CommonUnwired,
+                page: shown.map(|(_, r)| r.page).or(slot.page),
+                at: shown.and_then(|(_, r)| crate::devices::tags::rep_definition(doc, r)).map(|(_, pl)| pl.origin),
+                object: Object::Device(slot.id),
+                said: match used.as_slice() {
+                    [one] => Sentence::new("{slot} common {terminal} has no wire; its channel {channel} is used")
+                        .with("channel", u32::from(*one).saturating_add(slot.first)),
+                    _ => Sentence::new("{slot} common {terminal} has no wire; its channels {channels} are used")
+                        .with("channels", Fill::own(terminals::served_words(doc, slot.id, &used))),
+                }
+                .with("slot", Fill::own(slot.tag.clone()))
+                .with("terminal", Fill::own(x.name.to_string())),
+                fix: None,
+            });
+        }
     }
 
     /// Rows of one slot: a channel drawn twice, beyond the count, or by a

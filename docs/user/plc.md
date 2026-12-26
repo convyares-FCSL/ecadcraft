@@ -114,14 +114,30 @@ B1  supply in   1    B
 
 - Channel 1's point is then `:3`, not `:2`, on the drawing, in the wiring and in every list. Giving the slot another part,
   or changing the terminals, moves the labels in the same step; the wires stay.
-- The terminals that are no point of the cell are written in it, `4 supply out`, `9 common`, `B1 supply in`, and stand in the
-  **Terminals** column of the PLC page and the **Terminal** column of the I/O list, for a channel that is not drawn too. The I/O list's CSV says in **Terminals** where
-  they come from.
+- Every terminal is a point a wire lands on. A supply out, a common, a shield and a supply in stand on the slot's edge
+  like the channels, with their text, what they are for and the channels they serve.
+- One that serves a single channel (its supply out, its shield) is drawn after that channel's points, with the channel. A
+  wire that crosses the line of **PLC channels** there lands on it.
+- One that serves several channels (a common, a group's supply) is one point in the project. It is drawn with the slot's last
+  channel, after it. On the slot's other pages the cell of its first channel says where it is, `9 common 0-3 (11-B-2)`, as a
+  contact says where its coil is. Until it is drawn the cell says `9 common 0-3`.
+- **Terminals not drawn** in the slot's Properties lists what is left, and **Draw them on this page** draws it: beside
+  its channel where there is room, else at the right of the slot. `place` draws the next one
+  at a place of your own (`{"symbol": "chterm", "at": [200, 180], "device": "-N01S04", "pin": "9"}`).
+- A page made for the slot draws them all, and leaves out the general body with its `L+` and `M` when the part says what its
+  own supplies and commons are.
+- They stand in the **Terminals** column of the PLC page and the **Terminal** column of the I/O list too, for a channel that is
+  not drawn too. The I/O list's CSV says in **Terminals** where they come from.
 - Where the slot's supply points have the names of its `supply in` terminals, an output counts in the load of its own
   supply group only.
-- A supply out, a common or a shield is text: it is not yet a point a wire lands on.
+- A common is the return of its channels: a cable core that lands on it with no potential of its own counts as the return
+  in the supply and the volt drop. A potential typed on the wire wins. A relay output's common feeds its channels, so it is
+  no return.
+- A common with no wire while a channel of it is used is a row in
+  [Checks](checks.md#plc-common-with-no-wire).
 - By command: `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`; `rows` null takes
-  them away, and the slot alone answers what they are.
+  them away, and the slot alone answers what they are and which are not drawn. `plcterminals {"slot": "-N01S04", "draw": ["9"], "at": [200, 180]}`
+  draws terminals; an empty `draw` takes every one that is left.
 
 `U+` is the voltage input, `U-` its return, `Uv` the sensor supply, `I+` the current input; `S+` and `S-`
 sense an RTD that `I+` and `I-` feed; an IO-Link port's `C` is its communication point, `RES` reserved, `US` its
@@ -322,7 +338,8 @@ node leaves its slots on no node. It has no key here: with a channel picked, Del
 The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
 table of the connections (device, type, location, network, address, ports, slots of its node). A device on two networks is
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
-The cables between the ports are not there yet.
+Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
+ports, in a device's [Network connections](devices.md#network-connections).
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
 or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the
@@ -401,6 +418,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
     leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
+- **Network** (generated, `newpage {"generated": "network"}`): see [The network page](#the-network-page).
 - **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from
   and sign.
   - Per channel, in address order, a slot's inputs before its outputs: **Address** (both of a channel that goes both ways),
@@ -443,10 +461,29 @@ certificate.
 
 Slot number given twice in one node · Slot names a node that is not in the project · Slot number its node does
 not have · PLC slots in no node · Channel drawn twice · Channel beyond the slot's count · Channel drawn as
-another kind of channel · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
+another kind of channel · PLC common with no wire · Address blocks overlap · Address given twice · Address block past byte 65535 · Used
 channels with no address · Wire runs through a PLC slot · PLC texts wider than their cells · PLC variable
 given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
+
+## The network page
+
+**Add page ▸ Network** (`newpage {"generated": "network"}`) draws each network of the project from its
+[network connections](devices.md#network-connections) and the cables between their ports. Nothing is typed on it.
+
+- A network's heading says its name, what its cables make of it (**line**, **ring**, **star**, **tree**, or **mesh** when a
+  tree has a cable too many), and how many devices and cables it has.
+- Each device is a box with its tag, description, address on that network and the ports that are **free**. A click on it in the
+  PDF goes to its symbol. A device on two networks is on both.
+- Each cable is a line between two boxes with its tag, cable type and length, and the port at each end inside the box.
+- A line of devices runs along the row and back on the next. A ring is two rows. A star or a tree starts at the device with most
+  cables, whose box is as high as all it feeds; it goes on to the next sheet with `(continued)`.
+- A cable that would cross the drawing is a line of text under its network: a second way between two devices, one to another
+  network, one with an end at no port. So is one whose device is too far right for the sheet.
+- Devices with no cable stand last. Cables whose ports are on no network are under **No network**.
+
+The page prints with the book, on as many sheets as it needs. Two devices are joined only by a cable: nothing is guessed from
+names or addresses.
 
 ## Command window
 
@@ -476,6 +513,7 @@ plcpage {"slot": "-N01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 networkconnection {"device": "-N01S00", "network": "profinet", "address": "192.168.0.10", "ports": ["X1 P1", "X1 P2"]}
+networkcable {"from": {"device": "-N01S00", "port": "X1 P2"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}
 setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 

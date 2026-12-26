@@ -49,10 +49,11 @@ impl Offer {
 }
 
 /// Every kind, in the order the list shows them.
-pub const OFFERS: [Offer; 13] = [
+pub const OFFERS: [Offer; 14] = [
     Offer { kind: GenKind::PlcNodes, graphic: false },
     Offer { kind: GenKind::IoList, graphic: false },
     Offer { kind: GenKind::IoTest, graphic: false },
+    Offer { kind: GenKind::Network, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: false },
     Offer { kind: GenKind::TerminalBlocks, graphic: true },
     Offer { kind: GenKind::Cables, graphic: false },

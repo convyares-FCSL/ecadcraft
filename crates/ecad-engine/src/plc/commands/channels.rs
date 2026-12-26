@@ -35,6 +35,7 @@ pub(crate) fn place_channel(
     let modes = params.modes()?;
     let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
+        let plain = style.clone();
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
         let (slot, new_tag) = ecad_electrical::devices::commands::place::slot_target(doc, device, tag.as_deref())?;
@@ -95,6 +96,10 @@ pub(crate) fn place_channel(
             let land = ecad_electrical::connectors::plan_land(doc, &mut p.ids, on, *t0)?;
             wire = Some(land.route);
             ops.extend(land.ops);
+        }
+        // Its supply and shield stand after it, and the terminals it shares after those.
+        if !new {
+            rules::draw_beside(doc, &mut p.ids, page, &plain, slot, (j.index, starter, &pl), &mut ops)?;
         }
         // The place proposes for the slot.
         let proposed = crate::symbols::draw::plan_place(p, &ops, modes, slot, page, pl.origin, None).map_err(CmdError::from)?;

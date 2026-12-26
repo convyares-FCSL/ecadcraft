@@ -61,8 +61,9 @@ fn embeds(ops: &[Op]) -> usize {
 
 /// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
-    // PLC channel cells join slots (`plc_contracts`).
-    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
+    // PLC channel cells and a slot's terminals join slots (`plc_contracts`).
+    let alone = |s: &&symbols::Starter| ecad_electrical::plc::channels::cell_type(s).is_none() && s.kind != symbols::Kind::SlotTerminal;
+    STARTERS.iter().filter(|s| s.family != SymbolFamily::Basic).filter(alone).collect()
 }
 
 #[test]
@@ -617,7 +618,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
 }
 
 /// The PLC slot and channel starters, which [`catalogue`] does not list.
-pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol"];
+pub(crate) const PLC_SLOT_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chtc", "chiol", "chterm"];
 
 /// The basic starters with their definition IDs and prefixes.
 const OLD: [(&str, u128, &str); 21] = [

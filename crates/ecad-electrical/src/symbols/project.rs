@@ -22,7 +22,7 @@ pub(super) fn part_of_kind(k: Kind) -> PartRole {
     match k {
         Kind::Fixed { exclusive: true } => PartRole::Head,
         Kind::Contact { .. } | Kind::ChangeOver => PartRole::Contact,
-        Kind::Fixed { exclusive: false } => PartRole::Pole,
+        Kind::Fixed { exclusive: false } | Kind::SlotTerminal => PartRole::Pole,
         Kind::TerminalBlock => PartRole::TerminalBlock,
         Kind::Channel(_) => PartRole::Channel,
         Kind::ConnectorHalf { .. } => PartRole::Half,

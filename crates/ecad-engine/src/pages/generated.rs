@@ -140,6 +140,12 @@ fn content(
         }
         return d.out;
     }
+    // The network page as boxes and the cables between them.
+    if kind == GenKind::Network {
+        let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
+        crate::devices::network_page::sheet(doc, &mut d, &draws, input.unit, a, i);
+        return d.out;
+    }
     let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
     let Laid { cols, rows, sheets } = laid.get_or_insert_with(|| Laid::of(doc, page, kind, reports));

@@ -17,7 +17,13 @@ pub(super) const fn st(key: StarterKey, name: &'static str, aliases: &'static [&
         Kind::Contact { make: true } => &[(PoleKind::No, false)],
         Kind::Contact { make: false } => &[(PoleKind::Nc, false)],
         Kind::ChangeOver => &[(PoleKind::Co, false)],
-        Kind::TerminalBlock | Kind::Channel(_) | Kind::Fixed { .. } | Kind::Tagless | Kind::ConnectorHalf { .. } | Kind::CableMark => &[],
+        Kind::TerminalBlock
+        | Kind::Channel(_)
+        | Kind::SlotTerminal
+        | Kind::Fixed { .. }
+        | Kind::Tagless
+        | Kind::ConnectorHalf { .. }
+        | Kind::CableMark => &[],
     };
     Starter { key, name, aliases, kind, id, family: SymbolFamily::Basic, quiet: Quiet::None, poles, either_way: false }
 }
@@ -306,6 +312,10 @@ pub const STARTERS: &[Starter] = &[
     cell(K::Chrtd, "PLC RTD channel", &["plc", "rtd", "temperature", "channel"], Wiring::Rtd, pc(16)),
     cell(K::Chtc, "PLC thermocouple channel", &["plc", "thermocouple", "temperature", "channel"], Wiring::Thermocouple, pc(18)),
     cell(K::Chiol, "PLC IO-Link port", &["plc", "io-link", "iol", "port", "channel"], Wiring::Iol, pc(17)),
+    // ---- A supply, a common or a shield of a slot, beside its channels.
+    st(K::Chterm, "PLC slot terminal", &["plc", "slot", "terminal", "common", "supply", "shield"], Kind::SlotTerminal, pc(19))
+        .of(SymbolFamily::Plc)
+        .quiet_at(Quiet::All),
 ];
 
 const TWO: &[&str] = &["two-level", "double-deck", "stacked", "terminal"];
@@ -409,6 +419,7 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
         k @ (Kind::Contact { .. }
         | Kind::TerminalBlock
         | Kind::Channel(_)
+        | Kind::SlotTerminal
         | Kind::ChangeOver
         | Kind::Fixed { .. }
         | Kind::Tagless

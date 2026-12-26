@@ -24,6 +24,7 @@ pub mod json;
 pub mod kinds;
 pub mod merge;
 pub mod network;
+pub mod network_page;
 pub mod next_symbol;
 pub mod placing;
 pub mod polarity;

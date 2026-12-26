@@ -105,7 +105,7 @@ pub fn first_number(doc: &Document, c: DeviceId) -> u32 {
 }
 
 /// Where channel `i` of slot `c` is drawn, in words (`105-C-2`, or `page 3`).
-fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
+pub(crate) fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     let Some((_, r)) = doc.representations_showing(t).next() else { return "no page".into() };
     let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin);
     match at.and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a)) {

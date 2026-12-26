@@ -315,6 +315,7 @@ standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is n
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways, or a channel drawn past the **Channels** of an electronic circuit protector. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
 | Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
+| Network port with two cables | `network-port-twice` | Error | [Below](#network-port-with-two-cables). |
 | Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
 
 #### Network address given twice
@@ -332,6 +333,26 @@ networks is right: `Line 1` and `Line 2` each have their own.
 PROFINET Line 1: `-T01: 192.168.0.10 on PROFINET Line 1 is also the address of -N01S00`, and the same the other way round.
 
 **To put it right.** Type another address on one of them, or name the networks if they are two.
+
+**Settings.** None of its own.
+
+#### Network port with two cables
+
+**What it means.** A network port is one socket and takes one plug. With two cables drawn to it, one of them cannot be plugged
+in, and nobody on site can tell where it should go.
+
+**The rule.** The ends of the project's cables at each port of a device's [network
+connections](devices.md#network-connections) are counted. More than one is a row, which names the port and the cables. A port's
+name is compared without capital letters.
+
+**What it leaves out.** A port with no cable: it may be free. A bus joined by wires on a schematic, which are not at a port. A
+device with no ports named.
+
+**Fine.** `-W01` goes from `-N01S00 X1 P2` to `-T01 X1 P1`, and `-W02` from `-T01 X1 P2` to `-T02 X1 P1`: 1 cable at each port.
+**Not fine.** `-W02` from `-T01 X1 P1` too: `-T01 X1 P1 has 2 cables: -W01, -W02`.
+
+**To put it right.** Move one cable to the port it is plugged into, in **Network connections** in the device's Properties. Where
+one plug does take two cables (a PROFIBUS connector), name the port twice, as `X2 in` and `X2 out`.
 
 **Settings.** None of its own.
 
@@ -458,6 +479,7 @@ calculate is in [circuits.md](circuits.md).
 | Channel beyond the slot's count | `channel-over` | Warning |
 | Channel drawn as another PLC type | `channel-type` | Warning |
 | Channel range with the same minimum and maximum | `channel-range` | Warning |
+| PLC common with no wire | `common-unwired` | Warning |
 | Address blocks overlap | `address-overlap` | Warning |
 | Address given twice | `address-twice` | Warning |
 | Address block past byte 65535 | `address-overflow` | Warning |
@@ -482,6 +504,27 @@ The buttons of these rows:
 | Address given twice | **Clear the typed address** |
 | Used channels with no address | **Set address style** |
 | PLC variable given twice in one PLC, or an export leaves out | **Go to its cell**: opens the channel's PLC variable cell in Project ▸ PLC, ready to type |
+
+#### PLC common with no wire
+
+**What it means.** A channel's signal needs a way back. When nothing is wired to the common of a used input, the circuit is
+never closed: the sensor switches and the input stays off. A relay output's common is where its supply comes in, so without
+it the output switches nothing.
+
+**The rule.** A slot's [terminals](plc.md#terminals-of-a-slot) say which channels each common serves. When at least one of
+them is used (a wire joins it to something else) and the common has no wire that joins it to something else, it is a row,
+whether the common is drawn or not.
+
+**What it leaves out.** A slot with no terminals given: ECADCraft does not guess that it has a common. A common whose channels
+are all spare, reserved or marked not used. A return the slot gives at the channel itself, drawn as a point of its cell.
+
+**Fine.** Common `9` serves channels 0-3, channel 0 has a sensor, and `9` is wired to 0V. **Not fine.** The same with nothing
+on `9`: `-N01S01 common 9 has no wire; its channel 0 is used`.
+
+**To put it right.** Draw the common if it is not drawn yet (**Draw them on this page** in the slot's Properties) and wire it.
+Where the part joins the common inside to another terminal, take it out of the slot's terminals, or ignore the row.
+
+**Settings.** None of its own.
 
 ### Connectors
 

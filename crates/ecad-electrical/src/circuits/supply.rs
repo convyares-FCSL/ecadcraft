@@ -173,17 +173,18 @@ fn potentials_give(doc: &Document, s: RatedSubject, cores: &Cores, loads: &NetLo
     let mut lines: Vec<NetKey> = nets.iter().copied().filter(|n| is_line(doc, *n)).collect();
     if lines.is_empty() {
         // A switched line carries no potential of its own: its loads say what they are connected to.
-        lines = nets.iter().copied().filter(|n| row_of(doc, *n).is_none() && !loads.supplies(*n).is_empty()).collect();
+        lines = nets.iter().copied().filter(|n| row_of(doc, *n).is_none() && !is_return(doc, *n) && !loads.supplies(*n).is_empty()).collect();
     }
     if lines.is_empty() {
-        let rows: Vec<_> = nets.iter().map(|n| row_of(doc, *n)).collect();
-        let kind = |k: PotentialKind| rows.iter().any(|r| r.flatten().and_then(|p| p.kind) == Some(k));
+        // A return with no name of its own is known by what it lands on.
+        let back = nets.iter().any(|n| is_return(doc, *n));
+        let rows: Vec<_> = nets.iter().filter(|n| row_of(doc, **n).is_some() || !is_return(doc, **n)).map(|n| row_of(doc, *n)).collect();
         let named = rows.iter().any(|r| r.is_some_and(|p| p.is_none_or(|p| p.kind.is_none())));
         return Err(if named {
             NoDrop::Supply
-        } else if rows.is_empty() || rows.iter().any(Option::is_none) {
+        } else if rows.is_empty() && !back || rows.iter().any(Option::is_none) {
             NoDrop::Potential
-        } else if kind(PotentialKind::Return) {
+        } else if back {
             NoDrop::Return
         } else {
             NoDrop::Earth
@@ -258,9 +259,13 @@ pub(crate) fn one_supply_of(doc: &Document, nets: &[NetKey]) -> Option<Supply> {
     Lines::of(doc, nets.iter().flat_map(|n| fed_from(doc, *n))).cores().supply
 }
 
-/// Whether net `n` is on a return potential (`N`, `0V`).
+/// Whether net `n` is on a return potential (`N`, `0V`), or with none lands on the common of a PLC slot's channels, which is
+/// their return.
 pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
-    row_of(doc, n).flatten().and_then(|p| p.kind) == Some(PotentialKind::Return)
+    match row_of(doc, n) {
+        Some(p) => p.and_then(|p| p.kind) == Some(PotentialKind::Return),
+        None => doc.connectivity().net(n).is_some_and(|net| net.connection_points.iter().any(|t| crate::plc::terminals::return_of(doc, *t))),
+    }
 }
 
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through

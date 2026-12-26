@@ -9,6 +9,9 @@ pub(super) const fn cell(key: StarterKey, name: &'static str, aliases: &'static 
     st(key, name, aliases, Kind::Channel(w), id).of(ecad_model::SymbolFamily::Plc).quiet_at(Quiet::All)
 }
 
+/// The width of a slot terminal's symbol: one step of a cell's points, mm.
+pub(crate) const TERMINAL_WIDTH: f64 = crate::plc::points::POINT_PITCH;
+
 /// A cell's width and its points (role, x): its wiring's data ([`crate::plc::points::cell_shape`]).
 pub(crate) fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ecad_model::ChannelRole, f64)>)> {
     crate::plc::points::cell_shape(key)
@@ -34,6 +37,10 @@ const ROLE_H: f64 = 1.5;
 /// line end to end in the frame's weight whatever the cells' pitch; a cell outside any frame draws its own share as
 /// derived parts. Its box is still its cell width ([`super::Starter::size`]).
 pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
+    if key == K::Chterm {
+        // From its point on the slot's edge into the slot.
+        return vec![line((0.0, CELL_TOP), (0.0, CELL_TOP - 1.5))];
+    }
     let Some((_, points)) = cell_shape(key) else { return Vec::new() };
     let mut g = Vec::new();
     if points.len() > 1 {
@@ -199,7 +206,8 @@ pub(super) fn cell_graphics(key: StarterKey) -> Vec<Primitive> {
         | K::TerminalBlockFuse
         | K::Plcim
         | K::Plcpm
-        | K::Plccm => {}
+        | K::Plccm
+        | K::Chterm => {}
     }
     g
 }

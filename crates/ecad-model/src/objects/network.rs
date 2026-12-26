@@ -11,8 +11,8 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::DeviceId;
 use crate::naming::text::Text;
+use crate::{CableId, DeviceId};
 
 /// The highest number a network address has.
 pub const MAX_ADDRESS_NUMBER: u16 = 65_535;
@@ -193,6 +193,30 @@ pub struct NetworkConnection {
     pub ports: Vec<NetworkText>,
 }
 
+/// A port of a device's network connections, as the end of a cable names it.
+///
+/// # Semantics
+/// The port is named, not counted, so the order of a device's ports and connections says nothing. A port the device has no
+/// more is kept, as a deleted device is: the cable is still there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CablePort {
+    pub device: DeviceId,
+    pub port: NetworkText,
+}
+
+impl CablePort {
+    /// What tells the port from the device's others ([`port_key`]).
+    pub fn key(&self) -> String {
+        port_key(&self.port)
+    }
+}
+
+/// A port's name without case: two ports of one device with one key are one port.
+pub fn port_key(port: &NetworkText) -> String {
+    port.as_str().to_lowercase()
+}
+
 /// A network and an address on it: what two connections share when they clash. Ordered by network, then address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NetworkPlace {
@@ -244,6 +268,17 @@ impl crate::Document {
     /// Read from the index, never a walk of the devices.
     pub fn network_connections(&self) -> impl Iterator<Item = (DeviceId, usize)> + '_ {
         self.index.network_places.values().flat_map(|at| at.keys().copied())
+    }
+
+    /// The cables with an end at port `key` ([`port_key`]) of device `d`, one that has both its ends there twice.
+    pub fn cables_at_port(&self, d: DeviceId, key: &str) -> Vec<CableId> {
+        let at = self.index.port_cables.get(&(d, key.to_string()));
+        at.into_iter().flatten().flat_map(|(k, n)| std::iter::repeat_n(*k, *n as usize)).collect()
+    }
+
+    /// Every cable with an end at a network port, each once, in ID order.
+    pub fn cables_at_ports(&self) -> std::collections::BTreeSet<CableId> {
+        self.index.port_cables.values().flat_map(|at| at.keys().copied()).collect()
     }
 
     /// The connections at `place`, in device order.

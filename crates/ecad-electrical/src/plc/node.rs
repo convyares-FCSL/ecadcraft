@@ -156,7 +156,7 @@ impl SlotKind {
     /// `None` for a channel symbol or a symbol that is not a PLC slot's.
     pub fn of_symbol(s: &crate::symbols::Starter) -> Option<SlotKind> {
         match s.kind {
-            crate::symbols::Kind::Channel(_) => None,
+            crate::symbols::Kind::Channel(_) | crate::symbols::Kind::SlotTerminal => None,
             _ => SlotKind::of_type(&s.device_type()),
         }
     }

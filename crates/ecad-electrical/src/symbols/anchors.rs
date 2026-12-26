@@ -91,6 +91,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
                 },
             ]
         }
+        // Its texts are its slot's frame's.
+        K::Chterm => vec![tag],
         // Slot bodies: the tag above, the description inside under the header.
         // And the caption under the body.
         K::Plccpu | K::Plcps | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm | K::Plccm => vec![

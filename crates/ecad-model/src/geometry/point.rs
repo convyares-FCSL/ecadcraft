@@ -1,8 +1,8 @@
 //! What a connection point is called on its device: [`PointKey`].
 //!
 //! A point's key says what kind of point it is as data: a definition key (`A1`), a connector side,
-//! a strip level, a PLC channel point or a channel cell's role. The file stores its text form
-//! (`A1`, `.s`, `.1.2`, `.3.in`, `.in`), read strictly: a key that starts with `.` must be one of
+//! a strip level, a PLC channel point, a channel cell's role or a slot's terminal. The file stores its text form
+//! (`A1`, `.s`, `.1.2`, `.3.in`, `.in`, `.slot.common`), read strictly: a key that starts with `.` must be one of
 //! the structured forms, and a definition key never starts with `.`.
 //!
 //! Excludes: what a point means electrically (ecad-electrical) and where it sits (the symbol).
@@ -12,6 +12,7 @@ use std::fmt;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::naming::words::{Side, Word};
+use crate::objects::slot_terminals::TerminalRole;
 
 /// Most characters in a definition key.
 pub const MAX_DEF_KEY: usize = 32;
@@ -130,6 +131,7 @@ impl Compass {
 ///   numbered 1… in its symbol's order, and a level normally has two.
 /// - `Channel`: a point of PLC channel `index` (`.3.in`).
 /// - `Role`: a channel cell's point before it joins a slot (`.in`).
+/// - `Slot`: a terminal of a PLC slot that is no channel's point, by what it is for (`.slot.common`); its label names it.
 /// - `Edge`: a terminal's point on one side of its circle (`.edge.n`, `.edge.e`, `.edge.s`, `.edge.w`).
 ///
 /// # Example
@@ -146,6 +148,7 @@ pub enum PointKey {
     Level { level: u8, clamp: u8 },
     Channel { index: u16, role: ChannelRole },
     Role(ChannelRole),
+    Slot(TerminalRole),
     Edge(Compass),
 }
 
@@ -203,6 +206,10 @@ impl PointKey {
             let c = <Compass as crate::naming::words::Word>::ALL.iter().copied().find(|c| crate::naming::words::Word::word(*c) == side);
             return c.map(PointKey::Edge).ok_or_else(bad);
         }
+        if let Some(role) = rest.strip_prefix("slot.") {
+            let r = <TerminalRole as Word>::ALL.iter().copied().find(|r| r.word() == role);
+            return r.map(PointKey::Slot).ok_or_else(bad);
+        }
         let (i, tail) = rest.split_once('.').ok_or_else(bad)?;
         if let Some(role) = ChannelRole::exact(tail) {
             let index = digits(i).filter(|n| *n <= u32::from(MAX_CHANNEL_INDEX)).ok_or_else(bad)?;
@@ -240,6 +247,14 @@ impl PointKey {
     pub fn role(&self) -> Option<ChannelRole> {
         match self {
             PointKey::Channel { role, .. } | PointKey::Role(role) => Some(*role),
+            _ => None,
+        }
+    }
+
+    /// What the terminal is for, for a `Slot` key.
+    pub fn slot(&self) -> Option<TerminalRole> {
+        match self {
+            PointKey::Slot(r) => Some(*r),
             _ => None,
         }
     }
@@ -287,6 +302,7 @@ impl fmt::Display for PointKey {
             PointKey::Level { level, clamp } => write!(f, ".{level}.{clamp}"),
             PointKey::Channel { index, role } => write!(f, ".{index}.{}", role.word()),
             PointKey::Role(role) => write!(f, ".{}", role.word()),
+            PointKey::Slot(r) => write!(f, ".slot.{}", r.word()),
             PointKey::Edge(c) => write!(f, ".edge.{}", crate::naming::words::Word::word(*c)),
         }
     }
@@ -359,6 +375,8 @@ mod tests {
             (".0.C/Q", PointKey::Channel { index: 0, role: ChannelRole::Cq }),
             (".L+", PointKey::Role(ChannelRole::SupplyPlus)),
             (".-", PointKey::Role(ChannelRole::Minus)),
+            (".slot.common", PointKey::Slot(TerminalRole::Common)),
+            (".slot.supply_out", PointKey::Slot(TerminalRole::SupplyOut)),
             (".edge.n", PointKey::Edge(Compass::N)),
             (".edge.e", PointKey::Edge(Compass::E)),
             (".edge.s", PointKey::Edge(Compass::S)),
@@ -397,6 +415,9 @@ mod tests {
             ".edge",
             ".edge.",
             ".edge.x",
+            ".slot",
+            ".slot.",
+            ".slot.Common",
             ".edge.N",
         ] {
             assert!(PointKey::parse(text).is_err(), "{text:?}");

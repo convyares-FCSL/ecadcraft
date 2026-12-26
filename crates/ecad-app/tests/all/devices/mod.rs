@@ -7,6 +7,7 @@ pub(crate) mod contacts_while_placing_on_the_demo;
 pub(crate) mod estop_on_the_demo;
 pub(crate) mod import_list_on_the_demo;
 pub(crate) mod network_on_the_demo;
+pub(crate) mod network_page_on_the_demo;
 pub(crate) mod numbering;
 pub(crate) mod offer_on_the_demo;
 pub(crate) mod place_from_list_on_the_demo;

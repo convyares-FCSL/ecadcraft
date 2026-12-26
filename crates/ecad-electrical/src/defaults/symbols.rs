@@ -415,7 +415,7 @@ mod tests {
     fn every_tagged_symbol_has_one_prefix_entry_and_no_other() {
         for s in STARTERS {
             let e = prefix_entry(s.key);
-            assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark), "{}", s.key);
+            assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark | SymbolKind::SlotTerminal), "{}", s.key);
             // Its starters' prefixes are in the `connection_point` area.
             // Its new starters' prefixes are in the `plc` area.
             let plc = crate::defaults::plc::prefix_entry(s.key).is_some();
@@ -440,7 +440,7 @@ mod tests {
             ENTRIES.len(),
             STARTERS
                 .iter()
-                .filter(|s| !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark)
+                .filter(|s| !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark | SymbolKind::SlotTerminal)
                     && !crate::terminal_strips::terminal_blocks::is_level_starter(s.key)
                     && crate::defaults::plc::prefix_entry(s.key).is_none())
                 .count()
