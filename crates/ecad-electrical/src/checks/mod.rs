@@ -822,6 +822,8 @@ impl Scope {
                         }
                     }
                 }
+                // The cables at its ports, which may name one it has no more.
+                self.cables.extend(doc.cables_at_ports_of(*id));
                 // A sub-part's rows read its device and its siblings' names; a device gone or made a
                 // sub-part, the rows of every sub-part below it.
                 for p in before.iter().chain(after.iter()).filter_map(|d| d.part_of.as_ref()) {

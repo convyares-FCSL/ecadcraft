@@ -370,19 +370,54 @@ pub(crate) fn feeding(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Opti
     fed_by(doc, c, i)
 }
 
+/// Whether channel `i` of slot `c` is a relay output.
+fn is_relay(doc: &Document, c: DeviceId, i: u16) -> bool {
+    use ecad_model::objects::plc::{DigitalSignal, Signal};
+    let signal = crate::plc::edit::slot_of(doc, c).and_then(|m| m.signal_of(u32::from(i)));
+    matches!(signal, Some(Signal::DigitalOut(DigitalSignal::Relay)))
+}
+
+/// The points of slot `c` at the other side of the relay contacts point `t` is on: the outputs of a common, or the common of
+/// an output. None where its terminals do not say.
+pub(crate) fn relay_contacts(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
+    let output = |x: ConnectionPointId| crate::plc::channels::point_of(doc, x).filter(|(_, role)| *role == ChannelRole::Out);
+    let points = || doc.connection_points_of(c);
+    if let Some((i, _)) = output(t) {
+        let Some(i) = u16::try_from(i).ok().filter(|i| is_relay(doc, c, *i)) else { return Vec::new() };
+        let Some((terminals, _)) = of(doc, c) else { return Vec::new() };
+        let commons = || terminals.of_channel(u32::from(i)).filter(|x| x.role == TerminalRole::Common);
+        let is_common = |x: &ConnectionPoint| {
+            x.key.as_ref().and_then(PointKey::slot) == Some(TerminalRole::Common) && commons().any(|n| x.label.as_deref() == Some(n.name.as_str()))
+        };
+        return points().filter(|(_, x)| is_common(x)).map(|(x, _)| x).collect();
+    }
+    let Some((_, served)) = at_point(doc, c, t).filter(|(x, _)| x.role == TerminalRole::Common) else { return Vec::new() };
+    let outputs: BTreeSet<u32> = served.iter().filter(|i| is_relay(doc, c, **i)).map(|i| u32::from(*i)).collect();
+    points().filter(|(x, _)| output(*x).is_some_and(|(i, _)| outputs.contains(&i))).map(|(x, _)| x).collect()
+}
+
+/// The points of slot `c`'s relay contacts: its commons that feed outputs, and those outputs.
+pub(crate) fn relay_points(doc: &Document, c: DeviceId) -> BTreeSet<ConnectionPointId> {
+    let is_common = |x: &ConnectionPoint| x.key.as_ref().and_then(PointKey::slot) == Some(TerminalRole::Common);
+    let mut out = BTreeSet::new();
+    for (t, _) in doc.connection_points_of(c).filter(|(_, x)| is_common(x)) {
+        let outputs = relay_contacts(doc, c, t);
+        if !outputs.is_empty() {
+            out.insert(t);
+            out.extend(outputs);
+        }
+    }
+    out
+}
+
 /// Whether point `t` is a common that is the return of its channels: any but a relay output's, which feeds them.
 pub(crate) fn return_of(doc: &Document, t: ConnectionPointId) -> bool {
-    use ecad_model::objects::plc::{DigitalSignal, Signal};
     let Some(x) = doc.connection_points().get(&t) else { return false };
     if x.key.as_ref().and_then(PointKey::slot) != Some(TerminalRole::Common) {
         return false;
     }
     let Some(c) = x.device() else { return false };
-    let relay = |i: &u16| {
-        let signal = crate::plc::edit::slot_of(doc, c).and_then(|m| m.signal_of(u32::from(*i)));
-        matches!(signal, Some(Signal::DigitalOut(DigitalSignal::Relay)))
-    };
-    !at_point(doc, c, t).is_some_and(|(_, served)| served.iter().any(relay))
+    !at_point(doc, c, t).is_some_and(|(_, served)| served.iter().any(|i| is_relay(doc, c, *i)))
 }
 
 /// The pages that show slot `c` where representation `r` draws one of its terminals: their cells say where it is.

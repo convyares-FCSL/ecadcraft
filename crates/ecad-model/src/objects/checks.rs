@@ -464,6 +464,8 @@ check_kinds! {
     NetworkAddressTwice = "network-address-twice", Devices, Error, "Network address given twice";
     /// A network port with the end of more than one cable.
     NetworkPortTwice = "network-port-twice", Devices, Error, "Network port with two cables";
+    /// A cable's end at a network port that its device does not have.
+    NetworkPortGone = "network-port-gone", Devices, Error, "Cable at a network port that is gone";
     /// An address that no device on a network of its type has.
     NetworkAddressWrong = "network-address-wrong", Devices, Warning, "Address its network does not have";
     /// Two channels of one PLC share a tag (without case).

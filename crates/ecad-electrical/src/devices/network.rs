@@ -1,11 +1,11 @@
 //! What a device's network connections say in lists and headings, and their checks: an address its network does not take,
-//! one address given twice on one network, and a port with two cables. The data is [`ecad_model::objects::network`].
+//! one address given twice on one network, a port with two cables, and a cable at a port that is gone. The data is [`ecad_model::objects::network`].
 
 use ecad_model::naming::numbering::Places;
 use std::collections::BTreeSet;
 
 use ecad_model::objects::network::{AddressForm, NetworkConnection, NetworkType, port_key};
-use ecad_model::{DeviceId, Document};
+use ecad_model::{CableId, DeviceId, Document};
 
 use crate::checks::{About, Check, Fill, Kind, Object, Sentence};
 
@@ -99,4 +99,24 @@ pub(crate) fn checks(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>)
     }
     let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
     out.extend(rows.into_iter().map(|(kind, said)| Check { kind, page, at, object: Object::Device(c), said, fix: None }));
+}
+
+/// A row for each end of cable `k` at a port its device does not have, or of a device that is gone; at the device's symbol.
+pub(crate) fn cable_checks(places: &mut Places<'_>, k: CableId, out: &mut Vec<Check>) {
+    let doc = places.doc();
+    let Some(cable) = doc.cables().get(&k) else { return };
+    for p in [&cable.ends.from.port, &cable.ends.to.port].into_iter().flatten() {
+        let device = doc.devices().get(&p.device);
+        if device.is_some_and(|d| d.network_connections.iter().flat_map(|x| &x.ports).any(|x| port_key(x) == p.key())) {
+            continue;
+        }
+        let said = match device {
+            Some(_) => Sentence::new("{cable} is at port {port} of {who}, which has no such port")
+                .with("who", Fill::name(About::Device(p.device), crate::devices::tags::tag_words(doc, p.device))),
+            None => Sentence::new("{cable} is at port {port} of a device that is gone"),
+        };
+        let said = said.with("cable", Fill::own(crate::cables::cable_title(doc, k))).with("port", Fill::own(p.port.to_string()));
+        let (page, at) = crate::symbols::reps::goto_place_in(places, p.device).map_or((None, None), |(page, at)| (Some(page), at));
+        out.push(Check { kind: Kind::NetworkPortGone, page, at, object: Object::Cable(k), said, fix: None });
+    }
 }

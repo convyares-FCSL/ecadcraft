@@ -68,7 +68,8 @@ terminal strip, a power supply, a transformer, a PLC node's backplane) is traced
   closed is not known: 4 A on 14 and 1 A on 12 count 5 A. Fed at 12 it leads to the common, and never on to 14.
 - What a PNP sensor or a PLC slot switches comes by its supply point. A lamp of 4 A on the output of a sensor that draws
   0.1 A counts 4.1 A in what feeds the sensor's `+`; a valve on a digital output channel counts in what feeds the slot's
-  `L+`. An NPN sensor sinks its load's current, which counts where the load is fed.
+  `L+`. A relay output is a contact of its own: what it switches comes by the common its slot's [terminals](plc.md#terminals-of-a-slot)
+  name for it, once that common is drawn, and never by `L+`. An NPN sensor sinks its load's current, which counts where the load is fed.
 - The poles of a breaker wired in series (2 to 3, 4 to 5) lead on from one to the next. A load past them counts once in
   the breaker, and in every source above it.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
@@ -137,7 +138,7 @@ out has no load given. A lamp's own lead still reads the lamp.
 **What is not followed is said.** A source reads `at least` (Check: `no load data`), and so does everything above it, where
 current goes on past it to something that no source counts:
 
-- from a breaker fed from its load side, a PLC slot's relay or analogue output, a slot with two supply points of different
+- from a breaker fed from its load side, a PLC slot's analogue output, a relay output whose common is not drawn, a slot with two supply points of different
   names, or a device whose inside ECAD does not know. Checks names the device (`-Q94 leads on to loads that no source
   counts`);
 - into a power supply whose points have no side;

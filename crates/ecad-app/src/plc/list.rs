@@ -98,6 +98,8 @@ pub struct NetRow {
     pub ports: String,
     /// The cables at its ports.
     pub cables: String,
+    /// The number of the page it is drawn on, or a slot not drawn its node.
+    pub page: String,
     /// `06 / 32`, of a node.
     pub slots: String,
     pub at: NetAt,
@@ -135,7 +137,6 @@ const NET_ADDRESS: ColumnId = ColumnId(4);
 const NET_SLOTS: ColumnId = ColumnId(5);
 const NET_PORT: ColumnId = ColumnId(7);
 const NET_CABLE: ColumnId = ColumnId(8);
-/// The page it is drawn on: no data yet.
 const NET_PAGE: ColumnId = ColumnId(9);
 
 /// The network connections as a table source, one row each.
@@ -191,7 +192,7 @@ impl TableSource for NetSource {
             NET_PORT => Cell::read(dash(&r.ports)),
             NET_SLOTS => Cell::read(dash(&r.slots)),
             NET_CABLE => Cell::read(dash(&r.cables)),
-            NET_PAGE => Cell::read("\u{2014}"),
+            NET_PAGE => Cell::read(dash(&r.page)),
             _ => Cell::Empty,
         }
     }
@@ -1191,6 +1192,9 @@ impl IoView {
                 .collect::<Vec<_>>()
                 .join(" \u{b7} ")
         };
+        let book = ecad_model::document::book::Book::of(doc);
+        let mut places = ecad_model::naming::numbering::Places::new(doc);
+        let mut page = |d: DeviceId| ecad_electrical::symbols::reps::goto_place_in(&mut places, d).map(|(p, _)| book.number(doc, p));
         let of_slots = |r: &DeviceId| plc.nodes.get(r).map(|x| plc.slot_count(x)).map_or_else(String::new, |n| format!("{:02} / {}", n.used, n.of));
         let chip_of: BTreeMap<DeviceId, usize> =
             self.chips.iter().enumerate().filter_map(|(i, c)| if let Chip::Node(r, _) = c { Some((*r, i)) } else { None }).collect();
@@ -1212,6 +1216,7 @@ impl IoView {
                     let at = x.ports.iter().flat_map(|p| doc.cables_at_port(d, &ecad_model::objects::network::port_key(p)));
                     at.map(|k| ecad_electrical::cables::cable_title(doc, k)).collect::<Vec<_>>().join(", ")
                 },
+                page: page(d).or_else(|| page(node?)).unwrap_or_default(),
                 slots: node.as_ref().map(of_slots).unwrap_or_default(),
                 at: chip.map_or_else(
                     || {
@@ -1228,6 +1233,7 @@ impl IoView {
                 tag: pick.title.clone(),
                 kind: pick.kind.clone(),
                 place: place(*r),
+                page: page(*r).unwrap_or_default(),
                 slots: of_slots(r),
                 at: NetAt::Chip(i),
                 ..NetRow::default()

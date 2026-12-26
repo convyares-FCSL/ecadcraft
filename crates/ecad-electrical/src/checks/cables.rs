@@ -44,6 +44,7 @@ pub(crate) fn cable_checks_in(places: &mut Places<'_>, k: ecad_model::CableId) -
             fix: Some(Fix::AssignCable(k)),
         });
     }
+    crate::devices::network::cable_checks(places, k, &mut out);
     out.extend(crate::cables::value_checks(doc, k, drawn));
     core_place_checks(doc, k, &mut out);
     slash_checks(doc, k, &mut out);

@@ -316,6 +316,7 @@ standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is n
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
 | Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
 | Network port with two cables | `network-port-twice` | Error | [Below](#network-port-with-two-cables). |
+| Cable at a network port that is gone | `network-port-gone` | Error | [Below](#cable-at-a-network-port-that-is-gone). |
 | Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
 
 #### Network address given twice
@@ -353,6 +354,26 @@ device with no ports named.
 
 **To put it right.** Move one cable to the port it is plugged into, in **Network connections** in the device's Properties. Where
 one plug does take two cables (a PROFIBUS connector), name the port twice, as `X2 in` and `X2 out`.
+
+**Settings.** None of its own.
+
+#### Cable at a network port that is gone
+
+**What it means.** A cable says it plugs into a port that its device does not have. The network page and the cable schedule then
+send somebody to a socket that is not there.
+
+**The rule.** Each end of a cable that is at a network port is looked up in the ports of that device's [network
+connections](devices.md#network-connections). A port none of them has is a row, and so is a port of a device that was deleted. A
+port's name is compared without capital letters.
+
+**What it leaves out.** An end at no port: it may not be decided yet. A port given another name, as its cable goes with it. A
+cable drawn by its cores only.
+
+**Fine.** `-T01` has the ports `X1 P1` and `X1 P2`, and `-W01` ends at `X1 P2`. **Not fine.** The ports of `-T01` are typed again as
+`X1 P1` alone: `-W01 is at port X1 P2 of -T01, which has no such port`.
+
+**To put it right.** Type the port again in the device's **Network connections**. Or, in those of the device at the cable's other
+end, pick the port the cable goes to now, or **No cable**.
 
 **Settings.** None of its own.
 

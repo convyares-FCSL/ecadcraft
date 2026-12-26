@@ -174,3 +174,24 @@ fn a_port_with_two_cables_is_a_row_until_one_goes_elsewhere() {
     h.run("networkcable", json!({"cable": k.hex(), "to": {"device": d[0].hex(), "port": "P2"}})).unwrap();
     assert_eq!(twice(&mut h), [""; 0]);
 }
+
+#[test]
+fn a_cable_that_names_a_port_its_device_has_no_more_is_a_row_until_it_goes_to_one_it_has() {
+    fn gone(h: &mut H) -> Vec<String> {
+        let v = h.run("checks", json!({"kinds": ["network-port-gone"]})).unwrap();
+        v["checks"].as_array().unwrap().iter().map(|c| c["which"].as_str().unwrap().to_string()).collect()
+    }
+    let mut h = H::new(1305);
+    let d = devices(&mut h, 2);
+    let k = cable(&mut h, (d[0], "P1"), (d[1], "P2"));
+    assert_eq!(gone(&mut h), [""; 0]);
+    h.run("networkconnection", json!({"device": d[1].hex(), "connection": 1, "ports": ["P1"]})).unwrap();
+    assert_eq!(gone(&mut h), ["-W01 is at port P2 of -M02, which has no such port"]);
+    h.run("networkcable", json!({"cable": k.hex(), "to": {"device": d[1].hex(), "port": "p1"}})).unwrap();
+    assert_eq!(gone(&mut h), [""; 0]);
+    // Its connection removed, and put back by undo.
+    h.run("networkconnection", json!({"device": d[0].hex(), "connection": 1, "remove": true})).unwrap();
+    assert_eq!(gone(&mut h), ["-W01 is at port P1 of -M01, which has no such port"]);
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(gone(&mut h), [""; 0]);
+}

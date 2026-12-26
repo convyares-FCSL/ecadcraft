@@ -100,6 +100,33 @@ fn an_output_counts_in_the_supply_of_its_own_group() {
     assert_ne!(amps(&mut h, feed), 4.0);
 }
 
+/// The lamp of 4 A on a relay output comes by the common of that output, which the slot's terminals name, and not by the slot's
+/// L+. A lamp on an output of the other common is not fed.
+#[test]
+fn a_relay_output_is_fed_through_its_common() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let (page, out) = page(&mut h);
+    rated(&mut h, "Q92", Some("C13"));
+    run(&mut h, "place", json!({"symbol": "plcdq", "at": [150.0, 200.0], "tag": "A92"}));
+    run(&mut h, "setprop", json!({"device": "-A92", "key": "plc.signal", "value": "relay"}));
+    for (tag, x) in [("H93", 100.0), ("H92", 120.0)] {
+        let a = lamp(&mut h, page, tag, [x, 100.0], "4");
+        run(&mut h, "wire", json!({"points": [a, [a[0], a[1] + 30.0]]}));
+        run(&mut h, "plcchannels", json!({"slot": "-A92", "from": [a[0] - 5.0, a[1] + 20.0], "to": [a[0] + 5.0, a[1] + 20.0]}));
+    }
+    run(&mut h, "plcterminals", json!({"slot": "-A92", "rows": "1;signal;0\n2;signal;1\nC1;common;0\nC2;common;1"}));
+    let left: Vec<String> = serde_json::from_value(run(&mut h, "plcterminals", json!({"slot": "-A92"}))["not_drawn"].clone()).unwrap_or_default();
+    if left.iter().any(|x| x == "C1") {
+        run(&mut h, "plcterminals", json!({"slot": "-A92", "draw": ["C1"], "at": [200.0, 160.0]}));
+    }
+    let common = pin(&mut h, page, "A92", "C1");
+    let feed = line(&mut h, &[out, [out[0], common[1] + 10.0], [common[0], common[1] + 10.0], common], None).unwrap();
+    let q = source(&mut h, "-Q92");
+    assert_eq!((q["running"].as_f64(), q["check"].as_str()), (Some(4.0), Some("ok")), "{q}");
+    assert_eq!(amps(&mut h, feed), 4.0);
+    assert_eq!(unreached(&mut h), [("-H92".to_string(), None)]);
+}
+
 /// The lamp -H93 is fed through a breaker that is fed from its load side.
 #[test]
 fn a_way_that_is_not_followed_is_said() {

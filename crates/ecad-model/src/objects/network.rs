@@ -276,6 +276,11 @@ impl crate::Document {
         at.into_iter().flatten().flat_map(|(k, n)| std::iter::repeat_n(*k, *n as usize)).collect()
     }
 
+    /// The cables with an end at any port of device `d`, one the device has no more included, each once.
+    pub fn cables_at_ports_of(&self, d: DeviceId) -> std::collections::BTreeSet<CableId> {
+        self.index.port_cables.range((d, String::new())..).take_while(|((of, _), _)| *of == d).flat_map(|(_, at)| at.keys().copied()).collect()
+    }
+
     /// Every cable with an end at a network port, each once, in ID order.
     pub fn cables_at_ports(&self) -> std::collections::BTreeSet<CableId> {
         self.index.port_cables.values().flat_map(|at| at.keys().copied()).collect()

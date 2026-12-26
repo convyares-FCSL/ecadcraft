@@ -259,8 +259,8 @@ pub fn goto_place(doc: &Document, c: DeviceId) -> Option<(ecad_model::PageId, Op
     goto_place_in(&mut Places::new(doc), c)
 }
 
-/// As [`goto_place`], reading the book and grids through `places`, shared across a Checks build.
-pub(crate) fn goto_place_in(places: &mut Places<'_>, c: DeviceId) -> Option<(ecad_model::PageId, Option<Pt>)> {
+/// As [`goto_place`], reading the book and grids through `places`, shared by all of one list.
+pub fn goto_place_in(places: &mut Places<'_>, c: DeviceId) -> Option<(ecad_model::PageId, Option<Pt>)> {
     let doc = places.doc();
     let r = doc.representations().get(&goto_in(places, c, None)?)?;
     Some((r.page, crate::references::devices::classify::anchor(doc, r)))

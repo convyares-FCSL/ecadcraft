@@ -315,7 +315,8 @@ A network cable is a cable of the project like any other: its cable type, length
 [Cables](cables.md), it is in the cable schedule, and it is on the BOM by its part, premade ones only
 unless [the BOM's **Cables** choice](reports.md) says **All**. It needs no wires on a schematic. The cables
 between the ports are what the [network page](plc.md#the-network-page) is drawn from. A port given another name keeps its
-cable. Two cables at one port is [a row in Checks](checks.md#network-port-with-two-cables).
+cable. Two cables at one port is [a row in Checks](checks.md#network-port-with-two-cables), and so is a cable at [a port that is
+gone](checks.md#cable-at-a-network-port-that-is-gone).
 
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks.md#network-address-given-twice) or is [one that network does not
