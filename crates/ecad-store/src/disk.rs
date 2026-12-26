@@ -747,6 +747,26 @@ pub fn files_newest_first(dir: &Path, suffix: &str) -> io::Result<Vec<PathBuf>> 
     Ok(found.into_iter().map(|(_, p)| p).collect())
 }
 
+/// The folders directly in `dir`, by name; links are not followed.
+///
+/// # Errors
+/// The folder cannot be listed.
+pub fn folders_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found: Vec<PathBuf> =
+        std::fs::read_dir(dir)?.filter_map(Result::ok).filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+    found.sort();
+    Ok(found)
+}
+
+/// When the file at `path` was last changed.
+///
+/// # Errors
+/// Its metadata cannot be read, or the file system keeps no such time.
+pub fn modified(path: &Path) -> io::Result<std::time::SystemTime> {
+    fault::reach(path)?;
+    std::fs::metadata(path)?.modified()
+}
+
 /// Remove folder `dir` if it is empty; a folder that still holds anything, or is gone, stays as it is.
 pub fn remove_dir_if_empty(dir: &Path) {
     let _ = std::fs::remove_dir(dir);

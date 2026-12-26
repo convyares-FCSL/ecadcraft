@@ -31,6 +31,27 @@ pub(crate) fn with_devices(devices: Vec<Value>) -> String {
     sealed(v)
 }
 
+/// The example as project `id` titled `title` exports it, sealed.
+pub(crate) fn of_project(id: &str, title: Option<&str>) -> String {
+    let mut v = example_value();
+    v["project"] = serde_json::json!({"id": id, "name": title});
+    sealed(v)
+}
+
+/// The list ECAD keeps in the exchange folder, of `panels`: each the exchange file's path there and its text.
+pub(crate) fn index_of(panels: &[(&str, &str)]) -> String {
+    let panels: Vec<Value> = (panels.iter())
+        .map(|(file, text)| {
+            let x: Value = serde_json::from_str(text).unwrap();
+            serde_json::json!({
+                "project": {"id": x["project"]["id"], "title": x["project"]["name"]}, "designation": x["enclosure"]["location"]["designation"],
+                "file": file, "exported": "2026-03-04T15:06:07+01:00", "devices": x["devices"].as_array().unwrap().len()
+            })
+        })
+        .collect();
+    serde_json::json!({"format": "ecad.panel-index", "version": 1, "panels": panels}).to_string()
+}
+
 /// The example's enclosure.
 pub(crate) const ENCLOSURE: &str = "enc-00000000000000000000000000000020";
 

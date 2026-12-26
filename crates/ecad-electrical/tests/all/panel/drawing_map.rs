@@ -12,9 +12,10 @@ fn door() -> Value {
 fn good() -> Value {
     json!({
         "format": "ecad.panel-drawing",
-        "version": 2,
+        "version": 3,
         "made_by": "A 3D program 1.0",
         "built_from": "9f2c".repeat(16),
+        "dxf": { "bytes": 4096, "sha256": "5a".repeat(32) },
         "enclosure": format!("enc-{:032x}", 0x20),
         "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
         "views": [
@@ -52,6 +53,19 @@ fn a_good_map_reads_and_writes_back_the_same() {
     assert_eq!(drawing_map::read(text.as_bytes()).unwrap(), file);
 }
 
+/// The DXF a map names is told from another by its hash, and by its length alone when the map gives no hash.
+#[test]
+fn a_map_knows_its_dxf() {
+    use ecad_model::objects::underlay::AssetHash;
+    let (its, other) = (AssetHash([0x5a; 32]), AssetHash([0x5b; 32]));
+    let mark = read(&good()).unwrap().dxf;
+    assert_eq!([mark.is_of(4096, &its), mark.is_of(4096, &other), mark.is_of(4095, &its)], [true, false, false]);
+    let mut by_length = good();
+    by_length["dxf"].as_object_mut().unwrap().remove("sha256");
+    let mark = read(&by_length).unwrap().dxf;
+    assert_eq!([mark.is_of(4096, &other), mark.is_of(4095, &other)], [true, false]);
+}
+
 /// Every face of an enclosure is a word both a view and a place can say. ECAD keeps the plate and the door; the other four
 /// are a view of something else and a place it does not know.
 #[test]
@@ -85,8 +99,11 @@ fn hostile_maps_are_refused_in_words() {
     let outline = |n: usize| Value::Array((0..n).map(|i| json!([i as f64, (i % 7) as f64])).collect());
     let cases: Vec<(&str, Value, &str)> = vec![
         ("wrong format", with(&|v| v["format"] = json!("ecad.panel-exchange")), "format is not"),
-        ("version 3", with(&|v| v["version"] = json!(3)), "only version 2"),
-        ("an older version", with(&|v| v["version"] = json!(1)), "it is version 1 and only version 2 is read: export the panel again"),
+        ("version 4", with(&|v| v["version"] = json!(4)), "only version 3"),
+        ("an older version", with(&|v| v["version"] = json!(2)), "it is version 2 and only version 3 is read: update the 3D program's ECAD plugin"),
+        ("no DXF named", with(&|v| drop(v.as_object_mut().unwrap().remove("dxf"))), "missing field `dxf`"),
+        ("a DXF's hash that is not one", with(&|v| v["dxf"]["sha256"] = json!("5a")), "its dxf's sha256 is not 64 hex digits"),
+        ("a DXF of less than nothing", with(&|v| v["dxf"]["bytes"] = json!(-1)), "can read"),
         ("unknown field", with(&|v| v["sheet"]["colour"] = json!("red")), "unknown field"),
         ("65 views", with(&|v| v["views"] = Value::Array(vec![v["views"][1].clone(); 65])), "more than 64 views"),
         ("65-point outline", with(&|v| v["views"][0]["devices"][0]["outline"] = outline(65)), "outline of 65 points"),

@@ -82,11 +82,12 @@ fn dxf(extra: &str) -> String {
 /// A drawing map for the exchange `x` (a `panelexport` reply), naming `device` in one front view.
 fn map(x: &Value, device: &str) -> String {
     json!({
-        "format": "ecad.panel-drawing", "version": 1, "made_by": "a 3D program",
+        "format": "ecad.panel-drawing", "version": 3, "dxf": {"bytes": dxf("").len()}, "made_by": "a 3D program",
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [300, 200]]},
         "views": [{"name": "Front", "looks_at": "plate", "devices": [
-            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+            {"id": format!("cmp-{device}"), "enclosure": x["exchange"]["enclosure"]["id"], "location": x["exchange"]["enclosure"]["location"],
+                "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
     })
     .to_string()
 }

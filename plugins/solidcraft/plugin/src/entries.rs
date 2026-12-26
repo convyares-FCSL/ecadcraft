@@ -1,10 +1,11 @@
-//! The plugin's two entries, `import` and `drawing`, run against any [`Host`].
+//! The plugin's entries that change a design, `import` and `drawing`, run against any [`Host`].
 //!
 //! # Semantics
-//! - **import** reads one panel exchange file, refuses a design that already holds an imported panel, makes
+//! - **import** reads one panel exchange file from the approved folder: the one named, or with no name the newest in the list
+//!   ECADCraft keeps there (`waiting`); `import-selected` takes the row picked in the table of them. It refuses a design that already holds an imported panel, makes
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
 //!   of the export in the design's plugin data: the exchange file's version, the fingerprint, the enclosure, the plate and door
-//!   and each device's id, enclosure, location, tag, turn, place, size and part. Every component carries `ecad.role` and
+//!   and each device's id, enclosure, location, tag, turn, place, size and part, and the place in the folder it was read from. Every component carries `ecad.role` and
 //!   `ecad.enclosure` (the cabinet's ECAD id); a device's also `ecad.device` (its ECAD id), `ecad.location` and
 //!   `ecad.location_id` (its own location's full designation and ECAD id), `ecad.face` (where the import put it; the drawing
 //!   does not read it) and, for a 50 mm placeholder, `ecad.placeholder`.
@@ -15,9 +16,13 @@
 //!   (everything in it, wherever it was moved) fits its share of the sheet. The views draw one plain box per part (`outline`)
 //!   or the models themselves. Each device's box is projected to an outline in the view of every face it stands on now
 //!   (`standing`), with the bodies of any model nested in its component (`design`), from where the view stands now.
-//! - It writes `<name>.dxf` and `<name>.map.json` into the approved folder. The outline's DXF comes as text and gets each tag and
+//! - It writes the DXF and its map beside the exchange file the panel was imported from, under the same name, so a drawing goes
+//!   back to its own project whatever else is waiting. A design imported from text has no such place and is refused with files. The outline's DXF comes as text and gets each tag and
 //!   view title as text (`dxf_tags`); full detail is written by SolidCraft itself, so its size is no matter. Either way a DXF
 //!   that cannot be replaced leaves the earlier pair.
+//! - SolidCraft puts each file in place whole, but one after the other, and its own export at once. So the map comes last and
+//!   names its DXF by length and SHA-256 (by length alone when it is too large to read back, [`READ_BACK_BYTES`]); ECAD refuses
+//!   a pair that does not agree.
 //! - Every device in the map has its enclosure and location: as exported, or, for one the export does not hold (copied from
 //!   another design), as its component carries them. One that carries none, or another cabinet's, is named as not drawn.
 //! - The map's `built_from` is the fingerprint of the export the panel was imported from; a device with no tag has none in the
@@ -30,7 +35,7 @@
 //!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
 //!   ([`MAX_REPLY_BYTES`]) before writing a file.
 //! - A file the approved folder refuses is reported with the approval it needs and how to do without it. One that is not there is
-//!   named with the folder looked in; SolidCraft gives a plugin no list of a folder's files, so those there are not named.
+//!   named with the folder looked in.
 //!
 //! Excludes: the projection itself (`projection`) and the map's shape (`drawing_map`).
 
@@ -39,7 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::design::{self, Built, Design};
-use crate::drawing_map::{BuiltDevice, Home, LooksAt, Map, MapDevice, MapView, State};
+use crate::drawing_map::{BuiltDevice, DxfMark, Home, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
 use crate::exchange::{self, Exchange, Face};
 use crate::layout::{self, Block, Role};
@@ -47,6 +52,7 @@ use crate::outline::{self, Outline, Piece};
 use crate::page::{Page, Stands};
 use crate::projection::fitting_scale;
 use crate::standing::{self, Sheet};
+use crate::waiting::{self, Place, project_word};
 use crate::{Error, Host};
 
 /// The folder grant the plugin reads exchange files from and writes drawings to.
@@ -66,6 +72,8 @@ const REPORTS: usize = 50;
 const OTHER_COMMANDS: usize = 32;
 /// Largest reply one run may give back: SolidCraft's limit on a plugin's result.
 pub const MAX_REPLY_BYTES: usize = 1024 * 1024;
+/// Largest file SolidCraft lets a plugin read.
+const READ_BACK_BYTES: u64 = 1024 * 1024;
 /// Largest DXF ECAD reads for a drawing from 3D.
 const ECAD_READS_BYTES: u64 = 16 * 1024 * 1024;
 /// How far, in sheet millimetres, a view may reach past its place before the reply says so.
@@ -90,9 +98,9 @@ fn count(n: usize, one: &str, many: &str) -> String {
 }
 
 /// A refused file, with which approval it needs and how to do without one.
-fn granted<T>(r: Result<T, Error>, without: &str) -> Result<T, Error> {
+pub(crate) fn granted<T>(r: Result<T, Error>, without: &str) -> Result<T, Error> {
     r.map_err(|e| match e {
-        Error::Permission(s) => Error::Permission(format!("{s}: approve the folder `{GRANT}` when installing ECAD Panel, or {without}")),
+        Error::Permission(s) => Error::Permission(format!("{s}: approve the folder `{GRANT}` when installing ECAD Panel, open Panels > 3D in ECADCraft if that folder was deleted (it is made again), or {without}")),
         other => other,
     })
 }
@@ -120,13 +128,20 @@ fn approved_folder(host: &mut dyn Host) -> String {
     path.unwrap_or_else(|| format!("approved as `{GRANT}`"))
 }
 
-/// The panel exchange file `name` in the approved folder.
-fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<Exchange, Error> {
-    let gone = match name {
-        None => "give the panel exchange file's name, for example `+CP1.panel.json`".to_string(),
-        Some(name) => match host.read_file(GRANT, name) {
+/// The panel exchange file `name` in the approved folder, with no name the newest in its list, and its place there.
+fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<(Exchange, Option<Place>), Error> {
+    let asked = match name {
+        Some(name) => Ok(name.replace('\\', "/")),
+        None => waiting::panels(host)?.and_then(|p| p.into_iter().next().map(|p| p.file).ok_or_else(|| "No panel is waiting".to_string())),
+    };
+    let gone = match asked {
+        Err(why) => why,
+        Ok(name) => match host.read_file(GRANT, &name) {
             Err(Error::Invalid { reason, .. }) => format!("`{name}` could not be read: {reason}"),
-            read => return exchange::read(&granted(read, "give the exchange file's content to the entry `import-text` as `exchange`")?),
+            read => {
+                let bytes = granted(read, "give the exchange file's content to the entry `import-text` as `exchange`")?;
+                return Ok((exchange::read(&bytes)?, Some(Place::of(&name))));
+            }
         },
     };
     // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
@@ -135,18 +150,18 @@ fn file_in_folder(host: &mut dyn Host, name: Option<&str>) -> Result<Exchange, E
     Err(Error::invalid(
         "file",
         format!(
-            "{gone}. ECAD Panel looks only in the folder approved when it was installed: {folder}. Run Export for 3D in ECADCraft and save the file there, or install ECAD Panel again and approve the folder your file is in"
+            "{gone}. ECAD Panel looks only in the folder approved when it was installed: {folder}. Run Export for 3D in ECADCraft; if it writes to another folder, install ECAD Panel again and approve the one its Panels > 3D shows"
         ),
     ))
 }
 
 /// The exchange named by `import`'s parameters: `exchange` (its JSON, as text or as an object) or `file` (a
-/// path in the approved folder).
-fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
+/// path in the approved folder; the newest waiting with neither), and the place of a file.
+fn source(host: &mut dyn Host, params: &Value) -> Result<(Exchange, Option<Place>), Error> {
     match (params.get("exchange").filter(|v| !v.is_null()), params.get("file").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())) {
         (Some(_), Some(_)) => Err(Error::invalid("file", "give the exchange file's text or its file name, not both")),
-        (Some(Value::String(text)), None) => exchange::read(text.as_bytes()),
-        (Some(v @ Value::Object(_)), None) => exchange::read(v.to_string().as_bytes()),
+        (Some(Value::String(text)), None) => Ok((exchange::read(text.as_bytes())?, None)),
+        (Some(v @ Value::Object(_)), None) => Ok((exchange::read(v.to_string().as_bytes())?, None)),
         (Some(_), None) => Err(Error::invalid("exchange", "the panel exchange file's JSON, as text or as an object")),
         (None, name) => file_in_folder(host, name),
     }
@@ -162,8 +177,8 @@ fn exported(d: &exchange::Device) -> State {
     }
 }
 
-/// What the design keeps of the export it was built from.
-fn summary(x: &Exchange) -> Value {
+/// What the design keeps of the export it was built from and of where its files are.
+fn summary(x: &Exchange, place: Option<&Place>) -> Value {
     let turn = |d: &exchange::Device| d.placement.as_ref().map_or(0, |p| p.turn);
     let devices: Vec<Value> = (x.devices.iter())
         .map(|d| json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "turn": turn(d), "exported": exported(d).to_json()}))
@@ -176,6 +191,7 @@ fn summary(x: &Exchange) -> Value {
         "plate": x.enclosure.plate,
         "door": x.enclosure.door,
         "devices": devices,
+        "place": place.map(Place::to_json),
     })
 }
 
@@ -191,13 +207,24 @@ fn document(host: &mut dyn Host) -> Result<Value, Error> {
     Ok(if kept.is_object() { kept } else { json!({}) })
 }
 
+/// `import-selected`: import the panel picked in the table of those waiting, whose row the button or the double-click names.
+///
+/// # Errors
+/// `invalid-input` with no row picked; as [`import`].
+pub fn import_selected(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+    match params["row"].as_str().filter(|s| !s.is_empty()) {
+        Some(file) => import(host, &json!({"file": file})),
+        None => Err(Error::invalid("row", "no panel is picked: pick one in the list first, or press Refresh if the list is empty")),
+    }
+}
+
 /// `import`: build the panel of one exchange file.
 ///
 /// # Errors
 /// `invalid-input` for a missing or broken file; `unsupported` for a design that already holds an imported
 /// panel or a panel too large for one run; whatever a command refuses.
 pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let x = source(host, params)?;
+    let (x, place) = source(host, params)?;
     if let Some(p) = stored(host)? {
         let loc = p["location"].as_str().unwrap_or("?");
         return Err(Error::Unsupported(format!("this design already holds panel {loc} imported from ECAD: import into a new design")));
@@ -249,12 +276,14 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         host.run("component.metadata.set", &meta)?;
     }
     host.run("component.activate", &json!({"component": 0}))?;
-    host.run("storage.set", &json!({"document": {"panel": summary(&x)}}))?;
+    host.run("storage.set", &json!({"document": {"panel": summary(&x, place.as_ref())}}))?;
     // The view command of a run is applied when it is done; with no window it does nothing.
     host.run("view.fit", &json!({}))?;
     host.progress(1.0, "done");
     let cut_outs = x.cut_outs.len() + x.devices.iter().filter(|d| d.cut_out.is_some()).count();
-    let mut words = format!("Built panel {} with {}: {placed} in place", x.location_name(), count(x.devices.len(), "device", "devices"));
+    let project = project_word(x.project.name.as_deref());
+    let mut words =
+        format!("Built panel {} of project {project} with {}: {placed} in place", x.location_name(), count(x.devices.len(), "device", "devices"));
     if !unplaced.is_empty() {
         words.push_str(&format!(", {} not in panel yet (set beside the enclosure)", unplaced.len()));
     }
@@ -268,7 +297,9 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         words.push_str(&format!(" {} {verb} not built in 3D.", count(cut_outs, "cut-out", "cut-outs")));
     }
     Ok(json!({
+        "project": x.project.name,
         "enclosure": x.location_name(),
+        "file": place.map(|p| p.file(".panel.json")),
         "fingerprint": x.fingerprint,
         "components": plan.pieces.len(),
         "devices": x.devices.len(),
@@ -396,13 +427,6 @@ fn left_off(devices: &[(String, String)]) -> String {
     reasons.iter().map(|(why, names)| format!("{} ({why})", names.join(", "))).collect::<Vec<_>>().join("; ")
 }
 
-/// The file name a drawing is written under: `name` without anything a file name may not hold.
-fn file_stem(name: &str) -> String {
-    let s: String = name.chars().filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control()).collect();
-    let s = s.trim().trim_matches('.').to_string();
-    if s.is_empty() { "panel".into() } else { s }
-}
-
 /// How much of each part the DXF shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Detail {
@@ -473,11 +497,17 @@ fn export_text(host: &mut dyn Host, sheet: &Value, detail: Detail, tags: &[Tag],
     dxf_tags::add(dxf, tags, titles)
 }
 
+/// The mark of the DXF `name` that SolidCraft wrote, `bytes` long: with its hash when it is small enough to read back.
+fn mark_of_file(host: &mut dyn Host, name: &str, bytes: u64) -> Result<DxfMark, Error> {
+    // SolidCraft ends a run that reads a larger file.
+    if bytes > READ_BACK_BYTES { Ok(DxfMark::of_length(bytes)) } else { Ok(DxfMark::of(&host.read_file(GRANT, name)?)) }
+}
+
 /// The sheet in full detail as `<name>` in the approved folder, written by SolidCraft itself, so of any size; its size in
 /// bytes.
 fn full_to_file(host: &mut dyn Host, sheet: &Value, name: &str) -> Result<u64, Error> {
     let path = format!("grant:{GRANT}/{name}");
-    host.run("drawing.export", &json!({"sheet": sheet, "format": "dxf", "path": path})).map(|r| r["bytes"].as_u64().unwrap_or(0)).map_err(|e| match e {
+    host.run("drawing.export", &json!({"sheet": sheet, "format": "dxf", "path": path})).and_then(|r| r["bytes"].as_u64().ok_or_else(|| Error::command("drawing.export", "its reply gives no size"))).map_err(|e| match e {
         Error::Permission(s) => Error::Permission(format!(
             "{s}: in full detail SolidCraft writes the DXF itself, so install ECAD Panel again and approve both `file` commands and the folder `{GRANT}` (read and write), or draw with `detail: outline`, which needs only the folder"
         )),
@@ -523,7 +553,7 @@ impl Panel<'_> {
 /// `drawing`: bring the panel's drawing in this design up to date, made the first time, and write its DXF and map.
 ///
 /// # Errors
-/// `unsupported` for a design with no imported panel or one imported from an older export, with neither its mounting plate
+/// `unsupported` for a design with no imported panel or one imported from an older export, with files to write and no place kept for them, with neither its mounting plate
 /// nor its door in 3D, with both of the drawing's views deleted, with a view kept of a face that is no longer in 3D, or, for the outline, with changes its active configuration does not hold; `limit` when
 /// the reply (the map, and the DXF when asked for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]),
 /// checked before any file is written; whatever a command or the approved folder refuses.
@@ -542,7 +572,12 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let enclosure = panel["enclosure"].as_str().unwrap_or_default().to_string();
     let write_files = params.get("files").and_then(Value::as_bool).unwrap_or(true);
     let include_dxf = params.get("include_dxf").and_then(Value::as_bool).unwrap_or(false);
-    let stem = file_stem(params.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).unwrap_or(&location));
+    let place = Place::kept(&panel["place"]);
+    if write_files && place.is_none() {
+        return Err(Error::Unsupported(
+            "this design does not say which project of the exchange folder it belongs to, so its drawing has nowhere to go: run Export for 3D in ECADCraft and import the panel from the list into a new design (an agent that imported it as text runs drawing with `files: false` and `include_dxf: true`)".into(),
+        ));
+    }
     let detail = Detail::of(params)?;
     let paper = params.get("paper").and_then(Value::as_str).unwrap_or("a3");
     if !matches!(paper, "a4" | "a3" | "a2" | "a1" | "a0") {
@@ -739,9 +774,10 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         })
     };
     let drawing_area = drawing_area.filter(|[a, b]| b[0] > a[0] && b[1] > a[1]);
-    let map = Map {
+    let mut map = Map {
         made_by: MADE_BY.into(),
         built_from: fingerprint,
+        dxf: None,
         enclosure,
         sheet_name: page.name.clone(),
         sheet_size: size,
@@ -762,11 +798,15 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         page.lift(host, false)?;
         None
     };
+    // SolidCraft writes the full detail later: until then the map's size allows for its mark.
+    let to_come = (write_files && detail == Detail::Full).then(|| DxfMark { bytes: ECAD_READS_BYTES, sha256: Some("0".repeat(64)) });
+    map.dxf = to_come.or_else(|| dxf.as_ref().map(|text| DxfMark::of(text.as_bytes())));
     for (looks, stands, t) in &titles {
         page.put_title(host, looks.word(), stands, t)?;
     }
 
-    let files: Vec<String> = if write_files { vec![format!("{stem}.dxf"), format!("{stem}.map.json")] } else { Vec::new() };
+    let place = place.filter(|_| write_files);
+    let files: Vec<String> = place.iter().flat_map(|p| [".dxf", ".map.json"].map(|ending| p.file(ending))).collect();
     let off_sheet: Vec<(String, String)> = stood
         .iter()
         .filter(|s| !drawn.contains(s.id.as_str()))
@@ -847,19 +887,21 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         // first file it cannot replace; what its own export writes is there at once. So the DXF, which another program may
         // hold open, comes first either way: published before the map, or exported while the map is still held back. When
         // it cannot be written, the earlier pair is left as it was. A run stopped after the export (Cancel, a limit)
-        // leaves the new DXF beside the earlier map: the tags can only follow the export, and SolidCraft holds the map
-        // back to the run's end.
+        // leaves the new DXF beside the earlier map, which names another DXF, so ECAD refuses the two and says why.
         let without = "run drawing with `files: false` and `include_dxf: true`";
-        let map_file = map.to_file()?;
         match (detail, &dxf) {
             (Detail::Outline, Some(text)) => {
                 granted(host.write_file(GRANT, dxf_name, text.as_bytes()), without)?;
-                granted(host.write_file(GRANT, map_name, &map_file), without)?;
+                granted(host.write_file(GRANT, map_name, &map.to_file()?), without)?;
             }
-            // It cannot be taken back, so only the tags follow it.
+            // The export cannot be taken back, so only the map's mark and the tags follow it. The map is written before it as
+            // well: that makes the project's subfolder, which the export needs, and finds a folder that refuses files first.
             _ => {
-                granted(host.write_file(GRANT, map_name, &map_file), without)?;
+                granted(host.write_file(GRANT, map_name, &map.to_file()?), without)?;
                 let bytes = full_to_file(host, &page.sheet, dxf_name)?;
+                map.dxf = Some(mark_of_file(host, dxf_name, bytes)?);
+                granted(host.write_file(GRANT, map_name, &map.to_file()?), without)?;
+                reply["map"] = map.to_json();
                 if bytes > ECAD_READS_BYTES {
                     words.push_str(&format!(
                         " {dxf_name} is {} MB and ECAD reads at most {} MB: draw with `detail: outline`.",

@@ -27,6 +27,7 @@ mod outline;
 mod page;
 pub mod projection;
 pub mod standing;
+pub mod waiting;
 
 // The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
 // allows it itself (`cargo xtask layers` refuses an allowance anywhere else).
@@ -87,14 +88,27 @@ pub trait Host {
     fn write_file(&mut self, grant: &str, path: &str, data: &[u8]) -> Result<(), Error>;
     /// Report progress, 0 to 1.
     fn progress(&mut self, fraction: f32, message: &str);
-    /// Show the person what a run did, in its finish message and, as `lines`, in the plugin's panel.
-    fn say(&mut self, message: &str, lines: &[String]);
+    /// Show the person what a run did, in its finish message.
+    fn say(&mut self, message: &str);
+    /// Fill the plugin's panel: the last result as `lines` and the table of the panels waiting.
+    fn show(&mut self, lines: &[String], waiting: &[waiting::Waiting]);
     /// Note a cause that SolidCraft adds to the error when it stops the run itself.
     fn note(&mut self, cause: &str);
     /// Open the form of `entry` in SolidCraft's window, as it opens from the Plugins menu.
     fn open_form(&mut self, entry: &str) -> Result<(), Error>;
     /// Whether the person asked to stop.
     fn cancelled(&mut self) -> bool;
+}
+
+/// The plugin's manifest, which declares its panel and its workspace.
+pub const MANIFEST: &str = include_str!("../../package/plugin.json");
+
+/// The manifest's `runtime.ui`, which SolidCraft asks the plugin to give again on every run. Only that part is parsed: the whole
+/// manifest would take most of the budget of the run on opening the workspace. `null` if it is not found, which SolidCraft refuses.
+pub fn manifest_ui() -> Value {
+    let key = "\"ui\": {";
+    let part = MANIFEST.find(key).and_then(|at| MANIFEST.get(at + key.len() - 1..)).unwrap_or_default();
+    serde_json::Deserializer::from_str(part).into_iter().next().and_then(Result::ok).unwrap_or_default()
 }
 
 /// Most characters on one line of the plugin's panel, which draws each in one row and does not wrap it.
@@ -133,15 +147,26 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
     };
     let reply = match entry {
         "import" | "import-text" => entries::import(host, &params)?,
+        "import-selected" => entries::import_selected(host, &params)?,
+        "refresh" => waiting::refresh(host, &params)?,
         "drawing" => entries::drawing(host, &params)?,
         "open-import" | "open-drawing" => {
             host.open_form(entry.trim_start_matches("open-"))?;
             Value::Object(Default::default())
         }
-        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import, import-text and drawing"))),
+        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import, import-text, drawing and refresh"))),
     };
     if let Some(message) = reply["message"].as_str() {
-        host.say(message, &panel_lines(message));
+        host.say(message);
+        // Filling the panel takes out what it showed, so the table is filled again. A run that did without the folder may do
+        // without its approval, and SolidCraft ends a run that asks for a file with none.
+        let used_folder = match entry {
+            "import" | "import-text" => params["exchange"].is_null(),
+            "drawing" => params["files"] != false,
+            _ => true,
+        };
+        let waiting = if used_folder { waiting::panels(host)?.unwrap_or_default() } else { Vec::new() };
+        host.show(&panel_lines(message), &waiting);
     }
     Ok(reply.to_string())
 }

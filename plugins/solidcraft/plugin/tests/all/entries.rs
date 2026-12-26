@@ -3,15 +3,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_solidcraft_plugin::drawing_map::DxfMark;
 use ecad_solidcraft_plugin::entries::{MAX_COMMANDS, MAX_REPLY_BYTES};
 use ecad_solidcraft_plugin::projection::scale_of;
-use ecad_solidcraft_plugin::{Error, Host, execute};
+use ecad_solidcraft_plugin::waiting::Waiting;
+use ecad_solidcraft_plugin::{Error, Host, MANIFEST, execute, manifest_ui};
 use serde_json::{Value, json};
 
-use crate::common::{door_device, door_location, dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
+use crate::common::{
+    door_device, door_location, dxf_texts, example_text, example_value, index_of, of_project, plate_device, sealed, sheet_dxf, with_devices,
+};
 
-const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
+/// The panel's files in the exchange folder.
+const FOLDER: &str = "Line 3 0a1b2c3d4e5f";
+const DXF: &str = "Line 3 0a1b2c3d4e5f/+CP1.dxf";
+const MAP: &str = "Line 3 0a1b2c3d4e5f/+CP1.map.json";
 
 #[derive(Clone)]
 struct Component {
@@ -69,7 +76,7 @@ type Row = (i64, String, BTreeMap<String, String>);
 /// Answers the commands the plugin uses as SolidCraft would for axis-aligned boxes and front views, keeping what
 /// it would keep in the design.
 #[derive(Default, Clone)]
-struct Stand {
+pub(crate) struct Stand {
     calls: Vec<(String, Value)>,
     components: Vec<Component>,
     bodies: BTreeMap<String, Corners>,
@@ -78,7 +85,8 @@ struct Stand {
     stored: Option<Value>,
     views: Vec<View>,
     writes: Vec<String>,
-    file: Option<String>,
+    /// What ECAD wrote into the approved folder: each file's path and text.
+    pub(crate) from_ecad: BTreeMap<String, String>,
     files_refused: bool,
     dxf_bytes: usize,
     no_sheet_size: bool,
@@ -108,22 +116,27 @@ struct Stand {
     refused_note: Option<String>,
     /// The notes that were on the sheet at the last export.
     exported_with: Vec<String>,
-    /// The approved folder is empty.
-    no_files: bool,
     /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
-    said: Vec<(String, Vec<String>)>,
+    pub(crate) said: Vec<String>,
+    pub(crate) shown: Vec<(Vec<String>, Vec<Waiting>)>,
     noted: Vec<String>,
     /// The forms opened.
     opened: Vec<String>,
 }
 
 impl Stand {
-    fn with_file(text: String) -> Stand {
-        Stand { file: Some(text), dxf_bytes: 100, ..Stand::default() }
+    /// Nothing done yet, with these files from ECAD in the approved folder.
+    pub(crate) fn with_files(files: &[(&str, &str)]) -> Stand {
+        let from_ecad = files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
+        Stand { dxf_bytes: 100, from_ecad, ..Stand::default() }
     }
 
+    /// Import `text` as ECAD's export of the panel.
     fn import(&mut self, text: &str) -> Value {
-        serde_json::from_str(&execute(self, "import", &json!({"exchange": text}).to_string()).unwrap()).unwrap()
+        let x: Value = serde_json::from_str(text).unwrap();
+        let file = format!("{FOLDER}/{}.panel.json", x["enclosure"]["location"]["designation"].as_str().unwrap());
+        self.from_ecad.insert(file.clone(), text.into());
+        serde_json::from_str(&execute(self, "import", &json!({"file": file}).to_string()).unwrap()).unwrap()
     }
 
     fn drawing(&mut self, params: Value) -> Result<Value, Error> {
@@ -550,6 +563,12 @@ impl Host for Stand {
                     return Err(Error::Permission("drawing.export writes files, which was not approved".into()));
                 }
                 let name = path.strip_prefix("grant:panel/").unwrap().to_string();
+                // SolidCraft's export makes no folder; the plugin's own write does.
+                let folder = name.rsplit_once('/').map_or("", |(f, _)| f);
+                let there = |p: &String| p.rsplit_once('/').map_or("", |(f, _)| f) == folder;
+                if !(folder.is_empty() || self.staged.iter().any(|(p, _)| there(p)) || self.disk.keys().chain(self.from_ecad.keys()).any(there)) {
+                    return Err(Error::Command { command: command.into(), reason: "The system cannot find the path specified".into() });
+                }
                 if self.held.contains(&name) {
                     return Err(Error::Command { command: command.into(), reason: "Access is denied".into() });
                 }
@@ -563,14 +582,14 @@ impl Host for Stand {
             _ => json!({}),
         })
     }
-    fn read_file(&mut self, _grant: &str, _path: &str) -> Result<Vec<u8>, Error> {
+    fn read_file(&mut self, _grant: &str, path: &str) -> Result<Vec<u8>, Error> {
         if self.files_refused {
             return Err(Error::Permission("no folder is approved for this plugin".into()));
         }
-        if self.no_files {
-            return Err(Error::invalid("path", "no such file"));
-        }
-        Ok(self.file.clone().unwrap_or_else(example_text).into_bytes())
+        let found = self.disk.get(path).cloned().or_else(|| self.from_ecad.get(path).map(|t| t.clone().into_bytes()));
+        let found = found.ok_or_else(|| Error::invalid("path", "no such file"))?;
+        // SolidCraft ends the run here.
+        if found.len() > MAX_REPLY_BYTES { Err(Error::Limit("the file is over 1 MiB".into())) } else { Ok(found) }
     }
     fn write_file(&mut self, _grant: &str, path: &str, data: &[u8]) -> Result<(), Error> {
         if self.files_refused {
@@ -583,8 +602,11 @@ impl Host for Stand {
     fn progress(&mut self, _fraction: f32, _message: &str) {
         self.reports += 1;
     }
-    fn say(&mut self, message: &str, lines: &[String]) {
-        self.said.push((message.into(), lines.to_vec()));
+    fn say(&mut self, message: &str) {
+        self.said.push(message.into());
+    }
+    fn show(&mut self, lines: &[String], waiting: &[Waiting]) {
+        self.shown.push((lines.to_vec(), waiting.to_vec()));
     }
     fn note(&mut self, cause: &str) {
         self.noted.push(cause.into());
@@ -642,30 +664,30 @@ fn import_names_every_device_by_tag_and_carries_its_ecad_id() {
 
 #[test]
 fn import_from_the_approved_folder_and_a_second_import_is_refused() {
-    let mut h = Stand::default();
+    let mut h = Stand::with_files(&[("+CP1.panel.json", &example_text())]);
     execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string()).unwrap();
     let again = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
     assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
 }
 
-/// The person is told which file was asked for and which folder was looked in, as it may be one approved for another project.
+/// The person is told which file was asked for and which folder was looked in, as it may not be the one ECAD writes to.
 #[test]
 fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
     let refused = |params: Value, h: &mut Stand| match execute(h, "import", &params.to_string()) {
         Err(Error::Invalid { field, reason }) if field == "file" => reason,
         other => panic!("{other:?}"),
     };
-    let mut h = Stand { no_files: true, ..Stand::default() };
+    let mut h = Stand::default();
     let gone = refused(json!({"file": "+CP7.panel.json"}), &mut h);
     assert!(gone.contains("`+CP7.panel.json`") && gone.contains("no such file"), "{gone}");
     for empty in [json!({}), json!({"file": ""}), json!({"file": "  "})] {
-        assert!(refused(empty, &mut h).contains("give the panel exchange file's name"));
+        assert!(refused(empty, &mut h).contains("No panel is waiting"));
     }
     for said in [&gone, &refused(json!({}), &mut h)] {
         assert!(said.contains("D:/Panels/Line 3") && said.contains("Export for 3D"), "{said}");
     }
     // Without the `file` commands SolidCraft ends the run in words of its own, and adds what was noted.
-    let mut h = Stand { no_files: true, no_file_commands: true, ..Stand::default() };
+    let mut h = Stand { no_file_commands: true, ..Stand::default() };
     refused(json!({"file": "+CP7.panel.json"}), &mut h);
     assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
 }
@@ -688,13 +710,13 @@ fn each_run_shows_the_person_its_message() {
     let imported = h.import(&example_text())["message"].clone();
     h.delete_component("-K01");
     let drawn = h.drawing(json!({})).unwrap()["message"].clone();
-    assert_eq!(h.said.len(), 2);
-    for ((message, lines), returned) in h.said.iter().zip([imported, drawn]) {
+    assert_eq!((h.said.len(), h.shown.len()), (2, 2));
+    for ((message, (lines, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, drawn]) {
         assert_eq!(*message, returned);
         assert_eq!(lines.join(" "), *message);
         assert!(lines.len() > 1 && lines.iter().all(|l| l.chars().count() <= 44), "{lines:?}");
     }
-    assert!(h.said[1].1.iter().any(|l| l.contains("-K01")), "{:?}", h.said[1].1);
+    assert!(h.shown[1].0.iter().any(|l| l.contains("-K01")), "{:?}", h.shown[1].0);
 }
 
 #[test]
@@ -725,7 +747,7 @@ fn drawing_needs_an_imported_panel_and_import_needs_one_source() {
 #[test]
 fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
     let (text, untagged) = example_with_an_untagged_device();
-    let mut h = Stand::with_file(text.clone());
+    let mut h = Stand::with_files(&[]);
     let imported = h.import(&text);
     let reply = h.drawing(json!({})).unwrap();
     let map = &reply["map"];
@@ -740,7 +762,7 @@ fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
     let nameless = in_view(plate, &untagged).expect("the untagged device is drawn");
     assert!(nameless.get("tag").is_none(), "a device with no tag has none in the map: {nameless}");
     assert_eq!(reply["not_drawn"], json!(["-F01"]), "the device not in panel is named");
-    assert_eq!(h.writes, ["+CP1.dxf", "+CP1.map.json"]);
+    assert_eq!(h.writes, [DXF, MAP]);
     assert!(reply["message"].as_str().unwrap().contains("3 devices"), "{}", reply["message"]);
     for (v, drawn) in [plate, door].into_iter().zip(&h.views) {
         assert_eq!(v["scale"].as_f64(), scale_of(&drawn.scale), "each view gives the scale SolidCraft drew it at: {v}");
@@ -751,7 +773,7 @@ fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
 #[test]
 fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_out() {
     let (text, untagged) = example_with_an_untagged_device();
-    let mut h = Stand::with_file(text.clone());
+    let mut h = Stand::with_files(&[]);
     h.import(&text);
     let reply = h.drawing(json!({"include_dxf": true})).unwrap();
     let map = &reply["map"];
@@ -1004,9 +1026,9 @@ fn each_component_and_each_map_entry_carries_its_cabinet_and_location() {
         assert_eq!((&door["ecad.location"], &door["ecad.location_id"]), (&json!(format!("{code}+DOOR")), &door_location()["id"]));
 
         let reply = h.drawing(json!({})).unwrap();
-        assert_eq!(reply["files"], json!([format!("{code}.dxf"), format!("{code}.map.json")]));
+        assert_eq!(reply["files"], json!([format!("{FOLDER}/{code}.dxf"), format!("{FOLDER}/{code}.map.json")]));
         let map = &reply["map"];
-        assert_eq!((&map["version"], &map["enclosure"]), (&json!(2), cabinet));
+        assert_eq!((&map["version"], &map["enclosure"]), (&json!(3), cabinet));
         let views = map["views"].as_array().unwrap();
         let entries: Vec<&Value> = views.iter().map(|v| &v["devices"]).chain([&map["devices"]]).flat_map(|d| d.as_array().unwrap()).collect();
         assert_eq!(entries.len(), 4, "each device in its view and in `devices`");
@@ -1112,14 +1134,28 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     }
     h.delete_component("ECAD outline");
     h.drawing(json!({})).unwrap();
-    h.no_files = true;
+    h.from_ecad.clear();
     execute(&mut h, "import", "{}").unwrap_err();
     for (c, _) in &h.calls {
         assert!(allowed.contains(&c.as_str()), "{c} is listed in the manifest");
     }
 }
 
-/// A panel with a device on the plate and one on the door.
+/// SolidCraft compares what the plugin declares with the manifest, and each button and row must name an entry there is.
+#[test]
+fn the_plugin_declares_the_manifests_panel_and_its_buttons_name_entries() {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    let ui = &manifest["runtime"]["ui"];
+    assert!(ui.is_object());
+    assert_eq!(manifest_ui(), *ui);
+    let has = |name: &Value| manifest["runtime"]["entries"].as_array().unwrap().iter().any(|e| e["name"] == *name);
+    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
+    let buttons = nodes.iter().flat_map(|n| n["widget"]["toolbar"].as_array().into_iter().flatten()).map(|b| &b["entry"]);
+    let named: Vec<&Value> = buttons.chain(nodes.iter().map(|n| &n["widget"]["table"]["on_edit"]).filter(|v| !v.is_null())).collect();
+    assert_eq!(named, ["refresh", "import-selected", "import-selected"]);
+    assert!(named.into_iter().all(has) && has(&ui["workspaces"][0]["on_enter"]));
+}
+
 /// SolidCraft keeps Run off for a form with a field it cannot draw, and heads the dialog with the schema's own title.
 #[test]
 fn every_form_has_a_title_and_only_fields_solidcraft_can_draw() {
@@ -1160,7 +1196,7 @@ fn the_workspaces_buttons_have_the_short_names_and_open_the_forms_with_the_full_
         assert_eq!(form["slots"][0]["label"], button["input_schema"]["title"]);
     }
     assert_eq!(h.opened, ["import", "drawing"]);
-    assert!(h.calls.is_empty() && h.said.is_empty());
+    assert!(h.calls.is_empty() && h.said.is_empty() && h.shown.is_empty());
 }
 
 /// An agent gives the exchange file's content to an entry of its own, as JSON or as text.
@@ -1189,9 +1225,10 @@ fn outline_box(h: &Stand, at: usize, name: &str) -> Corners {
 fn a_panel_whose_detail_passes_one_mib_goes_by_file_and_as_text_is_refused_with_both_ways_out() {
     let mut h = Stand { dxf_bytes: 3 * MAX_REPLY_BYTES, ..two_devices() };
     let reply = h.drawing(json!({"detail": "full"})).unwrap();
-    assert_eq!(reply["files"], json!(["+CP1.dxf", "+CP1.map.json"]));
-    assert!(h.disk["+CP1.dxf"].len() > MAX_REPLY_BYTES);
-    assert_eq!(serde_json::from_slice::<Value>(&h.disk["+CP1.map.json"]).unwrap(), reply["map"], "the map of that drawing beside it");
+    assert_eq!(reply["files"], json!([DXF, MAP]));
+    assert!(h.disk[DXF].len() > MAX_REPLY_BYTES);
+    assert_eq!(serde_json::from_slice::<Value>(&h.disk[MAP]).unwrap(), reply["map"], "the map of that drawing beside it");
+    assert_eq!(reply["map"]["dxf"], json!({"bytes": h.disk[DXF].len()}), "too large to read back, so the map names it by length");
     h.drawing(json!({"detail": "full"})).unwrap();
     assert!(h.notes.iter().any(|n| n.text == "-K1"), "the tags are on SolidCraft's sheet after a run");
     assert_eq!(h.exported_with, ["Mounting plate", "Door"], "the titles are in the file, and the tags only in the map ECAD draws them from");
@@ -1227,7 +1264,7 @@ fn a_dxf_that_cannot_be_replaced_leaves_the_earlier_drawing_and_its_map() {
         h.drawing(json!({"detail": detail})).unwrap();
         let (before, stored) = (h.disk.clone(), h.stored.clone());
         h.shift("-K1", [100.0, 0.0, 0.0]);
-        h.held.insert("+CP1.dxf".into());
+        h.held.insert(DXF.into());
         assert!(h.drawing(json!({"detail": detail})).is_err());
         assert_eq!(h.disk, before, "{detail}: both files are the earlier ones");
         if detail == "full" {
@@ -1235,7 +1272,7 @@ fn a_dxf_that_cannot_be_replaced_leaves_the_earlier_drawing_and_its_map() {
         }
         h.held.clear();
         h.drawing(json!({"detail": detail})).unwrap();
-        assert_ne!(h.disk["+CP1.map.json"], before["+CP1.map.json"], "{detail}: written once the file is free");
+        assert_ne!(h.disk[MAP], before[MAP], "{detail}: written once the file is free");
     }
 }
 
@@ -1535,4 +1572,93 @@ fn a_design_with_changes_its_configuration_does_not_hold_is_not_switched() {
     assert!(h.unsaved);
     h.drawing(json!({"detail": "full"})).expect("full detail leaves the configurations alone");
     assert!(h.unsaved);
+}
+
+/// The map in `disk` names the DXF beside it, whichever program wrote that one.
+#[test]
+fn the_map_names_the_dxf_it_is_written_with() {
+    for detail in ["outline", "full"] {
+        let mut h = two_devices();
+        let reply = h.drawing(json!({"detail": detail})).unwrap();
+        let mark = DxfMark::of(&h.disk[DXF]);
+        assert_eq!(reply["map"]["dxf"], json!({"bytes": mark.bytes, "sha256": mark.sha256}), "{detail}");
+        assert_eq!(serde_json::from_slice::<Value>(&h.disk[MAP]).unwrap(), reply["map"], "{detail}");
+        assert_eq!(h.writes.last().unwrap(), MAP, "{detail}: the map is the last file written");
+    }
+    let mut h = two_devices();
+    let reply = h.drawing(json!({"files": false, "include_dxf": true})).unwrap();
+    assert_eq!(reply["map"]["dxf"]["sha256"], json!(DxfMark::of(reply["dxf"].as_str().unwrap().as_bytes()).sha256), "of the text returned");
+    let reply = h.drawing(json!({"detail": "full", "files": false})).unwrap();
+    assert!(reply["map"]["dxf"].is_null(), "there is no DXF to name");
+}
+
+/// A run in full detail stopped after SolidCraft wrote the DXF leaves the earlier map, which then names another DXF.
+#[test]
+fn a_run_stopped_after_the_export_leaves_a_map_that_names_the_earlier_dxf() {
+    let mut h = two_devices();
+    h.drawing(json!({"detail": "full"})).unwrap();
+    h.dxf_bytes = 5000;
+    h.held.insert(MAP.into());
+    assert!(h.drawing(json!({"detail": "full"})).is_err());
+    let map: Value = serde_json::from_slice(&h.disk[MAP]).unwrap();
+    assert_ne!(map["dxf"]["sha256"], json!(DxfMark::of(&h.disk[DXF]).sha256));
+}
+
+const ONE: (&str, &str) = ("Pump 111111111111/+CP1.panel.json", "prj-11111111111100000000000000000001");
+const TWO: (&str, &str) = ("Pump 222222222222/+CP1.panel.json", "prj-22222222222200000000000000000002");
+
+/// Two projects of one title with the same panel waiting: each design sends its drawing back to the project it was imported
+/// from, however the other one is listed.
+#[test]
+fn a_drawing_goes_back_to_its_own_project_when_two_are_waiting() {
+    let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, Some("Pump")));
+    let index = index_of(&[(TWO.0, &two), (ONE.0, &one)]);
+    for (picked, detail) in [(ONE.0, "outline"), (TWO.0, "outline"), (ONE.0, "full"), (TWO.0, "full")] {
+        let mut h = Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index)]);
+        let event = json!({"panel": "guide", "event": "press", "path": "import-selected", "row": picked, "value": null});
+        execute(&mut h, "import-selected", &event.to_string()).unwrap();
+        // A newer export of the other project changes nothing for this design, nor does its own subfolder being deleted.
+        h.from_ecad.remove(picked);
+        h.drawing(json!({"detail": detail})).unwrap();
+        let folder = picked.split_once('/').unwrap().0;
+        let sent: Vec<&String> = h.disk.keys().collect();
+        assert_eq!(sent, [&format!("{folder}/+CP1.dxf"), &format!("{folder}/+CP1.map.json")], "{detail}");
+    }
+}
+
+#[test]
+fn an_import_with_no_file_takes_the_newest_and_says_which_project_and_panel_it_was() {
+    let (one, two) = (of_project(ONE.1, Some("Pump")), of_project(TWO.1, None));
+    for (first, title) in [((ONE.0, &*one), "Pump"), ((TWO.0, &*two), "(no title)")] {
+        let mut h = Stand::with_files(&[(ONE.0, &one), (TWO.0, &two), ("index.json", &index_of(&[first, (ONE.0, &one)]))]);
+        let reply: Value = serde_json::from_str(&execute(&mut h, "import", r#"{"file": ""}"#).unwrap()).unwrap();
+        assert_eq!(reply["file"], first.0);
+        let message = reply["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("Built panel +CP1 of project {title} with 3 devices")), "{message}");
+        assert_eq!(h.shown.last().unwrap().1.len(), 2, "the table is filled again after the import");
+    }
+}
+
+#[test]
+fn import_selected_with_nothing_picked_imports_nothing() {
+    let one = of_project(ONE.1, Some("Pump"));
+    let mut h = Stand::with_files(&[(ONE.0, &one), ("index.json", &index_of(&[(ONE.0, &one)]))]);
+    let r = execute(&mut h, "import-selected", r#"{"panel": "guide", "event": "press", "path": "import-selected"}"#);
+    assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("pick one")), "{r:?}");
+    assert!(h.stored.is_none() && h.calls.is_empty());
+}
+
+/// A design that keeps no place for its drawing (imported as text, say) is refused before anything changes, in words that say
+/// what to do; an agent still gets the drawing as text.
+#[test]
+fn a_design_with_no_project_folder_is_told_what_to_do() {
+    let mut h = Stand::with_files(&[]);
+    execute(&mut h, "import-text", &json!({"exchange": example_text()}).to_string()).unwrap();
+    let r = h.drawing(json!({}));
+    assert!(
+        matches!(&r, Err(Error::Unsupported(s)) if s.contains("Export for 3D") && s.contains("new design") && s.contains("files: false")),
+        "{r:?}"
+    );
+    assert!(h.drawings.is_empty() && h.disk.is_empty());
+    assert!(h.drawing(json!({"files": false, "include_dxf": true})).unwrap()["dxf"].is_string());
 }

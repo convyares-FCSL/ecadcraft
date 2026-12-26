@@ -303,7 +303,7 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
         return (if disk.is_none() { Status::FromData } else { Status::LinesOnly }, Vec::new());
     };
     let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return (Status::EnclosureGone, Vec::new()) };
-    let Ok(now) = exchange::export(doc, e) else { return (Status::Unchecked, Vec::new()) };
+    let Ok(now) = exchange::export(doc, ecad_model::ProjectId(0), e) else { return (Status::Unchecked, Vec::new()) };
     let none = BTreeMap::new();
     let changes = changes_from(doc, e, map, &now, disk.as_ref().map_or(&none, |d| &d.locations));
     let devices = devices_named(&changes);
@@ -335,7 +335,7 @@ pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) ->
 /// Empty when the two agree or there is no map.
 pub fn changes(doc: &Document, u: &Underlay) -> Vec<Change> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
-    let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
+    let Ok(now) = exchange::export(doc, ecad_model::ProjectId(0), e) else { return Vec::new() };
     changes_from(doc, e, map, &now, &BTreeMap::new())
 }
 

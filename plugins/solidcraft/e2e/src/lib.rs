@@ -255,13 +255,13 @@ pub struct Drawn {
 }
 
 /// Run the SolidCraft step headless: copy the plugin's `.zip` (from anywhere) into `<folder>/plugins`, install it there with only `folder`
-/// granted (read and write), import `exchange_file` (a name in `folder`) into a new design, and make its
-/// drawing, which writes `<name>.dxf` and `<name>.map.json` into `folder`. The person's own SolidCraft (its
+/// granted (read and write), import `exchange_file` (a path from `folder`, with `/`) into a new design, and make its
+/// drawing, which writes the DXF and its map beside that file. The person's own SolidCraft (its
 /// plugins folder, approvals and settings) is not touched.
 ///
 /// # Errors
 /// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
-pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str, name: Option<&str>) -> Result<Drawn, String> {
+pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str) -> Result<Drawn, String> {
     let plugins = folder.join("plugins");
     // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
     std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
@@ -287,11 +287,7 @@ pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange
     let inspected = cmd("plugin.inspect", json!({"path": pkg}))?;
     let hash = inspected["approval"].as_str().ok_or_else(|| format!("plugin.inspect gave no approval hash: {inspected}"))?.to_string();
     let imported = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "import", "params": {"file": exchange_file}}))?;
-    let mut params = json!({});
-    if let Some(n) = name {
-        params["name"] = json!(n);
-    }
-    let drawing = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "drawing", "params": params}))?;
+    let drawing = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "drawing", "params": {}}))?;
     Ok(Drawn { imported: imported["result"].clone(), drawing: drawing["result"].clone() })
 }
 

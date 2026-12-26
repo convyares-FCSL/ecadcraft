@@ -1,4 +1,4 @@
-//! The drawing map (`ecad.panel-drawing`, version 2) the plugin writes beside each sheet's DXF: where each
+//! The drawing map (`ecad.panel-drawing`, version 3) the plugin writes beside each sheet's DXF: where each
 //! device's outline lies on the sheet, view by view, and the fingerprint of the panel exchange file the drawing
 //! was built from.
 //!
@@ -11,12 +11,15 @@
 //!   ECAD can name one that was moved, resized or given another part on either side.
 //! - Every entry, in a view and in `devices`, names the device's enclosure and its own location ([`Home`]), as the export
 //!   gave them. A face is ECAD's word for it.
+//! - `dxf` says which DXF it belongs to ([`DxfMark`]): the two files are put in place one after the other, so ECAD goes by it
+//!   to tell a new DXF from the earlier map's.
 //! - Devices keep the exchange's ids; a tag is written as the device had it when it was drawn.
 //!
 //! Excludes: reading maps (ECAD does) and the DXF (SolidCraft writes it).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::Error;
 use crate::exchange::{Face, Location};
@@ -24,7 +27,7 @@ use crate::exchange::{Face, Location};
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
 /// The version written.
-pub const VERSION: u64 = 2;
+pub const VERSION: u64 = 3;
 /// Longest text a map holds, in characters.
 pub const MAX_TEXT: usize = 256;
 
@@ -123,11 +126,33 @@ pub struct BuiltDevice {
     pub in_3d: Option<State>,
 }
 
+/// The DXF a map belongs to: its length and, when the plugin has its bytes, their SHA-256.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DxfMark {
+    pub bytes: u64,
+    pub sha256: Option<String>,
+}
+
+impl DxfMark {
+    /// The mark of the DXF `data`.
+    pub fn of(data: &[u8]) -> DxfMark {
+        let hash = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+        DxfMark { bytes: data.len() as u64, sha256: Some(hash) }
+    }
+
+    /// The mark of a DXF of which only the length is known.
+    pub fn of_length(bytes: u64) -> DxfMark {
+        DxfMark { bytes, sha256: None }
+    }
+}
+
 /// One sheet's map.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Map {
     pub made_by: String,
     pub built_from: String,
+    /// The DXF it belongs to; `None` when none was written or returned.
+    pub dxf: Option<DxfMark>,
     pub enclosure: String,
     pub sheet_name: String,
     pub sheet_size: [f64; 2],
@@ -195,7 +220,7 @@ impl Map {
                 o
             })
             .collect();
-        json!({
+        let mut map = json!({
             "format": FORMAT,
             "version": VERSION,
             "made_by": text(&self.made_by),
@@ -204,7 +229,14 @@ impl Map {
             "sheet": sheet,
             "views": views,
             "devices": devices,
-        })
+        });
+        if let Some(d) = &self.dxf {
+            map["dxf"] = json!({"bytes": d.bytes});
+            if let Some(h) = &d.sha256 {
+                map["dxf"]["sha256"] = json!(h);
+            }
+        }
+        map
     }
 
     /// The map's file: its JSON, laid out for people, and a newline.

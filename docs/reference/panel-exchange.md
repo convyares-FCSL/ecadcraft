@@ -5,12 +5,12 @@ of its location with its stable id. A 3D program builds the panel from it and na
 its drawing map. ECAD writes it with **Export for 3D** or the `panelexport` command; the steps are in the user
 guide [Panel layout in 3D](../user/panel-3d.md).
 
-## The file (`ecad.panel-exchange`, version 2)
+## The file (`ecad.panel-exchange`, version 3)
 
 - JSON, UTF-8, written in canonical form: keys sorted, no space outside text, one newline at the end. Exporting
   the same enclosure twice with nothing changed gives the same bytes.
 - Lengths are millimetres, as numbers, finite and within ±100,000.
-- Ids are a prefix and all 32 hex digits: `enc-…` (the enclosure), `pni-…` (a rail, trunking run or cut-out),
+- Ids are a prefix and all 32 hex digits: `prj-…` (the project), `enc-…` (the enclosure), `pni-…` (a rail, trunking run or cut-out),
   `cmp-…` (a device), `loc-…` (a location). They never change; a device's `tag` and a location's designation can.
 - A face is one word of a closed list: `plate`, `door`, `left`, `right`, `top`, `bottom`, left and right as seen from the
   front. ECAD places on the plate and the door only, so it writes only those two.
@@ -20,9 +20,9 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 
 | Key | Holds |
 | --- | --- |
-| `format`, `version` | `ecad.panel-exchange` and `2`. |
+| `format`, `version` | `ecad.panel-exchange` and `3`. |
 | `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
-| `project.name` | The project's title. |
+| `project` | `id` (`prj-…`), which stays when the project is renamed or saved under another name, and `name`, the project's title. |
 | `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |
 | `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `enclosure`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
@@ -179,10 +179,11 @@ stays exact.
       250.0
     ]
   },
-  "fingerprint": "c9a2b8b0654713b949ce97d532f0e512640b89b83ebc5f2be3ef3ed270f14db5",
+  "fingerprint": "fde5da7e4daed987179e779c1c3d0e1fce2d0e62f98698c9a31a277c7a2a3c7b",
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
+    "id": "prj-00000000000000000000000000000001",
     "name": null
   },
   "runs": [
@@ -225,11 +226,57 @@ stays exact.
       "width": 60.0
     }
   ],
-  "version": 2
+  "version": 3
 }
 ```
 
-## The drawing map (`ecad.panel-drawing`, version 2)
+## The exchange folder and its list (`ecad.panel-index`, version 1)
+
+In the window, ECAD and the 3D program exchange these files in one folder per person on a computer, `ECADCraft/3D link` in the
+home folder, so that a 3D program that asks which folders it may use is told once:
+
+```text
+ECADCraft/3D link/
+  index.json                          the panels waiting, written by ECAD
+  Pump station 0a1b2c3d4e5f/          one subfolder per project
+    +CP1.panel.json                   written by ECAD
+    +CP1.dxf                          written by the 3D program
+    +CP1.map.json                     written by the 3D program, last
+```
+
+- A subfolder's name is the project's title, as far as Windows takes it as a name and at most 60 characters, a space and the
+  first 12 digits of the project's id. ECAD finds it by those digits, so a renamed project keeps its subfolder under the old title.
+- A file's name is the enclosure's location. A location that cannot be a file name on Windows is changed so that it can, and
+  part of the enclosure's id is added.
+- A 3D program writes the drawing beside the exchange file it read, with the same name before the ending. ECAD takes the
+  drawing whose map names the enclosure, the newest if there are two.
+- Each file is written whole beside its place and then renamed into it, so nobody reads half of one.
+
+`index.json` lists the panels waiting, for a program that cannot list a folder. ECAD writes it anew from the files that are
+there, on each export and when Panels ▸ 3D is opened: a file that is damaged or lies in another project's subfolder is not in it.
+
+| Key | Holds |
+| --- | --- |
+| `format`, `version` | `ecad.panel-index` and `1`. |
+| `panels` | The panels, newest first, at most 200, one per enclosure of a project. |
+| `project` | `id` (`prj-…`) and `title` (`null` when it has none), as exported. |
+| `designation` | The enclosure's location, `+CP1`. |
+| `file` | The panel exchange file from the folder's root, with `/`. |
+| `exported` | When, in the computer's time with its offset. |
+| `devices` | How many devices it holds. |
+
+```json
+{
+  "format": "ecad.panel-index",
+  "version": 1,
+  "panels": [
+    { "project": { "id": "prj-0a1b2c3d4e5f00000000000000000001", "title": "Pump station" }, "designation": "+CP1",
+      "file": "Pump station 0a1b2c3d4e5f/+CP1.panel.json", "exported": "2026-03-04T15:06:07+01:00", "devices": 12 }
+  ]
+}
+```
+
+## The drawing map (`ecad.panel-drawing`, version 3)
 
 A 3D program writes one beside each sheet's DXF (`<sheet>.dxf` and `<sheet>.map.json`): where each device's
 outline lies on the sheet, view by view. ECAD reads it with the DXF when it places or reloads a drawing from 3D,
@@ -238,9 +285,10 @@ is shown as lines only.
 
 | Key | Holds |
 | --- | --- |
-| `format`, `version` | `ecad.panel-drawing` and `2`. |
+| `format`, `version` | `ecad.panel-drawing` and `3`. |
 | `made_by` | The program that made it (`SolidCraft 0.4`); optional. ECAD names it when the drawing changed. |
 | `built_from` | The `fingerprint` of the panel exchange file the drawing was built from. |
+| `dxf` | The DXF this map belongs to: `bytes`, its length, and `sha256`, optional: the SHA-256 of its bytes as 64 lower-case hex digits. A 3D program should always give it; one that cannot read back a large DXF it wrote gives the length only. |
 | `enclosure` | The enclosure's `enc-…` id. |
 | `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (a face's word, or `other` for a view of no one face, such as a section), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `enclosure`, `location`, `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
@@ -251,6 +299,12 @@ enclosure, which is the map's, and its own location's `id` and `designation`. A 
 ECAD places on the plate and the door only, so it treats a place on another face as not known.
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
+
+**Two files, one drawing.** A 3D program puts the DXF in place first and the map last. ECAD reads both and refuses a pair whose
+DXF is not the one `dxf` names (`The drawing C:/… and its map do not belong together`), so a drawing half sent is never placed: by
+length and SHA-256, or, with no SHA-256, by length and by the map being no older than the DXF. In the exchange folder a DXF
+with no map beside it is refused too. Elsewhere it is a drawing of lines only. Files an agent passes as text are not checked
+this way.
 
 **Tags.** ECAD draws each device's tag from the map, horizontally in the middle of its outline, in every view
 (plate, door and others). The DXF is drawn as the 3D program wrote it, so a door view in the DXF shows; a
@@ -285,9 +339,10 @@ key or another version is refused; for an older one the refusal says to export t
 ```json
 {
   "format": "ecad.panel-drawing",
-  "version": 2,
+  "version": 3,
   "made_by": "A 3D program 1.0",
   "built_from": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+  "dxf": { "bytes": 48213, "sha256": "4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d4b1d" },
   "enclosure": "enc-00000000000000000000000000000020",
   "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
   "views": [

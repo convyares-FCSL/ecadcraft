@@ -33,7 +33,7 @@ fn panel() -> Panel {
     let x = h.run("panelexport", json!({"location": "+CP1"})).unwrap();
     let d = &x["exchange"]["devices"][0];
     let map = json!({
-        "format": "ecad.panel-drawing", "version": 2,
+        "format": "ecad.panel-drawing", "version": 3, "dxf": super::mark(DXF),
         "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
         "sheet": {"name": "Panel +CP1", "size": [420, 297]},
         "views": [{"name": "Plate", "looks_at": "plate", "devices": [

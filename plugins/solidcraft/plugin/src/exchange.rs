@@ -1,4 +1,4 @@
-//! The panel exchange file (`ecad.panel-exchange`, version 2), read strictly as
+//! The panel exchange file (`ecad.panel-exchange`, version 3), read strictly as
 //! `docs/reference/panel-exchange.md` describes it.
 //!
 //! # Semantics
@@ -6,7 +6,7 @@
 //! - Every key the reference lists is read; an unknown key is refused.
 //! - Lengths are finite and within ±100,000 mm, sizes and run lengths never below zero; at most 10,000
 //!   devices, runs and cut-outs.
-//! - Ids are their prefix (`enc-`, `pni-`, `cmp-`, `loc-`) and 32 hex digits, and a device's rail is a rail of the file,
+//! - Ids are their prefix (`prj-`, `enc-`, `pni-`, `cmp-`, `loc-`) and 32 hex digits, and a device's rail is a rail of the file,
 //!   so the map never hands ECAD an id it will refuse.
 //! - Every device, run and cut-out names its enclosure, which is the file's: one file is one enclosure.
 //! - A location is an id and a full designation (`+CP1+DOOR`), taken as written: nothing is read out of its text.
@@ -27,7 +27,7 @@ use crate::Error;
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-exchange";
 /// The one version read.
-pub const VERSION: u64 = 2;
+pub const VERSION: u64 = 3;
 /// Largest length, in millimetres, either way.
 pub const MAX_MM: f64 = 100_000.0;
 /// Most devices, runs or cut-outs in one file.
@@ -53,6 +53,8 @@ pub struct Exchange {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    /// `prj-` and 32 hex digits: it stays when the project is renamed.
+    pub id: String,
     pub name: Option<String>,
 }
 
@@ -339,6 +341,9 @@ fn id_shaped(id: &str, prefix: &str) -> bool {
 /// The first id that is not shaped as the reference says, an entry of another enclosure, or a rail a device names that is
 /// not a rail of the file.
 fn id_problem(x: &Exchange) -> Option<String> {
+    if !id_shaped(&x.project.id, "prj-") {
+        return Some(format!("the project's id {} is not `prj-` and 32 hex digits", x.project.id));
+    }
     if !id_shaped(&x.enclosure.id, "enc-") {
         return Some(format!("the enclosure's id {} is not `enc-` and 32 hex digits", x.enclosure.id));
     }

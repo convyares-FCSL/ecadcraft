@@ -4,6 +4,7 @@
 //! - The enclosure is named by its location (`+CP1`) or its id. With `path` the file is written there and
 //!   the reply says where; without, the reply holds the file's JSON (`exchange`). Either way nothing is
 //!   recorded.
+//! - The file is written beside its place and renamed into it: whoever reads it sees the old one or the new one, whole.
 //! - The echo counts what was written: `Wrote +CP1 for 3D: 38 devices, 4 rails, 6 trunking runs, <path>.`
 
 use ecad_canvas::Session;
@@ -90,7 +91,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExchange, path: Option<&str>) -> Result<PanelexportReply, CmdError> {
     let bytes = exchange::canonical(x)?;
     if let Some(path) = path {
-        ecad_store::disk::write(&super::commands::resolve(p, path), &bytes)
+        ecad_store::disk::write_replacing(&super::commands::resolve(p, path), &bytes)
             .map_err(|err| CmdError::refused(format!("Cannot write {path}: {err}.")))?;
     }
     let c = x.counts();
@@ -153,7 +154,7 @@ impl Command for Panelexport {
         let v = in_any_page(s, |p, _| {
             let doc = p.ledger.document();
             let e = exchange::enclosure_of(doc, params.location.as_deref(), params.enclosure)?;
-            let x = exchange::export(doc, e)?;
+            let x = exchange::export(doc, p.id, e)?;
             finish(p, e, &x, params.path.as_deref())
         })?;
         s.echo(v.message.clone());

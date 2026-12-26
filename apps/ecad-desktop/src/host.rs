@@ -80,6 +80,12 @@ pub fn services(requested: Arc<AtomicBool>) -> Services {
     }
 }
 
+/// Give `app` the exchange folder of the link to a 3D program, in this person's home folder. The app makes it when it is first
+/// needed.
+pub fn install_exchange_folder(app: &mut ecad_app::shell::app::App) {
+    app.files.exchange = app.files.home.as_deref().map(ecad_engine::underlay::exchange_folder::Folder::in_home);
+}
+
 /// Give `app` the system's own file pickers (craft-dialogs' native panels): Open, Save As and every path field
 /// then go through them, and paths are typed only if a panel cannot be shown. `wake` runs a frame when a panel
 /// answers. The panels are shown at the end of each frame with [`craft_dialogs::service::FilePanels::pump`].

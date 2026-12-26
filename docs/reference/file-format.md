@@ -620,7 +620,9 @@ Each field is left out while empty.
   across the devices side by side on one rail between its two end devices. Its length is read from their footprints, never
   stored, and an end device off the rail draws no bar.
 - An **underlay** is a drawing from 3D on a drawn page with its drawing map (each view's `scale`, sheet mm per real mm,
-  left out when the map gives none); its DXF is kept in `assets`. The map's `devices` (left out when it gives none) are
+  left out when the map gives none); its DXF is kept in `assets`. The names of the files it was read from are
+  text: relative to the project's folder when under it, `~/ECADCraft/3D link/…` in the exchange folder (`~` is the home folder of
+  whoever opens the project), else the full path. The map's `devices` (left out when it gives none) are
   `{"id", "exported", "in_3d"}`: a device as the panel exchange file gave it and as it stands in 3D (`in_3d` left out when
   it is not there). Each side is `{"place": {"face", "at": [x, y], "rail"}, "size": [width, height, depth],
   "manufacturer", "manufacturer_part_no"}`, in mm, whatever is not known left out.

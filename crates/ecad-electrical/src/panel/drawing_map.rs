@@ -1,4 +1,4 @@
-//! The drawing map file (`ecad.panel-drawing`, version 2): where each device's outline lies on one sheet of a
+//! The drawing map file (`ecad.panel-drawing`, version 3): where each device's outline lies on one sheet of a
 //! drawing made by a 3D program from a panel exchange file, read strictly into the model's [`DrawingMap`] and what only the file
 //! says ([`MapFile`]).
 //!
@@ -14,6 +14,8 @@
 //! - A face is one word of a closed list (`plate`, `door`, `left`, `right`, `top`, `bottom`); a view may also look at
 //!   `other` (a section). ECAD places on the plate and the door only: a view of another face is kept as `other`, and a
 //!   place on one as not known.
+//! - `dxf` says which DXF the map was written with ([`DxfMark`]): the two are files of their own, and a reader that comes
+//!   between them, or after a run that stopped there, finds a new one beside an old one. Whoever reads both from files checks it.
 //! - `devices`, when given, says what each device was built from and how it stands in 3D; what a side does not
 //!   say is left out.
 //!
@@ -32,7 +34,7 @@ use crate::panel::exchange::{EnclosureFace, ExchangeLocation, device_id, device_
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
 /// The one version read and written.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 /// Largest file read, in bytes.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -43,6 +45,24 @@ pub struct MapFile {
     pub map: DrawingMap,
     /// The location of each device it names, as the panel exchange file gave it.
     pub locations: BTreeMap<DeviceId, ExchangeLocation>,
+    /// The DXF it was written with.
+    pub dxf: DxfMark,
+}
+
+/// What a map says of the DXF it was written with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DxfMark {
+    /// Its length in bytes.
+    pub bytes: u64,
+    /// The SHA-256 of its bytes; `None` when the 3D program could not read its own file back.
+    pub sha256: Option<AssetHash>,
+}
+
+impl DxfMark {
+    /// Whether the DXF of `bytes` bytes whose SHA-256 is `hash` is the one meant.
+    pub fn is_of(&self, bytes: usize, hash: &AssetHash) -> bool {
+        u64::try_from(bytes) == Ok(self.bytes) && self.sha256.as_ref().is_none_or(|h| h == hash)
+    }
 }
 
 /// What a view shows, in the file's words: a face, or anything else.
@@ -86,11 +106,20 @@ struct FileMap {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     made_by: Option<MapText>,
     built_from: String,
+    dxf: FileDxf,
     enclosure: String,
     sheet: MapSheet,
     views: Vec<FileView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     devices: Vec<FileBuilt>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileDxf {
+    bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha256: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -211,8 +240,9 @@ impl Belonging {
 ///
 /// # Example
 /// ```
-/// let text = r#"{"format":"ecad.panel-drawing","version":2,
+/// let text = r#"{"format":"ecad.panel-drawing","version":3,
 ///   "built_from":"9f2c000000000000000000000000000000000000000000000000000000000000",
+///   "dxf":{"bytes":4096},
 ///   "enclosure":"enc-00000000000000000000000000000020",
 ///   "sheet":{"name":"Panel +CP1","size":[420,297]},
 ///   "views":[{"name":"Front","looks_at":"plate","devices":[
@@ -232,10 +262,13 @@ pub fn read(bytes: &[u8]) -> Result<MapFile, CmdError> {
         return Err(bad(format!("its format is not {FORMAT}")));
     }
     if head.get("version").and_then(Value::as_u64) != Some(u64::from(VERSION)) {
-        return Err(bad(version_words(&head, VERSION, "export the panel again, import it into a new 3D design and draw it there")));
+        let what = "update the 3D program's ECAD plugin, export the panel again, import it into a new 3D design and draw it there";
+        return Err(bad(version_words(&head, VERSION, what)));
     }
     let f: FileMap = serde_json::from_value(head).map_err(bad)?;
     let built_from = AssetHash::parse(&f.built_from).ok_or_else(|| bad("its built_from is not a fingerprint (64 hex digits)"))?;
+    let sha256 = f.dxf.sha256.map(|h| AssetHash::parse(&h).ok_or_else(|| bad("its dxf's sha256 is not 64 hex digits"))).transpose()?;
+    let dxf = DxfMark { bytes: f.dxf.bytes, sha256 };
     let enclosure = enclosure_id(&f.enclosure).ok_or_else(|| bad(format!("its enclosure `{}` is not an enclosure id", f.enclosure)))?;
     let mut belonging = Belonging { enclosure: f.enclosure, locations: BTreeMap::new() };
     let mut views = Vec::with_capacity(f.views.len());
@@ -258,7 +291,7 @@ pub fn read(bytes: &[u8]) -> Result<MapFile, CmdError> {
     if let Some(why) = map.problem() {
         return Err(bad(why));
     }
-    Ok(MapFile { map, locations: belonging.locations })
+    Ok(MapFile { map, locations: belonging.locations, dxf })
 }
 
 /// The text of `file`, as a 3D program writes it (for tests and for agents that build one).
@@ -301,6 +334,7 @@ pub fn text(file: &MapFile) -> Result<String, CmdError> {
         version: VERSION,
         made_by: map.made_by.clone(),
         built_from: map.built_from.hex(),
+        dxf: FileDxf { bytes: file.dxf.bytes, sha256: file.dxf.sha256.map(|h| h.hex()) },
         enclosure,
         sheet: map.sheet.clone(),
         views,

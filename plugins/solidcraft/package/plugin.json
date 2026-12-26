@@ -50,7 +50,7 @@
           "type": "object",
           "title": "Import a panel from ECAD",
           "properties": {
-            "file": {"type": "string", "title": "Panel exchange file", "description": "Its name, for example +CP1.panel.json, as ECADCraft's Export for 3D wrote it into the folder you approved at install", "default": ""}
+            "file": {"type": "string", "title": "Panel exchange file", "description": "Empty: the panel exported last. Another one: its file in the folder you approved, for example Pump station 0a1b2c3d4e5f/+CP1.panel.json, as the list in the ECAD workspace gives it", "default": ""}
           }
         }
       },
@@ -67,6 +67,31 @@
             "exchange": {"title": "The panel exchange file's content", "description": "The JSON ECAD's panelexport returned, as an object or as text"}
           },
           "required": ["exchange"]
+        }
+      },
+      {
+        "name": "refresh",
+        "description": "Lists the panels waiting in the approved folder: project, panel, devices, when exported and the file that import takes.",
+        "effect": "read",
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Refresh",
+          "properties": {"workspace": {"type": "string", "title": "Workspace", "description": "Given by SolidCraft when the ECAD workspace opens"}},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "import-selected",
+        "description": "The panel's Import selected button and a double-click on a row: imports the panel picked in the list. An agent runs import.",
+        "effect": "edit",
+        "job": true,
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Import selected",
+          "properties": {"row": {"type": "string", "title": "Row", "description": "The file of the panel picked"}},
+          "x-solidcraft-dialog": false
         }
       },
       {
@@ -106,10 +131,9 @@
               "default": "outline"
             },
             "paper": {"type": "string", "title": "Paper size", "description": "Used only when the drawing is first made, with the largest standard scale that fits. After that the sheet is yours", "enum": ["a3", "a2", "a1", "a0", "a4"], "default": "a3"},
-            "name": {"type": "string", "title": "File name", "description": "Without an ending. Empty: the enclosure's location, for example +CP1", "default": ""},
             "files": {
               "type": "boolean",
-              "title": "Write the DXF and its map into the approved folder",
+              "title": "Write the DXF and its map for ECADCraft",
               "description": "For agents only: leave it on",
               "default": true,
               "x-solidcraft-section": "For agents",
@@ -136,11 +160,29 @@
           "layout": {
             "root": 0,
             "nodes": [
-              {"widget": {"group": [1, 2, 3, 4, 5]}},
+              {"widget": {"group": [1, 2, 3, 4, 5, 6, 7, 8]}},
+              {"widget": {"text": "Panels waiting"}},
+              {"widget": {"toolbar": [
+                {"label": "Refresh", "icon": null, "entry": "refresh"},
+                {"label": "Import selected", "icon": null, "entry": "import-selected"}
+              ]}},
+              {"widget": {"table": {
+                "bind": "/waiting",
+                "row_id": "file",
+                "columns": [
+                  {"key": "project", "label": "Project", "unit": null},
+                  {"key": "panel", "label": "Panel", "unit": null},
+                  {"key": "devices", "label": "Devices", "unit": null},
+                  {"key": "exported", "label": "Exported", "unit": null}
+                ],
+                "select": "single",
+                "on_select": null,
+                "on_edit": "import-selected"
+              }}},
               {"widget": {"text": "Last result"}},
               {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
-              {"widget": {"text": "Import panel: builds the enclosure and one box per device from the file ECAD exported. Use a new design."}},
-              {"widget": {"text": "Send drawing: draws the plate and the door as they are now and writes the DXF and its map for ECAD."}},
+              {"widget": {"text": "Import into a new design. A double-click on a panel imports it too."}},
+              {"widget": {"text": "Send drawing: draws the plate and the door as they are now and writes the drawing back for the same project in ECADCraft."}},
               {"widget": {"text": "Send again after any change. Your views, dimensions and notes on the drawing stay."}}
             ]
           }
@@ -155,7 +197,7 @@
           "ribbon": [{"name": "Panel", "groups": [{"name": "ECAD Panel", "entries": ["open-import", "open-drawing"]}]}],
           "panels": [["right", ["guide"]]],
           "builtin_panels": ["browser"],
-          "on_enter": null,
+          "on_enter": "refresh",
           "on_exit": null
         }
       ]

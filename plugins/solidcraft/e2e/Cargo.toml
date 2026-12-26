@@ -11,5 +11,8 @@ publish = false
 [dependencies]
 serde_json.workspace = true
 
+[dev-dependencies]
+ecad-solidcraft-plugin = { path = "../plugin" }
+
 [lints]
 workspace = true

@@ -4,7 +4,10 @@
 //! # Semantics
 //! - A person names files (`path`, `map_path`, `source`, `map_source`); an agent passes the DXF's text (`dxf`)
 //!   and the map's JSON (`map`), and its underlay has no path ("placed from data"). Relative paths are read
-//!   from the project's folder.
+//!   from the project's folder; a file of the exchange folder is kept from the home folder (`~/…`) and found again after the
+//!   project's subfolder was made anew.
+//! - From files, the DXF must be the one its map was written with: a reader between the 3D program's two files, or after a run
+//!   that stopped there, is refused in words. In the exchange folder a DXF without a map is refused for the same reason.
 //! - Placing reads the DXF (and `<same name>.map.json` beside it when there is one), keeps its bytes in the
 //!   project, and adds a drawn page of type `plain` after the enclosure's panel layout page with the underlay on
 //!   it, fitted inside the frame above the title block, in one transaction; or puts it on an empty drawn page given as `page`.
@@ -33,6 +36,7 @@ use crate::commands::input::Command;
 use crate::commands::{in_any_page, in_project};
 use crate::import::dxf::{Caps, Read, read};
 use crate::project::Project;
+use crate::underlay::exchange_folder;
 
 /// A DXF read for an underlay: its bytes' hash, the bytes and what they hold.
 struct Dxf {
@@ -52,13 +56,16 @@ fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
     Ok(Dxf { hash: AssetHash(ecad_file::schema::asset_hash(&bytes)), bytes, read: r })
 }
 
-/// `path` read from the project's folder when relative.
+/// `path` read from the home folder when it starts with `~`, and from the project's folder when relative; a file of the
+/// project's subfolder of the exchange folder is found where that is now.
 pub(crate) fn resolve(p: &Project, path: &str) -> PathBuf {
-    let given = Path::new(path.trim());
-    match p.path.as_deref().map(Path::new).and_then(Path::parent) {
+    let home = crate::file::home();
+    let given = ecad_file::binding::expand_home(path.trim(), home.as_deref()).unwrap_or_else(|_| PathBuf::from(path.trim()));
+    let at = match p.path.as_deref().map(Path::new).and_then(Path::parent) {
         Some(folder) if given.is_relative() => folder.join(given),
-        _ => given.to_path_buf(),
-    }
+        _ => given,
+    };
+    exchange_folder::found_again(at, p.id)
 }
 
 fn read_file(p: &Project, path: &str, cap: usize) -> Result<Vec<u8>, CmdError> {
@@ -75,9 +82,14 @@ fn map_beside(dxf: &str) -> String {
     format!("{stem}.map.json")
 }
 
-/// `path` as kept: relative to the project's folder (with `/`) when it lies under it, else as given.
+/// `path` as kept: from the home folder for a file of the exchange folder, relative to the project's folder (with `/`) when it
+/// lies under it, else as given.
 fn source(p: &Project, path: &str) -> Result<SourcePath, CmdError> {
     let given = Path::new(path.trim());
+    let too_long = |_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character.");
+    if let Some(kept) = exchange_folder::from_home(given, p.id, crate::file::home().as_deref()) {
+        return kept.parse().map_err(too_long);
+    }
     let folder = p.path.as_deref().map(Path::new).and_then(Path::parent);
     let kept = match folder.and_then(|f| given.strip_prefix(f).ok()) {
         Some(rel) if given.is_absolute() && !rel.as_os_str().is_empty() => {
@@ -85,7 +97,22 @@ fn source(p: &Project, path: &str) -> Result<SourcePath, CmdError> {
         }
         _ => path.trim().to_string(),
     };
-    kept.parse().map_err(|_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character."))
+    kept.parse().map_err(too_long)
+}
+
+/// Refused unless the DXF at `path` (its `bytes`) is the one the map at `map_path` was written with: the 3D program writes the
+/// two one after the other, the map last. A map that names no hash must also not be older than its DXF.
+fn check_pair(p: &Project, (path, bytes): (&str, &[u8]), map_path: &str, mark: &drawing_map::DxfMark) -> Result<(), CmdError> {
+    let changed = |path: &str| ecad_store::disk::modified(&resolve(p, path)).ok();
+    let in_order = || mark.sha256.is_some() || changed(path) <= changed(map_path);
+    if mark.is_of(bytes.len(), &AssetHash(ecad_file::schema::asset_hash(bytes))) && in_order() {
+        return Ok(());
+    }
+    Err(CmdError::refused(format!(
+        "The drawing {} and its map do not belong together: the 3D program is still writing them, or stopped between the two. Send the \
+         drawing again from the 3D program, then try again.",
+        path.trim()
+    )))
 }
 
 /// The DXF and map a command names: from files (with the paths to keep) or from data.
@@ -110,20 +137,25 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
                 )));
             }
             let bytes = read_file(p, path, Caps::UNDERLAY.max_bytes)?;
-            let dxf = dxf_of(bytes)?;
-            let (map_text, map_source) = match map_path {
-                Some(m) => (Some(read_file(p, m, drawing_map::MAX_BYTES)?), Some(source(p, m)?)),
-                None => {
-                    let beside = map_beside(path);
-                    if ecad_store::disk::is_file(&resolve(p, &beside)) {
-                        (Some(read_file(p, &beside, drawing_map::MAX_BYTES)?), Some(source(p, &beside)?))
-                    } else {
-                        (None, None)
-                    }
+            let beside = map_beside(path);
+            let map_at = map_path.or_else(|| ecad_store::disk::is_file(&resolve(p, &beside)).then_some(beside.as_str()));
+            let map = match map_at {
+                Some(m) => {
+                    let file = drawing_map::read(&read_file(p, m, drawing_map::MAX_BYTES)?)?;
+                    check_pair(p, (path, &bytes), m, &file.dxf)?;
+                    Some(file.map)
                 }
+                None if exchange_folder::holds(&resolve(p, path), p.id) => {
+                    return Err(CmdError::refused(format!(
+                        "The drawing {} has no map beside it: the 3D program is still writing it, or stopped before the map. Send the \
+                         drawing again from the 3D program, then try again.",
+                        path.trim()
+                    )));
+                }
+                None => None,
             };
-            let map = map_text.map(|b| drawing_map::read(&b)).transpose()?.map(|f| f.map);
-            Ok(Input { dxf, map, source: Some(source(p, path)?), map_source })
+            let map_source = map_at.map(|m| source(p, m)).transpose()?;
+            Ok(Input { dxf: dxf_of(bytes)?, map, source: Some(source(p, path)?), map_source })
         }
         (None, Some(text)) => {
             if map_path.is_some() {
