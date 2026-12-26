@@ -26,7 +26,7 @@ used last. The tool stays on until Esc.
    symbol, start a wire on the first: double-click the point reached to drop its start, then click the two points.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[95,0]]}`; an end exactly on a connection point
-attaches to it.
+attaches to it. A point given twice in a row counts once, and points all in one place are refused.
 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or

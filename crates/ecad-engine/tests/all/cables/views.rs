@@ -1619,11 +1619,12 @@ fn hostile_coordinates_never_panic() {
         json!([[1e12, 1e12], [1e12 + 60.0, 1e12]]),
         json!([[1e12, 1e12 + 5.0], [1e12 + 60.0, 1e12 + 5.0]]),
         json!([[-1e12, -1e12], [1e12, 1e12]]),
-        json!([[0, 0], [1e-9, 0]]),
-        json!([[0, 0], [0, 0]]),
         json!([[0, 0], [1e300, 0]]),
     ] {
         made.push((pts.clone(), wire_pp(&mut h, json!(pts))));
+    }
+    for pts in [json!([[0, 0], [1e-9, 0]]), json!([[0, 0], [0, 0]])] {
+        assert_eq!(h.run("wire", json!({"points": pts})), Err("A wire needs two points in different places.".into()));
     }
     eprintln!("hostile wires: {:?}", made.iter().map(|(p, r)| format!("{p} -> {}", r.is_ok())).collect::<Vec<_>>());
     if let Ok(r) = h.run("cableslash", json!({"from": [1e12 + 20.0, 1e12 - 2.0], "to": [1e12 + 20.0, 1e12 + 7.0]})) {
