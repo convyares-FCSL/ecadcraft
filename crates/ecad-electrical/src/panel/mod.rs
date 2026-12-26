@@ -256,7 +256,7 @@ pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
 }
 
 /// A device placed on a panel layout page.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub rep: RepresentationId,
     pub device: DeviceId,
@@ -268,7 +268,7 @@ pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
     let Some(page) = page_of(doc, e) else { return Vec::new() };
     doc.representations_on(page)
         .filter_map(|(rep, r)| match (&r.form, r.subject) {
-            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: place.clone() }),
             _ => None,
         })
         .collect()
@@ -277,7 +277,7 @@ pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
 /// Device `d`'s footprint, wherever it is placed.
 pub fn footprint_of(doc: &Document, d: DeviceId) -> Option<Footprint> {
     doc.representations_of(Subject::Device(d)).find_map(|(rep, r)| match (&r.form, r.role) {
-        (Form::Footprint(place), Role::Footprint) => Some(Footprint { rep, device: d, place: *place }),
+        (Form::Footprint(place), Role::Footprint) => Some(Footprint { rep, device: d, place: place.clone() }),
         _ => None,
     })
 }
@@ -404,7 +404,7 @@ pub const LABEL_LAYER: &str = "ECAD-PANEL-LABELS";
 pub fn footprint_at(doc: &Document, rep: RepresentationId) -> Option<Footprint> {
     let r = doc.representations().get(&rep)?;
     match (&r.form, r.subject) {
-        (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+        (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: place.clone() }),
         _ => None,
     }
 }

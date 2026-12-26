@@ -70,6 +70,7 @@ mod items {
                 profile: RailProfile::Ts35x7_5,
                 part: Default::default(),
             },
+            in_3d: None,
         };
         let place = PanelPlacement { face: Face::Plate, at: FacePt::new(60.0, 600.0), rail: Some(RAIL), ..Default::default() };
         doc.edit_parts(|p| {
@@ -79,7 +80,7 @@ mod items {
                 description: None,
                 subject: Subject::Device(DeviceId(0x50)),
                 page: PageId(0x30),
-                form: Form::Footprint(place),
+                form: Form::Footprint(place.clone()),
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
@@ -89,7 +90,7 @@ mod items {
         let ops = plan_delete_panel_item(&doc, RAIL).unwrap();
         assert_eq!(ops.len(), 2, "{ops:?}");
         let Op::ModifyRepresentation { after, .. } = &ops[0] else { panic!("the footprint first: {ops:?}") };
-        let Form::Footprint(p) = after.form else { panic!("a footprint") };
+        let Form::Footprint(p) = &after.form else { panic!("a footprint") };
         assert_eq!((p.rail, p.at), (None, place.at));
         assert!(matches!(ops[1], Op::DeletePanelItem { id: RAIL, .. }));
         assert!(plan_delete_panel_item(&doc, PanelItemId(0x99)).is_err());

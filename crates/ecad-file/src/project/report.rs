@@ -96,6 +96,8 @@ pub struct Report {
     pub lost_underlays: Vec<String>,
     /// The names of the pictures whose bytes a damaged file has lost.
     pub lost_pictures: Vec<String>,
+    /// How many part views of panels from 3D a damaged file has lost.
+    pub lost_views: usize,
     /// Which state is shown, when the file did not open whole ([`super::Project::open_sound`]).
     pub shown: Option<Shown>,
 }
@@ -141,7 +143,7 @@ impl Report {
             (None, None) => s.push_str(", and whether its last changes are here is not known"),
         }
         match self.lost_underlays.as_slice() {
-            [] if self.lost_pictures.is_empty() => s.push_str(". Save As makes a sound new file from it."),
+            [] if self.lost_pictures.is_empty() && self.lost_views == 0 => s.push_str(". Save As makes a sound new file from it."),
             [] => {}
             [page] => s.push_str(&format!(
                 ". The kept drawing of the underlay on page {page} is lost. Save As makes a sound new file from the rest, without that underlay."
@@ -159,6 +161,11 @@ impl Report {
                 ". The pictures {} are lost: Save As makes a sound new file, and Replace puts each picture back there.",
                 names.join(", ")
             )),
+        }
+        match self.lost_views {
+            0 => {}
+            1 => s.push_str(". A part view of a panel from 3D is lost: Save As makes a sound new file without it."),
+            n => s.push_str(&format!(". {n} part views of panels from 3D are lost: Save As makes a sound new file without them.")),
         }
         Some(s)
     }

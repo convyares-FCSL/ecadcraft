@@ -268,7 +268,7 @@ impl Generic for PlaceFootprintCmd {
             }),
             None => None,
         };
-        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail };
+        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail, in_3d: None };
         if !place.is_valid() {
             return Err(CmdError::refused("A footprint's centre must be within 100 m."));
         }
@@ -326,7 +326,9 @@ pub(super) fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
     doc.representations()
         .iter()
         .filter_map(|(rep, r)| match (&r.form, r.subject) {
-            (Form::Footprint(place), Subject::Device(device)) if place.rail == Some(rail) => Some(Footprint { rep: *rep, device, place: *place }),
+            (Form::Footprint(place), Subject::Device(device)) if place.rail == Some(rail) => {
+                Some(Footprint { rep: *rep, device, place: place.clone() })
+            }
             _ => None,
         })
         .collect()
@@ -392,7 +394,7 @@ fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], f
     let mut ops = Vec::new();
     if before.is_rail() {
         for f in on_rail(doc, id) {
-            let place = PanelPlacement { face: after.face, at: shifted(f.place.at, by), ..f.place };
+            let place = PanelPlacement { face: after.face, at: shifted(f.place.at, by), ..f.place.clone() };
             ops.extend(place_op(doc, &f, place));
         }
     }
@@ -419,18 +421,19 @@ impl Generic for PanelMoveCmd {
             }
             Subjected::Footprint(f, e) => {
                 let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
-                let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place };
+                let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place.clone() };
                 super::has_face(doc, e, place.face)?;
                 place.rail = rail_after(doc, e, f.device, &place);
                 if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
                     place.at = on_centre_line(r, place.at);
                 }
                 let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
+                let face = place.face;
                 let mut ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
                 let planned = propose(doc, &ops, cx.ids, f.device, page, enc, &mode)?;
                 ops.extend(planned.ops.iter().cloned());
                 let t = tag(doc, f.device);
-                let head = format!("Moved {t} on {} {}.", code(doc, enc), face_text(place.face));
+                let head = format!("Moved {t} on {} {}.", code(doc, enc), face_text(face));
                 let message = with_proposal(doc, head, f.device, enc, &planned);
                 let proposed = Some(proposals::reply(doc, &planned));
                 if ops.is_empty() {
@@ -485,7 +488,7 @@ impl Generic for PanelRotateCmd {
         let doc = cx.doc;
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Footprint(f, e) => {
-                let place = PanelPlacement { turn: f.place.turn.next(), ..f.place };
+                let place = PanelPlacement { turn: f.place.turn.next(), ..f.place.clone() };
                 let ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
                 let cp = doc.enclosures().get(&e).map_or_else(String::new, |x| code(doc, x));
                 let t = tag(doc, f.device);
@@ -513,7 +516,7 @@ impl Generic for PanelRotateCmd {
                 let mut ops = Vec::new();
                 if before.is_rail() {
                     for f in on_rail(doc, id) {
-                        let place = PanelPlacement { at: turned(f.place.at, origin), turn: f.place.turn.next(), ..f.place };
+                        let place = PanelPlacement { at: turned(f.place.at, origin), turn: f.place.turn.next(), ..f.place.clone() };
                         ops.extend(place_op(doc, &f, place));
                     }
                 }
@@ -587,8 +590,13 @@ impl Request for CloseUpCmd {
 pub fn plan_close_up(doc: &Document, rail: PanelItemId) -> Result<Vec<Op>, CmdError> {
     let it = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
     let PanelItemKind::Rail { axis, .. } = it.kind else { return Err(CmdError::refused("Only a rail closes up.")) };
-    let mut on: Vec<(Footprint, crate::panel::geometry::Rect)> =
-        on_rail(doc, rail).into_iter().map(|f| (f, crate::panel::footprint_area(doc, &f))).collect();
+    let mut on: Vec<(Footprint, crate::panel::geometry::Rect)> = on_rail(doc, rail)
+        .into_iter()
+        .map(|f| {
+            let area = crate::panel::footprint_area(doc, &f);
+            (f, area)
+        })
+        .collect();
     on.sort_by(|a, b| a.1.along(axis).0.total_cmp(&b.1.along(axis).0));
     let mut ops = Vec::new();
     let mut end: Option<f64> = item_rect(&it.kind).map(|r| r.along(axis).0);
@@ -600,7 +608,7 @@ pub fn plan_close_up(doc: &Document, rail: PanelItemId) -> Result<Vec<Op>, CmdEr
             Axis::Horizontal => FacePt::new(f.place.at.x.0 + shift, f.place.at.y.0),
             Axis::Vertical => FacePt::new(f.place.at.x.0, f.place.at.y.0 + shift),
         };
-        ops.extend(place_op(doc, &f, PanelPlacement { at, ..f.place }));
+        ops.extend(place_op(doc, &f, PanelPlacement { at, ..f.place.clone() }));
     }
     Ok(ops)
 }

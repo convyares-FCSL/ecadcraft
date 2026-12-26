@@ -4,6 +4,7 @@ pub(crate) mod device_types;
 pub(crate) mod devices;
 pub(crate) mod image;
 pub(crate) mod panel;
+pub(crate) mod panel_in_3d;
 pub(crate) mod panel_labels;
 pub(crate) mod plc;
 pub(crate) mod power;

@@ -69,6 +69,7 @@ fn rail(e: EnclosureId, face: Face) -> PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        in_3d: None,
     }
 }
 
@@ -78,7 +79,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         description: None,
         subject: Subject::Device(device),
         page,
-        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail }),
+        form: Form::Footprint(PanelPlacement { face, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R0, rail, in_3d: None }),
         role: Role::Footprint,
         items: Vec::new(),
         connection_points: Default::default(),
@@ -129,12 +130,14 @@ fn every_panel_op_is_undone_by_its_inverse() {
             fill_limit: Some(Percent(50.0)),
             part: ecad_model::objects::parts::PartLine::default(),
         },
+        in_3d: None,
     };
     let cut = PanelItem {
         enclosure: e,
         face: Face::Door,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+        in_3d: None,
     };
     let dim = PanelItem {
         enclosure: e,
@@ -146,6 +149,7 @@ fn every_panel_op_is_undone_by_its_inverse() {
             axis: Axis::Horizontal,
             offset: Mm(-20.0),
         },
+        in_3d: None,
     };
     let bigger = Enclosure { size: Size3::new(800.0, 1000.0, 300.0), ..enclosure(f.cp1) };
     let mut moved = rail(e, Face::Plate);
@@ -311,7 +315,7 @@ fn datasheet_values_are_numbers_and_a_pitch_is_a_strips() {
 fn panel_records_are_read_strictly() {
     let e = EnclosureId(1);
     let r = PanelItemId(2);
-    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
+    let item = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
     let cases: Vec<(String, PanelItem)> = vec![
         (
             format!(
@@ -323,6 +327,7 @@ fn panel_records_are_read_strictly() {
                 face: Face::Door,
                 note: Some(ecad_model::objects::panel::ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                in_3d: None,
             },
         ),
         (
@@ -369,7 +374,7 @@ fn panel_records_are_read_strictly() {
     ] {
         assert!(serde_json::from_str::<PanelItem>(&not_stored).is_err(), "{not_stored}");
     }
-    let placed = PanelPlacement { face: Face::Door, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None };
+    let placed = PanelPlacement { face: Face::Door, at: FacePt::new(10.0, 20.0), turn: QuarterTurn::R90, rail: None, in_3d: None };
     let text = serde_json::to_string(&Form::Footprint(placed)).unwrap();
     assert_eq!(text, r#"{"Footprint":{"face":"door","at":{"x":10.0,"y":20.0},"turn":"90"}}"#);
     assert!(serde_json::from_str::<Form>(&text.replace("\"90\"", "\"45\"")).is_err());

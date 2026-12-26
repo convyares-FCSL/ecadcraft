@@ -809,6 +809,7 @@ pub(crate) fn fixture() -> Fixture {
             face: ecad_model::objects::panel::Face::Plate,
             kind: ecad_model::objects::panel::PanelItemKind::Busbar { rail, from: device, to: device, part },
             note: Some("Busbar".parse().unwrap()),
+            in_3d: None,
         };
         let id = f.ids.fresh();
         f.commit("Busbar", vec![Op::CreatePanelItem { id, item }]);
@@ -832,8 +833,14 @@ pub(crate) fn fixture() -> Fixture {
                 part: Default::default(),
             },
             note: None,
+            in_3d: None,
         };
-        let view = PanelView { faces: ViewFaces::Plate, crop: Crop::Rails { first: rail, last: second }, cable_entry: Default::default() };
+        let view = PanelView {
+            faces: ViewFaces::Plate,
+            crop: Crop::Rails { first: rail, last: second },
+            cable_entry: Default::default(),
+            device_detail: Default::default(),
+        };
         let page = Page { kind: PageKind::PanelLayout { enclosure, scale: Scale::S2, view }, ..Page::titled("Panel +CP1 rails 1, 2").unwrap() };
         f.commit("Rail band page", vec![Op::CreatePanelItem { id: second, item }, Op::AddPage { id: band, page, index }]);
     }
@@ -1313,11 +1320,23 @@ fn images(f: &mut Fixture) -> Vec<Op> {
     ]
 }
 
+/// What stands for the bytes of a device's part view, and of the plate's and the door's: the file layer reads none.
+pub(crate) const DEVICE_VIEW: &[u8] = br#"{"a device's part view":true}"#;
+pub(crate) const PLATE_VIEW: &[u8] = br#"{"a plate's part view":true}"#;
+pub(crate) const DOOR_VIEW: &[u8] = br#"{"a door's part view":true}"#;
+
 /// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the
 /// first device and its footprint on the rail: every panel record with every field written out.
 fn panel(f: &mut Fixture) -> Vec<Op> {
     use ecad_model::geometry::units::{Amps, Celsius, Mm, Percent, Watts};
+    use ecad_model::objects::panel::in_3d::*;
     use ecad_model::objects::panel::*;
+    use ecad_model::objects::underlay::{Asset, AssetHash};
+    let [device_view, plate_view, door_view] = [DEVICE_VIEW, PLATE_VIEW, DOOR_VIEW].map(|bytes| {
+        let hash = AssetHash(ecad_file::schema::asset_hash(bytes));
+        f.ledger.keep_asset(hash, Asset { media: PART_VIEW_MEDIA.into(), bytes: bytes.into() });
+        hash
+    });
     let (loc, e, page, rail, duct, cut, dim, fp): (
         LocationId,
         EnclosureId,
@@ -1449,8 +1468,20 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             ..Default::default()
         }),
         user: Default::default(),
+        in_3d: None,
     };
     let mut enclosure_entry = enclosure.clone();
+    enclosure_entry.in_3d = Some(Box::new(EnclosureIn3d {
+        link: LinkTo3d::Detached,
+        taken: DrawingFingerprint(AssetHash([0x3D; 32])),
+        size: Size3::new(600.0, 800.0, 260.0),
+        plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: plate_view },
+        door: Some(SheetIn3d { size: Size2::new(598.0, 798.0), view: door_view }),
+        left_out: vec![
+            LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice },
+            LeftOut { name: "-F9".parse().unwrap(), why: WhyLeftOut::OnFace(OtherFace::Left) },
+        ],
+    }));
     if let Some(h) = enclosure_entry.heat.as_mut() {
         h.transfer = Some(ecad_model::objects::power::HeatTransfer::Entry(steel.clone()));
         h.inside_limit = Some(Celsius(40.0));
@@ -1460,7 +1491,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
             right: ecad_model::objects::power::SideFit::Free,
         };
     }
-    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind, note: None, in_3d: None };
     let index = doc.page_order().len();
     let (cable_types, fuses): (PageId, PageId) = (f.ids.fresh(), f.ids.fresh());
     let mut ops = Op::of_project(&before, &after);
@@ -1495,13 +1526,23 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         Op::AddPage { id: fuses, page: Page { kind: PageKind::Generated(GenKind::Fuses), ..Page::titled("Fuses").unwrap() }, index: index + 2 },
         Op::CreatePanelItem {
             id: rail,
-            item: at(PanelItemKind::Rail {
-                from: FacePt::new(20.0, 600.0),
-                length: Mm(500.0),
-                axis: Axis::Horizontal,
-                profile: RailProfile::Ts35x15,
-                part: part(),
-            }),
+            item: PanelItem {
+                in_3d: Some(ItemIn3d::Rail {
+                    face: Face::Plate,
+                    from: FacePt::new(20.0, 600.0),
+                    axis: Axis::Horizontal,
+                    length: Mm(480.0),
+                    profile: RailProfile::Ts35x7_5,
+                    part_no: Some("RAIL-35".parse().unwrap()),
+                }),
+                ..at(PanelItemKind::Rail {
+                    from: FacePt::new(20.0, 600.0),
+                    length: Mm(500.0),
+                    axis: Axis::Horizontal,
+                    profile: RailProfile::Ts35x15,
+                    part: part(),
+                })
+            },
         },
         Op::AddPage {
             id: detail,
@@ -1509,7 +1550,12 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 kind: PageKind::PanelLayout {
                     enclosure: e,
                     scale: Scale::S2,
-                    view: PanelView { faces: ViewFaces::Plate, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
+                    view: PanelView {
+                        faces: ViewFaces::Plate,
+                        crop: Crop::Rail(rail),
+                        cable_entry: ecad_model::objects::panel::CableEntry::Hidden,
+                        device_detail: DeviceDetail::Off,
+                    },
                 },
                 panel_labels: labels(rail),
                 ..Page::titled("Panel +CP1 rail").unwrap()
@@ -1518,16 +1564,28 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
         Op::CreatePanelItem {
             id: duct,
-            item: at(PanelItemKind::Trunking {
-                from: FacePt::new(20.0, 500.5),
-                length: Mm(640.0),
-                axis: Axis::Vertical,
-                width: Mm(60.0),
-                depth: Mm(80.0),
-                style: TrunkingStyle::Closed,
-                fill_limit: Some(Percent(50.0)),
-                part: part(),
-            }),
+            item: PanelItem {
+                in_3d: Some(ItemIn3d::Trunking {
+                    face: Face::Plate,
+                    from: FacePt::new(20.0, 500.5),
+                    axis: Axis::Vertical,
+                    length: Mm(640.0),
+                    width: Mm(40.0),
+                    depth: Mm(80.0),
+                    style: TrunkingStyle::Slotted,
+                    part_no: Some("TR-40-80".parse().unwrap()),
+                }),
+                ..at(PanelItemKind::Trunking {
+                    from: FacePt::new(20.0, 500.5),
+                    length: Mm(640.0),
+                    axis: Axis::Vertical,
+                    width: Mm(60.0),
+                    depth: Mm(80.0),
+                    style: TrunkingStyle::Closed,
+                    fill_limit: Some(Percent(50.0)),
+                    part: part(),
+                })
+            },
         },
         Op::CreatePanelItem {
             id: cut,
@@ -1536,6 +1594,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 face: Face::Door,
                 note: Some(ItemNote::new("Fan").unwrap()),
                 kind: PanelItemKind::CutOut { at: FacePt::new(300.0, 400.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+                in_3d: Some(ItemIn3d::CutOut {
+                    face: Face::Door,
+                    at: FacePt::new(301.0, 400.0),
+                    shape: CutOutShape::Rect { width: Mm(22.5), height: Mm(30.0) },
+                }),
             },
         },
         Op::CreatePanelItem {
@@ -1555,7 +1618,21 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 description: None,
                 subject: Subject::Device(placed),
                 page,
-                form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),
+                form: Form::Footprint(PanelPlacement {
+                    face: Face::Plate,
+                    at: FacePt::new(100.0, 600.0),
+                    turn: QuarterTurn::R90,
+                    rail: Some(rail),
+                    in_3d: Some(Box::new(DeviceIn3d {
+                        face: Face::Plate,
+                        at: FacePt::new(110.0, 596.5),
+                        turn: QuarterTurn::R90,
+                        size: DeviceSize::new(45.0, 98.0, Some(75.0)),
+                        part_no: Some("CON-45-A".parse().unwrap()),
+                        front: Mm(82.5),
+                        picture: Picture { view: device_view, fits: Size2::new(45.0, 90.0) },
+                    })),
+                }),
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),

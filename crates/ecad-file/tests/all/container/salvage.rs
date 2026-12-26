@@ -12,6 +12,7 @@ use crate::container::files::TempDir;
 use ecad_file::disk::{DiskError, DiskProject, OpenFailure, OpenedDisk};
 use ecad_file::schema::{BranchId, RowKind};
 use ecad_file::{OpenError, Project, Store};
+use ecad_model::objects::underlay::AssetHash;
 use ecad_model::*;
 use ecad_store::dev::power::Rng;
 
@@ -223,6 +224,52 @@ fn one_damaged_place_costs_no_more_than_it_must() {
     judge(&dir, "named", &twice, &truth).unwrap();
     let copy = Store::open(&dir.path("named-copy.ecad"), false).unwrap();
     assert_eq!(copy.reader().unwrap().versions(main, RowKind::VERSION).unwrap(), versions);
+}
+
+/// A rescued file that lost a part view of the panel says so and keeps the panel's record and the other views, with its
+/// history (the last step damaged) and without it (an earlier step damaged).
+#[test]
+fn a_lost_part_view_is_counted_and_the_other_views_are_kept() {
+    let dir = TempDir::new("salvage-views");
+    let (bytes, truth) = sound(&dir);
+    let main = BranchId::main_of(PROJECT.0);
+    let [device, plate, door] = [DEVICE_VIEW, PLATE_VIEW, DOOR_VIEW].map(ecad_file::schema::asset_hash);
+    let view = row(&bytes, |t, k| t == "assets" && k == device);
+    // Inside its bytes: the media type comes first in the row, and no hash covers it.
+    let without_view = damage_at(&bytes, &view, view.len() - 3, How::Byte);
+    // By itself it is not looked for: the project opens for writing.
+    let o = judge(&dir, "view", &without_view, &truth).unwrap();
+    assert!(o.damage.is_none(), "{o:?}");
+    for (name, seq, steps_kept) in [("view-last", truth.head(), true), ("view-middle", truth.head() - 60, false)] {
+        let key = ecad_file::schema::tx_key(main, seq);
+        let step = row(&bytes, |t, k| t == "transactions" && k == key);
+        let damaged = damage(&without_view, &step, How::Byte);
+        let p = dir.path(&format!("{name}.ecad"));
+        let copy = dir.path(&format!("{name}-copy.ecad"));
+        std::fs::write(&p, &damaged).unwrap();
+        let mut o = open(&p).unwrap();
+        // A damaged step before the snapshot is found beside the open project.
+        if steps_kept {
+            assert_eq!(o.report.lost_views, 1, "{name}: {:?}", o.report);
+            assert!(
+                o.report.damaged_sentence(|t| t.to_string()).is_some_and(|s| s.contains("A part view of a panel from 3D is lost")),
+                "{name}: {:?}",
+                o.report
+            );
+        } else {
+            o.project.refuse_damaged_history();
+        }
+        let shown = o.ledger.document().clone();
+        o.project.save_as(&copy, &mut o.ledger, Some(1), WRITER).unwrap();
+        drop(o);
+        let again = open(&copy).unwrap();
+        assert!(again.project.read_only().is_none(), "{name}: {:?}", again.report);
+        assert_eq!(again.ledger.head() > 1, steps_kept, "{name}");
+        let (a, b) = (again.ledger.document(), &shown);
+        assert_eq!((a.enclosures(), a.panel_items(), a.representations()), (b.enclosures(), b.panel_items(), b.representations()), "{name}");
+        let has = |hash| again.project.project().has_asset(&AssetHash(hash)).unwrap();
+        assert_eq!([has(device), has(plate), has(door)], [false, true, true], "{name}");
+    }
 }
 
 #[test]

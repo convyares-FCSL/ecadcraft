@@ -54,7 +54,7 @@ fn project() -> Document {
             Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4, view: Default::default() }, ..Page::titled("Panel").unwrap() },
         );
         p.page_order.push(PAGE);
-        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None };
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind, note: None, in_3d: None };
         p.panel_items.insert(
             RAIL,
             item(PanelItemKind::Rail {
@@ -93,7 +93,7 @@ fn project() -> Document {
             description: None,
             subject: Subject::Device(d),
             page: PAGE,
-            form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
+            form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail, in_3d: None }),
             role: Role::Footprint,
             items: Vec::new(),
             connection_points: Default::default(),

@@ -13,11 +13,12 @@ use crate::chain::{self, Hash};
 use crate::records;
 
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
-/// meta. **Every change of the file format bumps it** (a record's fields or meaning, an op, a
-/// canonical form, a model type's shape as a snapshot chunk stores it); a file of any other number
-/// is refused ([`crate::OpenError::OtherVersion`]). A test pins this number with two
-/// hashes of the golden fixture, its last transaction and its snapshot's chunks (the crate doc
-/// says what they cover), so a changed format with the old number fails there.
+/// meta. **It moves once per release**: the first change of the file format after a release (a record's
+/// fields or meaning, an op, a canonical form, a model type's shape as a snapshot chunk stores it) bumps
+/// it, and later ones in that release keep the number. A file of any other number is refused
+/// ([`crate::OpenError::OtherVersion`]). A test pins this number with two hashes of the golden fixture, its
+/// last transaction and its snapshot's chunks (the crate doc says what they cover), so no change of the
+/// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
 pub const SCHEMA_VERSION: u64 = 13;

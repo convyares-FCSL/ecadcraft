@@ -285,6 +285,9 @@ pub(super) fn open(view: Option<(Reader, Arc<Store>)>, again: Again<'_>, seed: u
                 l.report.lost_pictures.push(i.name.to_string());
             }
         }
+        for view in l.ledger.document().part_views() {
+            l.report.lost_views += usize::from(!r.has_asset(&view.0)?);
+        }
         let why = format!("the file is damaged ({})", found.detail);
         l.damage = Some(why.clone());
         l.report.damage = Some(found);

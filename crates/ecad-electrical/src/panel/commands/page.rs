@@ -116,7 +116,7 @@ fn plan_detail_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         kind: PageKind::PanelLayout {
             enclosure,
             scale: DETAIL_SCALE,
-            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden },
+            view: PanelView { faces, crop: Crop::Rail(rail), cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() },
         },
         page_type,
         title: title_in(doc, &shown, Some(name)),
@@ -147,7 +147,7 @@ fn plan_window_page(doc: &Document, loc: ecad_model::LocationId, location: &str,
         Face::Plate => ViewFaces::Plate,
         Face::Door => ViewFaces::Door,
     };
-    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden };
+    let view = PanelView { faces, crop, cable_entry: ecad_model::objects::panel::CableEntry::Hidden, ..Default::default() };
     if let Some(why) = view.problem() {
         return Err(CmdError::refused(format!("That is not a view a page can show: {why}.")));
     }

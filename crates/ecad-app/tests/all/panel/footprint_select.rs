@@ -17,7 +17,7 @@ fn run(h: &mut H, cmd: &str, params: Value) -> Value {
 /// The footprint of `rep` as it sits now.
 fn placement(h: &mut H, rep: ecad_model::RepresentationId) -> PanelPlacement {
     let d = doc(h);
-    *d.representations()[&rep].form.footprint().expect("a footprint")
+    d.representations()[&rep].form.footprint().expect("a footprint").clone()
 }
 
 #[test]

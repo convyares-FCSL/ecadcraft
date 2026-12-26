@@ -21,8 +21,8 @@ use crate::store::{Reader, Store};
 use ecad_model::naming::tag::HighWater;
 
 /// The assets `txs` name that `has` does not hold yet, from the bytes the ledger kept this session or its
-/// history's store. An image whose bytes are lost, here and in the file, is passed over: Checks names it, and the
-/// rest of the project still saves.
+/// history's store. A picture (an image's bytes, a part view) that is lost, here and in the file, is passed
+/// over: the rest of the project still saves.
 ///
 /// # Errors
 /// A drawing from 3D neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
@@ -32,13 +32,13 @@ pub(crate) fn asset_rows(
     let mut rows = Vec::new();
     let mut named = BTreeSet::new();
     for op in txs.iter().flat_map(|t| t.ops.iter()) {
-        let images = op.images();
+        let pictures = op.pictures();
         for hash in op.assets() {
             if !named.insert(hash.0) || has(&hash.0)? {
                 continue;
             }
             let found = ledger.asset(&hash);
-            if images.contains(&hash) {
+            if pictures.contains(&hash) {
                 rows.extend(found.filter(|a| asset_hash(&a.bytes) == hash.0).map(|asset| Row::Asset { hash: hash.0, asset }));
             } else {
                 let asset = found.ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;

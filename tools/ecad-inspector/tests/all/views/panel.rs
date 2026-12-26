@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::geometry::units::Mm;
+use ecad_model::objects::panel::in_3d::*;
 use ecad_model::objects::panel::{
     Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale,
     Size2, Size3,
 };
 use ecad_model::objects::panel_labels::{LabelKey, LabelLook, LabelPlace, LabelShows, Labelled, Offset, PanelLabels};
+use ecad_model::objects::underlay::{Asset, AssetHash};
 use ecad_model::{
     Author, Device, DeviceId, EnclosureId, Form, IdAllocator, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId,
     Representation, RepresentationId, Role, Subject,
@@ -18,10 +20,14 @@ use ecad_model::{
 
 use crate::common::*;
 
+const PART_VIEW: &[u8] = br#"{"a device's part view":true}"#;
+
 #[test]
 fn panel_records_are_shown_raw_and_readable() {
     let dir = TempDir::new("panel-records");
     let mut l = history();
+    let view = AssetHash(ecad_file::schema::asset_hash(PART_VIEW));
+    l.keep_asset(view, Asset { media: PART_VIEW_MEDIA.into(), bytes: PART_VIEW.into() });
     let mut ids = IdAllocator::seeded(0x9a10);
     let (loc, e, page, rail, device, fp): (LocationId, EnclosureId, PageId, PanelItemId, DeviceId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
@@ -40,7 +46,20 @@ fn panel_records_are_shown_raw_and_readable() {
         [
             Op::of_project(&before, &after),
             vec![
-                Op::CreateEnclosure { id: e, enclosure: Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) },
+                Op::CreateEnclosure {
+                    id: e,
+                    enclosure: Enclosure {
+                        in_3d: Some(Box::new(EnclosureIn3d {
+                            link: LinkTo3d::Detached,
+                            taken: DrawingFingerprint(AssetHash([0x3D; 32])),
+                            size: Size3::new(600.0, 800.0, 260.0),
+                            plate: SheetIn3d { size: Size2::new(530.0, 730.0), view },
+                            door: None,
+                            left_out: vec![LeftOut { name: "Earth bar".parse().unwrap(), why: WhyLeftOut::NoDevice }],
+                        })),
+                        ..Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0))
+                    },
+                },
                 Op::AddPage {
                     id: page,
                     page: Page {
@@ -62,6 +81,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        in_3d: None,
                     },
                 },
                 Op::AddPage {
@@ -73,6 +93,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             view: ecad_model::objects::panel::PanelView {
                                 faces: ecad_model::objects::panel::ViewFaces::Plate,
                                 crop: ecad_model::objects::panel::Crop::Rail(rail),
+                                device_detail: ecad_model::objects::panel::DeviceDetail::Off,
                                 ..Default::default()
                             },
                         },
@@ -94,6 +115,7 @@ fn panel_records_are_shown_raw_and_readable() {
                             profile: RailProfile::Ts35x7_5,
                             part: Default::default(),
                         },
+                        in_3d: None,
                     },
                 },
                 // A page of the band holding both rails.
@@ -139,6 +161,15 @@ fn panel_records_are_shown_raw_and_readable() {
                             at: FacePt::new(100.0, 600.0),
                             turn: QuarterTurn::R90,
                             rail: Some(rail),
+                            in_3d: Some(Box::new(DeviceIn3d {
+                                face: Face::Plate,
+                                at: FacePt::new(110.0, 596.5),
+                                turn: QuarterTurn::R0,
+                                size: ecad_model::objects::panel::DeviceSize::new(45.0, 98.0, Some(75.0)),
+                                part_no: Some("CON-45-A".parse().unwrap()),
+                                front: Mm(82.5),
+                                picture: Picture { view, fits: Size2::new(45.0, 90.0) },
+                            })),
                         }),
                         role: Role::Footprint,
                         items: Vec::new(),
@@ -177,6 +208,14 @@ fn panel_records_are_shown_raw_and_readable() {
         "\"footprint\":{\"at\"",
         "\"turn\":\"90\"",
         "\"note\":\"Motor starters\"",
+        // What 3D last said, by name.
+        "\"in_3d\":{\"at\":{\"x\":110,\"y\":596.5}",
+        "\"front\":82.5",
+        "\"part_no\":\"CON-45-A\"",
+        "\"picture\":{\"fits\":{\"height\":90,\"width\":45},\"view\":\"",
+        "\"link\":\"detached\"",
+        "\"left_out\":[{\"name\":\"Earth bar\",\"why\":\"no_device\"}]",
+        "\"device_detail\":\"off\"",
         "\"faces\":\"plate\"",
         // The page's labels: the rule for each, and the one dragged.
         "\"bom_ref\":\"balloon\"",
@@ -190,6 +229,15 @@ fn panel_records_are_shown_raw_and_readable() {
     }
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+    // The part view: its media type and its text, and its bytes as they are.
+    let assets = ask(s, serde_json::json!({"op": "rows", "table": "assets", "count": 10}));
+    let key = assets["ok"]["rows"][0]["key"].as_str().expect("the part view").to_string();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "assets", "key": key, "form": "readable"})).to_string();
+    for want in ["application/vnd.ecad.part-view+json", "a device's part view"] {
+        assert!(readable.contains(want), "{want} in the readable asset: {readable}");
+    }
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "assets", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw asset");
     let summary = ask(s, serde_json::json!({"op": "summary"}));
     assert!(summary.get("ok").is_some(), "{summary}");
 }

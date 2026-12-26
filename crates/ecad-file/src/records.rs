@@ -1409,7 +1409,7 @@ impl From<&m::Representation> for Representation {
             form: match &r.form {
                 m::Form::Drawn => Form::Drawn,
                 m::Form::Symbol => Form::Symbol,
-                m::Form::Footprint(p) => Form::Footprint(*p),
+                m::Form::Footprint(p) => Form::Footprint(p.clone()),
                 m::Form::Slash { cores } => Form::Slash { cores: cores.clone() },
             },
             role: r.role,

@@ -151,7 +151,9 @@ fn finish_noted(
 fn finish_carrying(
     doc: &Document, look: &'static dyn Look, t: Target, kind: PanelItemKind, note: Option<ItemNote>, carried: Vec<Op>,
 ) -> Result<Outcome<PanelItemReply>, CmdError> {
-    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note };
+    // What 3D last said stays: the item changed here, not there.
+    let in_3d = t.before.as_ref().and_then(|b| b.in_3d.clone());
+    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind, note, in_3d };
     if let Some(why) = item.problem() {
         return Err(CmdError::refused(format!("It cannot be so: {why}.")));
     }
@@ -298,7 +300,7 @@ impl Generic for RailCmd {
             }
             let by = (from.x.0 - old.x.0, from.y.0 - old.y.0);
             for f in on {
-                let place = ecad_model::PanelPlacement { at: FacePt::new(f.place.at.x.0 + by.0, f.place.at.y.0 + by.1), ..f.place };
+                let place = ecad_model::PanelPlacement { at: FacePt::new(f.place.at.x.0 + by.0, f.place.at.y.0 + by.1), ..f.place.clone() };
                 carried.extend(super::footprints::place_op(cx.doc, &f, place));
             }
         }
@@ -749,7 +751,7 @@ pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>
         if let Form::Footprint(place) = &r.form
             && place.rail == Some(id)
         {
-            let after = ecad_model::Representation { form: Form::Footprint(ecad_model::PanelPlacement { rail: None, ..*place }), ..r.clone() };
+            let after = ecad_model::Representation { form: Form::Footprint(ecad_model::PanelPlacement { rail: None, ..place.clone() }), ..r.clone() };
             ops.push(Op::ModifyRepresentation { id: *rep, before: r.clone(), after });
         }
     }
