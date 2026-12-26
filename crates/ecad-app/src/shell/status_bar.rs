@@ -55,9 +55,14 @@ const SAID_CLEAR: f32 = 220.0;
 /// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
 /// own on screen (a table copied as CSV).
 pub(crate) fn say(ctx: &egui::Context, words: &str) {
+    read_out(ctx, words);
+    ecad_widgets::live::announce(ctx, words);
+}
+
+/// Show `words` there without announcing them: a value that changes with the pointer.
+pub(crate) fn read_out(ctx: &egui::Context, words: &str) {
     let now = ctx.input(|i| i.time);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(SAID), (words.to_string(), now)));
-    ecad_widgets::live::announce(ctx, words);
 }
 
 /// The issued revision open read-only (its words are its name), beside Back to current.
@@ -187,7 +192,7 @@ impl App {
             let pending = ecad_electrical::releases::revisions::pending_rev(doc);
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
             let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
-            let sheet = sheet.preset_name().map_or_else(|| format!("{}×{}", sheet.width, sheet.height), str::to_string);
+            let sheet = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
             ((last, pending, dirty), sheet, doc.devices().len())
         });
         if let Ok((rev, sheet, devices)) = facts {

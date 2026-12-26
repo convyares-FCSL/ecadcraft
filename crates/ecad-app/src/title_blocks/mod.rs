@@ -283,7 +283,7 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
-                Some(s) => tr!("title_blocks.sheet_landscape", sheet = ecad_electrical::title_blocks::sheet_name(&s).to_string()),
+                Some(s) => crate::settings::pages::sheet_words(&s),
                 None => tr!("title_blocks.any_sheet").to_string(),
             };
             let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };

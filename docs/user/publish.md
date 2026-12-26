@@ -149,8 +149,8 @@ are `setdefault` with `print.draft`, `print.draft_text` and `print.date`, and a 
 
 ## Paper and large books
 
-Each sheet is printed on the smallest ISO A paper it fits. A sheet that is not exactly that size is
-printed fitted, and the result says so.
+Each sheet is printed on the paper of its size, landscape or portrait, so one PDF may mix sizes. A custom size is
+printed fitted on the smallest ISO A paper that holds it, and the result says so.
 
 A book of any size is one PDF. To split it, set **Sheets in one PDF** in **Settings ▸ Sheet and frame**
 (`print.sheets_per_file`): a longer book is then written as volumes, `name.pdf`, `name-2.pdf`, …, breaking between pages
@@ -187,4 +187,3 @@ An agent cannot give a `folder`: without one, `exportdxf` returns each file as d
 - Page numbering options are greyed: they come later.
 - The page a title block or a panel detail names is not a link.
 - Pages print in book order only: reordering comes with output sets.
-- No A4 or portrait sheets.

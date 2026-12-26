@@ -10,6 +10,7 @@
 
 use crate::common::place;
 use crate::common::{H, id, pts};
+use crate::history::branches_and_versions::{TempDir, saved};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, EntityStore};
 use ecad_canvas::geom::{Bounds2, Mat3, Vec2};
@@ -965,4 +966,33 @@ fn a_missing_value_prints_black_in_screen_colours() {
         generated.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == MISSING) && e.common.color == Color::Index(FLAGGED_PRINT_ACI))
     );
     assert!(generated.iter().all(|e| e.common.color != Color::Index(FLAGGED_ACI)), "no yellow left in print");
+}
+
+/// One book of an ISO, a turned and a US sheet: each page of the PDF is the size of its own paper, in points.
+#[test]
+fn each_page_of_a_mixed_book_is_its_own_size() {
+    let d = TempDir::new("mixed-sizes");
+    let (mut h, _path) = saved(&d, 5301);
+    let first = h.first_page();
+    let mut sheets = vec![(first, "A3", (1190.55, 841.89))];
+    for (sheet, points) in [("A4 portrait", (595.28, 841.89)), ("Letter", (792.0, 612.0)), ("ANSI B portrait", (792.0, 1224.0))] {
+        let page: PageId = id(&h.run("newpage", json!({"title": sheet})).unwrap(), "page");
+        sheets.push((page, sheet, points));
+    }
+    for (page, sheet, _) in &sheets {
+        h.run("pageprops", json!({"page": page.hex(), "sheet": sheet})).unwrap();
+    }
+    let file = d.path("book.pdf");
+    h.run("printbook", json!({"path": file})).unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(&file).unwrap()).into_owned();
+    let sizes: Vec<Vec<f64>> = pdf
+        .split("/MediaBox")
+        .skip(1)
+        .map(|t| t.trim_start().trim_start_matches('[').split(']').next().unwrap().split_whitespace().map(|n| n.parse().unwrap()).collect())
+        .collect();
+    assert_eq!(sizes.len(), sheets.len(), "{sizes:?}");
+    for (_, name, (w, h)) in &sheets {
+        let has = |b: &Vec<f64>| b[0] == 0.0 && b[1] == 0.0 && (b[2] - w).abs() < 0.05 && (b[3] - h).abs() < 0.05;
+        assert_eq!(sizes.iter().filter(|b| has(b)).count(), 1, "{name}: {sizes:?}");
+    }
 }

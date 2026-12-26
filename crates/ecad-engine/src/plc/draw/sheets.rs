@@ -17,7 +17,10 @@ use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
 use ecad_electrical::plc::testsheet::{self, TestColumn};
-use {crate::pages::generated::Draw, ecad_electrical::pages::generated::row_mm};
+use {
+    crate::pages::generated::Draw,
+    ecad_electrical::pages::generated::{narrow, row_mm},
+};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
 /// A heading said again on the sheet its rows go on to.
@@ -35,7 +38,8 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         d.text((a.l + 1.0, a.t - row_mm() / 2.0), cell, lang.say(iolist::NO_SLOTS), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
-    let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
+    let fitted = plc.io_fitted(doc, narrow(doc, page));
+    let sheets = io_pack(plc, ecad_electrical::pages::generated::rows_per_sheet(doc, page), fitted.as_deref());
     let Some(segs) = sheets.get(i) else { return };
     let line = row_mm();
     let mut y = a.t;
@@ -44,7 +48,9 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         if k > 0 {
             y -= line;
         }
-        let own = IoColumn::of(slot);
+        let own = fitted.as_ref().and_then(|f| f.get(&slot.id)).map_or_else(|| IoColumn::of(slot), |f| f.columns.clone());
+        // Folded at the widths on the sheet, but on one wider than A3, where a line holds what it holds on A3.
+        let folds: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale.min(1.0))).collect();
         let columns: Vec<(IoColumn, f64)> = own.iter().map(|(c, w)| (*c, w * a.scale)).collect();
         let total: f64 = columns.iter().map(|(_, w)| w).sum();
         let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
@@ -67,7 +73,7 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
         for r in iolist::rows_of(doc, plc, slot).get(seg.start..seg.end).unwrap_or_default() {
             let mut x = a.l;
             let mut high = 1;
-            for ((c, w), lines) in columns.iter().zip(iolist::printed(r, &own, lang)) {
+            for ((c, w), lines) in columns.iter().zip(iolist::printed(r, &folds, lang)) {
                 let from = d.out.len();
                 for (i, v) in (0u32..).zip(&lines).filter(|(_, v)| !v.is_empty()) {
                     d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
@@ -114,7 +120,8 @@ pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mu
     let lang = Language::of(doc);
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
     let line = row_mm();
-    let groups = plc.map(|p| p.test_groups(doc)).unwrap_or_default();
+    let made = plc.map(|p| p.test_groups(doc, narrow(doc, page))).unwrap_or_default();
+    let groups = made.as_slice();
     let Some(plc) = plc.filter(|_| !groups.is_empty()) else {
         let words = if plc.is_none_or(|p| iolist::slots_in_order(p).is_empty()) { iolist::NO_SLOTS } else { testsheet::NO_CHANNELS };
         d.text((a.l + 1.0, a.t - line / 2.0), cell, lang.say(words), HAlign::Left, None, Some(a.r - a.l - 2.0));

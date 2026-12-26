@@ -493,7 +493,7 @@ impl Action {
 }
 
 /// Commands that change nothing in the project (reads, views and go-tos).
-const READS: &[&str] = &["cableview", "refgoto", "cablegoto", "net", "contacts", "symbols", "stripplan"];
+const READS: &[&str] = &["dist", "area", "cableview", "refgoto", "cablegoto", "net", "contacts", "symbols", "stripplan"];
 
 /// The project is read only.
 pub const READ_ONLY: &str = "The project is read only.";
@@ -776,6 +776,8 @@ pub const ACTIONS: &[Action] = &[
             &["search text", "notes", "replace words"],
         )
     },
+    Action { enabled: ok, ..search_only("measure.distance", "dist", Params::Start, "Distance", Icon::Polyline, &["measure", "length", "how far"]) },
+    Action { enabled: ok, ..search_only("measure.area", "area", Params::Start, "Area", Icon::Rectangle, &["measure", "size", "perimeter"]) },
     tool("text.cloud", "revcloud", "Revision cloud", Icon::Cloud, ToolGroup::Text, 2, &["revision"]),
     // ---- Device.
     slot("device.edittag", "deviceprops", Params::StartAt, "Edit tag", Icon::Edit, &[(K::Device, S::Top)], write),

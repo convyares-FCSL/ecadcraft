@@ -191,6 +191,13 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.toggle_side(side);
             }
         }
+        // Measuring works from every tab, on every page.
+        for id in ["measure.distance", "measure.area"] {
+            if let Some(c) = keymap::take_chord(ctx, id) {
+                drop_chord(ctx, c);
+                t.ribbon_run(crate::commands::ribbon::Run::Action(id));
+            }
+        }
         // Esc while idle: close the wheel or a flyout, clear the selection (the page view's command
         // line hears no idle keys in the shell).
         if escape_pressed(ctx) {

@@ -21,6 +21,7 @@ use ecad_electrical::releases::revisions::PendingStyle;
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
 use ecad_engine::pages::commands::sheets::{Issuerevision, IssuerevisionParams};
 use ecad_model::SheetSpec;
+use ecad_model::document::sheet::PRESETS;
 use ecad_model::geometry::colour::ColourWords;
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
@@ -41,13 +42,39 @@ pub const FIELDS: [(&str, &str); 6] = [
     ("location", "Location"),
 ];
 
-/// The paper presets the Size combo offers before "Custom…".
-pub const PRESETS: [&str; 4] = ["A3", "A2", "A1", "A0"];
+/// A preset sheet's name as a list of sizes shows it: `A4`, `A4 portrait`.
+pub(crate) fn size_words(name: &str) -> String {
+    match name.strip_suffix(" portrait") {
+        Some(n) => tr!("settings.sheets.n_portrait", n = n.to_string()),
+        None => name.to_string(),
+    }
+}
+
+/// A button for each preset sheet, the landscape ones and then the portrait ones, `chosen` marked; the one clicked. Each
+/// has the author id `<id>.a4`, `<id>.a4_portrait`.
+pub(crate) fn size_buttons(ui: &mut egui::Ui, enabled: bool, id: &str, chosen: Option<&str>) -> Option<&'static str> {
+    let mut clicked = None;
+    for (heading, portrait) in [(tr!("settings.sheets.landscape"), false), (tr!("settings.sheets.portrait"), true)] {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(heading).small());
+            for (name, ..) in PRESETS.iter().filter(|p| (p.2 > p.1) == portrait) {
+                let shown = name.strip_suffix(" portrait").unwrap_or(name);
+                let b = ui.add_enabled(enabled, egui::Button::selectable(chosen == Some(*name), shown).small());
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, size_words(name)));
+                ecad_widgets::prim::author_id(&b, &format!("{id}.{}", name.to_lowercase().replace(' ', "_")));
+                if b.clicked() {
+                    clicked = Some(*name);
+                }
+            }
+        });
+    }
+    clicked
+}
 
 /// The paper size chosen in the Size combo: a preset by name, or a custom width and height.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SheetSize {
-    /// One of [`PRESETS`].
+    /// One of [`PRESETS`], by its name.
     Preset(&'static str),
     /// The width and height fields give the size.
     Custom,
@@ -264,7 +291,7 @@ impl ProjectProps {
         // The spec is command text, read by `SheetSpec::parse`: never looked up.
         SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" ")).map_err(|e| match e {
             // The fields are a size and grid; text that does not read is a value out of range.
-            ecad_model::ParseError::UnknownSheet(_) => AppError::refused(tr!("settings.sheets.width_420_to_2400_mm_height")),
+            ecad_model::ParseError::UnknownSheet(_) => AppError::refused(tr!("settings.sheets.width_and_height_210_to_2400_mm")),
             e => e.into(),
         })
     }
@@ -444,19 +471,20 @@ impl ProjectProps {
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("cables.list.size"), |ui| {
-                    let labels: Vec<&str> = PRESETS.iter().copied().chain([tr!("settings.sheets.custom")]).collect();
+                    let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
+                    let labels: Vec<&str> = names.iter().map(String::as_str).chain([tr!("settings.sheets.custom")]).collect();
                     let mut k = match self.size {
-                        SheetSize::Preset(name) => PRESETS.iter().position(|p| *p == name).unwrap_or(usize::MAX),
+                        SheetSize::Preset(name) => PRESETS.iter().position(|p| p.0 == name).unwrap_or(usize::MAX),
                         SheetSize::Custom => PRESETS.len(),
                     };
                     if Select::new(&mut k, &labels, tr!("cables.list.size"))
                         .author_id("ecad.projectprops.size")
-                        .width(size::LABEL_COLUMN)
+                        .width(size::LABEL_COLUMN * 1.5)
                         .show(ui)
                         .changed()
                     {
-                        self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p));
-                        if let Some(p) = PRESETS.get(k).and_then(|name| SheetSpec::preset(name)) {
+                        self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p.0));
+                        if let Some(p) = PRESETS.get(k).and_then(|p| SheetSpec::preset(p.0)) {
                             self.columns = p.columns.to_string();
                             self.rows = p.rows.to_string();
                             self.width = p.width.to_string();

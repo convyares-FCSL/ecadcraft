@@ -411,7 +411,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
   drawn upside down, points on the bottom edge. A CPU or bus coupler is drawn the same way; a node has no page of
   its own, being only its slots.
 - **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
-- **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
+- **I/O list** (generated): one ruled table per slot, to wire and test from.
   - Over each node's slots: `Node -N01 · Location +CP1 · Network PROFINET Line 1 · Address 192.168.0.10`,
     said again at the top of each sheet the node goes on to; what is not set is left out.
   - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
@@ -423,7 +423,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     device and connection point on the wire, the terminals it passes through included; past eight devices or eight
     terminals on one wire, `and 3 more`) and **Page** (where it is drawn). A channel with several wired terminals has a line for
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
-    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
+    leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut.
     **Terminal** and **Page** are blank until the channel is drawn.
 - **Network** (generated, `newpage {"generated": "network"}`): see [The network page](#the-network-page).
 - **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from

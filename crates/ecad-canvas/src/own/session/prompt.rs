@@ -43,6 +43,48 @@ pub struct Says {
     pub refused: bool,
 }
 
+/// What a measuring command reads off the drawing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Measured {
+    /// From one point to another, with how far that is across and up the sheet.
+    Distance { length: f64, horizontal: f64, vertical: f64 },
+    /// Along more than two points.
+    Path { length: f64 },
+    /// An area and the length round it.
+    Area { area: f64, perimeter: f64 },
+    /// Several areas together, those taken off less.
+    TotalArea { area: f64 },
+}
+
+/// The unit a drawing's lengths are read in, and how long the thing drawn is for each unit of the drawing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReadIn {
+    pub unit: &'static str,
+    pub scale: f64,
+}
+
+impl Default for ReadIn {
+    fn default() -> Self {
+        ReadIn { unit: "mm", scale: 1.0 }
+    }
+}
+
+impl Measured {
+    /// The same of the thing drawn, in `r`'s unit.
+    #[must_use]
+    pub fn read_in(self, r: ReadIn) -> Measured {
+        let n = r.scale;
+        match self {
+            Measured::Distance { length, horizontal, vertical } => {
+                Measured::Distance { length: length * n, horizontal: horizontal * n, vertical: vertical * n }
+            }
+            Measured::Path { length } => Measured::Path { length: length * n },
+            Measured::Area { area, perimeter } => Measured::Area { area: area * n * n, perimeter: perimeter * n },
+            Measured::TotalArea { area } => Measured::TotalArea { area: area * n * n },
+        }
+    }
+}
+
 /// A question of the running command.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -215,6 +257,10 @@ pub trait Interactive: Send {
     }
     /// What a click at the cursor would do, in words the window shows beside the pointer.
     fn says(&self, _s: &Session, _cursor: Vec2) -> Option<Says> {
+        None
+    }
+    /// What a measuring command reads with the cursor there, in the drawing's own unit.
+    fn measured(&self, _s: &Session, _cursor: Vec2) -> Option<Measured> {
         None
     }
     /// The value the cursor would give, as the prompt asks for it.

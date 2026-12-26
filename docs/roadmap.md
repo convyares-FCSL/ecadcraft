@@ -449,7 +449,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
-| DRW-9 | Measure a distance or an area | Not built | Owner |
+| DRW-9 W | Measure a distance or an area | Built: View ▸ Distance (Q) and Area (Shift+Q), read out beside the pointer and in the bottom bar, true size on a panel layout; areas can be added up and taken off; nothing is recorded | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 ✓ | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
 | DRW-13 W | Selection filters, and zoom to what is selected | Built; symbols, wires, texts, shapes and cables, in the bottom bar; Shift+F zooms to the selection | Design |
@@ -462,7 +462,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
 | DRW-23 W | Three-pole symbols that line up | Built: symbols with as many poles have them at the same places, 5 mm apart, so a breaker, a contactor, an overload relay and a motor placed at one x are joined by straight wires | Review |
 | DRW-26 W | PNG and JPEG logos | Built: the project's logo, chosen in Settings ▸ Project info, is on the cover and in every empty logo box; a title block can have a logo of its own. Fitted with its shape kept, and in the file and the PDF once | Owner |
-| DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
+| DRW-27 W | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | Built: every size either way up, in the settings, page types and title blocks, and mixed in one PDF with each page at its own size. Generated pages lay out to their sheet. On A4, Letter and Legal portrait the title block has no revision table, only the Rev box; on A4 and Letter landscape a graphic strip page leaves out the text of a cable's far end | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
 | DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |

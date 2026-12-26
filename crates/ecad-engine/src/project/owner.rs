@@ -311,6 +311,18 @@ impl DocumentOwner for Project {
         crate::pointer::marks::overlay_marks(self, uid)
     }
 
+    /// A panel page reads in true size, whatever its scale.
+    fn read_in(&self, uid: u64) -> ecad_canvas::ReadIn {
+        let doc = self.ledger.document();
+        let kind = self.page_of(uid).and_then(|page| doc.pages().get(&page)).map(|p| &p.kind);
+        let scale = if let Some(ecad_model::PageKind::PanelLayout { scale, .. }) = kind { scale.n() } else { 1.0 };
+        let unit = match doc.settings().length_unit {
+            ecad_model::LengthUnit::Millimetre => "mm",
+            ecad_model::LengthUnit::Inch => "in",
+        };
+        ecad_canvas::ReadIn { unit, scale }
+    }
+
     fn recover(&mut self, s: &mut Session) {
         let pg = &mut Pages(s);
         // Rebuild every open page from the authoritative document with fresh maps.

@@ -7,14 +7,14 @@
 //! - Each page is projected as the page window draws it (frame, title block, derived texts, cable
 //!   views, generated content), on a drawing of its own that no session owns, written to the file, and let go
 //!   before the next: a book of any size takes the room of its largest page and of the file itself.
-//! - Paper: the smallest ISO A size a sheet fits; a sheet that is not exactly that size is printed
-//!   fitted and said so.
+//! - Paper: each sheet's own size, ISO A or US, either way up. A sheet of any other size is printed fitted on the smallest
+//!   ISO A paper that holds it, and said so.
 //! - The whole book is one file, unless the project sets the most sheets a file holds (`print.sheets_per_file`):
 //!   then it is written as volumes `name.pdf`, `name-2.pdf`, … breaking between pages where possible.
 //! - Printing is a one-off on request: it reads the project (a full build is allowed here) and
 //!   records nothing.
 //!
-//! Excluded: printing to a physical printer, A4 and portrait sheets.
+//! Excluded: printing to a physical printer.
 
 use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,7 @@ use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{Drawing, EntityStore, Fill, FillPattern, Handle, PictureFiles};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
+use ecad_model::document::sheet::{paper_for, unit_scale};
 use ecad_model::objects::output_set::{LeftOut, OutputSet, OutputSettings, PrintLayer};
 use ecad_model::{CableId, Document, FolderId, OutputSetId, PageId, Pt};
 
@@ -174,26 +175,6 @@ fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportMode
     out
 }
 
-/// The ISO A papers, smallest first: name, long side and short side in millimetres.
-const PAPERS: [(&str, f64, f64); 5] = [("A4", 297.0, 210.0), ("A3", 420.0, 297.0), ("A2", 594.0, 420.0), ("A1", 841.0, 594.0), ("A0", 1189.0, 841.0)];
-
-/// The long and short side of paper `name`, in millimetres; none for a name [`paper_for`] does not give.
-pub(crate) fn paper_mm(name: &str) -> (f64, f64) {
-    PAPERS.iter().find(|p| p.0 == name).map_or((0.0, 0.0), |p| (p.1, p.2))
-}
-
-/// The ISO A paper a `w` x `h` mm sheet prints on, whether it fits exactly, and landscape.
-pub(crate) fn paper_for(w: f64, h: f64) -> (&'static str, bool, bool) {
-    let (long, short) = (w.max(h), w.min(h));
-    for (name, l, s) in PAPERS {
-        if long <= l + 0.5 && short <= s + 0.5 {
-            let exact = (long - l).abs() <= 0.5 && (short - s).abs() <= 0.5;
-            return (name, exact, w >= h);
-        }
-    }
-    ("A0", false, w >= h)
-}
-
 /// One printed sheet on the scratch drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
@@ -205,6 +186,8 @@ pub struct Sheet {
     pub paper: &'static str,
     pub landscape: bool,
     pub exact: bool,
+    /// Millimetres in a drawing unit.
+    pub mm: f64,
     /// Its page number (a report's further sheet its own: `401`) and its page's title.
     pub number: String,
     pub title: String,
@@ -345,7 +328,8 @@ impl<'a> Press<'a> {
         let folders: Vec<_> = book::folder_path(doc, page).into_iter().filter_map(named).collect();
         let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, page, self.reports);
         let sheet = |(index, (lo, hi)): (usize, (Pt, Pt))| {
-            let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
+            let k = unit_scale(doc.settings().length_unit);
+            let (paper, exact, landscape) = paper_for((hi.x - lo.x) / k, (hi.y - lo.y) / k);
             let number = ecad_electrical::pages::generated::sheet_number(&number, index);
             Sheet {
                 page,
@@ -355,6 +339,7 @@ impl<'a> Press<'a> {
                 paper,
                 landscape,
                 exact,
+                mm: 1.0 / k,
                 number,
                 title: title.clone(),
                 folders: folders.clone(),
@@ -644,13 +629,6 @@ pub fn count(p: &mut crate::Project, scope: &Scope) -> (usize, Vec<String>, usiz
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn papers_are_the_smallest_iso_a_that_fits() {
-        assert_eq!(paper_for(420.0, 297.0), ("A3", true, true));
-        assert_eq!(paper_for(500.0, 300.0), ("A2", false, true));
-        assert_eq!(paper_for(594.0, 420.0), ("A2", true, true));
-    }
 
     #[test]
     fn base64_matches_the_standard_alphabet() {

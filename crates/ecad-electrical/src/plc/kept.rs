@@ -104,8 +104,41 @@ pub struct Plc {
     no_address: BTreeMap<Group, usize>,
     /// How many lines each I/O row prints on, by slot: the I/O page's sheets are counted from these, with no row made.
     pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
-    /// The I/O test sheet's slots and rows, made when first asked for.
-    tests: std::sync::OnceLock<Vec<testsheet::Group>>,
+    /// The I/O list's columns and line counts on a sheet narrower than A3.
+    narrow: PerWidth<BTreeMap<DeviceId, iolist::Fitted>>,
+    /// The I/O test sheet's slots and rows.
+    tests: PerWidth<Vec<testsheet::Group>>,
+}
+
+/// What is laid out for a drawing area of one width, made when first asked for and kept with the model.
+#[derive(Debug)]
+struct PerWidth<T>(std::sync::Mutex<BTreeMap<u32, std::sync::Arc<T>>>);
+
+impl<T> Default for PerWidth<T> {
+    fn default() -> Self {
+        PerWidth(std::sync::Mutex::default())
+    }
+}
+
+impl<T> Clone for PerWidth<T> {
+    /// Empty: the copy makes its own.
+    fn clone(&self) -> Self {
+        PerWidth::default()
+    }
+}
+
+impl<T> PerWidth<T> {
+    /// What `make` makes for an area `scale` as wide as A3's.
+    fn get(&self, scale: f64, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
+        let key = (scale * 10_000.0).round() as u32;
+        let kept = || self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(made) = kept().get(&key) {
+            return made.clone();
+        }
+        let made = std::sync::Arc::new(make());
+        kept().insert(key, made.clone());
+        made
+    }
 }
 
 impl PartialEq for Plc {
@@ -779,12 +812,19 @@ impl Plc {
     /// How many sheets the I/O page needs at `per` lines a sheet, from the kept row counts (no rows
     /// made): the packing, [`sheets::io_pack`].
     pub fn iolist_sheets(&self, per: usize) -> usize {
-        sheets::io_pack(self, per).len().max(1)
+        sheets::io_pack(self, per, None).len().max(1)
     }
 
-    /// The I/O test sheet's slots and rows.
-    pub fn test_groups(&self, doc: &Document) -> &[testsheet::Group] {
-        self.tests.get_or_init(|| testsheet::groups(doc, self))
+    /// Each slot's I/O columns and line counts on a drawing area `scale` as wide as A3's; `None` where that is not
+    /// narrower, and the columns are A3's.
+    pub fn io_fitted(&self, doc: &Document, scale: f64) -> Option<std::sync::Arc<BTreeMap<DeviceId, iolist::Fitted>>> {
+        (scale < 1.0).then(|| self.narrow.get(scale, || self.slots.values().map(|s| (s.id, iolist::Fitted::of(doc, self, s, scale))).collect()))
+    }
+
+    /// The I/O test sheet's slots and rows on a drawing area `scale` as wide as A3's.
+    pub fn test_groups(&self, doc: &Document, scale: f64) -> std::sync::Arc<Vec<testsheet::Group>> {
+        let scale = scale.min(1.0);
+        self.tests.get(scale, || testsheet::groups(doc, self, scale))
     }
 
     /// The Checks rows about device `c` (a slot or a node), from its own group, its node's (slot rows sit there) and its

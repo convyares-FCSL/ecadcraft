@@ -89,6 +89,8 @@ impl Entry {
             "tool.trunking" => tr!("commands.actions.trunking"),
             "tool.cutout" => tr!("commands.actions.cut_out"),
             "tool.dimension" => tr!("commands.actions.dimension"),
+            "measure.distance" => tr!("commands.actions.measure_distance"),
+            "measure.area" => tr!("commands.actions.measure_area"),
             "edit.move" => tr!("commands.actions.move"),
             "edit.grab" => tr!("commands.actions.grab"),
             "edit.properties" => tr!("commands.actions.edit"),

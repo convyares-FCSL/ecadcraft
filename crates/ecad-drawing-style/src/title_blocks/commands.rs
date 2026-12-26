@@ -157,7 +157,7 @@ pub(crate) fn new_name(doc: &Document, given: Option<&str>, spec: &SheetSpec) ->
         }
         Some(_) => Err(CmdError::refused(STYLE_NEEDS_NAME)),
         None => {
-            let size = spec.preset_name().map_or_else(|| format!("{}×{}", spec.width, spec.height), str::to_string);
+            let size = ecad_electrical::title_blocks::sheet_name(spec);
             let base = format!("{size} title block");
             let taken: BTreeSet<String> = rows.into_iter().map(|r| r.name.to_lowercase()).collect();
             if !taken.contains(&base.to_lowercase()) {

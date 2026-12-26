@@ -8,6 +8,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
 
+use crate::settings::sheets::size_buttons;
 use crate::shell::bar;
 use crate::title_blocks::{Act, Editor, TbWrite};
 
@@ -22,6 +23,11 @@ const CHIP_H: f32 = 18.0;
 pub const NEW: &str = "library.tb.list.new";
 pub const IMPORT: &str = "library.tb.list.import";
 pub(crate) const IMPORT_PATH: &str = "library.tb.list.import.path";
+/// The size buttons: a new block from the built-in one, a blank one, an import's sheet, a duplicate from a row's menu.
+const NEW_FROM: &str = "library.tb.list.new.sheet";
+const NEW_BLANK: &str = "library.tb.list.new.blank";
+const IMPORT_SHEET: &str = "library.tb.list.import.sheet";
+const ROW_DUPLICATE: &str = "library.tb.list.duplicate";
 pub(crate) const IMPORT_GO: &str = "library.tb.list.import.go";
 /// The left column's width.
 pub(crate) const LIST_W: f32 = 300.0;
@@ -196,27 +202,19 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
             if ed.new_menu {
                 egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
                     ui.label(egui::RichText::new(tr!("title_blocks.list.from_the_built_in_for")).small().color(c32(s.text_2)));
-                    ui.horizontal_wrapped(|ui| {
-                        for size in ["A3", "A2", "A1", "A0"] {
-                            if ui.small_button(size).clicked() {
-                                acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: Some(size.into()) }));
-                                ed.new_menu = false;
-                            }
-                        }
-                        if ui.small_button(tr!("title_blocks.list.this_project_s_sheet")).clicked() {
-                            acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None }));
-                            ed.new_menu = false;
-                        }
-                    });
+                    if let Some(size) = size_buttons(ui, true, NEW_FROM, None) {
+                        acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: Some(size.into()) }));
+                        ed.new_menu = false;
+                    }
+                    if ui.small_button(tr!("title_blocks.list.this_project_s_sheet")).clicked() {
+                        acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None }));
+                        ed.new_menu = false;
+                    }
                     ui.label(egui::RichText::new(tr!("title_blocks.list.blank_for")).small().color(c32(s.text_2)));
-                    ui.horizontal_wrapped(|ui| {
-                        for size in ["A3", "A2", "A1", "A0"] {
-                            if ui.small_button(format!("{size} ")).clicked() {
-                                acts.push(Act::Run(TbWrite::New { from: "blank".into(), sheet: Some(size.into()) }));
-                                ed.new_menu = false;
-                            }
-                        }
-                    });
+                    if let Some(size) = size_buttons(ui, true, NEW_BLANK, None) {
+                        acts.push(Act::Run(TbWrite::New { from: "blank".into(), sheet: Some(size.into()) }));
+                        ed.new_menu = false;
+                    }
                 });
             }
             if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_none()) {
@@ -225,14 +223,9 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
                     ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
                     crate::shell::pick::path_field(ui, &mut ask.path, IMPORT_PATH, crate::shell::pick::DXF_FILE, None);
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(tr!("inspector.page.sheet")).small());
-                        for size in ["A3", "A2", "A1", "A0"] {
-                            if ui.selectable_label(ask.sheet == size, size).clicked() {
-                                ask.sheet = size.into();
-                            }
-                        }
-                    });
+                    if let Some(size) = size_buttons(ui, true, IMPORT_SHEET, Some(&ask.sheet)) {
+                        ask.sheet = size.into();
+                    }
                     if let Some(e) = &ask.error {
                         ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                     }
@@ -343,11 +336,9 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
 fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, acts: &mut Vec<Act>) {
     let own = r.layer != Layer::Builtin;
     ui.menu_button(tr!("title_blocks.list.duplicate_for"), |ui| {
-        for size in ["A3", "A2", "A1", "A0"] {
-            if ui.add_enabled(writable, egui::Button::new(size)).clicked() {
-                acts.push(Act::Run(TbWrite::New { from: r.id.clone(), sheet: Some(size.into()) }));
-                ui.close();
-            }
+        if let Some(size) = size_buttons(ui, writable, ROW_DUPLICATE, None) {
+            acts.push(Act::Run(TbWrite::New { from: r.id.clone(), sheet: Some(size.into()) }));
+            ui.close();
         }
     });
     if ui.add_enabled(writable && own && r.layer == Layer::Project, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard"))).clicked()

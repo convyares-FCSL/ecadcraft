@@ -817,6 +817,15 @@ const VIEW: &[Group] = &[
         &[],
     ),
     g(
+        "Measure",
+        3,
+        &[
+            b("Distance", Icon::Polyline, Some("measure.distance"), Run::Action("measure.distance")),
+            b("Area", Icon::Rectangle, Some("measure.area"), Run::Action("measure.area")),
+        ],
+        &[],
+    ),
+    g(
         "Navigate",
         2,
         &[
