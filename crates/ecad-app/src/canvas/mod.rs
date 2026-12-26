@@ -192,6 +192,9 @@ fn apply_preferences(t: &mut App) {
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.show_points = points);
     }
+    // Wire order is the project's own view: a command turns it on or off, whoever runs it.
+    let project = t.project.clone();
+    t.seen.wire_order = project.is_some_and(|p| p.read(&mut t.cad.session, |p, _| p.display.extras.wire_order).unwrap_or(false));
     t.cad.session.settings.gridmode = false;
 }
 

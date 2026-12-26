@@ -13,6 +13,7 @@ use ecad_model::{
 };
 
 use super::nets::{NetPage, NetPoint, NetReply, PotentialSetting, WireTypeName, WiresettingsReply};
+use super::order::WireRun;
 use crate::error::{CmdError, msg};
 use crate::wires;
 
@@ -86,6 +87,10 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
         points,
         continuations,
         pages: pages.into_values().collect(),
+        runs: {
+            let nets: BTreeSet<_> = net.wires.iter().filter_map(|w| doc.wires().get(w)).map(|w| w.net).collect();
+            nets.into_iter().map(|n| WireRun::of(doc, n)).collect()
+        },
     }
 }
 

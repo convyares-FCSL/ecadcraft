@@ -6,7 +6,7 @@
 //! - **The order follows from the lines** as they stand, whatever order they were drawn in: the net is walked along its
 //!   lines and each point is wired to the one met before it (`wire_walk` has the rule). A point takes more
 //!   wires than it accepts only where the lines leave no other way; the over-count check reports it.
-//! - **A net whose order a person chose** ([`Wire::order_fixed`]) keeps its wires. A point that leaves is cut out, its
+//! - **A net whose order a person chose** ([`Wire::order_from`]) keeps its wires. A point that leaves is cut out, its
 //!   neighbours joined to each other (A–X–B becomes A–B); a point that joins is wired as the walk has it.
 //! - Every operation costs time in proportion to the one net's wires (n log n), never the project's.
 //!
@@ -23,11 +23,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::wire_run::Run;
 use super::wire_walk::Walk;
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConductorId, ConnectionPointId, IdAllocator, NetId, RouteId, WireId};
 use crate::objects::route::RouteEnd;
+use crate::objects::wire::End;
 use crate::{Cable, Core, CorePosition, Document, Wire};
 
 thread_local! {
@@ -102,6 +104,29 @@ pub fn rewrite(doc: &Document, ops: &[Op]) -> Vec<Op> {
         return Vec::new();
     }
     Rewrite::new(doc, ops).run(&seeds)
+}
+
+/// The order asked for a net ([`reorder`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Order {
+    /// As the lines have it.
+    Automatic,
+    /// These pairs, in order, read from `first`. One that joins points already joined is left out, and points they leave
+    /// apart are joined as the lines have it.
+    Chosen { first: ConnectionPointId, pairs: Vec<[ConnectionPointId; 2]> },
+}
+
+/// The ops that wire net `net` in `order`. A pair already joined keeps its wire; a new one takes the values of a wire it
+/// replaces, and its place in a cable. `ids` makes the new wires' ids. Empty when nothing changes.
+///
+/// The cost is n log n for the net's wires.
+pub fn reorder(doc: &Document, net: NetId, order: Order, ids: IdAllocator) -> Vec<Op> {
+    let mut seeds = Seeds::default();
+    seeds.points.extend(doc.wires_of_net(net).filter_map(|w| doc.wires.get(&w)).flat_map(|w| w.ends));
+    let mut pass = Rewrite::new(doc, &[]);
+    pass.ids = ids;
+    pass.asked = Some((net, order));
+    pass.run(&seeds)
 }
 
 /// A loose route (one with a free end) that has landed at one of `ends`, with the point it landed
@@ -325,7 +350,7 @@ pub(crate) fn screens(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let mut nets: BTreeSet<NetId> = BTreeSet::new();
     let mut out = Vec::new();
     for (cable, w) in drains {
-        let Some(wire) = doc.wires.get(&w).filter(|x| !x.order_fixed && !nets.contains(&x.net)) else { continue };
+        let Some(wire) = doc.wires.get(&w).filter(|x| x.order_from.is_none() && !nets.contains(&x.net)) else { continue };
         let Some(ends) = pass.own_ends(cable, w, wire) else { continue };
         nets.insert(wire.net);
         let mut new = Wire::new(wire.net, pass.ids.fresh(), ends[0], ends[1]);
@@ -804,10 +829,11 @@ impl Dropped {
     }
 }
 
-/// The order of a net a person chose: its wires `chosen`, with each point where `now` has it (a point that is gone is cut
-/// out, its neighbours joined to each other), and the wires of `walk` that join what is still apart.
+/// The order of a net a person chose: its pairs `chosen`, with each point where `now` has it (a point that is gone is cut
+/// out, its neighbours joined to each other), and the wires of `walk` that join what is still apart, read from `first`.
 fn chosen_order(
-    chosen: &[(WireId, &Wire)], walk: &[[ConnectionPointId; 2]], now: impl Fn(ConnectionPointId) -> Option<ConnectionPointId>,
+    first: Option<ConnectionPointId>, chosen: &[[ConnectionPointId; 2]], walk: &[[ConnectionPointId; 2]],
+    now: impl Fn(ConnectionPointId) -> Option<ConnectionPointId>,
 ) -> Vec<[ConnectionPointId; 2]> {
     let mut up: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
     let mut top = move |mut t: ConnectionPointId, join: Option<ConnectionPointId>| {
@@ -824,10 +850,10 @@ fn chosen_order(
     };
     // The neighbour last met of each point that is gone.
     let mut beside: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();
-    let kept = chosen.iter().filter_map(|(_, w)| match w.ends.map(&now) {
+    let kept = chosen.iter().filter_map(|ends| match ends.map(&now) {
         [Some(a), Some(b)] => Some([a, b]),
-        [Some(t), None] => beside.insert(w.ends[1], t).map(|a| [a, t]),
-        [None, Some(t)] => beside.insert(w.ends[0], t).map(|a| [a, t]),
+        [Some(t), None] => beside.insert(ends[1], t).map(|a| [a, t]),
+        [None, Some(t)] => beside.insert(ends[0], t).map(|a| [a, t]),
         [None, None] => None,
     });
     let mut out = Vec::new();
@@ -838,7 +864,9 @@ fn chosen_order(
             out.push([a, b]);
         }
     }
-    out
+    let first = first.and_then(now).filter(|t| out.iter().any(|p| p.contains(t))).or(out.first().map(|p| p[0]));
+    let stops = first.map(|t| super::wire_run::along(&out, t)).unwrap_or_default();
+    stops.into_iter().filter_map(|s| Some([s.from?, s.point])).collect()
 }
 
 struct Rewrite<'a> {
@@ -850,6 +878,8 @@ struct Rewrite<'a> {
     lifted: Vec<(RouteId, [RouteEnd; 2])>,
     /// The routes `ops` add.
     added: BTreeSet<RouteId>,
+    /// The order asked for a net ([`reorder`]).
+    asked: Option<(NetId, Order)>,
 }
 
 impl<'a> Rewrite<'a> {
@@ -868,7 +898,7 @@ impl<'a> Rewrite<'a> {
             .collect();
         let added = ops.iter().filter_map(|op| if let Op::AddRoute { id, .. } = op { Some(*id) } else { None }).collect();
         let pages = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
-        Rewrite { doc, pages, ids: IdAllocator::seeded(seed ^ ops.len() as u64), lifted, added }
+        Rewrite { doc, pages, ids: IdAllocator::seeded(seed ^ ops.len() as u64), lifted, added, asked: None }
     }
 
     /// Where `at` on `page` is ([`Place`]).
@@ -1106,15 +1136,21 @@ impl<'a> Rewrite<'a> {
                 Some(n) => n,
                 None => self.fresh_net(),
             };
-            let fixed = keeper.and_then(|n| old.get(&n)).filter(|ws| ws.iter().any(|(_, w)| w.order_fixed));
+            let asked = self.asked.as_ref().filter(|(n, _)| keeper == Some(*n)).map(|(_, order)| order);
+            let kept_order = keeper.filter(|n| asked.is_none() && old.get(n).is_some_and(|ws| ws.iter().any(|(_, w)| w.order_from.is_some())));
             let walk = Walk::of(doc, &c.routes, &|page, at| self.place(page, at));
             debug_assert_eq!(walk.wires.len() + 1, c.points.len(), "the walk reaches every point of the net");
-            let mut order = match fixed {
-                Some(ws) => {
-                    chosen_order(ws, &walk.wires, |t| if c.points.contains(&t) { Some(t) } else { moved.to(t).filter(|q| c.points.contains(q)) })
+            let now = |t| if c.points.contains(&t) { Some(t) } else { moved.to(t).filter(|q| c.points.contains(q)) };
+            let chosen = match (asked, kept_order) {
+                (Some(Order::Chosen { first, pairs }), _) => Some(chosen_order(Some(*first), pairs, &walk.wires, now)),
+                (None, Some(n)) => {
+                    let run = Run::of(doc, n);
+                    Some(chosen_order(run.first(), &run.pairs(), &walk.wires, now))
                 }
-                None => walk.wires.clone(),
+                (Some(Order::Automatic), _) | (None, None) => None,
             };
+            let is_chosen = chosen.is_some();
+            let mut order = chosen.unwrap_or_else(|| walk.wires.clone());
             // 4. A wire for each of the order's pairs.
             let near_wires = || near.iter().filter_map(|n| old.get(n)).flatten();
             let pool: Vec<(WireId, &Wire)> = near_wires().filter(|(_, w)| c.inside(w)).map(|(id, w)| (*id, *w)).collect();
@@ -1122,7 +1158,7 @@ impl<'a> Rewrite<'a> {
             for (id, w) in &pool {
                 by_pair.entry(pair(w.ends)).or_insert((*id, *w));
             }
-            if fixed.is_none() {
+            if !is_chosen {
                 self.keep_screens(&mut order, &pool, &walk);
             }
             let wanted: BTreeSet<[ConnectionPointId; 2]> = order.iter().map(|w| pair(*w)).collect();
@@ -1142,7 +1178,8 @@ impl<'a> Rewrite<'a> {
                         continue;
                     }
                     let potential = w.potential.or(to_first.filter(|_| k == 0));
-                    let after = Wire { net, net_order, order_fixed: fixed.is_some(), potential, ..(*w).clone() };
+                    let order_from = is_chosen.then_some(if w.ends[0] == ends[0] { End::A } else { End::B });
+                    let after = Wire { net, net_order, order_from, potential, ..(*w).clone() };
                     if after != **w {
                         modifies.push(Op::ModifyWire { id: *id, before: (*w).clone(), after });
                     }
@@ -1155,7 +1192,7 @@ impl<'a> Rewrite<'a> {
                 let conductor: ConductorId = self.ids.fresh();
                 let mut wire = Wire::new(net, conductor, ends[0], ends[1]);
                 wire.net_order = net_order;
-                wire.order_fixed = fixed.is_some();
+                wire.order_from = is_chosen.then_some(End::A);
                 if let Some(t) = template {
                     wire = t.values_onto(&wire);
                     // A wire split across two nets (a fuse, mated pins): its number stays with the

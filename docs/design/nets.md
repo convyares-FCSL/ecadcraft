@@ -27,6 +27,11 @@ next. A point with no room for a second wire is linked to the nearest one in the
 what it takes only where the lines leave no other way. Lines in a loop are walked round once.
 Lengths play no other part, so that moving a symbol a little does not rewire the panel.
 
+A person can choose another order. Each wire of the net then keeps the end it is wired from, and the net keeps those wires
+through every edit until the choice is cleared: a point that leaves is cut out and its neighbours joined, a point that joins is
+wired as the walk has it. The choice is on the wires, so it saves, merges and undoes as they do. It is never refused for the wires
+a point then has; the check on the point says that.
+
 A cable's drain core is
 the exception: its wire goes to the device the cable's other cores go to, because a screen is terminated where its
 cable is, not where the line was drawn to meet another. The page shows the pairing by a stroke across the T's corner, worked out

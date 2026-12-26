@@ -344,8 +344,8 @@ pub struct Wire {
     pub conductor: m::ConductorId,
     pub net_order: u16,
     pub ends: [ConnectionPointId; 2],
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub order_fixed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_from: Option<ecad_model::End>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire_type: Option<m::StyleRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1428,7 +1428,7 @@ impl From<&m::Wire> for Wire {
             conductor: c.conductor,
             net_order: c.net_order,
             ends: c.ends,
-            order_fixed: c.order_fixed,
+            order_from: c.order_from,
             wire_type: c.wire_type.clone(),
             size: c.size,
             colours: c.colours.clone(),
@@ -1880,7 +1880,7 @@ impl From<Wire> for m::Wire {
             conductor: c.conductor,
             net_order: c.net_order,
             ends: c.ends,
-            order_fixed: c.order_fixed,
+            order_from: c.order_from,
             wire_type: c.wire_type,
             size: c.size,
             colours: c.colours,

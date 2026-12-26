@@ -95,7 +95,7 @@ pub(crate) fn export_project(
 ) -> Result<ExportdxfReply, CmdError> {
     // The title blocks show the pending marker as the screen does.
     p.refresh_pending();
-    let o = Options { colour, version, pending: p.frame.pending, text_weight };
+    let o = Options { colour, version, pending: p.frame.pending, text_weight, wire_order: p.display.extras.wire_order };
     let project = super::output_stem(p);
     let doc = p.ledger.document();
     let resolved = printbook::resolve_with(doc, scope, p.derived().page_reports(doc)).map_err(CmdError::from)?;

@@ -8,6 +8,7 @@ mod label_shows;
 mod left_out;
 mod looped_feed;
 pub(crate) mod on_the_demo;
+mod order;
 pub(crate) mod power_lines;
 mod protected_incoming;
 pub(crate) mod rating;

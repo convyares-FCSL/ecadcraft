@@ -101,25 +101,24 @@ pub fn verify_page(doc: &Document, page: PageId, drawing: &Drawing, map: &Handle
 pub(crate) fn verify_page_with(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
 ) -> Verification {
-    verify_page_shown(doc, page, drawing, map, fan, tol, false, reports)
+    verify_page_shown(doc, page, drawing, map, fan, tol, Default::default(), reports)
 }
 
-/// [`verify_page_with`] for a page drawn with Show Hidden Text on or off:
-/// with it on, the hidden derived texts are expected too, dimmed.
+/// [`verify_page_with`] for a page that shows what `extras` says beside the drawing: hidden texts, dimmed, and wire order.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_page_shown(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras,
     reports: Option<&ReportModels>,
 ) -> Verification {
-    verify_page_pending(doc, page, drawing, map, fan, tol, hidden_text, false, 0, reports, &ecad_model::palette::sheet::PAPER)
+    verify_page_pending(doc, page, drawing, map, fan, tol, extras, false, 0, reports, &ecad_model::palette::sheet::PAPER)
 }
 
 /// [`verify_page_shown`] for a project whose title block marks a pending revision (the frame is
 /// expected with the project's pending flag) and whose generated page shows sheet `sheet`.
 #[allow(clippy::too_many_arguments)]
 pub fn verify_page_pending(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
-    sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras,
+    pending: bool, sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
     let mut v = Verification::default();
     // A text's signs as the page draws them, on both sides.
@@ -148,7 +147,7 @@ pub fn verify_page_pending(
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
-        if !t.shown && !hidden_text {
+        if !t.shown && !extras.hidden_text {
             continue;
         }
         let mut e = crate::devices::draw::text_entity(&draw, &t.text, Handle(0));
@@ -219,6 +218,11 @@ pub fn verify_page_pending(
     // The potentials' names at open ends, derived the same way.
     for (_, e) in crate::wires::draw::end_names(doc, page, map.quiet_ends(), &draw) {
         *fan_expected.entry(computed_key(&e)).or_default() += 1;
+    }
+    if extras.wire_order {
+        for (_, e) in crate::wires::draw::order_numbers(doc, page, &hidden, &draw, colours) {
+            *fan_expected.entry(computed_key(&e)).or_default() += 1;
+        }
     }
     // The sheet frame, derived like the cable parts.
     // Generated pages and Total in sheets come from the same function.
@@ -331,7 +335,10 @@ pub fn verify_page_pending(
             }
             continue;
         }
-        if let Some(Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_) | Mapped::EndName(_)) = map.get(e.handle) {
+        if let Some(
+            Mapped::Frame(_) | Mapped::JumperBar(..) | Mapped::SymbolLink(..) | Mapped::Panel(_) | Mapped::EndName(_) | Mapped::WireOrder(_),
+        ) = map.get(e.handle)
+        {
             *fan_shown.entry(computed_key(e)).or_default() += 1;
             continue;
         }

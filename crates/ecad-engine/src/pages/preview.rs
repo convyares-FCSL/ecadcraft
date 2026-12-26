@@ -16,7 +16,7 @@ use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
 
-use crate::project::{HandleMap, Project, base_drawing, project_page_with};
+use crate::project::{HandleMap, Project, base_drawing, project_page_framed, project_page_with};
 
 /// The width of drawing a preview on a reference shows, in millimetres (`ecad.preview-span`,
 /// Four columns of 40 mm).
@@ -118,7 +118,10 @@ fn drawing_with(p: &Project, page: PageId, reports: Option<&ecad_electrical::rep
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
-    project_page_with(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, reports, p.display.sheet).map(|(d, _)| d)
+    let parts = crate::pages::generated::parts_of(doc, page, reports);
+    let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, ..Default::default() };
+    project_page_framed(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, &parts, extras, reports, p.display.sheet)
+        .map(|(d, _)| d)
 }
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left

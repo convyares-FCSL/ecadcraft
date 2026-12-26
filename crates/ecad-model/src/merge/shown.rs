@@ -104,6 +104,15 @@ impl Shown for [ConnectionPointId; 2] {
     }
 }
 
+impl Shown for crate::objects::wire::End {
+    fn shown(&self, _: &[&Document]) -> String {
+        match self {
+            Self::A => "end A".into(),
+            Self::B => "end B".into(),
+        }
+    }
+}
+
 impl Shown for StyleRef {
     fn shown(&self, _: &[&Document]) -> String {
         self.text()

@@ -45,6 +45,7 @@ pub mod kept_number;
 pub(crate) mod label_grid;
 pub mod label_rule;
 pub mod labels;
+pub mod order_numbers;
 pub mod placing;
 pub mod router;
 pub mod routes;
@@ -96,6 +97,10 @@ pub const TEE_DERIVED: &str = "A T's dot is drawn from its lines; move or erase 
 
 /// Why a potential's name at an open end alone cannot be edited.
 pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the potential; turn Name at open ends off in the Potentials table.";
+
+/// Why a wire order number alone cannot be edited.
+pub const ORDER_DERIVED: &str =
+    "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
 
 /// The radii (mm) of a T's dot: concentric circles, so it reads as filled at any lineweight
 /// setting (the old junction glyph's look).

@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use ecad_model::naming::id::NetId;
 use ecad_model::objects::route::RouteEnd;
 use ecad_model::{ConnectionPointId, Document, PageId, Pt, Route, RouteId, WireId};
 
@@ -246,6 +247,86 @@ impl Lines {
         }
         out
     }
+}
+
+/// The three ways a T leads, as [`Lines::ways`] counts them: its own line, then the start and the end of the line it lands on.
+const WAYS: [Way; 3] = [Way::Own, Way::Start, Way::End];
+
+impl Lines {
+    /// The device points each way from the T at end `end` of `route`, nearest first; `None` where the lines leave the way
+    /// open there.
+    fn ways(&self, route: RouteId, end: u8) -> Option<[Vec<ConnectionPointId>; 3]> {
+        let tee = *self.index.get(&Node::Tee(route, end))?;
+        let mut point_at: HashMap<usize, ConnectionPointId> = HashMap::new();
+        for (t, nodes) in &self.landed {
+            point_at.extend(nodes.iter().map(|n| (*n, *t)));
+        }
+        let mut seen: HashSet<usize> = HashSet::from([tee]);
+        let mut out = [Vec::new(), Vec::new(), Vec::new()];
+        for (way, points) in WAYS.iter().zip(&mut out) {
+            let mut todo: std::collections::VecDeque<usize> =
+                self.edges.get(tee)?.iter().filter(|(_, leaves, _)| leaves == way).map(|(n, _, _)| *n).collect();
+            while let Some(n) = todo.pop_front() {
+                if !seen.insert(n) {
+                    continue;
+                }
+                points.extend(point_at.get(&n).copied());
+                todo.extend(self.edges.get(n).into_iter().flatten().map(|(to, _, _)| *to));
+            }
+        }
+        let each: BTreeSet<_> = out.iter().flatten().collect();
+        (self.open.get(tee) == Some(&false) && each.len() == out.iter().map(Vec::len).sum::<usize>()).then_some(out)
+    }
+}
+
+/// Why a T has no other way to be wired.
+pub const NO_OTHER_WAY: &str = "The wires at this T can go one way only.";
+/// Why a T where the lines leave the way open is not turned.
+pub const LEFT_OPEN: &str = "The lines meet in more than one way here, so the T cannot be turned. Change the order in the wire's Properties.";
+
+/// The T at `at` on `page`, within `tol`: the route and its end.
+pub fn tee_at(doc: &Document, page: PageId, at: Pt, tol: f64) -> Option<(RouteId, u8)> {
+    let near = super::routes::tees_on_page(doc, page).into_iter().map(|(r, i, p)| (p.dist(at), r, i)).filter(|(d, _, _)| *d <= tol);
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, r, i)| (r, i))
+}
+
+/// The net, and the pairs of points that wire it at the T at end `end` of `route` the next way round: from its own line to the
+/// start of the line it lands on, to that line's end, then out to its own line's end and back. Every wire that does not
+/// pass the T stays.
+///
+/// # Errors
+/// No T there, one that has points on two of its ways or fewer ([`NO_OTHER_WAY`]), or one the lines leave open
+/// ([`LEFT_OPEN`]).
+pub(crate) fn turned(doc: &Document, route: RouteId, end: u8) -> Result<(NetId, Vec<[ConnectionPointId; 2]>), crate::CmdError> {
+    use crate::CmdError;
+    let lands = doc.routes().get(&route).and_then(|r| r.ends.get(usize::from(end)));
+    if !lands.is_some_and(|e| matches!(e, RouteEnd::On { .. })) {
+        return Err(CmdError::refused("No line ends on another line there."));
+    }
+    let mut lines = Lines::from(doc, route, &mut HashSet::new());
+    let turns: Vec<Way> = lines.turns(doc).into_iter().filter(|(r, i, _)| (*r, *i) == (route, end)).map(|(_, _, way)| way).collect();
+    let ways = lines.ways(route, end).ok_or(CmdError::refused(LEFT_OPEN))?;
+    let sides: HashMap<ConnectionPointId, usize> = ways.iter().enumerate().flat_map(|(i, way)| way.iter().map(move |t| (*t, i))).collect();
+    let net = ways.iter().flatten().flat_map(|t| doc.ends_at(*t)).find_map(|(w, _)| doc.wires().get(&w)).map(|w| w.net);
+    let net = net.ok_or(CmdError::refused(NO_OTHER_WAY))?;
+    let mut wires: Vec<_> = doc.wires_of_net(net).filter_map(|w| Some((doc.wires().get(&w)?, w))).collect();
+    wires.sort_by_key(|(x, w)| (x.net_order, *w));
+    let passes = |ends: &[ConnectionPointId; 2]| sides.get(&ends[0]).zip(sides.get(&ends[1])).is_some_and(|(a, b)| a != b);
+    let (passing, mut pairs): (Vec<_>, Vec<_>) = wires.iter().map(|(x, _)| x.ends).partition(passes);
+    // The point each way that a wire past the T lands on now, else the nearest.
+    let mut at = Vec::new();
+    for (i, way) in ways.iter().enumerate() {
+        let landed = passing.iter().flatten().find(|t| sides.get(t) == Some(&i));
+        at.push(*landed.or(way.first()).ok_or(CmdError::refused(NO_OTHER_WAY))?);
+    }
+    let [own, start, last] = at[..] else { return Err(CmdError::refused(NO_OTHER_WAY)) };
+    pairs.extend(match (turns.contains(&Way::Start), turns.contains(&Way::End)) {
+        (true, false) => [[start, last], [last, own]],
+        (false, true) => [[start, own], [own, last]],
+        _ => [[own, start], [start, last]],
+    });
+    pairs.extend(passing);
+    Ok((net, pairs))
 }
 
 /// The unit direction from `a` to `b`, and how far apart they are; `None` when they are in one place.

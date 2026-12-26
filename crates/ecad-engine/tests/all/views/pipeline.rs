@@ -246,7 +246,7 @@ fn the_props_feed_reads_the_extension() {
     let (&w, wire) = doc.wires().iter().next().expect("the builder drew a wire");
     let given = vec![Op::SetProperty { object: ObjectRef::Page(page), key: "note".into(), before: None, after: Some("x".into()) }];
     let extension = vec![
-        Op::ModifyWire { id: w, before: wire.clone(), after: ecad_model::Wire { order_fixed: !wire.order_fixed, ..wire.clone() } },
+        Op::ModifyWire { id: w, before: wire.clone(), after: ecad_model::Wire { order_from: Some(ecad_model::End::A), ..wire.clone() } },
         Op::SetProperty { object: ObjectRef::Device(k2), key: "note".into(), before: None, after: Some("y".into()) },
     ];
     let tx: Vec<Op> = given.iter().chain(&extension).cloned().collect();

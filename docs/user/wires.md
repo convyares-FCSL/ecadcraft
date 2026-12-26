@@ -55,6 +55,24 @@ Moving a symbol keeps the order while its lines meet the others in the same plac
 T past the middle of a line, can turn a wire or two next to it. A wire that still joins the same two points keeps its number, its
 length and what you typed.
 
+**Seeing the order, and choosing another.** **Draw ▸ Wire order** on the ribbon numbers each device of a net of three or more
+where its line lands, in the order the net is wired in; `1>3` is the third, wired from the first. It is a view: nothing is
+recorded, and the numbers print and go into a DXF only while it is on (never into a release). Typed: `showwireorder`.
+
+Click a wire and **Properties ▸ Wire order** lists the same run. To wire it another way:
+
+- drag a device up or down the list by its grip, or click the grip and use the up and down arrow keys. It is cut out, its
+  neighbours are joined, and it is wired after the device it now stands under;
+- or press **Turn** on the ribbon and click a T. Each click takes the next of its ways: to one side, to the other, or out to its
+  end and back. Enter ends it.
+
+An order you chose stays when things move. A device that leaves the net is cut out of it, and one that joins is wired as the lines
+have it. **Automatic** under the list puts back the order the lines give. Each change is one step of undo. Nothing is refused
+for the wires a terminal then has: Checks says when it has too many.
+
+Typed: `net {"wire": …}` reads the order (`runs`), and `wireorder` changes it: `{"connection_point": …, "after": …}` (null: first),
+`{"line": …, "end": "B"}` turns the T there, `{"wire": …, "automatic": true}`.
+
 **Which way it goes at a T.** Three ends meet at a T, but a wire runs from one terminal to one other. A short slanted stroke
 across a corner of the T, on screen and in print, says which: follow the T's line and turn where the stroke turns, and the terminal at that
 end is the one with two wires in it. With a stroke on both sides, the wire goes out to the T's end and back. There is

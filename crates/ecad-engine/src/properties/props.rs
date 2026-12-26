@@ -44,7 +44,9 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
             Some(Mapped::Item(i)) => doc.representation_of_item(i).map(|(id, _)| id),
             Some(Mapped::Marker(r, _) | Mapped::Tag(r) | Mapped::RefText(r) | Mapped::DeviceReference(r)) => Some(r),
             // A T's dot stands for the line that ends there.
-            Some(Mapped::Tee(r) | Mapped::EndName(r)) => ecad_electrical::wires::routes::route_item(doc, r).map(|(rid, _, _)| rid),
+            Some(Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r)) => {
+                ecad_electrical::wires::routes::route_item(doc, r).map(|(rid, _, _)| rid)
+            }
             // A symbol link's line shows nothing of its own.
             Some(Mapped::SymbolLink(..)) => None,
             // A jumper bar shows its strip (Properties ▸ Jumper bar).

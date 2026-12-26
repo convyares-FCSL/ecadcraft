@@ -40,7 +40,7 @@ pub use open::Opening;
 mod owner;
 mod page_tree;
 mod parts;
-pub use parts::Spent;
+pub use parts::{Extras, Spent};
 mod persistence;
 
 pub use changes::Change;
@@ -371,7 +371,7 @@ pub fn project_page_with(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
     colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), reports, colours)
+    project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), Extras::default(), reports, colours)
 }
 
 /// [`project_page_with`] with the sheet frame's parts already worked out (the project keeps them
@@ -382,10 +382,10 @@ pub fn project_page_with(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_framed(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    extras: Extras, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let plc = reports.map(|o| &o.plc);
-    project_page_kept(doc, page, base, prev, fan, tol, frame, false, reports, plc, colours)
+    project_page_kept(doc, page, base, prev, fan, tol, frame, extras, reports, plc, colours)
 }
 
 /// [`project_page_with`] as the page window shows it: with Show Hidden Text, the project's pending
@@ -396,12 +396,12 @@ pub(crate) fn project_page_framed(
 /// As [`project_page`].
 #[allow(clippy::too_many_arguments)]
 pub fn project_page_pending(
-    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
-    sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: Extras, pending: bool, sheet: usize,
+    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let frame = crate::pages::generated::shown_parts(doc, page, reports, pending, sheet);
     // The PLC addresses are read from `doc` itself: `reports` may be of an earlier state of it, as the window's were.
-    project_page_kept(doc, page, base, prev, fan, tol, &frame, hidden_text, reports, None, colours)
+    project_page_kept(doc, page, base, prev, fan, tol, &frame, extras, reports, None, colours)
 }
 
 /// The first part number of a T's strokes, after its dot's rings.
@@ -415,7 +415,7 @@ const TEE_STROKE: u8 = 8;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_kept(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    hidden_text: bool, kept: Option<&ReportModels>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
+    extras: Extras, kept: Option<&ReportModels>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let mut d = base.clone();
     for l in doc.layers().values() {
@@ -591,7 +591,7 @@ pub(crate) fn project_page_kept(
     // Device tags and terminal labels: derived on every draw, never stored, in the
     // project's text styles.
     crate::styles::draw::install_draw(&mut d, &draw);
-    if hidden_text {
+    if extras.hidden_text {
         crate::styles::draw::add_hidden_layer(&mut d);
     }
     // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
@@ -600,7 +600,7 @@ pub(crate) fn project_page_kept(
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
-        if !t.shown && !hidden_text {
+        if !t.shown && !extras.hidden_text {
             continue;
         }
         // An object's own text style in a font of its own.
@@ -760,6 +760,13 @@ pub(crate) fn project_page_kept(
         map.insert_end_name(n.route, n.end, e.handle);
         ents.push(e);
     }
+    if extras.wire_order {
+        for (n, mut e) in crate::wires::draw::order_numbers(doc, page, &hidden, &draw, colours) {
+            e.handle = prev.wire_order(n.route, n.end).unwrap_or_else(|| d.new_handle());
+            map.insert_wire_order(n.route, n.end, e.handle);
+            ents.push(e);
+        }
+    }
     ents.sort_by_key(|e| e.handle);
     let mut store = EntityStore::new();
     // The images, first of all: a click finds whatever lies on one before it.
@@ -827,7 +834,7 @@ impl Project {
             &self.display.views,
             self.tolerance,
             &parts,
-            self.display.show_hidden_text,
+            self.display.extras,
             self.page_models(),
             plc,
             self.display.sheet,
@@ -963,12 +970,22 @@ impl Project {
     /// no transaction, no head move, no unsaved change. The open page is redrawn now, the others
     /// when they become active. Returns whether it changed.
     pub(crate) fn set_hidden_text(&mut self, pg: &mut Pages<'_>, on: bool) -> bool {
-        if self.display.show_hidden_text == on {
+        self.set_extras(pg, Extras { hidden_text: on, ..self.display.extras }, "hiddentext")
+    }
+
+    /// Turn Wire order on or off: display only, as [`Project::set_hidden_text`], but a print and a DXF made while it is on
+    /// have it too. Returns whether it changed.
+    pub(crate) fn set_wire_order(&mut self, pg: &mut Pages<'_>, on: bool) -> bool {
+        self.set_extras(pg, Extras { wire_order: on, ..self.display.extras }, "showwireorder")
+    }
+
+    fn set_extras(&mut self, pg: &mut Pages<'_>, extras: Extras, command: &'static str) -> bool {
+        if self.display.extras == extras {
             return false;
         }
-        self.display.show_hidden_text = on;
+        self.display.extras = extras;
         self.record_change(None, ecad_electrical::devices::device_list::DeviceTouch::default(), Some(BTreeSet::new()), false);
-        self.redraw_window(pg, Some("hiddentext"));
+        self.redraw_window(pg, Some(command));
         true
     }
 
@@ -1319,7 +1336,7 @@ impl Project {
                             &v.map,
                             &self.display.views,
                             self.tolerance,
-                            self.display.show_hidden_text,
+                            self.display.extras,
                             self.frame.pending,
                             self.sheet_index(*p),
                             reports.as_ref(),

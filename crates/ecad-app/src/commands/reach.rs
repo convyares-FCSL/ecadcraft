@@ -181,6 +181,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Mode(m) => match m.as_bytes() {
             b"grid" | b"points" => Window("shows the grid or the connection points: a view"),
             b"snap" | b"ortho" => Window("a drafting aid for the pointer; an agent gives exact points"),
+            b"wireorder" => Command("showwireorder"),
             // Any other mode names no command, and the test says so.
             _ => Command(""),
         },
