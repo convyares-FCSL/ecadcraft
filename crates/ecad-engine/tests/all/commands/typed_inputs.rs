@@ -267,6 +267,7 @@ fn the_sheet_commands_refuse_input_uniformly() {
         ),
         ("revision", json!({"fields": 1}), "`fields` must be an object, or null"),
         ("openrevision", json!({}), "`rev` (text) is required"),
+        ("comparerevisions", json!({}), "`from` (text) is required"),
         ("closerevision", json!({"rev": "A"}), "`rev` is not a parameter of this command; it takes none"),
     ];
     let mut h = H::new(7005);
@@ -293,6 +294,7 @@ fn the_sheet_commands_keep_their_rule_words() {
         ("revision", json!({"n": 99}), "There is no pending revision row 99."),
         ("revision", json!({"fields": {"issued": "x"}}), "\"issued\" is set by issuing."),
         ("openrevision", json!({"rev": "9"}), "Rev 9 has not been issued."),
+        ("comparerevisions", json!({"from": "9"}), "Rev 9 has not been issued."),
         ("undoissue", json!({}), "The last step did not issue a revision; use Undo."),
     ];
     let mut h = H::new(7006);

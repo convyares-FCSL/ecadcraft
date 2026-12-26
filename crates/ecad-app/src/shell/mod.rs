@@ -261,6 +261,8 @@ pub struct Shell {
     pub structure: crate::devices::structure::StructureView,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
+    /// Compare revisions, while it is open.
+    pub compare: compare::CompareView,
     /// Library ▸ Parts' table.
     pub lib_parts: crate::library::parts::PartsView,
     pub lib_images: crate::library::images::ImagesView,
@@ -318,6 +320,7 @@ impl Shell {
             lib_parts: crate::library::parts::PartsView::default(),
             lib_images: crate::library::images::ImagesView::default(),
             revisions: crate::publish::revisions::RevisionsView::default(),
+            compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
             no_drawing: false,
         }

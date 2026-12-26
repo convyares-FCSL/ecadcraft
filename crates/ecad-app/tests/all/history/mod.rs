@@ -1,3 +1,4 @@
+pub(crate) mod compare;
 pub(crate) mod merge;
 pub(crate) mod on_the_demo;
 pub(crate) mod release;

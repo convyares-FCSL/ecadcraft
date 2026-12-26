@@ -17,7 +17,7 @@ shows the picked revision: Identity, People, the project's own revision columns,
 released to. Settings ▸ Project info ▸ **Revisions…** and the Output ribbon's **Revisions** come here.
 
 The ribbon: **Release** (below), **Issue** (it opens the Revisions window, which asks first), **Reopen**
-and **Open folder** for the picked issued revision, **History**, and **Compare** greyed.
+and **Open folder** for the picked issued revision, **History**, and **Compare** (below).
 
 ## The Revisions window
 
@@ -38,6 +38,30 @@ buttons say `Fill in Rev and Description first.`
 Typed: `revision {"description":"First issue","drawn":"CV"}` (the pending revision's
 fields; the dates `drawn_date`, `checked_date` and `approved_date`, and custom fields, go in `"fields"`), `issuerevision {…}` (the same fields, then issue),
 `openrevision {"rev":"A"}`, `closerevision {}`.
+
+## Compare
+
+**Compare** in Release ▸ Revisions lists what changed between the picked issued revision (the last one issued, when none
+is picked) and the drawing as it stands. History has it too: **Compare** on an issued revision, and in the panel's "…" menu.
+The two choices over the drawing pick another pair: any two issued revisions, or one and **Now**.
+
+The list under the drawing says for each change the **page**, **what** changed (`-K03`, `Wire 24V-05`), whether it was added,
+removed, moved or changed, and for a field what it **was** and is **now**. A wire put on another terminal reads
+`Goes to`, `-K02:A1`, `-K03:A1`. A symbol moved is one row; the lines that follow it are not listed. Sort by a heading,
+filter, group by page or by change, and export with the list's buttons. Double-click a row, or click its page, to go to its place.
+
+The page marks the same changes, told apart by line as well as colour:
+
+| Change | Line | Colour |
+| --- | --- | --- |
+| Added | Solid | Green |
+| Removed | Dashed, with a cross | Red |
+| Moved or changed | Dash and dot | Amber |
+
+A page of an issued revision, or a page that is gone, opens in the preview with its marks. The marks are on the screen only:
+they are not printed and nothing is stored for them. Against **Now**, the list follows your edits. **Close compare** ends it.
+
+Typed: `comparerevisions {"from":"A","to":"B"}` (leave `to` out for the drawing as it stands), `closecompare {}`.
 
 ## Pending changes
 

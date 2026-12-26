@@ -3527,10 +3527,6 @@
     "en": "Compare",
     "status": "draft"
   },
-  "history.panel.compare_is_not_available_yet": {
-    "en": "Compare is not available yet",
-    "status": "draft"
-  },
   "history.panel.compare_label": {
     "en": "Compare {label}",
     "status": "draft"
@@ -7843,28 +7839,12 @@
     "en": "Check list",
     "status": "draft"
   },
-  "shell.compare.by": {
-    "en": "By",
-    "status": "draft"
-  },
-  "shell.compare.change_since": {
-    "en": "Change since",
-    "status": "draft"
-  },
   "shell.compare.close_compare": {
     "en": "Close compare",
     "status": "draft"
   },
-  "shell.compare.cloud": {
-    "en": "Cloud",
-    "status": "draft"
-  },
   "shell.compare.now": {
     "en": "Now",
-    "status": "draft"
-  },
-  "shell.compare.now_pending_star": {
-    "en": "Now, {pending}{star}",
     "status": "draft"
   },
   "shell.compare.rev": {
@@ -7873,22 +7853,6 @@
   },
   "shell.compare.rev_last": {
     "en": "Rev {last}",
-    "status": "draft"
-  },
-  "shell.compare.the_changes_are_listed_once_compare": {
-    "en": "  ·  the changes are listed once Compare comes",
-    "status": "draft"
-  },
-  "shell.compare.the_changes_since_the_last_revision": {
-    "en": "The changes since the last revision, with their clouds on the page, will list here when Compare comes.",
-    "status": "draft"
-  },
-  "shell.compare.the_start": {
-    "en": "the start",
-    "status": "draft"
-  },
-  "shell.compare.zone": {
-    "en": "Zone",
     "status": "draft"
   },
   "shell.conflicts.half": {

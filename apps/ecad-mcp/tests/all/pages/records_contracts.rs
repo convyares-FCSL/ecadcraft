@@ -142,6 +142,8 @@ fn describe_command_shows_the_page_commands() {
         "issuerevision",
         "openrevision",
         "closerevision",
+        "comparerevisions",
+        "closecompare",
         "undoissue",
     ]);
 }

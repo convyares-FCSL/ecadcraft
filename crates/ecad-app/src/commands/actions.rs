@@ -1450,6 +1450,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("issuerevision", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("openrevision", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("closerevision", "Settings ▸ Versions and backups ▸ Revisions…"),
+    ("comparerevisions", "Release ▸ Revisions ▸ Compare"),
+    ("closecompare", "Release ▸ Revisions ▸ Compare"),
     ("undoissue", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("cablecores", "Lists ▸ Reports"),
     ("textstyle", "Settings ▸ Standards"),

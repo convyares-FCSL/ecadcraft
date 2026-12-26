@@ -16,6 +16,7 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 - `calls`: a session's first command, a wire, its undo, a move and a refused command as an agent waits for them, through the
   real `ecad-mcp` program. Alone on a written project: `--part calls <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
+- `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.

@@ -83,6 +83,8 @@ pub struct Display {
     pub shown: Option<crate::pointer::shown::Shown>,
     /// The revision opened read-only.
     pub revision_view: Option<crate::pages::commands::sheets::RevisionView>,
+    /// The revisions Compare holds, while it is open.
+    pub comparison: Option<crate::history::compare::Comparison>,
     /// Closing the page window leaves the project open with no active page instead of closing the
     /// project. Off by default (tests, MCP); the desktop app turns it on and off again while it
     /// closes the project or quits, so work that closing would lose is always asked about.

@@ -337,9 +337,31 @@ pub(super) struct Ctx<'a, 'b> {
     pub(super) problems: Vec<String>,
     pub(super) unavailable: BTreeMap<String, String>,
     pub(super) provisional: usize,
+    /// Whether two states are compared, not merged ([`super::compare`]): every value that differs is then recorded.
+    pub(super) comparing: bool,
 }
 
-impl Ctx<'_, '_> {
+impl<'a, 'b> Ctx<'a, 'b> {
+    /// A merge of `inp` with `choices` made, nothing read yet.
+    pub(super) fn new(inp: &'a Inputs<'b>, choices: &'a BTreeMap<String, Choice>) -> Self {
+        Ctx {
+            inp,
+            choices,
+            conflicts: Vec::new(),
+            seen: BTreeSet::new(),
+            problems: Vec::new(),
+            unavailable: BTreeMap::new(),
+            provisional: 0,
+            comparing: false,
+        }
+    }
+
+    /// The three-way pick: `Some(value)` when it resolves, `None` for a conflict, and for any difference while
+    /// comparing.
+    pub(super) fn pick<T: PartialEq + Clone>(&self, a: Option<&T>, t: Option<&T>, s: Option<&T>) -> Option<Option<T>> {
+        if self.comparing && t != s { None } else { pick(a, t, s) }
+    }
+
     /// Record `c` (once per ID) and return its valid choice, if any.
     pub(super) fn ask(&mut self, mut c: Conflict) -> Option<Choice> {
         let chosen = self.choices.get(&c.id).filter(|ch| c.allows(ch)).cloned();

@@ -38,6 +38,7 @@
 //! anything but property values.
 
 pub mod apply;
+pub mod compare;
 mod conflicts;
 pub(crate) mod fields;
 mod one_place;

@@ -119,6 +119,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "issuerevision",
     "openrevision",
     "closerevision",
+    "comparerevisions",
+    "closecompare",
     "undoissue",
     "textstyle",
     "showtext",
