@@ -67,7 +67,8 @@ Typed: `comparerevisions {"from":"A","to":"B"}` (leave `to` out for the drawing 
 
 **Cloud what changed**, beside Compare and over its drawing, draws a revision cloud round everything Compare lists between
 the last issued revision (or the one Compare starts from) and the drawing as it stands, on every page. Changes near each
-other share a cloud. A thing removed has its cloud where it was.
+other share a cloud. A thing removed has its cloud where it was. A wire drawn, removed or run elsewhere has a cloud at each
+of its ends, not along its line; a wire whose number, type, size or colours changed has one round its label.
 
 They are ordinary [clouds](drawing.md#revision-clouds) of the next revision: move them, delete them, or undo the lot in one
 step. Used again after more changes, it adds clouds only for what has none. A change with no place on a page, such as a

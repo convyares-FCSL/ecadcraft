@@ -58,4 +58,26 @@ fn picture_of_a_page_with_clouds() {
     h.state_mut().fit_sheet();
     h.run_steps(6);
     let _ = shot(&h, &deltas, &out.join("rep2-clouds-compare.png"));
+    // A wire removed, one renumbered and a device changed.
+    let (_tmp, mut h, page, symbols) = issued("clouds-wires", Some(deltas.clone()));
+    h.set_size(egui::vec2(1600.0, 1000.0));
+    let d = doc(&mut h);
+    let labels = ecad_engine::wires::draw::labels_on_page(&d, page);
+    // The longest line goes, and the first wire gets another number.
+    let long = |l: &ecad_electrical::wires::labels::WireLabel| match d.representations()[&l.rep].subject {
+        ecad_model::Subject::Route(r) => d.routes()[&r].points.windows(2).map(|p| (p[1].x - p[0].x).abs()).sum::<f64>(),
+        _ => 0.0,
+    };
+    let longest = labels.iter().max_by(|a, b| long(a).total_cmp(&long(b))).unwrap();
+    let renumbered = labels.iter().find(|l| l.conductor != longest.conductor).unwrap().conductor;
+    h.state_mut().goto_symbols(&[longest.rep]).unwrap();
+    ok(&mut h, "erase");
+    ok(&mut h, &format!("wirenumber {}", json!({"wire": renumbered.hex(), "value": "77"})));
+    ok(&mut h, &format!("setprop {}", json!({"device": symbols[2].0.hex(), "key": "description", "value": "Pump running"})));
+    ok(&mut h, "cloudchanges {}");
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(4);
+    h.state_mut().fit_sheet();
+    h.run_steps(6);
+    let _ = shot(&h, &deltas, &out.join("rep2-clouds-wires.png"));
 }

@@ -8,8 +8,10 @@
 //!   pending one's once the project has changed since its newest issue, else those of that issue, so an issued book shows
 //!   its own.
 //! - The outlines go round the marks of [`super::compare`], [`ROOM`] clear of them; marks nearer than about
-//!   [`SQUARE_MM`] share one. They are found on squares of [`SQUARE_MM`], in proportion to what the marks cover. A group of marks wholly inside a cloud of
-//!   the pending revision gets no other.
+//!   [`SQUARE_MM`] share one. A cloud goes round what a person has to look at, never along a line: a wire added, removed or
+//!   run elsewhere has one at each of its ends, with the device there where that changed too; a wire whose number, type,
+//!   size or colours changed has one round its label. They are found on squares of [`SQUARE_MM`], in
+//!   proportion to what the marks cover. A group of marks wholly inside a cloud of the pending revision gets no other.
 //!
 //! This module draws nothing: ecad-engine turns the outlines into arcs and the triangles into lines.
 
@@ -19,11 +21,12 @@ use ecad_model::document::effect::Effect;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::naming::id::{AidId, IdAllocator};
 use ecad_model::registry::{Scope, resolve};
-use ecad_model::{Aid, Document, Form, Item, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RevisionRow, Role, Subject};
+use ecad_model::{Aid, Document, Form, Item, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RevisionRow, Role, RouteId, Subject};
 
-use super::compare::{Outline, Row};
+use super::compare::{Mark, Outline, Row};
 use super::revisions::{issued, pending_n, pending_rev, rows};
 use crate::defaults::print::CURRENT_CLOUDS;
+use crate::wires::labels::{WireLabel, label_box};
 
 /// The side of the squares the outlines are found on, and the length of a cloud's arcs, millimetres of the page.
 pub const SQUARE_MM: f64 = 5.0;
@@ -169,18 +172,51 @@ fn top_end(item: &Item) -> Option<Pt> {
     vertices.iter().copied().max_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)))
 }
 
+/// The boxes a person has to look at to see the change `marks` show on one page (module docs): the labels that say it,
+/// where one is drawn, else each thing marked, a line by its ends with `side` of it there. `labels`: the box of each label
+/// the page draws, by its line.
+fn looked_at(marks: &[&Mark], labels: &BTreeMap<RouteId, Vec<(Pt, Pt)>>, side: f64) -> Vec<(Pt, Pt)> {
+    let texts: Vec<(Pt, Pt)> = marks.iter().filter_map(|m| labels.get(&m.label?)).flatten().copied().collect();
+    if !texts.is_empty() {
+        return texts;
+    }
+    let end = |at: Pt, next: Pt| {
+        let part = (side / at.dist(next)).min(1.0);
+        crate::locations::bounds(&[at, Pt::new(at.x + (next.x - at.x) * part, at.y + (next.y - at.y) * part)])
+    };
+    let of = |m: &&Mark| match &m.outline {
+        Outline::Box(lo, hi) => vec![(*lo, *hi)],
+        Outline::Line(points) => match (points.as_slice(), points.as_slice()) {
+            ([a, b, ..], [.., y, z]) => vec![end(*a, *b), end(*z, *y)],
+            _ => Vec::new(),
+        },
+    };
+    marks.iter().flat_map(of).collect()
+}
+
 /// The outlines round everything `changes` marks, on the pages of `doc`: near ones joined, without those a cloud of the
-/// pending revision goes round already.
-pub fn round_changes(doc: &Document, changes: &[Row]) -> Vec<(PageId, Vec<Pt>)> {
-    let mut marks: BTreeMap<PageId, Vec<&Outline>> = BTreeMap::new();
-    for m in changes.iter().flat_map(|r| &r.marks).filter(|m| doc.pages().contains_key(&m.page)) {
-        marks.entry(m.page).or_default().push(&m.outline);
+/// pending revision goes round already. `labels`: the wire labels a page draws.
+pub fn round_changes(doc: &Document, changes: &[Row], mut labels: impl FnMut(PageId) -> Vec<WireLabel>) -> Vec<(PageId, Vec<Pt>)> {
+    // Each change's marks, by page.
+    let mut marks: BTreeMap<PageId, BTreeMap<usize, Vec<&Mark>>> = BTreeMap::new();
+    for (n, m) in changes.iter().enumerate().flat_map(|(n, r)| r.marks.iter().map(move |m| (n, m))) {
+        if doc.pages().contains_key(&m.page) {
+            marks.entry(m.page).or_default().entry(n).or_default().push(m);
+        }
     }
     let pending = pending_row(doc);
     let side = SQUARE_MM * unit_scale(doc.settings().length_unit);
     let mut out = Vec::new();
     for page in doc.page_order() {
         let Some(marks) = marks.get(page) else { continue };
+        let mut texts: BTreeMap<RouteId, Vec<(Pt, Pt)>> = BTreeMap::new();
+        if marks.values().flatten().any(|m| m.label.is_some()) {
+            for l in labels(*page) {
+                if let Some(Subject::Route(r)) = doc.representations().get(&l.rep).map(|r| r.subject) {
+                    texts.entry(r).or_default().push(label_box(&l));
+                }
+            }
+        }
         // What the clouds of the pending revision hold already.
         let mut held = BTreeSet::new();
         for (_, item, row) in clouds_on(doc, *page) {
@@ -188,7 +224,11 @@ pub fn round_changes(doc: &Document, changes: &[Row]) -> Vec<(PageId, Vec<Pt>)> 
                 inside(item, side, &mut held);
             }
         }
-        out.extend(groups(marks, side).iter().filter(|g| !g.is_subset(&held)).filter_map(|g| round(g, side)).map(|o| (*page, o)));
+        let mut covered = BTreeSet::new();
+        for (lo, hi) in marks.values().flat_map(|m| looked_at(m, &texts, side)) {
+            cover(lo, hi, side, &mut covered);
+        }
+        out.extend(groups(covered).iter().filter(|g| !g.is_subset(&held)).filter_map(|g| round(g, side)).map(|o| (*page, o)));
     }
     out
 }
@@ -250,26 +290,8 @@ fn inside(item: &Item, side: f64, out: &mut BTreeSet<Square>) {
     }
 }
 
-/// The squares `marks` cover, in groups that touch.
-fn groups(marks: &[&Outline], side: f64) -> Vec<BTreeSet<Square>> {
-    let mut left = BTreeSet::new();
-    for m in marks {
-        match m {
-            Outline::Box(lo, hi) => cover(*lo, *hi, side, &mut left),
-            Outline::Line(points) => {
-                for (a, b) in points.iter().zip(points.iter().skip(1)) {
-                    // A slanted piece in short steps, so its cloud follows it.
-                    let straight = (a.x - b.x).abs() < side || (a.y - b.y).abs() < side;
-                    let n = if straight { 1 } else { ((a.x - b.x).hypot(a.y - b.y) / side).ceil().clamp(1.0, 10_000.0) as usize };
-                    let on = |i: usize| Pt::new(a.x + (b.x - a.x) * i as f64 / n as f64, a.y + (b.y - a.y) * i as f64 / n as f64);
-                    for i in 0..n {
-                        let (p, q) = (on(i), on(i + 1));
-                        cover(Pt::new(p.x.min(q.x), p.y.min(q.y)), Pt::new(p.x.max(q.x), p.y.max(q.y)), side, &mut left);
-                    }
-                }
-            }
-        }
-    }
+/// The squares of `left` in groups that touch.
+fn groups(mut left: BTreeSet<Square>) -> Vec<BTreeSet<Square>> {
     let mut out = Vec::new();
     while let Some(first) = left.pop_first() {
         let (mut group, mut next) = (BTreeSet::from([first]), vec![first]);

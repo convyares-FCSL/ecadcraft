@@ -88,6 +88,8 @@ impl Outline {
 pub struct Mark {
     pub page: PageId,
     pub outline: Outline,
+    /// The line whose label says what changed (a wire's number, type, size or colours); none where the line itself did.
+    pub label: Option<RouteId>,
 }
 
 /// One change.
@@ -376,7 +378,7 @@ impl<'a> Compare<'a> {
             let d = self.state(kind);
             for w in wires {
                 self.listed.insert(w);
-                let marks = self.wire_marks(d, w);
+                let marks = self.wire_marks(d, w, false);
                 let (was, now) = if kind == Kind::Removed { (wire_run(d, w), String::new()) } else { (String::new(), wire_run(d, w)) };
                 self.push(row(kind, wire_name(d, w), "", was, now, marks));
             }
@@ -439,7 +441,7 @@ impl<'a> Compare<'a> {
         if !came.is_empty() || was != now {
             self.listed.extend([was, now]);
         }
-        let marks = self.wire_marks(self.to, now);
+        let marks = self.wire_marks(self.to, now, false);
         match (left.as_slice(), came.as_slice()) {
             ([], []) => {}
             ([l], [c]) => {
@@ -452,6 +454,7 @@ impl<'a> Compare<'a> {
             }
         }
         if was != now {
+            let marks = self.wire_marks(self.to, now, true);
             let of = |x: &Wire| {
                 [x.wire_type.as_ref().map(|t| t.text()), x.size.as_ref().map(ToString::to_string), x.colours.as_ref().map(ToString::to_string)]
             };
@@ -461,13 +464,15 @@ impl<'a> Compare<'a> {
         }
     }
 
-    /// The lines of wire `w`.
-    fn wire_marks(&self, d: &Document, w: WireId) -> Vec<Mark> {
+    /// The lines of wire `w`; `label`: what changed is what their labels say.
+    fn wire_marks(&self, d: &Document, w: WireId, label: bool) -> Vec<Mark> {
         let lines = if std::ptr::eq(d, self.from) { &self.was } else { &self.now };
         let all = routes_of_wire(d, w);
         let own: Vec<RouteId> = all.iter().copied().filter(|r| lines.wire(*r) == Some(w)).collect();
         let shown = if own.is_empty() { all } else { own };
-        shown.into_iter().filter_map(|r| d.routes().get(&r)).map(|r| Mark { page: r.page, outline: Outline::Line(r.points.clone()) }).collect()
+        let line =
+            |r: RouteId| d.routes().get(&r).map(|x| Mark { page: x.page, outline: Outline::Line(x.points.clone()), label: label.then_some(r) });
+        shown.into_iter().filter_map(line).collect()
     }
 
     /// The lines redrawn, one row for a wire on a page: not those of a wire listed already, nor those on a symbol that
@@ -495,7 +500,7 @@ impl<'a> Compare<'a> {
             {
                 continue;
             }
-            redrawn.entry((r.page, w)).or_default().push(Mark { page: r.page, outline: Outline::Line(r.points.clone()) });
+            redrawn.entry((r.page, w)).or_default().push(Mark { page: r.page, outline: Outline::Line(r.points.clone()), label: None });
         }
         for ((_, w), marks) in redrawn {
             let thing = match w {
@@ -578,7 +583,7 @@ impl<'a> Compare<'a> {
             let name = self.state(kind).images().get(&x.image).map(|i| i.name.to_string()).unwrap_or_default();
             let kind = if a.zip(b).is_some_and(|(a, b)| a.at != b.at) { Kind::Moved } else { kind };
             let hi = Pt::new(x.at.x + x.size[0], x.at.y + x.size[1]);
-            let marks = vec![Mark { page: x.page, outline: Outline::Box(x.at, hi) }];
+            let marks = vec![Mark { page: x.page, outline: Outline::Box(x.at, hi), label: None }];
             self.push(row(kind, Sentence::new("Image {name}").with("name", name), "", String::new(), String::new(), marks));
         }
         for id in self.each(|o| if let Obj::Underlay(x) = o { Some(x) } else { None }) {
@@ -753,7 +758,7 @@ impl<'a> Compare<'a> {
             }
             Obj::Cable(c) => self.subject_marks(Subject::Cable(c)),
             Obj::Aid(a) => self.subject_marks(Subject::Aid(a)),
-            Obj::Wire(w) => self.wire_marks(self.to, w),
+            Obj::Wire(w) => self.wire_marks(self.to, w, true),
             _ => Vec::new(),
         }
     }
@@ -869,7 +874,7 @@ fn place_of(d: &Document, r: &Representation) -> Vec<String> {
 }
 
 fn boxed(page: PageId, b: Option<(Pt, Pt)>) -> Option<Mark> {
-    b.map(|(lo, hi)| Mark { page, outline: Outline::Box(lo, hi) })
+    b.map(|(lo, hi)| Mark { page, outline: Outline::Box(lo, hi), label: None })
 }
 
 /// The box around a drawn item.
