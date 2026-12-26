@@ -528,7 +528,7 @@ pub fn verify_page_pending(
     let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);
     for (of, parts) in labels {
         wanted_groups += 1;
-        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
+        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i)).collect();
         if members.len() != *parts || !groups.values().any(|g| *g == members) {
             problems.push("a panel label is not grouped with exactly its parts".into());
         }
@@ -536,7 +536,7 @@ pub fn verify_page_pending(
     for (of, parts) in panel_seen.iter().filter(|(_, parts)| **parts > 1) {
         let Some(name) = crate::panel::draw::group_name(doc, *of) else { continue };
         wanted_groups += 1;
-        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
+        let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i)).collect();
         let name = format!("{ECAD_PREFIX}{name}");
         if members.len() != *parts || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("{of:?} is not grouped with exactly its parts"));

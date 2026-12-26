@@ -339,6 +339,15 @@ pub fn folder_flush_unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, "flushing a folder is not available on this system")
 }
 
+/// Put a file that is whole and closed on the disk: all of it, with one flush.
+///
+/// # Errors
+/// The file could not be opened or flushed.
+pub fn flush_file(path: &Path) -> io::Result<()> {
+    fault::file_flush(path)?;
+    open_existing(path)?.sync_all()
+}
+
 /// Make a file just renamed into place at `path` durable under its name: the file, whose content was flushed before
 /// the rename, and its folder's entry for it. A file system that cannot flush a folder at all (a network share) keeps
 /// its folders itself: there the file, flushed once more under its new name, is all that can be asked for.
@@ -517,6 +526,15 @@ pub(crate) fn open_read_only(path: &Path) -> io::Result<File> {
 pub(crate) fn create_new(path: &Path) -> io::Result<File> {
     fault::reach(path)?;
     OpenOptions::new().read(true).write(true).create_new(true).open(path)
+}
+
+/// An existing file opened for reading and writing.
+///
+/// # Errors
+/// The file does not exist or cannot be opened.
+pub(crate) fn open_existing(path: &Path) -> io::Result<File> {
+    fault::reach(path)?;
+    OpenOptions::new().read(true).write(true).open(path)
 }
 
 /// Seconds since 1970 by this computer's clock (0 if the clock is before 1970). The one clock

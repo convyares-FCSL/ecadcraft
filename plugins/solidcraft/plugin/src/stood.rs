@@ -1,4 +1,4 @@
-//! Which component each device of the panel is, as `send` reads it, and the faces it stands on.
+//! Which component each device of the panel is, as `export` reads it, and the faces it stands on.
 //!
 //! Excludes: the faces themselves (`standing`).
 

@@ -104,6 +104,7 @@ branch took the name, add `"name":"Option C (2)"`), `branches {}`.
 3. Nothing is written yet: **Cancel** leaves everything as it was.
 4. **Merge**. The project shows main, and the command line says
    `"<branch>" was saved; now on main. Merged "<branch>" into main (2 changes).`
+   When the file had every change of the branch already, it starts with `Now on main.` instead.
    The history has a row `Merged "<branch>"`. A closed branch shows only with
    **Show merged and archived**.
 

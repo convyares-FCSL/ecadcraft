@@ -56,8 +56,8 @@ struct Snap {
     set: Option<ChunkSet>,
 }
 
-/// A project bound to its database.
-#[derive(Debug)]
+/// A project bound to its database. A clone shares the database, for a copy of it made on another thread.
+#[derive(Debug, Clone)]
 pub struct Project {
     store: Arc<Store>,
     project: ProjectId,

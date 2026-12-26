@@ -338,8 +338,12 @@ pub enum App {
     RenumberWires,
     /// Find and replace in the notes and texts on the pages.
     FindText,
-    /// A numbering run on the wires (`renumberwires`) at once, as one undoable step.
+    /// Number the wires that have no number (`renumberwires`) at once, as one undoable step.
     NumberWires(WireRun),
+    /// Keep the numbers of the wires picked as they are through a renumber (`true`), or let them go (`fixwirenumbers`).
+    FixWires(bool),
+    /// Ask whose numbers to take off, and whether the fixed ones go too.
+    TakeNumbersOff,
     Finalise,
     /// Type a connector pin's new name in a box.
     RenamePin,
@@ -369,26 +373,13 @@ pub enum App {
     Coming,
 }
 
-/// Which numbering run [`App::NumberWires`] makes.
+/// Which wires [`App::NumberWires`] numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WireRun {
-    /// Number only the wires with no number.
+    /// The wires picked, or with none picked every wire of the project.
     Unnumbered,
-    /// Renumber every automatic number; typed (fixed) numbers stay.
-    All,
-    /// Take every number off, typed ones too, then number every wire.
-    Clear,
-}
-
-impl WireRun {
-    /// The `renumberwires` input it runs.
-    pub fn params(self) -> serde_json::Value {
-        match self {
-            WireRun::Unnumbered => serde_json::json!({"scope": "unnumbered"}),
-            WireRun::All => serde_json::json!({"scope": "all"}),
-            WireRun::Clear => serde_json::json!({"scope": "all", "clear_fixed": true}),
-        }
-    }
+    /// The wires of the page shown.
+    Page,
 }
 
 /// How an action runs its command on the object (or the selection).
@@ -467,7 +458,7 @@ pub struct Context<'a> {
 /// One action.
 #[derive(Clone, Copy)]
 pub struct Action {
-    /// Stable id: `wire.fixnumber`.
+    /// Stable id: `wire.editnumber`.
     pub id: &'static str,
     /// The command it runs (a registered command id); empty only for an [`Params::App`] action
     /// that reads no command.
@@ -1123,7 +1114,10 @@ pub const ACTIONS: &[Action] = &[
         enabled: write,
     },
     // ---- Wire and wire end.
-    slot("wire.fixnumber", "wirenumber", Params::StartAt, "Fix number", Icon::Number, &[(K::Wire, S::Top)], write),
+    Action {
+        search: &["wire tag", "wire number", "change", "rename", "type"],
+        ..slot("wire.editnumber", "wirenumber", Params::StartAt, "Edit number", Icon::Number, &[(K::Wire, S::Top)], write)
+    },
     slot(
         "wire.addtocable",
         "cableadd",
@@ -1349,7 +1343,22 @@ pub const ACTIONS: &[Action] = &[
     search_only("wire.connecttool", "connect", Params::Start, "Connect", Icon::Connect, &["attach"]),
     search_only("wire.disconnecttool", "disconnect", Params::Start, "Disconnect", Icon::Disconnect, &["detach"]),
     search_only("point.notused", "pointnotused", Params::Start, "Not used", Icon::Close, &["connection point", "spare", "unused", "no connection"]),
-    search_only("wire.numbertool", "wirenumber", Params::Start, "Fix wire number", Icon::Number, &["number"]),
+    search_only(
+        "wire.fix",
+        "fixwirenumbers",
+        Params::App(App::FixWires(true)),
+        "Fix number",
+        Icon::Number,
+        &["wire tag", "wire number", "keep", "lock"],
+    ),
+    search_only(
+        "wire.free",
+        "fixwirenumbers",
+        Params::App(App::FixWires(false)),
+        "Free number",
+        Icon::Number,
+        &["wire tag", "wire number", "release"],
+    ),
     search_only("connector.renamepin", "pinlabel", Params::App(App::RenamePin), "Rename pin", Icon::Edit, &["pinlabel", "connector pin", "pin name"]),
     search_only(
         "terminal_block.accessorytool",
@@ -1394,31 +1403,38 @@ pub const ACTIONS: &[Action] = &[
         &["manufacturer", "part number", "maker"],
     ),
     search_only("device.deletetool", "devicedelete", Params::Start, "Delete device", Icon::Delete, &["remove"]),
-    search_only("numbering.renumber", "renumber", Params::App(App::Renumber), "Renumber", Icon::Number, &["tags", "devices"]),
-    search_only("numbering.wires", "renumberwires", Params::App(App::RenumberWires), "Renumber wires", Icon::Number, &["wire numbers"]),
+    search_only("numbering.renumber", "renumber", Params::App(App::Renumber), "Renumber devices", Icon::Number, &["tags"]),
+    search_only(
+        "numbering.wires",
+        "renumberwires",
+        Params::App(App::RenumberWires),
+        "Renumber all wires",
+        Icon::Number,
+        &["wire tags", "wire numbers", "again", "clear", "fixed"],
+    ),
     search_only(
         "numbering.wires.unnumbered",
         "renumberwires",
         Params::App(App::NumberWires(WireRun::Unnumbered)),
-        "Number unnumbered wires",
+        "Number wires",
         Icon::Number,
-        &["wire numbers", "unassigned"],
+        &["wire tags", "assign", "update", "insert wire numbers", "unnumbered"],
     ),
     search_only(
-        "numbering.wires.all",
+        "numbering.wires.page",
         "renumberwires",
-        Params::App(App::NumberWires(WireRun::All)),
-        "Renumber all wires",
+        Params::App(App::NumberWires(WireRun::Page)),
+        "Number wires on this page",
         Icon::Number,
-        &["wire numbers"],
+        &["wire tags", "assign", "wire numbers"],
     ),
     search_only(
-        "numbering.wires.clear",
+        "numbering.wires.takeoff",
         "renumberwires",
-        Params::App(App::NumberWires(WireRun::Clear)),
-        "Clear and renumber wires",
+        Params::App(App::TakeNumbersOff),
+        "Take numbers off",
         Icon::Number,
-        &["wire numbers", "fixed"],
+        &["wire tags", "wire numbers", "clear", "remove", "delete"],
     ),
     search_only("numbering.finalise", "finalise", Params::App(App::Finalise), "Finalise numbering", Icon::Number, &["provisional"]),
     // The card commands, found with Ctrl+Space until a card wheel.
@@ -1719,7 +1735,7 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 /// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
 pub const ALSO: &[(&str, &[&str])] = &[
-    ("wire.fixnumber", &["wire.copynumberhere"]),
+    ("wire.editnumber", &["wire.fix", "wire.free", "wire.copynumberhere"]),
     ("cable.reference", &["edit.scoot"]),
     ("edit.move", &["edit.scoot"]),
     ("symbol.edit", ON_SYMBOL),
@@ -1761,6 +1777,10 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && let Some(slot) = out.get_mut(Slot::TopLeft.index())
     {
         *slot = find("edit.scoot").filter(|_| number);
+    }
+    // A wire's number is changed as from its wire.
+    if number && let Some(slot) = out.get_mut(Slot::Top.index()) {
+        *slot = find("wire.editnumber");
     }
     if target.kind == ObjectKind::Text && target.free_text {
         for (at, id) in [(Slot::Left, Some("edit.move")), (Slot::TopRight, None)] {

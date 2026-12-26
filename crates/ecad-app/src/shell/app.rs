@@ -243,6 +243,12 @@ pub struct Files {
     pub open_web: fn(&ecad_model::naming::web::WebAddress) -> std::io::Result<()>,
     /// A close or quit that waits until the file has everything; the window says that it is saving.
     pub(crate) leaving: Option<Leaving>,
+    /// The window's own Save As is under way beside the drawing ([`App::follow_copy`]).
+    pub(crate) copying: bool,
+    /// What waits until it has ended; the window says so.
+    pub(crate) after_copy: Option<AfterCopy>,
+    /// What the bottom bar is to say next.
+    pub(crate) say: Option<String>,
     /// What New or Open asked for while a project was open: done once the project has closed,
     /// dropped when that close is cancelled.
     pub(crate) after_close: Option<AfterClose>,
@@ -281,6 +287,14 @@ pub(crate) enum Leaving {
     Window,
     /// The wait is over and the window is on its way out.
     Ready,
+}
+
+/// What waits for a Save As under way.
+pub(crate) enum AfterCopy {
+    /// The close that asked for it goes on.
+    Close(Closing),
+    /// Another Save As is asked for, with the close that waits for that one.
+    SaveAs(Option<Closing>),
 }
 
 /// What follows the close that New or Open started.
@@ -399,6 +413,8 @@ pub struct Dialogs {
     pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// Take numbers off, when open.
+    pub take_off: Option<crate::wires::numbers::TakeOff>,
     /// Find and replace, when open.
     pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Labels dialog, when open.
@@ -527,6 +543,9 @@ impl App {
                 list_projects: crate::shell::host::host().list_projects,
                 open_web: crate::shell::host::host().open_web,
                 leaving: None,
+                copying: false,
+                after_copy: None,
+                say: None,
                 after_close: None,
                 pending_new: None,
                 pending_open: None,
@@ -573,6 +592,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                take_off: None,
                 find_text: None,
                 labels: None,
                 excel: None,
@@ -727,7 +747,11 @@ impl App {
         self.after_logic();
         self.tend_copies();
         self.autosave(ctx);
+        self.follow_copy();
         self.go_on_leaving(ctx);
+        if let Some(words) = self.files.say.take() {
+            crate::shell::status_bar::say(ctx, &words);
+        }
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -789,6 +813,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.take_off_window(ui.ctx());
         self.find_text_window(ui.ctx());
         self.window_from_3d(ui.ctx());
         self.import_list_window(ui.ctx());

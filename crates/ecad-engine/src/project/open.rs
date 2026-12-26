@@ -79,6 +79,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
                 daily_copy: Default::default(),
@@ -193,6 +194,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
                 daily_copy: Default::default(),
@@ -384,6 +386,7 @@ impl Project {
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
+                save_as: Default::default(),
                 autosave: Default::default(),
                 history_check: Default::default(),
                 daily_copy: Default::default(),

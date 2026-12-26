@@ -159,7 +159,7 @@ Work saves itself, and the records settle so the lanes that follow can store wha
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | PAN-1 ✓ | The 3D link names a device that was moved, resized or given another part | Built: **Update from 3D** (PAN-31) lists each before anything changes, and Checks names what is not as in 3D | Use |
-| FIL-46 | **Save As** works beside the drawing: the window goes on, the bottom bar says it is copying, and the new file is confirmed to the disk once, when it is complete | The copy is made on the window's own thread and waits for the disk many times: the window stood still 3 s for a 130 MB project and 45 s for a damaged one of 2 MB on a busy disk | Hand trial of 0.2.8 |
+| FIL-46 W | **Save As** works beside the drawing: the window goes on, the bottom bar says it is copying, and the new file is confirmed to the disk once, when it is complete | The copy is made on the window's own thread and waits for the disk many times: the window stood still 3 s for a 130 MB project and 45 s for a damaged one of 2 MB on a busy disk | Hand trial of 0.2.8 |
 
 ## Release 0.2.9: devices, terminals and wires
 
@@ -241,9 +241,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
 | DEV-79 W | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | Mended: the test gives a logo, and two different ones are asked about | Found building PAN-21 |
 | DEV-81 W | The agent test of a supply and a rated voltage always finds its Checks row | Mended: the test wired the motor's first point, which is its earth in one run of four, and an earth has no supply. The list was right; a test puts it in between any two edits and finds every row | Found building AGT-2 |
-| DEV-83 | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | It fails: `CreateOutputSet`, `ModifyOutputSet` and `DeleteOutputSet`, new with REP-6, have no case in it | Found building DRW-22 |
-| DEV-84 | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
-| DEV-85 | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Fails now and then on a busy machine: the autosave has saved before the test clicks Save | Found in wave 5 |
+| DEV-83 W | The inspector's test of every change knows the output sets: `every_op_kind_renders_raw_and_readable` | Mended: the output set and report changes each have a case, and the test looks at what Readable says of them and that Raw is the same record. The views were right | Found building DRW-22 |
+| DEV-84 W | The inspector's test of a dropped file waits while its Verify is `running` | `a_dropped_file_replaces_the_open_one_and_its_verify_is_the_new_files` fails: it waits for the word `current_drawn`, which a rename put there | Found building REP-10 |
+| DEV-85 W | The test of Quick start's merge step waits for the save, not for the clock: `quick_start_5j_merge_cancel_merge_and_update_by_clicks` | Mended: the test holds the write of the file back until Merge, and a second test covers a branch that is in the file already. The app was right: it says a branch was saved only when it had to save it; the guide says so now | Found in wave 5 |
 
 **Terminals**
 
@@ -370,9 +370,10 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-84 | **Align** tags, wire tags and device tags alike: pick one, then the others, and each slides until it lines up with the first, a wire's along its own wire, a device's straight up and down or left and right. On the ribbon beside Number wires, and on the right-click of a tag | Not built | Owner |
 | WIR-85 W | **Scoot**: slide a device, a terminal, a continuation arrow, a cable's mark or a wire's number along the wires it stands on, up and down or left and right. The wires on both sides lengthen and shorten with it and no connection changes. It stops at a corner and at the next thing on the wire. On the ribbon beside Move and Grab, and on the right-click of each | Built, on the ribbon straight after Move. A number the program places finds its place again after a slide; one placed by hand stays | Owner |
 | WIR-86 W | **Multi-wire**: several parallel wires drawn in one go. The number of wires and their spacing are picked at the start and can be changed while drawing: 3P, 3P + N, 3P + N + PE, 1P + N + PE, or **Other** with any number (PLC channels). They turn a 90 degree corner together, with a switch for which side leads. From a device or a PLC card they start on its next points, and each lands on its own point at the end | Built, on the ribbon straight after Wire. Wires' numbers line up on a straight run and are staggered on a Z bend | Owner |
-| WIR-87 | **Number wires** on the ribbon, in Draw and in Wiring: one press numbers the wires that have none, of those picked or else of the project; its list has this page only, renumber all, edit a number, fix or free it, and take numbers off. Right-click on a wire or its number has edit, fix and free | Draw's **Renumber** opens on devices; numbering only the new wires is in the search alone; Wiring has a box with a preview; the right-click has **Fix number** | Owner |
+| WIR-87 W | **Number wires** on the ribbon, in Draw and in Wiring: one press numbers the wires that have none, of those picked or else of the project; its list has this page only, renumber all, edit a number, fix or free it, and take numbers off. Right-click on a wire or its number has edit, fix and free | Built | Owner |
 | WIR-88 | The Cables list sorts every cable by the column clicked, over all its pages | It sorts the cables of the page shown among themselves, so with more than that many the list is in another order than its report page sorted the same way. The table has a pager of its own under the cables a page, so the last cable of a page is one more click away | Found building REP-10 |
 | WIR-89 | In the cable types list, a type's manufacturer, part number and supplier are the ones its cables agree on, and it says when they differ | They are read from one of its cables, whichever was made with the lowest id: where cables of a type name different parts, the row may show any of them, or none | Found building REP-10 |
+| WIR-90 | A wire's number is never placed on a symbol: on a short wire it takes the free side, or a smaller step along the wire | On the demo's page 1 the number of the neutral into -G01 can be drawn inside the power supply | Building WIR-87 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -497,7 +498,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 A panel laid out, checked for power and heat, and cut from its drawing.
 
-**First:** PAN-2, PAN-5 and PAN-4.
+**First:** PAN-2 and PAN-5.
 
 **Panel, power and 3D**
 
@@ -505,19 +506,17 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | --- | --- | --- | --- |
 | PAN-2 | A door and plate drawing at true size, so its holes measure right | Page scale | Review |
 | PAN-3 | Size and Mounting columns in the Devices list ([brief](briefs/panel-layout-remaining.md)) | Not built | Design |
-| PAN-4 | Trunking fill shown on the run, and a way to the wires inside it ([brief](briefs/panel-layout-remaining.md)) | Right panel only | Design |
-| PAN-33 | A cabinet has all its faces: the plate, the door, both sides, the top and the bottom. A device goes on any of them, such as a connector panel on the side or the glands underneath, each face has a view on the page with its cut-outs, and the 3D link carries it | Plate and door only. SolidCraft sends a device on the other faces with its place and view; ECAD has no such face to put it on | Owner |
+| PAN-33 | A cabinet has all its sides ([design](design/panel-side-views.md)). In five parts, each useful by itself: (1) **walls by hand**: the door, both sides, the top and the bottom, outside and inside, and the outside of the back, each a view to tick for a page, with its rails, trunking, cut-outs and devices; (2) **fitted plates** on them, for glands, connectors or mounting, with a part on the BOM, that take along what stands on them; (3) **the depth view and its check**: the plate and the door from the side, worked out from sizes, with a row when the shut door does not clear; (4) **walls from 3D**, both ways; (5) **true outlines** from 3D in the depth view. Parts 1 to 3 need no 3D | Plate and door only. SolidCraft sends a device on the outside of the other sides with its place and view, and takes one on the inside for one on the outside; ECAD has no such face to put it on | Owner |
 | PAN-5 | Delete an enclosure from the app, with a question first ([brief](briefs/panel-layout-remaining.md)) | Command only | Design |
 | PAN-6 | Busbars and notes on a panel from a button. A busbar is the same one in the circuit, on the panel and in the 3D file, and is counted once | Commands only; two objects, each with a part | Use |
 | PAN-7 | Dimensions edited in the right panel | Not built | Design |
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
-| PAN-9 | Side walls, roof and gland plates as faces to lay out | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
 | PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 W | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Built: each word is in the glossary with its unit, and the screens, checks, Help, commands, lists, CSV and Excel heads use it. The button **Peak** on the Power ribbon is left to the ribbon's own work | Review |
-| PAN-35 W | A device on a panel with pictures from 3D moves at once, also on a panel of 500 devices | 0.5 s for one move at 150 devices, 3.4 s at 500, and as long to undo; without pictures 0.02 s and 0.2 s. It grows as the square | Timed joining the 3D link |
+| PAN-35 W | A device on a panel with pictures from 3D moves at once, also on a panel of 500 devices | Built: 0.06 s for one move at 150 devices, 0.12 s at 300 and 0.2 s at 500, and as long to undo; 0.5, 1.7 and 3.6 s before. The labels beside the devices took most of it: each place tried for one was compared with every device, line and text on the page | Timed joining the 3D link |
 | PAN-24 | Trunking type instead of style, and an IP rating and description on an enclosure | "Style" is slotted, closed or tray; neither field exists | Review |
 | CHK-21 W | A wire fed from a power supply with no breaker between is judged by the supply's own output current, and one with no rating is named | Built | A panel drawn on the PC |
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
@@ -646,13 +645,12 @@ in order. The website, the videos and the icon grow as the app does; the owner i
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PAN-32 | In the 3D program, three steps: **Pull** the devices and tags from ECAD, as data, into the design of a finished cabinet, again whenever ECAD changes, without touching what is in 3D; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with which component each tag was given, where it stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | All three are there. **Import** brings the data and draws nothing; again, it brings it up to date and names what is new or gone. **Assign** gives a part to a device, the mounting plate, the door or the enclosure, one at a time or all that are called as in ECAD, and **Make box** makes a box for a device with no model. The list does not follow an undo or an opened design by itself, as SolidCraft gives such a run too little time: Refresh does. Going to a part inside the cabinet hides the door and the enclosure, which is a step to undo, as SolidCraft has no other way for a plugin. **Send to ECADCraft** writes the drawing as a file that **Update from 3D** takes, with what is left out by name but not which component each device is. The first update asks once for each rail and trunking run ECAD has already whether 3D's takes its place. A panel stays in SolidCraft's list until its file is deleted by hand, and a copy of a project made with Save As shares the original's subfolder | Owner |
+| PAN-32 | In the 3D program, three steps: **Pull** the devices and tags from ECAD, as data, into the design of a finished cabinet, again whenever ECAD changes, without touching what is in 3D; **Assign** a tag to a 3D component, one of your own or from its library; **Push** the drawing, with which component each tag was given, where it stands, its size and its part, for ECAD's **Update from 3D** (PAN-31) | All three are there. **Import/Refresh** brings the data and draws nothing; again, it brings it up to date and names what is new or gone. **Assign/Unassign** gives a part to a device, the mounting plate, the door or the enclosure, one at a time or all that are called as in ECAD, and **Make box** makes a box for a device with no model. The list does not follow an undo or an opened design by itself, as SolidCraft gives such a run too little time: Import/Refresh does. Going to a part inside the cabinet hides the door and the enclosure, which is a step to undo, as SolidCraft has no other way for a plugin. **Export** writes the drawing as a file that **Update from 3D** takes, with what is left out by name but not which component each device is. The first update asks once for each rail and trunking run ECAD has already whether 3D's takes its place. A panel stays in SolidCraft's list until its file is deleted by hand, and a copy of a project made with Save As shares the original's subfolder | Owner |
 | PAN-34 | Cabinets bolted together, in one 3D design: each keeps its own location and layout page, and the design is pulled and pushed as one | A design holds one cabinet | Owner |
-| FIL-41 | A panel laid out in 3D arrives as ordinary panel items: each device's place, its rails, trunking, plate and door, and one view for each part, stored once. An update records only what changed, so every old step can be shown and nothing is dropped. No drawing is kept. Dimensions, tags and notes are added in ECADCraft. **Detach** leaves a normal layout. A DXF placed by hand stays, as a plain background with no link to devices | SolidCraft writes all of it to a file (**Send to ECADCraft**) and the command `panelfrom3d` takes it into the project; `paneldetach` leaves a normal layout. A layout page draws each device with its view, and the window does all of it. It is the only way back from 3D. A DXF is placed by hand on any page, from the window, by command or by an agent, and is a background only. Tried on a panel of 12 devices: 0.05 MB once, then about 110 bytes for a device moved. A door device's cut-out is drawn at the middle of its box, which for some makers' models is not the axis of the button: 0.7 mm beside it on two tried | Owner |
+| FIL-41 | A panel laid out in 3D arrives as ordinary panel items: each device's place, its rails, trunking, plate and door, and one view for each part, stored once. An update records only what changed, so every old step can be shown and nothing is dropped. No drawing is kept. Dimensions, tags and notes are added in ECADCraft. **Detach** leaves a normal layout. A DXF placed by hand stays, as a plain background with no link to devices | SolidCraft writes all of it to a file (**Export**) and the command `panelfrom3d` takes it into the project; `paneldetach` leaves a normal layout. A layout page draws each device with its view, and the window does all of it. It is the only way back from 3D. A DXF is placed by hand on any page, from the window, by command or by an agent, and is a background only. Tried on a panel of 12 devices: 0.05 MB once, then about 110 bytes for a device moved. A door device's cut-out is drawn at the middle of its box, which for some makers' models is not the axis of the button: 0.7 mm beside it on two tried | Owner |
 | PAN-31 | **Update from 3D**, one button: it reads the drawing and what changed in 3D, brings the moves across to the panel in ECAD, shows a changed size or part to accept (they change the BOM), asks which side to keep where both changed, does it all in one undo step and then runs the checks. Only when pressed, never by itself | Built, in the window and as commands, with the checks | Owner |
 | PAN-11 | Drawing back from 3D: hover and click a device, go to it from its symbol, tags on or off, dimensions, export again ([brief](briefs/solidcraft-link-design.md)) | Built, all of it on the ordinary layout page: a device drawn from 3D is hovered, clicked, labelled and dimensioned as any other, the wheel goes from its symbol to its place on the panel and back (a terminal's goes to its strip plan), and **Export for 3D** takes the layout out again. From a device drawn on several pages the wheel goes to the first other one; **On panel** in the lists always goes to the panel | Owner |
 | PAN-18 | A live link with SolidCraft: send, open and select in both; changes cross only when asked (PAN-31), never constantly ([brief](briefs/solidcraft-link-design.md)) | Files both ways | Design |
-| PAN-19 | Wire lengths and routes taken from the panel layout or the 3D model | Not built | Design |
 | TOOL-8 | A one-page website (who it is for, what it does not do, how it differs from other free tools, how AI is used and checked), three short videos (a first circuit, a cable and a strip, issuing the PDF), and the app's icon | Not built | Owner |
 
 ## On its own: a second window
@@ -768,17 +766,28 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-20 | Manufacturers' parts, cables, device templates and device pictures | Generated fronts | Owner |
+| SYM-27 | **Panel symbols** in the symbol builder: a part's front as it stands on the panel, with its real size, its terminals each in their place, how it mounts and the room it needs. Kept in a library with its schematic symbol and its manufacturer's part (SYM-20), so a part can be added from its panel symbol as well as from its schematic one | A device on a layout is a box of its size, with a generated front or a picture from 3D, and no terminals; the builder makes schematic symbols only | Owner |
 
 **Project and tests**
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed, and signed if a free signing scheme accepts it | A release build command | Review |
+| TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package), and signed if a free signing scheme accepts it | A release build command | Review |
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
 | UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
 | FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
+
+**Routing**
+
+One after the other. It needs more of the panel layout than there is today, so none of it is wanted before the first public release.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| PAN-36 | **Auto route** on the panel layout: each device's terminals have their place on the layout first, from its panel symbol (SYM-27), then every wire takes a route through the trunking, shown and changed by hand | Not built; a device is a box there, with no terminals | Owner |
+| PAN-19 | **3D route**: wires routed in the 3D model, their routes and lengths brought back to ECAD | Not built | Owner |
+| PAN-4 | Trunking fill, and the wires inside each run, from the routes of PAN-36 or PAN-19 and never estimated | Taken out: it was guessed from the devices beside a run, since ECAD does not route wires | Owner |
 
 **Files, history and format**
 
@@ -786,6 +795,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | --- | --- | --- | --- |
 | FIL-4 | Older and newer files: an older one is called older, never damaged, and is brought up to date; one from a newer app opens safely or says why not ([brief](briefs/forward-compatibility.md)). Sample files of each released version are kept to test it | Not built | Owner |
 | FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/versioned-defaults.md)) | Not built | Owner |
+| FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
 **Reports and issue**
 
@@ -950,6 +960,7 @@ Items now built as part of another, so their numbers are not used again.
 | DRW-28 | SYM-9 |
 | FIL-3 | FIL-4 |
 | FIL-11 | FIL-4 |
+| PAN-9 | PAN-33 |
 
 ## Released
 

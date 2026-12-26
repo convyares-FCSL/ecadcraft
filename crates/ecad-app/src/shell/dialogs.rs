@@ -209,7 +209,7 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
-        if self.files.leaving.is_some() {
+        if self.files.leaving.is_some() || self.files.after_copy.is_some() {
             self.saving_dialog(ctx);
         } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone());
@@ -232,22 +232,33 @@ impl App {
         }
     }
 
-    /// A close waits for the file: that it is saving, and a way back to the project.
+    /// A close, or another Save As, waits for the file: what it waits for, and a way back to the project.
     fn saving_dialog(&mut self, ctx: &egui::Context) {
-        let name = self.status().map(|s| s.name).unwrap_or_default();
-        let heading = tr!("shell.dialogs.saving_name", name = name);
+        let heading = match self.status() {
+            Some(crate::shell::app::Status { saving: ecad_engine::Saving::Copying(path), .. }) => {
+                tr!("shell.status_bar.copying_to_name", name = crate::shell::status_bar::name_of(&path))
+            }
+            st => tr!("shell.dialogs.saving_name", name = st.map(|s| s.name).unwrap_or_default()),
+        };
+        let closes = self.files.leaving.is_some() || !matches!(self.files.after_copy, Some(crate::shell::app::AfterCopy::SaveAs(None)));
+        let then =
+            if closes { tr!("shell.dialogs.closes_once_the_file_has_everything") } else { tr!("shell.dialogs.save_as_opens_once_the_copy_is_made") };
         ecad_widgets::live::announce_new(ctx, "ecad.saving.said", &heading);
         let shown = Dialog::new(egui::Id::unique("ecad_app_saving"), &heading, "ecad.saving").small().show(
             ctx,
-            |ui| prim::body(ui, tr!("shell.dialogs.closes_once_the_file_has_everything"), false),
+            |ui| prim::body(ui, then, false),
             |ui| {
                 let stay = tr!("agent.undo_session.cancel");
                 action(ui, stay, Kind::Secondary, "ecad.saving.cancel", None).clicked()
             },
         );
         if shown.footer || shown.closed {
-            self.files.leaving = None;
-            self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
+            (self.files.leaving, self.files.after_copy) = (None, None);
+            if closes {
+                self.files.after_close = None;
+                self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
+                self.sync_keep_open();
+            }
         }
     }
 

@@ -1475,10 +1475,6 @@
     "en": "Fix number",
     "status": "draft"
   },
-  "commands.actions.fix_wire_number": {
-    "en": "Fix wire number",
-    "status": "draft"
-  },
   "commands.actions.free_text": {
     "en": "free text",
     "status": "draft"
@@ -1781,10 +1777,6 @@
   },
   "commands.actions.renumber_terminals": {
     "en": "renumber terminals",
-    "status": "draft"
-  },
-  "commands.actions.renumber_wires": {
-    "en": "Renumber wires",
     "status": "draft"
   },
   "commands.actions.reorder_the_strip": {
@@ -2301,10 +2293,6 @@
   },
   "commands.tools.find_symbol": {
     "en": "Find Symbol",
-    "status": "draft"
-  },
-  "commands.tools.fix_wire_number": {
-    "en": "Fix Wire Number",
     "status": "draft"
   },
   "commands.tools.give_the_provisional_tags_and_wire": {

@@ -281,6 +281,8 @@ pub enum SaveState {
     NoFile,
     /// Changes are on their way to the file.
     Saving,
+    /// A Save As is making the file of this name.
+    Copying(String),
     /// The file could not be written (why); the changes are in the journal and it is tried again.
     NotWritten(String),
     /// Everything is in the file.
@@ -302,6 +304,7 @@ impl SaveState {
             SaveState::ReadOnly(_) => tr!("settings.sheets.read_only"),
             SaveState::NoFile => tr!("shell.home.no_file_yet"),
             SaveState::Saving => tr!("shell.status_bar.saving"),
+            SaveState::Copying(name) => return tr!("shell.status_bar.copying_to_name", name = name.clone()),
             SaveState::NotWritten(_) => tr!("shell.status_bar.not_in_the_file_yet"),
             SaveState::Saved => tr!("developer.debugger.saved"),
         }
@@ -315,6 +318,7 @@ impl SaveState {
             SaveState::Saved | SaveState::Saving => tr!("shell.status_bar.all_changes_are_saved").into(),
             SaveState::ReadOnly(why) => tr!("shell.status_bar.read_only_why", why = why.clone()),
             SaveState::NoFile => tr!("shell.status_bar.no_file_yet_kept").into(),
+            SaveState::Copying(name) => tr!("shell.status_bar.copying_to_name_go_on", name = name.clone()),
             SaveState::NotWritten(why) => tr!("shell.status_bar.not_in_the_file_yet_why", why = why.clone()),
         }
     }
@@ -323,6 +327,11 @@ impl SaveState {
     pub fn offers_save_as(&self) -> bool {
         matches!(self, SaveState::ReadOnly(_) | SaveState::NoFile | SaveState::NotWritten(_))
     }
+}
+
+/// A project's name as its file at `path` gives it.
+pub(crate) fn name_of(path: &str) -> String {
+    std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Draw the bottom bar in `rect`: one rounded line floating over the backdrop (on a page, over the
@@ -452,7 +461,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     };
     // Saving is the ordinary state of a moment ago: same dot, same width, so nothing moves while a person works.
     let dot = match save {
-        SaveState::Saved | SaveState::Saving => Some(s.ok),
+        SaveState::Saved | SaveState::Saving | SaveState::Copying(_) => Some(s.ok),
         SaveState::NoProject => None,
         SaveState::ReadOnly(_) => Some(s.error),
         SaveState::NotWritten(_) | SaveState::NoFile => Some(s.warning),
@@ -1080,6 +1089,7 @@ impl App {
             Some(st) => match st.saving {
                 S::Saved => SaveState::Saved,
                 S::Writing => SaveState::Saving,
+                S::Copying(path) => SaveState::Copying(name_of(&path)),
                 S::NotWritten(why) => SaveState::NotWritten(why),
                 S::ReadOnly => SaveState::ReadOnly(st.file.read_only.unwrap_or_default()),
                 S::NoFile => SaveState::NoFile,

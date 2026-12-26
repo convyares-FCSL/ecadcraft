@@ -567,7 +567,7 @@ fn number_by_switches_every_shown_number_between_net_and_conductor_in_one_edit()
     l.redo(Author::User).unwrap();
     assert_eq!(numbers(&l), per_wire);
     // Renumbering per conductor keeps one number per wire.
-    let ops = wiring::renumber(l.document(), true);
+    let ops = wiring::renumber(l.document(), true, None);
     if !ops.is_empty() {
         edit(&mut l, "renumber", ops);
     }

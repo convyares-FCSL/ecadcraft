@@ -239,6 +239,16 @@ pub fn normalize_with(path: &str, home: Option<&std::path::Path>) -> Result<Stri
     }
 }
 
+/// What a project goes on with after a Save As ([`Binding::take_copy`]).
+#[derive(Debug)]
+pub struct Taken {
+    pub written: Written,
+    /// The new file has no earlier history: the ledger was replaced.
+    pub history_lost: bool,
+    /// The file before. Dropping it lets go of its lock, which can wait for a busy disk.
+    pub before: Option<Box<crate::disk::DiskProject>>,
+}
+
 impl Binding {
     /// Open the project file at `path` (already normalised): take its writer lock and open it
     /// from its latest snapshot.
@@ -381,26 +391,30 @@ impl Binding {
         Ok(())
     }
 
-    /// Save As `path` (already normalised), keeping `project`'s ID; binds to it on success.
+    /// Make a Save As `path` (already normalised), keeping `project`'s ID, to be written on any thread
+    /// ([`crate::disk::DiskCopy::write`]) and then told to [`Binding::take_copy`]. The bound file is not to be written
+    /// until then.
+    pub fn copy_as(&self, path: &str, project: ProjectId, ledger: &Ledger, writer: &str, created_ms: Option<u64>) -> crate::disk::DiskCopy {
+        let p = std::path::Path::new(path);
+        match &self.disk {
+            Some(d) => d.copy_as(p, ledger, created_ms, writer),
+            None => crate::disk::DiskCopy::first(p, project, ledger, created_ms, writer),
+        }
+    }
+
+    /// Bind to the file a Save As wrote ([`crate::disk::DiskCopied::take`]), and let go of the one before. Also whether
+    /// the new file is without the earlier history, `ledger` then being replaced.
     ///
     /// # Errors
-    /// The file could not be written; the previous binding is kept.
-    pub fn save_as(
-        &mut self, path: &str, project: ProjectId, ledger: &mut Ledger, writer: &str, created_ms: Option<u64>,
-    ) -> Result<Written, BindingError> {
-        let p = std::path::Path::new(path);
-        let r = match &mut self.disk {
-            Some(d) => d.save_as(p, ledger, created_ms, writer),
-            None => crate::disk::DiskProject::create(p, project, ledger, None, created_ms, writer).map(|(d, unconfirmed)| {
-                self.disk = Some(Box::new(d));
-                unconfirmed
-            }),
+    /// `ledger` is not the project the copy was made of; the previous binding is kept.
+    pub fn take_copy(&mut self, ledger: &mut Ledger, copied: crate::disk::DiskCopied) -> Result<Taken, BindingError> {
+        let taken = copied.take(ledger)?;
+        let before = self.disk.replace(Box::new(taken.file));
+        let written = match taken.unconfirmed {
+            None => Written::Confirmed,
+            Some(e) => Written::Unconfirmed(crate::disk::DiskError::Unconfirmed(e).to_string()),
         };
-        match r {
-            Ok(None) => Ok(Written::Confirmed),
-            Ok(Some(e)) => Ok(Written::Unconfirmed(crate::disk::DiskError::Unconfirmed(e).to_string())),
-            Err(e) => Err(BindingError::Disk(e)),
-        }
+        Ok(Taken { written, history_lost: taken.history_lost, before })
     }
 
     /// Let go of the file and its writer lock (the project was closed).

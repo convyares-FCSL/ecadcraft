@@ -2,8 +2,8 @@
 
 - New projects no longer number wires as they are drawn. Settings ▸ Wires and cables ▸ **Wire numbers** ▸ **Number
   wires as they are drawn** turns that back on (the demo project has it on).
-- Number the wires when you choose, from Ctrl+Space: **Number unnumbered wires**, **Renumber all wires** (typed numbers
-  stay) or **Clear and renumber wires** (typed numbers go too). A run goes potential by potential, then page by page,
+- **Number wires**, on the ribbon in Draw and in Wiring, numbers the wires picked that have no number, or every one of the
+  project. Its list has this page only, renumber all, edit, fix or free a number, and take numbers off. A run goes potential by potential, then page by page,
   then down each column (or along each row: **Numbering order**). See [Wires](../wires.md#wire-numbers).
 - The Renumber dialog with **Wires** previews the same runs: **Unnumbered**, **All**, and **Clear fixed numbers too**.
 - Cable cores get no wire number unless **Number cable cores** is on.

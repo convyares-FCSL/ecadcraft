@@ -215,6 +215,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
     ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
+    ("fixwirenumbers", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "fixed": true})
+    }),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})
@@ -347,6 +351,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"slot": f.slot})
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
+    ("plcflip", |_, f| json!({"slot": f.slot})),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),

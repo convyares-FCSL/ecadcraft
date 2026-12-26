@@ -242,6 +242,36 @@ fn open_writable(b: &Builder, path: &std::path::Path) -> Result<redb::Database, 
     b.open(path)
 }
 
+/// A database file that nobody else uses yet, whose flushes are left out ([`Database::create_unflushed`]).
+#[derive(Debug)]
+struct Unflushed(redb::backends::FileBackend);
+
+impl StorageBackend for Unflushed {
+    fn len(&self) -> std::io::Result<u64> {
+        self.0.len()
+    }
+
+    fn read(&self, offset: u64, out: &mut [u8]) -> std::io::Result<()> {
+        self.0.read(offset, out)
+    }
+
+    fn set_len(&self, len: u64) -> std::io::Result<()> {
+        self.0.set_len(len)
+    }
+
+    fn sync_data(&self) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&self, offset: u64, data: &[u8]) -> std::io::Result<()> {
+        self.0.write(offset, data)
+    }
+
+    fn close(&self) -> std::io::Result<()> {
+        self.0.close()
+    }
+}
+
 /// An open redb database.
 pub struct Database {
     /// `None` only while it is being reopened, or after a reopen failed.
@@ -387,6 +417,42 @@ impl Database {
             let _ = crate::disk::remove_file(path);
         }
         made
+    }
+
+    /// [`Database::create`] for a file that is being made under a temporary name: redb's flushes, several with every
+    /// commit, are left out. Nothing of it is safe from a power cut until [`crate::disk::flush_file`], which is asked for
+    /// once, when the file is whole and closed.
+    ///
+    /// # Errors
+    /// As [`Database::create`].
+    pub fn create_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
+        let file = crate::disk::create_new(path)
+            .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { DbError::Exists(path.display().to_string()) } else { engine(e) })?;
+        let made = Self::unflushed(path, file);
+        if made.is_err() {
+            let _ = crate::disk::remove_file(path);
+        }
+        made
+    }
+
+    /// Open the file [`Database::create_unflushed`] made again, for writing and still without flushes.
+    ///
+    /// # Errors
+    /// The file could not be opened or is not a redb database.
+    pub fn open_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
+        Self::unflushed(path, crate::disk::open_existing(path).map_err(engine)?)
+    }
+
+    fn unflushed(path: &std::path::Path, file: std::fs::File) -> Result<Self, DbError> {
+        let open = |file| {
+            let backend = Unflushed(redb::backends::FileBackend::new(file).map_err(engine)?);
+            redb::Database::builder().create_with_backend(backend).map(Db::Writable).map_err(open_err)
+        };
+        let halt = Halt::new();
+        let db = halt.run(|| open(file))??;
+        let path = path.to_path_buf();
+        let reopen: Reopen = Box::new(move || open(crate::disk::open_existing(&path).map_err(engine)?));
+        Ok(Self::new(db, reopen, false, halt))
     }
 
     /// The writable open is redb's path-based `Builder::open`: redb 4.5 has no public

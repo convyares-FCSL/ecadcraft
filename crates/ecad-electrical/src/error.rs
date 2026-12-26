@@ -282,6 +282,8 @@ pub mod msg {
     pub const NO_ENDS_TO_JOIN: &str = "There are no wire ends to join here.";
     /// A wire-number command on a net without a wire.
     pub const NO_NUMBER_TO_FIX: &str = "That net has no number to fix yet.";
+    /// Taking numbers off where each wire is numbered as it is drawn.
+    pub const NUMBERED_AT_ONCE: &str = "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings \u{25b8} Wires and cables.";
     /// A folder name that does not read.
     pub const FOLDER_NAME: &str = "A folder name is 1 to 100 characters, with no control characters.";
     /// A page title that does not read.

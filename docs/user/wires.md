@@ -114,7 +114,7 @@ comes back when the wire goes.
   the ones it shows to choose again. **Other** takes a number from 2 to 64 and leaves the potentials to what the wires meet.
 - **Spacing**: how far apart they are in an empty place. Click 5, 10 or 20 mm, use the arrows, or type any distance. A new project starts
   at 10 mm: the setting **Spacing of several wires** (`wire.set_spacing`).
-- **Turn**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
+- **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
   cross at the turn. **F** changes over while you draw, for the corners from there on.
 
 Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A
@@ -388,11 +388,23 @@ A wire number is the mark a technician puts on a real wire; the net carries it. 
 which you start, or from a number you type (fixed). A new project does not number wires as they are drawn: turn
 **Number wires as they are drawn** on (below) to have every new wire numbered at once, as the demo project does.
 
-- **Number unnumbered wires** (Ctrl+Space): numbers only the wires that have none.
-- **Renumber all wires**: every number again, in order; typed (fixed) numbers stay.
-- **Clear and renumber wires**: every number off, typed ones too, then every wire numbered.
+**Number wires** (Draw ▸ Schematic ▸ Number, and Wiring ▸ Wires ▸ Number) numbers the wires you picked that have no number,
+or with none picked every wire of the project that has none. The bottom bar says what it did: `Numbered 14 wires. 3 fixed
+numbers kept.` Right-click the button, or open its group's list, for the rest:
 
-The Renumber dialog with **Wires** does the same with a preview: **Which** ▸ **Unnumbered** numbers only the wires
+- **This page only**: the wires on the page shown that have no number. A net that goes on to another page is numbered there too.
+- **Renumber all**: every automatic number again, in order. It opens the Renumber dialog with its preview first, as it
+  changes numbers already on drawings.
+- **Edit number**: pick a wire and type its number, which becomes fixed.
+- **Fix number**, **Free number**: on the wires picked. A fixed number stays as it is through a renumber; a freed one keeps
+  its number until the next.
+- **Take numbers off**: of the wires picked, this page or the whole project. It says how many are automatic and how many
+  fixed, and takes the fixed ones only when you choose **Fixed ones too**. While the project numbers wires as they are drawn
+  it is refused, as they would be numbered again at once.
+
+In Wiring ▸ Wires the wires picked are the rows picked, and **Renumber** opens the dialog on them.
+
+In the Renumber dialog with **Wires**, **Which** ▸ **Unnumbered** numbers only the wires
 with none, **All** renumbers every automatic number, and **Clear fixed numbers too** takes the typed ones off as well. Its **Order** row
 says the order the run takes (`potential · page · down each column`, or `… along each row`).
 
@@ -414,7 +426,7 @@ renumbers another net.
 
 **The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
 (Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
-Enter ends it. On the wire's wheel, **Copy number** beside **Fix number** puts the copy where you right-clicked. A copy is
+Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts the copy where you right-clicked. A copy is
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
@@ -423,8 +435,9 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
 (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
 
-- **Fix a number:** the wire wheel's **Fix number** (or Ctrl+Space **Fix wire number**), type
+- **Type a number:** right-click the wire or its number, **Edit number**, type
   `24V-50`, Enter. Every wire of the net shows it, fixed. Renumbering never changes a fixed number.
+- **Fix or free a number:** beside **Edit number** on the same wheel, whichever the number is not. The number stays as it is.
 - **A number another net has** asks `24V-50 is used by another net. Swap, use another or merge?`:
   Enter takes the next free number, **S** swaps the two numbers, **M** joins the nets with a pair
   of continuation arrows when that is electrically sensible, and says why not otherwise.
@@ -434,7 +447,9 @@ labels hidden, a wire type with no label, a wire with no number, a busbar), and 
   default, shown faint. A colour may also be free text.
 
 Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"unnumbered"}` (the default),
-`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`,
+`renumberwires {"scope":"all"}`, `renumberwires {"scope":"all","clear_fixed":true}`; `"wires":["<id>"]` or `"page":"<id>"`
+numbers only those, and `"take_off":true` takes numbers off (with `"clear_fixed":true` the fixed ones too);
+`fixwirenumbers {"wires":["<id>"],"fixed":true}` (`false` frees them),
 `nets {"number":"24V-04"}` (read only),
 `setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`,
 `setprop {"wire":"<id>","key":"length","value":"12.5"}` (its run length in metres, used for its volt

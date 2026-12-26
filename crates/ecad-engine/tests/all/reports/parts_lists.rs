@@ -129,7 +129,7 @@ fn the_parts_lists_one_page_changes_the_list_itself_until_it_leaves_parts_out() 
     h.run("report", json!({"page": page, "group": {"field": "supplier"}})).unwrap();
     assert_eq!(shows(&mut h), [PARTS_LIST]);
     let grouped = |h: &mut H| ecad_model::objects::report::report(&h.doc(), PARTS_LIST).unwrap().lists.words().group.unwrap().field;
-    assert_eq!(grouped(&mut h).to_string(), "supplier");
+    assert_eq!(serde_json::to_value(grouped(&mut h)).unwrap(), "supplier");
     // A page of one cabinet is another list: the project's BOM stays whole.
     h.run("report", json!({"page": page, "where": {"location": "+CP1"}})).unwrap();
     assert_ne!(shows(&mut h), [PARTS_LIST]);
