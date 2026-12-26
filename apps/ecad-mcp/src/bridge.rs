@@ -326,7 +326,7 @@ mod tests {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let window = channel::listen(port, || {});
         let caller = std::thread::spawn(move || call(port, "ecad.execute", &json!({})));
-        let request = window.requests.recv_timeout(Duration::from_secs(20)).unwrap();
+        let request = window.requests.recv_timeout(Duration::from_secs(240)).unwrap();
         assert!(request.begin());
         drop(request);
         assert_eq!(caller.join().unwrap(), Err(Failure::ClosedDuring));

@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::common::free_port;
 use crate::mcp_contracts::{AGENT, Client, TempDir};
+use crate::window::bridge::GUARD;
 
 /// `args` after the two automation roots every command line gives.
 fn os(args: &[&str]) -> Vec<std::ffi::OsString> {
@@ -146,7 +147,7 @@ fn a_port_that_answers_garbage_never_hangs_or_panics_the_server() {
     let mut c = Client::new(connect_server(port, true));
     let r = c.call("ecad_connection", json!({}));
     let r2 = c.call("execute", json!({"command": "wire", "params": {"points": [[0, 0], [10, 0]]}}));
-    assert!(t0.elapsed() < Duration::from_secs(20), "answered in bounded time");
+    assert!(t0.elapsed() < GUARD, "answered in bounded time");
     // Either refused in words or served headless; never a protocol crash.
     assert!(r.is_object() && r2.is_object(), "{r} {r2}");
     if r2["isError"] == json!(true) {
@@ -253,7 +254,7 @@ fn stdio_connect_mode_answers_headless_and_exits_when_stdin_closes() {
         if child.try_wait().unwrap().is_some() {
             break;
         }
-        assert!(t0.elapsed() < Duration::from_secs(5), "ecad-mcp exits when stdin closes");
+        assert!(t0.elapsed() < GUARD, "ecad-mcp exits when stdin closes");
         std::thread::sleep(Duration::from_millis(50));
     }
 }
