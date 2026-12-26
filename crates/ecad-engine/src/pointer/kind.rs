@@ -51,6 +51,8 @@ pub struct Target {
     /// A device's representation clicked is a drawing (from Convert
     /// to Device), so its wheel offers Make symbol where a symbol's offers Edit symbol.
     pub drawn: bool,
+    /// The device is a PLC slot, so its wheel offers Flip where another device's offers Rotate.
+    pub plc_slot: bool,
     /// The number of the jumper bar whose line was clicked; `component` is its strip.
     pub jumper_bar: Option<u32>,
     /// The continuation whose arrow, or an arrow's reference, was clicked.
@@ -79,6 +81,7 @@ impl Target {
             others: 0,
             pointed: false,
             drawn: false,
+            plc_slot: false,
             arrow: None,
             jumper_bar: None,
             wires: false,
@@ -341,6 +344,7 @@ fn device(p: &Project, page: PageId, mut t: Target, c: DeviceId, rep: Option<Rep
         .unwrap_or_default();
     t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count();
     t.drawn = rep.and_then(|r| doc.representations().get(&r)).is_some_and(|r| r.form == ecad_model::Form::Drawn);
+    t.plc_slot = ecad_electrical::plc::slot_kind_of(doc, c).is_some();
     t
 }
 

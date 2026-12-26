@@ -498,7 +498,7 @@ pub(crate) fn project_page_kept(
         }
         let def = doc.definitions().get(def_id).ok_or_else(|| format!("definition {def_id} is missing")).map_err(ProjectError::refused)?;
         let mut b = Block::new(&name);
-        for g in &def.graphics {
+        for g in ecad_electrical::symbols::catalogue::on_page(def) {
             let h = d.new_handle();
             let common = ecad_canvas::doc::Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, ..Default::default() };
             b.entities.push(Entity { handle: h, common, kind: kind_for_primitive(g) });

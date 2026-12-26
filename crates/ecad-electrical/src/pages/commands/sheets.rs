@@ -1149,17 +1149,26 @@ pub fn undone_issue(undo: &[Op]) -> Result<ecad_model::Rev, CmdError> {
 
 /// The number a new page gets after the page shown as `before`: its leading
 /// digits plus the project's step, skipping numbers in use; with no digits or no page before, its
-/// book position `position`.
-pub fn default_number(doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>) -> String {
-    default_number_from(doc, book, before, position, reports, None)
+/// book position `position`. `count` of them, for pages added one after another.
+pub fn default_numbers(
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, count: usize,
+) -> Vec<String> {
+    free_numbers(doc, book, before, position, reports, None, count)
 }
 
-/// [`default_number`], or for the first page of a folder with a start number,
+/// [`default_numbers`] for one page, or for the first page of a folder with a start number,
 /// that start when it is free, else the next free after it. Leading zeros keep their
 /// width (`01` gives `01`, `02`), from the start or from the page before.
 pub(crate) fn default_number_from(
     doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>,
 ) -> String {
+    free_numbers(doc, book, before, position, reports, start, 1).pop().unwrap_or_default()
+}
+
+/// The next `count` numbers free after `before`, or from `start` ([`default_number_from`]).
+fn free_numbers(
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>, count: usize,
+) -> Vec<String> {
     // Every sheet's number, continuation sheets included, is in use.
     let used: BTreeSet<String> =
         book.order.iter().flat_map(|p| crate::pages::generated::sheet_numbers(doc, book, *p, reports)).map(|n| n.to_ascii_lowercase()).collect();
@@ -1171,14 +1180,22 @@ pub(crate) fn default_number_from(
         (None, Some((s, d))) => (s.saturating_add(step), step, if d.len() > 1 && d.starts_with('0') { d.len() } else { 0 }),
         (None, None) => (position as u64, 1, 0),
     };
+    let mut out = Vec::new();
     for _ in 0..100_000 {
+        if out.len() >= count {
+            break;
+        }
         let t = format!("{n:0width$}");
         if !used.contains(&t) && t.len() <= MAX_NUMBER_CHARS {
-            return t;
+            out.push(t);
         }
         n = n.saturating_add(step);
     }
-    n.to_string()
+    while out.len() < count {
+        out.push(n.to_string());
+        n = n.saturating_add(step);
+    }
+    out
 }
 
 /// Where a new page in `folder` goes in book order: the page before it, and its position.

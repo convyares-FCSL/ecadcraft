@@ -9,7 +9,7 @@
 //! - Channels are written by the numbers the slot shows ([`read_rows`], [`rows_text`]) and stored from 0.
 //! - A terminal that is no channel's point (a supply, a common, a shield) is a point of its own on the slot's edge
 //!   ([`own`]). One of a single channel stands after that channel's points; one of several channels, or of none, is drawn
-//!   once in the project, after the slot's last channel ([`place_with`]) or where a person puts it.
+//!   once in the project, last in the group of the channels it serves ([`place_with`]) or where a person puts it.
 //! - Until it is drawn it is written in its channels' cells, and where it is drawn on another page the cells name that
 //!   place ([`elsewhere`]).
 //! - A common is the return of its channels ([`return_of`]), but for a relay's, which feeds them.
@@ -23,6 +23,7 @@ use ecad_model::{
 };
 
 use crate::CmdError;
+use crate::plc::draw::Stand;
 use crate::plc::points::wiring_of;
 
 ecad_model::word_enum! {
@@ -190,13 +191,25 @@ pub(crate) fn channel_width(doc: &Document, c: DeviceId, i: u32, s: &crate::symb
     s.size().0.max(points as f64 * crate::plc::points::POINT_PITCH)
 }
 
-/// A channel just drawn: its index, its first and last points across the page, and its cell's rotation.
+/// How many terminals several channels share stand after each of `channels` of slot `c`, about to be drawn: those not drawn
+/// yet, after the last channel each serves.
+pub(crate) fn shared_after(doc: &Document, c: DeviceId, channels: &[u32]) -> BTreeMap<u32, usize> {
+    let mut out = BTreeMap::new();
+    for (_, served) in not_drawn(doc, c).iter().filter(|(x, served)| served.len() > 1 && x.role != TerminalRole::SupplyIn) {
+        if let Some(i) = served.iter().map(|i| u32::from(*i)).filter(|i| channels.contains(i)).max() {
+            *out.entry(i).or_default() += 1;
+        }
+    }
+    out
+}
+
+/// A channel just drawn: its index, its first and last points across the page, and how its cell stands.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Drawn {
     pub index: u32,
     pub first: Pt,
     pub last: Pt,
-    pub rotation: ecad_model::geometry::units::Radians,
+    pub stand: Stand,
 }
 
 impl Drawn {
@@ -204,7 +217,7 @@ impl Drawn {
     pub(crate) fn of(index: u32, s: &crate::symbols::Starter, pl: &Placement) -> Option<Drawn> {
         let points = || s.definition().ok().into_iter().flat_map(|d| d.connection_points.iter().map(|td| pl.apply(td.at)));
         let across = |a: &Pt, b: &Pt| a.x.total_cmp(&b.x);
-        Some(Drawn { index, first: points().min_by(across)?, last: points().max_by(across)?, rotation: pl.rotation })
+        Some(Drawn { index, first: points().min_by(across)?, last: points().max_by(across)?, stand: Stand::of(pl) })
     }
 }
 
@@ -224,14 +237,15 @@ pub(crate) fn place_with(
         return Ok(Vec::new());
     }
     let def = definition(doc, ids, ops)?;
-    at.into_iter().map(|(x, q, rotation)| Ok((plan(ids, page, style, def, c, x, q, rotation, ops)?, q))).collect()
+    at.into_iter().map(|(x, q, stand)| Ok((plan(ids, page, style, def, c, x, q, stand, ops)?, q))).collect()
 }
 
 /// A terminal with the place of its point and how it stands.
-pub(crate) type Placed<'a> = (&'a SlotTerminal, Pt, ecad_model::geometry::units::Radians);
+pub(crate) type Placed<'a> = (&'a SlotTerminal, Pt, Stand);
 
 /// Where the terminals `left` go with the channels `cells`: one of a single channel a point's pitch after its last point,
-/// short of the next channel; with `shared` the others after the last. Only at places that are `free`.
+/// short of the next channel; with `shared` the others too, one that serves channels here after the last of those where there
+/// is room before the next, else after them all. Only at places that are `free`.
 pub(crate) fn places<'a>(left: &[(&'a SlotTerminal, &'a [u16])], cells: &[Drawn], shared: bool, free: impl Fn(Pt) -> bool) -> Vec<Placed<'a>> {
     let line = |p: Pt| p.y.round() as i64;
     let on_last_line = |x: &&Drawn| cells.last().is_some_and(|l| line(l.last) == line(x.last));
@@ -239,7 +253,7 @@ pub(crate) fn places<'a>(left: &[(&'a SlotTerminal, &'a [u16])], cells: &[Drawn]
     let pitch = crate::plc::points::POINT_PITCH;
     let mut at: Vec<Placed<'a>> = Vec::new();
     // The place of the next terminal of each channel, and after them all.
-    let mut after: BTreeMap<u32, (Pt, ecad_model::geometry::units::Radians)> = cells.iter().map(|x| (x.index, (x.last, x.rotation))).collect();
+    let mut after: BTreeMap<u32, (Pt, Stand)> = cells.iter().map(|x| (x.index, (x.last, x.stand))).collect();
     let mut last = end.last;
     // The channels' first points along each line: a terminal stands short of the next one's.
     let mut firsts: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
@@ -253,12 +267,12 @@ pub(crate) fn places<'a>(left: &[(&'a SlotTerminal, &'a [u16])], cells: &[Drawn]
     };
     for (x, served) in left {
         if let [one] = served
-            && let Some((p, rotation)) = after.get_mut(&u32::from(*one))
+            && let Some((p, stand)) = after.get_mut(&u32::from(*one))
         {
             let q = Pt::new(p.x + pitch, p.y);
             if before_next(q) && free(q) {
                 *p = q;
-                at.push((x, q, *rotation));
+                at.push((x, q, *stand));
                 last = if line(q) == line(last) && q.x > last.x { q } else { last };
             }
         }
@@ -267,10 +281,22 @@ pub(crate) fn places<'a>(left: &[(&'a SlotTerminal, &'a [u16])], cells: &[Drawn]
         if matches!(served, [one] if after.contains_key(&u32::from(*one))) {
             continue;
         }
+        // Last in the group of the channels it serves.
+        let serves = || served.iter().map(|i| u32::from(*i)).filter(|i| after.contains_key(i));
+        if x.role != TerminalRole::SupplyIn
+            && let Some((p, stand)) = serves().max().and_then(|i| after.get_mut(&i))
+        {
+            let q = Pt::new(p.x + pitch, p.y);
+            if line(q) == line(last) && q.x <= last.x && before_next(q) && free(q) {
+                *p = q;
+                at.push((x, q, *stand));
+                continue;
+            }
+        }
         let q = Pt::new(last.x + pitch, last.y);
         if free(q) {
             last = q;
-            at.push((x, q, end.rotation));
+            at.push((x, q, end.stand));
         }
     }
     at
@@ -303,14 +329,13 @@ pub(crate) fn definition(doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op
 /// Draw terminal `x` of slot `c` with its point at `at`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn plan(
-    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt,
-    rotation: ecad_model::geometry::units::Radians, ops: &mut Vec<Op>,
+    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt, stand: Stand,
+    ops: &mut Vec<Op>,
 ) -> Result<ConnectionPointId, CmdError> {
     use ecad_model::{Form, Item, ItemId, ItemKind, Representation, RepresentationId, SymbolInstance};
     let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
     let local = s.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
-    let turned = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror: false, scale: 1.0 }.apply(local);
-    let placement = Placement { origin: Pt::new(at.x - turned.x, at.y - turned.y), rotation, mirror: false, scale: 1.0 };
+    let placement = stand.place(local, at);
     let (id, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {
         id,
@@ -366,6 +391,11 @@ fn at_point(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<(&SlotT
     Some((x, terminals.served(x)))
 }
 
+/// The channels the terminal at point `t` of slot `c` serves.
+pub(crate) fn serving(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<&[u16]> {
+    at_point(doc, c, t).map(|(_, served)| served)
+}
+
 /// The labels of the supply terminals that feed what point `t` of slot `c` gives out: a channel's, or a supply out's.
 pub(crate) fn feeding(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<&[TerminalName]> {
     let i = match crate::plc::channels::point_of(doc, t) {
@@ -376,7 +406,7 @@ pub(crate) fn feeding(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Opti
 }
 
 /// Whether channel `i` of slot `c` is a relay output.
-fn is_relay(doc: &Document, c: DeviceId, i: u16) -> bool {
+pub(crate) fn is_relay(doc: &Document, c: DeviceId, i: u16) -> bool {
     use ecad_model::objects::plc::{DigitalSignal, Signal};
     let signal = crate::plc::edit::slot_of(doc, c).and_then(|m| m.signal_of(u32::from(i)));
     matches!(signal, Some(Signal::DigitalOut(DigitalSignal::Relay)))
@@ -425,13 +455,14 @@ pub(crate) fn return_of(doc: &Document, t: ConnectionPointId) -> bool {
     !at_point(doc, c, t).is_some_and(|(_, served)| served.iter().any(|i| is_relay(doc, c, *i)))
 }
 
-/// The pages that show slot `c` where representation `r` draws one of its terminals: their cells say where it is.
+/// The pages that say where representation `r` of a slot is: the slot's own, and those of the slots the rail feeds from it.
 pub(crate) fn pages_naming(doc: &Document, r: &ecad_model::Representation) -> Vec<PageId> {
     let Subject::Device(c) = r.subject else { return Vec::new() };
-    if of(doc, c).is_none() {
+    if crate::plc::edit::slot_of(doc, c).is_none() {
         return Vec::new();
     }
-    doc.representations_of(Subject::Device(c)).map(|(_, r)| r.page).collect()
+    let own = doc.representations_of(Subject::Device(c)).map(|(_, r)| r.page);
+    own.chain(crate::plc::rail::pages_fed_from(doc, c)).collect()
 }
 
 // ---------------------------------------------------------------- rows

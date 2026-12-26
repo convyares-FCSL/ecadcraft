@@ -147,7 +147,7 @@ impl Checks {
             ch.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
         }
         for page in doc.pages().keys() {
-            ch.set(Key::Page(*page), page_checks(doc, *page));
+            ch.set(Key::Page(*page), page_checks(doc, *page, m));
         }
         for h in stored::holders(doc) {
             ch.set(Key::Stored(h), stored::rows(&mut places, h, registry));
@@ -599,7 +599,7 @@ impl Checks {
         for k in &scope.cables {
             self.set(Key::Cable(*k), cable_checks_in(&mut places, *k));
         }
-        // The dash budget of the pages the re-checked wires are on, and of the pages
+        // The own rows of the pages the re-checked wires are on, and of the pages
         // that had a row (a wire removed or recoloured there).
         let mut pages: BTreeSet<PageId> = self
             .keys_in(Key::Page(PageId(0))..=Key::Page(PageId(u128::MAX)))
@@ -609,8 +609,17 @@ impl Checks {
             pages.extend(crate::wires::routes::wire_pages(doc, *c));
         }
         pages.extend(routes.iter().filter_map(|r| doc.routes().get(r)).map(|r| r.page));
+        // Where a line went, another line of its net may show the number now.
+        pages.extend(&scope.slash_pages);
+        let renumbered: BTreeSet<NetKey> = scope.renumbered.iter().filter_map(|w| conn.net_of_conductor(*w)).collect();
+        for w in renumbered.iter().filter_map(|n| conn.net(*n)).flat_map(|n| &n.wires) {
+            pages.extend(crate::wires::routes::wire_pages(doc, *w));
+        }
+        if scope.labels {
+            pages.extend(doc.pages().keys());
+        }
         for page in pages {
-            let rows = if doc.pages().contains_key(&page) { page_checks(doc, page) } else { Vec::new() };
+            let rows = if doc.pages().contains_key(&page) { page_checks(doc, page, m) } else { Vec::new() };
             self.set(Key::Page(page), rows);
         }
         // The stored values the ops reached; a row says what is used instead, which any level may have changed.

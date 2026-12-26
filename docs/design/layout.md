@@ -183,7 +183,7 @@ ecad-engine/src/
   connectors/      interact, session commands: connector, pinlabel
   terminal_strips/ draw (strip pages), interact (terminal blocks, accessories), session command: bridge
   plc/             draw, interact (a new slot's Node and Slot in Place Symbol), session commands:
-                   plcchannels, plcpage
+                   plcchannels, plcpage, plcflip
   locations/       draw, interact (location form)
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue

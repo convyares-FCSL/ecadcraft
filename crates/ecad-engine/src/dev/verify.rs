@@ -468,14 +468,14 @@ pub fn verify_page_pending(
         problems.push("connection point markers in the drawing differ from the document's connection points".into());
     }
 
-    // 4. Blocks: one per definition used on the page, with the definition's graphics.
+    // 4. Blocks: one per definition used on the page, with what of its graphics its symbol draws there.
     for (name, b) in drawing.blocks.iter().filter(|(n, _)| n.starts_with(ECAD_PREFIX)) {
         let Some(def) = crate::convert::definition_of_block(name).and_then(|id| doc.definitions().get(&id)) else {
             problems.push(format!("block {name} has no definition in the document"));
             continue;
         };
         let graphics: Vec<EntityKind> = b.entities.iter().filter(|e| marker_position(e).is_none()).map(|e| e.kind.clone()).collect();
-        let want: Vec<EntityKind> = def.graphics.iter().map(kind_for_primitive).collect();
+        let want: Vec<EntityKind> = ecad_electrical::symbols::catalogue::on_page(def).iter().map(kind_for_primitive).collect();
         if graphics != want {
             problems.push(format!("block {name} does not show its definition's graphics"));
         }

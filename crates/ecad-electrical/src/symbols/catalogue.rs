@@ -388,6 +388,13 @@ pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
     STARTERS.iter().find(|s| s.id == o.definition)
 }
 
+/// The part of definition `d`'s graphics its symbol draws on a page: all of it, but of a PLC channel cell or a slot's
+/// terminal its edge alone, the first of them: its slot draws the rest ([`crate::plc::draw`]).
+pub fn on_page(d: &Definition) -> &[ecad_model::Primitive] {
+    let is_cell = of_definition(d).is_some_and(|s| s.kind == Kind::SlotTerminal || super::cells::cell_shape(s.key).is_some());
+    d.graphics.get(..1).filter(|_| is_cell).unwrap_or(&d.graphics)
+}
+
 /// The project's embedded copy of `s` as this catalogue builds it, found by origin: library,
 /// definition **and content hash**, so a project holding an older version of a
 /// starter embeds the current one beside it for new placements.

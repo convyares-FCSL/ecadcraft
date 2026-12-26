@@ -400,10 +400,12 @@ impl Connector {
     }
 }
 
-/// A PLC slot body as the slot's power end: on each side that has
-/// points, an edge through them and dividers between neighbouring points and at both ends, down
-/// (or up) the header band; width the points' span plus 10, at least 20. The type word is the
-/// frame's type text now, not graphics.
+/// The grid of a PLC slot's terminals, and half a step of it, mm.
+const STEP: f64 = crate::plc::points::POINT_PITCH;
+const HALF: f64 = STEP / 2.0;
+
+/// A PLC slot body as the slot's power end: on each side that has points, an edge through them, half a step of the grid
+/// past the first and the last, and a line at each end of it down (or up) the header band. Its type is the frame's text.
 fn slot_body(points: &[(f64, f64)]) -> Vec<Primitive> {
     let mut g = Vec::new();
     for side in [1.0_f64, -1.0] {
@@ -413,14 +415,11 @@ fn slot_body(points: &[(f64, f64)]) -> Vec<Primitive> {
         }
         xs.sort_by(f64::total_cmp);
         let (lo, hi) = (xs.first().copied().unwrap_or(0.0), xs.last().copied().unwrap_or(0.0));
-        let pad = ((20.0 - (hi - lo)) / 2.0).max(5.0);
-        let (l, r) = (lo - pad, hi + pad);
+        let (l, r) = (lo - HALF, hi + HALF);
         let y = 25.0 * side;
         let d = y - HEADER_BAND * side;
         g.push(line((l, y), (r, y)));
-        let mut cuts = vec![l, r];
-        cuts.extend(xs.windows(2).filter_map(|w| Some((w.first()? + w.get(1)?) / 2.0)));
-        g.extend(cuts.into_iter().map(|x| line((x, y), (x, d))));
+        g.extend([l, r].into_iter().map(|x| line((x, y), (x, d))));
     }
     g
 }
@@ -876,10 +875,10 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
             line((0.0, -6.0), (0.0, -10.0)),
         ],
         // ---- PLC slot bodies.
-        K::Plcps => slot_body(&[(-10.0, 25.0), (-5.0, 25.0), (0.0, 25.0), (-5.0, -25.0), (5.0, -25.0)]),
-        K::Plccm => slot_body(&[(-5.0, -25.0), (5.0, -25.0)]),
+        K::Plcps => slot_body(&[(-STEP, 25.0), (0.0, 25.0), (STEP, 25.0), (-HALF, -25.0), (HALF, -25.0)]),
+        K::Plccm => slot_body(&[(-HALF, -25.0), (HALF, -25.0)]),
         K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol | K::Plcim | K::Plcpm => {
-            slot_body(&[(-5.0, 25.0), (5.0, 25.0)])
+            slot_body(&[(-HALF, 25.0), (HALF, 25.0)])
         }
         k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol | K::Chterm) => cell_graphics(k),
         // ---- Connector pins: a cup and a pin, no body.
@@ -1062,11 +1061,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         // The signs of a signal, not of a supply.
         K::Tc => vec![t("+", -5.0, 10.0), t("-", 5.0, 10.0)],
         // ---- PLC slot bodies.
-        K::Plcps => vec![t("L", -10.0, 25.0), t("N", -5.0, 25.0), t("PE", 0.0, 25.0), plus("L+", -5.0, -25.0), minus("M", 5.0, -25.0)],
-        K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol => vec![plus("L+", -5.0, 25.0), minus("M", 5.0, 25.0)],
+        K::Plcps => vec![t("L", -STEP, 25.0), t("N", 0.0, 25.0), t("PE", STEP, 25.0), plus("L+", -HALF, -25.0), minus("M", HALF, -25.0)],
+        K::Plccpu | K::Plcdi | K::Plcdq | K::Plcai | K::Plcao | K::Plcrtd | K::Plciol => {
+            vec![plus("L+", -HALF, 25.0), minus("M", HALF, 25.0)]
+        }
         // ---- PLC head, power and communication modules.
-        K::Plcim | K::Plcpm => vec![plus("L+", -5.0, 25.0), minus("M", 5.0, 25.0)],
-        K::Plccm => vec![t("P1", -5.0, -25.0), t("P2", 5.0, -25.0)],
+        K::Plcim | K::Plcpm => vec![plus("L+", -HALF, 25.0), minus("M", HALF, 25.0)],
+        K::Plccm => vec![t("P1", -HALF, -25.0), t("P2", HALF, -25.0)],
         // A cell's points are keyed by role; the pin is the
         // label given when it joins a slot.
         k @ (K::Chdi | K::Chdq | K::Chai | K::Chao | K::Chrtd | K::Chtc | K::Chiol) => cell_shape(k)

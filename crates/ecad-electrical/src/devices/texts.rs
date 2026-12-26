@@ -329,6 +329,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
     let mut boxes = crate::locations::BoxCache::default();
     // The nodes' address blocks, worked out once per draw.
     let mut plc_blocks = std::collections::BTreeMap::new();
+    let plc_shifts = crate::plc::draw::marks::shifts(doc, page);
     // Tag blocks wait for placement, after every fixed text is known.
     struct Pending {
         block: Block,
@@ -472,7 +473,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         }
         // A channel cell's number (shown as its own kind, at this symbol), address and description.
         let number = shown(TextKind::ChannelNumber);
-        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m).into_iter().map(|mut t| {
+        let shift = plc_shifts.get(&rid).copied().unwrap_or_default();
+        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
             if t.text.of == TextOf::ChannelNo {
                 t.shown = number;
             }

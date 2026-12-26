@@ -180,20 +180,20 @@ fn a_shared_common_is_one_point_and_the_slots_other_page_says_where_it_is() {
     let rows = "1;signal;0\n2;supply out;0\n3;signal;1\n4;signal;2\n5;signal;3\n9;common;0-3";
     h.run("plcterminals", json!({"slot": di.hex(), "rows": rows})).unwrap();
     let first = h.doc().page_order()[0];
-    for x in [100.0, 130.0] {
+    for x in [100.0, 140.0] {
         h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
     }
-    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [135.0, 200.0]})).unwrap();
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [145.0, 200.0]})).unwrap();
     assert_eq!(own_points(&mut h, di), [("2".to_string(), ".slot.supply_out".to_string(), 1)], "a channel's own is drawn with it");
     assert!(words(&mut h, first).iter().any(|t| t == "9 common 0-3"), "not drawn yet");
 
     // The slot's last channels, on another page, bring the common.
     let second = ecad_model::PageId(id(&h.run("newpage", json!({"title": "More inputs"})).unwrap(), "page"));
     h.activate(second);
-    for x in [100.0, 130.0] {
+    for x in [100.0, 140.0] {
         h.wire_pp(&[(x, 255.0), (x, 150.0)]).unwrap();
     }
-    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [135.0, 200.0]})).unwrap();
+    h.run("plcchannels", json!({"slot": di.hex(), "from": [95.0, 200.0], "to": [145.0, 200.0]})).unwrap();
     assert_eq!(own_points(&mut h, di)[1], ("9".to_string(), ".slot.common".to_string(), 1), "once in the project");
     let there = words(&mut h, first).into_iter().find(|t| t.starts_with("9 common 0-3 (")).expect("where it is");
     assert!(there.contains('2'), "its page: {there}");

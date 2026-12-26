@@ -253,6 +253,8 @@ impl Key {
 pub enum IdOf {
     /// `{"device": id}`.
     Device,
+    /// `{"slot": id}`: the PLC slot.
+    Slot,
     /// `{"wire": id}`.
     Wire,
     /// `{"cable": id}`.
@@ -518,6 +520,14 @@ fn movable(c: &Context) -> Enabled {
             Enabled::Greyed { why: tr!("commands.actions.cable_reference_moves_with_flag").into(), next: None }
         }
         _ => write(c),
+    }
+}
+
+/// Only a PLC slot is flipped.
+fn on_plc_slot(c: &Context) -> Enabled {
+    match c.target {
+        Some(t) if t.plc_slot => write(c),
+        _ => Enabled::Greyed { why: tr!("commands.actions.not_a_plc_slot").into(), next: None },
     }
 }
 
@@ -831,6 +841,18 @@ pub const ACTIONS: &[Action] = &[
         search: &["turn"],
         searchable: true,
         enabled: write,
+    },
+    // On the wheel of a PLC slot where another device has Rotate ([`wheel_for`]).
+    Action {
+        enabled: on_plc_slot,
+        ..search_only(
+            "plc.flip",
+            "plcflip",
+            Params::Id(IdOf::Slot),
+            "Flip",
+            Icon::Mirror,
+            &["plc", "card", "turn over", "upside down", "top", "bottom"],
+        )
     },
     Action {
         id: "edit.mirror",
@@ -1583,7 +1605,8 @@ const ON_SYMBOL: &[&str] = &["connector.renamepin", "device.mainsymbol", "device
 const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
-/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a jumper bar's line has Hide
+/// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a PLC slot has Flip where
+/// another device has Rotate, a jumper bar's line has Hide
 /// jumper bar on its strip's wheel, and several wires have Make busbar where a
 /// selection has Mirror (which keeps its key and its button).
 pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
@@ -1594,6 +1617,12 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && slot.is_some_and(|a| a.id == "symbol.edit")
     {
         *slot = find("symbol.make");
+    }
+    if target.plc_slot
+        && let Some(slot) = out.get_mut(Slot::Left.index())
+        && slot.is_some_and(|a| a.id == "edit.rotate")
+    {
+        *slot = find("plc.flip");
     }
     if target.jumper_bar.is_some()
         && let Some(slot) = out.get_mut(Slot::Left.index())

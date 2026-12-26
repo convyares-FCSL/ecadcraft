@@ -258,6 +258,24 @@ of the text. Nor point labels of 5 mm: `-N01S01: point labels at 5 mm are too hi
 
 **Settings.** The **address** and **point label** text styles, in **Settings ▸ Standards ▸ Text styles**.
 
+## No room for a wire's number at a PLC slot
+
+**What it means.** The labels of the wires on a slot stand in one row. This wire is too short for its own, so it stands out of the row
+or over what is next to it.
+
+**The rule.** The line from the slot's terminal, up to its first corner or its end, is shorter than 5 mm and the length of the wire's
+label together.
+
+**What it leaves out.** A wire with no label. A label somebody moved or lined up. A wire that leaves the slot sideways. A busbar.
+
+**Fine.** `24V-07 1.5 BU` is 22 mm long and its wire goes up 30 mm from the slot. **Not fine.** The wire turns after 20 mm.
+
+**To put it right.** Move what the wire goes to further from the slot, or move the label by hand. A shorter label helps too: leave the
+size or the colour out of it.
+
+**Settings.** **Wire labels in one row at a PLC slot**, in **Settings ▸ Standards ▸ Wire labels**: with no row there is no such note.
+What a label shows is beside it, and its height is the **wire label** text style.
+
 ## PLC variable given twice in one PLC
 
 **What it means.** Two channels of one PLC have one name in the program. The programming tool refuses the second, or takes both for one.
