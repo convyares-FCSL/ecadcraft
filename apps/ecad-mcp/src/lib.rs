@@ -43,6 +43,7 @@ use std::time::{Duration, Instant};
 use craft_mcp_server::{Contents, Info, Server, Tools};
 use ecad_canvas::Session;
 use ecad_engine::agent::{MAX_BATCH, MAX_REQUEST_BYTES, UNNAMED_AGENT, agent_name, drawing, gate, not_offered, tools};
+use ecad_engine::underlay::exchange_folder::Folder;
 use ecad_engine::{Persistence, Project, ProjectHandle};
 use ecad_model::Author;
 use serde_json::{Value, json};
@@ -97,6 +98,8 @@ pub(crate) struct State {
     line: u64,
     /// `--connect`: the window's port and the mode (headless or bridged).
     link: Option<bridge::Link>,
+    /// The folder a headless project's panels come back from 3D through; bridged, the window's own is used.
+    exchange: Option<Folder>,
 }
 
 /// Said when the headless project cannot be opened any more.
@@ -108,8 +111,13 @@ impl State {
         if self.local.is_none() {
             let open = self.opener.as_mut().ok_or(NO_LOCAL)?;
             let (mut session, project) = open()?;
-            let name = self.agent.clone();
-            project.configure(&mut session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
+            let (name, exchange) = (self.agent.clone(), self.exchange.clone());
+            project
+                .configure(&mut session, |p| {
+                    p.caller.author = Author::Agent(name);
+                    p.storage.exchange_folder = exchange;
+                })
+                .map_err(|e| e.to_string())?;
             let mut local = Local { session, project };
             local.begin(self.write)?;
             self.local = Some(local);
@@ -461,6 +469,7 @@ impl EcadMcp {
             line_transactions: 0,
             line: 0,
             link,
+            exchange: None,
         }));
         let live = state.try_borrow().is_ok_and(|s| s.link.is_some());
         let info = Info {
@@ -538,6 +547,21 @@ impl EcadMcp {
         let mut st = self.state_mut()?;
         let l = st.local()?;
         Ok(f(&mut l.session, &l.project))
+    }
+
+    /// Take the drawings of panels from 3D from `folder`, laid out as the exchange folder is (`<project>/+CP1.panel-drawing.json`). The
+    /// program sets it from `--automation-read-root`; an agent never names it.
+    ///
+    /// # Errors
+    /// The session is busy, or the project cannot be reached.
+    pub fn set_exchange_folder(&mut self, folder: &std::path::Path) -> Result<(), String> {
+        let folder = Folder::at(folder);
+        let mut st = self.state_mut()?;
+        st.exchange = Some(folder.clone());
+        match st.local.as_mut() {
+            Some(l) => l.project.configure(&mut l.session, |p| p.storage.exchange_folder = Some(folder)).map_err(|e| e.to_string()),
+            None => Ok(()),
+        }
     }
 
     /// Whether writes are on (`--write` and a writable project; bridged: the window's answer).

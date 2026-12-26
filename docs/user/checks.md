@@ -560,7 +560,81 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 | Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
 | Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
+| Panel not as in 3D | `differs-from-3d` | Warning, one per enclosure | |
+| Left out by the last update from 3D | `left-out-of-3d-update` | Warning, one per enclosure | |
+| Picture from 3D of another size | `picture-out-of-date` | Note | |
+| Picture from 3D missing or damaged | `view-lost` | Warning, one per enclosure | |
 | Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
+
+The last update a panel took from 3D (`panelfrom3d`, [Panel layout in 3D](panel-3d.md#update-a-panel-by-command)) has the four rows below in place of
+the two **Drawing from 3D** rows, which are for a drawing placed on a page of its own. An enclosure never has both.
+
+#### Panel not as in 3D
+
+**What it means.** The panel layout and the 3D design say different things, so a panel built from one is not the other.
+
+**The rule.** Each device, rail, trunking run and cut-out that came from 3D is compared with what the last update said of it: its place, its
+size and its part, and a run's length and type. So are the sizes of the enclosure, its plate and its door. There is one row for each enclosure,
+naming what differs: `+CP1 is not as in 3D: rail 1 (length), -K01 (place, size)`. It names ten and counts the rest.
+
+**What it leaves out.** Lengths within 0.5 mm; what was added in ECAD and never was in 3D; a part 3D does not name; and a panel that is
+detached. A drawing sent and not taken yet is not looked at.
+
+**Fine.** `-K01` at 100.3 mm, and at 100 mm in 3D. **Not fine.** `-K01` moved 60 mm along its rail after the update.
+
+**To put it right.** Export for 3D and move it there too, or update from 3D and answer with 3D's value. When the panel no longer follows the
+design, run `paneldetach`.
+
+**Settings.** None of its own. An ignored row comes back when something else differs.
+
+#### Left out by the last update from 3D
+
+**What it means.** The 3D design holds something the panel layout does not show, or shows plainer than asked.
+
+**The rule.** One row for each enclosure, with each thing and why, as the last update had them: no device assigned, on a side, the top or the
+bottom, on no face, behind the door, one device on two parts, not in the project, not in this enclosure now, too heavy to draw in detail, or an
+unknown rail profile.
+
+**What it leaves out.** Parts you marked in 3D as not a device.
+
+**Fine.** Every part that is a device is assigned. **Not fine.** `The last update of +CP1 from 3D left out: Earth bar (no device assigned)`.
+
+**To put it right.** Assign it in SolidCraft's **ECAD Devices**, or stand it on the plate or the door; send the panel and update again. For
+what is meant to be left out, ignore the row.
+
+**Settings.** None of its own. An ignored row comes back when something else is left out.
+
+#### Picture from 3D of another size
+
+**What it means.** The device's picture was drawn for a size it no longer has. A picture is never stretched, so a plain rectangle of the new
+size stands in for it.
+
+**The rule.** One row for each device whose width or height now is not that of its picture from 3D.
+
+**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm.
+
+**Fine.** `-K01` with 45 × 90 mm and a picture of 45 × 90 mm. **Not fine.** `-K01` made 54 mm wide in ECAD.
+
+**To put it right.** Give the part that size in 3D, send the panel and update again; or put the size in ECAD right.
+
+**Settings.** None of its own.
+
+#### Picture from 3D missing or damaged
+
+**What it means.** The project file does not hold a picture the panel layout needs, or holds other bytes. Every place, size and part is still
+there.
+
+**The rule.** One row for each enclosure, naming the plate, the door and the devices concerned. A missing picture is found when the project opens,
+a damaged one when it is read.
+
+**What it leaves out.** Pictures that only an earlier step or an issued revision shows.
+
+**Fine.** A file copied whole. **Not fine.** `Pictures from 3D missing or damaged in the file, on +CP1: the plate, -K01`.
+
+**To put it right.** Update from 3D: the same drawing puts them back, though nothing else changed. When that drawing is gone, send the panel
+from 3D again.
+
+**Settings.** None of its own.
 
 ### Power and heat
 

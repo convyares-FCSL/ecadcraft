@@ -370,6 +370,10 @@ impl Check {
             | Kind::StripRuleNotFollowed
             | Kind::ContactBypassed
             | Kind::UnderlayUnknownDevice
+            | Kind::DiffersFrom3d
+            | Kind::LeftOutOf3dUpdate
+            | Kind::PictureOutOfDate
+            | Kind::ViewLost
             | Kind::ImageLost
                 if !self.said.is_empty() =>
             {
@@ -551,6 +555,9 @@ pub enum Key {
     Underlays,
     /// The images whose picture is lost ([`images`]).
     Images,
+    /// The rows of panels that took a drawing from 3D, and those of their lost part views ([`crate::panel::from_3d`]).
+    From3d,
+    PartViews,
     /// An object's or the project's stored values the program cannot use ([`stored`]).
     Stored(stored::Holder),
     /// A device's parts ([`bought`]).
@@ -618,11 +625,12 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 4] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
     &crate::styles::checks::StyleRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
     &crate::panel::checks::UnderlayRows,
+    &crate::panel::from_3d::rows::From3dRows,
 ];
 
 /// The subjects a transaction could change (see the module's update map).
@@ -713,7 +721,7 @@ impl Scope {
             Key::Cable(k) => _ = self.cables.insert(k),
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
-            Key::Panel | Key::Underlays => self.panel = true,
+            Key::Panel | Key::Underlays | Key::From3d | Key::PartViews => self.panel = true,
             Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),

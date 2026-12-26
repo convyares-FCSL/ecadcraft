@@ -90,7 +90,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("settings/sheets_window.rs", "clears the window's undo-issue question"),
     ("shell/app.rs", KEPT),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
-    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view"),
+    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
 ];
 

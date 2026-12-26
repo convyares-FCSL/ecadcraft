@@ -15,6 +15,7 @@ mod defaults;
 mod dev;
 mod devices;
 mod export;
+mod from_3d;
 mod history;
 mod images;
 mod interact;

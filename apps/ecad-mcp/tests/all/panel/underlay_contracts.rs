@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::mcp_contracts::{Client, TempDir};
 
 /// `+CP1` with an enclosure, a rail and one sized device on it; the device's id.
-fn build(c: &mut Client) -> String {
+pub(super) fn build(c: &mut Client) -> String {
     let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
     let k = k["device"].as_str().unwrap().to_string();
     c.exec("setprop", json!({"device": k, "key": "location", "value": "+CP1"}));
@@ -93,7 +93,7 @@ fn map(x: &Value, device: &str) -> String {
 }
 
 /// The last transaction is one by the agent, for `command`.
-fn by_agent(c: &mut Client, before: usize, command: &str) {
+pub(super) fn by_agent(c: &mut Client, before: usize, command: &str) {
     let log = c.log();
     assert_eq!(log.len(), before + 1, "{command} records one transaction");
     let last = log.last().unwrap();

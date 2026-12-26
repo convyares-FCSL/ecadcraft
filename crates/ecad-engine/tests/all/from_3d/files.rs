@@ -1,0 +1,109 @@
+//! Which file is the panel's drawing, and one that came in parts: joined, or refused in words, never half read.
+
+use ecad_engine::underlay::exchange_folder::PART_BYTES;
+use serde_json::{Value, json};
+
+use super::{Panel, move_to, written};
+
+/// A design with so much left out that its file is longer than `parts - 1` parts.
+fn long(p: &mut Panel, parts: usize) -> Value {
+    let mut d = p.design();
+    let name = "n".repeat(230);
+    let n = (parts - 1) * PART_BYTES / 260 + 200;
+    d["left_out"] = (0..n).map(|i| json!({"name": format!("{name} {i}"), "why": "no_device", "device": null})).collect();
+    d
+}
+
+/// Writes `bytes` as the plugin does, in parts; how many.
+fn send_in_parts(p: &mut Panel, bytes: &[u8]) -> usize {
+    let parts: Vec<&[u8]> = bytes.chunks(PART_BYTES).collect();
+    for (i, part) in parts.iter().enumerate() {
+        let name = if i == 0 { "+CP1.panel-drawing.json".to_string() } else { format!("+CP1.panel-drawing.{}.json", i + 1) };
+        let file = p.file(&name);
+        std::fs::write(file, part).unwrap();
+    }
+    parts.len()
+}
+
+#[test]
+fn a_drawing_in_three_parts_is_one_and_an_older_longer_ones_last_part_is_not_read() {
+    let mut p = Panel::new("from3d-parts", 7201);
+    let d = long(&mut p, 3);
+    assert_eq!(send_in_parts(&mut p, &written(&d)), 3);
+    let info = p.info().unwrap();
+    assert_eq!(info["left_out"].as_array().unwrap().len(), d["left_out"].as_array().unwrap().len());
+    let shorter = long(&mut p, 2);
+    assert_eq!(send_in_parts(&mut p, &written(&shorter)), 2);
+    assert!(p.file("+CP1.panel-drawing.3.json").is_file(), "left by the longer one");
+    let info = p.info().unwrap();
+    assert_eq!(info["left_out"].as_array().unwrap().len(), shorter["left_out"].as_array().unwrap().len());
+}
+
+#[test]
+fn a_part_missing_or_of_another_sending_is_refused_and_nothing_changes() {
+    let mut p = Panel::new("from3d-halves", 7202);
+    let d = long(&mut p, 3);
+    let first = written(&d);
+    send_in_parts(&mut p, &first);
+    let last = p.file("+CP1.panel-drawing.3.json");
+    std::fs::remove_file(&last).unwrap();
+    let steps = p.steps();
+    let e = p.update().unwrap_err();
+    assert!(e.contains("part 3 of it is missing"), "{e}");
+
+    // The same panel sent again, and only its first parts there.
+    let mut moved = d.clone();
+    let k1 = p.k[0];
+    move_to(&mut moved, k1, 330.0);
+    // Something in the last part differs too; were it the same, the parts would be one whole file.
+    moved["left_out"].as_array_mut().unwrap().last_mut().unwrap()["name"] = json!("Earth bar");
+    let second = written(&moved);
+    send_in_parts(&mut p, &second);
+    std::fs::write(&last, &first[2 * PART_BYTES..]).unwrap();
+    let e = p.update().unwrap_err();
+    assert!(e.contains("two sendings"), "{e}");
+    assert_eq!(p.steps(), steps);
+
+    std::fs::write(&last, &second[2 * PART_BYTES..]).unwrap();
+    assert!(p.info().is_ok());
+}
+
+#[test]
+fn the_newest_drawing_of_the_enclosure_is_taken_whatever_its_name_and_never_anothers() {
+    let mut p = Panel::new("from3d-names", 7203);
+    let e = p.info().unwrap_err();
+    assert!(e.contains("No drawing of +CP1 came from 3D yet"), "{e}");
+
+    // Another enclosure's, lying under this one's name.
+    let mut other = p.design();
+    let id = format!("enc-{}", "0".repeat(31) + "9");
+    other["enclosure"]["id"] = json!(id);
+    p.send(&other);
+    let e = p.info().unwrap_err();
+    assert!(e.contains("No drawing of +CP1"), "{e}");
+
+    // This one's under the name its location had.
+    let d = p.design();
+    let file = p.file("+OLD.panel-drawing.json");
+    std::fs::write(file, written(&d)).unwrap();
+    assert_eq!(p.info().unwrap()["changes"], json!([]));
+
+    // A file under its own name that ends too soon is said to be so, not passed over for the older one.
+    let file = p.file("+CP1.panel-drawing.json");
+    std::fs::write(&file, &written(&d)[..500]).unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+    let e = p.update().unwrap_err();
+    assert!(!e.contains("No drawing"), "{e}");
+}
+
+#[test]
+fn a_program_with_no_folder_says_that_a_person_sets_it() {
+    let mut p = Panel::new("from3d-nofolder", 7204);
+    let d = p.design();
+    p.send(&d);
+    p.h.cfg(|p| p.storage.exchange_folder = None);
+    for e in [p.info().unwrap_err(), p.update().unwrap_err()] {
+        assert!(e.contains("A person sets it"), "{e}");
+    }
+}

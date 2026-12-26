@@ -192,3 +192,23 @@ fn a_size_that_lacks_only_its_depth_gets_3ds_preset() {
     ecad.update(&design.send(), &[]);
     assert_eq!(size(&ecad, K01), Some(DeviceSize::new(45.0, 90.0, Some(75.0))));
 }
+
+/// The words Checks translates are the ones the debugger and a merge show in English.
+#[test]
+fn a_reason_reads_the_same_wherever_it_is_said() {
+    use ecad_model::objects::panel::in_3d::{OtherFace, WhyLeftOut};
+    let faces = [OtherFace::Left, OtherFace::Right, OtherFace::Top, OtherFace::Bottom].map(WhyLeftOut::OnFace);
+    let others = [
+        WhyLeftOut::NoDevice,
+        WhyLeftOut::OffFace,
+        WhyLeftOut::BehindDoor,
+        WhyLeftOut::UsedTwice,
+        WhyLeftOut::NotInProject,
+        WhyLeftOut::OtherEnclosure,
+        WhyLeftOut::TooHeavy,
+        WhyLeftOut::UnknownProfile,
+    ];
+    for why in faces.into_iter().chain(others) {
+        assert_eq!(ecad_electrical::panel::from_3d::reason(why).as_text(), Some(why.words().as_str()));
+    }
+}

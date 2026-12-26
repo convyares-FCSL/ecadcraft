@@ -1343,6 +1343,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
     ("underlayinfo", "a read; the drawing's right panel shows it"),
+    ("panelfrom3dinfo", "a read, for commands and agents"),
+    ("panelfrom3d", "None yet: commands and agents update a panel from 3D"),
+    ("paneldetach", "None yet: commands and agents detach a panel from its 3D design"),
+    ("panelfollow", "None yet: commands and agents let a detached panel follow 3D again"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),

@@ -301,3 +301,15 @@ fn everything_on_the_3d_card_is_inside_its_edges() {
         }
     }
 }
+
+/// A project given on the program's command line is open before the program has worked out its folder for the 3D link.
+#[test]
+fn a_project_open_before_the_exchange_folder_is_known_gets_it_too() {
+    let tmp = tempfile::Builder::new().prefix("ecad folder later ").tempdir().unwrap();
+    let (mut h, _) = window(None);
+    for (folder, said) in [(None, "A person sets it"), (Some(Folder::at(tmp.path())), "No drawing of +CP1 came from 3D yet")] {
+        h.state_mut().set_exchange_folder(folder);
+        let e = h.state_mut().cad.run("panelfrom3dinfo", json!({"location": "+CP1"})).unwrap_err().to_string();
+        assert!(e.contains(said), "{e}");
+    }
+}
