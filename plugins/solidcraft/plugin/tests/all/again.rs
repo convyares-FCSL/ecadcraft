@@ -56,6 +56,26 @@ fn a_panel_pulled_again_with_nothing_new_changes_nothing() {
     assert!(h.calls[calls..].iter().all(|(c, _)| !writes.contains(&c.as_str())));
 }
 
+/// SolidCraft may write a whole number without its point; that is no other size and no other place.
+#[test]
+fn a_number_kept_without_its_point_is_the_same_number() {
+    fn whole(v: &mut Value) {
+        match v {
+            Value::Number(n) if n.as_f64().is_some_and(|f| f.fract() == 0.0) => *v = json!(n.as_f64().unwrap() as i64),
+            Value::Array(a) => a.iter_mut().for_each(whole),
+            Value::Object(o) => o.values_mut().for_each(whole),
+            _ => {}
+        }
+    }
+    let mut h = Stand::default();
+    let v = sealed(example_value());
+    h.import(&v);
+    whole(h.stored.as_mut().unwrap());
+    assert!(h.stored.as_ref().unwrap()["panel"]["plate"][0].is_i64());
+    let r = h.import(&v);
+    assert!(r["message"].as_str().unwrap().contains("nothing in 3D had to change"), "{}", r["message"]);
+}
+
 #[test]
 fn what_stands_in_3d_stays_and_a_new_device_goes_to_its_place() {
     let mut h = Stand::default();

@@ -98,6 +98,16 @@ fn entry<'v>(all: &'v Value, id: &str) -> Option<&'v Value> {
     list(all).iter().find(|e| e["id"] == id)
 }
 
+/// Whether `a` and `b` say the same. A number is the same however it is written: SolidCraft may keep `600.0` as `600`.
+fn is_same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(a, b)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| is_same(v, w))),
+        _ => a == b,
+    }
+}
+
 fn moved(b: &Block, by: [f64; 3]) -> Block {
     let to = |p: [f64; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
     Block { name: b.name.clone(), min: to(b.min), max: to(b.max) }
@@ -153,7 +163,7 @@ pub(crate) fn update(host: &mut dyn Host, x: &Exchange, place: Option<&Place>, m
     host.run("component.activate", &json!({"component": active}))?;
 
     let panel = u.summary(&in_3d, place);
-    let changed = panel != old;
+    let changed = !is_same(&panel, &old);
     if changed {
         document["panel"] = panel;
         host.run("storage.set", &json!({"document": document}))?;
@@ -290,7 +300,7 @@ impl Update<'_> {
         let now = entries::summary(self.x, None);
         if is_there {
             self.agreed.0.insert(run.id.clone());
-        } else if was.is_some_and(|w| entry(&now["runs"], &run.id).is_some_and(|n| n["exported"] != w["exported"])) {
+        } else if was.is_some_and(|w| entry(&now["runs"], &run.id).is_some_and(|n| !is_same(&n["exported"], &w["exported"]))) {
             self.done.elsewhere.push(name.clone());
         }
         if !run.is_own {
@@ -381,7 +391,7 @@ impl Update<'_> {
                 let is_same = now.is_some_and(|c| {
                     let there = send::sizes::<2>(&at["at"]);
                     let near = there.is_some_and(|a| (0..2).all(|k| (a[k] - c.at[k]).abs() <= SAME_MM));
-                    at["face"] == c.face.word() && near && was["shape"] == c.shape.to_json()
+                    at["face"] == c.face.word() && near && is_same(&was["shape"], &c.shape.to_json())
                 });
                 self.done.kept_cut_outs += usize::from(!is_same);
                 continue;
@@ -509,7 +519,7 @@ impl Update<'_> {
                 });
                 if stands {
                     self.agreed.0.insert(d.id.clone());
-                } else if was["exported"]["placement"]["at"] != json!(p.at) || was["turn"] != json!(p.turn) {
+                } else if !is_same(&was["exported"]["placement"]["at"], &json!(p.at)) || !is_same(&was["turn"], &json!(p.turn)) {
                     self.done.elsewhere.push(d.name().to_string());
                 }
             }
@@ -528,7 +538,7 @@ impl Update<'_> {
     /// ECAD's new size on the import's box: about its middle, or, for one that still waits at `beside`, at the end of the row.
     fn size(&mut self, host: &mut dyn Host, d: &Device, was: &Value, c: &Built, meta: &mut Value, beside: Option<&Block>) -> Result<(), Error> {
         let Some([w, h, depth]) = d.size else { return Ok(()) };
-        if was["exported"]["size"] == entries::exported(d).to_json()["size"] {
+        if is_same(&was["exported"]["size"], &entries::exported(d).to_json()["size"]) {
             return Ok(());
         }
         let wants = if c.says.turn % 180 == 90 { [h, depth, w] } else { [w, depth, h] };
@@ -590,7 +600,7 @@ impl Update<'_> {
         for (name, now) in differs {
             let was = &self.old[if name == "enclosure" { "size" } else { name }];
             // A door ECAD has given it since was made.
-            if *was != now && (name != "door" || was.is_array()) {
+            if !is_same(was, &now) && (name != "door" || was.is_array()) {
                 let said = if now.is_null() { format!("the {name} is no longer in ECAD") } else { format!("the {name} has another size in ECAD") };
                 self.done.notes.push(format!("{said} and stays as it is in 3D"));
             }
