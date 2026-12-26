@@ -65,6 +65,7 @@ pub mod tool_strip;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
+pub(crate) mod wire_set;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;

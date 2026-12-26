@@ -104,6 +104,33 @@ off). The page prints a small cross on it, so whoever wires the panel sees it wa
 lists it. A point with a wire on it cannot be marked; a wire drawn to a marked point is a wire as any other, and the cross
 comes back when the wire goes.
 
+### Several wires at once
+
+**Draw ▸ Multi-wire**, beside Wire on the ribbon, draws several parallel wires in one go. Search finds it by "three phase",
+"bus" or "parallel" too. The line at the top of the page has what to draw, and each can be changed while you draw:
+
+- **Wires**: **3P**, **3P+N**, **3P+N+PE**, **1P+N**, **1P+N+PE** or **DC** set how many wires there are and give each its potential
+  from the project's own, in order. When the project has several to choose from, it asks once, with the potentials as buttons; click
+  the ones it shows to choose again. **Other** takes a number from 2 to 64 and leaves the potentials to what the wires meet.
+- **Spacing**: how far apart they are in an empty place. Click 5, 10 or 20 mm, use the arrows, or type any distance. A new project starts
+  at 10 mm: the setting **Spacing of several wires** (`wire.set_spacing`).
+- **Turn**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
+  cross at the turn. **F** changes over while you draw, for the corners from there on.
+
+Click as with Wire: the clicks are the first wire's way, and the others run beside it, round what is in the way as one. A
+double-click or Enter ends them where you are, level; Esc drops them. The choices are there again the next time.
+
+- **On a connection point**, the wires take that point and the next ones of the device in order, at their own spacing: the poles of a
+  breaker, or the channels of a PLC slot. With more wires than points the rest are free beside them, and the line says so before you click.
+- **On a wire**, each has a T on it and on the next ones beside it; a wire with a potential starts from the line that has the same. Draw 3P+N+PE
+  across the top of a page, then 3P from the first of them down to a breaker: the three land on its poles with no step.
+- **At the end**, each wire lands on its own point in order. Where the points there are closer together or further apart, the last leg
+  goes to them, without crossing where that can be.
+
+They are ordinary wires, in one step of undo, numbered in order from the first. Typed:
+`multiwire {"points":[[30,250],[230,250]],"kind":"3P+N+PE"}`; `wires`, `potentials`, `spacing` and `turn` (`lanes` or `first_stays`) say
+the rest.
+
 ### Which points are + and -
 
 Some devices work one way round only: a power supply, a sensor, a coil with a diode or an LED. Two things say so:

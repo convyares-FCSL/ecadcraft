@@ -52,6 +52,23 @@ pub fn tee_form(doc: &ecad_model::Document) -> TeeForm {
     ecad_model::registry::resolve(doc, &WIRING_TEE_FORM, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
 }
 
+/// `wire.set_spacing`: how far apart the wires of Multi-wire are in an empty place, until a person picks another.
+pub static WIRE_SET_SPACING: Entry = Entry {
+    key: "wire.set_spacing",
+    label: "Spacing of several wires",
+    group: "Wires",
+
+    kind: Kind::Length { min: 1.0, max: 100.0 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
+/// The project's [`WIRE_SET_SPACING`], in its length unit.
+pub fn set_spacing(doc: &ecad_model::Document) -> f64 {
+    ecad_model::registry::resolve(doc, &WIRE_SET_SPACING, ecad_model::registry::Scope::project()).length(doc)
+}
+
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
@@ -445,6 +462,7 @@ pub static CABLE_TEXT_LEG_MIN: Entry = Entry {
 pub static ENTRIES: &[&Entry] = &[
     &WIRE_JOIN,
     &WIRING_TEE_FORM,
+    &WIRE_SET_SPACING,
     &INCOMING_SUPPLY,
     &INCOMING_PROTECTED_AT,
     &MINIMUM_SIZES,

@@ -48,6 +48,7 @@ pub(crate) mod label_grid;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;
+pub mod multi;
 pub mod order_numbers;
 pub mod placing;
 pub(crate) mod raised;

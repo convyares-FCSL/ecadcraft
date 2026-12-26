@@ -578,9 +578,10 @@ const SCHEMATIC: &[Group] = &[
         4,
         &[
             b("Wire", Icon::WireBend, Some("tool.wire"), Run::Action("wire.tool")),
+            b("Multi-wire", Icon::WireSet, None, Run::Action("wire.multi")),
             b("Bridge", Icon::Wire, Some("tool.bridge"), Run::Action("wire.bridge")),
             b("Cable", Icon::CableBundle, Some("tool.cable"), Run::Group(ToolGroup::Cable)),
-            b("Potential", Icon::Line, None, Run::Action("wire.potentialline")),
+            next_early("Potential", Icon::Line, Run::Action("wire.potentialline")),
             b("Continue", Icon::GoTo, Some("tool.continue"), Run::Action("wire.continuation")),
             early("Make busbar", Icon::Connect, Run::Action("wire.busbar")),
         ],

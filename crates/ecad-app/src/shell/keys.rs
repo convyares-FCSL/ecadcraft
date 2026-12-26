@@ -143,6 +143,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         drop_chord(ctx, c);
         t.zoom_to_selection();
     }
+    // F turns Multi-wire's corners the other way, at once; it fits the sheet again after.
+    if draw && t.wire_set_running() && !prompt_takes(t, 'F') && take_exact(ctx, Modifiers::NONE, Key::F) {
+        drop_typed(ctx, 'F');
+        t.wire_set_turns();
+    }
     // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
     if draw
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))

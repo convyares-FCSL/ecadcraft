@@ -188,6 +188,8 @@ pub struct ToolStrip {
     pub was_running: bool,
     /// The intent line's state, and its text last frame (tests read it).
     pub intent: crate::shell::intent::Intent,
+    /// Multi-wire's boxes on the intent line.
+    pub(crate) wire_set: crate::shell::wire_set::Boxes,
     pub intent_text: String,
     /// The symbol picker while placing, and the folded chip's text last frame (tests).
     pub placing: crate::shell::placing::State,

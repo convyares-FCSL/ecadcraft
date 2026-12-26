@@ -165,6 +165,12 @@ pub struct Defaults {
     pub(crate) last_caption: Option<String>,
     /// The Wire tool's potential for new wires; `None` is `auto`.
     pub wire_potential: Option<String>,
+    /// What Multi-wire draws next.
+    pub multi: crate::wires::multi::Choice,
+    /// The potential chosen for a part of a set, where the project has several.
+    pub multi_chosen: ecad_electrical::wires::multi::Chosen,
+    /// The spacing the set begun takes from what it starts on.
+    pub multi_taken: Option<f64>,
     /// The Location Box and Function Box tools draw a closed polyline (`true`) or a rectangle
     /// (`false`, the default): the drawing mode last chosen.
     pub(crate) box_polyline: bool,

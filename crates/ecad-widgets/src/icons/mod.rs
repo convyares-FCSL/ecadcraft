@@ -93,6 +93,7 @@ pub fn shapes(rect: Rect, icon: Icon, ink: Color32) -> Vec<Shape> {
         Icon::Pin => tools::pin(&mut pen),
         Icon::TerminalBlockPin => tools::terminal_block_pin(&mut pen),
         Icon::WireBend => tools::wire_bend(&mut pen),
+        Icon::WireSet => tools::wire_set(&mut pen),
         Icon::CableBundle => tools::cable_bundle(&mut pen),
         Icon::LocationBox => tools::location_box(&mut pen),
         Icon::DeviceGrid => shell::device_grid(&mut pen),
