@@ -1,5 +1,5 @@
 //! Part lines, items and supplier part numbers on the BOM, and the commands
-//! `partline`, `bomitem` and `article`.
+//! `partline`, `bomitem` and `partfield`.
 //!
 //! # Semantics
 //! - A **part line** is one more part of a device or strip, stored as the component properties
@@ -27,7 +27,6 @@ use crate::terminal_strips::parts::Slot;
 use ecad_model::naming::web::WebAddress;
 use ecad_model::objects::bom::PackSizes;
 use ecad_model::objects::devices::ContactSet;
-use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::objects::parts::{DATASHEET, Half, LINK, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
@@ -64,7 +63,7 @@ pub(crate) const MAX_ARTICLE_CHARS: usize = 64;
 pub(crate) const MAX_KIT_CHARS: usize = 64;
 /// Most characters of one sub-item name in `for` (a strip label or a fuse number).
 pub(crate) const MAX_SUB_CHARS: usize = 12;
-/// Most components `partline {devices}` and `article` touch in one call.
+/// Most components `partline {devices}` and `partfield` touch in one call.
 pub(crate) const MAX_COMPONENTS: usize = crate::commands::input::MAX_HANDLES;
 
 /// Refusals, in words.
@@ -1004,7 +1003,9 @@ fn web_value(field: &str, value: Option<&str>) -> Result<Option<String>, CmdErro
 }
 
 /// One field's value for a line of `c` (with the line's unit `metres` and stored `qty`).
-fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metres: bool, qty: Option<&str>) -> Result<Option<String>, CmdError> {
+pub(crate) fn field_value(
+    doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metres: bool, qty: Option<&str>,
+) -> Result<Option<String>, CmdError> {
     let key = f.word();
     match f {
         Field::ManufacturerPartNo | Field::Manufacturer | Field::Description => crate::devices::json::property_value(doc, key, value),
@@ -1055,55 +1056,6 @@ fn field_value(doc: &Document, c: DeviceId, f: Field, value: Option<&str>, metre
 
 // ---------------------------------------------------------------- defaults
 
-/// Whether the BOM shows its Article number column (`bom.column.supplier_part_no`).
-pub(crate) fn article_column(doc: &Document) -> bool {
-    ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_ARTICLE, Scope::project()).word()) == Some(true)
-}
-
-/// Whether the BOM shows its Datasheet and its Link column (`bom.column.datasheet`, `bom.column.link`).
-pub(crate) fn web_columns(doc: &Document) -> [bool; 2] {
-    let on = |e| ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, e, Scope::project()).word()) == Some(true);
-    [on(&defaults::bom::COLUMN_DATASHEET), on(&defaults::bom::COLUMN_LINK)]
-}
-
-/// Whether the BOM shows its Part type column (`bom.column.part_type`).
-pub(crate) fn part_type_column(doc: &Document) -> bool {
-    ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_PART_TYPE, Scope::project()).word()) == Some(true)
-}
-
-/// The BOM's rating columns (`bom.column.rating`): field words, in order; none when unset or not
-/// readable.
-pub(crate) fn rating_columns(doc: &Document) -> Vec<&'static str> {
-    rating_column_words(&ecad_model::registry::resolve(doc, &defaults::bom::COLUMN_RATING, Scope::project()).text()).unwrap_or_default()
-}
-
-/// The BOM's user field columns (`bom.column.user`): the fields ticked that have a name, one for each name.
-pub(crate) fn user_columns(doc: &Document) -> Vec<FieldId> {
-    let mut names = BTreeSet::new();
-    let mut out = shown_user_columns(doc, &defaults::bom::COLUMN_USER);
-    out.retain(|f| crate::required_fields::name_of(doc, *f).is_some_and(|n| names.insert(n.to_lowercase())));
-    out
-}
-
-fn shown_user_columns(doc: &Document, key: &'static ecad_model::registry::Entry) -> Vec<FieldId> {
-    let ticked = user_column_words(&ecad_model::registry::resolve(doc, key, Scope::project()).text()).unwrap_or_default();
-    ticked.into_iter().filter(|f| crate::required_fields::name_of(doc, *f).is_some()).collect()
-}
-
-/// The user fields `text` names: `none`, or their words (`device.user_1`) separated by commas, each once; `None` when a
-/// word is no user field's.
-pub(crate) fn user_column_words(text: &str) -> Option<Vec<FieldId>> {
-    if text.trim().eq_ignore_ascii_case("none") {
-        return Some(Vec::new());
-    }
-    let mut out = Vec::new();
-    for w in text.split(',').map(str::trim) {
-        let f = FieldId::parse(w).filter(|f| f.user_no().is_some() && !out.contains(f))?;
-        out.push(f);
-    }
-    Some(out)
-}
-
 /// The rating columns `text` names: `none`, or rating field words of any group separated by
 /// commas, each once; `None` when a word is no group's field.
 pub(crate) fn rating_column_words(text: &str) -> Option<Vec<&'static str>> {
@@ -1153,7 +1105,8 @@ pub(crate) fn rating_column_label(word: &str) -> &'static str {
     best.unwrap_or("Rating")
 }
 
-/// How the BOM is made, chosen when it is: which wires and cables it lists, and the level of locations it is rolled up to.
+/// How the BOM is made: which wires and cables it lists, and the level of locations it is rolled up to, which is the
+/// ready-made parts list's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Setup {
     pub cables: defaults::bom::CablesOnBom,
@@ -1164,44 +1117,17 @@ pub struct Setup {
 impl Setup {
     /// The project's, else its company standard's.
     pub fn of(doc: &Document) -> Setup {
+        use ecad_model::objects::report;
         let at = Scope::project();
         Setup {
             cables: ecad_model::registry::resolve(doc, &defaults::bom::CABLES, at).choice().unwrap_or_default(),
             wires: ecad_model::registry::resolve(doc, &defaults::bom::WIRES, at).choice().unwrap_or_default(),
-            roll_up: ecad_model::registry::resolve(doc, &defaults::bom::ROLL_UP, at).choice().unwrap_or_default(),
+            roll_up: report::report(doc, report::PARTS_LIST).map(|r| r.roll_up).unwrap_or_default(),
         }
     }
 }
 
-/// How the ruled BOM page is set up (`bom.page.*`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageView {
-    pub form: defaults::bom::PageForm,
-    pub group: defaults::bom::PageGroup,
-    pub tags: defaults::bom::PageTags,
-    /// Its columns, in order (`bom.page.columns`).
-    pub columns: Vec<defaults::bom::PageColumn>,
-}
-
-impl PageView {
-    /// The project's settings.
-    pub fn of(doc: &Document) -> PageView {
-        let at = Scope::project();
-        let columns = ecad_model::registry::resolve(doc, &defaults::bom::PAGE_COLUMNS, at).text();
-        let builtin = || match defaults::bom::PAGE_COLUMNS.builtin() {
-            ecad_model::registry::Value::Text(t) => defaults::bom::page_columns_words(t).unwrap_or_default(),
-            _ => Vec::new(),
-        };
-        PageView {
-            form: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_FORM, at).choice().unwrap_or_default(),
-            group: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_GROUP, at).choice().unwrap_or_default(),
-            tags: ecad_model::registry::resolve(doc, &defaults::bom::PAGE_TAGS, at).choice().unwrap_or_default(),
-            columns: defaults::bom::page_columns_words(&columns).unwrap_or_else(builtin),
-        }
-    }
-}
-
-/// `tags` written as the ruled BOM page writes them: each one, or with runs of three or more tags of one prefix and
+/// `tags` in a cell: each one, or with runs of three or more tags of one prefix and
 /// consecutive numbers consolidated (`-X01…-X05`). A tag not in the usual form (a sub-part, a half) stays as it is.
 ///
 /// # Example
@@ -1297,85 +1223,148 @@ fn same(v: Option<impl AsRef<str>>, want: &str) -> bool {
     v.is_some_and(|x| x.as_ref().trim().eq_ignore_ascii_case(want))
 }
 
-/// Where `article` writes one supplier part number.
+ecad_model::word_enum! {
+    /// A field of a part that is the same wherever the part is used, by its word in a part line.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PartField {
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        Description,
+        Datasheet,
+        Link,
+        PackSize,
+    }
+}
+
+impl PartField {
+    /// The part line's field.
+    pub(crate) fn of_line(self) -> Field {
+        match self {
+            PartField::Manufacturer => Field::Manufacturer,
+            PartField::ManufacturerPartNo => Field::ManufacturerPartNo,
+            PartField::Supplier => Field::Supplier,
+            PartField::SupplierPartNo => Field::SupplierPartNo,
+            PartField::Description => Field::Description,
+            PartField::Datasheet => Field::Datasheet,
+            PartField::Link => Field::Link,
+            PartField::PackSize => Field::PackSize,
+        }
+    }
+
+    /// Its name (an English key).
+    pub(crate) fn label(self) -> &'static str {
+        use ecad_model::objects::fields::FieldId;
+        match self {
+            PartField::Manufacturer => FieldId::PartMaker.label(),
+            PartField::ManufacturerPartNo => FieldId::ManufacturerPartNo.label(),
+            PartField::Supplier => FieldId::PartSupplier.label(),
+            PartField::SupplierPartNo => FieldId::PartOrderCode.label(),
+            PartField::Description => FieldId::PartDescription.label(),
+            PartField::Datasheet => DATASHEET,
+            PartField::Link => LINK,
+            PartField::PackSize => FieldId::PartPack.label(),
+        }
+    }
+}
+
+impl crate::commands::input::Words for PartField {
+    const WORDS: &'static [&'static str] = <PartField as ecad_model::Word>::WORDS;
+
+    fn read(text: &str) -> Option<PartField> {
+        ecad_model::Word::parse(text)
+    }
+}
+
+/// Where `partfield` writes one field of a part.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum ArticleTarget<'a> {
-    /// A key of an object (a device's field or part line, a strip's part, the project's strip
-    /// default) and what it is (`device`, `line`, `strip`).
-    Key(ObjectRef, String, &'static str),
+pub(crate) enum PartPlace<'a> {
+    /// A device's own part.
+    Main(DeviceId),
+    /// A device's part line, by its number.
+    Line(DeviceId, u8),
     /// A strip's part slot, or the project's default for it, at the level its part number is stored at.
     Strip(crate::terminal_strips::parts::Owner, crate::terminal_strips::parts::Slot<'a>),
-    /// An item: its `supplier_part_no`.
+    /// An item.
     Item(LoosePartId),
     /// A connector's half, `true` its plug.
     Half(DeviceId, bool),
+    Enclosure(ecad_model::EnclosureId),
+    /// A rail, trunking run or busbar.
+    PanelItem(ecad_model::PanelItemId),
 }
 
-impl ArticleTarget<'_> {
-    /// What it is, in words: `device`, `line`, `strip` or `item`.
-    pub(crate) fn what(&self) -> &'static str {
+impl PartPlace<'_> {
+    /// What it is, in words: one, and several.
+    pub(crate) fn what(&self) -> [&'static str; 2] {
         match self {
-            ArticleTarget::Key(_, _, w) => w,
-            ArticleTarget::Item(_) => "item",
-            ArticleTarget::Strip(..) => "strip",
-            ArticleTarget::Half(..) => "half",
+            PartPlace::Main(_) => ["device", "devices"],
+            PartPlace::Line(..) => ["line", "lines"],
+            PartPlace::Item(_) => ["item", "items"],
+            PartPlace::Strip(..) => ["strip part", "strip parts"],
+            PartPlace::Half(..) => ["connector half", "connector halves"],
+            PartPlace::Enclosure(_) => ["enclosure", "enclosures"],
+            PartPlace::PanelItem(_) => ["panel item", "panel items"],
         }
     }
 }
 
-/// The article keys `article` writes for part number `pn` (and manufacturer `manufacturer`) on `doc`. A strip's
-/// terminal, accessory and jumper parts are written at the level their part number is stored at:
+/// The part of what is on a face, when it is bought.
+fn panel_part(kind: &ecad_model::objects::panel::PanelItemKind) -> Option<&ecad_model::objects::parts::PartLine> {
+    use ecad_model::objects::panel::PanelItemKind as K;
+    match kind {
+        K::Rail { part, .. } | K::Trunking { part, .. } | K::Busbar { part, .. } => Some(part),
+        K::CutOut { .. } | K::Dimension { .. } => None,
+    }
+}
+
+/// Where part number `pn` is used on `doc`: with `manufacturer`, only by that manufacturer (empty: only where none is typed). A
+/// strip's terminal, accessory and jumper parts are at the level their part number is stored at:
 /// the strip's own line, else the project's default (a jumper bar's own part: else the strip's jumper part).
-pub(crate) fn article_targets<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn: &str, manufacturer: Option<&str>) -> Vec<ArticleTarget<'a>> {
+pub(crate) fn part_places<'a>(keyed: &crate::reports::accessories::Keyed<'a>, pn: &str, manufacturer: Option<&str>) -> Vec<PartPlace<'a>> {
+    let by = |stored: Option<&str>| match manufacturer {
+        None => true,
+        Some("") => stored.is_none_or(|m| m.trim().is_empty()),
+        Some(m) => same(stored, m),
+    };
+    let is = |p: &ecad_model::objects::parts::PartLine| same(p.manufacturer_part_no(), pn) && by(p.manufacturer());
     let doc = keyed.doc;
     let mut out = Vec::new();
-    for (id, p) in doc.loose_parts() {
-        let maker_ok = manufacturer.is_none_or(|m| same(p.part.manufacturer(), m));
-        if same(p.part.manufacturer_part_no(), pn) && maker_ok {
-            out.push(ArticleTarget::Item(*id));
-        }
-    }
     for c in doc.devices().keys() {
         let Some(comp) = keyed.device(*c) else { continue };
         let props = &comp.properties;
-        if comp.tag.is_none() {
-            continue;
-        }
-        let maker_ok = |k: &str| manufacturer.is_none_or(|m| same(comp.get(k), m));
         let strip = crate::terminal_strips::strip_of(doc, *c).is_some();
-        if same(comp.manufacturer_part_no(), pn) && maker_ok(ecad_model::objects::devices::MANUFACTURER_KEY) && !strip {
-            out.push(ArticleTarget::Key(ObjectRef::Device(*c), SUPPLIER_PART_NO_KEY.to_string(), "device"));
+        if !strip && comp.main.as_deref().is_some_and(is) {
+            out.push(PartPlace::Main(*c));
         }
         if let Some(x) = comp.device_type.as_connector() {
-            let bought = |h: &ecad_model::objects::parts::PartLine| {
-                same(h.manufacturer_part_no(), pn) && manufacturer.is_none_or(|m| same(h.manufacturer(), m))
-            };
-            out.extend([false, true].into_iter().filter(|plug| bought(x.half(*plug))).map(|plug| ArticleTarget::Half(*c, plug)));
+            out.extend([false, true].into_iter().filter(|plug| is(x.half(*plug))).map(|plug| PartPlace::Half(*c, plug)));
         }
         if strip {
             use crate::terminal_strips::parts::{self, Owner};
             for slot in parts::slots_of(doc, *c) {
                 let own = parts::own(doc, Owner::Strip(*c), &slot);
-                let line = parts::resolved(doc, *c, &slot);
-                if own.manufacturer_part_no().is_some()
-                    && same(line.manufacturer_part_no(), pn)
-                    && manufacturer.is_none_or(|m| same(line.manufacturer(), m))
-                {
-                    out.push(ArticleTarget::Strip(Owner::Strip(*c), slot));
+                if own.manufacturer_part_no().is_some() && is(&parts::resolved(doc, *c, &slot)) {
+                    out.push(PartPlace::Strip(Owner::Strip(*c), slot));
                 }
             }
         }
         for n in used_lines(props) {
-            if same(props.get(&part_key(n, Field::ManufacturerPartNo)), pn) && maker_ok(&part_key(n, Field::Manufacturer)) {
-                out.push(ArticleTarget::Key(ObjectRef::Device(*c), part_key(n, Field::SupplierPartNo), "line"));
+            let of = |f| props.get(&part_key(n, f)).map(String::as_str);
+            if same(of(Field::ManufacturerPartNo), pn) && by(of(Field::Manufacturer)) {
+                out.push(PartPlace::Line(*c, n));
             }
         }
     }
+    out.extend(doc.loose_parts().iter().filter(|(_, p)| is(&p.part)).map(|(id, _)| PartPlace::Item(*id)));
+    out.extend(doc.enclosures().iter().filter(|(_, e)| is(&e.part)).map(|(id, _)| PartPlace::Enclosure(*id)));
+    out.extend(doc.panel_items().iter().filter(|(_, i)| panel_part(&i.kind).is_some_and(is)).map(|(id, _)| PartPlace::PanelItem(*id)));
     // The project's strip part defaults.
     for slot in crate::terminal_strips::parts::project_slots(doc) {
-        let line = crate::terminal_strips::parts::own(doc, crate::terminal_strips::parts::Owner::Project, &slot);
-        if same(line.manufacturer_part_no(), pn) && manufacturer.is_none_or(|m| same(line.manufacturer(), m)) {
-            out.push(ArticleTarget::Strip(crate::terminal_strips::parts::Owner::Project, slot));
+        let owner = crate::terminal_strips::parts::Owner::Project;
+        if is(&crate::terminal_strips::parts::own(doc, owner, &slot)) {
+            out.push(PartPlace::Strip(owner, slot));
         }
     }
     out

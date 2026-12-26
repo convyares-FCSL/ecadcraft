@@ -2,7 +2,7 @@
 //! merge, remove) and its Checks.
 //!
 //! Projects holding ids with no entry in the list, the format round trip, atomic refusals and exact
-//! inverses, update maps, rename and merge, bounded input, and the BOM-by-location `?` heading. The
+//! inverses, update maps, rename and merge, bounded input, and the parts list's blank heading and `?`. The
 //! harness checks after every command that replay equals the document and the shown page equals a
 //! fresh projection.
 
@@ -594,7 +594,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
         h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": "PN-1"})).unwrap();
     }
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     h.activate(bom);
     // Not the project default: that would touch every page by design.
     h.run("projectprops", json!({"location": "+CP2", "proposal": "keep"})).unwrap();
@@ -809,25 +809,26 @@ fn a_box_location_style_is_not_a_missing_location() {
     assert_eq!(v["locations"]["missing"], json!([]), "{v}");
 }
 
-// ------------------------------------------------------------------------------------ the BOM-by-location `?` heading
+// ------------------------------------------------------------------------------------ the parts list's blank heading and `?`
 
-/// On the BOM-by-location page, the group of devices with no location is headed `?`, and that
-/// heading is flagged (ACI 2 with its box) like every other `?` on the page.
+/// On the parts list's page the devices with no location are under `(blank)`, as in every report, and a
+/// Manufacturer nobody typed is a `?`, flagged (ACI 2 with its box).
 #[test]
-fn the_bom_page_flags_its_question_mark_heading() {
+fn the_parts_lists_page_heads_no_location_as_blank_and_flags_a_missing_manufacturer() {
     let mut h = H::new(0x52_7601);
     // No location, a part number and no maker.
     let k = place(&mut h, "coil", (100.0, 150.0));
     h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
     let qs: Vec<_> =
         parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == ecad_electrical::pages::generated::MISSING)).collect();
-    // The heading `?` and the maker `?`.
-    assert!(qs.len() >= 2, "{} `?` texts", qs.len());
+    assert!(!qs.is_empty(), "the Manufacturer nobody typed");
+    let blank = parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value.contains("(blank)")));
+    assert!(blank, "the heading of no location");
     let plain: Vec<_> = qs.iter().filter(|p| p.aci != Some(ecad_electrical::pages::generated::FLAGGED_ACI)).collect();
-    assert!(plain.is_empty(), "{} `?` drawn unflagged (the `?` location heading)", plain.len());
+    assert!(plain.is_empty(), "{} `?` drawn unflagged", plain.len());
     let boxes =
         parts.iter().filter(|p| p.aci == Some(ecad_electrical::pages::generated::FLAGGED_ACI) && !matches!(p.kind, EntityKind::Text(_))).count();
     assert!(boxes >= qs.len(), "each `?` has its box ({boxes} boxes for {} marks)", qs.len());

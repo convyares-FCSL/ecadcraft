@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::checks::{Check, Kind, Object};
 use ecad_electrical::defaults::bom::WiresOnBom;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::kept::{ReportModels, Split};
 use ecad_electrical::reports::supply::Supply;
 use ecad_electrical::reports::{Agreed, BomRow, BomView, Group};
 use ecad_electrical::symbols::Side;
@@ -472,11 +472,10 @@ fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
             }
         }
     }
-    let Some(page) = doc.page_order().iter().find(|p| ecad_electrical::pages::generated::kind_of(doc, **p) == Some(ecad_model::GenKind::BomLocation))
-    else {
+    let Some(page) = doc.page_order().iter().find(|p| doc.pages()[*p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)) else {
         return Ok(());
     };
-    let laid = ecad_electrical::pages::generated::Laid::of(doc, *page, ecad_model::GenKind::BomLocation, Some(o));
+    let laid = ecad_electrical::pages::generated::Laid::of(doc, *page, ecad_model::GenKind::Report, Some(o));
     let at = laid.cols.iter().position(|(n, _)| n == "Qty").ok_or("no Qty column on the page")?;
     let mut printed: Vec<String> =
         laid.rows.iter().filter(|r| !r.heading && !r.marks.header).filter_map(|r| r.cells.get(at)).filter(|t| !t.is_empty()).cloned().collect();
@@ -519,8 +518,8 @@ fn judge(h: &mut H) -> Result<(), String> {
     compare("by location", &parts(kept.bom_with(Group::Location, false)), &c, true)?;
     compare("by location, nested", &parts(kept.bom_with(Group::Location, true)), &c, true)?;
     compare("by part", &parts(kept.bom_with(Group::Part, false)), &c, false)?;
-    for by in [ecad_electrical::defaults::bom::PageGroup::Function, ecad_electrical::defaults::bom::PageGroup::Type] {
-        compare("on the page", &parts(kept.bom_page(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
+    for by in [Split::Function, Split::DeviceType, Split::Supplier] {
+        compare("on the page", &parts(kept.parts_by(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
     }
     written(&doc, &kept)?;
     wire_metres(&doc, &kept)?;
@@ -870,7 +869,7 @@ impl Hand {
             }
             13 => {
                 let (pn, code) = (*self.r.one(&NUMBERS), some(&mut self.r, &CODES));
-                self.log.run(h, "article", json!({"manufacturer_part_no": pn, "supplier_part_no": code}));
+                self.log.run(h, "partfield", json!({"manufacturer_part_no": pn, "field": "supplier_part_no", "value": code}));
             }
             14..=16 => {
                 let item = *self.r.one(&[

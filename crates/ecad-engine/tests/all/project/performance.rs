@@ -14,13 +14,12 @@ fn a_bom_page_lays_its_table_out_once_per_draw() {
     for i in 0..95 {
         h.run("bomitem", json!({"description": format!("Item {i}"), "qty": 1})).unwrap();
     }
-    let page: ecad_model::PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let page: ecad_model::PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let (sheets, groupings) = h.cfg(|p| {
-        let o = p.reports().clone();
         let doc = p.ledger.document();
-        let before = o.half_groupings.load(Ordering::Relaxed);
+        let o = ecad_electrical::reports::kept::ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
         std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, page, Some(&o)));
-        (o.bom_sheets(44), o.half_groupings.load(Ordering::Relaxed) - before)
+        (ecad_electrical::pages::generated::sheets_of(doc, page, Some(&o)), o.half_groupings.load(Ordering::Relaxed))
     });
     assert!(sheets >= 3, "the page needs several sheets, it has {sheets}");
     assert_eq!(groupings, 1, "the BOM rows were grouped {groupings} times for {sheets} sheets");

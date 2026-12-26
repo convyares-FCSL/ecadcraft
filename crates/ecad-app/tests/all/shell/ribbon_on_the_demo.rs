@@ -28,6 +28,14 @@ fn report(h: &mut H, kind: GenKind) -> PageId {
     page
 }
 
+/// Show the parts list's page.
+fn parts_list(h: &mut H) -> PageId {
+    let of = |p: &ecad_model::Page| p.kind.report() == Some(ecad_model::objects::report::PARTS_LIST);
+    let page = doc(h).pages().iter().find(|(_, p)| of(p)).map(|(id, _)| *id).expect("the demo has one");
+    show(h, page);
+    page
+}
+
 fn show(h: &mut H, page: PageId) {
     h.state_mut().choose_workspace(Workspace::Draw);
     h.state_mut().show_page(page).unwrap();
@@ -52,7 +60,6 @@ fn copied(h: &mut H, label: &str) -> String {
 fn a_report_page_opens_the_list_it_is_made_from() {
     let (_tmp, mut h, _) = demo("its-list");
     let homes = [
-        (GenKind::BomLocation, (Workspace::Devices, Tab::PartsList)),
         (GenKind::TerminalBlocks, (Workspace::Terminals, Tab::Strips)),
         (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
         (GenKind::Network, (Workspace::Plc, Tab::Network)),
@@ -65,6 +72,8 @@ fn a_report_page_opens_the_list_it_is_made_from() {
     }
     // A report page opens the list nearest to what it lists.
     for (name, home) in [
+        ("Parts list", (Workspace::Devices, Tab::PartsList)),
+        ("Purchase list", (Workspace::Devices, Tab::PartsList)),
         ("Wire list", (Workspace::Wiring, Tab::Wires)),
         ("Cable schedule", (Workspace::Wiring, Tab::Cables)),
         ("Cable types", (Workspace::Wiring, Tab::Cables)),
@@ -84,7 +93,7 @@ fn a_report_page_opens_the_list_it_is_made_from() {
 #[test]
 fn a_report_page_gives_its_rows_as_csv_and_excel() {
     let (_tmp, mut h, _) = demo("its-rows");
-    report(&mut h, GenKind::BomLocation);
+    parts_list(&mut h);
     let csv = copied(&mut h, "Export CSV");
     assert!(csv.lines().count() > 5 && csv.contains("Manufacturer Part No"), "{csv}");
     report(&mut h, GenKind::Contents);
@@ -234,7 +243,7 @@ fn publish_ticks_only_the_pages_changed_since_the_last_revision() {
         let d = doc(h);
         d.page_order().iter().copied().filter(|p| !out.contains(&(*p, 0))).collect()
     };
-    let bom = report(&mut h, GenKind::BomLocation);
+    let bom = parts_list(&mut h);
     publish(&mut h);
     assert!(ribbon_greyed(&h, "Changed only"), "nothing is issued");
     ok(&mut h, r#"revision {"description": "First issue", "drawn": "CVA"}"#);

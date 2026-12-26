@@ -13,7 +13,7 @@
 //! opens and when the kind or the place changes; commits while it is open do not reach it.
 
 use ecad_electrical::reports::bom::Setup;
-use ecad_model::objects::report::{CABLE_LIST, WIRE_LIST};
+use ecad_model::objects::report::{CABLE_LIST, Lists, PARTS_LIST, WIRE_LIST};
 use ecad_model::{DeviceId, FolderId, GenKind, ReportId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -61,7 +61,7 @@ pub fn offers(reports: &[(ReportId, String)]) -> Vec<Offer> {
     let mut out: Vec<Offer> = [GenKind::PlcNodes, GenKind::IoList, GenKind::IoTest, GenKind::Network, GenKind::TerminalBlocks].map(page).into();
     out.push(Offer { graphic: true, ..page(GenKind::TerminalBlocks) });
     out.extend(reports.iter().map(|r| Offer { report: Some(r.clone()), ..page(GenKind::Report) }));
-    out.extend([GenKind::BomLocation, GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
+    out.extend([GenKind::Cover, GenKind::Contents, GenKind::Revisions].map(page));
     out
 }
 
@@ -88,8 +88,8 @@ pub struct Book {
     pub strips: Vec<(DeviceId, String)>,
     /// How the project's BOM is made.
     pub bom: Setup,
-    /// The levels of its locations.
-    pub places: Vec<String>,
+    /// Which of the reports list parts.
+    pub parts: Vec<ReportId>,
 }
 
 /// The dialog's state.
@@ -151,6 +151,11 @@ impl AddPage {
     /// The kind chosen.
     pub fn chosen(&self) -> Offer {
         self.offers.get(self.offer).cloned().unwrap_or(Offer { kind: GenKind::PlcNodes, graphic: false, report: None })
+    }
+
+    /// Whether the page chosen lists parts, so is made as the BOM is.
+    fn lists_parts(&self) -> bool {
+        self.chosen().report.is_some_and(|(id, _)| self.book.parts.contains(&id))
     }
 
     /// The one strip the page shows; `None` for every strip, and for a page of another kind.
@@ -220,8 +225,8 @@ impl AddPage {
                 Select::new(&mut self.strip, &strips, tr!("terminal_strips.detail.strip")).author_id(STRIP).width(FIELD_WIDTH).show(ui);
             });
         }
-        if self.chosen().kind == GenKind::BomLocation {
-            crate::reports::bom_setup::fields(ui, &mut self.bom, &self.book.places);
+        if self.lists_parts() {
+            crate::reports::bom_setup::fields(ui, &mut self.bom);
         }
         let mut places: Vec<String> = vec![tr!("pages.add_page.no_folder").to_string()];
         places.extend(self.book.folders.iter().map(|(_, p)| p.clone()));
@@ -257,6 +262,12 @@ impl AddPage {
     }
 }
 
+/// The reports of `doc` that list parts.
+fn of_parts(doc: &ecad_model::Document) -> Vec<ReportId> {
+    let all = ecad_electrical::reports::commands::report::in_order(doc).into_iter();
+    all.filter(|(_, r)| matches!(r.lists, Lists::Parts(_))).map(|(id, _)| id).collect()
+}
+
 /// The terminal strips of `doc`, by tag in natural order.
 fn strips_of(doc: &ecad_model::Document) -> Vec<(DeviceId, String)> {
     let mut strips: Vec<(DeviceId, String)> = doc
@@ -275,7 +286,7 @@ pub fn kind_for(tab: crate::shell::ListsView) -> (GenKind, Option<ReportId>) {
     let kind = match tab {
         ListsView::Plc => GenKind::PlcNodes,
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
-        ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
+        ListsView::Devices | ListsView::Reports => return (GenKind::Report, Some(PARTS_LIST)),
         ListsView::Wires => return (GenKind::Report, Some(WIRE_LIST)),
         ListsView::Cables => return (GenKind::Report, Some(CABLE_LIST)),
         ListsView::Power | ListsView::Checks => GenKind::Contents,
@@ -295,7 +306,7 @@ impl crate::shell::app::App {
                 reports: p.derived().reports(doc).offered(doc),
                 strips: strips_of(doc),
                 bom: Setup::of(doc),
-                places: crate::reports::bom_setup::location_levels(doc),
+                parts: of_parts(doc),
             }
         });
         let Ok(book) = book else { return };
@@ -355,7 +366,7 @@ impl crate::shell::app::App {
         let Some(d) = self.dialogs.add_page.clone() else { return Ok(String::new()) };
         let offer = d.chosen();
         // How the BOM is made is the project's: its own step, before the page.
-        if offer.kind == GenKind::BomLocation
+        if d.lists_parts()
             && d.bom != d.book.bom
             && let Some(why) = crate::reports::bom_setup::line(d.bom, false).and_then(|line| self.run_line(&line))
         {

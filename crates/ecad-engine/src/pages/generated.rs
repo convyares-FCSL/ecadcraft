@@ -147,7 +147,7 @@ fn content(
     }
     let lang = Language::of(doc);
     // The table and its sheets are laid out once per page, not once per sheet.
-    let Laid { cols, rows, sheets } = &**laid.get_or_insert_with(|| Laid::shared(doc, page, kind, reports));
+    let Laid { cols, rows, sheets, right, strong_headings } = &**laid.get_or_insert_with(|| Laid::shared(doc, page, kind, reports));
     let scale = (r - l) / A3_AREA;
     let widths: Vec<f64> = cols.iter().map(|(_, w)| w * scale).collect();
     let mut y = t;
@@ -160,12 +160,9 @@ fn content(
     if let Some(covers) = ecad_electrical::pages::generated::covers(doc, page, reports) {
         d.text((l + 1.0, t + 2.5), cell_draw, &covers, HAlign::Left, None, Some(r - l - SHEET_MARK_MM));
     }
-    // The BOM's Qty column is right aligned, and each location heading is
-    // ruled off with the frame's weight.
-    let bom = kind == GenKind::BomLocation;
-    // A ruled table (the ruled BOM page) carries its header rows itself, one per group.
+    // A ruled table (the cable schedule) carries its header rows itself, one per group.
     let ruled = rows.iter().any(|row| row.marks.ruled);
-    let right = |c: usize| bom && !ruled && c == BOM_QTY_COLUMN;
+    let right = |c: usize| right.contains(&c);
     // The Order qty beside it starts with a number too: a gap keeps the two apart (`14`, `1 pack of 5`).
     let gap = 5.0;
     // Header.
@@ -268,10 +265,10 @@ fn content(
         if y < b {
             break;
         }
-        // A ruled table draws its own rules; a list rules off each row (a BOM location heading with the frame's weight),
+        // A ruled table draws its own rules; a list rules off each row (a parts list's heading with the frame's weight),
         // but not inside a row whose text wraps onto the next.
         if !ruled && !row.marks.continues {
-            if bom && row.heading {
+            if *strong_headings && row.heading {
                 d.rule((l, y), (r, y), input.draw.border);
             } else {
                 d.line((l, y), (r, y));

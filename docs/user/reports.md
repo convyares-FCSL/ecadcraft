@@ -84,17 +84,15 @@ Enclosures, rails and trunking with no manufacturer part number yet add up by ma
 The device list says what the design needs: 12 terminals. The BOM also says how to buy them. **Qty** is the first and is
 always counted; **Order qty**, beside it, is the second: `3 packs of 5`.
 
-**BOM setup…** over the Parts list asks three things, and so does **Add to project** when the page is a BOM:
+**BOM setup…** over the Parts list asks two things:
 
 | Choice | Offers | Built in |
 | --- | --- | --- |
 | **Cables** | **Premade only**, **All** or **None** | Premade only |
 | **Wires** | **Left out** or **Listed, in metres** | Left out |
-| **Roll up to level** | **Every location**, or a level of the project's locations | Every location |
 
 They are kept in the project. With **Keep as the company's defaults** ticked they go to the company standard, and every project on
-that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`,
-`bom.roll_up`).
+that standard starts from them. They are also in Settings ▸ Standards ▸ BOM (`bom.cables`, `bom.wires`).
 
 **Pack sizes.** A part can be sold in several sizes: type them in **Pack size** as a list, `1, 5, 10`. `1` says that it
 is sold singly too. For a part in metres a size is a reel's length, `25, 100`. A part line, an item, an enclosure, a cable, and a
@@ -126,7 +124,7 @@ the list once you have, takes back what you picked or typed. Each takes one step
 #### Rolled up to a level
 
 With [locations inside locations](locations.md#levels) the BOM by location has a block for each one, in the order of the tree. **Roll up
-to level** gathers them: at level 2 of `+SITE+ROOM+CP1` everything under a room is listed as that room's, at level 1 as the site's. A
+to level**, in the Properties of the parts list's page, gathers them: at level 2 of `+SITE+ROOM+CP1` everything under a room is listed as that room's, at level 1 as the site's. A
 location above that level keeps its own block. The Parts list, the BOM page, the CSV and the references on panel labels all follow. **By
 part** and the other groupings do not change.
 
@@ -141,13 +139,13 @@ part line, an item, an enclosure, a run or a cable, and it is not listed, and Ch
 cable type have **Include in BOM** too. For a cable: its own tick wins over its type's, and its type's wins over BOM setup. A wire
 follows its type, then BOM setup.
 
-Typed: `bomsetup {"cables":"all","wires":"in","roll_up":"2"}` (`roll_up` is `all` or `1` to `8`; with `"level":"standard"` for the company's defaults; `null` clears
+Typed: `bomsetup {"cables":"all","wires":"in"}` (with `"level":"standard"` for the company's defaults; `null` clears
 one), `bomorder {"row":…,"order":"packs of 5"}` (`row` as `bom` answers it; `packs of 1` is singly, `14` or `1 x 25 m reel` an
 order of your own, `null` as worked out), and `on_bom` on
 `partset`, `partline`, `bomitem`, `enclosure` and `rail` (`"listed"`, `"consumables"` or `"left_out"`).
 
-**What is stored.** A part holds its pack sizes and where it is listed; the project holds the three choices, over the
-standard's. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
+**What is stored.** A part holds its pack sizes and where it is listed; the project holds the two choices, over the
+standard's, and the parts list's report its level. A row's Order qty keeps the pack size picked, or the order typed and the Qty it was typed for, with the row it is on
 (the section, the group and the part).
 A row is known by its part and location, not by its place in the list, so nothing moves when rows are added. How many
 packs that makes is never stored.
@@ -264,8 +262,8 @@ pieces is refused one.
 ### Supplier part numbers
 
 A supplier part number can be set on a device, a part line or an item.
-`article {"manufacturer_part_no":"AB-1NO","supplier_part_no":"A-0110"}` sets it on every entry of that part
-at once. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
+`partfield {"manufacturer_part_no":"AB-1NO","manufacturer":"Generic","field":"supplier_part_no","value":"A-0110"}` sets it wherever that part is used,
+at once, as typing it on the [purchase list](#the-purchase-list) does. Terminal strip parts (terminal types, accessories, jumper bars) take supplier part numbers the
 same way, read from the level their part number comes from.
 
 ### Suppliers
@@ -338,11 +336,11 @@ the window.
 ## Report pages
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
-page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
+page ▾** lists the page kinds. Report pages are **Parts list** (the BOM), **Purchase list**, **Terminal plan**, **Cable
 schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
-- Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
+- Nothing can be drawn on a report page: `Page 5 is generated (Parts list). Draw on another
   page, or add one after it with +.`
 - A long report runs onto further sheets of the same page, as many rows a sheet as fit between the frame's top and
   its title block (a taller block moves rows to the next sheet). The page is numbered and counted once;
@@ -443,7 +441,8 @@ with **both** ends there.
 
 ### From a list to its page
 
-The lists in **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and the wires to group:
+The lists in **Wiring ▸ Wires** and **Wiring ▸ Cables** are yours to search, sort and hide columns in, and the wires to group; the parts list
+and the purchase list to search, sort and group:
 that changes nothing in the project and no page. When the list is as you want it in the book, put it there:
 
 - **Add to project** (on the ribbon and beside the list) adds a page of it. When something is chosen on the list, a small box
@@ -464,11 +463,13 @@ search finds wires by one, the box says so and leaves it out. The cable schedule
 
 **On the page itself**, **Properties ▸ What it shows** has the choices in words: where, filter, sort, group and columns, each
 changed there. The ribbon's **Columns**, **Group** and **Filter** go to their line. The list on screen stays as it is, and the
-other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own.
+other pages too: a page that shows a list as shipped, or one another page shows as well, gets its own. The [parts list](#the-parts-list-as-a-report)'s page
+is the project's BOM: its columns, grouping, form and roll-up are the list's, the files' and the BOM refs' too, while it lists the whole
+project.
 
 ### Change what a report lists
 
-**Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types** and **Fuses** are **reports**: which columns, which rows, in what order, under which
+**Parts list**, **Purchase list**, **Wire list**, **Wires between cabinets**, **Wire types**, **Cable schedule**, **Cable types** and **Fuses** are **reports**: which columns, which rows, in what order, under which
 headings and of which place. Its
 page, that page's **Export** and the file a release writes all read it, so they always agree. The lists in **Wiring ▸ Wires**
 and **Wiring ▸ Cables** are yours to search and sort as you like: that changes no report, and their own **Export** writes the
@@ -487,6 +488,7 @@ By command:
   of its own if you like.
 - A filter line with no `field` is of any column: `[{"test": {"contains": "W01"}}]`.
 - `"roll_up": "2"` shows its locations to that level.
+- `"form": "ruled"` boxes its columns on the page; `"list"` does not.
 
 `"page"` in place of `report` changes what one page shows, and no other page. `newpage {"new_report": {…}}` makes a page with a
 report of its own, with the same choices.
@@ -497,6 +499,10 @@ Leave `report` out to make a new one (`{"name": "Loom 1", "copy": "Wire list"}`;
 
 Each list has columns of its own, which Properties offers and a refusal names:
 
+- **Parts list** and **Purchase list:** `item`, `tags`, `tag_runs` (**Tags in runs**, `-X01…-X05`), `description`, `part_type`,
+  `manufacturer`, `manufacturer_part_no`, `supplier`, `supplier_part_no`, `qty`, `order_qty`, `unit`, `pack_size`, `location`,
+  `function`, `device_type`, `datasheet`, `link`, `consumable`, `stock_length`, `cut_lengths`, each rating (`rating_current`), and the
+  user fields of a device, item, enclosure or cable that have a name (`device.user_1`).
 - **Cable schedule:** `tag`, `type` (**Cable type**), `description`, `manufacturer`, `manufacturer_part_no`, `supplier`,
   `supplier_part_no`, `cores`, `used`, `spare`, `from`, `to`, `from_location`, `to_location`, `length`, `glands`, `shield`,
   `planned_from`, `planned_to`, `drawn`, and `cable.user_1` to `cable.user_5`, the [user fields](properties.md#user-fields) that
@@ -512,33 +518,43 @@ Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 6
 each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's
 **Location** is the place the report is of, and blank for the whole project or between cabinets, unless you set the page's own.
 
-### BOM page form
+### The parts list as a report
 
-The BOM page is a list (the default) or a **ruled** table as a drawing pack prints it: Settings ▸ Standards ▸ BOM ▸
-**BOM page form**. The ruled form gives each group a heading (a location's code, then ` - ` and its description when the
-list has one) and its own ruled table with a header row. A row lists one part with every tag that uses it; a long
-list of tags wraps onto more lines in its cell. A sub-part follows its device.
+The BOM is the report **Parts list**. **Devices ▸ Parts list**, its page, the CSV and Excel files and the release's BOM all have its
+columns. It comes with **Item**, **Tags**, **Description**, **Qty**, **Order qty**, **Manufacturer** and **Manufacturer Part No**,
+under a heading for each location. A file has no headings, so it has the location as its first column.
 
-**Item numbers.** The BOM page's first column, **Item**, numbers its rows 1, 2, 3… in the order it prints them, through
-every location or group, in both forms. The numbers are worked out, not stored: add or remove a part and the rows after it
-move up or down. A part listed at two locations has a row, so a number, at each. The cuts under a row, and a device with no
-part chosen, have none. The BOM table in Devices and
-Reports, its CSV and the `bom` command start with the same **Item**: the number the BOM page gives that row. Grouped
-another way than the page, a row lists every number its part has there (`7, 19`).
+- **Columns** over the list ticks a column on or off, for the page and the files too. Their order and headings are in the
+  page's **Properties**, or `report {"report": "Parts list", "columns": […]}`.
+- **Group** over the list is yours: None, Manufacturer, Supplier, Location, Function or Device type. The page keeps its own until you
+  press **Update page**.
+- **Form**, in the page's Properties, is **Plain** or a **Ruled** table as a drawing pack prints it: each group with its own ruled
+  table and header row, a location's heading with its description (`+CP1 - Control panel`).
+- With a **Unit** column, Qty is a plain number; without one it says its unit when that is not pieces (`2.5 m`).
+- The [Consumables](#consumables) follow in a group of their own, then what has no part, when the list is of the whole project
+  and not filtered. Grouped by supplier or manufacturer, consumables, wires and cables are under theirs.
+- A list of one location leaves out the wires and cables, which are counted for the whole project.
 
-- **BOM page columns:** the columns and their order, as words separated by commas. Built in: `item, tag,
-  description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, qty, unit` (**Item**, **Tag**, **Description**, **Manufacturer**, **Manufacturer Part
-  No**, **Supplier**, **Supplier Part No**, **Qty**, **Unit**: `m`, `each`, `pack of 10`); `part_type` (**Part type**), `location` and `function`
-  can be added. Each word once, and `description` among them (it takes the width the others leave). A drawing pack's
-  set without supplier and unit: `tag, description, manufacturer, manufacturer_part_no, supplier_part_no, qty`. The headings are ECAD's words in the
-  [drawing language](pages.md#drawing-language), and a field renamed in Settings ▸ Checks heads its column by that name (so
-  Manufacturer Part No can read Reference).
-- **BOM page grouped by:** `location` (the default), `function`, `type` (the device group) or `none` (one table). The
-  [Consumables](#consumables) follow in a group of their own, then what has no part, whatever the grouping.
-- **BOM page tags:** `each` (every tag) or `runs` (three or more tags of one prefix in a row read `-X01…-X05`).
+**Item numbers.** **Item** numbers the rows 1, 2, 3… in the order the parts list's page prints them, through every group. The numbers are
+worked out, not stored: add or remove a part and the rows after it move up or down. A part listed at two locations has a row, so a
+number, at each. The cuts under a row, and a device with no part chosen, have none. The list on screen, the `bom` command and the
+BOM refs on panel labels give the same number. Grouped another way than the page, a row lists every number its part has
+there (`7, 19`).
 
-The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers](#suppliers)). Typed:
-`setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
+### The purchase list
+
+**Purchase list**, beside **Parts list** at the top of the list, is what to order: one row for each part, with its Qty for the whole project.
+It names no devices unless you tick **Tags** in its **Columns**.
+
+- **Group** by Manufacturer, Supplier, Location or Function. A part bought from two suppliers, or used at two locations, has a row
+  under each with the quantity that belongs there. With **None** it has one row with the total.
+- When a part has two values, the cell reads `?`, and resting on it says which device has which.
+- **Type a field** on a row, and it is written wherever that part is used, in one step: Manufacturer, Manufacturer Part No, Supplier,
+  Supplier Part No, Description, Datasheet, Link or Pack size. Empty clears it. A row with no manufacturer part number, and the wires and
+  cables, are typed where they are kept.
+- Grouped by supplier, a supplier typed on one row is still the whole part's: its other rows join it.
+
+It has a page, files, **Add to project** and **Update page** as the parts list has. Typed: `newpage {"report": "Purchase list"}`.
 
 ## A report page's own tools
 
@@ -555,6 +571,6 @@ With a report page shown, Draw's first ribbon tab is about that page:
 ## Limits
 
 - **Row of this line** is greyed: a line of a report page cannot be picked yet.
-- Only the wire lists can be changed as [a report](#change-what-a-report-lists). Every other report has one built-in table layout.
+- The terminal plans and the PLC lists cannot be changed as [a report](#change-what-a-report-lists): each has one built-in table layout.
 - The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.

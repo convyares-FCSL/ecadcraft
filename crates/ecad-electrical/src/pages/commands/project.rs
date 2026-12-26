@@ -77,9 +77,6 @@ pub enum ProjectPageKind {
     Contents,
     /// The revision list.
     Revisions,
-    /// The bill of materials by location.
-    #[serde(rename = "bom-location")]
-    BomLocation,
     /// A terminal plan.
     TerminalBlocks,
     /// The PLC nodes.
@@ -112,7 +109,6 @@ impl ProjectPageKind {
                 GenKind::Cover => ProjectPageKind::Cover,
                 GenKind::Contents => ProjectPageKind::Contents,
                 GenKind::Revisions => ProjectPageKind::Revisions,
-                GenKind::BomLocation => ProjectPageKind::BomLocation,
                 GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,

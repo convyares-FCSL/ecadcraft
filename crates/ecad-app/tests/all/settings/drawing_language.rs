@@ -44,6 +44,10 @@ fn page_of(d: &Document, kind: GenKind) -> PageId {
     *d.page_order().iter().find(|p| d.pages()[*p].kind.generated_kind() == Some(kind)).expect("a page of the kind")
 }
 
+fn bom_page(d: &Document) -> PageId {
+    *d.page_order().iter().find(|p| d.pages()[*p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).expect("the parts list's page")
+}
+
 /// The demo with PLC nodes, fuses, a strip's accessories, consumables, a revision, and a page of every kind ECAD makes.
 fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let (tmp, mut h) = demo(deltas.clone());
@@ -72,12 +76,13 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
 /// The BOM and the I/O list as printed, and the app showing the BOM page (only when `ECAD_TESTER_SHOTS` names a folder).
 fn pictures(h: &mut H, deltas: &Deltas, d: &Document) {
     let Some(dir) = crate::pages::project_panel::shots() else { return };
-    for (kind, name) in [(GenKind::BomLocation, "bom"), (GenKind::IoList, "iolist"), (GenKind::TerminalBlocks, "strips"), (GenKind::Cover, "cover")] {
-        let page = page_of(d, kind);
+    for (kind, name) in [(None, "bom"), (Some(GenKind::IoList), "iolist"), (Some(GenKind::TerminalBlocks), "strips"), (Some(GenKind::Cover), "cover")]
+    {
+        let page = kind.map_or_else(|| bom_page(d), |k| page_of(d, k));
         let number = ecad_electrical::references::cables::page_number(d, page);
         run(h, "printbook", json!({"scope": {"pages": number}, "path": dir.join(format!("language-{name}.pdf")).to_string_lossy()}));
     }
-    h.state_mut().show_page(page_of(d, GenKind::BomLocation)).unwrap();
+    h.state_mut().show_page(bom_page(d)).unwrap();
     h.run_steps(6);
     crate::pages::project_panel::take(h, deltas, "language-app.png");
 }
@@ -105,7 +110,7 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
         assert!(cut(texts) <= cut(&before[p]), "{title}: a longer word is cut: {texts:?}");
     }
     assert!(left.is_empty(), "still English: {left:#?}");
-    let bom = &german[&page_of(&d, GenKind::BomLocation)];
+    let bom = &german[&bom_page(&d)];
     for word in ["Menge", "Bestellmenge", "Kein Artikel gewählt", "1 Packung zu 100", "Gehäuse +CP1", "Seite", "Zeichnungsnr."] {
         assert!(bom.iter().any(|t| t == word), "{word}: {bom:?}");
     }
@@ -142,7 +147,7 @@ fn two_open_projects_each_print_in_their_own_language() {
     let ((_a, mut a), (_b, mut b)) = (demo(Deltas::default()), demo(Deltas::default()));
     draw_in(&mut b, "german");
     let (en, de) = (doc(&mut a), doc(&mut b));
-    let heading = |d: &Document, word: &str| printed(d)[&page_of(d, GenKind::BomLocation)].iter().any(|t| t == word);
+    let heading = |d: &Document, word: &str| printed(d)[&bom_page(d)].iter().any(|t| t == word);
     for _ in 0..2 {
         assert!(heading(&en, "Qty") && !heading(&en, "Menge"));
         assert!(heading(&de, "Menge") && !heading(&de, "Qty"));
@@ -158,12 +163,12 @@ fn two_open_projects_each_print_in_their_own_language() {
 fn the_titles_ecad_gave_follow_the_language_and_a_typed_one_stays() {
     let (_tmp, mut h) = demo(Deltas::default());
     let title = |h: &mut H, p: PageId| doc(h).pages()[&p].title.to_string();
-    let bom = page_of(&doc(&mut h), GenKind::BomLocation);
+    let bom = bom_page(&doc(&mut h));
     let wires = PageId::parse(run(&mut h, "newpage", json!({"report": "Wire list"}))["page"].as_str().unwrap()).unwrap();
     run(&mut h, "renamepage", json!({"page": wires.hex(), "title": "Loom 1"}));
     let was = title(&mut h, bom);
     draw_in(&mut h, "german");
-    assert_eq!(title(&mut h, bom), "Stückliste nach Einbauort");
+    assert_eq!(title(&mut h, bom), "Teileliste");
     assert_eq!(title(&mut h, wires), "Loom 1");
     let io = PageId::parse(run(&mut h, "newpage", json!({"generated": "iolist"}))["page"].as_str().unwrap()).unwrap();
     assert_eq!(title(&mut h, io), "E/A-Liste", "a new page is named in it");

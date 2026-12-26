@@ -171,7 +171,7 @@ pub enum Fix {
     /// the lone pins lack.
     PlaceMates(DeviceId, crate::symbols::Side),
     /// **Use A-0110 for all**: the most common supplier part number of the part of line
-    /// `n` of the device, or of the item (`article`).
+    /// `n` of the device, or of the item (`partfield`).
     UseArticle(crate::reports::Owner, u8),
     /// **Remove 9**: drop the names line `n`'s `for` lists that the device lacks
     /// (`partline set for`).

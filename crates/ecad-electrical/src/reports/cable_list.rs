@@ -55,9 +55,8 @@ impl ListRows for CableColumn {
     type Row<'a> = &'a CableRow;
     const COUNT: [&'static str; 2] = ["{n} cables", "{n} of {total} cables"];
     const NONE: [&'static str; 2] = ["No cables yet.", "No cables to list."];
-    const RULED: bool = true;
 
-    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<&'a CableRow>, usize) {
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<&'a CableRow>, usize) {
         let mut all = x.m.cables();
         let total = all.len();
         all.retain(|r| judge.cable(r));

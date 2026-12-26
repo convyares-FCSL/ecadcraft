@@ -3327,10 +3327,6 @@
     "en": "Schematic sheet",
     "status": "draft"
   },
-  "generated.bom_by_location": {
-    "en": "BOM by location",
-    "status": "draft"
-  },
   "generated.cable_schedule": {
     "en": "Cable schedule",
     "status": "draft"
@@ -5428,7 +5424,7 @@
     "status": "draft"
   },
   "pages.project_panel.new_page_of_a_kind_page": {
-    "en": "New page of a kind: page, cover, contents, revision list, BOM by location",
+    "en": "New page of a kind: page, cover, contents, revision list, parts list",
     "status": "draft"
   },
   "pages.project_panel.new_sub_folder": {

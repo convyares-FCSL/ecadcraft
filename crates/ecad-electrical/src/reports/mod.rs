@@ -49,6 +49,7 @@ pub mod fuses;
 pub mod kept;
 pub mod labels;
 mod main_part;
+pub mod parts_list;
 pub mod repeats;
 pub mod supply;
 pub mod wire_types;
@@ -1032,7 +1033,7 @@ impl BomRow {
     }
 }
 
-/// The BOM's report settings (`bom.column.supplier_part_no`, `bom.column.datasheet`, `bom.column.link`, `bom.column.part_type`, `bom.column.rating`, `bom.column.user`, `bom.lines`).
+/// What a BOM table shows beside its usual columns: the columns of the ready-made parts list, and its lines (`bom.lines`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BomView {
     pub article: bool,
@@ -1043,7 +1044,7 @@ pub struct BomView {
     pub part_type: bool,
     /// The rating columns: field words, in order.
     pub ratings: Vec<&'static str>,
-    /// The user field columns, one for each name: a field that has it ([`bom::user_columns`]).
+    /// The user field columns, one for each name: a field that has it.
     pub user: Vec<FieldId>,
     pub nested: bool,
     /// How it is made: the order, and the cables and wires it lists.
@@ -1051,16 +1052,23 @@ pub struct BomView {
 }
 
 impl BomView {
-    /// The project's settings.
+    /// The project's own.
     pub fn of(doc: &Document) -> BomView {
-        let [datasheet, link] = bom::web_columns(doc);
+        use ecad_model::objects::report::{Lists, PARTS_LIST, PartColumn, report};
+        let columns: Vec<PartColumn> = match report(doc, PARTS_LIST).map(|r| r.into_owned().lists) {
+            Some(Lists::Parts(c)) => c.columns.iter().map(|c| c.field).collect(),
+            _ => Vec::new(),
+        };
+        let has = |c| columns.contains(&c);
+        let mut names = std::collections::BTreeSet::new();
+        let mut named = |f: &FieldId| crate::required_fields::name_of(doc, *f).is_some_and(|n| names.insert(n.to_lowercase()));
         BomView {
-            article: bom::article_column(doc),
-            datasheet,
-            link,
-            part_type: bom::part_type_column(doc),
-            ratings: bom::rating_columns(doc),
-            user: bom::user_columns(doc),
+            article: has(PartColumn::Supplier) || has(PartColumn::SupplierPartNo),
+            datasheet: has(PartColumn::Datasheet),
+            link: has(PartColumn::Link),
+            part_type: has(PartColumn::PartType),
+            ratings: columns.iter().filter_map(|c| c.rating()).collect(),
+            user: columns.iter().filter_map(|c| c.user_field()).filter(|f| named(f)).collect(),
             nested: bom::lines_nested(doc),
             setup: bom::Setup::of(doc),
         }
@@ -1500,11 +1508,11 @@ pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: 
             let o = kept::ReportModels::parts(doc);
             let Some(e) = o.entry(c, n) else { return Vec::new() };
             let Some(best) = o.article_values(c, n).into_iter().next() else { return Vec::new() };
-            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "supplier_part_no": best.0});
+            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "field": "supplier_part_no", "value": best.0});
             if let Some(m) = &e.manufacturer {
                 params["manufacturer"] = json!(m);
             }
-            vec![(format!("Use {} for all", best.0), "article", params)]
+            vec![(format!("Use {} for all", best.0), "partfield", params)]
         }
         Fix::DropMissingFor(c, n) => {
             let read = kept::read::device(doc, c, &mut BoxCache::default());

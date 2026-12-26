@@ -321,7 +321,7 @@ impl ListRows for FuseColumn {
     const COUNT: [&'static str; 2] = ["{n} fuses", "{n} of {total} fuses"];
     const NONE: [&'static str; 2] = ["No fuses yet.", "No fuses to list."];
 
-    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<FuseRow>, usize) {
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<FuseRow>, usize) {
         let mut all = rows(x.doc);
         let total = all.len();
         all.retain(|r| judge.location_once(&r.location));

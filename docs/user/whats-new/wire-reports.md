@@ -12,6 +12,13 @@
 - **So are the cable type, wire type and fuse lists**: choose their columns, filter, order and place on the page's Properties.
   In a place, the first counts every cable with an end there, the second the wires with both ends there, and the third has the
   fuses of the devices there.
+- **The parts list (the BOM) is a report**, with **Add to project**, **Update page** and the note beside **Devices ▸ Parts list**.
+  The list, its page, its CSV and Excel files and the release's BOM have the same columns, ticked in **Columns** or on the page's
+  Properties, where the ruled form and the level its locations roll up to are too. See
+  [The parts list as a report](../reports.md#the-parts-list-as-a-report). The settings `bom.column.…`, `bom.page.…` and
+  `bom.roll_up` are gone, and so is the page kind **BOM by location**.
+- **The purchase list** is new: one row for each part with its Qty, and no devices. Group it by manufacturer, supplier, location or
+  function. Type a field on a row, and it is written wherever that part is used. See [The purchase list](../reports.md#the-purchase-list).
 - The settings **Cable list columns** (`bom.cables.columns`), **Cable type list columns** (`bom.cable_types.columns`),
   **Supplier columns on the fuse list** (`bom.lists.supplier`) and **User field columns of the cable report**
   (`bom.column.cable_user`) are gone: the reports have the columns.

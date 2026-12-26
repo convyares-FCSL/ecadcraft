@@ -177,7 +177,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.reportfirst_ms = median(&mut first);
         out.devices = project.read(&mut s, |p, _| p.reports().device_count()).map_err(|e| e.to_string())?;
         // A BOM page, so its sheets and Total follow the models too.
-        let bom_page = run(&mut s, "newpage", json!({"generated": "bom-location"}))?;
+        let bom_page = run(&mut s, "newpage", json!({"report": "Parts list"}))?;
         let bom_page: Option<PageId> = bom_page["page"].as_str().and_then(|t| u128::from_str_radix(t, 16).ok()).map(PageId::from);
         let (page1, devices) = project
             .read(&mut s, |p, _| {

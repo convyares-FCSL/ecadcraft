@@ -26,7 +26,9 @@ pub(crate) use columns::OnScreen;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, wire_rank};
-pub(crate) use report::{Judge, ListRows, Read};
+pub(crate) use report::{Drawn, Judge, ListRows, Read, Under};
+pub use rows::Split;
+pub(crate) use rows::group_labelled;
 
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]
@@ -55,7 +57,7 @@ pub struct ReportModels {
     panel_no_part: BTreeMap<Owner, Sentence>,
     /// The cable ends with a gland whose type has no part (Checks `no-part`), with the gland's size.
     gland_no_part: BTreeMap<(CableId, crate::cables::Side), String>,
-    /// The report settings the tables use (`bom.column.supplier_part_no`, `bom.lines`).
+    /// The report settings the tables use (the parts list's columns, `bom.lines`).
     pub view: BomView,
     /// What people decided about the Order qty of the BOM's rows.
     orders: ecad_model::objects::bom::BomOrders,
@@ -148,6 +150,11 @@ impl ReportModels {
     /// another quantity. Every other row is about an object, and the Checks list reads it there (`crate::checks::bought`).
     pub fn page_checks(&self) -> &[Check] {
         &self.page_checks
+    }
+
+    /// The cell of BOM row `r` in column `c`.
+    pub(crate) fn bom_cell(&self, c: BomColumn, r: &BomRow) -> Cell {
+        c.cell(self, r, &self.row_who(r), false)
     }
 
     /// The fields the project shows by another name (Settings ▸ Checks), with that name.

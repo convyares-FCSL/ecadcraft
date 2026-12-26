@@ -110,7 +110,7 @@ impl ListRows for WireTypeColumn {
     const COUNT: [&'static str; 2] = ["{n} wire types", "{n} of {total} wire types"];
     const NONE: [&'static str; 2] = ["No wires yet.", "No wires to list."];
 
-    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<WireTypeRow>, usize) {
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<WireTypeRow>, usize) {
         let mine = rows(x.doc, x.m.wires().into_iter().filter(|r| judge.wire(r)));
         let all = if judge.is_all() { mine.len() } else { rows(x.doc, x.m.wires_unordered()).len() };
         (mine, all)

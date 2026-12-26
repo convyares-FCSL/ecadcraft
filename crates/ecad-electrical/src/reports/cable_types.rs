@@ -135,7 +135,7 @@ impl ListRows for CableTypeColumn {
     const COUNT: [&'static str; 2] = ["{n} cable types", "{n} of {total} cable types"];
     const NONE: [&'static str; 2] = ["No cables yet.", "No cables to list."];
 
-    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>) -> (Vec<CableTypeRow>, usize) {
+    fn rows<'a>(x: &Read<'a>, judge: &mut Judge<'a>, _: Option<Self>) -> (Vec<CableTypeRow>, usize) {
         // By their ids: a type's part is read from its first cable.
         let mine: BTreeSet<CableId> = x.m.cables_unordered().filter(|r| judge.cable(r)).map(|r| r.cable).collect();
         let all: BTreeSet<Option<StyleRef>> = x.doc.cables().keys().map(|k| crate::styles::cable::of(x.doc, *k)).collect();

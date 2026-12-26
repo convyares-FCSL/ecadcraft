@@ -943,7 +943,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
     use eframe::egui;
     let s = ecad_widgets::SHELL;
     let mut go = None;
-    let to_page = t.page_head(true);
+    let to_page = t.page_head(crate::reports::to_page::Whose::Cables);
     let mut clicked = None;
     let Some(r) = t.dialogs.reports.as_mut() else { return go };
     let v = &mut r.cables;

@@ -5,10 +5,10 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
-    self, CableColumn, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, FuseColumn, GroupLine, Lists, MAX_SORT, Place, ReportColumn,
-    ReportHeading, SortLine, Test, WireColumn, WireTypeColumn,
+    self, CableColumn, CableTypeColumn, Choices, ColumnWord, FilterLine, FilterValue, Form, FuseColumn, GroupLine, Lists, MAX_SORT, PartColumn,
+    Place, ReportColumn, ReportHeading, RollUp, SortLine, Test, WireColumn, WireTypeColumn,
 };
-use ecad_model::{Document, PageId};
+use ecad_model::{Document, PageId, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::prim::{self, Kind};
@@ -35,6 +35,8 @@ pub const REVERSED: &str = "ecad.page.report.reversed";
 pub const GROUP: &str = "ecad.page.report.group";
 pub const NEW_SHEET: &str = "ecad.page.report.new_sheet";
 pub const COLUMNS: &str = "ecad.page.report.columns";
+pub const ROLL_UP: &str = "ecad.page.report.roll_up";
+pub const FORM: &str = "ecad.page.report.form";
 
 /// What the table editor of the columns edits.
 pub(crate) const EDITS_COLUMNS: &str = "report_columns";
@@ -48,6 +50,10 @@ pub struct ReportView {
     pub place: Option<usize>,
     /// The columns of the list it is of.
     pub names: ColumnNames,
+    /// The level its locations are rolled up to, and those to choose from.
+    pub roll_up: RollUp,
+    pub levels: Vec<(RollUp, String)>,
+    pub form: Form,
 }
 
 /// The filter line being typed.
@@ -68,6 +74,7 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
         Lists::CableTypes(_) => ColumnNames::of::<CableTypeColumn>(names),
         Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
         Lists::Fuses(_) => ColumnNames::of::<FuseColumn>(names),
+        Lists::Parts(_) => ColumnNames::of::<PartColumn>(names),
     };
     // Only a wire list can be of the wires between cabinets.
     let places = places(doc, r.place == Place::BetweenCabinets || between && matches!(r.lists, Lists::Wires(_)));
@@ -77,7 +84,8 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
         Place::BetweenCabinets => PlaceParam::BetweenCabinets,
     };
     let place = places.iter().position(|(p, _)| *p == of);
-    Some(ReportView { choices: r.lists.words(), places, place, names })
+    let levels = super::bom_setup::roll_up(&super::bom_setup::location_levels(doc), r.roll_up);
+    Some(ReportView { choices: r.lists.words(), places, place, names, roll_up: r.roll_up, levels, form: r.form })
 }
 
 /// The tests a filter line offers, in order: those that compare with a value first.
@@ -214,6 +222,27 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
             }
         });
     }
+    // One level: nothing to roll up.
+    if v.levels.len() > 1 {
+        let label = tr!("reports.report_choices.roll_up");
+        widgets::row(ui, label, |ui| {
+            let words: Vec<&str> = v.levels.iter().map(|(_, w)| w.as_str()).collect();
+            let mut n = v.levels.iter().position(|(r, _)| *r == v.roll_up).unwrap_or(0);
+            let width = ui.available_width();
+            if Select::new(&mut n, &words, label).author_id(ROLL_UP).read_only(!writable).width(width).show(ui).changed() {
+                out = v.levels.get(n).map(|(r, _)| ReportParams { roll_up: Some(*r), ..Default::default() });
+            }
+        });
+    }
+    let label = tr!("reports.report_choices.form");
+    widgets::row(ui, label, |ui| {
+        let words = [tr!("reports.report_choices.form_list"), tr!("reports.report_choices.form_ruled")];
+        let mut n = Form::ALL.iter().position(|f| *f == v.form).unwrap_or(0);
+        let width = ui.available_width();
+        if Select::new(&mut n, &words, label).author_id(FORM).read_only(!writable).width(width).show(ui).changed() {
+            out = Form::ALL.get(n).map(|f| ReportParams { form: Some(*f), ..Default::default() });
+        }
+    });
     widgets::row(ui, tr!("reports.detail.columns"), |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if writable {

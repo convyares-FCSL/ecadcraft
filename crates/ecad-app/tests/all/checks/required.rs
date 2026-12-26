@@ -88,9 +88,8 @@ fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
         let table = o.bom_table(ecad_electrical::reports::Group::Location);
         let heads = (0..table.headers.len()).map(|i| table.heading(i).to_string()).collect();
         let csv = ecad_electrical::reports::csv(&table, true).lines().next().unwrap_or_default().to_string();
-        let page =
-            *d.page_order().iter().find(|x| ecad_electrical::pages::generated::kind_of(&d, **x) == Some(ecad_model::GenKind::BomLocation)).unwrap();
-        let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::BomLocation, Some(o));
+        let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
+        let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::Report, Some(o));
         (heads, csv, laid.cols.iter().map(|(n, _)| n.clone()).collect())
     })
     .unwrap()

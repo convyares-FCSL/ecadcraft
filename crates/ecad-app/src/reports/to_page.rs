@@ -79,7 +79,8 @@ pub struct OnScreen<C> {
     pub search: String,
     pub filter: Vec<FilterLine<C>>,
     pub sort: Option<SortLine<C>>,
-    pub group: Option<C>,
+    /// `Some(None)`: no headings; `None`: as the list is without a choice.
+    pub group: Option<Option<C>>,
     /// The columns shown, when some are hidden.
     pub columns: Option<Vec<C>>,
 }
@@ -96,7 +97,7 @@ impl<C: Word> OnScreen<C> {
             search: self.search.clone(),
             filter: self.filter.iter().map(|l| FilterLine { field: l.field.map(ColumnWord::of), test: l.test.clone() }).collect(),
             sort: self.sort.as_ref().map(|s| SortLine { field: ColumnWord::of(s.field), descending: s.descending }),
-            group: self.group.map(ColumnWord::of),
+            group: self.group.map(|g| g.map(ColumnWord::of)),
             columns: self.columns.as_ref().map(|c| c.iter().map(|c| ColumnWord::of(*c)).collect()),
         }
     }
@@ -122,7 +123,7 @@ impl<C: Clone + PartialEq> OnScreen<C> {
             }
             Aspect::Sort => to.sort = self.sort.clone().map_or_else(|| usual.sort.clone(), |s| vec![s]),
             Aspect::Group => {
-                let field = self.group.clone().or_else(|| usual.group.as_ref().map(|g| g.field.clone()));
+                let field = self.group.clone().unwrap_or_else(|| usual.group.as_ref().map(|g| g.field.clone()));
                 if to.group.as_ref().map(|g| &g.field) != field.as_ref() {
                     to.group = field.map(|field| GroupLine { field, new_sheet: false });
                 }
@@ -220,12 +221,14 @@ pub struct Pages<C> {
     pub pages: Vec<ListPage<C>>,
     /// What a page of the list has with nothing chosen: of the project or a location, and between cabinets.
     pub usual: Option<[Choices<C>; 2]>,
+    /// The ready-made report of the list, once read.
+    ready_made: Option<ReportId>,
     seen: Option<(u64, u64)>,
 }
 
 impl<C> Default for Pages<C> {
     fn default() -> Self {
-        Pages { pages: Vec::new(), usual: None, seen: None }
+        Pages { pages: Vec::new(), usual: None, ready_made: None, seen: None }
     }
 }
 
@@ -245,12 +248,18 @@ impl<C: Clone + PartialEq> Pages<C> {
 impl<C: ListColumn> Pages<C> {
     /// Read the pages that show the list, when the project changed since (`at`: which project, and its change count).
     pub fn sync(&mut self, at: (u64, u64), doc: &Document) {
+        self.sync_of(at, doc, C::READY_MADE, |_| true);
+    }
+
+    /// The same of the list whose ready-made report is `id`: of the pages of such lists, those whose choices are `its`.
+    pub fn sync_of(&mut self, at: (u64, u64), doc: &Document, id: ReportId, its: impl Fn(&Choices<C>) -> bool) {
         if self.seen == Some(at) {
             return;
         }
         self.seen = Some(at);
         let ready_made = |id| report::report(doc, id).and_then(|r| C::choices(&r.lists).cloned());
-        self.usual = ready_made(C::READY_MADE).map(|usual| [usual.clone(), ready_made(report::BETWEEN_CABINETS).unwrap_or(usual)]);
+        self.usual = ready_made(id).map(|usual| [usual.clone(), ready_made(report::BETWEEN_CABINETS).unwrap_or(usual)]);
+        self.ready_made = Some(id);
         self.pages.clear();
         let Some([usual, between]) = &self.usual else { return };
         if !doc.pages().values().any(|p| p.kind.report().is_some()) {
@@ -260,7 +269,7 @@ impl<C: ListColumn> Pages<C> {
         for page in &book.order {
             let Some(p) = doc.pages().get(page) else { continue };
             let Some(r) = p.kind.report().and_then(|id| report::report(doc, id)) else { continue };
-            let Some(choices) = C::choices(&r.lists) else { continue };
+            let Some(choices) = C::choices(&r.lists).filter(|c| its(c)) else { continue };
             self.pages.push(ListPage {
                 page: *page,
                 number: book.number(doc, *page),
@@ -282,7 +291,12 @@ impl<C: ListColumn> Pages<C> {
             whole: p.whole,
             usual: p.usual.words(),
         };
-        Pages { pages: self.pages.iter().map(page).collect(), usual: self.usual.as_ref().map(|u| u.each_ref().map(Choices::words)), seen: self.seen }
+        Pages {
+            pages: self.pages.iter().map(page).collect(),
+            usual: self.usual.as_ref().map(|u| u.each_ref().map(Choices::words)),
+            ready_made: self.ready_made,
+            seen: self.seen,
+        }
     }
 }
 
@@ -467,7 +481,7 @@ impl Asked {
             update: self.update,
             now: now.words(),
             left_out,
-            ready_made: C::READY_MADE,
+            ready_made: pages.ready_made.unwrap_or(C::READY_MADE),
             page: pages.pages.iter().position(|p| Some(p.page) == nearest).unwrap_or(0),
             pages: pages.words(),
             places: self.places,
@@ -522,30 +536,51 @@ impl Head {
     }
 }
 
+/// A list with an Add to project of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Whose {
+    Wires,
+    Cables,
+    /// The parts list or the purchase list, whichever is shown.
+    Parts,
+}
+
+impl Whose {
+    /// The list `shown`, when it is one of them.
+    pub(crate) fn of(shown: ListsView) -> Option<Whose> {
+        match shown {
+            ListsView::Wires => Some(Whose::Wires),
+            ListsView::Cables => Some(Whose::Cables),
+            ListsView::Reports => Some(Whose::Parts),
+            _ => None,
+        }
+    }
+}
+
 impl App {
-    /// Add to project, or Update page (`update`), from the list of wires or cables shown. With nothing chosen a new page is
+    /// Add to project, or Update page (`update`), from the list of wires, cables or parts shown. With nothing chosen a new page is
     /// added at once.
     pub fn open_to_page(&mut self, update: bool) {
         let read_only = !self.project_writable();
         let Some(p) = self.project.clone() else { return };
-        let cables = self.shell.lists == ListsView::Cables;
+        let Some(whose) = Whose::of(self.shell.lists) else { return };
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             // The place is asked for a new page alone.
             let places = if update {
                 Vec::new()
             } else {
-                let between = !cables && p.derived().reports(doc).offered(doc).iter().any(|(id, _)| *id == report::BETWEEN_CABINETS);
+                let between = whose == Whose::Wires && p.derived().reports(doc).offered(doc).iter().any(|(id, _)| *id == report::BETWEEN_CABINETS);
                 places(doc, between)
             };
             (places, p.derived().reports(doc).field_names().clone())
         });
         let (Ok((places, names)), Some(r)) = (read, self.dialogs.reports.as_ref()) else { return };
         let of = Asked { update, places, read_only };
-        let d = if cables {
-            of.dialog(&r.cables.pages, &r.cables.chosen(), r.cables.left_out(), &names)
-        } else {
-            of.dialog(&r.wires.pages, &r.wires.chosen(), r.wires.left_out(), &names)
+        let d = match whose {
+            Whose::Cables => of.dialog(&r.cables.pages, &r.cables.chosen(), r.cables.left_out(), &names),
+            Whose::Wires => of.dialog(&r.wires.pages, &r.wires.chosen(), r.wires.left_out(), &names),
+            Whose::Parts => of.dialog(r.list.parts.pages(), &r.list.parts.chosen(), Vec::new(), &names),
         };
         let at_once = !update && !read_only && d.lines().is_empty() && d.left_out.is_empty();
         self.dialogs.to_page = Some(d);
@@ -605,11 +640,15 @@ impl App {
         }
     }
 
-    /// What the head of the list of wires, or of cables (`cables`), has for its page.
-    pub(crate) fn page_head(&mut self, cables: bool) -> Option<Head> {
+    /// What the head of list `whose` has for its page.
+    pub(crate) fn page_head(&mut self, whose: Whose) -> Option<Head> {
         let writable = self.project_writable();
         let r = self.dialogs.reports.as_ref()?;
-        Some(if cables { Head::of(&r.cables.pages, r.cables.differs(), writable) } else { Head::of(&r.wires.pages, r.wires.differs(), writable) })
+        Some(match whose {
+            Whose::Cables => Head::of(&r.cables.pages, r.cables.differs(), writable),
+            Whose::Wires => Head::of(&r.wires.pages, r.wires.differs(), writable),
+            Whose::Parts => Head::of(r.list.parts.pages(), r.list.parts.differs(), writable),
+        })
     }
 
     /// Do what was clicked in a list's head.

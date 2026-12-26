@@ -506,7 +506,7 @@ fn demo_data() -> Vec<String> {
     let d = crate::canvas::mouse::doc(&mut h);
     let pages = d.pages().values().map(|p| p.title.to_string());
     // The generated pages' titles and the demo's maker.
-    let reports = ["BOM by location", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
+    let reports = ["Parts list", "Cable schedule", "Revision history", "Terminal plan", "Generic"].map(String::from);
     // The wires' types, by name in brackets: styles the project names.
     let in_brackets: Vec<String> = d
         .wires()

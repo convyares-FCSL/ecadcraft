@@ -882,7 +882,7 @@ fn openpage_switches_the_one_active_page_and_undo_brings_back_the_page_it_change
 fn openpage_with_a_sheet_shows_that_sheet_and_records_nothing() {
     let mut c = writer(SEED);
     let first = c.doc().page_order()[0];
-    let bom = c.exec("newpage", json!({"generated": "bom-location"}))["page"].as_str().unwrap().to_string();
+    let bom = c.exec("newpage", json!({"report": "Parts list"}))["page"].as_str().unwrap().to_string();
     c.exec("openpage", json!({"page": first.hex()}));
     // One heading and 50 rows: two sheets.
     for i in 0..50 {

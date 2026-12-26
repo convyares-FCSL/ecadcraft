@@ -88,7 +88,7 @@ impl WireColumn {
 }
 
 crate::word_enum! {
-    /// The level of locations a report, or the BOM by location, is rolled up to: every location its own, or the locations
+    /// The level of locations a report is rolled up to: every location its own, or the locations
     /// under one of that level read as that one.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum RollUp {
@@ -179,6 +179,14 @@ impl ListColumn for CableColumn {
 
     fn choices(lists: &Lists) -> Option<&Choices<Self>> {
         if let Lists::Cables(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for PartColumn {
+    const READY_MADE: ReportId = PARTS_LIST;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::Parts(c) = lists { Some(c) } else { None }
     }
 }
 
@@ -339,6 +347,158 @@ impl CableColumn {
     }
 }
 
+crate::word_enum! {
+    /// A column of the parts list, by what it shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PartColumn {
+        /// The row's number in the list, which a BOM ref on a drawing points to.
+        Item,
+        /// The tags of what has the part.
+        Tags,
+        /// The same, three or more in a row as the first and the last (`-X1…-X5`).
+        TagRuns,
+        Description,
+        /// What the part is on its device: its main part, or what an accessory is.
+        PartType,
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        /// With its unit, where no column shows the unit.
+        Qty,
+        /// What to buy.
+        OrderQty,
+        Unit,
+        PackSize,
+        Location,
+        Function,
+        DeviceType,
+        Datasheet,
+        Link,
+        /// Whether it is among the Consumables.
+        Consumable,
+        /// The length one piece is sold in, in metres.
+        StockLength,
+        /// The cuts to make from the pieces, longest first.
+        CutLengths,
+        RatingApparentPower,
+        RatingBackplaneCapacity,
+        RatingBackplaneCurrentDrawn,
+        RatingBreaking,
+        RatingChannels,
+        RatingClass,
+        RatingColour,
+        RatingConditionalShortCircuit,
+        RatingConnection,
+        RatingControl,
+        RatingCrossSectionMax,
+        RatingCurrent,
+        RatingCurrentRange,
+        RatingCurve,
+        RatingDuty,
+        RatingEfficiency,
+        RatingEfficiencyClass,
+        RatingFrequency,
+        RatingImpedanceVoltage,
+        RatingInputCurrent,
+        RatingInsulationClass,
+        RatingInsulationVoltage,
+        RatingIpRating,
+        RatingMotor,
+        RatingNoLoadCurrent,
+        RatingOperationalVoltage,
+        RatingOutputCurrent,
+        RatingOutputs,
+        RatingPhases,
+        RatingPoles,
+        RatingPower,
+        RatingPowerFactor,
+        RatingResidual,
+        RatingResidualType,
+        RatingSettings,
+        RatingSignal,
+        RatingSize,
+        RatingSpeed,
+        RatingStarting,
+        RatingSupply,
+        RatingThermalCurrent,
+        RatingTripClass,
+        RatingVoltage,
+        RatingVoltages,
+        #[strum(serialize = "device.user_1")]
+        DeviceUser1,
+        #[strum(serialize = "device.user_2")]
+        DeviceUser2,
+        #[strum(serialize = "device.user_3")]
+        DeviceUser3,
+        #[strum(serialize = "device.user_4")]
+        DeviceUser4,
+        #[strum(serialize = "device.user_5")]
+        DeviceUser5,
+        #[strum(serialize = "item.user_1")]
+        ItemUser1,
+        #[strum(serialize = "item.user_2")]
+        ItemUser2,
+        #[strum(serialize = "item.user_3")]
+        ItemUser3,
+        #[strum(serialize = "item.user_4")]
+        ItemUser4,
+        #[strum(serialize = "item.user_5")]
+        ItemUser5,
+        #[strum(serialize = "enclosure.user_1")]
+        EnclosureUser1,
+        #[strum(serialize = "enclosure.user_2")]
+        EnclosureUser2,
+        #[strum(serialize = "enclosure.user_3")]
+        EnclosureUser3,
+        #[strum(serialize = "enclosure.user_4")]
+        EnclosureUser4,
+        #[strum(serialize = "enclosure.user_5")]
+        EnclosureUser5,
+        #[strum(serialize = "cable.user_1")]
+        CableUser1,
+        #[strum(serialize = "cable.user_2")]
+        CableUser2,
+        #[strum(serialize = "cable.user_3")]
+        CableUser3,
+        #[strum(serialize = "cable.user_4")]
+        CableUser4,
+        #[strum(serialize = "cable.user_5")]
+        CableUser5,
+    }
+}
+
+impl PartColumn {
+    /// The rating field the column shows, if it is one.
+    pub fn rating(self) -> Option<&'static str> {
+        self.word().strip_prefix("rating_")
+    }
+
+    /// The user field the column shows, if it is one: of the devices, and of whatever else has a field of that name.
+    pub fn user_field(self) -> Option<FieldId> {
+        FieldId::parse(self.word()).filter(|f| f.user_no().is_some())
+    }
+}
+
+crate::word_enum! {
+    /// How a report's page draws its rows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum Form {
+        /// A line under each row.
+        #[default]
+        List,
+        /// Boxed by column rules, with the column headings again under each heading.
+        Ruled,
+    }
+}
+
+impl Form {
+    /// Whether it is the plain list.
+    pub fn is_list(&self) -> bool {
+        *self == Form::List
+    }
+}
+
 /// How a row's value is compared. Capitals make no difference. A value that is not known is blank.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -469,6 +629,8 @@ pub enum Lists {
     Fuses(Choices<FuseColumn>),
     /// The cables, drawn or not.
     Cables(Choices<CableColumn>),
+    /// What there is to buy, one row per part in each group. What has nothing bought is on the page alone.
+    Parts(Choices<PartColumn>),
 }
 
 impl Lists {
@@ -480,6 +642,7 @@ impl Lists {
             Lists::WireTypes(c) => c.words(),
             Lists::Fuses(c) => c.words(),
             Lists::Cables(c) => c.words(),
+            Lists::Parts(c) => c.words(),
         }
     }
 
@@ -494,6 +657,7 @@ impl Lists {
             Lists::WireTypes(_) => Lists::WireTypes(Choices::read(said)?),
             Lists::Fuses(_) => Lists::Fuses(Choices::read(said)?),
             Lists::Cables(_) => Lists::Cables(Choices::read(said)?),
+            Lists::Parts(_) => Lists::Parts(Choices::read(said)?),
         })
     }
 }
@@ -533,6 +697,10 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "RollUp::is_all")]
     #[merge(label = "roll up to level")]
     pub roll_up: RollUp,
+    /// How its page draws it; left out while it is a list.
+    #[serde(default, skip_serializing_if = "Form::is_list")]
+    #[merge(label = "form")]
+    pub form: Form,
 }
 
 /// The project's reports: those a person made and the ready-made ones that were changed.
@@ -550,8 +718,12 @@ pub const CABLE_TYPES: ReportId = ReportId(4);
 pub const WIRE_TYPES: ReportId = ReportId(5);
 /// The ready-made fuse list.
 pub const FUSES: ReportId = ReportId(6);
+/// The ready-made parts list (the BOM): one row per part at each location, with the tags that use it.
+pub const PARTS_LIST: ReportId = ReportId(7);
+/// The ready-made purchase list: one row per part, whatever uses it.
+pub const PURCHASE_LIST: ReportId = ReportId(8);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 6] = [CABLE_LIST, CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
+pub const READY_MADE: [ReportId; 8] = [PARTS_LIST, PURCHASE_LIST, CABLE_LIST, CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS, WIRE_TYPES, FUSES];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
@@ -562,6 +734,8 @@ pub fn shipped_name(id: ReportId) -> Option<&'static str> {
         BETWEEN_CABINETS => Some("Wires between cabinets"),
         WIRE_TYPES => Some("Wire types"),
         FUSES => Some("Fuses"),
+        PARTS_LIST => Some("Parts list"),
+        PURCHASE_LIST => Some("Purchase list"),
         _ => None,
     }
 }
@@ -624,9 +798,23 @@ pub fn ready_made(id: ReportId) -> Option<Report> {
             let columns = [F::Item, F::Fuse, F::Description, F::DeviceType, F::Rating, F::Manufacturer, F::ManufacturerPartNo, F::Location];
             (Place::Project, Lists::Fuses(plain(&columns, &[])))
         }
+        PARTS_LIST => {
+            use PartColumn as P;
+            let columns = [P::Item, P::Tags, P::Description, P::Qty, P::OrderQty, P::Manufacturer, P::ManufacturerPartNo];
+            let group = Some(GroupLine { field: P::Location, new_sheet: false });
+            (Place::Project, Lists::Parts(Choices { group, ..plain(&columns, &[]) }))
+        }
+        PURCHASE_LIST => {
+            use PartColumn as P;
+            let part = [P::Item, P::Manufacturer, P::ManufacturerPartNo, P::Description, P::Supplier, P::SupplierPartNo];
+            let columns = [&part[..], &[P::Qty, P::OrderQty]].concat();
+            (Place::Project, Lists::Parts(plain(&columns, &[])))
+        }
         _ => return None,
     };
-    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All })
+    // The cable schedule is drawn as a drawing pack has it.
+    let form = if id == CABLE_LIST { Form::Ruled } else { Form::List };
+    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form })
 }
 
 /// Report `id` of `doc`: the project's own record, else the ready-made one.

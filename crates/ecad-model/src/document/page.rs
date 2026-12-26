@@ -35,8 +35,6 @@ crate::word_enum! {
         Cover,
         Contents,
         Revisions,
-        #[strum(serialize = "bom-location")]
-        BomLocation,
         /// The terminal plan of every strip (one strip's is [`PageKind::TerminalStrip`]).
         TerminalBlocks,
         /// The node overview, before the I/O list.
@@ -59,13 +57,7 @@ impl GenKind {
     /// Whether its content comes from the report models (built for it on first show).
     pub fn needs_reports(self) -> bool {
         match self {
-            GenKind::BomLocation
-            | GenKind::TerminalBlocks
-            | GenKind::PlcNodes
-            | GenKind::IoList
-            | GenKind::IoTest
-            | GenKind::Network
-            | GenKind::Report => true,
+            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::Report => true,
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => false,
         }
     }
@@ -75,13 +67,7 @@ impl GenKind {
     pub(crate) fn is_front(self) -> bool {
         match self {
             GenKind::Cover | GenKind::Contents | GenKind::Revisions => true,
-            GenKind::BomLocation
-            | GenKind::TerminalBlocks
-            | GenKind::PlcNodes
-            | GenKind::IoList
-            | GenKind::IoTest
-            | GenKind::Network
-            | GenKind::Report => false,
+            GenKind::TerminalBlocks | GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::Report => false,
         }
     }
 
@@ -92,7 +78,6 @@ impl GenKind {
             GenKind::Contents => "Contents",
             // A new revisions page is the Revision history.
             GenKind::Revisions => "Revision history",
-            GenKind::BomLocation => "BOM by location",
             GenKind::TerminalBlocks => "Terminal plan",
             GenKind::PlcNodes => "PLC nodes",
             GenKind::IoList => "I/O list",

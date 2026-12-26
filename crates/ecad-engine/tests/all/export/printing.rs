@@ -317,7 +317,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     // The project's location only proposes; the coil stores it, so the only `?` is the missing maker.
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
     let marks: Vec<_> = parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == "?")).collect();
@@ -923,7 +923,7 @@ fn bom_with_missing() -> (H, PageId) {
     // A part number and no maker: a missing cell.
     let k = h.run("place", json!({"symbol": "coil", "at": [100, 150]})).unwrap()["device"].clone();
     h.run("partset", json!({"device": k, "manufacturer_part_no": "CT-1"})).unwrap();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     (h, bom)
 }
 

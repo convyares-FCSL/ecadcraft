@@ -34,7 +34,7 @@ fn has(texts: &[String], words: &str) -> bool {
 fn three_sheets(seed: u64) -> (H, PageId) {
     let mut h = H::new(seed);
     let first = h.first_page();
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location", "title": "Parts"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list", "title": "Parts"})).unwrap(), "page");
     h.activate(first);
     for i in 0..88 {
         let at = json!([10.0 + f64::from(i % 12) * 30.0, 40.0 + f64::from(i / 12) * 30.0]);

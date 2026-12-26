@@ -5,43 +5,6 @@ use crate::checks::{Fill, Sentence};
 use ecad_model::objects::fields::FieldId;
 
 impl ReportModels {
-    /// How many sheets the BOM-by-location page needs at `per` rows a sheet: from the rows each location has, never the
-    /// BOM rows themselves.
-    pub fn bom_sheets(&self, per: usize) -> usize {
-        // The rows cut from a stock length take more lines for their cuts, which only the rows themselves say.
-        let cut_lines = |rows: &mut BTreeMap<LocKey, usize>| {
-            if self.by_part.keys().any(|k| matches!(k.4, Counts::Stock(_))) {
-                for r in self.bom_rows_with(Group::Location, self.view.nested).iter().filter(|r| r.stock.is_some()) {
-                    *rows.entry(r.loc_key()).or_default() += crate::pages::generated::list_cut_lines(self.view.article, r).len();
-                }
-            }
-        };
-        let mut rows = if self.view.nested {
-            let mut r = self.set_counts(&self.nested, &self.loc_nested_rows);
-            for (k, n) in &self.loc_lines {
-                *r.entry(self.gathered_key(k)).or_default() += n;
-            }
-            for (k, _) in self.strip_keys() {
-                *r.entry(k).or_default() += 1;
-            }
-            let halves: BTreeSet<_> = self.half_keys().collect();
-            for (k, _) in halves {
-                *r.entry(k).or_default() += 1;
-            }
-            r
-        } else {
-            self.rows_by_location()
-        };
-        cut_lines(&mut rows);
-        let supply = self.wires_and_cables().len();
-        if supply > 0 {
-            *rows.entry(LocKey { section: Section::WiresAndCables, ..loc_key(None) }).or_default() += supply;
-        }
-        let groups = rows.into_values().chain(Some(self.unbought_count())).filter(|n| *n > 0);
-        let heads: Vec<Option<String>> = groups.flat_map(|n| std::iter::once(Some(String::new())).chain(std::iter::repeat_n(None, n))).collect();
-        crate::pages::generated::paginate_with(&heads, crate::pages::generated::Breaks::TOGETHER, per).len()
-    }
-
     /// How many devices, panel objects and glands have nothing bought ([`ReportModels::unbought`]).
     pub fn unbought_count(&self) -> usize {
         self.no_part.len() + self.panel_no_part.len() + self.gland_no_part.len()
@@ -472,21 +435,21 @@ impl ReportModels {
         self.wires.get(&w)
     }
 
-    /// The rows of the BOM page as it prints them (`bom.page.form`, `bom.page.group`), each with its group's heading. A row's
-    /// Item number is its place here, counted from 1 through every group.
-    pub fn page_rows(&self, doc: &Document, view: &crate::reports::bom::PageView) -> Vec<(Option<String>, BomRow)> {
-        match view.form {
-            crate::defaults::bom::PageForm::List => self.bom(Group::Location).into_iter().map(|r| (r.location.clone(), r)).collect(),
-            crate::defaults::bom::PageForm::Ruled => self.bom_page(doc, view.group),
+    /// The rows of the parts list as its ready-made report has them, whose places from 1 are the Item numbers a BOM ref
+    /// points to.
+    fn numbered(&self, doc: &Document) -> Vec<BomRow> {
+        match self.listed(doc, ecad_model::objects::report::PARTS_LIST).map(|l| l.of.clone()) {
+            Some(RowsOf::Parts(_, rows)) => rows,
+            _ => Vec::new(),
         }
     }
 
-    /// The Item numbers of the rows that list each thing on the BOM page ([`ReportModels::page_rows`]): a device's main
+    /// The Item numbers of the rows that list each thing on the ready-made parts list: a device's main
     /// part's row, or for a terminal strip the rows of its terminals; the row of what a panel layout draws. An accessory's
     /// row is not its device's own; what has no row is not in it.
     pub fn item_numbers(&self, doc: &Document) -> BTreeMap<Owner, Vec<usize>> {
         let mut out: BTreeMap<Owner, Vec<usize>> = BTreeMap::new();
-        for (item, (_, r)) in (1..).zip(self.page_rows(doc, &crate::reports::bom::PageView::of(doc))) {
+        for (item, r) in (1..).zip(self.numbered(doc)) {
             for d in &r.devices {
                 let own = |(o, _): &&(Owner, u8)| *o == Owner::Device(*d);
                 let main = match r.entries.iter().filter(own).map(|(_, line)| *line).min() {
@@ -504,13 +467,13 @@ impl ReportModels {
         out
     }
 
-    /// Gives each of `rows`, grouped however they are, the Item numbers of the BOM page's rows for the same things: the
+    /// Gives each of `rows`, grouped however they are, the Item numbers of the parts list's rows for the same things: the
     /// same part lines, or the same part or accessory of the same device.
     pub(super) fn number(&self, doc: &Document, rows: &mut [BomRow]) {
-        let page = self.page_rows(doc, &crate::reports::bom::PageView::of(doc));
+        let page = self.numbered(doc);
         let mut by_entry: BTreeMap<(Owner, u8), usize> = BTreeMap::new();
         let mut by_part: BTreeMap<String, Vec<(usize, &BomRow)>> = BTreeMap::new();
-        for (item, (_, r)) in (1..).zip(&page) {
+        for (item, r) in (1..).zip(&page) {
             by_entry.extend(r.entries.iter().map(|e| (*e, item)));
             by_part.entry(same_text(r.manufacturer_part_no.as_deref())).or_default().push((item, r));
         }
@@ -534,69 +497,124 @@ impl ReportModels {
         self.item_numbers(doc).into_iter().map(|(d, n)| (d, runs(&n))).collect()
     }
 
-    /// The ruled BOM page's rows, each with its group's heading (`None`: no heading, or the `?` group of rows whose
-    /// key is unknown), in group order then by first tag: one row per part with every tag that uses it. The Consumables
-    /// ([`BomRow::consumable`]) are last: by location each location's own, otherwise all together under no key.
-    /// By location the rows are the BOM by location's; by nothing, the BOM by part's; by function or device type,
-    /// each part's entries (a strip, a connector's halves) are split by their device's function or type.
-    pub fn bom_page(&self, doc: &Document, by: crate::defaults::bom::PageGroup) -> Vec<(Option<String>, BomRow)> {
-        use crate::defaults::bom::PageGroup;
-        let key_of = |c: DeviceId| -> Option<String> {
-            match by {
-                PageGroup::Function => crate::locations::resolve_function(doc, c).value,
-                PageGroup::Type => doc.devices().get(&c).map(|d| d.device_type.group().label().to_string()),
-                PageGroup::None | PageGroup::Location => None,
-            }
-        };
+    /// The parts of the whole project as `by` splits them, each row with what it is listed under (`None`: what has none) and
+    /// its Order qty.
+    pub fn parts_by(&self, doc: &Document, by: Split) -> Vec<(Option<String>, BomRow)> {
         match by {
-            PageGroup::Location => {
-                let rows = self.bom_with(Group::Location, false);
-                rows.into_iter().map(|r| (r.location.clone(), r)).collect()
-            }
-            PageGroup::None => self.bom_with(Group::Part, false).into_iter().map(|r| (None, r)).collect(),
-            PageGroup::Function | PageGroup::Type => {
-                let stored = |key: &Option<String>| match (by, key) {
-                    (PageGroup::Function, Some(k)) => self.function_ids.get(k).map(|id| BomGroup::Function(Some(*id))),
-                    (PageGroup::Function, None) => Some(BomGroup::Function(None)),
-                    (_, k) => Some(BomGroup::DeviceType(k.as_deref().and_then(group_labelled))),
-                };
-                let mut out: Vec<(EntrySort, Piece<Option<String>>)> = Vec::new();
-                for (_, set) in self.by_part.iter().filter(|(k, _)| k.5 != Section::Consumables) {
-                    let mut parts: BTreeMap<Option<String>, BTreeSet<EntrySort>> = BTreeMap::new();
-                    for e in set {
-                        let key = match e.2 {
-                            Owner::Device(c) => key_of(c),
-                            Owner::Loose(id) if by == PageGroup::Function => self.item_functions.get(&id).cloned(),
-                            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
-                        };
-                        parts.entry(key).or_default().insert(e.clone());
-                    }
-                    for (key, subset) in parts {
-                        let Some(first) = subset.iter().next().cloned() else { continue };
-                        out.push((first, self.entry_piece(key, &subset)));
-                    }
-                }
-                for (sort, r) in self.other_rows().filter(|(_, r)| !r.consumable()) {
-                    let key = r.devices.first().and_then(|c| key_of(*c));
-                    out.push((sort, other_piece(key, r)));
-                }
-                // Keyed groups first in key order, then the unknown key's.
-                out.sort_by(|a, b| (a.1.group.is_none(), &a.1.group, &a.0).cmp(&(b.1.group.is_none(), &b.1.group, &b.0)));
-                let rows = one_row_per_part(out.into_iter().map(|(_, p)| p)).into_iter().map(|p| (p.group.clone(), p.with_locations()));
-                let rest = self.bom_with(Group::Part, false).into_iter().filter(|r| r.section != Section::Parts);
-                rows.map(|(key, r)| {
-                    let at = stored(&key);
-                    (key, self.with_order(r, at))
-                })
-                .chain(rest.map(|r| (None, r)))
-                .collect()
+            Split::Location => self.bom_with(Group::Location, false).into_iter().map(|r| (r.location.clone(), r)).collect(),
+            Split::None => self.bom_with(Group::Part, false).into_iter().map(|r| (None, r)).collect(),
+            Split::Function | Split::DeviceType | Split::Supplier => {
+                let rows = self.split_rows(doc, by, self.view.setup.roll_up, None);
+                rows.into_iter()
+                    .map(|(key, r)| {
+                        let at = self.split_group(by, r.section, key.as_deref());
+                        (key, self.with_order(r, at))
+                    })
+                    .collect()
             }
         }
     }
+
+    /// The group an order typed on a row that `by` lists under `key` is kept by.
+    fn split_group(&self, by: Split, section: Section, key: Option<&str>) -> Option<BomGroup> {
+        match (by, key) {
+            (Split::Supplier, None) => Some(BomGroup::Supplier(None)),
+            // A text past the bounds names no group.
+            (Split::Supplier, Some(k)) => ecad_model::objects::bom::RowText::new(&k.trim().to_lowercase()).ok().map(|t| BomGroup::Supplier(Some(t))),
+            (Split::None, _) => Some(BomGroup::Project),
+            (Split::Location, k) => self.at_location(k),
+            _ if section != Section::Parts => Some(BomGroup::Project),
+            (Split::Function, Some(k)) => self.function_ids.get(k).map(|id| BomGroup::Function(Some(*id))),
+            (Split::Function, None) => Some(BomGroup::Function(None)),
+            (Split::DeviceType, k) => Some(BomGroup::DeviceType(k.and_then(group_labelled))),
+        }
+    }
+
+    /// Every part with a row for each value `by` takes of what has it, and what the row is listed under; its locations are
+    /// rolled up to `level`. `within`: only what is at a location it holds, and then no wires and cables, which are the whole
+    /// project's. The Consumables are split by location and by supplier alone. The parts first, then the wires and cables,
+    /// then the Consumables.
+    pub(crate) fn split_rows(
+        &self, doc: &Document, by: Split, level: crate::defaults::bom::RollUp, within: Option<&dyn Fn(&str) -> bool>,
+    ) -> Vec<(Option<String>, BomRow)> {
+        let of_device = |c: DeviceId| -> Option<String> {
+            match by {
+                Split::Function => crate::locations::resolve_function(doc, c).value,
+                Split::DeviceType => doc.devices().get(&c).map(|d| d.device_type.group().label().to_string()),
+                Split::None | Split::Location | Split::Supplier => None,
+            }
+        };
+        let at = |location: Option<&str>| location.map(|l| crate::defaults::bom::place(level, l).to_string());
+        let holds = |location: Option<&str>| within.is_none_or(|f| location.is_some_and(f));
+        let splits = |section: Section| section == Section::Parts || matches!(by, Split::Location | Split::Supplier);
+        let mut out: Vec<(EntrySort, Piece<Option<String>>)> = Vec::new();
+        for (part, set) in &self.by_part {
+            let mut split: BTreeMap<Option<String>, BTreeSet<EntrySort>> = BTreeMap::new();
+            for e in set {
+                let Some(entry) = self.entries.get(&(e.2, e.3)).filter(|x| holds(x.location.as_deref())) else { continue };
+                let key = match (by, e.2) {
+                    _ if !splits(part.5) => None,
+                    (Split::Location, _) => at(entry.location.as_deref()),
+                    (Split::Supplier, _) => entry.supplier.clone(),
+                    (_, Owner::Device(c)) => of_device(c),
+                    (Split::Function, Owner::Loose(id)) => self.item_functions.get(&id).cloned(),
+                    _ => None,
+                };
+                split.entry(key).or_default().insert(e.clone());
+            }
+            for (key, subset) in split {
+                let Some(first) = subset.iter().next().cloned() else { continue };
+                out.push((first, self.entry_piece(key, &subset)));
+            }
+        }
+        for (sort, r) in self.other_rows().filter(|(_, r)| holds(r.location.as_deref())) {
+            let key = match by {
+                _ if !splits(r.section) => None,
+                Split::Location => at(r.location.as_deref()),
+                Split::Supplier => r.supplier.as_ref().map(|s| s.text().to_string()),
+                _ => r.devices.first().and_then(|c| of_device(*c)),
+            };
+            out.push((sort, other_piece(key, r)));
+        }
+        if within.is_none() {
+            for (i, r) in (0u8..=u8::MAX).cycle().zip(self.wires_and_cables()) {
+                let key = if by == Split::Supplier { r.supplier.as_ref().map(|s| s.text().to_string()) } else { None };
+                let sort = (true, tag_key(""), Owner::Device(DeviceId(0)), i);
+                out.push((sort, Piece { group: key, at: BTreeMap::new(), row: r }));
+            }
+        }
+        // Keyed groups first in key order, then what has no key; a stable sort, so the wires and cables keep their order.
+        out.sort_by(|(sa, a), (sb, b)| {
+            let rank = |p: &Piece<Option<String>>| (p.row.section, p.group.is_none(), p.group.clone());
+            rank(a).cmp(&rank(b)).then_with(|| if a.row.section == Section::WiresAndCables { std::cmp::Ordering::Equal } else { sa.cmp(sb) })
+        });
+        let rows = one_row_per_part(out.into_iter().map(|(_, p)| p)).into_iter();
+        rows.map(|p| {
+            let key = p.group.clone();
+            let row = match by {
+                Split::Location => BomRow { location: key.clone(), ..p.row },
+                _ if p.row.section == Section::WiresAndCables => p.row,
+                _ => p.with_locations(),
+            };
+            (key, row)
+        })
+        .collect()
+    }
+}
+
+/// What a part has a row of its own for in each value of: with [`Split::None`], one row with the total.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Split {
+    None,
+    Location,
+    Function,
+    DeviceType,
+    /// As typed for the part where it is used.
+    Supplier,
 }
 
 /// The device type shown as `label`.
-fn group_labelled(label: &str) -> Option<ecad_model::objects::devices::DeviceGroup> {
+pub(crate) fn group_labelled(label: &str) -> Option<ecad_model::objects::devices::DeviceGroup> {
     use ecad_model::Word;
     ecad_model::objects::devices::DeviceGroup::ALL.iter().copied().find(|g| g.label() == label)
 }

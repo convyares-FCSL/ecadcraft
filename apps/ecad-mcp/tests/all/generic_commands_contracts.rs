@@ -230,9 +230,9 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
     ("ecadduplicate", |_, f| json!({"device": f.coil})),
-    ("article", |c, f| {
+    ("partfield", |c, f| {
         c.exec("partline", json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO"}}));
-        json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})
+        json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
     ("bomorder", |c, _| {

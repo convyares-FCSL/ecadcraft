@@ -70,7 +70,7 @@ fn old_pages_resolve_their_type_without_a_property() {
     let mut h = H::new(5402);
     let first = h.first_page();
     let cover = page(&mut h, json!({"generated": "cover"}));
-    let bom = page(&mut h, json!({"generated": "bom-location"}));
+    let bom = page(&mut h, json!({"report": "Parts list"}));
     let d = h.doc();
     for p in [first, cover, bom] {
         assert!(d.pages()[&p].page_type.is_none(), "nothing written for the derived type");
@@ -638,7 +638,7 @@ fn old_pages_resolve_their_type_and_keep_numbers_folders_and_sheets() {
     h.run("pageprops", json!({"page": p2.hex(), "sheet": "A2"})).unwrap();
     let cover: PageId = id(&h.run("newpage", json!({"generated": "cover"})).unwrap(), "page");
     let revs: PageId = id(&h.run("newpage", json!({"generated": "revisions"})).unwrap(), "page");
-    let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
+    let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     h.activate(p1);
     let k = coil(&mut h, 100.0);
     let _ = k;
@@ -689,7 +689,7 @@ fn plus_inserts_after_the_current_page_with_the_next_free_number() {
     assert_eq!(type_of(&mut h, net), "network");
     assert_eq!(h.doc().pages()[&net].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"), "written when it differs");
     // Back and front types do not force placement.
-    let rep = new_page(&mut h, json!({"type": "report", "generated": "bom-location", "after": p[0].hex()}));
+    let rep = new_page(&mut h, json!({"type": "report", "report": "Parts list", "after": p[0].hex()}));
     assert_eq!(order(&mut h).iter().position(|x| *x == rep), Some(1), "a Report page goes where it is asked, not to the back");
     let cov = new_page(&mut h, json!({"type": "front", "generated": "cover", "after": p[4].hex()}));
     assert_eq!(order(&mut h).last(), Some(&cov), "a cover after the last page stays last");
@@ -873,7 +873,7 @@ fn overlapping_runs_skip_and_warn() {
 #[test]
 fn num_renumber_skips_continuation_numbers() {
     let (mut h, p) = pages(0x54_0309, 3);
-    let bom = new_page(&mut h, json!({"generated": "bom-location", "after": p[0].hex()}));
+    let bom = new_page(&mut h, json!({"report": "Parts list", "after": p[0].hex()}));
     h.activate(p[1]);
     for i in 0..120 {
         coil(&mut h, 10.0 + (i % 30) as f64 * 12.0);
@@ -914,7 +914,7 @@ fn front_pages_after_the_cover_and_their_refusals() {
     assert!(m.contains("A Cover sheet page is generated: give generated: \"cover\", \"revisions\" or \"contents\"."), "{m}");
     let m = refused(&mut h, "newpage", json!({"generated": "cover", "type": "report"}));
     assert!(m.contains("A cover page is a Cover sheet page; choose a Cover sheet type."), "{m}");
-    let m = refused(&mut h, "newpage", json!({"generated": "bom-location", "type": "front"}));
+    let m = refused(&mut h, "newpage", json!({"report": "Parts list", "type": "front"}));
     assert!(!m.is_empty());
     // `generated` with no `type`: the generated kind's type, and no page.type stored.
     let c = new_page(&mut h, json!({"generated": "contents", "after": revs.hex()}));

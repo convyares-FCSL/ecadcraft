@@ -1,5 +1,5 @@
 //! MCP contract: `partline` (add, kit, edit, remove),
-//! `bomitem` (add, edit, delete) and `article` each record one transaction by
+//! `bomitem` (add, edit, delete) and `partfield` each record one transaction by
 //! `Author::Agent(<client>)` and are refused with writes off; a `for` naming a fuse the bank lacks
 //! is refused in words and writes nothing; `bom` works with writes off and records nothing;
 //! hostile values are errors in words.
@@ -53,7 +53,7 @@ fn partline_bomitem_and_article_by_the_agent() {
     assert_one_labelled(&mut c, n, "Edit item");
 
     let n = c.log().len();
-    let v = c.exec("article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"}));
+    let v = c.exec("partfield", json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"}));
     assert_eq!(v["message"], "Set A-0110 on 1 part (1 line).");
     assert_one_labelled(&mut c, n, "Set Supplier Part No");
 
@@ -93,7 +93,7 @@ fn writes_are_refused_with_writes_off_and_bom_still_reads() {
     for (command, params) in [
         ("partline", json!({"device": any, "add": {"manufacturer_part_no": "AB-1NO"}})),
         ("bomitem", json!({"description": "DIN rail"})),
-        ("article", json!({"manufacturer_part_no": "AB-1NO", "supplier_part_no": "A-0110"})),
+        ("partfield", json!({"manufacturer_part_no": "AB-1NO", "field": "supplier_part_no", "value": "A-0110"})),
     ] {
         let m = r.refused("execute", json!({"command": command, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{command}");

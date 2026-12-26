@@ -136,6 +136,8 @@ pub enum BomGroup {
     Function(Option<FunctionId>),
     /// One device type's (`None`: what is no device).
     DeviceType(Option<DeviceGroup>),
+    /// One supplier's (`None`: what has no supplier).
+    Supplier(Option<RowText>),
 }
 
 /// What a row's quantity counts.

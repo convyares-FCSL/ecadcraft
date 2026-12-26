@@ -810,6 +810,7 @@ pub(crate) fn fixture() -> Fixture {
             }),
             place: Place::Location(LocationId(77)),
             roll_up: RollUp::Two,
+            form: ecad_model::objects::report::Form::Ruled,
         };
         let between = Report { place: Place::BetweenCabinets, ..every.clone() };
         let (id, gone): (ReportId, ReportId) = (f.ids.fresh(), f.ids.fresh());

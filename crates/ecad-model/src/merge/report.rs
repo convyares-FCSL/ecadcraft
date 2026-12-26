@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use super::conflicts::field;
 use super::fields::{Fields, Merge3 as _, Shown};
 use super::state::{Ctx, Obj};
-use crate::objects::report::{Choices, FilterLine, GroupLine, Lists, Place, Report, ReportColumn, Reports, RollUp, SortLine, Test, ready_made};
+use crate::objects::report::{Choices, FilterLine, Form, GroupLine, Lists, Place, Report, ReportColumn, Reports, RollUp, SortLine, Test, ready_made};
 use crate::{Document, Word};
 
 /// Merge the reports (`[ancestor, target, source]`). One removed on one side and changed on the other is a question.
@@ -38,6 +38,7 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
         (Lists::WireTypes(a), Lists::WireTypes(t), Lists::WireTypes(s)) => Lists::WireTypes(choices(f, a, t, s)),
         (Lists::Fuses(a), Lists::Fuses(t), Lists::Fuses(s)) => Lists::Fuses(choices(f, a, t, s)),
         (Lists::Cables(a), Lists::Cables(t), Lists::Cables(s)) => Lists::Cables(choices(f, a, t, s)),
+        (Lists::Parts(a), Lists::Parts(t), Lists::Parts(s)) => Lists::Parts(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
 }
@@ -103,6 +104,7 @@ impl Shown for Lists {
             Lists::WireTypes(_) => "wire types",
             Lists::Fuses(_) => "fuses",
             Lists::Cables(_) => "cables",
+            Lists::Parts(_) => "parts",
         }
         .into()
     }
@@ -123,5 +125,11 @@ impl Shown for Place {
 impl Shown for RollUp {
     fn shown(&self, _: &[&Document]) -> String {
         self.level().map_or_else(|| "every location".into(), |n| n.to_string())
+    }
+}
+
+impl Shown for Form {
+    fn shown(&self, _: &[&Document]) -> String {
+        self.word().into()
     }
 }

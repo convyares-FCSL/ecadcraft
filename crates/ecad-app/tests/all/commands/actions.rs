@@ -178,7 +178,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "reportremove",
     "outputset",
     "outputsetremove",
-    "article",
+    "partfield",
     // PLC pages.
     "plcpage",
     "plcflip",
