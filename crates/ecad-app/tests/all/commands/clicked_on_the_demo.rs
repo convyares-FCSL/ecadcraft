@@ -109,8 +109,9 @@ const CLICKED_ELSEWHERE: &[(&str, &str)] = &[
     ("plc.channel", "PLC > a channel's row"),
     ("plc.address", "PLC > Addresses"),
     ("panel.export3d", "Panels > 3D"),
-    ("underlay.place", "Panels > 3D"),
-    ("underlay.reload", "Panels > 3D"),
+    ("panel.update3d", "Panels > 3D"),
+    ("panel.detach3d", "Panels > 3D"),
+    ("panel.follow3d", "Panels > 3D"),
 ];
 
 /// Every action the search lists is on a ribbon, on a wheel or on a key, or is named in the list with where the person
