@@ -44,8 +44,8 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, continuation arrows and location boxes are not copied, and the message says so. A
-  copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
+  texts and images come along. Cables, continuation arrows, location boxes and the background drawing are not
+  copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
 - **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 

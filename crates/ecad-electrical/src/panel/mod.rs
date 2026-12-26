@@ -21,7 +21,7 @@
 //!
 //! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s.
 //!   [`drawing_file`] reads the panel drawing file a 3D program writes back, with each part's picture a [`part_view`], and [`from_3d`] says what
-//!   taking one would change and makes the step that does it; no command runs it yet.
+//!   taking one would change and makes the step that does it.
 //!
 //! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`door_hole`], [`patch`] and
 //!   [`labels`].

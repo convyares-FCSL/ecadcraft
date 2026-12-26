@@ -224,6 +224,7 @@
   "At start: end stop": "reports.panel.at_start_end_stop",
   "At start: strip label": "reports.panel.at_start_strip_label",
   "Auto (system language)": "languages.auto_system_language",
+  "Automatic": "panels.update_3d.automatic",
   "Available": "agent.status.available",
   "Axis": "inspector.panel_page.axis",
   "BN BU GN/YE": "settings.sheets.bn_bu_gn_ye",

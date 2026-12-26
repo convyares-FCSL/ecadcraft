@@ -200,7 +200,8 @@ written again.
   its hash, when it is first shown. One that is missing or damaged is a row in Checks (`image-lost`); the project
   opens and can be edited, and giving the image its picture again mends the row.
 - **Part views.** Open reads none and does not look for them. A project whose copy of one is missing or damaged opens for
-  writing, saves and is copied. Nothing draws them or names a lost one in Checks yet.
+  writing, saves and is copied. A lost one is a row in Checks
+  (`view-lost`), and its device is drawn as a rectangle.
 - **Clean up** (`cleanupimages`) removes the assets whose hash stands in no transaction of any branch, no chunk, no version
   row and nothing still to be written. Every step stays in the history, so an asset a saved step once named stays too.
   The room is used again by later writes; Save As makes the file itself smaller. The size it says it freed is what the assets
@@ -625,7 +626,7 @@ Each field is left out while empty.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
-  beside ECAD's own values ([why](../design/panel-from-3d.md)). No command writes them yet. All lengths are in mm.
+  beside ECAD's own values ([why](../design/panel-from-3d.md)). `panelfrom3d` writes them; `paneldetach` and `panelfollow` change an enclosure's `link`. All lengths are in mm.
   - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
     `taken` the fingerprint of the drawing last taken, `size` the outer size, `plate` and `door` (left out when it has none)
     `{"size": {"width", "height"}, "view": "<hash>"}`, and `left_out` (left out while empty) a list of `{"name", "why"}`. `why` is

@@ -97,6 +97,18 @@ fn a_dxf_is_the_background_of_any_kind_of_page_in_one_step() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A copy of a page leaves the background behind, and says so.
+#[test]
+fn a_duplicated_page_says_its_background_is_not_copied() {
+    let (mut h, schematic, _) = project();
+    h.run("underlay", json!({"page": schematic, "dxf": dxf()})).unwrap();
+    let v = h.run("duplicatepage", json!({"page": schematic})).unwrap();
+    assert!(v["message"].as_str().unwrap().ends_with("not copied: the background drawing."), "{v}");
+    assert!(h.doc().underlay_on(id(&v, "page")).is_none());
+    assert!(h.doc().underlay_on(schematic).is_some());
+    h.check();
+}
+
 /// Wherever the DXF has its origin, and however large it is, all of it lies inside the frame above the title block.
 #[test]
 fn it_is_fitted_inside_the_frame_above_the_title_block() {

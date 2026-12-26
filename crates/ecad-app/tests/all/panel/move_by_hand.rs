@@ -211,7 +211,7 @@ fn the_plain_edits_of_a_device_are_its_own_or_say_why_not() {
     };
     let before = head(&mut p.h);
     assert_eq!(run(&mut p, "edit.move"), (Ok(()), Some("panelmove".into())));
-    for id in ["edit.mirror", "edit.delete", "edit.duplicate"] {
+    for id in ["edit.mirror", "edit.mirror_y", "edit.delete", "edit.duplicate"] {
         assert_eq!(run(&mut p, id), (Err(PANEL_DERIVED.into()), None), "{id}");
     }
     assert_eq!(head(&mut p.h), before);

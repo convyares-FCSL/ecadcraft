@@ -78,7 +78,9 @@ fn of_the_panel(a: &'static Action, drawn: bool) -> Result<&'static Action, AppE
     let own = match a.id {
         "edit.move" if drawn => "panel.move",
         "edit.rotate" if drawn => "panel.rotate",
-        "edit.mirror" | "edit.delete" | "edit.duplicate" if drawn => return Err(AppError::refused(ecad_electrical::panel::PANEL_DERIVED)),
+        "edit.mirror" | "edit.mirror_y" | "edit.delete" | "edit.duplicate" if drawn => {
+            return Err(AppError::refused(ecad_electrical::panel::PANEL_DERIVED));
+        }
         _ => return Ok(a),
     };
     Ok(actions::find(own).unwrap_or(a))
