@@ -75,8 +75,9 @@ rule changes, change it here, in the same commit as the change of practice.
   reported steps, and fails before the fix. Tests on a worker's own fixtures have passed while hand checks failed.
 - **Checks for each item:** `cargo fmt --all -- --check`, `cargo xtask layers`, its own tests, and clippy for the crates it changed.
 - **Checks once for the wave,** on the combined branch before it is pushed: `cargo fmt --all -- --check`, `cargo xtask layers`, `cargo xtask test-changed`
-  (including `-p ecad-mcp` when commands change), and clippy with `-D warnings`. CI runs the dependents; the slow set
-  and the full suite run only when the owner has `main` updated.
+  (including `-p ecad-mcp` when commands change), and clippy with `-D warnings`. CI runs the dependents. The slow set
+  and the full suite run when the owner calls for them, as long as the roadmap is built in waves; the pull request says they were not run.
+  Once that is done, they run for each release (every x.y.z).
 - **`cargo xtask layers` refuses dates, brief numbers and history** in current docs and source comments. Run it before
   pushing a docs change.
 - **Tests assert relations** (inside, one device, the same as the wire list), not coordinates or counts the demo
@@ -224,8 +225,8 @@ rule changes, change it here, in the same commit as the change of practice.
     link egui and wgpu once more. ECAD's own crates build at `opt-level = 0` for dev and test, dependencies at 2.
   - **Slow set.** A test that takes more than about 2 s is marked `#[ignore = "slow: <why>"]`.
     Everyday runs (`cargo test`, `cargo xtask test-changed`) skip it. **Workers and testers never
-    run `--include-ignored`** (owner, 2026-11-12): the slow set runs only at the dev→main QA gate
-    (`cargo xtask ci`), or when the owner calls for it after massive changes. Child-process
+    run `--include-ignored`** (owner, 2026-11-12): the slow set runs when the owner calls for
+    it, and at the dev→main QA gate (`cargo xtask ci`). Child-process
     helpers are named `child_*`, keep their own `#[ignore = "run by … in a child process"]`
     reasons, and do nothing unless the test that starts them set `ECAD_TEST_CHILD`, so an
     `--include-ignored` run is always safe. A new one follows the same pattern.
