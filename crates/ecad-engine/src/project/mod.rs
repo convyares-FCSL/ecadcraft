@@ -675,11 +675,12 @@ pub(crate) fn project_page_kept(
     }
     // A panel layout page: drawn from its records on every draw, never stored.
     // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
-    // (`translate`). So is a device in a CAD file; on the page a click picks no part of one.
+    // (`translate`). So are a device and a trunking run, with the blank area under each, in a CAD file; on the page a click
+    // picks no part of one.
     let views = crate::panel::views::Views::of(doc, page, &d.picture_files);
     let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
     let mut labels: BTreeMap<ecad_model::objects::panel_labels::LabelKey, Vec<Handle>> = BTreeMap::new();
-    let mut devices: BTreeMap<RepresentationId, Vec<Handle>> = BTreeMap::new();
+    let mut covering: BTreeMap<String, Vec<Handle>> = BTreeMap::new();
     for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, kept) {
         let i = seen.entry(part.of).or_default();
         let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
@@ -688,12 +689,15 @@ pub(crate) fn project_page_kept(
         *i += 1;
         match part.of {
             crate::panel::draw::PanelObject::Label(k) => labels.entry(k).or_default().push(h),
-            crate::panel::draw::PanelObject::Footprint(rep) => devices.entry(rep).or_default().push(h),
-            _ => {}
+            of => {
+                if let Some(name) = crate::panel::draw::group_name(doc, of) {
+                    covering.entry(name).or_default().push(h);
+                }
+            }
         }
     }
-    for (rep, members) in devices.into_iter().filter(|(_, m)| m.len() > 1) {
-        groups.push(Group { name: format!("{ECAD_PREFIX}{:032x}", rep.0), description: String::new(), selectable: false, members });
+    for (name, members) in covering.into_iter().filter(|(_, m)| m.len() > 1) {
+        groups.push(Group { name: format!("{ECAD_PREFIX}{name}"), description: String::new(), selectable: false, members });
     }
     for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
         groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });

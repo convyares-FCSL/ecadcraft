@@ -32,17 +32,19 @@ between them stays clear) and a caption (`Mounting plate 530 × 730`), all insid
 of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
-cut-out's dashes are. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
+cut-out's dashes are. A trunking run covers the plate behind it alike, with the plate's holes and edges, and has its hatch and size on top. Of two devices that overlap, the deeper one covers the other. What you draw on the page yourself is over the
 devices, except a hatch, a fill or an image, which is behind them. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
 standard's placeholder size with `size?`, and while the page has one a line under the plate's caption says so
 ("Dashed, size?: no size yet, drawn 45 × 90. Give the device its size to draw it to scale."). A door device with a
 cut-out has the cut-out's dashes on it.
 
 A device is named by its **tag**, or by its number on the BOM, or both ([Labels](#labels)); its part number is on the BOM,
-not on the panel. A tag stands inside its footprint at the size set for it, never squeezed. A tag that does not fit, as on a narrow circuit breaker or terminal strip, stands beside the
-device with a **leader line** to it. Several in a row are
+not on the panel. A tag stands on its device at the size set for it, never squeezed, on a blank patch: the one nearest
+the device's middle where no line of its picture, no centre mark and no other text comes near it, turned to read from the right where only that
+fits. A device with no such patch, as a narrow circuit breaker, a push button or a busy front, has its tag beside
+it with a **leader line** to its outline. The rule is the same for a device drawn as a rectangle and one with a picture from 3D. Several in a row are
 spread above the row (below it, or half each way, where that is nearer), so that none overlap and no leader runs through a
-device or a text. A trunking run's size and a rail's
+text or a device, except one that the tagged device stands before or behind. A trunking run's size and a rail's
 name do the same where there is no room for them at their own place. The page places all of these itself, and again
 when a device moves.
 

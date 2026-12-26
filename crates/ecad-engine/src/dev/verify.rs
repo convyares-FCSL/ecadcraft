@@ -505,12 +505,12 @@ pub fn verify_page_pending(
         }
     }
     for (of, parts) in panel_seen.iter().filter(|(_, parts)| **parts > 1) {
-        let crate::panel::draw::PanelObject::Footprint(rep) = of else { continue };
+        let Some(name) = crate::panel::draw::group_name(doc, *of) else { continue };
         wanted_groups += 1;
         let members: BTreeSet<Handle> = (0..*parts).filter_map(|i| map.panel(*of, i as _)).collect();
-        let name = format!("{ECAD_PREFIX}{:032x}", rep.0);
+        let name = format!("{ECAD_PREFIX}{name}");
         if members.len() != *parts || groups.get(name.as_str()).is_none_or(|g| *g != members) {
-            problems.push(format!("footprint {rep} is not grouped with exactly its parts"));
+            problems.push(format!("{of:?} is not grouped with exactly its parts"));
         }
     }
     if groups.len() != wanted_groups {

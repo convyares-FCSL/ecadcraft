@@ -24,6 +24,8 @@
 //!   [`drawing_file`] reads the panel drawing file, with each part's picture a [`part_view`], and [`from_3d`] says what
 //!   taking one would change and makes the step that does it; no command runs it yet.
 //!
+//! - What covers what on the page, and where a label stands, are rules here too: [`run_front`], [`door_hole`], [`patch`] and
+//!   [`labels`].
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
 //!
@@ -43,20 +45,22 @@ pub mod labels;
 pub mod layout;
 pub mod notes;
 pub mod part_view;
+pub mod patch;
 pub mod pick;
 pub mod underlay;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
+use ecad_model::objects::panel::{Axis, CutOutShape, Face, Mounting, PanelItemKind, PanelPlacement, RailProfile, Size2};
 use ecad_model::{
-    DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, RepresentationId, Role, Subject,
+    DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PageKind, PanelItem, PanelItemId, Pt, RepresentationId, Role, Subject,
 };
 
 use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+use crate::panel::labels::Box2;
 
 /// A rail profile as people write it: `TS35 × 7.5`.
 pub fn profile_text(p: RailProfile) -> &'static str {
@@ -391,8 +395,33 @@ fn along_len(r: &Rect, axis: Axis) -> f64 {
     b - a
 }
 
+/// How far a rail or trunking run stands from its face, as far as covering goes; `None` for any other item.
+pub fn run_front(kind: &PanelItemKind) -> Option<f64> {
+    match kind {
+        PanelItemKind::Rail { .. } => Some(0.0),
+        PanelItemKind::Trunking { depth, .. } => Some(depth.0),
+        _ => None,
+    }
+}
+
+/// The hole in the door that footprint `f`'s device stands in, by its datasheet.
+pub fn door_hole<'a>(doc: &'a Document, f: &Footprint) -> Option<&'a CutOutShape> {
+    let sheet = &doc.devices().get(&f.device).filter(|_| f.place.face == Face::Door)?.datasheet;
+    sheet.cut_out.as_ref().filter(|_| sheet.mounting == Some(Mounting::Door))
+}
+
+/// Where in `to`, the box of footprint `f`, a leader goes: to its middle, or beside the centre marks of a device in a door,
+/// which a leader in line with them would lengthen.
+pub fn leader_box(doc: &Document, f: &Footprint, to: Box2) -> Box2 {
+    if door_hole(doc, f).is_none() {
+        return to;
+    }
+    let x = to.0.x + 0.85 * (to.1.x - to.0.x);
+    (Pt::new(x, to.0.y), Pt::new(x, to.1.y))
+}
+
 /// A cut-out's size as the commands take it: `120x120`, or a diameter `22.5`.
-pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
+pub fn cut_out_text(shape: &CutOutShape) -> String {
     match shape {
         ecad_model::objects::panel::CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
         ecad_model::objects::panel::CutOutShape::Round { diameter } => format!("{}", diameter.0),

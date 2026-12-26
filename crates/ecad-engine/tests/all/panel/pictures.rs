@@ -12,6 +12,7 @@ use ecad_engine::panel::views::{StandIn, Views, stand_ins};
 use ecad_engine::styles::draw::DrawStyles;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Crop, DeviceDetail, Face, FacePt, PanelView, Scale, Size2, ViewFaces};
+use ecad_model::objects::panel_labels::{LabelLook, LabelShows};
 use ecad_model::{DeviceId, Document, Form, Op, Page, PageId, PageKind, Representation, Subject};
 use serde_json::json;
 
@@ -96,8 +97,14 @@ fn what_stands_further_out_covers_what_is_behind_it() {
     let (doc, views) = scene(Scale::S5);
     let p = parts(&doc, &files(&views));
     let device = |n| span(&p, PanelObject::Footprint(rep(n)));
+    // Trunking stands before the rails and hides the plate behind it, and has its hatch and size on top.
+    let duct = span(&p, PanelObject::Item(DUCT));
+    assert!(
+        area(&p[duct.0].kind).is_some() && span(&p, PanelObject::Item(RAIL)).0 < duct.0 && span(&p, PanelObject::Face(ENC, Face::Plate)).1 < duct.0
+    );
+    assert!(p.iter().rposition(|x| x.of == PanelObject::Item(DUCT) && x.text.is_some()).unwrap() > duct.0);
     let order = [
-        span(&p, PanelObject::Item(DUCT)),
+        duct,
         // No size and no picture, so how far out it stands is not known: behind the others.
         device(8),
         device(6),
@@ -168,9 +175,8 @@ fn the_inner_lines_are_drawn_down_to_one_to_five_or_as_the_page_says() {
         (Scale::S10, DeviceDetail::On, lines),
         (Scale::S4, DeviceDetail::Off, 0),
     ] {
-        // The tag cuts the lines it stands on, so there are more pieces than lines.
-        let n = count(scale, detail) - outline;
-        assert!(n >= want && (n == 0) == (want == 0), "{scale:?} {detail:?}: {n}");
+        // The tag stands clear of them, so none is cut.
+        assert_eq!(count(scale, detail) - outline, want, "{scale:?} {detail:?}");
     }
 }
 
@@ -300,7 +306,7 @@ fn a_dxf_holds_each_device_as_one_group_with_its_picture() {
     assert_eq!(count(&d), count(&screen));
     // Every line of the layer that is a device's is in a group, and a group is picked as one.
     let grouped: Vec<_> = d.groups.iter().filter(|g| g.members.iter().any(|m| area(&d.model.get(*m).unwrap().kind).is_some())).collect();
-    assert_eq!(grouped.len(), scene::stands().len());
+    assert_eq!(grouped.len(), scene::stands().len() + 1, "each device, and the trunking run");
     assert!(grouped.iter().all(|g| g.selectable && g.members.len() > 1));
     let ring = grouped.iter().find(|g| g.members.iter().filter(|m| matches!(d.model.get(**m).unwrap().kind, EntityKind::Circle(_))).count() == 3);
     assert!(ring.is_some(), "the ring's circles go with it");
@@ -337,4 +343,99 @@ fn a_strip_with_a_picture_has_its_numbers_on_a_detail_page_and_no_made_up_screws
     });
     assert_eq!(on(&doc, &views), (4, 0), "with its picture");
     assert_eq!(on(&doc, &PictureFiles::default()), (4, 4), "without it, made-up screws");
+}
+
+/// Straight pieces that follow what `k` draws; none for a text or a blank area.
+fn drawn(k: &EntityKind) -> Vec<(Vec2, Vec2)> {
+    let round = |c: Vec2, r: f64, a: f64, b: f64| (0..=64).map(|i| c + Vec2::from_angle(a + (b - a) * f64::from(i) / 64.0) * r).collect::<Vec<_>>();
+    let points = match k {
+        EntityKind::Line(l) => vec![l.a.xy(), l.b.xy()],
+        EntityKind::LwPolyline(l) => Polyline { vertices: l.vertices.clone(), closed: l.closed }.tessellate(0.001),
+        EntityKind::Circle(c) => round(c.center.xy(), c.radius, 0.0, std::f64::consts::TAU),
+        EntityKind::Arc(a) => round(a.center.xy(), a.radius, a.start, a.end),
+        _ => return Vec::new(),
+    };
+    points.windows(2).map(|w| (w[0], w[1])).collect()
+}
+
+/// The box device `n`'s tag prints in, and the line to it when it stands beside the device.
+fn tag_of(doc: &Document, parts: &[PanelPart], n: u128) -> (Bounds2, Option<(Vec2, Vec2)>) {
+    let key = ecad_model::objects::panel_labels::LabelKey {
+        of: ecad_model::objects::panel_labels::Labelled::Footprint(rep(n)),
+        shows: ecad_model::objects::panel_labels::LabelShows::Tag,
+    };
+    let styles = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
+    let own: Vec<&PanelPart> = parts.iter().filter(|p| p.of == PanelObject::Label(key)).collect();
+    let text = own.iter().find_map(|p| if let EntityKind::Text(t) = &p.kind { Some((t, p.text.unwrap())) } else { None });
+    let (t, kind) = text.unwrap_or_else(|| panic!("device {n} has its tag"));
+    let (along, up) = (ecad_engine::styles::draw::width_in(styles.fonts_for(kind), styles.style(kind), &t.value) / 2.0, t.height / 2.0);
+    assert!(matches!(t.halign, ecad_canvas::doc::HAlign::Center), "device {n}: its tag found no place");
+    let half = if t.rotation == 0.0 { Vec2::new(along, up) } else { Vec2::new(up, along) };
+    let at = t.align_pt.unwrap().xy();
+    (bounds(&[at - half, at + half]), own.iter().find_map(|p| if let EntityKind::Line(l) = &p.kind { Some((l.a.xy(), l.b.xy())) } else { None }))
+}
+
+/// Whether `a`–`b` comes into `area`.
+fn enters((a, b): (Vec2, Vec2), area: &Bounds2) -> bool {
+    (0..=200).map(|i| a + (b - a) * (f64::from(i) / 200.0)).any(|p| p.x > area.min.x && p.x < area.max.x && p.y > area.min.y && p.y < area.max.y)
+}
+
+#[test]
+fn a_tag_stands_on_a_blank_patch_or_beside_its_device_with_a_line_to_its_outline() {
+    let mut beside = 0;
+    for scale in [Scale::S2, Scale::S4, Scale::S5, Scale::S10] {
+        let (doc, views) = scene(scale);
+        // The same drawing with no label on it: every line there is whole.
+        let mut bare = doc.clone();
+        bare.edit_parts(|p| p.pages.get_mut(&PAGE).unwrap().panel_labels.tag = None);
+        let (p, bare) = (parts(&doc, &files(&views)), parts(&bare, &files(&views)));
+        for d in scene::stands() {
+            let what = format!("{} at {scale:?}", d.tag);
+            let (text, leader) = tag_of(&doc, &p, d.n);
+            let own = |x: &&PanelPart| x.of == PanelObject::Footprint(rep(d.n));
+            for x in bare.iter().filter(own) {
+                assert!(drawn(&x.kind).iter().all(|s| !enters(*s, &text)), "{what}: its tag stands on a line of the device: {:?}", x.kind);
+            }
+            let Some((from, end)) = leader else {
+                let device = covered(&p, d.n);
+                assert!(device.contains_box(&text), "{what}: a tag with no line to it is on its device");
+                continue;
+            };
+            beside += 1;
+            assert!(from.dist(end) > 0.1, "{what}");
+            // It ends on the outline, not on the box round it.
+            let rims = p.iter().filter(own).filter_map(|x| area(&x.kind)).flat_map(|w| w.boundary.points(0.001)).collect::<Vec<_>>();
+            let near = rims.windows(2).map(|w| {
+                let (along, to) = (w[1] - w[0], end - w[0]);
+                (to - along * (to.dot(along) / along.dot(along).max(1e-12)).clamp(0.0, 1.0)).len()
+            });
+            assert!(near.fold(f64::INFINITY, f64::min) < 0.02, "{what}: its line ends at {end:?}, off the outline");
+        }
+        // A tag and its line leave the centre marks of a device in the door whole.
+        for d in scene::stands().iter().filter(|d| d.face == Face::Door) {
+            let (text, leader) = tag_of(&doc, &p, d.n);
+            let c = covered(&p, d.n).center();
+            let tip = 22.5 / 2.0 / scale.n() + 1.5;
+            for mark in [Vec2::new(tip, 0.0), Vec2::new(0.0, tip)].map(|v| (c - v, c + v)) {
+                assert!(!enters(mark, &text), "{} at {scale:?}", d.tag);
+            }
+            assert!(leader.is_none_or(|l| (l.1.x - c.x).abs() > 0.5), "{} at {scale:?}: in line with its centre mark", d.tag);
+        }
+    }
+    assert!(beside > 0, "some devices are too narrow or too busy");
+}
+
+#[test]
+fn a_bom_ref_is_never_turned() {
+    let shows = |p: &PanelPart| matches!(p.of, PanelObject::Label(k) if k.shows == LabelShows::BomRef);
+    for scale in [Scale::S2, Scale::S4, Scale::S5, Scale::S10] {
+        let (mut doc, views) = scene(scale);
+        doc.edit_parts(|p| p.pages.get_mut(&PAGE).unwrap().panel_labels.bom_ref = Some(LabelLook::Inline));
+        let refs: Vec<PanelPart> = parts(&doc, &files(&views)).into_iter().filter(|p| shows(p) && p.text.is_some()).collect();
+        assert!(!refs.is_empty(), "{scale:?}");
+        for p in refs {
+            let EntityKind::Text(t) = &p.kind else { panic!("{:?}", p.kind) };
+            assert!(t.rotation.abs() < 1e-9, "{} at {scale:?} stands on its side", t.value);
+        }
+    }
 }

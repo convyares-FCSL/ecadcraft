@@ -7,7 +7,8 @@
 //! - A label may come in several forms, the fullest first (a tag over `size?`, the tag alone). A row takes the
 //!   fullest that fits it neatly.
 //! - No label overlaps a device, a text or another label; no leader runs through one, or crosses another leader (the
-//!   notes' own test, [`crate::panel::notes`]). Labels keep off rails, trunking and other lines while there is room.
+//!   notes' own test, [`crate::panel::notes`]). A leader does cross a device that what it names stands before or behind:
+//!   there is no other way out. Labels keep off rails, trunking and other lines while there is room.
 //! - Placed by rule from what the page shows; nothing is stored. A label with no place anywhere is `None`: the page
 //!   writes it another way, never leaves it out.
 
@@ -101,18 +102,24 @@ fn at(w: &Wanted, form: usize, x: f64, edge: f64, off: f64, above: bool, height:
     Some(Placed { form, area, leader: (from, to) })
 }
 
-/// Whether `p` stands clear of `around` and of the labels already `placed`; with `loose`, it may stand on a run and a
+/// How much two devices side by side may overlap by rounding, page units.
+const TOUCH: f64 = 1e-6;
+
+/// Whether `p`, a label of `to`, stands clear of `around` and of the labels already `placed`; with `loose`, it may stand on a run and a
 /// little outside the bounds.
-fn stands(p: &Placed, around: &Around, placed: &[Placed], loose: bool) -> bool {
+fn stands(p: &Placed, to: Box2, around: &Around, placed: &[Placed], loose: bool) -> bool {
     let room = ROOM * around.height;
     let own = grown(p.area, room);
     let within = around.bounds.is_none_or(|b| {
         let (lo, hi) = if loose { grown(b, OFF.1 * around.height) } else { b };
         p.area.0.x >= lo.x && p.area.0.y >= lo.y && p.area.1.x <= hi.x && p.area.1.y <= hi.y
     });
+    let named = grown(to, -TOUCH);
     let (from, to) = p.leader;
+    let runs_over = |b: &Box2| crosses(from, to, b.0, b.1);
     within
-        && around.devices.iter().chain(&around.texts).all(|b| apart(own, *b) && !crosses(from, to, b.0, b.1))
+        && around.devices.iter().all(|b| apart(own, *b) && (!runs_over(b) || !apart(named, *b)))
+        && around.texts.iter().all(|b| apart(own, *b) && !runs_over(b))
         && around.leaders.iter().all(|l| !crosses(l.0, l.1, own.0, own.1) && !meet(*l, p.leader))
         && (loose || around.runs.iter().all(|b| apart(own, *b)))
         && placed.iter().all(|o| {
@@ -189,7 +196,7 @@ fn neat(row: &Row<'_>, form: usize, sides: Sides, around: &Around, placed: &[Pla
         for (i, x) in on.into_iter().zip(centres) {
             let Some(p) = at(row[i], form_of(i), x, if above { edges.1 } else { edges.0 }, off, above, h) else { continue };
             let before: Vec<Placed> = placed.iter().copied().chain(out.iter().flatten().copied()).collect();
-            if stands(&p, around, &before, false) {
+            if stands(&p, row[i].to, around, &before, false) {
                 out[i] = Some(p);
             }
         }
@@ -210,7 +217,7 @@ fn nearest(w: &Wanted, edges: (f64, f64), around: &Around, placed: &[Placed], lo
     places
         .into_iter()
         .filter_map(|(_, up, along, above)| at(w, form, mid + along, if above { edges.1 } else { edges.0 }, OFF.0 * h + up, above, h))
-        .find(|p| stands(p, around, placed, loose))
+        .find(|p| stands(p, w.to, around, placed, loose))
 }
 
 /// How far a label stands from right above or below what it names.

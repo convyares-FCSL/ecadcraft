@@ -196,14 +196,19 @@ screen, in a print, in an issued revision and in a DXF it is the same drawing.
 **What covers what.** Each device is a blank area in its outline, without the outline's holes, and its lines on it. From the back:
 
 1. the plate and the door, with their holes;
-2. rails and trunking runs;
+2. rails, then trunking runs, the shallowest first: each run is a blank area with its hatch on it, so the plate's holes and edges do
+   not show through it;
 3. the devices, the one furthest back first. How far out a device stands is `front` when it is still on the face 3D said it of, else its
    datasheet depth. One with neither is behind the others: nothing says that it hides anything;
 4. cut-outs, whose dashes show on the device before them, as a technician has to find the hole;
 5. busbars, dimensions, labels and notes, which nothing covers;
 6. what a person drew on the page.
 
-A device's tag stands clear of the devices before it, else beside it with a leader line.
+**Where a tag stands.** On a blank patch of its device, the one nearest the middle: inside the outline, not over a hole, and clear of the
+picture's lines, a door device's centre marks, what lies on the device and the devices before it. A patch with half a text height of room
+all round comes before one with a fifth, and a level tag before an upright one. With no patch the tag is beside the device, its leader
+ending on the outline and not on the box round it; beside the centre marks of a device in the door, so as not to lengthen them. A BOM ref
+stands by the same rule, but is never turned. It is one rule (`panel::patch` in ecad-electrical), whether the device has a picture or is a rectangle.
 
 - **Fills and images are behind every blank area**, whatever their place on the page, because the canvas draws them first. So
   no part of a panel is a filled shape, and a hatch, a fill or an image that a person puts under a device does not show through it.
@@ -215,8 +220,8 @@ A device's tag stands clear of the devices before it, else beside it with a lead
   an edge would stand at the wrong screws; only a terminal strip has its position numbers written on it.
 - **Read once.** The page's drawing holds the bytes of its views, as it does those of images. A view read from them is kept by its
   hash for every project of the process, up to 64 MiB of those no page asked for last. Moving a device reads and parses nothing.
-- **In a DXF** each device is one group, holding its blank areas, their outlines and its lines, so that moving the group leaves nothing
-  behind. On the page itself a click picks no part of a device.
+- **In a DXF** each device is one group, holding its blank areas, their outlines and its lines, and so is each trunking run, so that
+  moving the group leaves nothing behind. On the page itself a click picks no part of either.
 
 ## What the debugger and the inspector show
 
