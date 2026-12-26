@@ -1966,6 +1966,7 @@ dependencies = [
  "craft-dxf",
  "craft-image-codecs",
  "craft-pdf",
+ "dirs",
  "ecad-canvas",
  "ecad-drawing-style",
  "ecad-electrical",

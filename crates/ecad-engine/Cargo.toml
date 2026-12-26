@@ -47,6 +47,8 @@ serde_json = { workspace = true }
 # Dates of the History tab (calendar only on every target; the zone below).
 # The History tab shows local time (chrono's `clock`).
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+# The person's Documents folder, as the system names it: MIT OR Apache-2.0.
+dirs = "7.0.0"
 # Each command's parameters as a JSON Schema, from its params struct.
 schemars = { workspace = true }
 
