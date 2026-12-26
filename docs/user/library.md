@@ -42,7 +42,8 @@ the continuation arrow. The **Built-in** filter shows how many there are.
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
 circuit breaker) is 15 mm, an RCBO or RCD 20 mm, a motor Ø 12 mm and a terminal Ø 2 mm. Every connection point
-sits on the 5 mm grid. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
+sits on the 5 mm grid. Symbols with as many poles have them at the same places, so a breaker, a contactor, an
+overload relay and a motor placed one below the other at the same x are joined by straight wires. PLC slots and channels and connectors keep their 20 mm and 5 mm pitches.
 
 Each symbol brings its own tag prefix (a coil `K`, a fuse bank `F`). Change one in **Settings ▸
 Tags and numbering** or with `tagsettings` ([Devices](devices.md#tag-settings)).

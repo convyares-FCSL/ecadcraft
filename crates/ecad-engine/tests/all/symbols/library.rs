@@ -507,14 +507,14 @@ pub(crate) fn catalogue() -> Vec<Sym> {
             "Q",
             "rcd",
             &[
-                ("1", 0.0, 10.0),
-                ("2", 0.0, -10.0),
-                ("3", 5.0, 10.0),
-                ("4", 5.0, -10.0),
-                ("5", 10.0, 10.0),
-                ("6", 10.0, -10.0),
-                ("N1", 15.0, 10.0),
-                ("N2", 15.0, -10.0),
+                ("1", -5.0, 10.0),
+                ("2", -5.0, -10.0),
+                ("3", 0.0, 10.0),
+                ("4", 0.0, -10.0),
+                ("5", 5.0, 10.0),
+                ("6", 5.0, -10.0),
+                ("N1", 10.0, 10.0),
+                ("N2", 10.0, -10.0),
             ],
             Some((21.5, 20.0)),
             &[],
@@ -533,10 +533,10 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 10.0, 35.0)), quiet, block: S1 });
     }
     // Power circuit switchgear.
-    const SIX: &[(&str, f64, f64)] = &[("1", 0.0, 5.0), ("2", 0.0, -5.0), ("3", 5.0, 5.0), ("4", 5.0, -5.0), ("5", 10.0, 5.0), ("6", 10.0, -5.0)];
+    const SIX: &[(&str, f64, f64)] = &[("1", -5.0, 5.0), ("2", -5.0, -5.0), ("3", 0.0, 5.0), ("4", 0.0, -5.0), ("5", 5.0, 5.0), ("6", 5.0, -5.0)];
     // A breaker: the line side on the grid line above the origin's, 15 mm to the load side.
     const BREAKER: &[(&str, f64, f64)] =
-        &[("1", 0.0, 10.0), ("2", 0.0, -5.0), ("3", 5.0, 10.0), ("4", 5.0, -5.0), ("5", 10.0, 10.0), ("6", 10.0, -5.0)];
+        &[("1", -5.0, 10.0), ("2", -5.0, -5.0), ("3", 0.0, 10.0), ("4", 0.0, -5.0), ("5", 5.0, 10.0), ("6", 5.0, -5.0)];
     v.extend([
         sym("isolator3", "Q", "switch-disconnector", SIX, Some((13.25, 10.0)), &[], S1),
         sym("mcb3", "Q", "mcb", BREAKER, Some((12.75, 15.0)), &[], S1),
@@ -1431,7 +1431,7 @@ fn old_starters_keep_their_content_hash() {
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("motor1", "c1c24c0fd9761bde46c391933bb8fe59ff7945576dc3eb3b9d4d67b1d8600e7a"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),

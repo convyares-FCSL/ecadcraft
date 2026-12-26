@@ -8,7 +8,8 @@
 //! - What a symbol *is* (its kind, default tag prefix, aliases and default description) is kept
 //!   here, in the catalogue, keyed by origin; the stored `Definition` holds none of it.
 //! - Geometry is in millimetres, local frame, y up, symbol centre at (0,0), terminals on a 5 mm
-//!   grid. The shapes follow IEC 60617 forms but are drawn new for ECAD.
+//!   grid. Poles stand 5 mm apart, at the same x in every symbol with as many poles: two at 0 and 5, three at -5, 0 and 5,
+//!   four at -5, 0, 5 and 10. The shapes follow IEC 60617 forms but are drawn new for ECAD.
 //!
 //! Grows the catalogue by family (contacts, protection, sensors, actuators, connectors,
 //! PLC slot bodies) and adds text anchors for the text placement ([`anchors`]), the rating rule

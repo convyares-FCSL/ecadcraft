@@ -381,7 +381,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("sel", "3319005d576030a96ba64c2221981413a7d1346e47a9d5dfca3baa30618e1c96"),
         ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
         ("motor3", "dae8cab9fcc9c33c8d39c3e263a05f6707b1786a169cd5d5c5409cf3fc86565f"),
-        ("motor1", "6b54222c88fce9682a52a75f3c86ceb9783d17ad3b50c8272638da7870c53620"),
+        ("motor1", "c1c24c0fd9761bde46c391933bb8fe59ff7945576dc3eb3b9d4d67b1d8600e7a"),
         ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
@@ -533,4 +533,44 @@ fn search_table() {
     assert!(keys("basic").is_empty());
     assert_eq!(keys("").len(), STARTERS.len());
     assert!(keys(&"z".repeat(10_000)).is_empty());
+}
+
+/// Where the poles of `s` stand across, left to right: a column with a point at the line side and one at the load side,
+/// or each phase lead of a motor. Empty for a symbol that is no switching or protective device and no motor.
+fn pole_columns(s: &Starter) -> Vec<f64> {
+    use ecad_model::DeviceGroup as G;
+    let d = s.definition().unwrap();
+    let motor = s.key.device_group() == G::Motor;
+    if !motor && !matches!(s.key.device_group(), G::Protection | G::Switching) {
+        return Vec::new();
+    }
+    let at: Vec<(Pt, bool)> = d.connection_points.iter().map(|c| (c.at, c.label.as_ref().is_some_and(|l| l.as_str() == "PE"))).collect();
+    let pole = |p: &Pt| p.y > 0.0 && (motor || at.iter().any(|(q, _)| q.x == p.x && q.y < 0.0));
+    let mut xs: Vec<f64> = at.iter().filter(|(p, pe)| !pe && pole(p)).map(|(p, _)| p.x).collect();
+    xs.sort_by(f64::total_cmp);
+    xs
+}
+
+#[test]
+fn the_poles_of_every_symbol_line_up() {
+    let mut seen = BTreeMap::new();
+    for s in STARTERS {
+        let xs = pole_columns(s);
+        // The same columns for every symbol with as many poles, so that a breaker, a contactor, an overload relay and a
+        // motor placed at one x are joined by straight wires.
+        let want: &[f64] = match xs.len() {
+            0 | 1 => continue,
+            2 => &[0.0, 5.0],
+            3 => &[-5.0, 0.0, 5.0],
+            _ => &[-5.0, 0.0, 5.0, 10.0],
+        };
+        assert_eq!(xs, want, "{}", s.key);
+        for c in &s.definition().unwrap().connection_points {
+            assert_eq!((c.at.x % SYMBOL_GRID_MM, c.at.y % SYMBOL_GRID_MM), (0.0, 0.0), "{} is off the grid", s.key);
+        }
+        seen.entry(xs.len()).or_insert_with(Vec::new).push(s.key.word());
+    }
+    assert_eq!(seen[&2], ["mcb2", "motor1", "power2", "rcbo2", "rcd2"]);
+    assert_eq!(seen[&3], ["power3", "motor3", "isolator3", "mcb3", "mpcb3", "overload3"]);
+    assert_eq!(seen[&4], ["power4", "rcd4"]);
 }

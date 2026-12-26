@@ -456,7 +456,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-20 ✓ | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Built | Use |
 | DRW-21 | Shorter, cleaner wire routes on a crowded page, and labels that keep clear of wires, symbols and each other | Partly | Use |
 | DRW-22 | A heading over a group of pins on a black-box device | Not built | Use |
-| DRW-23 | Three-pole symbols that line up | To check | Review |
+| DRW-23 W | Three-pole symbols that line up | Built: symbols with as many poles have them at the same places, 5 mm apart, so a breaker, a contactor, an overload relay and a motor placed at one x are joined by straight wires | Review |
 | DRW-26 | PNG and JPEG logos | DXF logos only | Owner |
 | DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |

@@ -567,15 +567,15 @@ fn contact_nc() -> Vec<Primitive> {
     vec![line((0.0, 10.0), (0.0, 4.0)), line((0.0, -10.0), (0.0, -4.0)), line((0.0, 4.0), (3.0, 4.0)), line((0.0, -4.0), (4.0, 5.5))]
 }
 
-/// Three poles of `pole` at x = 0, 10 and 20.
+/// Three poles of `pole` at x = -10, 0 and 10, where every three-pole symbol has them.
 fn three_poles(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
-    [0.0, 10.0, 20.0].into_iter().flat_map(|x| shifted(pole(), x)).collect()
+    [-10.0, 0.0, 10.0].into_iter().flat_map(|x| shifted(pole(), x)).collect()
 }
 
 /// Three poles of `pole` worked together: joined by a dashed link.
 fn three_pole(pole: fn() -> Vec<Primitive>) -> Vec<Primitive> {
     let mut g = three_poles(pole);
-    g.extend(dashed(-2.0, 18.0, 0.5));
+    g.extend(dashed(-12.0, 8.0, 0.5));
     g
 }
 
@@ -634,14 +634,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Coil => vec![rect((-6.0, -3.0), (6.0, 3.0)), line((0.0, 3.0), (0.0, 10.0)), line((0.0, -3.0), (0.0, -10.0))],
         K::No => contact_no(),
         K::Nc => contact_nc(),
-        K::Power3 => {
-            let mut g = Vec::new();
-            for x in [-10.0, 0.0, 10.0] {
-                g.extend(shifted(contact_no(), x));
-            }
-            g.extend(dashed(-12.0, 8.0, 0.5));
-            g
-        }
+        K::Power3 => three_pole(contact_no),
         K::Mcb1 => mcb(),
         K::Mcb2 => {
             let mut g = mcb();
@@ -652,19 +645,19 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         K::Fuse => vec![rect((-2.0, -5.0), (2.0, 5.0)), line((0.0, 10.0), (0.0, -10.0))],
         K::Isolator3 => {
             let mut g = three_pole(isolator_pole);
-            g.extend(hand(-2.0));
+            g.extend(hand(-12.0));
             g
         }
         K::Mcb3 => three_pole(mcb),
         K::Mpcb3 => {
             let mut g = three_pole(mpcb_pole);
-            g.extend(hand(-2.0));
+            g.extend(hand(-12.0));
             g
         }
         // The thermal elements in one box, the relay's housing.
         K::Overload3 => {
             let mut g = three_poles(overload_pole);
-            g.push(rect((-4.0, -4.0), (24.0, 4.0)));
+            g.push(rect((-14.0, -4.0), (14.0, 4.0)));
             g
         }
         K::Psu => {
@@ -763,11 +756,11 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         }
         K::Rcd4 => {
             let mut g = Vec::new();
-            for x in [0.0, 10.0, 20.0, 30.0] {
+            for x in [-10.0, 0.0, 10.0, 20.0] {
                 g.extend(shifted(contact_no(), x));
             }
-            g.extend(dashed(-2.0, 28.0, 0.5));
-            g.extend(rcd_release(15.0, 18.0, 20.0, 28.0));
+            g.extend(dashed(-12.0, 18.0, 0.5));
+            g.extend(rcd_release(5.0, 18.0, 10.0, 18.0));
             g
         }
         K::Ssrin => vec![
@@ -994,11 +987,10 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
             vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)]
         }
         K::Nc | K::Pbnc | K::Floatnc | K::Rollernc | K::Interlocknc | K::Pressurenc | K::Flownc => vec![t("11", 0.0, 10.0), t("12", 0.0, -10.0)],
-        K::Power3 => vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)],
         K::Power1 | K::Mcb1 | K::Fuse => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0)],
         K::Power2 | K::Mcb2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0)],
-        K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
-            vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("3", 10.0, 10.0), t("4", 10.0, -10.0), t("5", 20.0, 10.0), t("6", 20.0, -10.0)]
+        K::Power3 | K::Isolator3 | K::Mcb3 | K::Mpcb3 | K::Overload3 => {
+            vec![t("1", -10.0, 10.0), t("2", -10.0, -10.0), t("3", 0.0, 10.0), t("4", 0.0, -10.0), t("5", 10.0, 10.0), t("6", 10.0, -10.0)]
         }
         K::Psu => {
             vec![t("L", -10.0, 15.0), t("N", 0.0, 15.0), t("PE", 10.0, 15.0), plus("+", -5.0, -15.0), minus("-", 5.0, -15.0)]
@@ -1045,14 +1037,14 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         ],
         K::Rcbo2 | K::Rcd2 => vec![t("1", 0.0, 10.0), t("2", 0.0, -10.0), t("N1", 10.0, 10.0), t("N2", 10.0, -10.0)],
         K::Rcd4 => vec![
-            t("1", 0.0, 10.0),
-            t("2", 0.0, -10.0),
-            t("3", 10.0, 10.0),
-            t("4", 10.0, -10.0),
-            t("5", 20.0, 10.0),
-            t("6", 20.0, -10.0),
-            t("N1", 30.0, 10.0),
-            t("N2", 30.0, -10.0),
+            t("1", -10.0, 10.0),
+            t("2", -10.0, -10.0),
+            t("3", 0.0, 10.0),
+            t("4", 0.0, -10.0),
+            t("5", 10.0, 10.0),
+            t("6", 10.0, -10.0),
+            t("N1", 20.0, 10.0),
+            t("N2", 20.0, -10.0),
         ],
         // Drawn as a diode from A1 to A2.
         K::Ssrin => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
