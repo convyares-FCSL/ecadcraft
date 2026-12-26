@@ -95,14 +95,14 @@ pub fn number_unit(lower: &str) -> Option<(f64, &str)> {
     Some((decimal(num)?, unit))
 }
 
-/// Read `text` as the rating of a device of type `t`: its kind kept (a motor's phases, a
+/// Read `text` as the rating of a device of type `t`: its kind kept (a DC motor, a
 /// protective device's kind), its rating fields from the text.
 ///
 /// # Example
 /// ```
 /// use ecad_model::objects::devices::reading::{Reading, read};
-/// use ecad_model::objects::devices::{DeviceType, Motor, Phases};
-/// let m = DeviceType::Motor(Motor::empty(Phases::Three));
+/// use ecad_model::objects::devices::{DeviceType, Motor, MotorKind};
+/// let m = DeviceType::Motor(Motor::empty(MotorKind::ThreePhase));
 /// let Reading::Rating(r) = read(&m, "7,5kW 15.2A DOL") else { panic!() };
 /// assert_eq!(r.rating().as_deref(), Some("7.5 kW, 15.2 A, DOL"));
 /// assert!(matches!(read(&m, "7.5"), Reading::Ask(_)));
@@ -220,10 +220,15 @@ fn span(ps: &[String], i: usize, n: usize) -> String {
 }
 
 /// The pieces with a protective device's curve and current written together split apart: `C16`
-/// is `C` and `16 A`; an electronic circuit protector's currents by channel are one piece (`1: 4 a; 2: 6 a`).
+/// is `C` and `16 A`; an electronic circuit protector's currents by channel are one piece (`1: 4 a; 2: 6 a`); a DC motor's
+/// voltage without its `DC`, which says nothing more (`24 V DC`, `24 VDC`).
 fn expand(t: &DeviceType, ps: Vec<String>) -> Vec<String> {
     if t.as_protection().is_some_and(|p| p.as_electronic().is_some()) {
         return by_channel(ps);
+    }
+    if matches!(t, DeviceType::Motor(m) if m.kind == super::MotorKind::Dc) {
+        let volts = |p: String| p.strip_suffix("vdc").map(|n| format!("{n}v")).unwrap_or(p);
+        return ps.into_iter().filter(|p| p != "dc").map(volts).collect();
     }
     if !matches!(t, DeviceType::Protection(_)) {
         return ps;
@@ -460,7 +465,7 @@ fn who(t: &DeviceType) -> String {
         DeviceType::PowerSupply(super::PowerSupply::Psu(_)) => "power supply".into(),
         DeviceType::PowerSupply(super::PowerSupply::Transformer(_)) => "transformer".into(),
         DeviceType::Switching(s) if s.control().is_none() => "manual switch".into(),
-        DeviceType::Motor(m) => m.phases.label().to_string(),
+        DeviceType::Motor(m) => m.kind.label().to_string(),
         DeviceType::Switching(_)
         | DeviceType::Sensor(_)
         | DeviceType::Load(_)
@@ -478,7 +483,7 @@ fn who(t: &DeviceType) -> String {
 mod tests {
     use super::*;
     use crate::objects::devices::{
-        ElectronicProtector, FuseBank, Indicator, Load, Motor, OperatorKind, Output, Phases, PowerSupply, ProtectionKind as K, Sensing, Sensor,
+        ElectronicProtector, FuseBank, Indicator, Load, Motor, MotorKind, OperatorKind, Output, PowerSupply, ProtectionKind as K, Sensing, Sensor,
         SignalType, Transformer,
     };
 
@@ -493,7 +498,8 @@ mod tests {
 
     fn kind(k: &str) -> DeviceType {
         match k {
-            "motor" => DeviceType::Motor(Motor::empty(Phases::Three)),
+            "motor" => DeviceType::Motor(Motor::empty(MotorKind::ThreePhase)),
+            "dc motor" => DeviceType::Motor(Motor::empty(MotorKind::Dc)),
             "mcb" => DeviceType::Protection(K::Mcb.empty()),
             "rcd" => DeviceType::Protection(K::Rcd.empty()),
             "rcbo" => DeviceType::Protection(K::Rcbo.empty()),
@@ -520,6 +526,8 @@ mod tests {
         for (k, text, want) in [
             ("motor", "7,5kW 15.2A DOL", "7.5 kW, 15.2 A, DOL"),
             ("motor", "370 W", "0.37 kW"),
+            ("dc motor", "250 W 24 VDC 13 A 3000 rpm eff 80 %", "0.25 kW, 24 V, 13 A, 3000 rpm, eff 80 %"),
+            ("dc motor", "24 V DC 13 A", "24 V, 13 A"),
             ("mpcb", "2.5-4 A 50 kA", "2.5–4 A, 50 kA"),
             ("mpcb", "2,5–4A", "2.5–4 A"),
             ("overload", "2.5 A - 4 A class 10", "2.5–4 A, class 10"),
@@ -602,6 +610,7 @@ mod tests {
             ("motor", "91 %", "ask: whether 91 % is the efficiency; write eff 91 %"),
             ("motor", "cos φ", "ask: the power factor, for example cos φ"),
             ("motor", "24 VDC", "ask: the rated voltage as"),
+            ("dc motor", "24 V 50 Hz", "refused: "),
             ("motor", "400 V 230 V", "refused: '400 V 230 V' does not read: it gives the rated voltage twice"),
             ("motor", "cos φ 1.2", "ask: the power factor as a number more than 0 and at most 1"),
             ("motor", "20000 A", "refused: Rated current: a rating value of a three-phase motor is out of range"),

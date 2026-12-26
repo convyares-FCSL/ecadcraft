@@ -2,6 +2,7 @@
 //! factors and volt drop, worked out from the wire or cable, its table and its load. The
 //! protective device it is checked against is [`crate::circuits::protection`]'s.
 
+use super::paths::Paths;
 use super::supply::{Cores, SupplyFrom};
 use crate::circuits::*;
 /// Round half up to `dp` decimals.
@@ -395,7 +396,6 @@ pub struct Context {
     /// What the power supplies asked for feed.
     pub(super) walks: super::upstream::Walks,
     pub(super) parallel: super::upstream::Parallel,
-    pub(super) strips: super::upstream::Strips,
 }
 
 impl Context {
@@ -463,7 +463,6 @@ impl Context {
             traces: trace::Traces::new(doc),
             walks: Default::default(),
             parallel: Default::default(),
-            strips: Default::default(),
         }
     }
 }
@@ -652,7 +651,7 @@ pub(super) fn panel_temperature_at(doc: &Document, ctx: &mut Context, c: WireId)
 }
 
 /// Evaluate subject `s` with its trace result `found`.
-pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found: &Found) -> Rating {
+pub(crate) fn evaluate(doc: &Paths<'_>, ctx: &mut Context, s: RatedSubject, found: &Found) -> Rating {
     let circuit = s.circuit(doc);
     let mut issues = Vec::new();
     let mut factors = Vec::new();
@@ -1030,7 +1029,7 @@ fn currents(s: RatedSubject, load: Option<Load>, device: Option<&Device>, issues
 /// issue of its own; the rest are counted ([`super::kept::Kept`]'s tally).
 #[allow(clippy::too_many_arguments)]
 fn volt_drop_of(
-    doc: &Document, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
+    doc: &Paths<'_>, ctx: &Context, s: RatedSubject, inp: &CableInputs, (cores, supply): (&Cores, Result<(f64, &'static str, SupplyFrom), NoDrop>),
     sh: &Sheet, size: Option<f64>, (load, device): (Option<Load>, Option<&Device>), issues: &mut Vec<Issue>,
 ) -> Result<VoltDrop, Vec<NoDrop>> {
     let power = &ctx.loads.power.0;
@@ -1175,6 +1174,7 @@ pub fn subjects(doc: &Document, ctx: &Context) -> Vec<RatedSubject> {
 
 /// One subject's rating, traced now (the `ratings` command, the panels).
 pub fn rating_of(doc: &Document, s: RatedSubject) -> Rating {
+    let doc = &Paths::new(doc);
     let mut ctx = Context::new(doc);
     let found = ctx.traces.of(doc, s);
     evaluate(doc, &mut ctx, s, &found)

@@ -12,8 +12,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 The **Panels** workspace's first tab lists every location, in three panels:
 
 - **Enclosures:** one row a location: its enclosure's size (`no enclosure` without one), how many devices are
-  placed and still to place, its rails and the fullest one, its trunking and the fullest run, its heat (once
-  Calculations has worked it out), its layout page and its drawing from 3D. Double-click a row, or click its
+  placed and still to place, its rails and the fullest one, its trunking and the fullest run, its **Heat load (%)**
+  (its heat loss against its capacity, once Calculations has worked it out), its layout page and its drawing from 3D. Double-click a row, or click its
   page number, to open the page.
 - **Detail:** the picked enclosure's plate and door as they are laid out, with the devices still to place listed
   beside them.

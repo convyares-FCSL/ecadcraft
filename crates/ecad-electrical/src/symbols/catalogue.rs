@@ -154,6 +154,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Lamp, "Indicator lamp", &["lamp", "light", "pilot"], HEAD, def_id(12)).either_way(),
     st(K::Motor3, "Motor, 3-phase", &["motor"], HEAD, def_id(13)),
     st(K::Motor1, "Motor, single-phase", &["motor"], HEAD, def_id(14)),
+    st(K::Motordc, "Motor, DC", &["motor", "dc motor"], HEAD, def_id(23)),
     st(K::Trafo, "Transformer", &["control transformer"], HEAD, def_id(15)),
     st(K::TerminalBlock, "Terminal", &["terminal", "clamp"], Kind::TerminalBlock, def_id(16)),
     // A protective-earth terminal; it joins a strip like `connection_point`.

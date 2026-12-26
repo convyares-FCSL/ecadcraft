@@ -92,7 +92,7 @@ fn columns(names: &Names) -> Vec<Column> {
         read(RAIL_USE, ecad_text_macros::en!("panels.fullest_rail"), 150.0),
         read(TRUNKING, ecad_text_macros::en!("commands.actions.trunking"), 90.0),
         read(TRUNKING_FILL, ecad_text_macros::en!("panels.fullest_run"), 150.0),
-        read(HEAT, ecad_text_macros::en!("power.load_percent"), 150.0),
+        read(HEAT, ecad_text_macros::en!("panels.heat_load_percent"), 150.0),
         read(PAGE, ecad_text_macros::en!("devices.structure.layout_page"), 110.0),
         Column::read(FROM_3D.0, ecad_text_macros::en!("inspector.underlay_page.drawing_from_3d"), Width::Remainder),
     ];

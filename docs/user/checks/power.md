@@ -147,7 +147,7 @@ and no power`.
 unknown.
 
 **The rule.** One row for each motor under a source with a power, no rated current, and too little to work it out from: the voltage,
-the power factor and the efficiency are needed too ([A motor's figures](../devices.md#a-motors-figures)).
+the power factor (none for a DC motor) and the efficiency are needed too ([A motor's figures](../devices.md#a-motors-figures)).
 
 **What it leaves out.** A motor with no power either is counted under **Loads with no current data**.
 

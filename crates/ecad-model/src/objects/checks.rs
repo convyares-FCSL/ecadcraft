@@ -456,6 +456,8 @@ check_kinds! {
     /// A drawn cable whose cores land in more than one place at one end, or one core that runs apart from the others: a
     /// cable has two ends.
     CableEndPlaces = "cable-end-places", Cables, Warning, "Cable cores do not run between the same two places";
+    /// A wire between two enclosures that is in no cable.
+    WireBetweenEnclosures = "wire-between-enclosures", Cables, Warning, "Wire between two enclosures in no cable";
     /// A drawn cable end no gland type suits, by the cable's outer diameter, shield and armour.
     NoGland = "no-gland", Cables, Note, "Cable end no gland type suits";
     /// A gland picked by hand that does not suit its cable: its diameter, its shield or its armour.

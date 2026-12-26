@@ -16,6 +16,7 @@
 //!   others through it still has.
 //! - A bar straight across a pole of a device is that device's row ([`super::miswired`]), not one here.
 
+use crate::circuits::paths::Paths;
 use ecad_model::connectivity::supply::Supply;
 use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::id::PotentialId;
@@ -267,6 +268,7 @@ struct Upstream {
 /// Trace from `points` of net `id` towards the supply: from the load side of a fuse, breaker or contact to its line side,
 /// and through terminals and plugs.
 fn upstream(doc: &Document, id: NetKey, points: &[ConnectionPointId]) -> Upstream {
+    let doc = &Paths::new(doc);
     let mut up = Upstream::default();
     let mut next = points.to_vec();
     while let Some(t) = next.pop() {
@@ -285,7 +287,7 @@ fn upstream(doc: &Document, id: NetKey, points: &[ConnectionPointId]) -> Upstrea
 
 /// The points that feed point `t` through its device: the line side of its pole, a fuse bank's supply, a terminal's or a
 /// plug's other side. A contact crossed is added to `contacts`.
-fn supply_side(doc: &Document, t: ConnectionPointId, contacts: &mut BTreeSet<DeviceId>) -> Vec<ConnectionPointId> {
+fn supply_side(doc: &Paths<'_>, t: ConnectionPointId, contacts: &mut BTreeSet<DeviceId>) -> Vec<ConnectionPointId> {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Vec::new() };
     match doc.devices().get(&c).map(|d| &d.device_type) {
         Some(DeviceType::TerminalStrip(_)) => match step(doc, t) {

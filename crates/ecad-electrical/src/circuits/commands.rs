@@ -4,6 +4,7 @@
 //! engine's runner reads and writes the CSV files `ratingtable` names, commits the ops and answers in
 //! JSON.
 
+use crate::circuits::paths::Paths;
 use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef, is_name};
 use ecad_model::objects::wire::{InstallMethod, SupplySystem};
@@ -666,14 +667,16 @@ pub(super) fn from_supply(
     doc: &Document, ctx: &mut circuits::circuit::Context, tree: &circuits::load_tree::LoadTree, to: &std::collections::BTreeSet<ecad_model::NetKey>,
 ) -> circuits::from_supply::FromSupply {
     use circuits::from_supply::{FromSupply, Own};
+    let paths = &Paths::new(doc);
     FromSupply::new(doc, tree, to, &mut |s| {
-        let found = ctx.traces.of(doc, s);
-        Own::of(Some(&circuits::circuit::evaluate(doc, ctx, s, &found)))
+        let found = ctx.traces.of(paths, s);
+        Own::of(Some(&circuits::circuit::evaluate(paths, ctx, s, &found)))
     })
 }
 
 /// The results of `subjects`, each with its volt drop from the supply.
 fn rated(doc: &Document, subjects: &[RatedSubject]) -> Vec<RatingRow> {
+    let doc = &Paths::new(doc);
     let mut ctx = circuits::circuit::Context::new_without_power(doc);
     let tree = circuits::load_tree::tree(doc);
     ctx.set_power(std::sync::Arc::new(circuits::load::NetLoads::of(doc, &tree)));

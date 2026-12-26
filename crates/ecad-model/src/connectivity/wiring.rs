@@ -123,7 +123,7 @@ pub struct PotentialDef {
     /// `false`: every net of this potential is numbered with the prefix alone, shared and exempt
     /// from the duplicate check (`PE`).
     pub numbered: bool,
-    /// What feeds it, when typed; never inferred from the name.
+    /// What feeds it, when known: filled in from its name when it is made ([`super::potential_names`]), then as typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<super::supply::Supply>,
     /// Its supply is the project's incoming one and changes with it, whatever voltage that is; left out when its supply is
@@ -339,17 +339,18 @@ fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
     crate::naming::id::PotentialId(h)
 }
 
-fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: PotentialKind) -> PotentialDef {
+fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDef {
+    let said = super::potential_names::said_by(name.as_str());
     PotentialDef {
         id: named_id(name.as_str(), 0),
         name,
         prefix: Some(prefix),
         numbered,
-        supply: None,
+        supply: said.supply,
         follows_incoming: false,
         checked: true,
         name_at_ends: false,
-        kind: Some(kind),
+        kind: said.kind,
         fed_by: None,
         protected_at: None,
         minimum_size: None,
@@ -357,18 +358,18 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool, kind: Potentia
     }
 }
 
-/// The default potentials table (IEC 60445 and 60204-1 practice), each with its kind. Their colours and cross-sections are the
+/// The default potentials table (IEC 60445 and 60204-1 practice), each with the kind and the voltage its name says. Their colours and cross-sections are the
 /// built-in wire types'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
-        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true, PotentialKind::Return),
-        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false, PotentialKind::Earth),
-        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true, PotentialKind::Line),
-        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true, PotentialKind::Return),
+        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true),
+        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true),
+        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true),
+        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true),
+        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true),
+        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false),
+        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true),
+        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true),
     ]
 }
 

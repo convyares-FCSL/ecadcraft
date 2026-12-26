@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::paths::Paths;
 use ecad_model::document::effect::Effect;
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
 use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Node, ObjectRef, Subject};
@@ -56,6 +57,7 @@ pub struct PowerView {
 impl PowerView {
     /// The whole tree, from scratch (first show).
     pub fn build(doc: &Document) -> Self {
+        let doc = &Paths::new(doc);
         let mut v = PowerView::default();
         for (key, ty) in load_tree::sources(doc) {
             v.walk(doc, key, ty);
@@ -86,7 +88,7 @@ impl PowerView {
     }
 
     /// Walk source `key` from its outputs and index the points of the nets it walked.
-    fn walk(&mut self, doc: &Document, key: SourceKey, ty: SourceType) {
+    fn walk(&mut self, doc: &Paths<'_>, key: SourceKey, ty: SourceType) {
         self.forget(&key);
         let walk = load_tree::walk_source(doc, &key, ty);
         let conn = doc.connectivity();
@@ -121,7 +123,7 @@ impl PowerView {
     }
 
     /// The tree as read: the walks, then the potentials attached through.
-    fn attach(&mut self, doc: &Document) {
+    fn attach(&mut self, doc: &Paths<'_>) {
         let mut tree = LoadTree { sources: self.base.clone(), ..LoadTree::default() };
         load_tree::attach_through(doc, &mut tree);
         self.reached |= tree != self.tree;
@@ -172,6 +174,7 @@ impl PowerView {
             *self = PowerView { reached: true, ..PowerView::build(doc) };
             return;
         }
+        let doc = &Paths::new(doc);
         let mut dirty: BTreeSet<SourceKey> = BTreeSet::new();
         for p in &scope.points {
             dirty.extend(self.by_point.get(p).into_iter().flatten().cloned());

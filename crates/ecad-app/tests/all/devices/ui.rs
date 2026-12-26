@@ -46,7 +46,7 @@ fn zoom(h: &mut H) {
 fn every_starter_symbol_on_one_page() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    // The 19 device symbols of the Basic family; tagless symbols such as the continuation are not
+    // The 20 device symbols of the Basic family; tagless symbols such as the continuation are not
     // devices, and the other families have their own tests.
     let devices = ecad_electrical::symbols::catalogue::STARTERS
         .iter()
@@ -61,7 +61,7 @@ fn every_starter_symbol_on_one_page() {
         ok(&mut h, &format!(r#"place {{"symbol":"{}","at":[{x},{y}]}}"#, s.key));
     }
     let d = doc(&mut h);
-    assert_eq!(d.devices().len(), 19);
+    assert_eq!(d.devices().len(), 20);
     zoom(&mut h);
     save(&h, &deltas, "018-symbols-all.png");
 }

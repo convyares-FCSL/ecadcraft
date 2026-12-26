@@ -173,6 +173,7 @@ ecad_model::word_enum! {
         Lamp,
         Motor3,
         Motor1,
+        Motordc,
         Trafo,
         TerminalBlock,
         TerminalBlockPe,
@@ -406,7 +407,7 @@ impl StarterKey {
             | K::Leveltx
             | K::Gastx
             | K::Rtd3 => DeviceGroup::Sensor,
-            K::Motor1 | K::Motor3 => DeviceGroup::Motor,
+            K::Motor1 | K::Motor3 | K::Motordc => DeviceGroup::Motor,
             K::Heater | K::Valve | K::Valve2 => DeviceGroup::Load,
             K::Lamp => DeviceGroup::Indicator,
             K::TerminalBlock
@@ -531,6 +532,7 @@ impl StarterKey {
             | K::Lamp
             | K::Motor3
             | K::Motor1
+            | K::Motordc
             | K::Trafo
             | K::TerminalBlock
             | K::TerminalBlockPe
@@ -906,10 +908,17 @@ impl Starter {
             }
             return t;
         }
-        // A motor's phases are its symbol's.
+        // What a motor runs on is its symbol's.
         if let DeviceType::Motor(_) = t {
-            use ecad_model::objects::devices::{Motor, Phases};
-            return DeviceType::Motor(Motor::empty(if self.key == K::Motor1 { Phases::Single } else { Phases::Three }));
+            use ecad_model::objects::devices::{Motor, MotorKind};
+            let kind = if self.key == K::Motor1 {
+                MotorKind::SinglePhase
+            } else if self.key == K::Motordc {
+                MotorKind::Dc
+            } else {
+                MotorKind::ThreePhase
+            };
+            return DeviceType::Motor(Motor::empty(kind));
         }
         // An indicator's signal is a starter default, stored when it is created: a
         // lamp is steady. Its colour starts empty.

@@ -18,7 +18,7 @@
 //! [`crate::launch`]).
 
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use craft_control::client::{CallError, Connection};
 use ecad_engine::agent::bridge::{ALLOWED_METHODS, SAY_HELLO, not_offered};
@@ -149,6 +149,7 @@ fn refused_in(v: &Value) -> Refused {
 fn call(port: u16, method: &str, params: &Value) -> Result<Value, Failure> {
     let mut window = Connection::new(channel::app(), &addr(port), None);
     let ask = |window: &mut Connection| window.ask(method, params.clone()).map_err(|e| Failure::unanswered(&e));
+    let asked = Instant::now();
     let mut v = ask(&mut window)?;
     if v.get("id").is_none() {
         window.disconnect();
@@ -160,12 +161,16 @@ fn call(port: u16, method: &str, params: &Value) -> Result<Value, Failure> {
     if v["running"] != json!(true) {
         return Failure::of_reply(&v);
     }
-    // Its wait is over: take it back, unless the window has begun it.
+    // Nobody waits for its reply any more. Before the wait is over that is because the window let go of it as it closed,
+    // which the window's end of the channel may not have heard of yet when it answers below.
+    let let_go = asked.elapsed() < channel::REPLY_WAIT;
+    // Take it back, unless the window has begun it.
     match window.cancel(json!({})) {
         Ok(r) if !r["cancelled"].is_null() => Err(Failure::NotBegun),
         Ok(r) if r["reply"]["error"] == json!(NO_REPLY_MADE) => Err(Failure::ClosedDuring),
         // It ended meanwhile, and its own reply is here.
         Ok(r) if r["reply"].is_object() => Failure::of_reply(&r["reply"]),
+        _ if let_go => Err(Failure::ClosedDuring),
         _ => Err(Failure::Late),
     }
 }
@@ -346,6 +351,30 @@ mod tests {
         drop(request);
         assert_eq!(caller.join().unwrap(), Err(Failure::ClosedDuring));
         window.revoke();
+    }
+
+    /// The window lets go of a call it began, and its end of the channel still takes the call for running when it is asked
+    /// to take it back: the wait was not over, so the window closed.
+    #[test]
+    fn a_call_let_go_before_its_wait_is_over_is_never_late() {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let window = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(conn.try_clone().unwrap()).lines();
+            let mut methods = Vec::new();
+            for answer in [json!({"ok": false, "running": true}), json!({"ok": false, "cancellable": false, "error": "cannot be cancelled"})] {
+                let asked: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+                let mut answer = answer;
+                answer["id"] = asked["id"].clone();
+                writeln!(conn, "{answer}").unwrap();
+                methods.push(asked["method"].clone());
+            }
+            methods
+        });
+        assert_eq!(call(port, "ecad.execute", &json!({})), Err(Failure::ClosedDuring));
+        assert_eq!(window.join().unwrap(), [json!("ecad.execute"), json!("control.cancel")]);
     }
 
     /// A window that takes a call and closes without a reply gets it once: it may have run it.

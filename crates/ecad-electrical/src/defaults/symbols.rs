@@ -77,6 +77,7 @@ prefixes! {
     LAMP = Lamp "lamp", "Indicator lamp";
     MOTOR3 = Motor3 "motor3", "Motor, 3-phase";
     MOTOR1 = Motor1 "motor1", "Motor, single-phase";
+    MOTORDC = Motordc "motordc", "Motor, DC";
     TRAFO = Trafo "trafo", "Transformer";
     TERMINAL_BLOCK = TerminalBlock "terminal_block", "Terminal";
     TERMINAL_BLOCK_PE = TerminalBlockPe "terminal_block_pe", "PE terminal";

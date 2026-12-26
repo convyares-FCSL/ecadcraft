@@ -228,6 +228,7 @@ impl Connector {
             | K::Lamp
             | K::Motor3
             | K::Motor1
+            | K::Motordc
             | K::Trafo
             | K::TerminalBlock
             | K::TerminalBlockPe
@@ -702,6 +703,7 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         ],
         K::Motor3 => motor("3~", &[((-10.0, 15.0), (-5.0, 8.66)), ((0.0, 15.0), (0.0, 10.0)), ((10.0, 15.0), (5.0, 8.66))]),
         K::Motor1 => motor("1~", &[((-5.0, 15.0), (-5.0, 8.66)), ((5.0, 15.0), (5.0, 8.66))]),
+        K::Motordc => motor("=", &[((-5.0, 15.0), (-5.0, 8.66)), ((5.0, 15.0), (5.0, 8.66))]),
         K::Trafo => {
             // Where x = ±5 meets each circle of radius 6 around (0, ±4.5).
             let y = 4.5 + (36.0_f64 - 25.0).sqrt();
@@ -998,6 +1000,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         K::Lamp => vec![plus("X1", 0.0, 10.0), minus("X2", 0.0, -10.0)],
         K::Motor3 => vec![t("U1", -10.0, 15.0), t("V1", 0.0, 15.0), t("W1", 10.0, 15.0), t("PE", 20.0, 15.0)],
         K::Motor1 => vec![t("U1", -5.0, 15.0), t("U2", 5.0, 15.0), t("PE", 20.0, 15.0)],
+        K::Motordc => vec![t("A1", -5.0, 15.0), t("A2", 5.0, 15.0), t("PE", 20.0, 15.0)],
         K::Trafo => vec![t("1U1", -5.0, 15.0), t("1U2", 5.0, 15.0), t("2U1", -5.0, -15.0), t("2U2", 5.0, -15.0)],
         K::TerminalBlock | K::TerminalBlockPe => vec![t("1", 0.0, 0.0)],
         // No label: a continuation shows no connection point name. Its tail and its tip are two places to land one point:

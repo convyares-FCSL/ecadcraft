@@ -211,7 +211,7 @@ fn the_demo_nets_and_wire_numbers() {
             "NoPart 5 trunking 1 on +CP1",
             "NoPart 5 rail 1 on +CP1",
             // Counts: required fields left blank (one row per field), wires and cables with no rating data,
-            // loads with no current data, potentials with no supply typed.
+            // loads with no current data, potentials with no supply typed (24V has the one its name says).
             "RequiredBlank  1 device has no Description",
             "RequiredBlank  15 devices have no Function",
             "RequiredBlank  10 parts have no Manufacturer",
@@ -236,7 +236,6 @@ fn the_demo_nets_and_wire_numbers() {
             "PowerNoSupply  L1 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L2 has no supply typed; power on its nets gives no current",
             "PowerNoSupply  L3 has no supply typed; power on its nets gives no current",
-            "PowerNoSupply  24V has no supply typed; power on its nets gives no current",
         ],
         "{checks:#?}"
     );

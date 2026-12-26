@@ -250,12 +250,12 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // want of a length and of a supply for its potentials), the panel
     // trunking's fill. -W01 continues on page 4: no orphan reference, no loose
     // lines, every core landed at both ends. Seven `no-rating` rows, for the demo's devices with no typed rating (as
-    // the MCP demo test lists). Eight power rows: -Q03 has loads and no rated current, its loads have no current data,
-    // so -G01 and -Q11 are not checked against their capacity, and L1, L2, L3 and 24V have no supply typed. Eleven `no-part` rows: the demo buys parts for its supply, motor and
+    // the MCP demo test lists). Seven power rows: -Q03 has loads and no rated current, its loads have no current data,
+    // so -G01 and -Q11 are not checked against their capacity, and L1, L2 and L3 have no supply typed (24V has the one its name says). Eleven `no-part` rows: the demo buys parts for its supply, motor and
     // starter only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    assert_eq!(rows.len(), 54, "{rows:?}");
-    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 8, "{rows:?}");
+    assert_eq!(rows.len(), 53, "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(
         rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity

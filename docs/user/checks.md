@@ -307,6 +307,7 @@ calculate is in [circuits.md](circuits.md).
 | [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
 | [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |
 | [Cable cores do not run between the same two places](checks/cables.md#cable-cores-do-not-run-between-the-same-two-places) | `cable-end-places` | Warning |
+| [Wire between two enclosures in no cable](checks/cables.md#wire-between-two-enclosures-in-no-cable) | `wire-between-enclosures` | Warning |
 | [Cable end no gland type suits](checks/cables.md#cable-end-no-gland-type-suits) | `no-gland` | Note |
 | [Gland that does not suit its cable](checks/cables.md#gland-that-does-not-suit-its-cable) | `gland-unsuited` | Warning |
 | [Cable value ECAD does not read](checks/cables.md#cable-value-ecad-does-not-read) | `cable-bad-value` | Warning |
