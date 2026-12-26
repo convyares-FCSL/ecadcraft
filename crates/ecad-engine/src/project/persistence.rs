@@ -109,9 +109,6 @@ impl MemoryStore {
 pub const SAVE_UNAVAILABLE: &str = "Saving is not available in the ECAD desktop app: project persistence is not implemented. \
 Nothing was written and the project is still unsaved. Closing it discards the design.";
 
-/// What Save As says when the new file has no history: the old one is damaged, cannot be read, or is somebody else's.
-const WITHOUT_HISTORY: &str = "The new file holds the drawing as it is now, without its earlier history, which could not be copied.";
-
 /// What a paste needs of the page objects were put on the clipboard from, taken then: that page's objects
 /// ([`crate::translate::ClipPage`]), the page, and how its drawing's entities map to them.
 #[derive(Debug, Clone)]
@@ -278,7 +275,7 @@ impl Project {
     }
 
     /// Bind the project to the file at `path`: its name, and every open page's path and title.
-    fn bind(&mut self, pg: &mut Pages<'_>, path: &str) {
+    pub(super) fn bind(&mut self, pg: &mut Pages<'_>, path: &str) {
         self.path = Some(path.to_string());
         self.name = file_stem(path);
         let pages: Vec<(PageId, u64)> = self.pages.iter().filter_map(|(p, v)| v.uid.map(|u| (*p, u))).collect();
@@ -296,8 +293,8 @@ impl Project {
         self.save_to_file(pg, path, save_as).map_err(|e| EngineError::Other(format!("{} was not saved: {e}", self.name)))
     }
 
-    /// Save or Save As to disk (`Persistence::File`); the outcome is recorded as a [`EventKind::Saved`] or
-    /// [`EventKind::SaveFailed`] event either way.
+    /// Write the project's own file, or with `save_as` a new one at `path`, and wait for it (`Persistence::File`); the
+    /// outcome is recorded as a [`EventKind::Saved`] or [`EventKind::SaveFailed`] event either way.
     ///
     /// # Errors
     /// [`ProjectFileError`]: Save As with no path, a refused path, a read-only project, a file replaced since it
@@ -305,73 +302,28 @@ impl Project {
     /// failure to write.
     pub(crate) fn save_to_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> Result<Value, ProjectFileError> {
         self.settle_write(pg);
-        let head = self.ledger.head();
-        let what = if save_as { "saveas" } else { "write" };
-        let target = path.filter(|p| !p.trim().is_empty());
-        let last = |p: &Self| p.ledger.log().last().map(|t| t.id);
-        let was = last(self);
-        let mut standing = Standing::There;
-        let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
-            None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
-            None => self.save_own_file().map(|()| (None, None)).map_err(|e| {
-                standing = Standing::of(&e);
-                e.into()
-            }),
-            Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
-                self.storage.history_check.stop();
-                self.storage.daily_copy.stop();
-                self.storage.autosave.forget_check();
-                let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
-                Ok((
-                    Some(p),
-                    match w {
-                        ecad_file::binding::Written::Confirmed => None,
-                        ecad_file::binding::Written::Unconfirmed(m) => Some(m),
-                    },
-                ))
-            }),
-        };
-        let r = match r {
-            Ok((new_path, unconfirmed)) => {
-                if let Some(p) = &new_path {
-                    self.bind(pg, p);
+        let r = match path.filter(|p| !p.trim().is_empty()) {
+            Some(p) => self.save_as_now(pg, p),
+            None if save_as => self.save_as_now(pg, ""),
+            None => match self.save_own_file() {
+                Ok(()) => {
+                    self.file_written(pg, "write");
+                    Ok(())
                 }
-                if was != last(self) {
-                    // The new file's history is one step: undo and every view start from it.
-                    pg.echo(WITHOUT_HISTORY.to_string());
-                    self.adopt_branch(pg, self.ledger.clone(), Default::default()).map_err(|e| ProjectFileError::Other(e.to_string()))?;
-                }
-                if new_path.is_some() {
-                    self.journal_follows_file(pg);
-                }
-                match unconfirmed {
-                    None => Ok(()),
-                    Some(m) => {
-                        // The next write confirms it; until then it is not in the file for certain.
-                        self.write_failed(pg, &m, Standing::There, std::time::Instant::now());
-                        Err(ProjectFileError::Unconfirmed(m))
+                Err(e) => {
+                    let standing = Standing::of(&e);
+                    let e = ProjectFileError::from(e);
+                    if self.storage.file.writable() {
+                        self.write_failed(pg, &e.to_string(), standing, std::time::Instant::now());
+                    } else {
+                        self.events.record(EventKind::SaveFailed, Some("write"), self.ledger.head(), None, e.to_string());
                     }
+                    Err(e)
                 }
-            }
-            Err(e) => Err(e),
-        };
-        let shown = self.path.clone().unwrap_or_default();
-        let result = match r {
-            Ok(()) => {
-                self.file_written(pg, what);
-                Ok(json!({"saved": true, "persisted": self.ledger.persisted(), "path": shown}))
-            }
-            Err(e) if target.is_none() && self.storage.file.writable() => {
-                self.write_failed(pg, &e.to_string(), standing, std::time::Instant::now());
-                Err(e)
-            }
-            Err(e) => {
-                self.events.record(EventKind::SaveFailed, Some(what), head, None, e.to_string());
-                Err(e)
-            }
+            },
         };
         self.sync_saved(pg);
-        result
+        r.map(|()| json!({"saved": true, "persisted": self.ledger.persisted(), "path": self.path.clone().unwrap_or_default()}))
     }
 
     /// Keep each open page's `saved` pointer in step with whether closing would lose work, so the

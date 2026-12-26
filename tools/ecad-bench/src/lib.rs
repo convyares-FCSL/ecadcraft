@@ -34,6 +34,7 @@ pub(crate) mod release;
 pub mod report;
 pub(crate) mod reports;
 pub mod rich;
+pub mod save_as;
 pub mod saves;
 pub(crate) mod strips;
 pub mod styles;

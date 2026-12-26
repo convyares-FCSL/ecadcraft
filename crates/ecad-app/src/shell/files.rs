@@ -307,6 +307,9 @@ impl App {
         let Some(p) = self.project.clone().filter(|_| self.project_open()) else { return false };
         p.start_rest(&mut self.cad.session);
         let waits = p.still_writing(&mut self.cad.session, UNNOTICED);
+        if !self.follow_copy() {
+            return true;
+        }
         self.report_saves();
         self.files.leaving = waits.then_some(how);
         waits
@@ -323,6 +326,9 @@ impl App {
             return;
         }
         ctx.request_repaint();
+        if !self.follow_copy() {
+            return;
+        }
         if how == Leaving::Window {
             self.files.leaving = Some(Leaving::Ready);
             self.cad.quit_requested = true;
@@ -366,14 +372,7 @@ impl App {
     /// # Errors
     /// As [`App::save_as`]; [`ecad_engine::file::SaveAsRefused::Exists`] when another file is there.
     pub(crate) fn save_as_checked(&mut self, path: &str, replace: bool) -> Result<(), ecad_engine::file::SaveAsError> {
-        use ecad_engine::file::SaveAsError;
-        self.focus_project().map_err(|e| SaveAsError::Failed(e.to_string()))?;
-        let target = self.resolve_ecad(path).map_err(|e| SaveAsError::Failed(e.to_string()))?;
-        // Without a known home the default folder cannot be made; the save goes on and reports what it finds.
-        if let Ok(default) = self.resolve(&crate::shell::host::host().default_folder) {
-            ecad_engine::ensure_default_folder(std::path::Path::new(&target), &default).map_err(|e| SaveAsError::Failed(format!("{target}: {e}")))?;
-        }
-        let own = self.status().and_then(|s| s.file.path).map(PathBuf::from);
+        let (target, own) = self.save_as_target(path)?;
         let r = ecad_engine::save_project_as(&mut self.cad.session, std::path::Path::new(&target), own.as_deref(), replace);
         match &r {
             Ok(v) => {
@@ -387,6 +386,93 @@ impl App {
         }
         self.after_logic();
         r.map(|_| ())
+    }
+
+    /// The file a Save As `path` makes, its folder made if it is ECAD's own, and the project's file now.
+    fn save_as_target(&mut self, path: &str) -> Result<(String, Option<PathBuf>), ecad_engine::file::SaveAsError> {
+        use ecad_engine::file::SaveAsError;
+        self.focus_project().map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        let target = self.resolve_ecad(path).map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        // Without a known home the default folder cannot be made; the save goes on and reports what it finds.
+        if let Ok(default) = self.resolve(&crate::shell::host::host().default_folder) {
+            ecad_engine::ensure_default_folder(std::path::Path::new(&target), &default).map_err(|e| SaveAsError::Failed(format!("{target}: {e}")))?;
+        }
+        Ok((target, self.status().and_then(|s| s.file.path).map(PathBuf::from)))
+    }
+
+    /// Start [`App::save_as_checked`] and go on working while the new file is made; [`App::follow_copy`] says how it
+    /// ended. A run without a window has no frames to follow it, and waits.
+    ///
+    /// # Errors
+    /// As [`App::save_as_checked`], for what is known before anything is written.
+    pub(crate) fn start_save_as(&mut self, path: &str, replace: bool) -> Result<(), ecad_engine::file::SaveAsError> {
+        use ecad_engine::file::SaveAsError;
+        if self.builds_inline {
+            return self.save_as_checked(path, replace);
+        }
+        let (target, own) = self.save_as_target(path)?;
+        if !replace {
+            ecad_engine::file::replaces_nothing(std::path::Path::new(&target), own.as_deref())?;
+        }
+        let p = self.project.clone().ok_or_else(|| SaveAsError::Failed("no ECAD project is open".into()))?;
+        p.start_save_as(&mut self.cad.session, &target).map_err(|e| SaveAsError::Failed(e.to_string()))?;
+        self.files.copying = true;
+        Ok(())
+    }
+
+    /// The new file is being made, or is there: `closing`, a close that asked for it, goes on once it is there.
+    pub(crate) fn once_copied(&mut self, closing: Option<Closing>) {
+        let Some(closing) = closing else { return };
+        if self.files.copying {
+            self.files.after_copy = Some(AfterCopy::Close(closing));
+            return;
+        }
+        // Saved: let the page view carry on closing (its Save finds nothing left to write).
+        self.cad.closing = Some(closing);
+        self.cad.answer_close(Choice::Save);
+        self.after_logic();
+    }
+
+    /// Take the outcome of the Save As under way once it has ended, and go on with what waited for it. One that failed
+    /// is said in a dialog, and nothing closes. Whether nothing failed. Called every frame.
+    pub(crate) fn follow_copy(&mut self) -> bool {
+        if !self.files.copying {
+            return true;
+        }
+        let Some(p) = self.project.clone().filter(|_| self.project_open()) else {
+            (self.files.copying, self.files.after_copy) = (false, None);
+            return true;
+        };
+        let ended = p.take_save_as(&mut self.cad.session);
+        if ended.is_none() && p.still_copying(&mut self.cad.session, std::time::Duration::ZERO) {
+            return true;
+        }
+        self.report_saves();
+        self.files.copying = false;
+        let after = self.files.after_copy.take();
+        let failed = ended.and_then(Result::err);
+        if let Some(e) = &failed {
+            self.dialogs.notice = Some(match e {
+                // The new file is there and the project in it: only the disk did not confirm it.
+                ProjectFileError::Unconfirmed(_) => e.to_string(),
+                _ => {
+                    let name = self.status().map(|s| s.name).unwrap_or_default();
+                    tr!("shell.files.name_was_not_saved_as", name = name, e = e.to_string())
+                }
+            });
+            let closing = self.files.leaving.take().is_some() || !matches!(after, None | Some(AfterCopy::SaveAs(None)));
+            if closing {
+                self.files.after_close = None;
+                self.cad.session.echo(tr!("shell.files.close_cancelled_the_ecad_project_stays"));
+            }
+        }
+        match after {
+            Some(AfterCopy::Close(closing)) if failed.is_none() => self.once_copied(Some(closing)),
+            Some(AfterCopy::SaveAs(closing)) if failed.is_none() => self.save_as_with(closing),
+            _ => {}
+        }
+        self.sync_keep_open();
+        failed.is_none()
     }
 
     /// Make a page of the project the active document (Save and Save As act on it).
@@ -427,8 +513,12 @@ impl App {
         self.save_as_with(None);
     }
 
-    /// Save As, with the close that waits for it (if any).
+    /// Save As, with the close that waits for it (if any). While another is under way it is asked for once that has ended.
     pub(crate) fn save_as_with(&mut self, closing: Option<Closing>) {
+        if self.files.copying {
+            self.files.after_copy = Some(AfterCopy::SaveAs(closing));
+            return;
+        }
         if self.can_pick() {
             self.files.pick_close = closing;
             self.choose_file(crate::shell::pick::PickFor::SaveAs);
@@ -437,9 +527,11 @@ impl App {
         }
     }
 
-    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's).
+    /// Whether a Save As that a close waits for is being asked (the path dialog or the system's) or made.
     pub(crate) fn save_as_for_close(&self) -> bool {
-        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some()) || self.files.pick_close.is_some()
+        self.files.dialog.as_ref().is_some_and(|d| d.then_close.is_some())
+            || self.files.pick_close.is_some()
+            || !matches!(self.files.after_copy, None | Some(AfterCopy::SaveAs(None)))
     }
 
     /// Open from the menus and Home: the system's Open dialog first, and the current project closes only once a
@@ -563,7 +655,7 @@ impl App {
             DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
-                match self.save_as_checked(&path, replace) {
+                match self.start_save_as(&path, replace) {
                     Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(t))) => {
                         d.confirmed_replace = Some(path.clone());
                         Err(AppError::refused(format!("{} already exists. Press Save again to replace it.", t.display())))
@@ -573,14 +665,7 @@ impl App {
             }
         };
         match r {
-            Ok(()) => {
-                if let Some(closing) = d.then_close {
-                    // Saved: let the page view carry on closing (its Save finds nothing left to write).
-                    self.cad.closing = Some(closing);
-                    self.cad.answer_close(Choice::Save);
-                    self.after_logic();
-                }
-            }
+            Ok(()) => self.once_copied(d.then_close),
             Err(e) => {
                 // A failed save is shown in the dialog itself, not twice.
                 self.dialogs.notice = None;
@@ -633,7 +718,12 @@ impl App {
                     if command.as_deref() == Some("saveas") {
                         let said = tr!("shell.files.saved_to_path", path = path.clone());
                         self.cad.session.echo(said.to_string());
-                        self.say_in_passing(said.to_string());
+                        if self.files.copying {
+                            // A tool may be running: the line of its own prompt is left alone.
+                            self.files.say = Some(tr!("shell.files.saved_as_name", name = crate::shell::status_bar::name_of(&path)));
+                        } else {
+                            self.say_in_passing(said.to_string());
+                        }
                     }
                     let h = crate::shell::host::host();
                     self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), crate::shell::status_bar::Since::Saved));

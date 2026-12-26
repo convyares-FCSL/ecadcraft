@@ -88,6 +88,26 @@ fn main() -> ExitCode {
             }
         };
     }
+    // `--save-as <file>`: Save As, the whole of it and how long it keeps the window's thread.
+    if let [flag, file] = args.as_slice()
+        && flag == "--save-as"
+    {
+        let scratch = std::env::temp_dir().join(format!("ecad-bench-save-as-{}", std::process::id()));
+        let r = std::fs::create_dir_all(&scratch)
+            .map_err(|e| e.to_string())
+            .and_then(|()| ecad_bench::save_as::measure(std::path::Path::new(file), ecad_bench::measure::RUNS, &scratch));
+        let _ = std::fs::remove_dir_all(&scratch);
+        return match r {
+            Ok(t) => {
+                println!("Save As {:.1} ms, of it the window's thread {:.1} ms at the longest", t.whole_ms, t.window_ms);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // `--saves <file>`: writing 1 to 1000 changes to the file at once, and to the recovery journal.
     if let [flag, file] = args.as_slice()
         && flag == "--saves"

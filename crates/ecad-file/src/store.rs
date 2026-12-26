@@ -105,7 +105,11 @@ impl Store {
     /// [`StoreError::Refused`] when `path` exists; the file could not be created (it is then
     /// removed).
     pub fn create(path: &std::path::Path) -> Result<Self, StoreError> {
-        let me = Self { db: Database::create(path)? };
+        Self::fresh(path, Database::create(path)?)
+    }
+
+    fn fresh(path: &std::path::Path, db: Database) -> Result<Self, StoreError> {
+        let me = Self { db };
         // The file is ours from here: a failure removes it.
         if let Err(e) = me.init() {
             drop(me);
@@ -113,6 +117,22 @@ impl Store {
             return Err(e);
         }
         Ok(me)
+    }
+
+    /// [`Store::create`] for a file made under a temporary name, without flushes ([`Database::create_unflushed`]).
+    ///
+    /// # Errors
+    /// As [`Store::create`].
+    pub fn create_unflushed(path: &std::path::Path) -> Result<Self, StoreError> {
+        Self::fresh(path, Database::create_unflushed(path)?)
+    }
+
+    /// Open a file [`Store::create_unflushed`] made again, still without flushes.
+    ///
+    /// # Errors
+    /// The file could not be opened or is not a redb database.
+    pub fn open_unflushed(path: &std::path::Path) -> Result<Self, StoreError> {
+        Ok(Self { db: Database::open_unflushed(path)? })
     }
 
     /// Open the project database at `path` as it is: for writing, but nothing is written yet, and a file that needs

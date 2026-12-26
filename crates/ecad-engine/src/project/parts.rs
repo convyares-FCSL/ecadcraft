@@ -12,7 +12,9 @@ use super::{Change, MemoryStore, Persistence};
 
 /// The project's file side: where it is saved and what opening reported.
 pub struct Storage {
-    /// The writes that put the work in the file by themselves. First, so that it is dropped before the file's lock.
+    /// The Save As under way; before the file for the same reason as the writes.
+    pub(super) save_as: super::save_as::SaveAs,
+    /// The writes that put the work in the file by themselves. Before it, so that it is dropped before the file's lock.
     pub(super) autosave: super::autosave::Autosave,
     /// The check of the file's history beside the open project; before the file for the same reason.
     pub(super) history_check: super::history_check::Running,

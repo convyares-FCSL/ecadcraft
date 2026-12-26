@@ -812,7 +812,7 @@ handle opened for attributes only, so the malware scanner does not re-read the w
 
 **Save As** (and a new project's file) writes a temporary file beside the target: a copy of the current file's
 rows, then the pending transactions. It compacts it (`Database::compact()`, which returns free pages and leaves out
-garbage chunks), renames it over the target and flushes the folder; the previous file's lock is released only
+garbage chunks), flushes it once, renames it over the target and flushes the folder; the previous file's lock is released only
 after that. Nothing compacts on a write or on close.
 
 ### Merges
