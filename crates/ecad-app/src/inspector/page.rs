@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::pages::front::Block;
-use ecad_electrical::reports::commands::report::{ReportCmd, ReportParams};
+use ecad_electrical::reports::commands::report::{ReportCmd as Report, ReportParams};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
@@ -425,7 +425,7 @@ fn act(t: &mut App, v: &PageView, d: Do) {
             Ok(())
         }
         Do::Report(p) => {
-            let r = t.call::<ReportCmd>(ReportParams { page: Some(v.page), ..*p }).map(|_| ()).map_err(|e| e.to_string());
+            let r = t.call::<Report>(ReportParams { page: Some(v.page), ..*p }).map(|_| ()).map_err(|e| e.to_string());
             if r.is_ok() {
                 t.settings.page_tab.editor = None;
             }

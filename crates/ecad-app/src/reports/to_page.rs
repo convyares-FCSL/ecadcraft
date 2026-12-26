@@ -9,7 +9,7 @@
 //! choices alone; no rows are read for it.
 
 use ecad_electrical::reports::ReportColumn;
-use ecad_electrical::reports::commands::report::{PlaceParam, ReportCmd, ReportParams};
+use ecad_electrical::reports::commands::report::{PlaceParam, ReportCmd as Report, ReportParams};
 use ecad_electrical::reports::kept::{ANY_COLUMN, filter_words};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::objects::report::{self, Choices, FilterLine, FilterValue, GroupLine, Lists, Place, SortLine, Test, WireColumn};
@@ -454,7 +454,7 @@ impl App {
         let mut params = d.params();
         let done = if d.update {
             params.page = d.pages.pages.get(d.page).map(|p| p.page);
-            self.call::<ReportCmd>(params).map(|_| ())
+            self.call::<Report>(params).map(|_| ())
         } else {
             let plain = params == ReportParams::default();
             let place = d.place();
