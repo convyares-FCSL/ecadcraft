@@ -822,6 +822,7 @@ fn hostile_documents_derive_without_panicking() {
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             );
         }
@@ -873,6 +874,7 @@ fn hostile_documents_derive_without_panicking() {
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             );
         }
@@ -925,6 +927,7 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
                         role: ecad_model::Role::Reference,
                         items: vec![item],
                         connection_points: Default::default(),
+                        locked: false,
                     },
                 );
             }
@@ -1063,6 +1066,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
                 role: ecad_model::Role::Reference,
                 items: vec![it],
                 connection_points: Default::default(),
+                locked: false,
             },
         });
         (cable, ops)
@@ -2255,6 +2259,7 @@ fn ref_rep(subject: Subject, page: PageId, items: Vec<ItemId>) -> Representation
         role: ecad_model::Role::Reference,
         items,
         connection_points: Default::default(),
+        locked: false,
     }
 }
 

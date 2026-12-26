@@ -227,6 +227,7 @@ pub fn level_symbol(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok(out)

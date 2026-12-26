@@ -60,7 +60,7 @@ impl DocumentOwner for Project {
             tags: &mut self.indexes.tag_high,
             ledger: &mut self.ledger,
             page,
-            grab: c.command == "grab",
+            grab: matches!(c.command, "grab" | "lineup"),
             before: Vec::new(),
             map: &view.map,
             last: &last,
@@ -305,6 +305,57 @@ impl DocumentOwner for Project {
             _ => false,
         };
         shapes.iter().copied().filter(follows).collect()
+    }
+
+    /// A device's symbol or drawn box, with all that is drawn of it, stands where it was placed.
+    fn standing(&self, uid: u64, shapes: &[Handle]) -> Option<Vec<Standing>> {
+        let view = self.page_of(uid).and_then(|p| self.pages.get(&p))?;
+        let doc = self.ledger.document();
+        let mut symbols: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
+        let mut out = Vec::new();
+        for h in shapes {
+            match view.map.get(*h) {
+                Some(Mapped::Item(i)) => match doc.representation_of_item(i) {
+                    Some((_, r)) if matches!(r.subject, Subject::Route(_)) => {}
+                    Some((id, _)) => drop(symbols.insert(id)),
+                    None => out.push(Standing { shapes: vec![*h], at: None }),
+                },
+                Some(Mapped::Marker(id, _)) => drop(symbols.insert(id)),
+                Some(Mapped::Image(_)) => out.push(Standing { shapes: vec![*h], at: None }),
+                _ => {}
+            }
+        }
+        out.extend(symbols.into_iter().filter_map(|id| {
+            let r = doc.representations().get(&id)?;
+            let items = r.items.iter().filter_map(|i| view.map.item(*i));
+            let points = r.connection_points.keys().filter_map(|t| view.map.marker(id, *t));
+            let at = r.items.iter().find_map(|i| match &doc.items().get(i)?.kind {
+                ecad_model::ItemKind::Symbol(s) => Some(ecad_canvas::geom::Vec2::new(s.placement.origin.x, s.placement.origin.y)),
+                ecad_model::ItemKind::Primitive(_) => None,
+            });
+            Some(Standing { shapes: items.chain(points).collect(), at })
+        }));
+        Some(out)
+    }
+
+    /// What is written and marked along wires and beside symbols.
+    fn marks_only(&self, uid: u64) -> Vec<Handle> {
+        let Some(view) = self.page_of(uid).and_then(|p| self.pages.get(&p)) else { return Vec::new() };
+        let marks = |h: &Handle| {
+            matches!(
+                view.map.get(*h),
+                Some(
+                    Mapped::Label(_)
+                        | Mapped::Tee(_)
+                        | Mapped::EndName(_)
+                        | Mapped::WireOrder(_)
+                        | Mapped::Tag(_)
+                        | Mapped::DeviceReference(_)
+                        | Mapped::Marker(..)
+                )
+            )
+        };
+        view.map.handles().filter(marks).collect()
     }
 
     /// Connection point rings and wire-end marks over an open page.

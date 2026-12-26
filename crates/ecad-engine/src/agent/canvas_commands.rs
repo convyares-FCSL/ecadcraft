@@ -49,6 +49,7 @@ pub(crate) const CANVAS_COMMANDS: &[(&str, Offered)] = &[
     ("trim", Offered::Write),
     ("extend", Offered::Write),
     ("array", Offered::Write),
+    ("lineup", Offered::Write),
     // Undo and redo, one step per call.
     ("u", Offered::Write),
     ("undo", Offered::Write),
@@ -97,6 +98,7 @@ mod tests {
         "fillet",
         "find",
         "lengthen",
+        // `matchproperties` does this for wires, shapes and texts.
         "matchprop",
         "offset",
         "pedit",

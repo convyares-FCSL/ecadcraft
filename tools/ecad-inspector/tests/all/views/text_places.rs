@@ -43,6 +43,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         connection_points: Default::default(),
         texts,
         description: None,
+        locked: false,
     };
     l.commit(
         Author::User,

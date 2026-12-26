@@ -188,7 +188,7 @@ fn run(s: &mut Session, p: &Value, extending: bool) -> Result<Value> {
     let quick = word("mode", ["quick", "standard"])?;
     let run_on = word("edgeMode", ["extend", "none"])?;
     let only = given("edges").map(|v| targets(s, &json!({ "handles": v }))).transpose()?;
-    let work = Work { extending, quick, edges: Edges { only: only.as_deref(), run_on } };
+    let work = Work { extending, quick, edges: Edges { only: only.as_deref(), marks: s.owner_marks_only(), run_on } };
     let touched = if given("fence").is_some() {
         let fence = points_param(p, "fence").filter(|f| (2..=MAX_FENCE).contains(&f.len()));
         Some(Touched::fence(s.doc()?, &fence.ok_or_else(|| bad(cmd, "`fence` needs two or more points [[x,y], ...]"))?))
@@ -252,7 +252,11 @@ impl TrimM {
     }
     fn work(&self, s: &Session) -> Work<'_> {
         let quick = quick(s);
-        Work { extending: self.extending(s), quick, edges: Edges { only: self.edges.as_deref(), run_on: !quick && run_on(s) } }
+        Work {
+            extending: self.extending(s),
+            quick,
+            edges: Edges { only: self.edges.as_deref(), marks: s.owner_marks_only(), run_on: !quick && run_on(s) },
+        }
     }
     fn ask_edges(&mut self, s: &mut Session) {
         s.echo(if self.extending(s) { "Select boundary edges ..." } else { "Select cutting edges ..." });

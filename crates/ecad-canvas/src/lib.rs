@@ -29,5 +29,5 @@ pub mod cmd {
 
 /// What an owner of drawings, such as a project, answers and is told.
 pub mod ext {
-    pub use crate::own::session::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Start, Verdict};
+    pub use crate::own::session::{Commit, DocumentOwner, Mark, MarkShape, OwnerRef, Provenance, Source, Standing, Start, Verdict};
 }

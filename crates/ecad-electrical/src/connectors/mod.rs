@@ -661,6 +661,7 @@ pub fn symbol_ops(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok((rep, item, shown))

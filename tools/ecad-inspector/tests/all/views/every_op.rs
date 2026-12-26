@@ -132,6 +132,7 @@ fn every_op_ledger() -> Ledger {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![sym],
         connection_points: Default::default(),
+        locked: false,
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (routes are drawn, wires are not; the rewrite keeps a route-less wire whose net no route
@@ -151,6 +152,7 @@ fn every_op_ledger() -> Ledger {
         role: ecad_model::Role::Route,
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let cable: ecad_model::CableId = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };

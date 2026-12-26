@@ -223,6 +223,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
                     connection_points: shown,
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
@@ -330,6 +331,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { s.part_role() }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // A PLC slot's body is its symbol (a slot a channel cell made had the

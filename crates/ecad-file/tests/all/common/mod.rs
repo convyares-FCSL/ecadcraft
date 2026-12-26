@@ -132,6 +132,7 @@ impl Fixture {
                     role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ];
@@ -260,6 +261,7 @@ pub(crate) fn fixture() -> Fixture {
                     role: ecad_model::Role::Route,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
             // Its run length: a typed field (12.5 m).
@@ -333,6 +335,7 @@ pub(crate) fn fixture() -> Fixture {
                     role: ecad_model::Role::Slash,
                     items: vec![slash],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],
@@ -824,6 +827,7 @@ pub(crate) fn fixture() -> Fixture {
                         role: Role::CableMark,
                         items: vec![item],
                         connection_points: Default::default(),
+                        locked: false,
                     },
                 },
             ],
@@ -1650,6 +1654,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ]);

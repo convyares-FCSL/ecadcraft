@@ -150,7 +150,8 @@ serves headless and live, so the same project state gives the same reply text in
   (`Refused: <COMMAND> is not available to agents. …`). The canvas commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
   - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `textedit`, `revcloud`, `move`, `grab`, `copy`, `rotate`,
-    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `array`, `u`, `undo`,
+    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `lineup`,
+    `array`, `u`, `undo`,
     `redo`, `mredo`.
   A test fails when the canvas gets a command nobody has classified (offered, never, or not offered).
 - **Never** (`NEVER_COMMANDS`): closing, and saving the drawing itself (an agent uses `save`); `agentaccess` (an agent never

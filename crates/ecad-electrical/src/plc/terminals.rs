@@ -337,6 +337,7 @@ pub(crate) fn plan(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: BTreeMap::from([(id, local)]),
+            locked: false,
         },
     });
     Ok(id)

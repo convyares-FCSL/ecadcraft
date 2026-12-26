@@ -239,6 +239,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 | DEV-78 | The test that places every starter symbol knows that a PLC slot's terminal is placed for a slot: `a_bridge_to_an_unknown_key_is_refused` names one | Today: the test fails, as `place` rightly asks for the slot | Found building REP-6 |
 | DEV-82 | The test that gives every project setting a value has one for the project's logo: `the_project_its_settings_and_its_standard` in `ecad-model` | Today: the test fails, as the logo came with DRW-26 and has no value there | Found building DRW-31 |
+| DEV-83 | Two agent tests that fail in `ecad-mcp`: `every_generic_edit_command_has_a_row` (no row for `outputset` and `outputsetremove`, new with REP-6) and `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` (the check of a motor's rated voltage against its supply lists nothing) | Not built: found while building DRW-7, which touches neither | Found with DRW-7 |
 
 **Terminals**
 
@@ -448,7 +449,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
 | DRW-5 W | Notes and text with several lines, and find and replace in them | Built; the lines wrap at a width if one is set, and are aligned left, centre or right | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Built for shapes drawn on a page (rectangle, closed polyline, circle): fill, colour, spacing, Bring to front and Send to back, the same on screen, in PDF, print and DXF. Missing: trunking and cut-outs, which wait for the panel work; a symbol made from filled shapes has no fill | Owner |
-| DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
+| DRW-7 W | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Built, but for variants: on a page Trim, Extend, Align in a row or a column, Array and Match properties are in the Modify button's list and work on wires and symbols; the symbol builder has them with Fillet and Chamfer; Lock in place is on the wheel and in the card. Changing a symbol to another variant is not built: the symbol library holds no variants of one symbol yet. The title block editor has none of these | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
 | DRW-9 W | Measure a distance or an area | Built: View ▸ Distance (Q) and Area (Shift+Q), read out beside the pointer and in the bottom bar, true size on a panel layout; areas can be added up and taken off; nothing is recorded | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |

@@ -364,6 +364,9 @@ pub struct Representation {
     /// A device symbol's description (a contact's: what it switches); left out when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::SymbolDescription>,
+    /// A symbol locked in place; left out when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -1494,6 +1497,7 @@ impl From<&m::Representation> for Representation {
             connection_points: r.connection_points.iter().map(|(k, v)| (*k, pt(*v))).collect(),
             texts: r.texts.clone(),
             description: r.description.clone(),
+            locked: r.locked,
         }
     }
 }
@@ -1963,6 +1967,7 @@ impl From<Representation> for m::Representation {
             connection_points: r.connection_points.into_iter().map(|(k, v)| (k, mpt(v))).collect(),
             texts: r.texts,
             description: r.description,
+            locked: r.locked,
         }
     }
 }

@@ -180,6 +180,25 @@ there is room. Every wire stays joined, also at a T, and keeps its type, its num
 to 10 mm the wires normally still run between the same terminals in the same order; a longer one can change which terminal comes
 next, as drawing the lines there would.
 
+## Trim, line up, copy in rows
+
+The ribbon's **Modify** button lists the edit tools. Each works on wires and symbols as well as on plain lines, and each is one
+step to undo.
+
+- **Trim** takes off the part you click, up to the lines that cross it. The dot of a T is no line to trim to: the wire that ends
+  there is. A wire keeps its number and the ends you leave.
+  A piece cut out of the middle leaves a line at each side, to finish or to join again.
+- **Extend** brings an end on to the next line.
+- **Align in a row** and **Align in a column** bring the selected symbols to the height of the leftmost, or under the topmost.
+  Their wires follow as with Grab. It is refused when two would land on each other.
+- **Array** copies what is selected in rows and columns, or round a circle. A copied device is a new device with the next free tag,
+  as Duplicate makes it.
+- **Match properties** gives other wires the type, size and colours of one, or other texts the style of one. A number, a tag or
+  the words themselves are never copied.
+
+**Lock in place** keeps a symbol where it is: right-click it and hold the pointer over **Rotate**, or switch **Lock** on in its card, under
+Placement. Move, Grab, Align and Array leave it there and say so. It can still be wired and edited. **Unlock** is in the same place.
+
 ## Fills, and what lies on top
 
 Select a closed polyline, a rectangle or a circle, or several, and open the **Device** card. **Fill** gives them one colour

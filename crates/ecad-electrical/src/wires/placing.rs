@@ -70,6 +70,7 @@ pub fn plan_tagless(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     let tip_local = arrow_tip_local(doc, symbol)?;

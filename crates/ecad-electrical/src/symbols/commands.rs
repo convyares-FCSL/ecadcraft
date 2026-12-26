@@ -1295,6 +1295,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             role: ecad_model::Role::Part(part),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     ops.push(Op::SetDeviceDefinition { id: c, before: comp.definition, after: Some(id) });
@@ -1400,6 +1401,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { def.part_role }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.
@@ -1475,6 +1477,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(def.part_role),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.

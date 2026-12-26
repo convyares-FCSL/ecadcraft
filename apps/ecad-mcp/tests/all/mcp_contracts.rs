@@ -137,6 +137,7 @@ impl Client {
                             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                             items: Vec::new(),
                             connection_points: cps,
+                            locked: false,
                         },
                     });
                     p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -1266,15 +1267,19 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
     c.exec("array", json!({"handles": line, "rows": 2, "cols": 1, "rowSpacing": 10}));
     let log = c.log();
     assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 2, "ARRAY", &Author::Agent(AGENT.into())));
-    // TRIM through the wire's middle, between two cutting edges, is refused.
+    // TRIM through the wire's middle, between two cutting edges, leaves a line at each side: one transaction, and one undo.
     let before = page_handles(&mut c);
     c.exec("line", json!({"points": [[20, -5], [20, 20]]}));
     c.exec("line", json!({"points": [[40, -5], [40, 20]]}));
     let edges: Vec<String> = page_handles(&mut c).into_iter().filter(|h| !before.contains(h)).collect();
-    let doc = c.doc();
+    let (doc, n) = (c.doc(), c.log().len());
+    c.exec("trim", json!({"handle": wire[0], "pick": [30, 0], "edges": edges}));
+    let log = c.log();
+    assert_eq!((log.len(), log.last().unwrap().label.as_str(), &log.last().unwrap().author), (n + 1, "TRIM", &Author::Agent(AGENT.into())));
+    assert_eq!(c.doc().routes().len(), doc.routes().len() + 1);
+    c.exec("u", json!({}));
+    assert_eq!(c.doc(), doc);
     let n = c.log().len();
-    let m = c.refused("execute", json!({"command": "trim", "params": {"handle": wire[0], "pick": [30, 0], "edges": edges}}));
-    assert!(m.contains("electrical meaning"), "{m}");
     // OOPS of an erased wire is refused with its reason.
     c.exec("erase", json!({"handles": [wire[0]]}));
     let doc_erased = c.doc();

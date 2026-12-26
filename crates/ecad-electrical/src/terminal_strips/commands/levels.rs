@@ -395,6 +395,7 @@ pub(crate) fn plan_toposition(
             role: ecad_model::Role::TerminalBlockFuse,
             items: rep.items.clone(),
             connection_points: cps,
+            locked: false,
         },
     });
     for (t, x) in &old {

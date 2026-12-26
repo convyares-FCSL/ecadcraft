@@ -250,6 +250,7 @@ pub(crate) fn base() -> Base {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![sym],
         connection_points: Default::default(),
+        locked: false,
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (a route-less wire sharing a point with the route would be rewritten away).
@@ -269,6 +270,7 @@ pub(crate) fn base() -> Base {
         role: ecad_model::Role::Route,
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let cable = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
@@ -1121,6 +1123,7 @@ impl Gen {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![*iid],
                 connection_points: Default::default(),
+                locked: false,
             };
         }
         // Sometimes a symbol of any definition with connection points of the component's own
@@ -1142,6 +1145,7 @@ impl Gen {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Contact),
                 items: vec![*iid],
                 connection_points,
+                locked: false,
             };
         }
         let subject = match self.rng.below(3) {
@@ -1184,6 +1188,7 @@ impl Gen {
             role: ecad_model::Role::Part(ecad_model::PartRole::Other),
             items,
             connection_points,
+            locked: false,
         }
     }
 

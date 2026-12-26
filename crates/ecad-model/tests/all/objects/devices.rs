@@ -114,6 +114,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
                 role: ecad_model::Role::Part(ecad_model::PartRole::Contact),
                 items: vec![item],
                 connection_points,
+                locked: false,
             },
         },
     ];

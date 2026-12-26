@@ -77,6 +77,15 @@ pub enum Verdict {
     Refuse(String),
 }
 
+/// What stands on the drawing as one thing ([`DocumentOwner::standing`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+    /// The shapes that move with it.
+    pub shapes: Vec<Handle>,
+    /// Where it stands; `None`: in the middle of its shapes.
+    pub at: Option<Vec2>,
+}
+
 /// The shape of a [`Mark`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkShape {
@@ -127,6 +136,16 @@ pub trait DocumentOwner: Send {
     fn closed(&mut self, s: &mut Session, uid: u64) -> bool;
     /// Those of `shapes` that are drawn from what they are joined to: a grab leaves them to the owner.
     fn follow(&self, _uid: u64, _shapes: &[Handle]) -> Vec<Handle> {
+        Vec::new()
+    }
+    /// The things `shapes` are of, each with the shapes that move with it; those that follow what they are joined to are left
+    /// out. `None`: each shape stands for itself.
+    fn standing(&self, _uid: u64, _shapes: &[Handle]) -> Option<Vec<Standing>> {
+        None
+    }
+    /// The shapes of drawing `uid` that only mark others, such as the dot where lines join: nothing is trimmed or extended
+    /// to them.
+    fn marks_only(&self, _uid: u64) -> Vec<Handle> {
         Vec::new()
     }
     /// More to draw while shapes of drawing `uid` follow the cursor.
@@ -342,6 +361,16 @@ impl Session {
     /// Those of `shapes` the owner draws from what they are joined to.
     pub(in crate::own) fn owner_follow(&self, shapes: &[Handle]) -> Vec<Handle> {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.follow(uid, shapes))).unwrap_or_default()
+    }
+
+    /// What stands as one thing among `shapes`; `None`: each shape for itself.
+    pub(in crate::own) fn owner_standing(&self, shapes: &[Handle]) -> Option<Vec<Standing>> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.standing(uid, shapes))).flatten()
+    }
+
+    /// The shapes that only mark others.
+    pub(in crate::own) fn owner_marks_only(&self) -> std::collections::HashSet<Handle> {
+        self.owner().and_then(|(uid, owner)| look(&owner, |o| o.marks_only(uid))).unwrap_or_default().into_iter().collect()
     }
 
     /// What the owner adds to `drag`.

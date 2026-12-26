@@ -88,6 +88,7 @@ fn every_op_inverts_to_the_previous_state() {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![item],
                 connection_points: [(term, Pt::new(1.0, 0.0))].into(),
+                locked: false,
             },
         },
         Op::CreateWire { id: cond, wire: Wire::new(f.ids.fresh(), f.ids.fresh(), terminal_block2, term) },
@@ -151,6 +152,7 @@ fn an_item_belongs_to_at_most_one_representation() {
         role: ecad_model::Role::Part(ecad_model::PartRole::Other),
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     let ops = vec![
         Op::AddItem { id: item, item: line(&f, (0.0, 0.0), (1.0, 0.0)) },
@@ -375,6 +377,7 @@ fn a_symbol_must_show_its_components_own_definition() {
                 role: ecad_model::Role::Part(ecad_model::PartRole::Other),
                 items: vec![i],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];

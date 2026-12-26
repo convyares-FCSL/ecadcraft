@@ -74,20 +74,17 @@ fn edges(h: &mut H) -> [String; 2] {
 
 const SPLIT: &str = "replaces objects that have an electrical meaning";
 
+/// The lines a wire's line would be taken apart into are no wire's.
 #[test]
-fn break_and_trim_that_split_a_wire_are_refused() {
+fn a_wire_taken_apart_is_refused() {
     let (mut h, _, w) = fixture();
     let page = h.first_page();
     let wire = h.route_handle(page, w);
     let b = before(&mut h);
-    let r = h.run("break", json!({"handle": wire.hex(), "p1": [60, 10], "p2": [70, 10]}));
-    refused(&mut h, &b, "BREAK of a wire", r, SPLIT);
-    let e = edges(&mut h);
-    let b = before(&mut h);
-    let r = h.run("trim", json!({"handle": wire.hex(), "pick": [65, 10], "edges": e}));
-    refused(&mut h, &b, "TRIM of a wire's middle", r, SPLIT);
+    let r = h.run("explode", json!({"handles": [wire.hex()]}));
+    refused(&mut h, &b, "EXPLODE of a wire", r, SPLIT);
     assert_eq!(h.route_handle(page, w), wire, "the wire keeps its route");
-    assert!(h.p(|p| p.events.count(EventKind::Refused)) >= 2);
+    assert!(h.p(|p| p.events.count(EventKind::Refused)) >= 1);
 }
 
 #[test]

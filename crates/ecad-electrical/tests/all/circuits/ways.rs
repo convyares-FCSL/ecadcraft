@@ -346,6 +346,7 @@ impl Circuit {
                     connection_points: shows.into(),
                     texts: Default::default(),
                     description: None,
+                    locked: false,
                 };
                 d.representations.insert(RepresentationId(n), r);
             }

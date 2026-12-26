@@ -1118,6 +1118,7 @@ mod tests {
                     role: crate::Role::Part(crate::PartRole::Other),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             );
         }

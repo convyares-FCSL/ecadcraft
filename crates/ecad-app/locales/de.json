@@ -1037,7 +1037,6 @@
   "inspector.layout_tab.as_drawn": "Wie gezeichnet",
   "inspector.layout_tab.at_pins": "An Pins",
   "inspector.layout_tab.below": "Unten",
-  "inspector.layout_tab.can_be_moved_and_joined": "kann verschoben und verbunden werden",
   "inspector.layout_tab.contact_table": "Kontaktspiegel",
   "inspector.layout_tab.drawn_in_the_symbol_s_own": "Mit Linie und Farbe des Symbols gezeichnet. Hier ist nichts gesetzt.",
   "inspector.layout_tab.every_symbol_of_tag": "Jedes Symbol von {tag}",

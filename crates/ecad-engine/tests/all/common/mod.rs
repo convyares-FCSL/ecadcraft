@@ -462,6 +462,7 @@ impl H {
                     role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                     items: Vec::new(),
                     connection_points: cps,
+                    locked: false,
                 },
             });
             p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -508,6 +509,7 @@ impl H {
                     role: ecad_model::Role::Reference,
                     items: vec![item],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ];
@@ -616,6 +618,7 @@ pub(crate) fn wired_lines(
             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
             items: Vec::new(),
             connection_points: cps,
+            locked: false,
         },
     });
     (ops, out)
@@ -666,6 +669,7 @@ pub(crate) fn loose_lines(
             role: ecad_model::Role::Part(ecad_model::PartRole::Head),
             items: Vec::new(),
             connection_points: cps,
+            locked: false,
         },
     });
     (ops, out)

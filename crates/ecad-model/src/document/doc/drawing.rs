@@ -581,6 +581,9 @@ pub struct Representation {
     /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<SymbolDescription>,
+    /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Most characters of a symbol's description.

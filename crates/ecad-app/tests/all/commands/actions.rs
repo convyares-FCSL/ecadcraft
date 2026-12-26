@@ -231,6 +231,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "linkdevices",
     "unlinkdevices",
     "linksymbols",
+    "locksymbols",
+    "matchproperties",
     "unlinksymbols",
     // Power and the potentials table.
     "power",
@@ -388,6 +390,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Slotted", "Closed", "Tray"],
             vec!["Rectangle", "Round"],
             vec!["Horizontal", "Vertical"],
+            vec!["Mirror in a line", "Trim", "Extend", "Align in a row", "Align in a column", "Array", "Match properties"],
         ]
     );
     // A panel layout page has Select, Draw and Text, then its own groups.
@@ -402,7 +405,9 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
     for g in ToolGroup::ALL {
         for a in g.tools() {
             let placeholder = a.params == Params::App(actions::App::Coming);
-            assert!(a.is_tool() || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
+            // The edit tools of Modify begin on what is selected.
+            let on_selection = g == ToolGroup::Modify && matches!(a.params, Params::Selected | Params::SelectedWith(_));
+            assert!(a.is_tool() || on_selection || matches!(a.params, Params::App(_)), "{} in {g:?} is neither a tool nor a window action", a.id);
             assert_eq!(placeholder, matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{}: only a placeholder is greyed", a.id);
         }
     }

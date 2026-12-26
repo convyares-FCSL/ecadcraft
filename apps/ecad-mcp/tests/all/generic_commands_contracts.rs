@@ -157,6 +157,11 @@ type Params = fn(&mut Client, &Fx) -> Value;
 
 /// Wires, nets and cables.
 const WIRES_AND_CABLES: &[(&str, Params)] = &[
+    ("matchproperties", |c, f| {
+        c.exec("setprop", json!({"wire": f.conductor, "key": "size", "value": "2.5"}));
+        let other = s(&c.wire_pp(json!({"points": [[200, 30], [260, 30]]})), "wire");
+        json!({"wire": f.conductor, "wires": [other]})
+    }),
     ("busbar", |_, f| json!({"wires": [f.conductor]})),
     ("cablecontinue", |c, f| {
         c.exec("cablereference", json!({"cable": f.cable, "at": [330, 65]}));
@@ -234,6 +239,7 @@ const DEVICES: &[(&str, Params)] = &[
         let again = c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
         json!({"symbols": [f.coil_rep, again["representation"]]})
     }),
+    ("locksymbols", |_, f| json!({"symbols": [f.coil_rep], "locked": true})),
     ("mainsymbol", |c, f| {
         let again = c.exec("place", json!({"symbol": "coil", "at": [200, 250], "device": f.coil}));
         json!({"representation": again["representation"]})

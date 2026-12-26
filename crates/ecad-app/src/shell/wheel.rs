@@ -15,6 +15,7 @@ use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdO
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::symbols::lock::{Locksymbols, LocksymbolsParams};
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
@@ -156,9 +157,9 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
-            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
                 let list = self.choices(c, &target);
-                spec.quick = matches!(a.params, Params::IdOrChoose(..));
+                spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
@@ -267,6 +268,20 @@ impl crate::shell::app::App {
                 let anchors = <ecad_model::Compass8 as ecad_model::Word>::ALL;
                 let names = anchors.iter().map(|c| ecad_model::Word::word(*c).to_ascii_uppercase()).collect();
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
+                (names, vals)
+            }
+            Choices::Lock => {
+                // Only what would change: a symbol locked already is unlocked.
+                let symbols = self.symbols_of(target);
+                let (mut names, mut vals) = (Vec::new(), Vec::new());
+                if symbols.iter().any(|(_, locked)| !locked) {
+                    names.push(tr!("shell.wheel.lock_in_place").to_string());
+                    vals.push(Value::Bool(true));
+                }
+                if symbols.iter().any(|(_, locked)| *locked) {
+                    names.push(tr!("shell.wheel.unlock").to_string());
+                    vals.push(Value::Bool(false));
+                }
                 (names, vals)
             }
             Choices::ArrowHeads => {
@@ -381,6 +396,31 @@ impl crate::shell::app::App {
             .flatten()
     }
 
+    /// The device symbols `target`'s shapes draw on the page shown, and whether each is locked in place.
+    fn symbols_of(&mut self, target: &Target) -> std::collections::BTreeMap<ecad_model::RepresentationId, bool> {
+        let Some(p) = self.project.clone() else { return Default::default() };
+        let handles = &target.handles;
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let map = &p.active_page().and_then(|page| p.pages.get(&page))?.map;
+            let of = |h: &ecad_canvas::doc::Handle| match map.get(*h)? {
+                ecad_engine::project::Mapped::Item(i) => doc.representation_of_item(i),
+                _ => None,
+            };
+            let all = handles.iter().filter_map(of).filter(|(_, r)| ecad_electrical::symbols::lock::can_lock(r));
+            Some(all.map(|(id, r)| (id, r.locked)).collect())
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    /// Lock the symbols under `target` in place, or unlock them.
+    fn lock_in_place(&mut self, target: &Target, locked: bool) -> Result<(), AppError> {
+        let symbols = self.symbols_of(target).into_keys().collect();
+        self.call::<Locksymbols>(LocksymbolsParams { symbols, locked }).map(|_| ()).map_err(|e| AppError::refused(e.to_string()))
+    }
+
     /// Select symbol `rep` on the page shown, the view as it is.
     pub(crate) fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
         let Some(p) = self.project.clone() else { return };
@@ -423,7 +463,15 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::Selected | Params::SelectedWith(_) => {
+            Params::SelectedOrChoose(_) if choice.is_some() => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Choose(Choices::Lock) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Selected | Params::SelectedWith(_) | Params::SelectedOrChoose(_) => {
                 if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
                     self.cad.session.set_selection(t.handles.clone());
                 }

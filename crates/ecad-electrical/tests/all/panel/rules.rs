@@ -89,6 +89,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 role: Role::Footprint,
                 items: Vec::new(),
                 connection_points: Default::default(),
+                locked: false,
             },
         );
     });

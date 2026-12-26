@@ -611,6 +611,8 @@ Each field is left out while empty.
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
 - A device symbol's `description` (one line, 1 to 40 characters, left out when none) is what that drawn contact switches,
   printed beside its rows in the contact table. No other representation has one.
+- A representation's `locked` is `true` for a symbol locked in place, and left out otherwise. Moving, aligning and copying in rows
+  leave such a symbol where it is; it is wired and edited as any other.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is

@@ -463,6 +463,7 @@ pub fn plan_cell(
             role: ecad_model::Role::Part(s.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok(Cell { index: j.index, connection_points, representation, item })

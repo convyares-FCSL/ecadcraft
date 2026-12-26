@@ -1037,7 +1037,6 @@
   "inspector.layout_tab.as_drawn": "As drawn",
   "inspector.layout_tab.at_pins": "At pins",
   "inspector.layout_tab.below": "Below",
-  "inspector.layout_tab.can_be_moved_and_joined": "can be moved and joined",
   "inspector.layout_tab.contact_table": "Contact table",
   "inspector.layout_tab.drawn_in_the_symbol_s_own": "Drawn in the symbol's own line and colour. Nothing is set here.",
   "inspector.layout_tab.every_symbol_of_tag": "Every symbol of {tag}",

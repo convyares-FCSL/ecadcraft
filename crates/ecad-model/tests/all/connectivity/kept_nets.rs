@@ -284,6 +284,7 @@ impl Drawer {
                 role: Role::Part(PartRole::Other),
                 items: vec![item],
                 connection_points: shown,
+                locked: false,
             },
         });
         ops

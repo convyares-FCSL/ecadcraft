@@ -784,6 +784,7 @@ pub(crate) fn plan_box_with(
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })
@@ -836,6 +837,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })

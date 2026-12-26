@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
 use ecad_canvas::doc::{Block, Common, Drawing, Entity, EntityKind, EntityStore, Group, Handle, Layer as CLayer, Lineweight, Text};
-use ecad_canvas::ext::{Commit, DocumentOwner, OwnerRef, Start, Verdict};
+use ecad_canvas::ext::{Commit, DocumentOwner, OwnerRef, Standing, Start, Verdict};
 use ecad_canvas::{EngineError, Session};
 
 use crate::access::{Pages, PagesRef, ProjectHandle};

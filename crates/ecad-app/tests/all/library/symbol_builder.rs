@@ -187,6 +187,107 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     assert!(rows.iter().any(|r| r.pick == ecad_app::library::search::Pick::Project("float1".into())));
 }
 
+/// The builder's draft, read.
+fn draft(h: &H) -> &ecad_app::library::draft::Draft {
+    &h.state().library.builder.as_ref().expect("the builder").draft
+}
+
+/// Each edit tool changes what is clicked and is one step to undo; one that can't says why at the cursor.
+#[test]
+fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
+    let mut h = shell(None);
+    h.state_mut().new_symbol();
+    h.run_steps(4);
+    draw_float(&mut h);
+    let line = |a: (f64, f64), b: (f64, f64)| ecad_model::Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) };
+    let undo = |h: &mut H| assert!(h.state_mut().library.builder.as_mut().unwrap().draft.undo());
+    tool(&mut h, Tool::Line);
+    for (x, y) in [(-15.0, 0.0), (15.0, 0.0)] {
+        click_mm(&mut h, x, y);
+    }
+    key(&mut h, Key::Escape);
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (15.0, 0.0))));
+    // Trim takes off what is right of the box.
+    tool(&mut h, Tool::Trim);
+    click_mm(&mut h, 12.0, 0.0);
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&line((-15.0, 0.0), (5.0, 0.0))));
+    // A second line down from its left end, and the corner rounded.
+    tool(&mut h, Tool::Line);
+    for (x, y) in [(-15.0, 0.0), (-15.0, -10.0)] {
+        click_mm(&mut h, x, y);
+    }
+    key(&mut h, Key::Escape);
+    let before = draft(&h).shape.clone();
+    for (t, arc) in [(Tool::Fillet, true), (Tool::Chamfer, false)] {
+        tool(&mut h, t);
+        click_mm(&mut h, -10.0, 0.0);
+        click_mm(&mut h, -15.0, -5.0);
+        type_text(&mut h, "2");
+        key(&mut h, Key::Enter);
+        let now = &draft(&h).shape.graphics;
+        assert_eq!(now.len(), before.graphics.len() + 1, "{t:?}");
+        assert_eq!(matches!(now.last(), Some(ecad_model::Primitive::Arc { .. })), arc, "{t:?}");
+        undo(&mut h);
+        assert_eq!(draft(&h).shape, before, "one step");
+    }
+    // The leg down from the line's left end, moved, turned and mirrored.
+    let last = |h: &H| draft(h).shape.graphics.last().cloned();
+    tool(&mut h, Tool::Move);
+    click_mm(&mut h, -15.0, -5.0);
+    click_mm(&mut h, -20.0, -5.0);
+    assert_eq!(last(&h), Some(line((-20.0, 0.0), (-20.0, -10.0))));
+    tool(&mut h, Tool::Rotate);
+    click_mm(&mut h, -20.0, -7.0);
+    assert_eq!(last(&h), Some(line((-25.0, -5.0), (-15.0, -5.0))));
+    tool(&mut h, Tool::MirrorX);
+    click_mm(&mut h, -17.0, -5.0);
+    assert_eq!(last(&h), Some(line((-15.0, -5.0), (-25.0, -5.0))));
+    // Point 2 again to the right: a row of points numbers itself on.
+    tool(&mut h, Tool::Array);
+    click_mm(&mut h, 0.0, -15.0);
+    click_mm(&mut h, 5.0, -15.0);
+    h.event(Event::Text("3".into()));
+    key(&mut h, Key::Enter);
+    let at = |h: &H| draft(h).shape.points.iter().map(|p| (p.key.to_string(), p.at.x, p.at.y)).collect::<Vec<_>>();
+    assert_eq!(at(&h)[1..], [("2".to_string(), 0.0, -15.0), ("3".to_string(), 5.0, -15.0), ("4".to_string(), 10.0, -15.0)]);
+    // Lined up in a column with point 1; a second point on the first is refused.
+    tool(&mut h, Tool::AlignColumn);
+    click_mm(&mut h, 0.0, 15.0);
+    click_mm(&mut h, 10.0, -15.0);
+    assert!(h.state().library.builder.as_ref().unwrap().at_cursor.is_some(), "point 2 is there");
+    assert_eq!(at(&h)[3].1, 10.0, "it stayed");
+    // A text takes the height of another.
+    let text = |s: &str, y: f64, height: f64| ecad_model::Primitive::Text {
+        at: Pt::new(20.0, y),
+        height,
+        rotation: Default::default(),
+        value: s.into(),
+        halign: Default::default(),
+        valign: Default::default(),
+        width: None,
+    };
+    h.state_mut().library.builder.as_mut().unwrap().draft.shape.graphics.extend([text("Aa", 0.0, 2.5), text("Bb", 10.0, 5.0)]);
+    h.run_steps(2);
+    tool(&mut h, Tool::Match);
+    click_mm(&mut h, 21.0, 1.0);
+    click_mm(&mut h, 21.0, 11.0);
+    assert_eq!(draft(&h).shape.graphics.last(), Some(&text("Bb", 10.0, 2.5)));
+}
+
+/// The builder with its Modify list open, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn a_picture_of_the_builders_modify_list() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = shell(Some(deltas.clone()));
+    h.state_mut().new_symbol();
+    h.run_steps(4);
+    draw_float(&mut h);
+    h.get_by_id("library.builder.tool.modify").hover();
+    h.run_steps(40);
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("modify-builder.png"));
+}
+
 /// Type `n` as the wires point `key` takes, in Details.
 fn point_takes(h: &mut H, key: &str, n: &str) {
     let id = format!("library.details.points.wires.{key}");
