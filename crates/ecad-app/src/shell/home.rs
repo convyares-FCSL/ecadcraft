@@ -904,12 +904,16 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     let no_folder = d.folder.trim().is_empty().then_some(tr!("shell.home.choose_a_folder"));
     let not_yet = d.name.trim().is_empty().then_some(tr!("history.panel.name")).or(no_folder);
     let title = crate::text::label(title_bar::NEW);
+    let mut enter = false;
     let shown = Dialog::new(egui::Id::unique("ecad.home.new"), title, "ecad.home.new").medium().show(
         ctx,
         |ui| {
             prim::heading(ui, tr!("inspector.checks_tab.project"));
             let name =
                 control::row(ui, tr!("history.panel.name"), |ui| TextEntry::new(&mut d.name, tr!("history.panel.name")).author_id(NEW_NAME).show(ui));
+            if name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                enter = not_yet.is_none();
+            }
             if !d.focused {
                 name.request_focus();
                 d.focused = true;
@@ -972,7 +976,7 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
             (create, cancel)
         },
     );
-    let step = if shown.footer.0 { Some(Do::Create(d.clone())) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
+    let step = if shown.footer.0 || enter { Some(Do::Create(d.clone())) } else { (shown.footer.1 || shown.closed).then_some(Do::CancelNew) };
     if let Some(step) = step {
         t.home_do(step);
     }

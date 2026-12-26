@@ -339,17 +339,22 @@ pub(crate) fn search(t: &mut App, ui: &mut egui::Ui, row: Rect, left: f32) {
     let field =
         Rect::from_min_size(pos2(row.right() - space::S - w, row.center().y - size::CONTROL_SMALL / 2.0 + space::XXS), vec2(w, size::CONTROL_SMALL));
     let was = t.search.query.clone();
+    let mut escaped = false;
     crate::shell::in_rect(ui, field, "ecad.ribbon.search", |ui| {
-        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
+        escaped = ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
             .placeholder(crate::text::label(SEARCH))
             .width(w)
             .height(size::CONTROL_SMALL)
-            .show(ui);
+            .show(ui)
+            .lost_focus()
+            && crate::shell::keys::escape_pressed(ui.ctx());
     });
     if let Some(k) = crate::shell::keymap::first_words("search") {
         keycap(ui, pos2(field.right() - space::S, field.center().y), &k, true);
     }
-    if t.search.query != was {
+    if escaped {
+        t.search.close();
+    } else if t.search.query != was {
         t.search.open = true;
     }
 }
@@ -1246,7 +1251,7 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 
 /// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
 /// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
-/// only while the pointer is over the page, as every tool letter does.
+/// only while the pointer is over the page or the title bar, as every tool letter does.
 pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
     let groups = ribbon::groups(t.shell.state.workspace, t.shell.state.tab(), t.page_type());
     for b in groups.iter().flat_map(|g| g.buttons.iter()) {

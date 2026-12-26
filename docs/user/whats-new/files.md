@@ -23,3 +23,4 @@
 - **A damaged file that could no longer be written says so when you open it**, instead of keeping your work out of the file. Save As makes a sound copy, and the message names a picture that is lost.
 - When a network drive goes away, the bottom bar says so within a few seconds, and no longer that the file was replaced.
 - A project opened read-only says how many changes its file does not have yet, and shows them.
+- Enter in **New project**'s name creates the project.
