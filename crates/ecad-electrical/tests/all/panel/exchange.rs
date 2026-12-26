@@ -41,7 +41,7 @@ fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
 /// +CP1 with a 600 × 800 × 250 enclosure, a rail and a trunking run on the plate; `-K01` on the rail, `-S01`
 /// in the door (`+CP1+DOOR`) with a 22.5 mm cut-out, `-F01` with no size and not in panel yet, and `-E01` mounted
 /// elsewhere (left out).
-fn project() -> Document {
+pub(super) fn project() -> Document {
     let mut doc = Document::default();
     doc.edit_parts(|p| {
         p.project.locations = vec![
@@ -180,6 +180,32 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
     assert_eq!(before, exchange::fingerprint_now(&renamed, ENC).unwrap(), "not fingerprinted");
 }
 
+/// The export says which drawing from 3D the enclosure last took, and taking one does not make a drawing out of date.
+#[test]
+fn an_export_names_the_drawing_last_taken_outside_its_fingerprint() {
+    use ecad_model::objects::panel::Size2;
+    use ecad_model::objects::panel::in_3d::{DrawingFingerprint, EnclosureIn3d, LinkTo3d, SheetIn3d};
+    use ecad_model::objects::underlay::AssetHash;
+    let doc = project();
+    let mut took = doc.clone();
+    took.edit_parts(|p| {
+        if let Some(e) = p.enclosures.get_mut(&ENC) {
+            e.in_3d = Some(Box::new(EnclosureIn3d {
+                link: LinkTo3d::Follows,
+                taken: DrawingFingerprint(AssetHash([0xab; 32])),
+                size: e.size,
+                plate: SheetIn3d { size: Size2::new(530.0, 730.0), view: AssetHash([1; 32]) },
+                door: None,
+                left_out: Vec::new(),
+            }));
+        }
+    });
+    let x = export(&took);
+    assert_eq!((export(&doc).drawing_taken, x.drawing_taken.as_ref().map(|t| t.0.as_str())), (None, Some("ab".repeat(32).as_str())));
+    assert_eq!(x.fingerprint, export(&doc).fingerprint, "not fingerprinted");
+    assert_eq!(exchange::read(&exchange::canonical(&x).unwrap()).unwrap(), x, "round trip");
+}
+
 #[test]
 fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
     let x = export(&project());
@@ -191,13 +217,15 @@ fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
     let text = String::from_utf8(bytes).unwrap();
     let cases: &[(String, &str)] = &[
         (text.replace("ecad.panel-exchange", "ecad.panel-other"), "its format is not ecad.panel-exchange"),
-        (text.replace("\"version\":3", "\"version\":4"), "only version 3 is read"),
-        (text.replace("\"version\":3", "\"version\":2"), "it is version 2 and only version 3 is read: export the panel again"),
+        (text.replace("\"version\":4", "\"version\":5"), "only version 4 is read"),
+        (text.replace("\"version\":4", "\"version\":3"), "it is version 3 and only version 4 is read: export the panel again"),
         (text.replace("\"id\":\"prj-", "\"id\":\"prj-x"), "is not a project id"),
         (text.replace("\"id\":\"enc-", "\"id\":\"enc-1"), "is in enclosure"),
         (text.replace("\"loc-", "\"here-"), "is not a location's id and designation"),
         (text.replace("\"face\":\"door\"", "\"face\":\"back\""), "unknown variant `back`"),
         (text.replace("\"frame\":", "\"colour\":\"red\",\"frame\":"), "unknown field"),
+        (text.replace("\"drawing_taken\":null", "\"drawing_taken\":\"9F2C\""), "its drawing_taken is not 64 hex digits"),
+        (text.replace("\"drawing_taken\":null,", ""), "missing field `drawing_taken`"),
         (text.replace("\"length\":450.0", "\"length\":1e9"), "a length is not a number within"),
         (text.replace("\"turn\":0", "\"turn\":45"), "has a turn of 45 degrees"),
         (text.replace("\"size\":[45.0,90.0,75.0]", "\"size\":[46.0,90.0,75.0]"), "its fingerprint does not match"),

@@ -238,11 +238,13 @@ pub enum WhyLeftOut {
     OnFace(OtherFace),
     /// It stands on no face.
     OffFace,
+    /// All of it lies behind the door it is on, so nothing of it is seen.
+    BehindDoor,
     /// One device is on two parts: neither is placed.
     UsedTwice,
     /// Its device is not in the project any more.
     NotInProject,
-    /// Its device is in another enclosure now.
+    /// Its device is in another enclosure now, or in none.
     OtherEnclosure,
     /// Its lines could not be made: its outline is drawn.
     TooHeavy,
@@ -258,9 +260,10 @@ impl WhyLeftOut {
             WhyLeftOut::OnFace(f @ (OtherFace::Left | OtherFace::Right)) => format!("on the {} side", f.word()),
             WhyLeftOut::OnFace(f) => format!("on the {}", f.word()),
             WhyLeftOut::OffFace => "on no face".into(),
+            WhyLeftOut::BehindDoor => "behind the door".into(),
             WhyLeftOut::UsedTwice => "one device on two parts".into(),
             WhyLeftOut::NotInProject => "not in the project".into(),
-            WhyLeftOut::OtherEnclosure => "in another enclosure".into(),
+            WhyLeftOut::OtherEnclosure => "not in this enclosure now".into(),
             WhyLeftOut::TooHeavy => "too heavy to draw in detail".into(),
             WhyLeftOut::UnknownProfile => "unknown rail profile".into(),
         }

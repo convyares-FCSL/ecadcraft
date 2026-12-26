@@ -61,6 +61,34 @@ fn a_vertical_rail_turned_keeps_its_devices_on_it() {
     }
 }
 
+/// A real device's middle is seldom on its rail's line. Moved along the rail it keeps the rail and stays as far off the line; moved
+/// off it, by its end or across, it is on no rail.
+#[test]
+fn a_device_off_its_rails_centre_line_keeps_the_rail_when_moved_along_it() {
+    for (axis, from, at, along, across) in [
+        ("horizontal", [20, 600], FacePt::new(100.0, 576.5), [50.0, 2.0], [0.0, -40.0]),
+        ("vertical", [400, 100], FacePt::new(376.5, 150.0), [2.0, 50.0], [-40.0, 0.0]),
+    ] {
+        let (mut h, page, k) = panel();
+        let v = h.run("rail", json!({"location": "+CP1", "from": from, "length": 300, "axis": axis})).unwrap();
+        let rail: PanelItemId = id(&v, "item");
+        h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": from, "rail": rail})).unwrap();
+        // 23.5 mm off the line: past the rail's own half width, as an update from 3D may put it.
+        let rep = footprint_of(&h.doc(), k[0]).unwrap();
+        let before = h.doc().representations()[&rep.rep].clone();
+        let place = ecad_model::PanelPlacement { at, rail: Some(rail), ..rep.place };
+        let after = Representation { form: Form::Footprint(place), ..before.clone() };
+        h.project.apply_ops(&mut h.s, "Update", vec![Op::ModifyRepresentation { id: rep.rep, before, after }]).unwrap();
+
+        h.run("panelmove", json!({"device": k[0].hex(), "by": along})).unwrap();
+        let f = footprint_of(&h.doc(), k[0]).unwrap().place;
+        let there = if axis == "horizontal" { FacePt::new(150.0, 576.5) } else { FacePt::new(376.5, 200.0) };
+        assert_eq!((f.at, f.rail), (there, Some(rail)), "{axis}");
+        h.run("panelmove", json!({"device": k[0].hex(), "by": across})).unwrap();
+        assert_eq!(footprint_of(&h.doc(), k[0]).unwrap().place.rail, None, "{axis}");
+    }
+}
+
 /// `rail {item, face}` does not move a rail to the other face: that is `panelmove`'s, with its devices.
 #[test]
 fn a_run_changes_face_only_by_panelmove() {

@@ -610,11 +610,11 @@ Each field is left out while empty.
 - An **enclosure**'s `heat` (left out until typed) holds the `installation`, the `ambient` and `inside_limit`
   temperatures, the heat `transfer` (a `heattransfer` style or typed W/K) and the `heater` minimums.
 - An enclosure's, a footprint's and a panel item's **`in_3d`** (each left out while there is none) is what 3D last said of it,
-  beside ECAD's own values ([why](../design/panel-from-3d.md)). Nothing writes them yet. All lengths are in mm.
+  beside ECAD's own values ([why](../design/panel-from-3d.md)). No command writes them yet. All lengths are in mm.
   - An enclosure's is `{"link", "taken", "size", "plate", "door", "left_out"}`: `link` is `follows` (left out) or `detached`,
     `taken` the fingerprint of the drawing last taken, `size` the outer size, `plate` and `door` (left out when it has none)
     `{"size": {"width", "height"}, "view": "<hash>"}`, and `left_out` (left out while empty) a list of `{"name", "why"}`. `why` is
-    `no_device`, `{"on_face": "left"}` (or `right`, `top`, `bottom`), `off_face`, `used_twice`, `not_in_project`,
+    `no_device`, `{"on_face": "left"}` (or `right`, `top`, `bottom`), `off_face`, `behind_door`, `used_twice`, `not_in_project`,
     `other_enclosure`, `too_heavy` or `unknown_profile`.
   - A footprint's is `{"face", "at", "turn", "size", "part_no", "front", "picture"}`: `turn` is left out while upright and
     `part_no` while unknown, `front` is how far it stands out from the face, and `picture` is

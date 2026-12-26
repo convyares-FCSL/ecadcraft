@@ -3,7 +3,8 @@
 The file a 3D program writes to say how one enclosure stands in 3D: where each device is, the rails, trunking, plate, door
 and cut-outs as what they are, and one view for each different part. It answers the [panel exchange file](panel-exchange.md).
 
-**ECAD can read and check this file, but nothing in the app uses it yet.** What the app takes from a 3D program today is the DXF and
+**ECAD can read and check this file, compare it with the panel and make the step that takes it, but no command or window runs that yet**
+([what an update does](../design/panel-from-3d.md#what-an-update-compares)). What the app takes from a 3D program today is the DXF and
 the [drawing map](panel-exchange.md#the-drawing-map-ecadpanel-drawing-version-3), which is version 3 of the same `format`.
 
 The reader is `ecad_electrical::panel::drawing_file`, and `part_view` beside it reads a view. A 3D program's plugin has no ECAD crate to
@@ -34,7 +35,7 @@ build on, so it writes the canonical form, the names and the fingerprint with co
 | `made_by` | text or `null` | The program and its version, for messages. |
 | `project` | `prj-…` | The project's id, copied from the export. |
 | `built_from` | 64 hex digits | The `fingerprint` of the export last imported. |
-| `drawing_taken` | 64 hex digits or `null` | Copied from that export: the `fingerprint` of the drawing ECAD had last taken. `null` while the panel exchange file has no such key, as in its version 3. |
+| `drawing_taken` | 64 hex digits or `null` | Copied from that export: the `fingerprint` of the drawing ECAD had last taken; `null` when it had taken none. |
 | `enclosure` | object | Below. |
 | `runs`, `cut_outs`, `devices` | lists | Below. |
 | `left_out` | list | Below. |

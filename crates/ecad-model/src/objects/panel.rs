@@ -459,6 +459,12 @@ pub struct DeviceSize {
     pub depth: Option<Mm>,
 }
 
+impl From<Size3> for DeviceSize {
+    fn from(s: Size3) -> Self {
+        DeviceSize { width: s.width, height: s.height, depth: Some(s.depth) }
+    }
+}
+
 impl DeviceSize {
     pub fn new(width: f64, height: f64, depth: Option<f64>) -> DeviceSize {
         DeviceSize { width: Mm(width), height: Mm(height), depth: depth.map(Mm) }
