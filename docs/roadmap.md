@@ -712,11 +712,11 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip | In the code | Owner |
+| SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip. A library also holds cables, manufacturers' parts, reports and styles: the ISO, the US and a company's own standard are each built this way | In the code | Owner |
 | SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings. The standard brings the rest with it, not a setting for each: IEC is mm, A sizes and IEC symbols; US is inches, US paper sizes and US symbols; a company's is what it chooses | IEC only | Owner |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-9 | US style: symbols and tag letters, a grid right in both inch and millimetres, and ladder pages (two rails, numbered rungs, references by line number) | Not built | Owner |
-| SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in; filtered by poles, contact, standard and manufacturer | Work-in-progress screen | Owner |
+| SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in (manufacturer, supplier, description, pack sizes, links); filtered by poles, contact, standard and manufacturer. What is typed on a device is its override, and blank is as the part says | Work-in-progress screen | Owner |
 | SYM-11 | A part sets its device's ratings and size, terminal types and PLC channels included, and a check shows a typed value that differs ([brief](briefs/ratings-from-parts.md)) | Not built | Owner |
 | SYM-13 | Snippets: a saved piece of circuit, such as a motor starter, to place again | Hidden | Design |
 | SYM-14 | Builders and templates: build a device with its symbols and parts from a few answers | Hidden | Owner |
