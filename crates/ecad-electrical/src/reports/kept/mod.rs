@@ -25,6 +25,7 @@ use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, wire_rank};
+pub(crate) use report::{Judge, ListRows, Read};
 
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]

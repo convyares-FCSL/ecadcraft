@@ -508,6 +508,13 @@ pub struct CableRow {
 }
 
 impl CableRow {
+    /// Whether no core of it ends at a device: it shows the ends it was planned with.
+    pub(crate) fn is_planned(&self) -> bool {
+        self.from_location.is_none() && self.to_location.is_none() && self.from_devices.is_empty() && self.to_devices.is_empty()
+    }
+}
+
+impl CableRow {
     /// The Cores cell: the offered count, else the member count (a drain is no core of the count).
     pub fn core_total(&self) -> usize {
         self.count.offer.as_ref().map_or(self.cores.saturating_sub(self.drains().count()), Vec::len)
@@ -1081,6 +1088,9 @@ pub struct Cell {
     /// The words of `text`, when they are ECAD's own: they print in the drawing language ([`crate::language::Language::table`]).
     pub said: Option<Sentence>,
 }
+
+/// What stands for the type of a wire or a cable that has none.
+pub(crate) const NO_TYPE: &str = "(no type)";
 
 impl Cell {
     pub(crate) fn ok(t: impl Into<String>) -> Cell {

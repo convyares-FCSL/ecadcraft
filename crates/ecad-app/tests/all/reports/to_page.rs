@@ -80,7 +80,7 @@ fn on_screen(h: &mut H) -> Vec<WireId> {
 /// The wires page `page` lists, in order.
 fn on_page(d: &Document, page: PageId) -> Vec<WireId> {
     let o = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
-    let RowsOf::Wires(_, wires) = o.listed(d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone();
+    let RowsOf::Wires(_, wires) = o.listed(d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone() else { panic!("a list of wires") };
     wires
 }
 
@@ -190,7 +190,7 @@ fn update_page_changes_the_page_picked_and_no_other() {
     let of = |d: &Document, page: PageId| d.reports()[&d.pages()[&page].kind.report().unwrap()].clone();
     let after = of(&d, two);
     assert!(matches!(after.place, Place::Location(_)), "the place is the page's own");
-    let Lists::Wires(c) = &after.lists;
+    let Lists::Wires(c) = &after.lists else { panic!("a list of wires") };
     assert_eq!(c.sort.iter().map(|s| s.field).collect::<Vec<_>>(), [WireColumn::To]);
     assert_eq!((c.filter.len(), c.group.as_ref().map(|g| g.field)), (1, Some(WireColumn::Potential)));
     // A page of the ready-made list gets a report of its own.
@@ -266,7 +266,7 @@ fn the_pages_properties_change_the_page_and_not_the_list() {
     click(&mut h, choices::FILTER_ADD);
     let now = |h: &mut H| {
         let d = doc(h);
-        let Lists::Wires(c) = d.reports()[&d.pages()[&page].kind.report().unwrap()].lists.clone();
+        let Lists::Wires(c) = d.reports()[&d.pages()[&page].kind.report().unwrap()].lists.clone() else { panic!("a list of wires") };
         c
     };
     assert_eq!(now(&mut h).filter.len(), 1);
@@ -297,7 +297,7 @@ fn the_ribbon_goes_to_the_pages_choices() {
     h.run_steps(4);
     click(&mut h, choices::FILTER_ADD);
     let d = doc(&mut h);
-    let Lists::Wires(c) = &d.reports()[&d.pages()[&page].kind.report().unwrap()].lists;
+    let Lists::Wires(c) = &d.reports()[&d.pages()[&page].kind.report().unwrap()].lists else { panic!("a list of wires") };
     assert_eq!(c.filter.iter().map(|l| &l.test).collect::<Vec<_>>(), [&Test::IsBlank]);
     run(&mut h, "newpage", json!({"generated": "fuses"}));
     assert!(ribbon_greyed(&h, "Columns") && ribbon_greyed(&h, "Group") && ribbon_greyed(&h, "Filter"));

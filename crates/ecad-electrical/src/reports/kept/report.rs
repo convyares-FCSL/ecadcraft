@@ -11,7 +11,7 @@
 //! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then as the list has them (wires by
 //!   number). Under headings by page, a heading is the page's number.
 //! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`wire_rank`]).
-//! - A wire is in a place when both its ends are. A wire between cabinets has each end in a cabinet, not the same one, and is
+//! - A wire is in a place when both its ends are, a cable when one is. A wire between cabinets has each end in a cabinet, not the same one, and is
 //!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
 //!
 //! One pass over the list's rows, and one sort of those listed. Kept until the models are worked out again.
@@ -27,7 +27,7 @@ use super::columns::wire_cell;
 use super::*;
 use crate::language::{Language, Prints as _};
 use crate::locations::designations::{self, Aspect};
-use crate::reports::{ReportColumn, Table};
+use crate::reports::{NO_TYPE, ReportColumn, Table};
 
 /// The heading of the rows whose group value is blank.
 const BLANK: &str = "(blank)";
@@ -53,6 +53,7 @@ pub struct Listed {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RowsOf {
     Wires(Vec<WireColumn>, Vec<WireId>),
+    CableTypes,
 }
 
 /// How a report's page draws its table.
@@ -142,9 +143,9 @@ fn passes(test: &Test, shown: &str) -> bool {
     }
 }
 
-/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known.
+/// The text of `cell` a report compares, sorts and groups by: blank where the value is not known, or there is no type.
 fn value(cell: &Cell) -> &str {
-    if cell.flag.is_some() { "" } else { &cell.text }
+    if cell.flag.is_some() || cell.text == NO_TYPE { "" } else { &cell.text }
 }
 
 /// What `cell` of a column is sorted by: a size and a length as numbers.
@@ -277,6 +278,17 @@ impl<'d> Judge<'d> {
         }
     }
 
+    /// Whether cable `r` is in the place: one of its ends is, where it is drawn, else where it is planned.
+    pub(crate) fn cable(&mut self, r: &'d CableRow) -> bool {
+        // An end may name several locations, a planned one a function too.
+        let words = |ends: [&'d Option<String>; 2]| ends.into_iter().flatten().flat_map(|e| e.split([',', ' '])).filter(|w| !w.is_empty());
+        match (&self.within, r.is_planned()) {
+            (Within::All, _) => true,
+            (_, true) => words(r.planned.each_ref()).any(|l| self.location(l)),
+            (_, false) => words([&r.from_location, &r.to_location]).any(|l| self.location(l)),
+        }
+    }
+
     /// Whether wire `r` is in the place: both its ends are.
     fn wire(&mut self, r: &'d WireRow) -> bool {
         match &self.within {
@@ -323,6 +335,7 @@ impl ReportModels {
     fn list(&self, doc: &Document, report: &Report) -> Listed {
         match &report.lists {
             Lists::Wires(c) => self.list_of(doc, report, c),
+            Lists::CableTypes(c) => self.list_of(doc, report, c),
         }
     }
 
@@ -354,7 +367,7 @@ impl ReportModels {
                 let now = heading.first().map(String::as_str);
                 if now != last {
                     let words = g.field.heading(&x, r);
-                    headings.push((i, if value(&words).is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
+                    headings.push((i, if words.flag.is_some() || words.text.is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
                     last = now;
                 }
             }

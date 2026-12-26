@@ -154,8 +154,33 @@ impl ListColumn for WireColumn {
     const READY_MADE: ReportId = WIRE_LIST;
 
     fn choices(lists: &Lists) -> Option<&Choices<Self>> {
-        let Lists::Wires(c) = lists;
-        Some(c)
+        if let Lists::Wires(c) = lists { Some(c) } else { None }
+    }
+}
+
+impl ListColumn for CableTypeColumn {
+    const READY_MADE: ReportId = CABLE_TYPES;
+
+    fn choices(lists: &Lists) -> Option<&Choices<Self>> {
+        if let Lists::CableTypes(c) = lists { Some(c) } else { None }
+    }
+}
+
+crate::word_enum! {
+    /// A column of the cable type list, by what it shows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum CableTypeColumn {
+        /// The cable type's name.
+        Type,
+        Description,
+        Manufacturer,
+        ManufacturerPartNo,
+        Supplier,
+        SupplierPartNo,
+        /// The sum of its cables' lengths.
+        UsedLength,
+        /// How many cables have it.
+        Cables,
     }
 }
 
@@ -281,6 +306,8 @@ pub struct NoColumn {
 pub enum Lists {
     /// Every wire from end to end. A busbar's runs are no wires to connect and are on no wire list.
     Wires(Choices<WireColumn>),
+    /// Every cable type the cables take, with their lengths added up. In a place: of the cables with an end in it.
+    CableTypes(Choices<CableTypeColumn>),
 }
 
 impl Lists {
@@ -288,6 +315,7 @@ impl Lists {
     pub fn words(&self) -> Choices<ColumnWord> {
         match self {
             Lists::Wires(c) => c.words(),
+            Lists::CableTypes(c) => c.words(),
         }
     }
 
@@ -298,6 +326,7 @@ impl Lists {
     pub fn with(&self, said: &Choices<ColumnWord>) -> Result<Lists, NoColumn> {
         Ok(match self {
             Lists::Wires(_) => Lists::Wires(Choices::read(said)?),
+            Lists::CableTypes(_) => Lists::CableTypes(Choices::read(said)?),
         })
     }
 }
@@ -309,9 +338,9 @@ pub enum Place {
     /// The whole project.
     #[default]
     Project,
-    /// This location and all in it. A wire is in it when both its ends are.
+    /// This location and all in it. A wire is in it when both its ends are, a cable when one is.
     Location(LocationId),
-    /// What runs from one cabinet to another in no cable.
+    /// What runs from one cabinet to another in no cable; of wires alone.
     BetweenCabinets,
 }
 
@@ -345,56 +374,70 @@ pub type Reports = BTreeMap<ReportId, Report>;
 pub const WIRE_LIST: ReportId = ReportId(1);
 /// The ready-made list of the wires between two cabinets that are in no cable.
 pub const BETWEEN_CABINETS: ReportId = ReportId(2);
+/// The ready-made list of the cable types to order.
+pub const CABLE_TYPES: ReportId = ReportId(4);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 2] = [WIRE_LIST, BETWEEN_CABINETS];
+pub const READY_MADE: [ReportId; 3] = [CABLE_TYPES, WIRE_LIST, BETWEEN_CABINETS];
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
     match id {
+        CABLE_TYPES => Some("Cable types"),
         WIRE_LIST => Some("Wire list"),
         BETWEEN_CABINETS => Some("Wires between cabinets"),
         _ => None,
     }
 }
 
+/// The choices of `columns`, each under its own heading, sorted by `sort`.
+fn plain<C: Copy>(columns: &[C], sort: &[C]) -> Choices<C> {
+    Choices {
+        columns: columns.iter().map(|c| ReportColumn { field: *c, heading: None }).collect(),
+        filter: Vec::new(),
+        sort: sort.iter().map(|field| SortLine { field: *field, descending: false }).collect(),
+        group: None,
+    }
+}
+
 /// The ready-made report `id` as it is shipped.
 pub fn ready_made(id: ReportId) -> Option<Report> {
-    use WireColumn as W;
-    let wires = |place: Place, columns: &[WireColumn]| {
-        let choices = Choices {
-            columns: columns.iter().map(|c| ReportColumn { field: *c, heading: None }).collect(),
-            filter: Vec::new(),
-            sort: [W::FromLocation, W::From, W::To].map(|field| SortLine { field, descending: false }).to_vec(),
-            group: None,
-        };
-        Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists: Lists::Wires(choices), place, roll_up: RollUp::All })
+    let (place, lists) = match id {
+        CABLE_TYPES => {
+            use CableTypeColumn as C;
+            (
+                Place::Project,
+                Lists::CableTypes(plain(&[C::Type, C::Description, C::Manufacturer, C::ManufacturerPartNo, C::UsedLength, C::Cables], &[])),
+            )
+        }
+        WIRE_LIST | BETWEEN_CABINETS => {
+            use WireColumn as W;
+            const SORT: [W; 3] = [W::FromLocation, W::From, W::To];
+            if id == BETWEEN_CABINETS {
+                let columns = [W::WireNumber, W::FromLocation, W::From, W::ToLocation, W::To, W::CrossSection, W::Colour, W::WireType, W::Page];
+                (Place::BetweenCabinets, Lists::Wires(plain(&columns, &SORT)))
+            } else {
+                let columns = [
+                    W::WireNumber,
+                    W::Potential,
+                    W::FromLocation,
+                    W::From,
+                    W::ToLocation,
+                    W::To,
+                    W::CrossSection,
+                    W::Colour,
+                    W::WireType,
+                    W::Length,
+                    W::Cable,
+                    W::Core,
+                    W::Ferrule,
+                    W::Page,
+                ];
+                (Place::Project, Lists::Wires(plain(&columns, &SORT)))
+            }
+        }
+        _ => return None,
     };
-    match id {
-        WIRE_LIST => wires(
-            Place::Project,
-            &[
-                W::WireNumber,
-                W::Potential,
-                W::FromLocation,
-                W::From,
-                W::ToLocation,
-                W::To,
-                W::CrossSection,
-                W::Colour,
-                W::WireType,
-                W::Length,
-                W::Cable,
-                W::Core,
-                W::Ferrule,
-                W::Page,
-            ],
-        ),
-        BETWEEN_CABINETS => wires(
-            Place::BetweenCabinets,
-            &[W::WireNumber, W::FromLocation, W::From, W::ToLocation, W::To, W::CrossSection, W::Colour, W::WireType, W::Page],
-        ),
-        _ => None,
-    }
+    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All })
 }
 
 /// Report `id` of `doc`: the project's own record, else the ready-made one.

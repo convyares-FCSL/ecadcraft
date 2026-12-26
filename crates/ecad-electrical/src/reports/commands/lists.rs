@@ -438,7 +438,9 @@ impl Generic for Wirelist {
         if let Some(said) = &p.report {
             let (id, r) = super::report::find(cx.doc, said)?;
             let l = o.listed(cx.doc, id).ok_or(CmdError::refused("The report is no longer in the project."))?;
-            let RowsOf::Wires(columns, wires) = &l.of;
+            let RowsOf::Wires(columns, wires) = &l.of else {
+                return Err(CmdError::input(format!("Report {} is no wire list.", r.name)));
+            };
             let ids = wires.iter().map(|w| WireRowIds { wire: *w }).collect();
             return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire", r.name.as_str());
         }

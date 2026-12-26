@@ -16,6 +16,11 @@ fn run(h: &mut H, id: &str, params: Value) -> Value {
     r
 }
 
+/// A new page of the ready-made list of the cable types.
+fn types_page(h: &mut H) -> PageId {
+    PageId::parse(run(h, "newpage", json!({"report": "Cable types"}))["page"].as_str().unwrap()).unwrap()
+}
+
 /// The demo's page of kind `kind`, made when it has none.
 fn page(h: &mut H, kind: GenKind, word: &str) -> PageId {
     let d = doc(h);
@@ -82,19 +87,17 @@ fn the_cable_lists_take_the_projects_columns_and_name_each_location() {
     assert_eq!(w44.cells[col(&cols, "From location")], "+CP1 - Control panel");
     assert_eq!(w44.cells[col(&cols, "To location")], "+JB1 - Junction box");
 
-    // The cable-type list likewise; a word neither list knows is refused.
-    let types = page(&mut h, GenKind::CableTypes, "cable-types");
-    run(
-        &mut h,
-        "setdefault",
-        json!({"key": "bom.cable_types.columns", "value": "description, manufacturer, manufacturer_part_no, used_length, cables"}),
-    );
-    let (cols, _, _) = laid(&mut h, types, GenKind::CableTypes);
+    // The cable type list is a report, whose columns are its own; a word neither list knows is refused.
+    let types = types_page(&mut h);
+    let columns: Vec<Value> =
+        ["description", "manufacturer", "manufacturer_part_no", "used_length", "cables"].iter().map(|c| json!({"field": c})).collect();
+    run(&mut h, "report", json!({"report": "Cable types", "columns": columns}));
+    let (cols, _, _) = laid(&mut h, types, GenKind::Report);
     assert_eq!(cols, ["Description", "Manufacturer", "Manufacturer Part No", "Used length (m)", "Cables"]);
-    for (key, value) in [("bom.cables.columns", "tag, colour"), ("bom.cable_types.columns", "description, from")] {
-        let e = h.state_mut().cad.run("setdefault", json!({"key": key, "value": value})).unwrap_err().to_string();
-        assert!(e.contains(key) || e.contains(value), "{e}");
-    }
+    let e = h.state_mut().cad.run("setdefault", json!({"key": "bom.cables.columns", "value": "tag, colour"})).unwrap_err().to_string();
+    assert!(e.contains("tag, colour") || e.contains("bom.cables.columns"), "{e}");
+    let e = h.state_mut().cad.run("report", json!({"report": "Cable types", "columns": [{"field": "from"}]})).unwrap_err().to_string();
+    assert!(e.contains("`from`") && e.contains("used_length"), "it says which columns there are: {e}");
 }
 
 #[test]
@@ -145,8 +148,8 @@ fn the_used_length_sums_the_known_lengths_and_says_how_many_have_none() {
     let (_tmp, mut h, _) = demo("cable-types-partial");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}}));
     run(&mut h, "cablenew", json!({"tag": "-W42", "cable_type": "H07RN-F 4G1.5"}));
-    let types = page(&mut h, GenKind::CableTypes, "cable-types");
-    let (cols, rows, _) = laid(&mut h, types, GenKind::CableTypes);
+    let types = types_page(&mut h);
+    let (cols, rows, _) = laid(&mut h, types, GenKind::Report);
     let used = |rows: &[TRow]| rows[row_of(rows, "H07RN-F 4G1.5")].cells[col(&cols, "Used length (m)")].clone();
     assert_eq!(used(&rows), "12 + 1 without length");
     // The cable with no length is a Checks row of its own; the one with a length is not.
@@ -157,7 +160,47 @@ fn the_used_length_sums_the_known_lengths_and_says_how_many_have_none() {
     assert!(rows_now.contains(&Object::Cable(w42)) && !rows_now.contains(&Object::Cable(w01)), "{rows_now:?}");
     // Given a length, the sum is whole and the row leaves Checks.
     run(&mut h, "cableedit", json!({"cable": "-W42", "set": {"length": 3}}));
-    let (_, rows, _) = laid(&mut h, types, GenKind::CableTypes);
+    let (_, rows, _) = laid(&mut h, types, GenKind::Report);
     assert_eq!(used(&rows), "15");
     assert!(!no_length(&mut h).contains(&Object::Cable(w42)));
+}
+
+/// In a place, the types of the cables with an end in it, wherever the other end is; the page, its export and what it says it
+/// covers agree.
+#[test]
+fn the_cable_types_of_a_place_are_of_the_cables_with_an_end_in_it() {
+    let (_tmp, mut h, _) = demo("cable-types-place");
+    run(&mut h, "designationadd", json!({"aspect": "location", "code": "+CP8", "description": ""}));
+    run(
+        &mut h,
+        "cablenew",
+        json!({"tag": "-W50", "cable_type": "H07RN-F 3G1.5", "length": 4, "from": {"location": "+CP1"}, "to": {"location": "+CP8"}}),
+    );
+    run(&mut h, "cablenew", json!({"tag": "-W51", "length": 7, "from": {"location": "+CP8"}, "to": {"location": "+CP8"}}));
+    let made = |h: &mut H, place: &str| {
+        let new = json!({"new_report": {"copy": "Cable types", "where": {"location": place}}});
+        PageId::parse(run(h, "newpage", new)["page"].as_str().unwrap()).unwrap()
+    };
+    let (cp1, cp8) = (made(&mut h, "+CP1"), made(&mut h, "+CP8"));
+    let types = |h: &mut H, page| {
+        let (cols, rows, _) = laid(h, page, GenKind::Report);
+        rows.iter().map(|r| (r.cells[col(&cols, "Cable type")].clone(), r.cells[col(&cols, "Used length (m)")].clone())).collect::<Vec<_>>()
+    };
+    let of = |ty: &str, length: &str| (ty.to_string(), length.to_string());
+    assert_eq!(types(&mut h, cp1), [of("H07RN-F 3G1.5", "4"), of("H07RN-F 4G1.5", "1 without length")]);
+    assert_eq!(types(&mut h, cp8), [of("H07RN-F 3G1.5", "4"), of("(no type)", "7")], "a cable between two places is on both");
+    let d = doc(&mut h);
+    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let covers = ecad_electrical::pages::generated::covers(&d, cp8, Some(&o)).unwrap();
+    assert!(covers.contains("+CP8 and all in it") && covers.contains("2 of 3 cable types"), "{covers}");
+    let (name, table) = ecad_electrical::releases::release::page_table(&d, cp8, &o).unwrap();
+    assert_eq!((name.as_ref(), table.rows.len(), table.heading(4)), ("Cable types +CP8", 2, "Used length (m)"));
+    // What has no type is under a heading of its own, last, and is blank to a filter.
+    let page = cp8.hex();
+    run(&mut h, "report", json!({"page": page, "group": {"field": "type"}, "filter": [{"field": "type", "test": "is_blank"}]}));
+    let (_, rows, _) = laid(&mut h, cp8, GenKind::Report);
+    assert!(rows.len() == 2 && rows[0].heading && rows[0].cells[0] == "(no type)", "{rows:?}");
+    // The wires between cabinets are of a wire list alone.
+    let refused = h.state_mut().cad.run("report", json!({"page": page, "where": "between_cabinets"}));
+    assert!(refused.unwrap_err().to_string().contains("Only a list of wires"));
 }

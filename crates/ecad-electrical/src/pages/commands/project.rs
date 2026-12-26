@@ -95,9 +95,6 @@ pub enum ProjectPageKind {
     IoTest,
     /// The network page.
     Network,
-    /// The cable types used.
-    #[serde(rename = "cable-types")]
-    CableTypes,
     /// The fuse list.
     Fuses,
     /// A report: `report` names it.
@@ -129,7 +126,6 @@ impl ProjectPageKind {
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
                 GenKind::Network => ProjectPageKind::Network,
-                GenKind::CableTypes => ProjectPageKind::CableTypes,
                 GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Report => ProjectPageKind::Report,
                 GenKind::WireTypes => ProjectPageKind::WireTypes,

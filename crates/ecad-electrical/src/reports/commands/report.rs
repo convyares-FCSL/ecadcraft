@@ -14,8 +14,8 @@
 use std::borrow::Cow;
 
 use ecad_model::objects::report::{
-    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, GroupLine, MAX_SORT, NoColumn, Place, READY_MADE, Report, ReportColumn, ReportName,
-    RollUp, SortLine, WIRE_LIST,
+    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, GroupLine, Lists, MAX_SORT, NoColumn, Place, READY_MADE, Report, ReportColumn,
+    ReportName, RollUp, SortLine, WIRE_LIST,
 };
 use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId};
 use schemars::JsonSchema;
@@ -62,9 +62,9 @@ fn free_name(doc: &Document, name: &str) -> Result<ReportName, CmdError> {
 pub enum PlaceParam {
     /// The whole project.
     Project,
-    /// This location and all in it: the wires with both ends in it. A code (`+CP1`) or a location's key.
+    /// This location and all in it: the wires with both ends in it, the cables with one. A code (`+CP1`) or a location's key.
     Location(String),
-    /// The wires that run from one cabinet to another in no cable.
+    /// The wires that run from one cabinet to another in no cable: a wire list alone.
     BetweenCabinets,
 }
 
@@ -74,8 +74,8 @@ pub enum PlaceParam {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportParams {
-    /// The report to change, by its id or name (default: a new report). `Wire list` and `Wires between cabinets` are there in
-    /// every project.
+    /// The report to change, by its id or name (default: a new report). `Wire list`, `Wires between cabinets` and
+    /// `Cable types` are there in every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
     /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows
@@ -89,6 +89,7 @@ pub struct ReportParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Its columns, the whole list in order, each once: `{"field": "wire_number"}`, with a `heading` to call it something else.
+    /// Each list has columns of its own; one it has not is refused with those it has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<Vec<ReportColumn<ColumnWord>>>,
     /// Which rows it lists: lines that must all hold, the whole list (`[]`: every row), such as
@@ -188,6 +189,9 @@ impl ReportParams {
                 Place::Location(id.ok_or_else(|| CmdError::refused(format!("There is no location {said}.")))?)
             }
         };
+        if place == Place::BetweenCabinets && !matches!(was.lists, Lists::Wires(_)) {
+            return Err(CmdError::refused("Only a list of wires can be of those between two cabinets."));
+        }
         let lists = was.lists.with(&choices(self, was.lists.words())?).map_err(|NoColumn { word, columns }| {
             CmdError::input(format!("That list has no column `{}`; it has {}.", word.as_str(), columns.join(", ")))
         })?;

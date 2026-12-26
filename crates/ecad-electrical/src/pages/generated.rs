@@ -204,9 +204,7 @@ fn ruled_rows(per: usize) -> usize {
 fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
     match kind {
         GenKind::TerminalBlocks => crate::terminal_strips::pages::style_of(doc, page) == crate::terminal_strips::pages::Style::Table,
-        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::CableTypes | GenKind::Fuses | GenKind::Report | GenKind::WireTypes => {
-            true
-        }
+        GenKind::Revisions | GenKind::BomLocation | GenKind::Cables | GenKind::Fuses | GenKind::Report | GenKind::WireTypes => true,
         GenKind::Cover | GenKind::Contents | GenKind::IoList | GenKind::IoTest | GenKind::Network | GenKind::PlcNodes => false,
     }
 }
@@ -235,9 +233,8 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
             return reports.map_or(1, |o| crate::terminal_strips::pages::sheets(doc, page, o));
         }
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
-        // The cable lists count their lines: a long text wraps onto more of them (the cable list from its kept rows).
+        // The cable list counts its lines, from its kept rows: a long text wraps onto more of them.
         Some(GenKind::Cables) => return reports.map_or(1, |o| (cable_list_lines(doc, o) + 1).div_ceil(ruled_rows(per))),
-        Some(GenKind::CableTypes) => return Laid::of(doc, page, GenKind::CableTypes, reports).sheets.len().max(1),
         // Slots packed on sheets, from the kept row counts.
         Some(GenKind::IoList) => {
             let sheets = |o: &ReportModels| match o.plc.io_fitted(doc, narrow(doc, page)) {
@@ -839,7 +836,6 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
         GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => (Vec::new(), Vec::new()),
         // Drawn by `crate::devices::network_page`.
         GenKind::Network => (Vec::new(), Vec::new()),
-        GenKind::CableTypes => cable_type_list(doc),
         GenKind::Fuses => {
             let supplier = crate::defaults::bom::lists_supplier(doc);
             let widths = if supplier { [12.0, 25.0, 70.0, 50.0, 25.0, 35.0, 50.0] } else { [15.0, 30.0, 90.0, 70.0, 25.0, 45.0, 60.0] };
@@ -1067,40 +1063,6 @@ fn cable_list(doc: &Document, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<
     }
     let names = cols.iter().map(|c| c.shown(doc)).collect();
     rows.insert(0, TRow { cells: names, heading: false, marks: Marks { ruled: true, header: true, ..Marks::default() } });
-    (cols, rows)
-}
-
-/// The cable-type list: one row per cable type in the project's columns and order (`bom.cable_types.columns`).
-fn cable_type_list(doc: &Document) -> (Vec<Col>, Vec<TRow>) {
-    use crate::defaults::bom::CableTypeColumn as C;
-    let columns = crate::defaults::bom::cable_type_columns(doc);
-    let widths = list_widths(&columns, C::width);
-    let wraps: Vec<bool> = columns.iter().map(|c| c.wraps()).collect();
-    let cols: Vec<Col> = columns.iter().zip(&widths).map(|(c, w)| Col { heading: c.heading(), field: c.field(), width: *w }).collect();
-    let lang = Language::of(doc);
-    let mut rows: Vec<TRow> = Vec::new();
-    for r in crate::reports::cable_types::rows(doc) {
-        let cell = |c: C| -> String {
-            match c {
-                C::Type => r.cable_type.clone().unwrap_or_else(|| lang.say("(no type)").into()),
-                C::Description => r.description.clone(),
-                C::Manufacturer => r.manufacturer.clone(),
-                C::ManufacturerPartNo => r.manufacturer_part_no.clone(),
-                C::Supplier => r.supplier.clone(),
-                C::SupplierPartNo => r.supplier_part.clone(),
-                C::UsedLength => lang.said(&r.used_length()),
-                C::Cables => r.cables.to_string(),
-            }
-        };
-        rows.extend(wrapped_rows(columns.iter().map(|c| cell(*c)).collect(), &widths, &wraps));
-    }
-    if rows.is_empty() {
-        let mut cells = vec![String::new(); cols.len()];
-        if let Some(c) = cells.first_mut() {
-            Language::of(doc).say("No cables yet.").clone_into(c);
-        }
-        rows.push(TRow { cells, ..TRow::default() });
-    }
     (cols, rows)
 }
 

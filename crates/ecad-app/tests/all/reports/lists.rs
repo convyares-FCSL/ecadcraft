@@ -49,7 +49,7 @@ fn cell(cols: &[String], rows: &[TRow], key: &str, col: &str) -> String {
 fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
     let (_tmp, mut h, _) = demo("lists-types");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
-    let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h));
+    let rows = ecad_electrical::reports::cable_types::rows(&doc(&mut h), doc(&mut h).cables().keys().copied());
     let typed = rows.iter().find(|r| r.cable_type.is_some()).expect("-W01's type has a row");
     assert_eq!(typed.cables, 1);
     assert!(typed.length > 11.0 && typed.without_length == 0, "its typed length is summed: {typed:?}");
@@ -59,14 +59,14 @@ fn the_cable_type_list_counts_the_demo_cable_by_its_type() {
 fn the_cable_type_page_names_each_type_and_counts_a_cable_with_no_length() {
     let (_tmp, mut h, _) = demo("lists-type-names");
     run(&mut h, "setstyle", json!({"catalogue": "cable", "name": "H07RN-F 4G1.5", "fields": {"description": "Rubber flex, 4 core"}})).unwrap();
-    let p = page(&mut h, json!({"generated": "cable-types"}));
-    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    let p = page(&mut h, json!({"report": "Cable types"}));
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     // The type by its name and description, never its stored id.
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Description"), "Rubber flex, 4 core");
     // -W01 has no typed length: it is counted as without one, never summed as 0.
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "1 without length");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"length": 12}})).unwrap();
-    let (cols, rows) = laid(&mut h, p, GenKind::CableTypes);
+    let (cols, rows) = laid(&mut h, p, GenKind::Report);
     assert_eq!(cell(&cols, &rows, "H07RN-F 4G1.5", "Used length (m)"), "12");
 }
 
@@ -292,7 +292,7 @@ fn a_cable_type_names_its_supplier_for_the_lists() {
     let d = doc(&mut h);
     let w01 = d.cables_tagged("-W01")[0];
     assert_eq!(ecad_electrical::cables::supplier_of(&d, w01), ("Cable Shop".into(), "CS-4G15".into()));
-    let rows = ecad_electrical::reports::cable_types::rows(&d);
+    let rows = ecad_electrical::reports::cable_types::rows(&d, d.cables().keys().copied());
     assert!(rows.iter().any(|r| r.supplier == "Cable Shop" && r.supplier_part == "CS-4G15"), "{rows:?}");
     run(&mut h, "cableedit", json!({"cable": "-W01", "set": {"supplier": "Local Wholesale"}})).unwrap();
     assert_eq!(ecad_electrical::cables::supplier_of(&doc(&mut h), w01).0, "Local Wholesale");

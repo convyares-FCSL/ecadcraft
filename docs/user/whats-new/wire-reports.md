@@ -6,6 +6,9 @@
   [From a list to its page](../reports.md#from-a-list-to-its-page).
 - A list of one cabinet holds the wires with both ends in it. A new list, **Wires between cabinets**, has those that run from
   one to another in no cable.
+- **The cable type list is a report too**: choose its columns, filter, order and place on its page's Properties. In a place it
+  counts every cable with an end there. The setting **Cable type list columns** (`bom.cable_types.columns`) is gone: the
+  report has the columns.
 - A report page says under its title what it covers, and keeps a group together on one sheet where it fits.
 - **Add to project** offers the **Fuses** page.
 - An export of a list leaves out the columns you hid.

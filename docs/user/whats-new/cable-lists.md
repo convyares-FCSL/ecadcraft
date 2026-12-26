@@ -1,8 +1,7 @@
 ## Reports
 
-- The cable schedule and the cable-type list print the columns the project chooses, in its order:
-  **Cable list columns** (`bom.cables.columns`) and **Cable type list columns** (`bom.cable_types.columns`), as the
-  BOM page does. They replace **Cable list ends**: a location end is now a column of its own, **From location** and
+- The cable schedule prints the columns the project chooses, in its order: **Cable list columns** (`bom.cables.columns`), as
+  the BOM page does. They replace **Cable list ends**: a location end is now a column of its own, **From location** and
   **To location**, printed as the location's code and description (`+CP1 - Control panel`). Supplier columns on the
   lists now apply to the fuse list; the cable lists take `supplier` and `supplier_part_no` as columns. See
   [Cable list columns](../reports.md#cable-list-columns).

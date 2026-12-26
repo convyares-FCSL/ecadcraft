@@ -58,7 +58,6 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         (GenKind::BomLocation, (Workspace::Devices, Tab::PartsList)),
         (GenKind::TerminalBlocks, (Workspace::Terminals, Tab::Strips)),
         (GenKind::Cables, (Workspace::Wiring, Tab::Cables)),
-        (GenKind::CableTypes, (Workspace::Wiring, Tab::Cables)),
         (GenKind::Report, (Workspace::Wiring, Tab::Wires)),
         (GenKind::WireTypes, (Workspace::Wiring, Tab::Wires)),
         (GenKind::IoList, (Workspace::Plc, Tab::Cards)),
@@ -70,6 +69,14 @@ fn a_report_page_opens_the_list_it_is_made_from() {
         report(&mut h, kind);
         ribbon(&mut h, "Its manager");
         assert_eq!(at(&h), home, "{kind:?}");
+    }
+    // A report page opens the list nearest to what it lists.
+    for (name, home) in [("Cable types", (Workspace::Wiring, Tab::Cables))] {
+        ok(&mut h, &format!(r#"newpage {{"report":"{name}"}}"#));
+        let page = doc(&mut h).page_order().last().copied().unwrap();
+        show(&mut h, page);
+        ribbon(&mut h, "Its manager");
+        assert_eq!(at(&h), home, "{name}");
     }
     report(&mut h, GenKind::Cover);
     assert!(ribbon_greyed(&h, "Its manager") && ribbon_greyed(&h, "Export CSV"), "a cover has no list and no rows");

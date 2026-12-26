@@ -373,7 +373,6 @@ pub fn page_table(
         GenKind::WireTypes => "wire-types",
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Revisions => return Ok(("Revisions".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
-        GenKind::CableTypes => return Ok(("Cable types".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Fuses => return Ok(("Fuses".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
     };
     let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;

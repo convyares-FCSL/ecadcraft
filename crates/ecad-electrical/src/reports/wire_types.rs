@@ -124,7 +124,7 @@ impl WireTypeColumn {
         Cell::ok(match self {
             WireTypeColumn::WireType => match &r.wire_type {
                 Some((id, name)) => return Cell::said(crate::language::wire_type(id, name)),
-                None => return Cell::word("(no type)"),
+                None => return Cell::word(super::NO_TYPE),
             },
             WireTypeColumn::Description => r.description.clone(),
             WireTypeColumn::Manufacturer => r.manufacturer.clone(),

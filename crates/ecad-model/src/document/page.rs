@@ -52,9 +52,6 @@ crate::word_enum! {
         IoTest,
         /// The network page: each network's devices and the cables between their ports.
         Network,
-        /// The cable types used: manufacturer, part number, used length and number of cables per type.
-        #[strum(serialize = "cable-types")]
-        CableTypes,
         /// Every fuse, a bank's outputs one by one, with what each supplies.
         Fuses,
         /// A report ([`PageKind::Report`], which names it).
@@ -76,7 +73,6 @@ impl GenKind {
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Report
             | GenKind::WireTypes => true,
@@ -96,7 +92,6 @@ impl GenKind {
             | GenKind::IoList
             | GenKind::IoTest
             | GenKind::Network
-            | GenKind::CableTypes
             | GenKind::Fuses
             | GenKind::Report
             | GenKind::WireTypes => false,
@@ -117,7 +112,6 @@ impl GenKind {
             GenKind::IoList => "I/O list",
             GenKind::IoTest => "I/O test sheet",
             GenKind::Network => "Network",
-            GenKind::CableTypes => "Cable types",
             GenKind::Fuses => "Fuses",
             GenKind::Report => "Report",
             GenKind::WireTypes => "Wire types",

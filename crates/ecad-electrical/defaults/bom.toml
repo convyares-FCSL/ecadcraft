@@ -23,5 +23,4 @@
 "bom.page.tags" = "each"
 "bom.page.columns" = "item, tag, description, manufacturer, manufacturer_part_no, supplier, supplier_part_no, qty, order, unit"
 "bom.cables.columns" = "tag, type, description, manufacturer, manufacturer_part_no, cores, used, spare, from, to, length"
-"bom.cable_types.columns" = "type, description, manufacturer, manufacturer_part_no, used_length, cables"
 "bom.lists.supplier" = "no"

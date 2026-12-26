@@ -3,6 +3,7 @@
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::generated;
 use ecad_electrical::releases::release;
+use ecad_model::objects::report::{self, Lists};
 use ecad_model::{DeviceId, GenKind};
 use ecad_text_macros::tr;
 
@@ -58,15 +59,32 @@ impl App {
             }
             GenKind::BomLocation => self.show_list(ListsView::Reports),
             GenKind::TerminalBlocks => self.show_plan(strip),
-            GenKind::Cables | GenKind::CableTypes => self.show_list(ListsView::Cables),
+            GenKind::Cables => self.show_list(ListsView::Cables),
             GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
             GenKind::Network => {
                 self.show_list(ListsView::Plc);
                 self.shell.state.set_tab(Tab::Network);
             }
             GenKind::Fuses => self.show_list(ListsView::Devices),
-            GenKind::Report | GenKind::WireTypes => self.show_list(ListsView::Wires),
+            GenKind::Report => {
+                let list = self.list_of_report();
+                self.show_list(list);
+            }
+            GenKind::WireTypes => self.show_list(ListsView::Wires),
         }
+    }
+
+    /// The list on screen nearest to what the report page shown lists.
+    fn list_of_report(&mut self) -> ListsView {
+        let page = self.panel.active;
+        let lists = self.read_doc(|doc| {
+            let id = doc.pages().get(&page?)?.kind.report()?;
+            report::report(doc, id).map(|r| match r.lists {
+                Lists::Wires(_) => ListsView::Wires,
+                Lists::CableTypes(_) => ListsView::Cables,
+            })
+        });
+        lists.flatten().unwrap_or(ListsView::Wires)
     }
 
     /// The rows of the report page shown, on the clipboard as CSV or in the Save as Excel dialog.
