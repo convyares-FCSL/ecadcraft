@@ -402,6 +402,8 @@ check_kinds! {
     /// The load on a device's wires and cables is not all known, so it is not checked against its rating: one row per device.
     RatingLoadMissing = "rating-load-missing", Ratings, Note, "Load not checked against the protective device's rating (a current is not known)";
     VoltdropOver = "voltdrop-over", Ratings, Warning, "Volt drop over its limit";
+    /// All that drops on the way from the supply to a load, added up: one row per load.
+    VoltdropLoad = "voltdrop-load", Ratings, Warning, "Volt drop from the supply to the load over its limit";
     RatingBundlingUnset = "rating-bundling-unset", Ratings, Warning, "Panel wires with no bundling factor";
     RatingDeviceMissing = "rating-device-missing", Ratings, Warning, "Protected by names no device";
     RatingNoDevice = "rating-no-device", Ratings, Note, "Rated wires and cables with no protective device";

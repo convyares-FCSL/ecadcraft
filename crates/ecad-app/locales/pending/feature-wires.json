@@ -236,7 +236,12 @@
     "styles.wire.ferrule_supplier_part_no": "Embout : référence fournisseur",
     "styles.wire.ferrule_description": "Embout : désignation",
     "styles.wire.ferrule_pack_size": "Embout : conditionnement",
-    "printed.ferrule": "Embout"
+    "printed.ferrule": "Embout",
+    "settings.potentials.merge_joins_arrows": "Les flèches de renvoi des deux noms deviennent un seul réseau.",
+    "shell.wheel.cable_and_spare": "{cable} · {spare}",
+    "shell.wheel.cores_not_set": "conducteurs non définis",
+    "shell.wheel.n_spare": "{count} en réserve",
+    "shell.wheel.no_spare_core": "{tag} n'a aucun conducteur en réserve. Ajoutez-y d'abord un conducteur, ou choisissez un autre câble."
   },
   "de": {
     "checks.which.name_core_wire_runs_apart_from_the_cable": "{name} Ader {core}, {wire}, verläuft von {from} ({from_place}) nach {to} ({to_place}); die anderen Adern des Kabels verlaufen von {a} nach {b}. Zurücksetzen, oder löschen und neu zeichnen, um sie vom Kabel zu nehmen.",
@@ -353,6 +358,11 @@
     "styles.wire.ferrule_supplier_part_no": "Aderendhülse: Lief.-Teilenr.",
     "styles.wire.ferrule_description": "Aderendhülse: Beschreibung",
     "styles.wire.ferrule_pack_size": "Aderendhülse: Packungsgröße",
-    "printed.ferrule": "Aderendhülse"
+    "printed.ferrule": "Aderendhülse",
+    "settings.potentials.merge_joins_arrows": "Die Fortsetzungspfeile der beiden Namen werden ein Netz.",
+    "shell.wheel.cable_and_spare": "{cable} · {spare}",
+    "shell.wheel.cores_not_set": "Adern nicht festgelegt",
+    "shell.wheel.n_spare": "{count} Reserve",
+    "shell.wheel.no_spare_core": "{tag} hat keine Reserveader. Fügen Sie zuerst eine Ader hinzu oder wählen Sie ein anderes Kabel."
   }
 }

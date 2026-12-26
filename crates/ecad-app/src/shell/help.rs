@@ -46,16 +46,23 @@ macro_rules! guide {
 /// The group of the pages about checks: the list shows the groups of checks under it, and the checks under theirs.
 const CHECKS: &str = "Checks";
 
-/// The groups of checks with a page of their own, and the page's file name. The others are tables of the Checks guide.
-const CHECK_PAGES: &[(CheckGroup, &str)] = &[
-    (CheckGroup::Faults, "checks/wiring"),
-    (CheckGroup::Wires, "checks/nets"),
-    (CheckGroup::Ratings, "checks/ratings"),
-    (CheckGroup::TerminalStrips, "checks/terminals"),
-    (CheckGroup::Cables, "checks/cables"),
-    (CheckGroup::Connectors, "checks/connectors"),
-    (CheckGroup::Power, "checks/power"),
-];
+/// The page that has the topics of a group of checks, by its file name.
+fn page_of(group: CheckGroup) -> usize {
+    guide_at(match group {
+        CheckGroup::Faults => "checks/wiring",
+        CheckGroup::Wires => "checks/nets",
+        CheckGroup::Devices => "checks/devices",
+        CheckGroup::Parts => "checks/parts",
+        CheckGroup::Ratings => "checks/ratings",
+        CheckGroup::TerminalStrips => "checks/terminals",
+        CheckGroup::Cables => "checks/cables",
+        CheckGroup::Plc => "checks/plc",
+        CheckGroup::Connectors => "checks/connectors",
+        CheckGroup::Pages => "checks/pages",
+        CheckGroup::Panel => "checks/panel",
+        CheckGroup::Power => "checks/power",
+    })
+}
 
 /// Every guide, in the order listed.
 pub(crate) const GUIDES: &[Guide] = &[
@@ -80,10 +87,15 @@ pub(crate) const GUIDES: &[Guide] = &[
     guide!("Data", "Checks", "checks"),
     guide!("Checks", "Wiring that can't work", "checks/wiring"),
     guide!("Checks", "Wires, nets and numbers", "checks/nets"),
+    guide!("Checks", "Devices, tags, locations and functions", "checks/devices"),
+    guide!("Checks", "Parts and the BOM", "checks/parts"),
     guide!("Checks", "Ratings", "checks/ratings"),
     guide!("Checks", "Terminal strips", "checks/terminals"),
     guide!("Checks", "Cables", "checks/cables"),
+    guide!("Checks", "PLC", "checks/plc"),
     guide!("Checks", "Connectors", "checks/connectors"),
+    guide!("Checks", "Pages, styles and title blocks", "checks/pages"),
+    guide!("Checks", "Panel layout", "checks/panel"),
     guide!("Checks", "Power and heat", "checks/power"),
     guide!("Panels", "Panel layout", "panel-layout"),
     guide!("Panels", "Panel layout in 3D", "panel-3d"),
@@ -127,16 +139,13 @@ impl Topic {
         }
     }
 
-    /// The guide it is in and its heading there; no heading for a page that is its own.
+    /// The guide it is in and its heading there; no heading for a group, whose page is its own.
     fn place(self) -> (usize, Option<&'static str>) {
-        let own = CHECK_PAGES.iter().find(|(g, _)| *g == self.group()).map(|(_, file)| guide_at(file));
-        let page = own.unwrap_or_else(|| guide_at("checks"));
-        if let Topic::Check(k) = self
-            && GUIDES.get(page).is_some_and(|g| g.text.lines().any(|l| heading(l).is_some_and(|(_, words)| words == k.words())))
-        {
-            return (page, Some(k.words()));
-        }
-        (page, own.is_none().then(|| self.group().label()))
+        let heading = match self {
+            Topic::Group(_) => None,
+            Topic::Check(k) => Some(k.words()),
+        };
+        (page_of(self.group()), heading)
     }
 }
 
@@ -184,8 +193,8 @@ fn check_lines(find: &str, topic: Option<Topic>) -> Vec<Line> {
         let shown = CheckKind::ALL.iter().filter(|k| k.group() == g && if find.is_empty() { open } else { said(k) });
         let mut kinds: Vec<Line> = shown.map(|k| Line::Topic(Topic::Check(*k))).collect();
         let named = find.is_empty() || g.label().to_lowercase().contains(find) || crate::text::label(g.label()).to_lowercase().contains(find);
-        let page = CHECK_PAGES.iter().find(|(of, _)| *of == g).map(|(_, file)| guide_at(file));
-        if named || !kinds.is_empty() || page.is_some_and(|i| GUIDES.get(i).is_some_and(|p| holds(i, p, find))) {
+        let page = page_of(g);
+        if named || !kinds.is_empty() || GUIDES.get(page).is_some_and(|p| holds(page, p, find)) {
             out.push(Line::Topic(Topic::Group(g)));
             out.append(&mut kinds);
         }
@@ -495,6 +504,18 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.
+    #[test]
+    fn every_check_has_its_topic_on_its_groups_page() {
+        let headings = |page: usize| GUIDES[page].text.lines().filter_map(heading).filter(|(depth, _)| *depth == 2).map(|(_, words)| words);
+        let missing: Vec<_> = CheckKind::ALL.iter().filter(|k| headings(page_of(k.group())).filter(|w| *w == k.words()).count() != 1).collect();
+        assert!(missing.is_empty(), "checks with no topic, or with two: {missing:?}");
+        for g in CheckGroup::ALL {
+            let stray: Vec<_> = headings(page_of(g)).filter(|w| !CheckKind::ALL.iter().any(|k| k.group() == g && k.words() == *w)).collect();
+            assert!(stray.is_empty(), "topics of no check of {g:?}: {stray:?}");
+        }
+    }
 
     #[test]
     fn inline_marks_end_where_they_are_closed_and_an_open_one_is_text() {

@@ -213,8 +213,9 @@ conductor's maximum temperature, I in A, L in m. Lines that do not carry the sam
 **Exceptions.** When the load is not all known, the row says at least, or for a cable is worked out at the rating of its protective
 device and says would drop.
 
-**What it leaves out.** Sizes above 16 mm², where reactance counts too. The limit is for each wire and cable by itself: what is added
-up along the circuit is shown as **From the supply**, and is not checked. A potential left out of the checks has no row.
+**What it leaves out.** Sizes above 16 mm², where reactance counts too. The limit is for each wire and cable by itself: all that drops
+on the way to a load has [a limit of its own](#volt-drop-from-the-supply-to-the-load-over-its-limit). A potential left out of the
+checks has no row.
 
 **Fine.** 2 A at 24 V DC over 20 m of a conductor of 10 Ω/km at 20 °C and 70 °C at most: R is 10 × (1 + 0.00393 × 50) = 11.97
 Ω/km, the drop 2 × 11.97 × 2 × 20 / 1000 = 0.96 V, 4.0 %. **Not fine.** The same over 30 m: 1.44 V, `-W01 drops 6.0 % at 2 A; limit
@@ -223,6 +224,33 @@ up along the circuit is shown as **From the supply**, and is not checked. A pote
 **To put it right.** Use the larger size the row names, shorten the run, or feed the load at a higher voltage.
 
 **Settings.** **Volt-drop limit (%)**, 5 unless changed, in **Defaults ▸ Rating**, or the limit of the cable itself.
+
+## Volt drop from the supply to the load over its limit
+
+**What it means.** Each wire and cable on the way may be within its own limit, and the load still gets too little: what it works at is
+the supply less all that drops before it.
+
+**The rule.** The volt drops of every wire and cable from the supply to the load, added up in percent, are above the limit. It is the
+figure the Rating section shows as **From the supply** ([how it is added up](../circuits.md#from-the-supply)). There is one row for each load, not
+one for each wire on the way: it names the load, the total, and the wire or cable that drops the most.
+
+**Exceptions.** The sum starts again at 0 after a power supply or a transformer, which gives a voltage of its own; the power supply
+itself is a load of what feeds it. Where contacts give several ways to the load, the worst counts. When a length or a load's current
+on the way is missing, the row says at least: what is missing only adds to it. When a cable is worked out at the rating of its
+protective device, because a load is not known, the row says would be.
+
+**What it leaves out.** A total that is within the limit with something missing has no row. What drops before the drawing starts, in the
+installation, is not known. A PLC slot fed by its node has no wire of its own. A load on a potential left out of the checks has no row.
+
+**Fine.** A lamp of 2 A at 230 V past three cables of 60 m each, 1.5 mm² at 14.36 Ω/km when warm: each drops 2 × 14.36 × 2 × 60 / 1000 =
+3.45 V, 1.5 %, and the lamp is 4.5 % down. **Not fine.** The same with three cables of 160 m: each drops 2 × 14.36 × 2 × 160 / 1000 = 9.19 V,
+4.0 %, within the 5 % for one cable. The lamp is 12.0 % down, at 202 V: `-H91 is 12 % down from the supply; limit 5 %; -W91 drops the
+most, 4.0 %`.
+
+**To put it right.** Start with the wire or cable the row names: use a larger size, or shorten the run. Otherwise feed the load at a
+higher voltage, or from a supply nearer to it.
+
+**Settings.** **Volt-drop limit from supply to load (%)**, 5 unless changed, in **Defaults ▸ Rating**.
 
 ## Panel wires with no bundling factor
 

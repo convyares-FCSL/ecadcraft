@@ -52,10 +52,9 @@ fn a_rows_question_mark_opens_help_at_its_check() {
     assert!(at_the_top(&d.h, Kind::VoltdropOver));
 }
 
-/// A check on a strip, a cable or a connector opens at its own topic, on its group's page (pictures of two topics when
-/// `ECAD_TESTER_SHOTS` names a folder).
+/// A check opens at its own topic, on its group's page (pictures of some topics when `ECAD_TESTER_SHOTS` names a folder).
 #[test]
-fn help_opens_at_the_topics_of_strips_cables_and_connectors() {
+fn help_opens_at_the_topic_of_a_check_of_each_group() {
     let deltas = Deltas::default();
     let mut h = build(new_app(), Some(deltas.clone()));
     for (kind, picture) in [
@@ -63,6 +62,11 @@ fn help_opens_at_the_topics_of_strips_cables_and_connectors() {
         (Kind::JumperBarAcrossPartition, None),
         (Kind::CableEndPlaces, Some("help-cable-places.png")),
         (Kind::ConnectorSize, None),
+        (Kind::NetworkPortGone, None),
+        (Kind::PartTwice, None),
+        (Kind::AddressOverlap, Some("help-plc-address.png")),
+        (Kind::TitleValueCut, None),
+        (Kind::TrunkingFill, Some("help-trunking-fill.png")),
     ] {
         h.state_mut().open_help_on(kind);
         h.run_steps(6);

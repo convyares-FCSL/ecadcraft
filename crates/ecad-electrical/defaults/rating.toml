@@ -13,6 +13,7 @@
 "rating.bundling" = "none"
 "rating.method" = "E"
 "rating.vd_limit" = 5.0
+"rating.load_vd_limit" = 5.0
 "rating.supply_tolerance" = 5.0
 "rating.template.power_supply" = "voltages, current, power, apparent_power, phases, frequency, impedance_voltage"
 "rating.template.protection" = "settings, curve, current, current_range, trip_class, class, size, residual, residual_type, breaking, conditional_short_circuit, poles, voltage, outputs"

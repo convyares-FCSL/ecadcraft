@@ -406,7 +406,8 @@
     "lists.import.a_cable": "Un câble",
     "lists.import.a_wire": "Un fil",
     "lists.import.hint_cables": "Un fichier .csv ou .xlsx avec un câble par ligne et son repère. Rien n’est créé avant Importer.",
-    "lists.import.hint_wires": "Un fichier .csv ou .xlsx avec un fil par ligne : son départ et son arrivée, ou son numéro. Il modifie les fils dessinés et n’en crée aucun."
+    "lists.import.hint_wires": "Un fichier .csv ou .xlsx avec un fil par ligne : son départ et son arrivée, ou son numéro. Il modifie les fils dessinés et n’en crée aucun.",
+    "cmd.designationmove": "Déplacer une fonction ou un emplacement"
   },
   "de": {
     "checks.list.ignored": "Ignoriert",
@@ -610,6 +611,7 @@
     "lists.import.a_cable": "Ein Kabel",
     "lists.import.a_wire": "Eine Ader",
     "lists.import.hint_cables": "Eine .csv- oder .xlsx-Datei mit einem Kabel je Zeile und seinem Kennzeichen. Erst mit Importieren wird etwas angelegt.",
-    "lists.import.hint_wires": "Eine .csv- oder .xlsx-Datei mit einer Ader je Zeile: Von und Nach oder ihre Nummer. Sie ändert die gezeichneten Adern und legt keine an."
+    "lists.import.hint_wires": "Eine .csv- oder .xlsx-Datei mit einer Ader je Zeile: Von und Nach oder ihre Nummer. Sie ändert die gezeichneten Adern und legt keine an.",
+    "cmd.designationmove": "Funktion oder Einbauort verschieben"
   }
 }

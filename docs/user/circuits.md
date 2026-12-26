@@ -29,6 +29,7 @@ Checks rows:
 | Load not checked against the protective device's rating (note) | not every load's current is known, and those that are known are within In. One row for each device |
 | Conductor at or above its maximum temperature (error) | the panel or ambient temperature reaches the insulation's limit |
 | Volt drop over its limit | `… drops 6.0 % at 0.5 A; limit 5 % (1 mm² would drop 4.5 %)`; `drops at least …` or `would drop …` when not every load's current is known |
+| Volt drop from the supply to the load over its limit | `-H91 is 12 % down from the supply; limit 5 %; -W91 drops the most, 4.0 %`; `at least …` when a length or a load on the way is missing |
 
 Where ECAD can work out a larger size that passes, the error offers it as the fix. Other rows say what
 data is missing: no protective device upstream, two devices feeding one subject, a device rating with
@@ -108,7 +109,8 @@ Each subject uses one of three bases (**Basis** in its Rating section):
 
 The project defaults are Settings ▸ Standards ▸ **Defaults ▸ Rating**: **Panel wire basis**, **Field
 cable basis**, **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none),
-**Bundling**, **Installation method** (E), **Volt-drop limit (%)** (5) and **Motor voltage tolerance (%)** (5).
+**Bundling**, **Installation method** (E), **Volt-drop limit (%)** (5), **Volt-drop limit
+from supply to load (%)** (5) and **Motor voltage tolerance (%)** (5).
 Voltages are not among them: they are the potentials', in **Wiring ▸ Potentials** ([Wires](wires.md)).
 
 **Loaded conductors** in the rating table are three on a three-phase supply and two on a single-phase or DC one, found
@@ -260,6 +262,9 @@ Under **Volt drop**, the row **From the supply** adds the figures of the wires a
 to the far end of the one selected, its own counted. For the wire or cable at a load it is the volt drop at the load. With
 0.2 % in the incoming cable, 0.5 % in the cable past the first breaker and 1.0 % in the one to the lamp, the lamp's reads 1.7 %. An
 agent gets it as `from_supply` in `ratings`, and for each load of one source in `power` with `source`.
+
+At a load it is held against a limit of its own, **Volt-drop limit from supply to load (%)**, 5 % unless changed: Checks has one row
+for each load above it ([the check](checks/ratings.md#volt-drop-from-the-supply-to-the-load-over-its-limit)).
 
 - It starts again at 0 after a power supply or a transformer, which gives a voltage of its own.
 - Percents are added, each of the voltage its own figure is of. A three-phase cable counts by its worst line, so a load on

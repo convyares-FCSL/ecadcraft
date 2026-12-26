@@ -53,8 +53,10 @@ docs below and the brief moves to the archive.
 - [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
 - [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and the list of every check. What each check of a group means has a page of its own:
-  [wiring that can't work](user/checks/wiring.md), [wires, nets and numbers](user/checks/nets.md), [ratings](user/checks/ratings.md),
-  [terminal strips](user/checks/terminals.md), [cables](user/checks/cables.md), [connectors](user/checks/connectors.md), [power and heat](user/checks/power.md).
+  [wiring that can't work](user/checks/wiring.md), [wires, nets and numbers](user/checks/nets.md), [devices, tags, locations
+  and functions](user/checks/devices.md), [parts and the BOM](user/checks/parts.md), [ratings](user/checks/ratings.md),
+  [terminal strips](user/checks/terminals.md), [cables](user/checks/cables.md), [PLC](user/checks/plc.md), [connectors](user/checks/connectors.md),
+  [pages, styles and title blocks](user/checks/pages.md), [panel layout](user/checks/panel.md), [power and heat](user/checks/power.md).
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [Labels](user/labels.md): the files for the ferrule and label printer.
 - [History](user/history.md): history, checkpoints, branches and merge.

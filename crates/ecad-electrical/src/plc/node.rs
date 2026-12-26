@@ -161,10 +161,19 @@ impl SlotKind {
         }
     }
 
+    /// The type of the slot that `s`, placed joining no device, begins in a node: a slot body's, or for a slot's terminal
+    /// the one a channel symbol of a digital input begins; `None` for any other symbol.
+    pub fn begun_by(s: &crate::symbols::Starter) -> Option<SlotKind> {
+        match s.kind {
+            crate::symbols::Kind::SlotTerminal => SlotKind::of_type(&s.device_type()),
+            _ => SlotKind::of_symbol(s),
+        }
+    }
+
     /// Whether placing starter `s` joining no device (`joins` false) makes a new slot that goes in a node there is: a CPU
     /// or a coupler starts a node of its own unless one is named.
     pub fn new_slot(s: &crate::symbols::Starter, joins: bool) -> bool {
-        SlotKind::of_symbol(s).is_some_and(|t| !t.starts_node()) && !joins
+        SlotKind::begun_by(s).is_some_and(|t| !t.starts_node()) && !joins
     }
 
     /// Whether a new slot of this type starts a node of its own when none is named, and is not counted among the slots

@@ -268,5 +268,7 @@ pub(crate) fn starter_prefix<'a>(s: &'a ecad_model::ProjectSettings, word: &str)
 /// project's own (`tag_prefixes`), else the built-in IEC 81346 default. A value a hostile file
 /// stored that is not a valid prefix is ignored.
 pub fn prefix_for(doc: &Document, s: &Starter) -> String {
-    crate::defaults::symbols::prefix(doc, s.key)
+    // A slot's terminal has no prefix of its own: a slot it begins is tagged as any slot is.
+    let key = if s.kind == crate::symbols::Kind::SlotTerminal { crate::symbols::StarterKey::Plcdi } else { s.key };
+    crate::defaults::symbols::prefix(doc, key)
 }

@@ -15,6 +15,7 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingLoadOver
             | CheckKind::RatingLoadMissing
             | CheckKind::VoltdropOver
+            | CheckKind::VoltdropLoad
             | CheckKind::RatingBundlingUnset
             | CheckKind::RatingDeviceMissing
             | CheckKind::RatingNoDevice

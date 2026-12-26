@@ -20,7 +20,8 @@ use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ecad_canvas::doc::{Drawing, EntityStore, Handle, PictureFiles, color::Color};
+use ecad_canvas::doc::color::{Color, Rgb};
+use ecad_canvas::doc::{Drawing, EntityStore, Fill, FillPattern, Handle, PictureFiles};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
@@ -391,6 +392,11 @@ pub(crate) fn printed_page(
         // A watermark stays light: in ink it would hide the lines.
         if !(colour && wire_colour) && !watermarks.contains(&e.handle) {
             e.common.color = Color::Index(7);
+        }
+        // A solid fill in a colour is its grey in mono, in every file made from this drawing, so what lies on it reads.
+        if !colour && let Some(Fill { pattern: FillPattern::Solid, color: Color::True(c) }) = e.kind.fill() {
+            let grey = (c.luma() * 255.0).round().clamp(0.0, 255.0) as u8;
+            e.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(Rgb(grey, grey, grey)) }));
         }
         store.push(e);
     }

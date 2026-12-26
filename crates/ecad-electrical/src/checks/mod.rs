@@ -547,6 +547,8 @@ pub enum Key {
     ReportPages,
     /// A rated subject's own rows.
     Rating(crate::circuits::RatedSubject),
+    /// A load's volt drop from the supply ([`crate::circuits::load_drop`]).
+    LoadDrop(DeviceId),
     /// The count rows, unread devices and the rating table's own rows.
     RatingSummary,
     /// The title block rows (cut values, unknown fields, sheets that differ).
@@ -715,7 +717,7 @@ impl Scope {
             Key::Wire(w) => _ = self.wires.insert(w),
             Key::Route(r) => _ = self.routes.insert(r),
             Key::ConnectionPoint(t) => _ = self.connection_points.insert(t),
-            Key::Device(c) => _ = self.devices.insert(c),
+            Key::Device(c) | Key::LoadDrop(c) => _ = self.devices.insert(c),
             Key::Aid(a) => _ = self.aids.insert(a),
             Key::CableReferences(k) => _ = self.cable_references.insert(k),
             Key::Cable(k) => _ = self.cables.insert(k),

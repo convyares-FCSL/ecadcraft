@@ -187,7 +187,11 @@
     "symbols.name.terminal_block3_bridged": "Borne à trois étages, pontée",
     "symbols.name.terminal_block3_bridged_1": "Borne à trois étages, pontée, étage 1",
     "symbols.name.terminal_block3_bridged_2": "Borne à trois étages, pontée, étage 2",
-    "symbols.name.terminal_block3_bridged_3": "Borne à trois étages, pontée, étage 3"
+    "symbols.name.terminal_block3_bridged_3": "Borne à trois étages, pontée, étage 3",
+    "cmd.strip": "Réglages du bornier",
+    "cmd.strippart": "Article du bornier",
+    "cmd.drawtable": "Dessiner un tableau",
+    "checks.kind.terminal_type_unknown": "Bornier nommant un type de borne absent de toute bibliothèque"
   },
   "de": {
     "shell.workspace.release": "Freigabe",
@@ -280,6 +284,10 @@
     "symbols.name.terminal_block3_bridged": "Dreistockklemme, gebrückt",
     "symbols.name.terminal_block3_bridged_1": "Dreistockklemme, gebrückt, Etage 1",
     "symbols.name.terminal_block3_bridged_2": "Dreistockklemme, gebrückt, Etage 2",
-    "symbols.name.terminal_block3_bridged_3": "Dreistockklemme, gebrückt, Etage 3"
+    "symbols.name.terminal_block3_bridged_3": "Dreistockklemme, gebrückt, Etage 3",
+    "cmd.strip": "Klemmleisten-Einstellungen",
+    "cmd.strippart": "Artikel der Klemmleiste",
+    "cmd.drawtable": "Tabelle zeichnen",
+    "checks.kind.terminal_type_unknown": "Klemmleiste nennt einen Klemmentyp, den keine Bibliothek hat"
   }
 }

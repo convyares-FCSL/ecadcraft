@@ -190,8 +190,16 @@ pub fn plan_place(
     let instance = Item { page, style, kind: ItemKind::Symbol(SymbolInstance { definition, placement }) };
     let mut connection_points = Vec::new();
     match target {
-        Target::New(_) if s.kind == Kind::SlotTerminal => Err(CmdError::refused("That draws a terminal of a PLC slot: name the slot it is on.")),
         Target::New(t) => {
+            // While a slot has terminals to draw, one of them is what is meant: which slot is for the caller to say.
+            if s.kind == Kind::SlotTerminal
+                && let Some(c) = crate::plc::terminals::slot_to_draw(doc)
+            {
+                let (who, left) = (tag_words(doc, c), crate::plc::terminals::not_drawn(doc, c).len());
+                return Err(CmdError::refused(format!(
+                    "That draws a terminal of a PLC slot: name the slot it is on (`device`). {who} has {left} left to draw."
+                )));
+            }
             // `-K?` typed: the next provisional number.
             let t = high.given(ledger, t, &prefix_for(doc, s))?;
             let (c, connection_points) = new_device_ops(doc, ids, s, definition, &t, true, &mut ops)?;

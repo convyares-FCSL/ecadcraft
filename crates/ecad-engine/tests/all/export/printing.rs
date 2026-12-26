@@ -126,6 +126,51 @@ fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     pdf_of(d, &sheets, pdf::Look { mono: false, lineweights: true, compress: false })
 }
 
+/// The colours a PDF with plain content streams fills shapes with, each as red, green and blue from 0 to 255.
+fn fill_colours(pdf: &[u8]) -> BTreeSet<[u8; 3]> {
+    let text = String::from_utf8_lossy(pdf);
+    let words: Vec<&str> = text.split_ascii_whitespace().collect();
+    let part = |w: &str| w.parse::<f64>().ok().map(|v| (v * 255.0).round() as u8);
+    words.windows(4).filter(|w| w[3] == "rg").filter_map(|w| Some([part(w[0])?, part(w[1])?, part(w[2])?])).collect()
+}
+
+// ------------------------------------------------------------------------------------ the cover's wire colours
+
+/// The swatches of the cover's wire colours read back from the PDF: each in its wire's colour in a colour print, and in a
+/// black and white one each in the grey of its colour, so that they still differ.
+#[test]
+fn the_covers_wire_colours_print_in_colour_and_as_greys_in_black_and_white() {
+    let mut h = H::new(0x33_36);
+    for (y, potential) in [(80.0, "24V"), (100.0, "L1"), (120.0, "PE")] {
+        h.points_at(&[(100.0, y), (200.0, y)]);
+        h.run("wire", json!({"points": [[100, y], [200, y]], "potential": potential})).unwrap();
+    }
+    let cover: PageId = id(&h.run("newpage", json!({"type": "front", "generated": "cover"})).unwrap(), "page");
+    let doc = h.doc();
+    let sheet = &ecad_model::palette::sheet::PAPER;
+    let wires: BTreeSet<[u8; 3]> = ecad_electrical::pages::front::wire_lines(&doc)
+        .iter()
+        .flat_map(|w| w.colour.as_ref().map(|c| c.list().to_vec()).unwrap_or_default())
+        .map(|c| {
+            let c = ecad_electrical::cables::words::drawn(c, sheet);
+            [c.r, c.g, c.b]
+        })
+        .collect();
+    assert!(wires.len() >= 4, "a blue, a brown, and the green and the yellow of the earth: {wires:?}");
+    let tol = h.p(|p| p.tolerance);
+    let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let print = |colour: bool| {
+        let (d, sheets) = printbook::build_in(&doc, &[cover], &BTreeSet::new(), tol, Some(&reports), false, colour).unwrap();
+        fill_colours(&pdf_of(&d, &sheets, pdf::Look { mono: !colour, lineweights: true, compress: false }))
+    };
+    let in_colour = print(true);
+    assert!(wires.is_subset(&in_colour), "wires {wires:?}, printed {in_colour:?}");
+    let in_black = print(false);
+    assert!(in_black.iter().all(|[r, g, b]| r == g && g == b), "only greys: {in_black:?}");
+    let greys: BTreeSet<u8> = wires.iter().map(|c| (ecad_canvas::doc::color::Rgb(c[0], c[1], c[2]).luma() * 255.0).round() as u8).collect();
+    assert!(greys.len() >= 3 && greys.iter().all(|g| in_black.contains(&[*g; 3])), "greys {greys:?}, printed {in_black:?}");
+}
+
 // ------------------------------------------------------------------------------------ page windows and PDF size
 
 /// The visible result of a printed page does not depend on what the other pages hold. The middle
