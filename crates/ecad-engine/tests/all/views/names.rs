@@ -78,7 +78,7 @@ fn a_row_names_things_as_they_are_called_now() {
     n.run("wire", json!({"points": [[450, 0], [500, 0]]}));
     n.run("cableslash", json!({"from": [480, -5], "to": [480, 5], "tag": "-W02"}));
     // A node with a slot in a node, a connector, a contactor's sub-part that is asked for a rating.
-    let node = n.run("plcadd", json!({"symbol": "plccpu"}))["device"].clone();
+    let node = n.run("plcadd", json!({"symbol": "plccpu"}))["node"].clone();
     n.run("plcadd", json!({"symbol": "plcdi", "node": node}));
     n.run("place", json!({"symbol": "plcdi", "at": [350, 100]}));
     n.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [100, 200]}));

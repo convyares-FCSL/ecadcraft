@@ -42,6 +42,8 @@ craft-window = { workspace = true }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
 [dev-dependencies]
+# An exported workbook is read back.
+calamine = { version = "0.39.0", default-features = false }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The UI tests apply ops directly with `apply_ops` (test-only feature); the bridge tests make an

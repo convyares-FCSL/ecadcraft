@@ -795,6 +795,12 @@ impl CablesView {
         ecad_widgets::table::export::csv(&self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
     }
 
+    /// Every cable for a workbook, whatever page is shown.
+    pub fn grid(&self) -> ecad_widgets::table::export::Grid {
+        use ecad_widgets::table::TableSource;
+        ecad_widgets::table::export::grid(self.table.name, &self.source, self.source.columns(), &self.source.rows.keys, self.table.view.words())
+    }
+
     /// The selected cable's row.
     pub fn selected(&self) -> Option<usize> {
         self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())
@@ -823,7 +829,7 @@ impl CablesView {
         let yes = |on: bool| on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         for e in self.core_table.show(ui, &self.cores) {
             match e {
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col, .. } => {
                     let core = self.cores.rows.text(key, CoreColumn::Core.header());
                     set = match col {
@@ -936,7 +942,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                         for e in events {
                             match e {
                                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = v.gos.get(key).copied().flatten(),
-                                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                TableEvent::Export(what) => crate::workspace::export(ui, what),
                                 TableEvent::Commit { key, col, value } => {
                                     if let (Some(n), Some(k)) = (user_field(col), v.ids.get(key).copied()) {
                                         own = Some((k, n, value));

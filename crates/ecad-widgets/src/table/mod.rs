@@ -13,7 +13,7 @@
 //! [`Table::take_menu`]. Rows can be dropped on each other ([`Table::row_drop`], [`TableSource::drop_onto`]). Rows are virtualised
 //! (`egui_extras::TableBuilder`, heterogeneous rows): a frame lays out only the visible ones.
 //!
-//! Excluded: anything about projects or commands; the proposal row state; XLSX.
+//! Excluded: anything about projects or commands; the proposal row state; how a workbook is written.
 
 pub mod cells;
 pub(crate) mod edit;
@@ -117,8 +117,8 @@ pub enum TableEvent<K> {
     Commit { key: K, col: ColumnId, value: String },
     /// A row was double-clicked outside a set cell, or Enter pressed on a cell with no target.
     Open(K),
-    /// Copy as CSV was pressed: the shown rows as CSV.
-    Export(String),
+    /// Copy as CSV or Save as Excel was pressed.
+    Export(export::Export),
     /// Button `index` of a [`Cell::Buttons`] cell was pressed.
     Button { key: K, col: ColumnId, index: usize },
 }
@@ -604,24 +604,33 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
 
     /// The rows shown, as CSV (the toolbar's Copy as CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
-        let keys = self.view.visible_keys();
-        let cols: Vec<Column> = src.columns().iter().filter(|c| !c.off || self.ticked.contains(&c.id.0)).cloned().collect();
-        export::csv(src, &cols, &keys, self.view.words())
+        export::csv(src, &self.exported(src), &self.view.visible_keys(), self.view.words())
     }
 
-    /// The toolbar: search, chips, group, export, the row count. The row count and Copy as CSV keep the right end of the
+    /// The rows shown, for a workbook (the toolbar's Save as Excel).
+    pub fn grid<S: TableSource<Key = K>>(&self, src: &S) -> export::Grid {
+        export::grid(self.name, src, &self.exported(src), &self.view.visible_keys(), self.view.words())
+    }
+
+    /// The columns an export has.
+    fn exported<S: TableSource<Key = K>>(&self, src: &S) -> Vec<Column> {
+        src.columns().iter().filter(|c| !c.off || self.ticked.contains(&c.id.0)).cloned().collect()
+    }
+
+    /// The toolbar: search, chips, group, export, the row count. The row count and the export buttons keep the right end of the
     /// first line; the filter, chips and group take the room left of them and wrap onto more lines when it is short, so
     /// nothing draws over another.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
         let n = self.view.item_count();
         let count = crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows");
         let copy = crate::i18n::t(ui.ctx(), "Copy as CSV");
+        let excel = crate::i18n::t(ui.ctx(), "Save as Excel\u{2026}");
         let width_of = |ui: &Ui, text: &str, style: ui_type::TypeStyle| {
             ui.painter().layout_no_wrap(text.to_string(), crate::fonts::font(ui.ctx(), style), egui::Color32::PLACEHOLDER).size().x
         };
-        // What the right end takes: the count (at most 200 px), the button and the gaps.
-        let right_w =
-            width_of(ui, &count, ui_type::SMALL).min(200.0) + width_of(ui, copy, ui_type::SMALL) + 4.0 * space::M + 2.0 * ui.spacing().item_spacing.x;
+        // What the right end takes: the count (at most 200 px), the buttons and the gaps.
+        let words = width_of(ui, &count, ui_type::SMALL).min(200.0) + width_of(ui, copy, ui_type::SMALL) + width_of(ui, excel, ui_type::SMALL);
+        let right_w = words + 6.0 * space::M + 3.0 * ui.spacing().item_spacing.x;
         let full = ui.available_width();
         let left_w = (full - right_w).max(120.0);
         let top = ui.cursor().min;
@@ -629,7 +638,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         let first = Rect::from_min_max(pos2(top.x + full - right_w, top.y), pos2(top.x + full, top.y + size::CONTROL));
         ui.scope_builder(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
             if ui.add(prim::Button::new(copy).kind(Kind::Quiet).small()).clicked() {
-                out.push(TableEvent::Export(self.csv(src)));
+                out.push(TableEvent::Export(export::Export::Copy(self.csv(src))));
+            }
+            if ui.add(prim::Button::new(excel).kind(Kind::Quiet).small()).clicked() {
+                out.push(TableEvent::Export(export::Export::Excel(self.grid(src))));
             }
             let g = cells::fitted(ui, &count, ui_type::SMALL, color(crate::SHELL.text_3), 200.0);
             let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());

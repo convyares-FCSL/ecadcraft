@@ -14,13 +14,13 @@ use {
 
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
-/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines` and `draws`: the wires of the
-/// page's lines and the project's wire types, read once for the page.
+/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `texts` and `draws`: the wires
+/// of the page's lines, its device texts and the project's wire types, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
-    draws: &ecad_electrical::styles::wire::WireDraws,
+    texts: Option<&[ecad_electrical::devices::texts::PageText]>, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
-    ecad_electrical::wires::labels::labels_measured(doc, lines, page, hidden, &LOOK, draws)
+    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, texts, &LOOK, draws)
 }
 
 /// Draw the page's wires and cores in their colour codes: the route entity
@@ -120,7 +120,14 @@ pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Commo
 
 /// Every conductor label on `page`: one per route, on its longest segment.
 pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<WireLabel> {
-    labels_on_page_with(doc, &LineWires::new(doc), page, &std::collections::BTreeSet::new(), &ecad_electrical::styles::wire::WireDraws::new(doc))
+    labels_on_page_with(
+        doc,
+        &LineWires::new(doc),
+        page,
+        &std::collections::BTreeSet::new(),
+        None,
+        &ecad_electrical::styles::wire::WireDraws::new(doc),
+    )
 }
 
 /// A label as an entity on [`LABEL_LAYER`].
@@ -238,6 +245,45 @@ pub(crate) fn end_names(
         e
     };
     ecad_electrical::wires::end_names::on_page(doc, page, quiet, height).into_iter().map(|n| (n.clone(), entity(&n))).collect()
+}
+
+/// The wire order numbers of `page` as they are drawn, in the colour of what is worked out: none at a line in `hidden`
+/// (a cable shown as a fan).
+pub(crate) fn order_numbers(
+    doc: &Document, page: PageId, hidden: &std::collections::BTreeSet<ecad_model::ItemId>, draw: &crate::styles::draw::DrawStyles,
+    colours: &ecad_model::palette::Sheet,
+) -> Vec<(ecad_electrical::wires::order_numbers::OrderNumber, Entity)> {
+    use ecad_model::look::{Look as _, TextKind};
+    let height = LOOK.text_style(doc, TextKind::WireLabel).height;
+    let mut out = Vec::new();
+    for n in ecad_electrical::wires::order_numbers::on_page(doc, page, height) {
+        if ecad_electrical::wires::routes::route_item(doc, n.route).is_some_and(|(_, item, _)| hidden.contains(&item)) {
+            continue;
+        }
+        let p = Vec3::new(n.at.x, n.at.y, 0.0);
+        let mut e = Entity {
+            handle: Handle(0),
+            common: Common { layer: LABEL_LAYER.into(), ..Common::default() },
+            kind: EntityKind::Text(Text {
+                insert: p,
+                align_pt: Some(p),
+                height,
+                value: n.text.clone(),
+                rotation: 0.0,
+                width_factor: 1.0,
+                oblique: 0.0,
+                style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
+                halign: if n.ends_here { HAlign::Right } else { HAlign::Center },
+                valign: VAlign::Middle,
+                backwards: false,
+                upside_down: false,
+            }),
+        };
+        draw.apply(&mut e, TextKind::WireLabel);
+        e.common.color = ecad_canvas::doc::color::Color::True(crate::cables::draw::rgb(colours.color(ecad_model::palette::Meaning::Selection)));
+        out.push((n, e));
+    }
+    out
 }
 
 /// The quiet wire ends on `page` (cable reference ends): the ends a new wire

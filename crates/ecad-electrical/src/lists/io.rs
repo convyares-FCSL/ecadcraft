@@ -15,7 +15,7 @@ use crate::lists::commands::{CellProblem, FieldChange, ListPlace, ListRow, MadeS
 use crate::lists::devices::{Devices, parts};
 use crate::lists::file::Row;
 use crate::plc::kept::Plc;
-use crate::plc::node::{self, NodeRef, PlcType, SlotKind};
+use crate::plc::node::{self, NodeRef, SlotKind, SlotType};
 use crate::plc::types::NewSlot;
 use crate::plc::{channels, iolist, signals, tagtable};
 
@@ -66,7 +66,7 @@ enum Target {
 struct Wanted {
     rows: Vec<usize>,
     /// The PLC types they give.
-    types: Vec<PlcType>,
+    types: Vec<SlotType>,
     /// The highest channel number they give.
     last: Option<u32>,
 }
@@ -134,16 +134,22 @@ impl<'a, 'd> IoRows<'a, 'd> {
             self.out.push(ListRow { row: r.number, state, name, ..ListRow::default() });
             if state != RowState::LeftOut {
                 open.push(k);
+                // A slot added here never takes a tag that the list names.
+                for f in [F::Node, F::Tag] {
+                    if let Some(text) = self.cell(r, f) {
+                        self.high.note(text);
+                    }
+                }
             }
         }
         // The nodes.
-        let mut types: HashMap<usize, PlcType> = HashMap::new();
+        let mut types: HashMap<usize, SlotType> = HashMap::new();
         open.retain(|k| {
             let Some(r) = rows.get(*k) else { return false };
             let Some(text) = self.cell(r, F::PlcType) else { return true };
-            match PlcType::read(text) {
-                Some(PlcType::Head(t)) => {
-                    match self.node(*k, r, t) {
+            match SlotType::read(text) {
+                Some(SlotType(t)) if self.adds_node(r, &t) => {
+                    match self.node(*k, r, &t) {
                         Ok(new) => {
                             if let Some(m) = makes.get_mut(*k) {
                                 *m = new;
@@ -161,7 +167,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
                     true
                 }
                 None => {
-                    let words = format!("{} is not a PLC type: {}.", ecad_model::naming::text::clip(text, 32), PlcType::WORDS.join(", "));
+                    let words = format!("{} is not a PLC type: {}.", ecad_model::naming::text::clip(text, 32), SlotType::WORDS.join(", "));
                     self.problem(*k, Some(F::PlcType), words);
                     true
                 }
@@ -286,8 +292,13 @@ impl<'a, 'd> IoRows<'a, 'd> {
         }
     }
 
-    /// The node a row of PLC type `t` names, added when the project has not got it. Whether it was.
-    fn node(&mut self, k: usize, r: &Row, t: SlotKind) -> Result<bool, (Option<F>, CmdError)> {
+    /// Whether a row of PLC type `t` is about a node: a CPU or a coupler with no slot number given.
+    fn adds_node(&self, r: &Row, t: &ecad_model::objects::plc::PlcType) -> bool {
+        SlotKind::of_stated(t).starts_node() && self.cell(r, F::Slot).is_none()
+    }
+
+    /// The node a row of PLC type `t` names, added with a slot of that type when the project has not got it. Whether it was.
+    fn node(&mut self, k: usize, r: &Row, t: &ecad_model::objects::plc::PlcType) -> Result<bool, (Option<F>, CmdError)> {
         let field = if self.cell(r, F::Node).is_some() { F::Node } else { F::Tag };
         let Some(text) = self.cell(r, field) else { return Err((None, CmdError::refused("A node needs its tag."))) };
         let failed = |e| (Some(field), e);
@@ -295,9 +306,10 @@ impl<'a, 'd> IoRows<'a, 'd> {
         let (id, new) = match had {
             Ok(id) => (id, false),
             Err(_) => {
-                let starter = t.drawn_as().map(crate::symbols::catalogue::starter);
-                let starter = starter.ok_or((Some(F::PlcType), CmdError::refused("No symbol for that type.")))?;
-                (self.devices.made_of(text, starter).map_err(failed)?, true)
+                let slot = self.new_slot(t.clone()).map_err(|e| (Some(F::PlcType), e))?;
+                let node = self.devices.node_of(text, slot).map_err(failed)?;
+                self.slots.insert((node, 0), slot);
+                (node, true)
             }
         };
         self.nodes.clear();
@@ -351,9 +363,9 @@ impl<'a, 'd> IoRows<'a, 'd> {
     }
 
     /// The kind in a row's Signal cell (`DI`) as the PLC type of a slot of it.
-    fn kind_as_type(&self, r: &Row) -> Option<PlcType> {
+    fn kind_as_type(&self, r: &Row) -> Option<SlotType> {
         let kind = signals::kind_named(self.cell(r, F::Signal)?).ok()?;
-        PlcType::read(signals::kind_code(kind))
+        SlotType::read(signals::kind_code(kind))
     }
 
     /// The channel row `r` names: by its slot number, else by its address.
@@ -370,14 +382,19 @@ impl<'a, 'd> IoRows<'a, 'd> {
         };
         let node = self.node_of(self.cell(r, F::Node).unwrap_or_default()).map_err(|e| (Some(F::Node), e))?;
         let slot_number = node::read_slot_number(slot_number).map_err(|e| (Some(F::Slot), e))?;
-        let (first, n) = node::slot_range(&self.devices.work, node);
-        let last = first.saturating_add(n).saturating_sub(1);
+        let types = self.cell(r, F::PlcType).and_then(SlotType::read).map(|t| SlotKind::of_stated(&t.0));
+        let (first, last) = node::places(&self.devices.work, node, types.or_else(|| self.slot_type(node, slot_number)));
         if !(first..=last).contains(&slot_number) {
             let words = format!("{} has slots {first} to {last}.", tag_words(&self.devices.work, node));
             return Err((Some(F::Slot), CmdError::refused(words)));
         }
         let channel = self.cell(r, F::Channel).map(|t| number(t, "channel")).transpose().map_err(|e| (Some(F::Channel), e))?;
         Ok(Target::Slot(node, slot_number, channel))
+    }
+
+    /// The type of the slot at `slot_number` of `node`.
+    fn slot_type(&self, node: DeviceId, slot_number: u32) -> Option<SlotKind> {
+        crate::plc::slot_kind_of(&self.devices.work, *self.slots.get(&(node, slot_number))?)
     }
 
     /// The node `text` names; blank: the project's only one.
@@ -402,25 +419,29 @@ impl<'a, 'd> IoRows<'a, 'd> {
         node
     }
 
+    /// A new slot of type `stated`, in no node yet.
+    fn new_slot(&mut self, stated: ecad_model::objects::plc::PlcType) -> Result<DeviceId, CmdError> {
+        let starter = SlotKind::of_stated(&stated).drawn_as().map(crate::symbols::catalogue::starter);
+        let starter = starter.ok_or(CmdError::refused("No symbol for that type."))?;
+        let prefix = crate::devices::prefix_for(&self.devices.work, starter);
+        let given = self.high.next_auto_in(&self.devices.work, &prefix)?;
+        self.devices.made(&given, starter, Some(NewSlot { plc_type: Some(stated), ..NewSlot::default() }))
+    }
+
     /// Add slot `slot` to `node`, of the type its rows give and with the channels they need.
     fn make_slot(&mut self, node: DeviceId, slot_number: u32, w: &Wanted) -> Result<(), (F, CmdError)> {
         let who = tag_words(&self.devices.work, node);
         let (stated, of) = match w.types.as_slice() {
-            [PlcType::Slot(t)] => (t.0.clone(), SlotKind::of_stated(&t.0)),
+            [SlotType(t)] => (t.clone(), SlotKind::of_stated(t)),
             [] => return Err((F::Slot, CmdError::refused(format!("{who} has no slot {slot_number}: give its PLC type to have it added.")))),
             several => {
-                let types: Vec<String> = several.iter().map(PlcType::text).collect();
+                let types: Vec<String> = several.iter().map(SlotType::text).collect();
                 let words = format!("The rows of {who} slot {slot_number} say {}: add that slot in PLC first.", types.join(" and "));
                 return Err((F::PlcType, CmdError::refused(words)));
             }
         };
         let failed = |e| (F::PlcType, e);
-        let starter = of.drawn_as().map(crate::symbols::catalogue::starter);
-        let starter = starter.ok_or((F::PlcType, CmdError::refused("No symbol for that type.")))?;
-        let prefix = crate::devices::prefix_for(&self.devices.work, starter);
-        let given = self.high.next_auto_in(&self.devices.work, &prefix).map_err(failed)?;
-        let new = NewSlot { plc_type: Some(stated), ..NewSlot::default() };
-        let id = self.devices.made(&given, starter, Some(new)).map_err(failed)?;
+        let id = self.new_slot(stated).map_err(failed)?;
         let mut ops: Vec<Op> = Vec::new();
         node::put_new_slot(&self.devices.work, &mut ops, id, node, slot_number);
         for op in &ops {
@@ -456,7 +477,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
     }
 
     /// Row `k`'s channel, once its slot is there; none for a row that is about a slot only.
-    fn channel(&mut self, k: usize, r: &Row, target: Target, stated: Option<&PlcType>) -> Result<Option<Chan>, (F, CmdError)> {
+    fn channel(&mut self, k: usize, r: &Row, target: Target, stated: Option<&SlotType>) -> Result<Option<Chan>, (F, CmdError)> {
         let (slot, number) = match target {
             Target::Channel((slot, i)) => {
                 let n = i + channels::first_number(&self.devices.work, slot);
@@ -474,10 +495,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
         };
         let place = ListPlace { node, slot_number: node::slot_number_of(doc, slot), channel: number };
         let of = crate::plc::slot_kind_of(doc, slot);
-        let other = stated.filter(|t| match t {
-            PlcType::Slot(t) => of != Some(SlotKind::of_stated(&t.0)),
-            PlcType::Head(_) => true,
-        });
+        let other = stated.filter(|t| of != Some(SlotKind::of_stated(&t.0)));
         let (first, n) = (channels::first_number(doc, slot), node::channel_count(doc, slot));
         let who = tag_words(doc, slot);
         if let Some(o) = self.out.get_mut(k) {

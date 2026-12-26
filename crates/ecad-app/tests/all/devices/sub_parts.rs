@@ -144,7 +144,7 @@ fn a_slot_named_by_its_slot_prints_as_its_node_and_slot() {
     let (_tmp, mut h, _) = demo("sub-part-slot");
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let node = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
+    let node = DeviceId::parse(r["node"].as_str().unwrap()).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
     let slot = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     let node_tag = ecad_electrical::devices::tags::tag_shown_of(&doc(&mut h), node).unwrap();
@@ -170,7 +170,9 @@ fn the_devices_lists_name_a_slot_as_the_drawing_does() {
         let r = run(h, "place", json!({"symbol": symbol, "at": [x, 200]})).unwrap();
         DeviceId::parse(r["device"].as_str().unwrap()).unwrap()
     };
-    let node = place(&mut h, "plccpu", 100);
+    let cpu = place(&mut h, "plccpu", 100);
+    let ecad_model::DeviceType::PlcSlot(m) = doc(&mut h).devices()[&cpu].device_type.clone() else { panic!("a slot") };
+    let node = m.node.unwrap();
     let slot = place(&mut h, "plcdi", 200);
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Devices);
     h.run_steps(6);
@@ -189,7 +191,7 @@ fn the_devices_lists_name_a_slot_as_the_drawing_does() {
     let by_slot = listed(&mut h, "named by its slot");
     assert_ne!(own, by_slot);
     let keys = ecad_widgets::table::TableSource::keys(&h.state().panel.devices.source).to_vec();
-    assert_eq!(keys.iter().position(|c| *c == slot), keys.iter().position(|c| *c == node).map(|i| i + 1), "listed after its node");
+    assert_eq!(keys.iter().position(|c| *c == slot), keys.iter().position(|c| *c == node).map(|i| i + 2), "listed after its node and the CPU");
     let filter = |h: &H, q: &str| ecad_electrical::devices::device_list::matches(&h.state().panel.devices.source.row(slot).unwrap().entry, q);
     assert!(filter(&h, &by_slot) && filter(&h, &own), "found by the name shown and by its own tag");
     run(&mut h, "setprop", json!({"device": node.hex(), "key": "tag", "value": "-N07"})).unwrap();

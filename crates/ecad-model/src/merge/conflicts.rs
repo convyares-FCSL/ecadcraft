@@ -300,6 +300,19 @@ pub(super) fn merge_device_type(
                 supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
                     words(&|| x.map(|v| v.to_string()))
                 }),
+                backplane_budget: field(
+                    ctx,
+                    obj,
+                    "plc.backplane_budget",
+                    format!("{what} · backplane current supplied"),
+                    &a.backplane_budget,
+                    &t.backplane_budget,
+                    &s.backplane_budget,
+                    &|x| words(&|| x.map(|v| v.to_string())),
+                ),
+                power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| {
+                    words(&|| x.map(|v| v.to_string()))
+                }),
                 backplane_current: field(
                     ctx,
                     obj,
@@ -343,26 +356,13 @@ pub(super) fn merge_device_type(
                     &s.address_style,
                     &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
                 ),
+                terminals: field(ctx, obj, "plc.terminals", format!("{what} · terminals"), &a.terminals, &t.terminals, &s.terminals, &|x| {
+                    words(&|| x.as_ref().map(|v| v.terminals().iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")))
+                }),
             })
         }
         (T::PlcNode(a), T::PlcNode(t), T::PlcNode(s)) => T::PlcNode(crate::objects::plc::PlcNode {
-            network: field(ctx, obj, "plc.network", format!("{what} · network"), &a.network, &t.network, &s.network, &|x| {
-                words(&|| x.as_ref().map(ToString::to_string))
-            }),
-            address: field(ctx, obj, "plc.network.address", format!("{what} · network address"), &a.address, &t.address, &s.address, &|x| {
-                words(&|| x.map(|v| v.to_string()))
-            }),
-            head: {
-                let cpu = [a, t, s].map(|r| r.head.cpu());
-                let [ha, ht, hs] = [a, t, s].map(|r| {
-                    let mut h = r.head.clone();
-                    h.set_cpu(None);
-                    h
-                });
-                let mut head = field(ctx, obj, "plc.head", format!("{what} · head"), &ha, &ht, &hs, &|h| format!("{h:?}"));
-                head.set_cpu(field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &cpu[0], &cpu[1], &cpu[2], &|x| words(&|| x.map(|d| d.hex()))));
-                head
-            },
+            cpu: field(ctx, obj, "plc.cpu", format!("{what} · CPU"), &a.cpu, &t.cpu, &s.cpu, &|x| words(&|| x.map(|d| d.hex()))),
             address_style: field(
                 ctx,
                 obj,
@@ -373,20 +373,6 @@ pub(super) fn merge_device_type(
                 &s.address_style,
                 &|x| words(&|| x.map(|v| crate::Word::word(v).to_string())),
             ),
-            supply: field(ctx, obj, "plc.supply", format!("{what} · supply"), &a.supply, &t.supply, &s.supply, &|x| {
-                words(&|| x.map(|v| v.to_string()))
-            }),
-            backplane_budget: field(
-                ctx,
-                obj,
-                "plc.backplane_budget",
-                format!("{what} · backplane current supplied"),
-                &a.backplane_budget,
-                &t.backplane_budget,
-                &s.backplane_budget,
-                &|x| words(&|| x.map(|v| v.to_string())),
-            ),
-            power: field(ctx, obj, "plc.power", format!("{what} · power"), &a.power, &t.power, &s.power, &|x| words(&|| x.map(|v| v.to_string()))),
             slots: field(ctx, obj, "plc.slots", format!("{what} · slots"), &a.slots, &t.slots, &s.slots, &|x| words(&|| x.map(|n| n.to_string()))),
             first_slot: field(ctx, obj, "plc.slot.first", format!("{what} · first slot"), &a.first_slot, &t.first_slot, &s.first_slot, &|x| {
                 words(&|| x.map(|v| crate::Word::word(v).to_string()))
@@ -846,6 +832,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Frame => "Frame style",
         C::Wire => "Wire type",
         C::PartType => "Part type",
+        C::PlcPart => "PLC part",
         C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {

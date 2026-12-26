@@ -190,6 +190,35 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     result
 }
 
+/// A line of what Linux says of this program's memory (`VmRSS`, `VmHWM`), in MB; 0 elsewhere.
+fn memory_mb(line: &str) -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let kb = status.lines().find_map(|l| l.strip_prefix(line)?.trim_start_matches(':').split_whitespace().next()?.parse::<u64>().ok());
+    kb.unwrap_or(0) / 1024
+}
+
+/// Print every page of `path` once, to a file: how long it took, what it wrote and the program's memory, in words.
+///
+/// # Errors
+/// Opening, or a refused print.
+pub(crate) fn whole_book(path: &Path, scratch: &Path) -> Result<String, String> {
+    let copy = crate::measure::copied(path, scratch, "whole-book.ecad")?;
+    ecad_engine::install();
+    let mut s = Session::empty();
+    let (_project, _) =
+        ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
+    let open = memory_mb("VmRSS");
+    let pdf = scratch.join("book.pdf");
+    let t = Instant::now();
+    let v = run(&mut s, "printbook", json!({"path": path_text(&pdf)?}))?;
+    let took = ms(t);
+    crate::measure::release_lock_file(&copy);
+    let files = v["files"].as_array().cloned().unwrap_or_default();
+    let bytes: u64 = files.iter().filter_map(|f| f["bytes"].as_u64()).sum();
+    let (sheets, files, most) = (&v["sheets"], files.len(), memory_mb("VmHWM"));
+    Ok(format!("{sheets} sheets in {files} files, {bytes} bytes, {took:.0} ms; memory {open} MB with the project open, {most} MB at most"))
+}
+
 /// Measure Print Book, release and re-release on `path` (the 25-page project), `runs` times each:
 /// every run releases the next pending revision.
 ///

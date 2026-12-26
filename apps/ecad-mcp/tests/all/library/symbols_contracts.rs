@@ -45,7 +45,7 @@ fn table() -> Vec<(String, &'static str, Vec<String>)> {
         ("valve2".into(), "MB", l(&["A1", "A2", "B1", "B2"])),
         ("tc".into(), "B", l(&["+", "-"])),
         ("heater".into(), "E", l(&["1", "2"])),
-        ("plccpu".into(), "N", l(&["L+", "M"])),
+        ("plccpu".into(), "A", l(&["L+", "M"])),
         ("plcps".into(), "A", l(&["L", "N", "PE", "L+", "M"])),
     ];
     for k in [4, 6, 8, 10, 12] {
@@ -123,7 +123,14 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
                 let k = next.entry(*prefix).or_insert(0);
                 *k += 1;
                 let tag = format!("-{prefix}{:02}", *k);
-                assert_eq!(v["tag"], json!(tag), "{key}: {v}");
+                let mut shown = tag.clone();
+                // A CPU or a bus coupler starts a node, and the slots placed after it go in that node: each prints as its slot.
+                if let Some(slot) = v["slot_number"].as_u64() {
+                    let k = next.entry("N").or_insert(0);
+                    *k += usize::from(matches!(key.as_str(), "plccpu" | "plcim"));
+                    shown = format!("-N{k:02}S{slot:02}");
+                }
+                assert_eq!(v["tag"], json!(shown), "{key}: {v}");
                 assert_eq!(&labels(&v), want, "{key}: labels");
                 let device = c.doc().devices()[&cid(&v)].clone();
                 // A new device stores no description: its symbol's name is shown, never stored.

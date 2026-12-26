@@ -5,12 +5,12 @@
 //! - The pages in scope are resolved in book order ([`resolve`]): all pages, a folder (with its
 //!   subfolders) or a page list (`100, 105-110`; a range runs in book order).
 //! - Each page is projected as the page window draws it (frame, title block, derived texts, cable
-//!   views, generated content), on a **scratch** drawing that no session owns, each sheet placed
-//!   to the right of the one before. Each volume is then written once, from its
-//!   sheets' windows, papers and directions.
+//!   views, generated content), on a drawing of its own that no session owns, written to the file, and let go
+//!   before the next: a book of any size takes the room of its largest page and of the file itself.
 //! - Paper: the smallest ISO A size a sheet fits; a sheet that is not exactly that size is printed
-//!   fitted and said so. More than [`MAX_SHEETS`] sheets are written as volumes `name.pdf`,
-//!   `name-2.pdf`, … breaking between pages where possible.
+//!   fitted and said so.
+//! - The whole book is one file, unless the project sets the most sheets a file holds (`print.sheets_per_file`):
+//!   then it is written as volumes `name.pdf`, `name-2.pdf`, … breaking between pages where possible.
 //! - Printing is a one-off on request: it reads the project (a full build is allowed here) and
 //!   records nothing.
 //!
@@ -18,18 +18,20 @@
 
 use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
-use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
+use ecad_canvas::doc::{Drawing, EntityStore, Handle, PictureFiles, color::Color};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::{CableId, Document, FolderId, PageId, Pt};
 
+use super::links::{Link, References};
+use super::pdf::Drawn;
 use crate::project::{HandleMap, base_drawing, project_page_framed};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
 
-/// Most sheets in one PDF; more go in further files.
-pub(crate) const MAX_SHEETS: usize = 256;
 /// Gap between pages on the scratch drawing, in millimetres.
 const GAP: f64 = 50.0;
 
@@ -174,6 +176,15 @@ pub struct Sheet {
     pub paper: &'static str,
     pub landscape: bool,
     pub exact: bool,
+    /// Its page number (a report's further sheet its own: `401`) and its page's title.
+    pub number: String,
+    pub title: String,
+    /// The folders it is in, the outermost first.
+    pub folders: Vec<(FolderId, String)>,
+    /// What is clickable on it.
+    pub links: Vec<Link>,
+    /// The words across it while it is not released: under everything else, and light in a black print too.
+    pub watermark: Option<Handle>,
 }
 
 /// The scratch drawing of `pages` and its sheets, in book order.
@@ -208,16 +219,17 @@ pub fn build_pending(
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
-    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, pending, colour)
+    let o = Options { mono: !colour, when: AsOf { pending, date: None }, ..Options::default() };
+    build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, o)
 }
 
 /// [`build_in`] with the files of the images on the pages ([`crate::Project::images_for`]); without them an image prints
 /// as a lost one.
 #[allow(clippy::too_many_arguments)]
 fn build_with(
-    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
-    colour: bool,
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
+    let mut press = Press::new(doc, images, fan, tol, reports, o);
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
@@ -226,8 +238,7 @@ fn build_with(
     let mut sheets = Vec::new();
     let mut x = 0.0;
     for page in pages {
-        let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        let d = printed_page(doc, *page, images, fan, tol, &parts, reports, colour)?;
+        let (d, own) = press.page(*page)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -248,18 +259,25 @@ fn build_with(
             scratch.blocks.entry(name.clone()).or_insert_with(|| b.clone());
         }
         let m = Mat3::translate(Vec2::new(x, 0.0));
+        let mut own = own;
         for e in d.model.iter() {
             let mut e = (**e).clone();
             e.kind.transform(&m);
-            e.handle = scratch.new_handle();
+            let was = std::mem::replace(&mut e.handle, scratch.new_handle());
+            if let Some(s) = own.iter_mut().find(|s| s.watermark == Some(was)) {
+                s.watermark = Some(e.handle);
+            }
             store.push(e);
         }
-        let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, *page, reports);
         let mut right = x;
-        for (index, (lo, hi)) in windows.into_iter().enumerate() {
-            let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
-            sheets.push(Sheet { page: *page, index, lo: Pt::new(lo.x + x, lo.y), hi: Pt::new(hi.x + x, hi.y), paper, landscape, exact });
-            right = right.max(hi.x + x);
+        let moved = |p: Pt| Pt::new(p.x + x, p.y);
+        for mut s in own {
+            (s.lo, s.hi) = (moved(s.lo), moved(s.hi));
+            for l in &mut s.links {
+                (l.lo, l.hi) = (moved(l.lo), moved(l.hi));
+            }
+            right = right.max(s.hi.x);
+            sheets.push(s);
         }
         x = right + GAP;
     }
@@ -267,21 +285,95 @@ fn build_with(
     Ok((scratch, sheets))
 }
 
-/// `page` projected on its own drawing as it prints, with the sheet frame's `parts`: wire colours
+/// Draws the pages of a document as they print, one at a time. What several pages need is worked out once.
+struct Press<'a> {
+    doc: &'a Document,
+    images: &'a PictureFiles,
+    fan: &'a BTreeSet<CableId>,
+    tol: f64,
+    reports: Option<&'a ReportModels>,
+    o: Options,
+    book: Book,
+    /// How many sheets the book has: the title blocks' Total.
+    total: usize,
+    references: References<'a>,
+}
+
+impl<'a> Press<'a> {
+    fn new(
+        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, o: Options,
+    ) -> Press<'a> {
+        let total = ecad_electrical::pages::generated::book_sheets_of(doc, reports);
+        Press { doc, images, fan, tol, reports, o, book: Book::of(doc), total, references: References::new(doc) }
+    }
+
+    /// The sheets of `page`, where they lie on its own drawing, without what is clickable on them.
+    fn sheets(&self, page: PageId) -> Vec<Sheet> {
+        let doc = self.doc;
+        let number = self.book.number(doc, page);
+        let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
+        let named = |id: FolderId| Some((id, doc.folders().get(&id)?.name.to_string()));
+        let folders: Vec<_> = book::folder_path(doc, page).into_iter().filter_map(named).collect();
+        let windows = ecad_electrical::pages::generated::sheet_windows_of(doc, page, self.reports);
+        let sheet = |(index, (lo, hi)): (usize, (Pt, Pt))| {
+            let (paper, exact, landscape) = paper_for(hi.x - lo.x, hi.y - lo.y);
+            let number = ecad_electrical::pages::generated::sheet_number(&number, index);
+            Sheet {
+                page,
+                index,
+                lo,
+                hi,
+                paper,
+                landscape,
+                exact,
+                number,
+                title: title.clone(),
+                folders: folders.clone(),
+                links: Vec::new(),
+                watermark: None,
+            }
+        };
+        windows.into_iter().enumerate().map(sheet).collect()
+    }
+
+    /// `page` as it prints, and its sheets.
+    fn page(&mut self, page: PageId) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
+        let doc = self.doc;
+        let parts = crate::pages::generated::printed_parts(doc, page, &self.book, self.total, self.reports, self.o.when);
+        let (d, map) = printed_page(doc, page, self.images, self.fan, self.tol, &parts, self.reports, !self.o.mono, self.o.wire_order)?;
+        let mut sheets = self.sheets(page);
+        for (s, h) in sheets.iter_mut().zip(crate::pages::frame::watermarks(&parts, &map)) {
+            s.watermark = Some(h);
+        }
+        for l in self.references.on_page(&d, &map, &parts) {
+            // The sheets stand side by side: the last that starts left of it is its own.
+            let i = sheets.partition_point(|s| s.lo.x <= (l.lo.x + l.hi.x) / 2.0).saturating_sub(1);
+            if let Some(s) = sheets.get_mut(i) {
+                s.links.push(l);
+            }
+        }
+        Ok((d, sheets))
+    }
+}
+
+/// `page` projected on its own drawing as it prints, with what each of its objects is, with the sheet frame's `parts`: wire colours
 /// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
 /// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
 /// wire's dashes are left out. A PE position's green and yellow stripes print like wire colours (mono: the green as an ink hatch, the yellow left out). A missing value of a generated table prints as a black `?` without its box either way.
-/// Print Book places these side by side; the DXF export writes each on its own.
+/// `wire_order` prints the wire order numbers with it. Print Book and the DXF export write each on its own.
 ///
 /// # Errors
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colour: bool,
-) -> Result<Drawing, ProjectError> {
+    reports: Option<&ReportModels>, colour: bool, wire_order: bool,
+) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
-    let (mut d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, reports, &ecad_model::palette::sheet::PAPER)?;
+    let extras = crate::project::Extras { wire_order, finished: true, ..Default::default() };
+    let (mut d, map) =
+        project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, extras, reports, &ecad_model::palette::sheet::PAPER)?;
+    let watermarks = crate::pages::frame::watermarks(parts, &map);
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves a two-colour wire's dashes and a PE position's yellow stripes out (ink on ink).
@@ -296,21 +388,22 @@ pub(crate) fn printed_page(
         // the projection) prints like a wire colour: in a colour print only.
         // A PE position's green and yellow are conductor colours too.
         let wire_colour = second || e.common.layer == PE_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
-        if !(colour && wire_colour) {
+        // A watermark stays light: in ink it would hide the lines.
+        if !(colour && wire_colour) && !watermarks.contains(&e.handle) {
             e.common.color = Color::Index(7);
         }
         store.push(e);
     }
     d.model = store;
-    Ok(d)
+    Ok((d, map))
 }
 
-/// Volumes of at most [`MAX_SHEETS`] sheets, breaking between pages where possible.
-pub(crate) fn volumes(sheets: &[Sheet]) -> Vec<&[Sheet]> {
+/// `sheets` in volumes of at most `most`, breaking between pages where possible.
+pub(crate) fn volumes(sheets: &[Sheet], most: usize) -> Vec<&[Sheet]> {
     let mut out = Vec::new();
     let mut start = 0;
     while start < sheets.len() {
-        let end = (start + MAX_SHEETS).min(sheets.len());
+        let end = start.saturating_add(most.max(1)).min(sheets.len());
         // Back up to a page boundary when the cut falls inside a page.
         let mut cut = end;
         if end < sheets.len() {
@@ -335,25 +428,19 @@ pub struct Options {
     /// Black on white (`monochrome.ctb`), else as on screen.
     pub mono: bool,
     pub lineweights: bool,
-    /// The drawing changed since the newest issue, so the title
-    /// blocks and cover show the pending marker and the notes say so.
-    pub pending: bool,
+    /// Whether the drawing changed since the newest issue, so the title blocks and cover show the pending marker and the
+    /// notes say so; and the day the pages say they were printed.
+    pub when: AsOf,
     /// Sheet text semi-bold as on screen, or in its family's regular face.
     pub text_weight: crate::styles::draw::TextWeight,
+    /// The pages show Wire order, so the sheets do.
+    pub wire_order: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { mono: true, lineweights: true, pending: false, text_weight: crate::styles::draw::TextWeight::Semibold }
+        Options { mono: true, lineweights: true, when: AsOf::default(), text_weight: crate::styles::draw::TextWeight::Semibold, wire_order: false }
     }
-}
-
-/// PDF bytes of `sheets` of `scratch`.
-///
-/// # Errors
-/// The PDF writer's error, in words.
-pub fn plot(scratch: &Drawing, sheets: &[Sheet], o: Options) -> Result<Vec<u8>, ProjectError> {
-    super::pdf::write(scratch, sheets, super::pdf::Look { mono: o.mono, lineweights: o.lineweights, compress: true })
 }
 
 /// The file of volume `i` (0-based) of `path`: `demo.pdf`, `demo-2.pdf`, …
@@ -411,14 +498,12 @@ pub fn print(
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
-    let (mut scratch, mut sheets) = build_with(doc, pages, images, fan, tol, reports, o.pending, !o.mono)?;
+    let mut press = Press::new(doc, images, fan, tol, reports, o);
+    let mut sheets: Vec<Sheet> = pages.iter().flat_map(|p| press.sheets(*p)).collect();
     sheets.retain(|s| only.get(&s.page).is_none_or(|k| k.contains(&s.index)));
-    if o.text_weight == crate::styles::draw::TextWeight::Regular {
-        crate::styles::draw::plain_text(&mut scratch, doc);
-    }
     let mut done = Printed { sheets: sheets.len(), ..Printed::default() };
     // Nobody prints a pending book by mistake.
-    done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.pending));
+    done.notes.extend(ecad_electrical::releases::revisions::pending_note(doc, o.when.pending));
     let generated: BTreeSet<PageId> = pages.iter().copied().filter(|p| ecad_electrical::pages::generated::kind_of(doc, *p).is_some()).collect();
     done.generated = sheets.iter().filter(|s| generated.contains(&s.page)).count();
     done.flagged = ecad_electrical::pages::generated::flagged(doc, &generated, reports);
@@ -429,14 +514,30 @@ pub fn print(
             done.notes.push(format!("Page {} ({} x {}) is printed fitted on {}.", book::page_number(doc, s.page), spec.width, spec.height, s.paper));
         }
     }
+    let look = super::pdf::Look { mono: o.mono, lineweights: o.lineweights, compress: true };
+    // The page drawn last: a report that runs on into the next volume is drawn once.
+    let mut last: Option<(PageId, Rc<Drawn>)> = None;
     let mut written: Vec<(String, Vec<u8>, usize)> = Vec::new();
-    let mut count = 0;
-    for (i, vol) in volumes(&sheets).into_iter().enumerate() {
-        count += vol.len();
-        if !progress(count, sheets.len()) {
-            return Err(ProjectError::refused("Printing stopped; nothing written."));
-        }
-        let bytes = plot(&scratch, vol, o)?;
+    let mut before = 0;
+    let most = ecad_electrical::defaults::print::sheets_per_file(doc).unwrap_or(usize::MAX);
+    for (i, vol) in volumes(&sheets, most).into_iter().enumerate() {
+        let bytes = super::pdf::write(vol, look, &mut |page, done| {
+            if !progress(before + done, sheets.len()) {
+                return Err(ProjectError::refused("Printing stopped; nothing written."));
+            }
+            if let Some((_, drawn)) = last.as_ref().filter(|(p, _)| *p == page) {
+                return Ok(Rc::clone(drawn));
+            }
+            last = None;
+            let (mut d, own) = press.page(page)?;
+            if o.text_weight == crate::styles::draw::TextWeight::Regular {
+                crate::styles::draw::plain_text(&mut d, doc);
+            }
+            let drawn = Rc::new(Drawn::new(d, own));
+            last = Some((page, Rc::clone(&drawn)));
+            Ok(drawn)
+        })?;
+        before += vol.len();
         match path {
             Some(p) => written.push((volume_path(p, i), bytes, vol.len())),
             None => done.files.push((None, vol.len(), bytes.len(), Some(bytes))),
@@ -464,7 +565,7 @@ pub fn notes(p: &mut crate::Project, scope: &Scope) -> Vec<String> {
     p.refresh_pending();
     let doc = p.ledger.document();
     let mut out = resolve_with(doc, scope, p.derived().page_reports(doc)).map(|r| r.notes).unwrap_or_default();
-    out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.pending));
+    out.extend(ecad_electrical::releases::revisions::pending_note(doc, p.frame.as_of.pending));
     out
 }
 

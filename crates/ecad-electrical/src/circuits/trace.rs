@@ -5,7 +5,7 @@
 //!   fuse position) wins ([`named`]).
 //! - **Traced** ([`trace_nets`]): from the subject's net (a cable: each core's net), breadth-first
 //!   through the connectivity graph. A net reaching a protective device's **load-side** pin
-//!   ([`load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
+//!   ([`ProtectionKind::load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
 //!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
 //!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
@@ -30,7 +30,7 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
 
 use super::upstream::Upstream;
 use crate::circuits::RatedSubject;
-use ecad_model::objects::devices::{Phases, ProtectionKind};
+use ecad_model::objects::devices::{Phases, PowerSupply, ProtectionKind};
 use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
@@ -89,21 +89,6 @@ pub(super) fn supply_of(doc: &Document, nets: impl IntoIterator<Item = NetKey>) 
     nets.into_iter().filter_map(of).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-/// The load-side pins of an overcurrent protective device, by its stored kind
-/// and the pin label: the even-numbered pins of a fuse, a fuse terminal, an MCB, a motor circuit breaker
-/// and an RCBO (and an RCBO's `N2`); a fuse bank's numbered outputs. An RCD and an overload relay have none: they
-/// are crossed.
-pub(crate) fn load_side(kind: ProtectionKind, label: &str) -> bool {
-    let n = label.parse::<u32>().ok();
-    let even = n.is_some_and(|n| n % 2 == 0 && n > 0);
-    match kind {
-        ProtectionKind::FuseBank => n.is_some_and(|n| n >= 1),
-        ProtectionKind::Fuse | ProtectionKind::FuseTerminalBlock | ProtectionKind::Mcb | ProtectionKind::MotorBreaker => even,
-        ProtectionKind::Rcbo => label == "N2" || even,
-        ProtectionKind::Rcd | ProtectionKind::Overload => false,
-    }
-}
-
 /// The kind of device `c` when it is an overcurrent protective device.
 pub(super) fn overcurrent_kind(doc: &Document, c: DeviceId) -> Option<ProtectionKind> {
     use crate::devices::traits::Protects;
@@ -120,19 +105,16 @@ pub fn is_protective_component(doc: &Document, c: DeviceId) -> bool {
 
 /// Whether device `c` is a power supply (a transformer is none): it protects a wire by its output current.
 pub(crate) fn is_power_supply(doc: &Document, c: DeviceId) -> bool {
-    use ecad_model::objects::devices::PowerSupply;
     matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::PowerSupply(PowerSupply::Psu(_))))
 }
 
 /// The power supply whose output's + is `t`, or the transformer whose secondary `t` is on, `line` telling whether the net
 /// there is one that goes out to loads.
 fn supply_output(doc: &Document, t: ConnectionPointId, line: impl FnOnce() -> bool) -> Option<DeviceId> {
-    let point = doc.connection_points().get(&t).filter(|x| x.role == Some(ecad_model::PointRole::Output))?;
-    let c = point.device()?;
-    let gives = match Upstream::of(doc, c) {
-        Upstream::PowerSupply(_) => point.polarity == Some(ecad_model::Polarity::Plus),
-        Upstream::Transformer(_) => !point.protective_earth && line(),
-        Upstream::Device(_) | Upstream::Incoming | Upstream::Potential(_) => false,
+    let (c, supply) = ecad_model::connectivity::source::supply_output(doc, t)?;
+    let gives = match supply {
+        PowerSupply::Psu(_) => doc.connection_points().get(&t)?.polarity == Some(ecad_model::Polarity::Plus),
+        PowerSupply::Transformer(_) => line(),
     };
     gives.then_some(c)
 }
@@ -243,7 +225,7 @@ pub(crate) fn step(doc: &Document, t: ConnectionPointId) -> Step {
         return Step::Cross(other);
     }
     if let Some(kind) = overcurrent_kind(doc, c) {
-        if load_side(kind, &label) {
+        if kind.load_side(&label) {
             let fuse = (kind == ProtectionKind::FuseBank).then(|| label.clone());
             return Step::Found(c, fuse);
         }
@@ -323,17 +305,37 @@ pub(crate) fn trace_nets(doc: &Document, start: impl IntoIterator<Item = NetKey>
 }
 
 /// The traces of one document state, each net's worked out once: a trace goes through every point of its net, and the
-/// wires of a net all have the same one. Beside them, the nets each net's supply is read through.
-#[derive(Debug, Default)]
-pub(crate) struct Traces(BTreeMap<NetKey, Found>, BTreeMap<NetKey, BTreeSet<NetKey>>);
+/// wires of a net all have the same one.
+#[derive(Debug)]
+pub(crate) struct Traces {
+    nets: BTreeMap<NetKey, Found>,
+    /// The nets each net's supply is read through.
+    passed: BTreeMap<NetKey, BTreeSet<NetKey>>,
+    /// The nets the potentials that feed each net are read through: none is asked for while no potential has a minimum size.
+    feeding: BTreeMap<NetKey, BTreeSet<NetKey>>,
+    minimums: bool,
+}
 
 impl Traces {
+    pub(crate) fn new(doc: &Document) -> Traces {
+        let minimums = crate::wires::minimum::Minimums::new(doc).any();
+        Traces { nets: BTreeMap::new(), passed: BTreeMap::new(), feeding: BTreeMap::new(), minimums }
+    }
+
     /// Trace a subject: a wire from its net; a cable from each core's net, the union of what each
     /// core finds.
     pub(crate) fn of(&mut self, doc: &Document, s: RatedSubject) -> Found {
         let conn = doc.connectivity();
         match s {
-            RatedSubject::Wire(c) => conn.net_of_conductor(c).map(|n| self.net(doc, n).clone()).unwrap_or_default(),
+            RatedSubject::Wire(c) => {
+                let Some(n) = conn.net_of_conductor(c) else { return Found::default() };
+                let mut found = self.net(doc, n).clone();
+                // Its size may be the minimum of the potential that feeds it, beyond its protective device.
+                if self.minimums {
+                    found.path.extend(self.feeding.entry(n).or_insert_with(|| super::supply::feeding(doc, n).1).iter());
+                }
+                found
+            }
             RatedSubject::Cable(k) => {
                 let mut all = Found::default();
                 let mut supplies: Vec<Upstream> = Vec::new();
@@ -355,7 +357,7 @@ impl Traces {
                 all.supply = supplies.into_iter().max_by(|a, b| protected_at(doc, *a).total_cmp(&protected_at(doc, *b)));
                 // Its supply is read beyond its protective device.
                 for n in super::supply::nets_of(doc, s) {
-                    all.path.extend(self.1.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
+                    all.path.extend(self.passed.entry(n).or_insert_with(|| super::supply::passed(doc, n)).iter());
                 }
                 all
             }
@@ -363,7 +365,7 @@ impl Traces {
     }
 
     fn net(&mut self, doc: &Document, n: NetKey) -> &Found {
-        self.0.entry(n).or_insert_with(|| trace_nets(doc, [n]))
+        self.nets.entry(n).or_insert_with(|| trace_nets(doc, [n]))
     }
 
     /// Whether `device` is upstream of net `n`: found by its trace, or for one named by hand any but a return and an earth.
@@ -380,7 +382,7 @@ impl Traces {
 
     /// How many nets were traced from.
     pub(crate) fn walked(&self) -> usize {
-        self.0.len()
+        self.nets.len()
     }
 }
 

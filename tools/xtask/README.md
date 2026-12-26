@@ -7,6 +7,8 @@ The workspace's own commands, run as `cargo xtask <command>`: the layer and READ
 source guards, the full CI run, the benchmark and the scoped test run. It is a developer tool and is
 never shipped.
 
+A command works on the checkout cargo runs it from, else on the one around the current folder, and names that folder first.
+
 ## Contents
 - `layers`: the crate-map rules, one module per family: `src/layers.rs` (layers, no OS in Core or the app, `anyhow`,
   `tokio` and `rayon`, dev tools apart), `src/ui_style.rs` (UI components and tokens), `src/ui_text.rs` (on-screen
@@ -35,4 +37,4 @@ There are none to start from; the entry point is `main` in `src/main.rs`. Each r
 ```bash
 cargo test -p ecad-xtask
 ```
-The tests are unit tests in `src/`. Run a command with `cargo xtask layers` and so on.
+The tests are unit tests in `src/`; `tests/all/` runs the built program from other folders. Run a command with `cargo xtask layers` and so on.

@@ -226,6 +226,9 @@ pub struct Device {
     /// Pictures of it kept in the project, in order; left out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<m::ImageId>,
+    /// Where it joins each network it is on, in order; left out while it joins none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub network_connections: Vec<m::objects::network::NetworkConnection>,
     /// Whether it works one way round only, when a person has said so for this device; left out while it is as its
     /// symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -344,8 +347,8 @@ pub struct Wire {
     pub conductor: m::ConductorId,
     pub net_order: u16,
     pub ends: [ConnectionPointId; 2],
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub order_fixed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_from: Option<ecad_model::End>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wire_type: Option<m::StyleRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -702,6 +705,9 @@ pub struct PotentialDef {
     /// In amperes; left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<m::geometry::units::Amps>,
+    /// In mm²; left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_size: Option<m::geometry::units::Mm2>,
     /// Left out when not typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<m::connectivity::wiring::PotentialText>,
@@ -768,6 +774,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
+                    minimum_size: p.minimum_size,
                     description: p.description.clone(),
                 })
                 .collect(),
@@ -832,6 +839,7 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
                     kind: p.kind,
                     fed_by: p.fed_by,
                     protected_at: p.protected_at,
+                    minimum_size: p.minimum_size,
                     description: p.description,
                 })
                 .collect(),
@@ -1369,6 +1377,7 @@ impl From<&m::Device> for Device {
             part_of: c.part_of.clone(),
             symbol_links: c.symbol_links.clone(),
             images: c.images.clone(),
+            network_connections: c.network_connections.clone(),
             has_polarity: c.has_polarity,
             rating_note: c.rating_note.clone(),
             properties: c.properties.clone(),
@@ -1428,7 +1437,7 @@ impl From<&m::Wire> for Wire {
             conductor: c.conductor,
             net_order: c.net_order,
             ends: c.ends,
-            order_fixed: c.order_fixed,
+            order_from: c.order_from,
             wire_type: c.wire_type.clone(),
             size: c.size,
             colours: c.colours.clone(),
@@ -1821,6 +1830,7 @@ impl From<Device> for m::Device {
             part_of: c.part_of,
             symbol_links: c.symbol_links,
             images: c.images,
+            network_connections: c.network_connections,
             has_polarity: c.has_polarity,
             rating_note: c.rating_note,
             properties: c.properties,
@@ -1880,7 +1890,7 @@ impl From<Wire> for m::Wire {
             conductor: c.conductor,
             net_order: c.net_order,
             ends: c.ends,
-            order_fixed: c.order_fixed,
+            order_from: c.order_from,
             wire_type: c.wire_type,
             size: c.size,
             colours: c.colours,

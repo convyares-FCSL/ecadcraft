@@ -163,7 +163,7 @@ fn the_dialog_writes_a_file_for_each_kind_ticked() {
     let out = tmp.path().join("for the printer");
     let d = h.state_mut().dialogs.labels.as_mut().unwrap();
     d.folder = out.to_string_lossy().into_owned();
-    d.quantity = "2".into();
+    d.qty = "2".into();
     h.run_steps(3);
     get_by_key(&h, dialog::EXPORT).click();
     h.run_steps(4);

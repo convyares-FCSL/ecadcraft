@@ -541,7 +541,7 @@ impl ChecksPanel {
                         out.extend(Self::fix(r, f, k));
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Selected(_) | TableEvent::Commit { .. } => {}
             }
         }

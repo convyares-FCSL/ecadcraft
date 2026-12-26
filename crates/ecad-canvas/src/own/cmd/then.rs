@@ -15,6 +15,10 @@ pub(super) trait Then: Send {
     }
     /// An answer at "Select objects" took `shapes` to what is picked, or away from it.
     fn picks(&mut self, _s: &mut Session, _shapes: &[Handle], _removing: bool) {}
+    /// A word given while objects are still asked for, such as which way to mirror them. Whether it is one of its own.
+    fn told(&mut self, _word: &str) -> bool {
+        false
+    }
     /// The shapes are known. A command that needs no more does its work here.
     fn begin(&mut self, _s: &mut Session, _shapes: &[Handle]) -> Result<Step> {
         Ok(Step::Continue)
@@ -76,6 +80,11 @@ impl<T: Then> Interactive for SelectThen<T> {
     fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
         if self.select.done {
             return self.then.input(s, &self.select.picked, i);
+        }
+        if let Input::Keyword(word) = &i
+            && self.then.told(word)
+        {
+            return Ok(Step::Continue);
         }
         if let Input::Pick(shapes) = &i {
             self.then.picks(s, shapes, self.select.removing);

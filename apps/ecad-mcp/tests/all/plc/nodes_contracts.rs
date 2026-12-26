@@ -71,7 +71,7 @@ fn writes_a(c: &mut Client) -> Ids {
     let n = c.log().len();
     let node = c.exec("place", json!({"symbol": "plccpu", "at": [100, 200]}));
     assert_one_by_agent(c, n, "place plccpu");
-    let node = hex(&node, "device");
+    let node = hex(&node, "node");
     // The pack's 20 mm pitch.
     for x in [100, 120, 140, 160] {
         c.exec("wire", json!({"points": [[x, 450], [x, 350]]}));
@@ -212,7 +212,7 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn hostile_plc_params_are_refused_and_record_nothing() {
     let mut c = Client::new(EcadMcp::in_memory("mcp t045", 0x7045_0001, Options { write: true, agent: None }).unwrap());
-    let node = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "device");
+    let node = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "node");
     let slot = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0]})), "device");
     let n = c.log().len();
     for (cmd, p) in [
@@ -241,9 +241,9 @@ fn merge_preview_names_nodes_by_tag() {
     let dir = TempDir::new("t045 merge");
     let path = dir.file("merge plc.ecad");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
-    let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "device");
-    let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "device");
-    let a30 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [400, 0], "tag": "-A30"})), "device");
+    let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "node");
+    let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "node");
+    let a30 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [400, 0], "tag": "-A30"})), "node");
     let slot = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0], "node": a01, "slot_number": 1})), "device");
     let other = hex(&c.exec("place", json!({"symbol": "plcdq", "at": [80, 0], "node": a01, "slot_number": 2})), "device");
     c.ok("save", json!({}));

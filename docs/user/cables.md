@@ -95,7 +95,7 @@ core on a cable with no screen**, with **Show** on its Shield field.
 A drain drawn onto another line (a T, also through a pair of arrows), as where two cables' screens meet at one
 connector, runs between its own cable's two ends: the wire list, the core table and the cable list give the
 connector the cable's other cores go to, wherever along the line the T is, and its line prints its own number. A
-wire that is no drain keeps the nearer end of the line it lands on. With arrows, any of the lines takes the
+wire that is no drain goes where the [order of its net](wires.md#draw-a-wire) takes it. With arrows, any of the lines takes the
 slash, also the one between the arrow and the T.
 
 Moving the end of a core's line onto another connection point keeps the core on that line, also where a drain lands on
@@ -435,7 +435,7 @@ right (**Move up**, **Move down**, **Fold**). The order and the folds are rememb
 
 The ribbon: **Add cable** (a new cable, picked at once); **Duplicate** (another cable of the same type, part and length, with the next tag, on no page yet and with none of its cores in use; a cable with no cable type is copied without cores); **Assign** (assign the picked cable, when it is not
 drawn yet, in the drawing); **Swap ends** (swap the picked cable's From and To end in the project: each core's From and To, and each end's plan and gland, go with them, in one step that Undo takes back; typed, `cableedit {"cable":"-W01","swap_ends":true}`) and **Its page**;
-**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
+**Columns**; **Import** ([a cable list](#import-a-cable-list)) and **Export** (every cable, as CSV or Excel, whatever page is shown); and in **Report**, **Add to project** (the cable list as a page of the book:
 this is the cable report). **Properties** shows the picked cable, laid out as every bought thing is: **Identity** (tag, cable type, cores,
 length, shield), **Parts (BOM)** (its manufacturer, manufacturer part number, description, pack size, **Supplied** premade or from a reel, and
 **Include in BOM**; see [How it is bought](reports.md#how-it-is-bought)), **Rating**, **Ends** and

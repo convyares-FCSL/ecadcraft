@@ -145,14 +145,18 @@ impl<'a> Devices<'a> {
         Ok(id)
     }
 
-    /// [`Devices::made`] with the tag `text`, which no other device or cable has.
-    pub(crate) fn made_of(&mut self, text: &str, s: &'static Starter) -> Result<DeviceId, CmdError> {
+    /// A new PLC node with the tag `text`, which no other device or cable has, holding slot `slot` at its first place.
+    pub(crate) fn node_of(&mut self, text: &str, slot: DeviceId) -> Result<DeviceId, CmdError> {
         let given = self.given(text)?;
         let key = given.key();
         if !self.work.components_with(&key).is_empty() || !self.work.cables_with(&key).is_empty() {
             return Err(CmdError::refused(format!("{} is something else in this project, not a node.", given.shown())));
         }
-        self.made(&given.placed(), s, None)
+        let mut ops = Vec::new();
+        let id = crate::plc::node::start(&self.work, self.ids, &mut ops, &given.placed(), slot, 0)?;
+        ops.iter().try_for_each(|op| self.put(op))?;
+        self.touched(id);
+        Ok(id)
     }
 
     /// The device tagged `text`: the project's own, or a new one with that tag. Whether it is new.

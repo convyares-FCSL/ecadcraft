@@ -72,7 +72,11 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
     for s in new_keys() {
         let mut h = new_h();
         let r = place(&mut h, s.key.word(), [0.0, 0.0]);
-        assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
+        // A CPU and a bus coupler start a node, and their name is its first slot's.
+        let starts_a_node = r["node"].is_string();
+        assert_eq!(starts_a_node, ["plccpu", "plcim"].contains(&s.key.word()), "{}", s.key);
+        let tag = if starts_a_node { "-N01S00".to_string() } else { format!("-{}01", s.prefix()) };
+        assert_eq!(r["tag"], json!(tag), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
         // No description is stored: a symbol's name is no typed data (each connector half's BOM description is
@@ -98,7 +102,7 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
         assert_eq!((o.library, o.definition), (STARTER_LIBRARY, s.id), "{}", s.key);
         // A second placement reuses the embedded definition and takes the next number.
         let again = place(&mut h, s.key.word(), [0.0, -60.0]);
-        assert_eq!(again["tag"], json!(format!("-{}02", s.prefix())), "{}", s.key);
+        assert_eq!(again["tag"], json!(tag.replace("01", "02")), "{}", s.key);
         assert_eq!(again["definition"], r["definition"], "{}", s.key);
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 0, "{}: reused by origin", s.key);
@@ -585,7 +589,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     }
     // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
-    v.push(sym("plccpu", "N", "plc", &supply, None, &[], 0x400));
+    v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
     v.push(sym(
         "plcps",
         "A",
@@ -866,9 +870,28 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             let defs = h.doc().definitions().len();
             let v = place_json(&mut h, &e.key, at);
             assert_eq!(h.head(), head + 1, "{}: one transaction", e.key);
-            let n = next.entry(e.prefix).or_insert(0);
+            // A CPU starts a node and is its first slot; the other PLC modules take the next slot of the node placed last.
+            // None of them takes a number of its prefix.
+            let in_a_node = e.key.starts_with("plc");
+            assert_eq!(v["node"].is_string(), in_a_node, "{}", e.key);
+            let starts_a_node = e.key == "plccpu";
+            let n = next
+                .entry(if starts_a_node {
+                    "N"
+                } else if in_a_node {
+                    "slot"
+                } else {
+                    e.prefix
+                })
+                .or_insert(0);
             *n += 1;
-            assert_eq!(v["tag"], json!(tag(*n, e.prefix)), "{} round {round}: {v}", e.key);
+            let n = *n;
+            let want = match (starts_a_node, in_a_node) {
+                (true, _) => format!("{}S00", tag(n, "N")),
+                (_, true) => format!("{}S{n:02}", tag(next["N"], "N")),
+                _ => tag(n, e.prefix),
+            };
+            assert_eq!(v["tag"], json!(want), "{} round {round}: {v}", e.key);
             assert_eq!(v["joined"], json!(false), "{}", e.key);
             let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
             assert_eq!(labels_json(&v), want, "{}: labels in definition order", e.key);
@@ -1201,7 +1224,10 @@ fn bom_one_row_per_device() {
     let mut h = fixture_all(0x7034_000e);
     buy_all(&mut h);
     let d = h.doc();
-    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(_, c)| c.tag().is_some_and(|t| !t.is_empty())).map(|(id, _)| *id).collect();
+    // A PLC node is not bought: its slots are.
+    let bought =
+        |id: DeviceId, c: &ecad_model::Device| c.tag().is_some_and(|t| !t.is_empty()) && ecad_electrical::plc::edit::node_of(&d, id).is_none();
+    let devices: BTreeSet<DeviceId> = d.devices().iter().filter(|(id, c)| bought(**id, c)).map(|(id, _)| *id).collect();
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -1473,9 +1499,12 @@ fn a_symbols_type_is_a_known_word_and_a_copy_takes_its_starters() {
 }
 
 /// Every device given a part number of its own (a connector by the halves drawn), so each has its BOM row (a device with no
-/// part has none).
+/// part has none). A PLC node takes no part: its slots have theirs.
 fn buy_all(h: &mut H) {
     for c in h.doc().devices().keys().copied().collect::<Vec<_>>() {
+        if ecad_electrical::plc::edit::node_of(&h.doc(), c).is_some() {
+            continue;
+        }
         if !ecad_electrical::connectors::connector_of(&h.doc(), c).is_some_and(|x| x.mating) {
             h.run("partset", json!({"device": c.hex(), "manufacturer_part_no": format!("PN-{}", c.hex())})).unwrap();
         } else {

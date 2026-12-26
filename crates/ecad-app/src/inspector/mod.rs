@@ -41,6 +41,7 @@ pub mod points;
 pub mod slash_picker;
 pub(crate) mod symbol;
 pub(crate) mod widgets;
+pub mod wire_order;
 use crate::AppError;
 pub use details::{ConnRow, DeviceDetails, PointRow};
 pub use device::{CONNECTIONS_LINK, DRAWN_ROW, LINK_ROW, LINK_TO};
@@ -270,6 +271,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
     let panel_view = if card == Card::Page && generated.is_none() && nothing { panel_page::current(t) } else { None };
     let shown_device = t.settings.inspector.device.as_ref().and_then(|d| d.component).filter(|_| card == Card::Device && placing.is_none() && !slash);
     let device_images = shown_device.and_then(|d| images::of_device(t, ui.ctx(), d));
+    let network = shown_device.and_then(|d| crate::devices::network::of_device(t, d));
     let mut image_act = None;
     let background_view = if card == Card::Page { background::current(t) } else { None };
     let props = t.props.clone();
@@ -336,6 +338,20 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
                         }
                         let mut cx = cx!();
                         device::show(ui, &mut cx, &mut acts);
+                        if let Some(p) = &network {
+                            let said = crate::devices::network::summary(&p.list);
+                            let title = tr!("devices.network.title");
+                            let mut line = None;
+                            let refused = cx.insp.errors.get(crate::devices::network::ID).cloned();
+                            widgets::section(ui, &mut cx.insp.folded, full, "network", title, &said, p.list.is_empty(), |ui| {
+                                line = crate::devices::network::show(ui, p, writable);
+                                if let Some(e) = &refused {
+                                    let ink = ecad_widgets::color(ecad_widgets::SHELL.error);
+                                    ui.add(egui::Label::new(widgets::rich(ui, e, ecad_widgets::tokens::ui_type::SMALL, ink)).wrap());
+                                }
+                            });
+                            acts.extend(line.map(|l| InspectorAction::Run(crate::devices::network::ID, l)));
+                        }
                         if let Some(v) = &device_images {
                             image_act = images::device_section(ui, &mut cx.insp.folded, full, v, writable);
                         }
@@ -715,6 +731,8 @@ pub struct Inspector {
     pub panel_labels: Option<crate::panels::labels::LabelsView>,
     /// What the Device and Symbol levels show about one selected device.
     pub device: Option<DeviceDetails>,
+    /// The order the selected wire's net is wired in.
+    pub wire_order: Option<wire_order::WireOrder>,
     /// With nothing selected, the page's number and title (the header).
     pub page_words: Option<(String, String)>,
     /// Which sections and levels are folded and pinned, and Auto-collapse.
@@ -803,6 +821,7 @@ struct Built {
     device: Option<DeviceDetails>,
     page_words: Option<(String, String)>,
     texts: Option<SymbolTexts>,
+    wire_order: Option<wire_order::WireOrder>,
 }
 
 /// The selected symbol shows an older version of its project
@@ -977,6 +996,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         What::Page(pg) => Some(details::page_words(doc, pg)),
         _ => None,
     };
+    let wire_order = match what {
+        What::Wire(wire) => wire_order::build(doc, wire, &mut deps),
+        _ => None,
+    };
     let texts = match what {
         What::Symbol(c, rep) => symbol_texts(doc, c, rep),
         _ => None,
@@ -995,6 +1018,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         device,
         page_words,
         texts,
+        wire_order,
     }
 }
 
@@ -1003,7 +1027,7 @@ fn sync(t: &mut App) {
     let Some(p) = t.project.clone().filter(|p| p.is_attached(&t.cad.session)) else {
         let i = &mut t.settings.inspector;
         (i.rows, i.what, i.seen, i.device, i.page_words) = (Vec::new(), None, None, None, None);
-        i.texts = None;
+        (i.texts, i.wire_order) = (None, None);
         return;
     };
     let owned = t.cad.session.state().is_ok_and(|st| t.cad.session.ext.owner_of(st.uid).is_some());
@@ -1052,6 +1076,7 @@ fn sync(t: &mut App) {
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.main_qty, i.part_store.part_lines) = (b.texts, b.main_qty, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
+            i.wire_order = b.wire_order;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
             i.connector_edits.clear();
             i.rebuilds += 1;

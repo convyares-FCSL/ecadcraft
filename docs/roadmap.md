@@ -234,8 +234,9 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-65 ✓ | Merging two devices keeps the parts of the one merged away, or says they go | Built: a part both have is bought once, and a second main part becomes an accessory | Found by the format lane |
 | DEV-73 W | Every part has two web addresses, **Datasheet** (the manufacturer's page) and **Link** (the company's own place), each with a button that opens it in the browser: on devices, accessories, enclosures and cables, and on the wire, cable and terminal types. Only the address is kept, never the document; web addresses only, opened by a person's click and never by an agent | Built | Owner |
 | DEV-74 W | A device offers only the rating fields it takes: the list and the command go by one table | Built | A panel drawn on the PC |
-| DEV-75 | A motor circuit breaker takes its trip class and its rated voltage, and a power supply its input frequency, as other devices take theirs | Refused; both belong on the device's rating plate | Found building DEV-74 |
+| DEV-75 W | A motor circuit breaker takes its trip class, rated voltage, rated current and poles, and a power supply its input frequency, as other devices take theirs | Built: in Properties, by command and in the rating text | Found building DEV-74 |
 | DEV-76 W | The tests of the refusal words know the Datasheet and Link fields: `the_output_commands_keep_their_rule_words` and `the_cable_manager_commands_refuse_input_uniformly` list them for `bom` and `cablenew` | Built | Found building REP-13 |
+| DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 
 **Terminals**
 
@@ -344,15 +345,17 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-67 ✓ | A continued cable's type, under its tag, keeps clear of the number of its top core | Built | Review |
 | WIR-68 ✓ | The wires above the first breaker have their current and their phases from the loads below them | Built. A panel wire that feeds single- and three-phase loads has its phases when the wires of the other lines run beside it, from device to device | Use |
 | WIR-69 W | A cable that goes out to a contact and comes back through the same cable has its volt drop counted once in the drop from the supply | Built | Found joining wave 3 |
-| WIR-70 | A `wire` whose first two points are the same is drawn as if they were one | Its line can end on a connection point without being drawn to it | Found mending CHK-18 |
-| WIR-71 | Continuing a cable onto another page takes time that grows with its cores, not with their square | About the square from 250 cores on | Use |
+| WIR-70 W | A point given twice in a row to `wire` counts once, so its line lands on the same side of a terminal as without it; points all in one place are refused | Built | Found mending CHK-18 |
+| WIR-71 W | Continuing a cable onto another page takes time that grows with its cores, not with their square | Built: 6 ms for 125 cores, 12 for 250, 24 for 500 and 53 for 1,000. The square seen from 250 cores on was the tests' own check of the whole project after the command | Use |
 | WIR-72 W | An edit on a page with a large net (0V, PE) takes time that grows with the net, not with its square: the net is read once for each redraw, not once for each wire | Built: one wire on a page of 300 landed terminals takes 17 ms, 107 ms before | Use |
-| WIR-73 | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Four coils fed from one 24V line: drawn in one order each terminal has two at most, in another one has three and an error that names only the terminal | A panel drawn on the PC |
+| WIR-73 W | The same lines give the same wires, whatever order they are drawn in, with no more on a terminal than it takes where another landing can carry the next one; and a terminal that has too many names the wires on it | Built: wired along the lines from one point to the next, from the power supply, transformer or protective device that feeds them where one does; the row in Checks names each wire on the terminal | A panel drawn on the PC |
 | WIR-74 W | A line that goes out in one cable and comes back in another counts one way of each in the drop from the supply | Built, where the devices at the ends say it: the same device or the same location | Found building WIR-69 |
-| WIR-75 | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | The strokes at a T and the two ends in the Wires list say it; it changes only by drawing the lines again | Owner |
-| WIR-76 | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Always a dot, with a slanted stroke that a setting turns off | Owner |
-| WIR-77 | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | A potential sets a default size only | Owner |
-| WIR-78 | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Each line of a net is checked against each screen on it (12 ms for 200 terminals, a fifth of them screens); the texts are worked out twice where a page shows wire labels | Found building WIR-72 |
+| WIR-75 W | The order a net is wired in is seen and changed: **Show wire order** on the ribbon numbers the run at each device on the page, and Properties lists it (`-G1 → -K1 → -K2`); drag a device up or down the list, or press **Turn** on the ribbon and click a T, to wire it another way. An order somebody chose stays when things move, until **Automatic** puts it back. A terminal that then has too many wires is a warning, never a refusal | Built: **Wire order** and **Turn** on Draw, the list in the Properties of a wire, and `wireorder` for an agent | Owner |
+| WIR-76 W | A T is drawn as a **Dot** or as an **Angle** that says which way the wire turns: a project setting, dots in a new project, with a button on the ribbon to change over | Built: **Dot / Angle** on Draw, and **T's drawn as** in the settings | Owner |
+| WIR-77 W | A potential has a **Minimum size** for its panel wires, set in the project or the company's standard: a new wire is no smaller, and a smaller one gets a warning that offers the size. A wire past a contact goes by the potential that feeds it. Cable cores are left out; blank is no minimum | Built | Owner |
+| WIR-78 W | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Built: one wire on a page of 200 terminals, a fifth of them screens, with wire numbers shown takes 12 ms, 15 ms before; of 400, 38 ms, 44 before | Found building WIR-72 |
+| WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
+| WIR-80 W | A wire of another size or colour than its wire type's is not bought by the type's part: it takes the part of the type with its size, colour and insulation, else none. Types that name the same part count as one. Its ferrules go by its size, and are counted with no part when no type has one | Built | Found building WIR-79 |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -384,7 +387,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-1 | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | One network on a node | Owner |
+| PLC-1 W | A network connection (network, address, ports) on any device, slots included, and several on one. A drive or a valve block is a device with a connection; a networked box you wire field devices to is a node with one slot | Built | Owner |
 | PLC-3 ✓ | A channel marked not used, with a default text, that quiets its checks | Built | Owner |
 | PLC-17 ✓ | Slots tagged by their node and number (`N01S05`) in a new project; it stays a setting | Built | Owner |
 | PLC-18 W | The commands' names, their keys and the file say node, slot, `plc_type` and PLC variable as [PLC](design/plc.md) does (not `rack`, `card`, `function` and `tag`); stores, so with the format | Built | Owner |
@@ -394,11 +397,12 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-19 ✓ | Safe state shown as its word (Off, On, Hold), and what the part fixes not changeable; Safety never a false empty tick: blank, or the slot's own value | Built | Review |
 | PLC-23 ✓ | Each node has one CPU: its own, or the one it names; addresses and PLC variables are checked across all the nodes of a CPU, and tag tables go in and out per CPU | Built | Review |
 | PLC-24 ✓ | A slot has one stated PLC type, and each channel its direction and signal; every list, address and command reads them; before PLC-4 to PLC-7 | Built | Review |
-| PLC-25 | A CPU or a coupler is a slot like any other: its PLC type says what it is, and it has its own number, part, terminals and channels. A node is only the collection: tag, location, function and slots. A slot prints its full tag (`N01S00`); a setting leaves the first slot's number off the drawing, never out of the file | The CPU is part of the node; every other slot is an object of its own | Owner |
-| PLC-26 | A slot's terminals, commons and supply groups from its library entry, printed on the slot and in the I/O list, undrawn channels too | Pins counted from the channel number, wrong on some parts (Beckhoff EL1918); no commons | Review |
+| PLC-25 W | A CPU or a coupler is a slot like any other: its PLC type says what it is, and it has its own number, part, terminals and channels. A node is only the collection: tag, location, function and slots. A slot prints its full tag (`N01S00`); a setting leaves the first slot's number off the drawing, never out of the file | Built | Owner |
+| PLC-26 | A slot's terminals, commons and supply groups from its library entry, printed on the slot and in the I/O list, undrawn channels too | Built, for terminals typed or pasted once for each part. Missing: a supply out, a common and a shield are written in the cell and are no points a wire lands on | Review |
 | PLC-27 ✓ | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | Built | Review |
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |
 | PLC-35 ✓ | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Built | Use |
+| PLC-40 W | **Add PLC Slot** reads in the language chosen: its command was renamed and its message was not | Built | Review |
 | PLC-36 ✓ | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
 | PLC-37 ✓ | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
@@ -421,7 +425,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-2 | A printed test sheet for the I/O: each channel with its terminal and wire, a box to tick and a place to sign | Greyed | Owner |
+| TOOL-2 W | A printed test sheet for the I/O: each channel with its terminal and wire, a box to tick and a place to sign | Built | Owner |
 
 ## Release 0.2.11: drawing and pages
 
@@ -434,9 +438,9 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DRW-1 | Grab: move a symbol and its wires stay joined and follow | Greyed | Design |
-| DRW-2 | Mirror top to bottom in one click | Greyed | Design |
+| DRW-2 W | Mirror top to bottom in one click | Built; about the middle of what is selected, wires stay joined | Design |
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
-| DRW-4 | Duplicate a page | Greyed | Design |
+| DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
 | DRW-5 | Notes and text with several lines, and find and replace in them | Greyed | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
@@ -456,8 +460,8 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-26 | PNG and JPEG logos | DXF logos only | Owner |
 | DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
-| DRW-33 | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | The dots are painted last, so each one makes a gap in a line on the grid and hides the middle of a green wire end dot | Found by the format lane |
-| DRW-34 | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | The typing box covers most of it | Found by the format lane |
+| DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
+| DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 
 **Libraries and symbols**
@@ -497,7 +501,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-24 W | The incoming supply says what it is protected at (`32 A`), and every wire and cable from it up to the first protective device drawn is sized for that, in full | Built | Owner |
 | CHK-25 | Every check has a topic in Help: what it means and why it matters, the rule it goes by, its exceptions and what it leaves out, an example that is fine and one that is not with the figures worked, how to put it right, and the settings that change it. A **?** on a row in Checks opens it, and a check with no topic fails the build | One line each in a table: its name, severity and fix | Owner |
 | CHK-26 | An electronic circuit protector is a device of its own: a tag, its channels, and a rated current for each that can be set | Nearest is a fuse bank, whose outputs are added up | Found building CHK-23 |
-| CHK-27 | Power uses the current and phases typed on a transformer, and a wire from a transformer or the incoming supply that has no rating is counted with the unrated ones | Power works from its power and voltage only; such wires are not counted | Found building CHK-23 |
+| CHK-27 W | Power uses the current and phases typed on a transformer, and a wire from a transformer or the incoming supply that has no rating is counted with the unrated ones | Built: Power, the ratings and the device list go by one rated secondary current; a transformer typed as three-phase is held by its lines | Found building CHK-23 |
 | CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
 
 ## Release 0.2.13: reports, issue and share
@@ -512,19 +516,20 @@ What a small team does with a finished drawing.
 | --- | --- | --- | --- |
 | REP-1 | Compare two revisions, as a list and marked on the pages | Greyed | Owner |
 | REP-2 | Clouds that name their revision, and clouds round everything changed since the last release | Partly: drawn by hand | Owner |
-| REP-3 | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Text fields | Owner |
+| REP-3 W | Drawn, checked and approved, each with a name and a date, filled in when you release and printed in the title block. Nothing is blocked | Built | Owner |
 | REP-4 | Print from the app, with paper size, scale and grey, quick enough for the whole book | Greyed; print the PDF | Design |
 | REP-6 | Output sets (workshop, customer, site), each keeping its pages and settings | Greyed | Design |
-| REP-8 | PDF bookmarks, and references you can click | Greyed | Design |
-| REP-9 | DRAFT watermark, page overlays and a print date | Greyed | Design |
+| REP-8 W | PDF bookmarks, and references you can click | Built | Design |
+| REP-9 W | DRAFT watermark on pages not released, and a print date in the footer: project settings, on screen and in print | Built | Design |
 | REP-10 | Report generator: choose data, columns, headings, filter, sort and group, for one location or rolled up a level, and make a page of it. A connector plan is one of its ready-made reports | Partly: some columns | Owner |
-| REP-12 | Export lists to Excel | CSV only | Design |
+| REP-12 W | Export lists to Excel | Built | Design |
 | REP-13 W | Labels exported for wires, terminals and devices, for the ferrule and label printer | Built | Owner |
 | REP-18 | DXF: symbols exploded on request, tags as attributes, no doubled card edges | Blocks only | Design |
 | REP-24 ✓ | The wire list and its CSV leave the wire number of a cable core empty while the project numbers no cores | Built | Use |
 | REP-23 ✓ | Manufacturer on the fuse list, function and pack size in the BOM's CSV, plain headings in the release's terminal plan CSV | Built | Review |
 | REP-25 | An item's location and function as fields in Properties, beside its part | Typed as `bomitem` only | Use |
 | REP-26 ✓ | A function or location that only an item uses is counted in its list, cannot be deleted, and moves with Merge | Built | Use |
+| REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
 
 ## Release 0.2.14: the window, settings and first impression
 
@@ -634,8 +639,9 @@ A real job from the first page to an issued book and a tested panel, with no hal
 | TOOL-14 | A Restore or a merge is known in the history by a kind of its own, not by the words of its label | Told apart by the label (`writes_a_difference`) | Design |
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 | TOOL-18 | The speed of the whole program reviewed with the owner: each step slower than its recorded figure is mended, or stands with its reason and the owner's yes | On the large project, against 0.2.7: the I/O list read after a change 11 to 416 ms (the reports are worked out when they are read, not in each edit), the first page 284 to 402, the terminal strips built 102 to 128, the Devices list 25 to 61, a page redrawn about 3 more. The first page, the Devices list and the redraw did not show it when timed again, so the two versions are timed once more before anything is changed | Owner |
-| TOOL-19 | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | On a busy Windows machine some give up; the group takes about five times as long there as on Linux, cause unknown | Use |
+| TOOL-19 W | The tests of the agent's link to the window wait for the answer itself, not for 10 s of the clock | Built: only something that hangs meets the limit, 4 minutes. Why the group takes about five times as long on Windows as on Linux is not known | Use |
 | TOOL-21 | GitHub's check builds and tests the SolidCraft plugin when it changes | Its checks run by hand on one machine | Found on the PC |
+| TOOL-22 W | `cargo xtask` works on the checkout it is run in and names that folder, also when two checkouts share a build folder; outside a checkout it refuses | Built | Found on the PC |
 
 **Files, history and format**
 

@@ -151,10 +151,10 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
     if let Obj::Device(c) = obj
         && let (Some(x), Some(y)) = (a.devices.get(&c), s.devices.get(&c))
         && let (crate::DeviceType::PlcNode(rx), crate::DeviceType::PlcNode(ry)) = (&x.device_type, &y.device_type)
-        && rx.head.cpu() != ry.head.cpu()
+        && rx.cpu != ry.cpu
     {
         let at = |r: Option<DeviceId>| r.map_or_else(|| "none".into(), |r| name_of(&[s, a], Obj::Device(r)));
-        return format!("· CPU {} → {}", at(rx.head.cpu()), at(ry.head.cpu()));
+        return format!("· CPU {} → {}", at(rx.cpu), at(ry.cpu));
     }
     match (props(a), props(s)) {
         (Some(pa), Some(ps)) => {

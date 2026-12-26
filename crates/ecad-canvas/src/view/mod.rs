@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::own::session::{Input, Result, Session, resolve_alias};
 
 mod animation;
+mod beside;
 pub mod canvas;
 pub mod closing;
 pub mod control;

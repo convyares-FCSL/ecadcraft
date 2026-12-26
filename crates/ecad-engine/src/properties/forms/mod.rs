@@ -12,7 +12,7 @@ use crate::commands::on_project;
 use crate::pointer::pick::read;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, EngineError, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, EngineError, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::End;
 use serde_json::Value;
@@ -96,6 +96,13 @@ impl<M: Interactive> Interactive for Safe<M> {
         catch_unwind(AssertUnwindSafe(|| {
             injected_fault(s);
             self.0.preview_objects(s, cursor)
+        }))
+        .unwrap_or_default()
+    }
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        catch_unwind(AssertUnwindSafe(|| {
+            injected_fault(s);
+            self.0.says(s, cursor)
         }))
         .unwrap_or_default()
     }

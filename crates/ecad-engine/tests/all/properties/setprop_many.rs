@@ -155,7 +155,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("rating-two-devices", "Fed by two protective devices", Severity::Note),
     ("rating-device-unread", "Device rating has no readable current", Severity::Note),
     ("rating-named-device", "Protected by a device that is not a protective kind", Severity::Note),
-    ("rating-no-data", "Protected wires with no rating data", Severity::Note),
+    ("rating-no-data", "Wires with no rating data", Severity::Note),
     ("rating-no-table", "No rating table value for this subject", Severity::Note),
     ("rating-table-bad-row", "Rating table rows not read", Severity::Note),
     ("rating-table-odd", "Rating table values out of order", Severity::Note),
@@ -173,6 +173,8 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("cable-bad-value", "Cable value ECAD does not read", Severity::Warning),
     ("plc-variable-twice", "PLC variable given twice in one PLC", Severity::Error),
     ("plc-variable-chars", "PLC variable an export leaves out", Severity::Warning),
+    ("network-address-twice", "Network address given twice", Severity::Error),
+    ("network-address-wrong", "Address its network does not have", Severity::Warning),
 ];
 
 /// `Kind::ALL` holds every kind once, each name parses back to its kind, and the persisted kinds'
@@ -193,7 +195,7 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(PERSISTED_KINDS.len(), 104);
+    assert_eq!(PERSISTED_KINDS.len(), 106);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

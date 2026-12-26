@@ -11,11 +11,28 @@ Three things are kept apart:
 - A **route** is drawing: a line a person draws on one page. Each of its two ends lands on a connection point,
   on another route (a T), or on nothing (an open end).
 - A **wire** (in code `Wire`) is a physical conductor between two connection points. Wires come from the
-  routes: after each edit, the nets whose set of connection points changed get their wires rewritten in the
-  same step. Nets whose points did not change keep their wires untouched, even when their routes are redrawn.
+  routes: after each edit, the nets whose connection points or lines changed get their wires worked out again in the
+  same step. A wire whose two points are still wired together keeps its number, its length and everything typed on it.
 - A **net** is everything electrically joined. It is derived, never stored.
 
-A route landing on another (a T) pairs its point with the nearer end of the wire it lands on. A cable's drain core is
+The order a net is wired in follows from its lines alone, so the same lines give the same wires whatever order they were
+drawn in. The net is walked along its lines from the device that feeds it: an output of a power supply or a transformer, or the
+load side of a protective device. With none on the net, or several, it is walked from an end of its longest way, counted in
+T's and points passed. Each point is wired to the one met before it. A contact, a terminal or a connector is no start: which side of
+it is fed is on another net, and an edit there would then rewire this one. At a T the way to fewer points comes first (on a tie: left, up, down, right, and in a run from its source the way straight on last). A line
+straight from one point to another stays their wire when others land on it: those go to the end they land nearer to, and
+only where neither end has room does the wire go by way of them. An earth point that takes more than two wires has the
+others wired to it one by one when it has room for all, so that taking one device out does not break the earth of the
+next. A point with no room for a second wire is linked to the nearest one in the walk that has room, so a point is over
+what it takes only where the lines leave no other way. Lines in a loop are walked round once.
+Lengths play no other part, so that moving a symbol a little does not rewire the panel.
+
+A person can choose another order. Each wire of the net then keeps the end it is wired from, and the net keeps those wires
+through every edit until the choice is cleared: a point that leaves is cut out and its neighbours joined, a point that joins is
+wired as the walk has it. The choice is on the wires, so it saves, merges and undoes as they do. It is never refused for the wires
+a point then has; the check on the point says that.
+
+A cable's drain core is
 the exception: its wire goes to the device the cable's other cores go to, because a screen is terminated where its
 cable is, not where the line was drawn to meet another. The page shows the pairing by a stroke across the T's corner, worked out
 from the lines and the wires; where the lines leave the way open it draws none, since a wrong one would send a technician to the

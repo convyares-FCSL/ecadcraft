@@ -157,6 +157,7 @@ pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(D
         Some(Mapped::SymbolLink(..)) => return Err(ProjectError::refused(ecad_electrical::devices::commands::symbol_links::LINK_DERIVED)),
         Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
         Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
+        Some(Mapped::WireOrder(_)) => return Err(ProjectError::refused(ecad_electrical::wires::ORDER_DERIVED)),
         Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
         Some(Mapped::RefText(_) | Mapped::Image(_)) | None => return Err(ProjectError::refused(NOT_COMPONENT)),
     };

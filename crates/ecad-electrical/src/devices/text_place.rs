@@ -562,9 +562,17 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
     let mut others: Vec<TextBox> = all.iter().filter(|t| t.shown && !moving(t)).map(measure).collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     others.extend(
-        crate::wires::labels::labels_measured(doc, &crate::wires::routes::LineWires::new(doc), r.page, &std::collections::BTreeSet::new(), m, &draws)
-            .iter()
-            .map(crate::wires::labels::label_box),
+        crate::wires::labels::labels_clear_of(
+            doc,
+            &crate::wires::routes::LineWires::new(doc),
+            r.page,
+            &std::collections::BTreeSet::new(),
+            Some(&all),
+            m,
+            &draws,
+        )
+        .iter()
+        .map(crate::wires::labels::label_box),
     );
     let wires = wire_segments(doc, r.page);
     let anchors = Compass8::ALL
@@ -603,21 +611,30 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
 /// Every shown text on `page` with its box: the symbols' own texts (tags, labels, references), then the wire labels.
 /// What the overlap test reads.
 pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) -> Vec<(String, (ecad_model::Pt, ecad_model::Pt))> {
-    let mut out: Vec<(String, (ecad_model::Pt, ecad_model::Pt))> = crate::devices::texts::all_texts_measured(doc, page, None, m)
-        .into_iter()
+    let texts = crate::devices::texts::all_texts_measured(doc, page, None, m);
+    let mut out: Vec<(String, (ecad_model::Pt, ecad_model::Pt))> = texts
+        .iter()
         .filter(|t| t.shown)
         .map(|t| {
-            let d = t.text;
+            let d = &t.text;
             let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
             let b = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
-            (d.value, b)
+            (d.value.clone(), b)
         })
         .collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     out.extend(
-        crate::wires::labels::labels_measured(doc, &crate::wires::routes::LineWires::new(doc), page, &std::collections::BTreeSet::new(), m, &draws)
-            .iter()
-            .map(|l| (l.text.clone(), crate::wires::labels::label_box(l))),
+        crate::wires::labels::labels_clear_of(
+            doc,
+            &crate::wires::routes::LineWires::new(doc),
+            page,
+            &std::collections::BTreeSet::new(),
+            Some(&texts),
+            m,
+            &draws,
+        )
+        .iter()
+        .map(|l| (l.text.clone(), crate::wires::labels::label_box(l))),
     );
     out
 }

@@ -202,7 +202,7 @@ Built-in types:
 
 **A wire's type** is its own (the wire's **Wire type** in Project ▸ Wires, or `wiretype`), else the type whose
 potential is its net's, else the project's or standard's default type, else none. A wire's own
-colour and size override its type's; with none of its own it shows the type's, named in grey.
+colour and size override its type's, and a potential's [minimum size](wires.md#the-smallest-size-of-a-potentials-wires) a type's smaller one; with none of its own it shows the type's, named in grey.
 Choosing a type on a net with no potential also sets the type's potential; a net with another
 potential keeps it.
 

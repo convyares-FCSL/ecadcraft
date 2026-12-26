@@ -1,11 +1,11 @@
 //! Cable Slash.
 
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, cursor_words, line_kind, preview_entity, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, safely};
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::cables::slash;
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::{CableId, Pt, WireId};
@@ -243,8 +243,13 @@ impl Interactive for CableSlash {
             _ => Vec::new(),
         }
     }
+    /// What the slash would take: `-> 3 wires`.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        let a = self.first.filter(|_| in_range(cursor))?;
+        Self::draw(s, a, pt(cursor), self.cable).map(|draw| Says { text: draw.text, refused: draw.refused })
+    }
     /// The crossing preview: a green ring on each wire that will join, a red one
-    /// on each wire that blocks the slash, and one line of text beside the cursor.
+    /// on each wire that blocks the slash.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let (Some(a), Some(px)) = (self.first, pixel(s)) else { return Vec::new() };
         if !in_range(cursor) {
@@ -254,7 +259,6 @@ impl Interactive for CableSlash {
         let ring = |at: &Pt, aci: u8| [RING_PX - 1.0, RING_PX, RING_PX + 1.0].map(|d| preview_entity(s, ring_kind(*at, d, px), aci));
         let mut out: Vec<Entity> = draw.join.iter().flat_map(|at| ring(at, ATTACHED_ACI)).collect();
         out.extend(draw.block.iter().flat_map(|at| ring(at, REFUSE_ACI)));
-        out.push(cursor_words(s, pt(cursor), px, draw.text, draw.refused));
         out
     }
 }

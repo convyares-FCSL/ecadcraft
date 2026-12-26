@@ -371,11 +371,13 @@ fn bom_wire_rows_and_the_allowance() {
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 1.5}})).unwrap();
     let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();
     assert_eq!(num(&r["qty"]), Some(4.5));
-    // An own colour: its effective row.
+    // An own colour: a row of its own, with no part, as the type's part is of another colour.
     let red = wire_at(&mut h, 80.0, Some("24V"));
     h.run("setprop", json!({"wire": red.hex(), "key": "colours", "value": "RD"})).unwrap();
-    let parts: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").collect();
-    assert_eq!(parts.len(), 2, "one row per (part, colour, cross-section): {parts:?}");
+    let metres: Vec<(String, Option<f64>)> =
+        bom(&mut h).iter().filter(|r| s(&r["unit"]) == "m").map(|r| (s(&r["manufacturer_part_no"]), num(&r["qty"]))).collect();
+    assert_eq!(metres.len(), 2, "{metres:?}");
+    assert!(metres.contains(&("W-05-BU".into(), Some(4.5))) && metres.contains(&(String::new(), Some(1.5))), "{metres:?}");
     // Allowance 0: no Qty, the count in the note, and the check.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": 0}})).unwrap();
     let r = bom(&mut h).into_iter().find(|r| s(&r["manufacturer_part_no"]) == "W-05-BU").unwrap();

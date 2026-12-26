@@ -45,7 +45,10 @@ pub mod kept_number;
 pub(crate) mod label_grid;
 pub mod label_rule;
 pub mod labels;
+pub mod minimum;
+pub mod order_numbers;
 pub mod placing;
+pub(crate) mod raised;
 pub mod router;
 pub mod routes;
 pub mod tee_marks;
@@ -97,9 +100,12 @@ pub const TEE_DERIVED: &str = "A T's dot is drawn from its lines; move or erase 
 /// Why a potential's name at an open end alone cannot be edited.
 pub const END_NAME_DERIVED: &str = "The name at an open end is drawn from the potential; turn Name at open ends off in the Potentials table.";
 
-/// The radii (mm) of a T's dot: concentric circles, so it reads as filled at any lineweight
-/// setting (the old junction glyph's look).
-pub const TEE_DOT_RADII: [f64; 3] = [0.5, 0.33, 0.17];
+/// Why a wire order number alone cannot be edited.
+pub const ORDER_DERIVED: &str =
+    "The number shows the order the net is wired in. Change the order in the wire's Properties, or hide it with Wire order.";
+
+/// The radius (mm) of a T's dot, and of a jumper bar's.
+pub const TEE_DOT_RADIUS: f64 = 0.5;
 
 /// The continuation name rule, in words.
 pub(crate) const NAME_RULE: &str = "A continuation name is 1 to 16 letters, digits or + - / . _";

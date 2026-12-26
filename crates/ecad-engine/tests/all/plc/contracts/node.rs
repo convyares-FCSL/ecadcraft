@@ -22,7 +22,7 @@ struct Node {
 
 fn node(seed: u64) -> Node {
     let mut h = H::new(seed);
-    let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 200.0);
     let mut slots = Vec::new();
     for (i, key) in ["plccm", "plcdi", "plcdi", "plcai", "plciol", "plcdq"].iter().enumerate() {
         slots.push(placed(&mut h, key, 100.0 + 40.0 * i as f64, 200.0));
@@ -63,7 +63,7 @@ fn run_fix(h: &mut H, fix: Fix, i: usize) -> Value {
 #[test]
 fn slots_take_the_next_free_slot_of_the_only_node_one_transaction_each() {
     let mut h = H::new(4501);
-    let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 200.0);
     assert_eq!(tag(&mut h, cpu), "-N01");
     let mut slots = Vec::new();
     for (i, key) in ["plccm", "plcdi", "plcdi", "plcai", "plciol", "plcdq"].iter().enumerate() {
@@ -76,20 +76,18 @@ fn slots_take_the_next_free_slot_of_the_only_node_one_transaction_each() {
         assert!(v["message"].as_str().unwrap().contains(&format!("in -N01 slot {}", i + 1)), "{v}");
         slots.push(c);
     }
-    // The CPU itself takes no slot and no prompt.
-    assert_eq!(node_of(&mut h, cpu), None);
     let r = h.run("plcnodes", json!({})).unwrap();
     let nodes = r["nodes"].as_array().unwrap();
     assert_eq!(nodes.len(), 1);
     assert_eq!(nodes[0]["tag"], "-N01");
     let listed: Vec<Value> = nodes[0]["slots"].as_array().unwrap().iter().filter(|s| s["entry"] == "slot").cloned().collect();
     let types: Vec<&str> = listed.iter().map(|c| c["plc_type"].as_str().unwrap()).collect();
-    assert_eq!(types, ["CM", "DI", "DI", "AI", "IOL", "DQ"]);
+    assert_eq!(types, ["CPU", "CM", "DI", "DI", "AI", "IOL", "DQ"]);
     let slots: Vec<u64> = listed.iter().map(|c| c["slot_number"].as_u64().unwrap()).collect();
-    assert_eq!(slots, [1, 2, 3, 4, 5, 6]);
-    assert_eq!(listed[1]["channels"], 16);
-    assert_eq!(listed[3]["channels"], 4);
-    assert_eq!(nodes[0]["slots"].as_array().unwrap().len(), 32, "every slot listed, free ones too");
+    assert_eq!(slots, [0, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(listed[2]["channels"], 16);
+    assert_eq!(listed[4]["channels"], 4);
+    assert_eq!(nodes[0]["slots"].as_array().unwrap().len(), 33, "the CPU and every slot listed, free ones too");
     assert!(r["no_node"].as_array().unwrap().is_empty());
     same_as_built(&mut h);
     // Named node and slot number, and `node: null`.
@@ -130,7 +128,7 @@ fn plcslot_refuses_a_taken_slot_swaps_takes_out_and_undoes() {
     assert_eq!(slot(&mut h, a04), Some("3".into()));
     // A node is not a slot; a second node must be named.
     let e = h.run("plcslot", json!({"slot": "-N01", "slot_number": 2})).unwrap_err();
-    assert!(e.contains("is a CPU"), "{e}");
+    assert!(e.contains("is a PLC node"), "{e}");
     placed(&mut h, "plcim", 50.0, 400.0);
     let v = h.run("plcslot", json!({"slot": "-N01S03", "node": "-N02", "slot_number": 1})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("-N02 slot 1"), "{v}");
@@ -161,7 +159,7 @@ fn slot_rows_appear_and_every_fix_works() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
-    assert!(rows[0]["which"].as_str().unwrap().contains("-N01 slot 4 is given to -A03, -A04"), "{rows:?}");
+    assert!(rows[0]["which"].as_str().unwrap().contains("-N01 slot 4 is given to -A04, -A05"), "{rows:?}");
     let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
@@ -185,7 +183,7 @@ fn a_dangling_node_id_is_a_node_missing_row_with_two_fixes() {
     hand_made(&mut h, vec![op]);
     let rows = built_rows(&mut h, Kind::NodeMissing);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].which(), "-A02 names a node that is not in the project");
+    assert_eq!(rows[0].which(), "-A03 names a node that is not in the project");
     // The kept model, rebuilt from the file as a reopen would.
     h.cfg(|p| {
         let doc = p.ledger.document().clone();
@@ -232,7 +230,7 @@ fn save_and_reopen_keep_nodes_slots_and_the_node_reference() {
     assert_eq!(node_of(&mut h, slots[0]), Some(cpu.hex()), "plc.node round-trips as the node's ID");
     assert_eq!(prop(&mut h, slots[1], "plc.channels"), Some("32".into()));
     let r = h.run("plcnodes", json!({})).unwrap();
-    assert_eq!(r["nodes"][0]["slots"][1]["channels"], 32);
+    assert_eq!(r["nodes"][0]["slots"][2]["channels"], 32);
     // Retag the node: no slot property changes; captions follow.
     let props: Vec<_> = slots.iter().map(|c| d.devices().get(c).map(|x| x.properties.clone())).collect();
     h.run("setdefault", json!({"key": "plc.slot.tag", "level": "project", "value": "own"})).unwrap();
@@ -251,7 +249,7 @@ fn save_and_reopen_keep_nodes_slots_and_the_node_reference() {
             _ => None,
         })
         .collect();
-    assert_eq!(captions.len(), 6, "{captions:?}");
+    assert_eq!(captions.len(), 7, "{captions:?}");
     assert!(captions.contains(&"-A10 slot 2".to_string()), "{captions:?}");
     let r = h.run("plcnodes", json!({})).unwrap();
     assert_eq!(r["nodes"][0]["slots"][0]["node"], "-A10", "lists show the tag, never the ID");
@@ -298,7 +296,7 @@ fn slot_bodies_placed_before_a_node_are_slots_in_no_node() {
     let rows = checks_of(&mut h, "no-node");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["severity"], "note");
-    let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 200.0);
     run_fix(&mut h, Fix::Plc(DeviceId(0), ecad_electrical::plc::PlcFix::NoNode), 0);
     assert_eq!((node_of(&mut h, di), slot(&mut h, di)), (Some(cpu.hex()), Some("1".into())));
     assert!(checks_of(&mut h, "no-node").is_empty());
@@ -311,7 +309,7 @@ fn deleting_a_node_takes_its_slots_out_in_the_same_transaction() {
     let before = h.head();
     let v = h.run("ecaddelete", json!({"device": cpu.hex()})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
-    assert_eq!(v["message"], "Deleted -N01; 6 slots are now in no node.");
+    assert_eq!(v["message"], "Deleted -N01; 7 slots are now in no node.");
     for c in &slots {
         assert_eq!((node_of(&mut h, *c), slot(&mut h, *c)), (None, None));
     }
@@ -324,13 +322,14 @@ fn deleting_a_node_takes_its_slots_out_in_the_same_transaction() {
         assert_eq!(node_of(&mut h, *c), Some(cpu.hex()), "undo restores both");
     }
     same_as_built(&mut h);
-    // Erasing the node's last symbol does the same.
+    // Erasing the CPU deletes that slot alone.
+    let own = by_tag(&h.doc(), "-N01S00");
     let page = h.first_page();
-    let handles = h.rep_handles(page, cpu);
+    let handles = h.rep_handles(page, own);
     h.run("erase", json!({"handles": handles})).unwrap();
-    assert!(!h.doc().devices().contains_key(&cpu));
+    assert!(!h.doc().devices().contains_key(&own) && h.doc().devices().contains_key(&cpu));
     for c in &slots {
-        assert_eq!(node_of(&mut h, *c), None);
+        assert_eq!(node_of(&mut h, *c), Some(cpu.hex()));
     }
     same_as_built(&mut h);
 }
@@ -346,7 +345,7 @@ fn hostile_slots_channels_and_nodes_are_refused_in_words() {
     let e = h.run("setprop", json!({"device": c, "key": "plc.channels", "value": "257"})).unwrap_err();
     assert!(e.contains("0 to 256"), "{e}");
     let e = h.run("setprop", json!({"device": c, "key": "plc.node", "value": slots[2].hex()})).unwrap_err();
-    assert!(e.contains("is not a node"), "{e}");
+    assert!(e.contains("is a slot, not a node: its node is -N01."), "{e}");
     let e = h.run("plcslot", json!({"slot": c, "slot_number": 99_999_999_999u64})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");
     let e = h.run("plcslot", json!({"slot": c, "slot_number": 50})).unwrap_err();
@@ -393,7 +392,7 @@ fn typed(h: &mut H, text: &str) {
 #[test]
 fn place_symbol_asks_node_and_slot_for_a_slot_and_enter_takes_both() {
     let mut h = H::new(4512);
-    let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 200.0);
     h.s.start("place").unwrap();
     typed(&mut h, "plcdi");
     assert_eq!(prompt(&h), "Node or [-N01/None] <-N01>:");
@@ -434,7 +433,7 @@ fn place_symbol_asks_node_and_slot_for_a_slot_and_enter_takes_both() {
     assert_eq!(
         slots,
         [
-            ("-A03".to_string(), None, None),
+            ("-A04".to_string(), None, None),
             ("-N01S01".to_string(), Some(cpu.hex()), Some("1".to_string())),
             ("-N01S04".to_string(), Some(cpu.hex()), Some("4".to_string())),
         ]
@@ -465,12 +464,20 @@ fn a_six_slots_take_the_node_and_the_next_free_slot() {
     let got: Vec<(u64, String)> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| (num(&r["slot_number"]).unwrap_or(0), s(&r["tag"]))).collect();
     assert_eq!(
         got,
-        [(1, "-N01S01".into()), (2, "-N01S02".into()), (3, "-N01S03".into()), (4, "-N01S04".into()), (5, "-N01S05".into()), (6, "-N01S06".into())]
+        [
+            (0, "-N01S00".into()),
+            (1, "-N01S01".into()),
+            (2, "-N01S02".into()),
+            (3, "-N01S03".into()),
+            (4, "-N01S04".into()),
+            (5, "-N01S05".into()),
+            (6, "-N01S06".into())
+        ]
     );
     let types: Vec<String> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| s(&r["plc_type"]).to_uppercase()).collect();
-    assert_eq!(types, ["CM", "DI", "DI", "AI", "IOL", "DQ"]);
+    assert_eq!(types, ["CPU", "CM", "DI", "DI", "AI", "IOL", "DQ"]);
     let ch: Vec<Option<u64>> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| num(&r["channels"])).collect();
-    assert_eq!(ch, [Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry");
+    assert_eq!(ch, [Some(0), Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry");
     p.h.check();
 }
 
@@ -487,7 +494,7 @@ fn a_new_bodies_exist_and_a_head_slot_is_a_node() {
     let v = h.run("plcnodes", json!({})).unwrap();
     let nodes = v["nodes"].as_array().cloned().unwrap_or_default();
     assert_eq!(nodes.len(), 1, "{v}");
-    assert_eq!(nodes[0]["tag"], im["tag"], "{v}");
+    assert_eq!((nodes[0]["tag"].as_str(), im["tag"].as_str()), (Some("-N01"), Some("-N01S00")), "{v}");
     h.check();
 }
 
@@ -534,7 +541,7 @@ fn a_place_prompts_node_then_slot() {
     p.h.s.cmdline("220,200").unwrap();
     let _ = p.h.s.input(Input::Cancel);
     let d = p.h.doc();
-    let c = by_tag(&d, "-A02");
+    let c = by_tag(&d, "-A03");
     assert_eq!((doc_prop(&d, c, "plc.node"), doc_prop(&d, c, "plc.slot_number")), (None, None));
     p.h.check();
 }
@@ -656,12 +663,12 @@ fn node_missing_from_a_hand_made_file() {
     let mut h = reload(p.h, "node missing", 0x7045_c102);
     let rows = checks_of(&mut h, "node-missing");
     assert_eq!(rows.len(), 3, "{rows:?}");
-    assert!(rows.iter().any(|r| r.to_string().contains("-A02 names a node that is not in the project")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.to_string().contains("-A03 names a node that is not in the project")), "{rows:?}");
     rows_have_a_way_out(&mut h, "node-missing");
     read_everything(&mut h);
     let d = h.doc();
     let node = by_tag(&d, "-N01");
-    let (a03, a04) = (by_tag(&d, "-A02"), by_tag(&d, "-A03"));
+    let (a03, a04) = (by_tag(&d, "-A03"), by_tag(&d, "-A04"));
     step(&mut h, "plcslot", json!({"slot": a03.hex(), "node": node.hex(), "slot_number": 20}));
     step(&mut h, "plcslot", json!({"slot": a04.hex(), "node": null}));
     let d = h.doc();
@@ -680,7 +687,7 @@ fn slot_twice_row_and_fix() {
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
-    assert!(t.contains("-N01 slot 3 is given to -A03, -A06"), "{t}");
+    assert!(t.contains("-N01 slot 3 is given to -A04, -A07"), "{t}");
     assert_eq!(rows[0]["severity"], "error");
     rows_have_a_way_out(&mut h, "slot-twice");
     let a07 = c["-N01S06"];
@@ -705,7 +712,7 @@ fn slot_bodies_with_no_node_keys_open_as_slots_in_no_node() {
     let v = h.run("plcnodes", json!({})).unwrap();
     assert!(v["no_node"].as_array().is_some_and(|a| a.len() == 3), "{v}");
     let d = h.doc();
-    step(&mut h, "plcslot", json!({"slot": by_tag(&d, "-A02").hex(), "node": by_tag(&d, "-N01").hex()}));
+    step(&mut h, "plcslot", json!({"slot": by_tag(&d, "-A03").hex(), "node": by_tag(&d, "-N01").hex()}));
     assert!(checks_of(&mut h, "no-node")[0].to_string().contains("2 PLC slots"));
 }
 
@@ -729,7 +736,7 @@ fn round_trip_and_retag() {
     h.run("setdefault", json!({"key": "plc.slot.tag", "level": "project", "value": "own"})).unwrap();
     h.activate(cpu_page);
     let caps: Vec<String> = text_values(&mut h, cpu_page).into_iter().filter(|t| t.starts_with("-N01 slot ")).collect();
-    assert_eq!(caps.len(), 6, "a caption per slot in a node: {caps:?}");
+    assert_eq!(caps.len(), 7, "a caption per slot in a node: {caps:?}");
     step(&mut h, "setprop", json!({"device": node.hex(), "key": "tag", "value": "-A10"}));
     let d = h.doc();
     let props_after: Vec<_> = c.values().map(|x| d.devices()[x].properties.clone()).collect();
@@ -764,35 +771,35 @@ fn deleting_a_node_takes_its_slots_out_in_one_transaction() {
             |o| matches!(o, Op::ModifyDevice { after, .. } if matches!(&after.device_type, ecad_model::DeviceType::PlcSlot(m) if m.node.is_none())),
         )
         .count();
-    assert_eq!(cleared, 6, "the same transaction clears each slot's key");
+    assert_eq!(cleared, 7, "the same transaction clears each slot's key");
     let e = echo(&p.h, 3);
-    assert!(e.contains("Deleted -N01; 6 slots are now in no node."), "{e}");
+    assert!(e.contains("Deleted -N01; 7 slots are now in no node."), "{e}");
     assert!(checks_of(&mut p.h, "node-missing").is_empty(), "no dangling ID is left behind");
     p.h.cmdline("u");
     assert_eq!(model_parts(&p.h.doc()), model_parts(&before), "u restores the node and the keys");
     p.h.check();
 }
 
-/// Erasing the node's last symbol also clears the keys when the device goes.
+/// Erasing the CPU's symbol deletes that slot; the node and its other slots stay as they were.
 #[test]
-fn erasing_the_node_body_never_leaves_a_dangling_id() {
+fn erasing_the_cpu_leaves_the_node_and_its_other_slots() {
     let (mut p, c) = with_slots(0x7045_f002);
-    let item = p.h.symbol_item(p.node);
+    let cpu = by_tag(&p.h.doc(), "-N01S00");
+    let item = p.h.symbol_item(cpu);
     let handle = p.h.handle_of(p.cpu_page, item);
     let head = p.h.head();
     p.h.run("erase", json!({"handles": [handle.hex()]})).unwrap();
     assert_eq!(p.h.head(), head + 1);
     let d = p.h.doc();
-    if !d.devices().contains_key(&p.node) {
-        for x in c.values() {
-            assert_eq!(doc_prop(&d, *x, "plc.node"), None, "{}", doc_tag(&d, *x));
-        }
+    assert!(!d.devices().contains_key(&cpu) && d.devices().contains_key(&p.node));
+    for x in c.values() {
+        assert_eq!(doc_prop(&d, *x, "plc.node"), Some(p.node.hex()), "{}", doc_tag(&d, *x));
     }
     assert!(checks_of(&mut p.h, "node-missing").is_empty());
 }
 
-/// Properties on a slot body shows the node's tag, never the hex ID; on a node body the Node
-/// section's rows.
+/// Properties on a slot body shows the node's tag, never the hex ID; a node has its
+/// own rows.
 #[test]
 fn inspector_shows_the_node_tag() {
     let (mut p, c) = with_slots(0x7045_f003);
@@ -813,14 +820,6 @@ fn inspector_shows_the_node_tag() {
     assert!(node_row.choices.iter().any(|c| c == "None") && node_row.choices.iter().any(|c| c == "-N01"), "{node_row:?}");
     assert!(slot.iter().any(|r| r.label == "Slot" && r.value == "3"), "{slot:?}");
     assert!(slot.iter().any(|r| r.label == "Channels"), "{slot:?}");
-    // The node body: Properties ▸ Node.
-    let item = p.h.symbol_item(p.node);
-    let handle = p.h.handle_of(page, item);
-    let view = p.h.p(|pr| ecad_engine::properties::props::view(pr, Some(page), &[handle]));
-    let node: Vec<_> = view.sections.iter().flat_map(|s| s.rows.iter()).collect();
-    for l in ["Slots", "First slot"] {
-        assert!(node.iter().any(|r| r.label == l), "{l}: {node:?}");
-    }
 }
 
 /// Each `plcslot` transaction's label never holds the hex ID.
@@ -867,6 +866,7 @@ fn registry_a_entries() {
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.channels").as_deref(), Some("32"));
     assert_eq!(slot_row(&mut p.h, "-N01S03").and_then(|r| num(&r["channels"])), Some(8), "own value kept");
     step(&mut p.h, "setprop", json!({"device": p.node.hex(), "key": "plc.slot.first", "value": "0"}));
+    step(&mut p.h, "plcslot", json!({"slot": "-N01S00", "node": null}));
     let v = place_slot(&mut p.h, "plcdq", 500.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.slot_number").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
 }
@@ -929,7 +929,8 @@ fn a_node_and_a_slot_of_it_are_deleted_in_one_edit() {
     let mut h = H::new(0x0360_0c03);
     h.first_page();
     let add = |h: &mut H, p: Value| -> DeviceId { id(&h.run("plcadd", p).unwrap(), "device") };
-    let node = add(&mut h, json!({"plc_type": "CPU"}));
+    let cpu = add(&mut h, json!({"plc_type": "CPU"}));
+    let node = node_with(&mut h, cpu);
     let slots: Vec<DeviceId> = (0..3).map(|_| add(&mut h, json!({"plc_type": "DI", "node": node.hex()}))).collect();
     let copy = h.run("ecadduplicate", json!({"devices": [slots[0].hex(), slots[1].hex(), node.hex()]})).unwrap();
     assert_eq!(copy["made"].as_array().unwrap().len(), 1, "a slot given with its node is copied once, with it: {copy}");
@@ -952,8 +953,8 @@ fn a_node_and_a_slot_of_it_are_deleted_in_one_edit() {
 #[test]
 fn a_new_project_tags_a_slot_by_its_node_and_number() {
     let mut h = H::new(4517);
-    let cpu = placed(&mut h, "plccpu", 50.0, 200.0);
-    let coupler = placed(&mut h, "plcim", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 200.0);
+    let coupler = placed_node(&mut h, "plcim", 50.0, 400.0);
     let put = |h: &mut H, x: f64, node: Value| -> DeviceId { id(&place(h, "plcdi", x, 200.0, node).unwrap(), "device") };
     let five = put(&mut h, 100.0, json!({"node": cpu.hex(), "slot_number": 5}));
     let other = put(&mut h, 140.0, json!({"node": coupler.hex(), "slot_number": 12}));

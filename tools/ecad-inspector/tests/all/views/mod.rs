@@ -16,6 +16,7 @@ mod project_lists;
 mod protection;
 mod rev_scheme;
 mod revision_cloud;
+mod slot_terminals;
 mod symbol_family;
 mod terminal_sides;
 mod terminal_strip;

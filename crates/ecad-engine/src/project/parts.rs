@@ -45,6 +45,18 @@ pub struct Storage {
     pub(super) started: std::collections::BTreeMap<ecad_file::schema::BranchId, u64>,
 }
 
+/// What a page can show beside the drawing itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extras {
+    /// Show Hidden Text: the hidden derived texts, dimmed. Never printed.
+    pub hidden_text: bool,
+    /// Wire order: the place of each device in the order its net is wired in. Printed while it is on.
+    pub wire_order: bool,
+    /// The page is for paper, a file or a picture, never edited: a line that turns at a T ends where it turns. A page in the
+    /// window keeps the whole line, which edits read, with its last piece covered.
+    pub finished: bool,
+}
+
 /// What this session shows: never in the ledger or the file, never a transaction.
 pub struct Display {
     /// Cables shown in fan view; every other cable is traditional.
@@ -54,9 +66,8 @@ pub struct Display {
     /// session, per project; a print is projected for paper whatever it is. Paper when a project
     /// is opened.
     pub sheet: &'static ecad_model::palette::Sheet,
-    /// Show Hidden Text: pages also draw their hidden derived texts, dimmed. Not undoable, never
-    /// printed. Off when a project is opened.
-    pub show_hidden_text: bool,
+    /// What the pages show beside the drawing. Not undoable. Nothing when a project is opened.
+    pub extras: Extras,
     /// The connection points' rings over the page (View ▸ Points). Display only, never printed. On when a
     /// project is opened.
     pub show_points: bool,
@@ -129,9 +140,9 @@ pub struct FrameCache {
     /// Which build of the report models, and for a cover which change, the page was drawn with
     /// ([`super::Project::follow_reports`]).
     pub(super) models: (Option<u64>, u64),
-    /// The drawing changed since the newest issued revision, as the title block shows it; worked
+    /// Whether the drawing changed since the newest issued revision, and the day, as the frame shows them; worked
     /// out on first use and after every change.
-    pub pending: bool,
+    pub as_of: ecad_electrical::pages::frames::AsOf,
     pub(super) pending_known: bool,
 }
 

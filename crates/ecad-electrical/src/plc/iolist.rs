@@ -13,6 +13,7 @@
 
 use ecad_model::objects::plc::ChannelSafety;
 use ecad_model::objects::signal_range::SignalRange;
+use ecad_model::objects::slot_terminals::TerminalRole;
 use ecad_model::{DeviceId, Document, PageId, Pt};
 use std::collections::BTreeMap;
 
@@ -88,7 +89,12 @@ pub struct Row {
     pub address: Option<String>,
     pub address_out: Option<String>,
     pub typed: bool,
+    /// Its points' terminals: those drawn, and of a channel not drawn those its slot's terminals say.
     pub pins: Vec<(ecad_model::ChannelRole, String)>,
+    /// Its slot's other terminals that serve it: its common, its supply, its shield.
+    pub beside: Vec<(TerminalRole, String)>,
+    /// Where they come from.
+    pub terminals_from: crate::plc::terminals::Source,
     pub text: Option<String>,
     pub state: ChannelState,
     pub drawn: bool,
@@ -317,7 +323,11 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
         let safe_default = kind.and_then(|k| slot.safe_defaults.for_kind(k)).map(str::to_string);
         let (address, typed) = plc.address_of(slot.id, i);
         let address_out = if signal.is_some_and(goes_both_ways) { plc.automatic(slot.id, i, true) } else { None };
-        let pins: Vec<(ecad_model::ChannelRole, String)> = ch.map(|c| c.points.iter().map(|(r, _, p)| (*r, p.clone())).collect()).unwrap_or_default();
+        let mut pins: Vec<(ecad_model::ChannelRole, String)> =
+            ch.map(|c| c.points.iter().map(|(r, _, p)| (*r, p.clone())).collect()).unwrap_or_default();
+        if pins.is_empty() {
+            pins = crate::plc::terminals::pins(doc, slot.id, i);
+        }
         let (place, page, at) = match ch.and_then(|c| c.cells.first()).and_then(|(rid, _, _)| doc.representations().get(rid)) {
             Some(r) => {
                 let (p, a) = rep_place(doc, r);
@@ -390,6 +400,8 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
             address_out,
             typed,
             pins,
+            beside: crate::plc::terminals::beside(doc, slot.id, i),
+            terminals_from: slot.terminals_from,
             state: slot.state(i),
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
@@ -428,6 +440,12 @@ pub fn pins_words(pins: &[(ecad_model::ChannelRole, String)]) -> String {
         return pins.first().map(|(_, p)| p.clone()).unwrap_or_default();
     }
     roles_words(pins)
+}
+
+/// The terminals of channel `r`: its points', then its slot's others that serve it (`1, 2 supply out, 9 common`), in the words `say` gives.
+pub fn terminals_words(r: &Row, say: impl Fn(&'static str) -> String) -> String {
+    let pins = Some(pins_words(&r.pins)).filter(|p| !p.is_empty());
+    pins.into_iter().chain(crate::plc::terminals::beside_words(&r.beside, say)).collect::<Vec<_>>().join(", ")
 }
 
 /// `+:1 -:5`: each terminal with its role.
@@ -549,11 +567,15 @@ impl IoColumn {
         }
     }
 
+    /// The project's own name for the field it shows, when it has one.
+    pub(crate) fn named(self, doc: &Document) -> Option<String> {
+        self.field().and_then(|f| crate::required_fields::name_of(doc, f))
+    }
+
     /// Its heading as `doc` shows it: the project's own name for the field, else [`IoColumn::heading`] in the drawing
     /// language.
     pub fn shown(self, doc: &Document) -> String {
-        let named = self.field().and_then(|f| crate::required_fields::name_of(doc, f));
-        named.unwrap_or_else(|| Language::of(doc).say(self.heading()).to_string())
+        self.named(doc).unwrap_or_else(|| Language::of(doc).say(self.heading()).to_string())
     }
 
     /// Whether slot `slot` prints it: a column no channel of the slot has anything to say in is left out.
@@ -613,7 +635,7 @@ impl IoColumn {
                 (None, Some((s, _))) => crate::plc::signals::safe_in(lang, s),
                 (None, None) => String::new(),
             },
-            IoColumn::Terminal => pins_words(&r.pins),
+            IoColumn::Terminal => terminals_words(r, |w| lang.say(w).to_string()),
             IoColumn::Wire => wires_words(r),
             IoColumn::GoesTo => lang.said(&places_words(&r.targets, r.more)),
             IoColumn::Page => r.place.clone().unwrap_or_default(),
@@ -621,7 +643,7 @@ impl IoColumn {
     }
 
     /// Its text for channel `r` as printed: a typed address marked `*`, a channel spare or not used saying so.
-    fn text(self, r: &Row, lang: Language) -> String {
+    pub(crate) fn text(self, r: &Row, lang: Language) -> String {
         match self {
             IoColumn::Address => address_words(r),
             IoColumn::Description if r.text.is_none() => r.filler.clone().unwrap_or_default(),
@@ -664,6 +686,10 @@ pub fn printed(r: &Row, columns: &[(IoColumn, f64)], lang: Language) -> Vec<Vec<
             }
         }
     }
+    // Under those of its points, the slot's other terminals that serve it, a role to a line.
+    if let Some((lines, (_, w))) = out.iter_mut().zip(columns).find(|(lines, (c, _))| *c == IoColumn::Terminal && !lines.is_empty()) {
+        lines.extend(crate::plc::terminals::beside_words(&r.beside, |w| lang.say(w).to_string()).iter().flat_map(|t| whole_lines(t, *w)));
+    }
     for (lines, (c, w)) in out.iter_mut().zip(columns) {
         if lines.is_empty() {
             *lines = fold(*c, *w, &c.text(r, lang));
@@ -696,11 +722,9 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     let lang = Language::of(doc);
     let mut headers = vec![
         "Node",
-        "Head",
         "Location",
         "Network",
         "Network address",
-        "Node manufacturer",
         "Slot",
         "Slot tag",
         "PLC type",
@@ -713,9 +737,9 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     ];
     let mut names: Vec<Option<String>> = vec![None; headers.len()];
     headers.extend(IoColumn::ALL.iter().map(|x| x.heading()));
-    names.extend(IoColumn::ALL.iter().map(|x| x.field().and_then(|f| crate::required_fields::name_of(doc, f))));
+    names.extend(IoColumn::ALL.iter().map(|x| x.named(doc)));
     // What a spreadsheet filters by, which the page says with a mark or not at all.
-    headers.extend(["State", "Typed", "Drawn", "Channel type", "Marked not used"]);
+    headers.extend(["State", "Typed", "Drawn", "Channel type", "Marked not used", "Terminals"]);
     names.resize(headers.len(), None);
     let own = |v: &Option<String>| v.clone().unwrap_or_default();
     let yes = |b: bool| lang.say(if b { "yes" } else { "no" }).to_string();
@@ -725,10 +749,8 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
         let counts = slot.counts();
         // The node's and the slot's cells, on every row.
         let mut heads: Vec<String> = match node {
-            Some(n) => {
-                vec![n.tag.clone(), lang.say(n.ty.shown()).to_string(), own(&n.location), own(&n.network), own(&n.address), own(&n.manufacturer)]
-            }
-            None => vec![String::new(); 6],
+            Some(n) => vec![n.tag.clone(), own(&n.location), own(&n.network), own(&n.address)],
+            None => vec![String::new(); 4],
         };
         heads.extend([
             slot.slot_number.filter(|_| node.is_some()).map(|s| s.to_string()).unwrap_or_default(),
@@ -745,9 +767,16 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
             let mut cells = heads.clone();
             cells.extend(IoColumn::ALL.iter().map(|x| x.value(&r, lang)));
             let kind = r.signal.as_ref().map(|s| crate::plc::signals::kind_code(s.kind()).to_string()).unwrap_or_default();
-            cells.extend([lang.say(r.state.word()).to_string(), yes(r.typed), yes(r.drawn), kind, yes(r.not_used)]);
+            cells.extend([
+                lang.say(r.state.word()).to_string(),
+                yes(r.typed),
+                yes(r.drawn),
+                kind,
+                yes(r.not_used),
+                lang.say(slot.terminals_from.label()).to_string(),
+            ]);
             rows.push(cells.into_iter().map(Cell::ok).collect());
         }
     }
-    Some(Table { names, headers, rows })
+    Some(Table { names, headers, rows, units: Vec::new() }.with_counts(&["Slot", "Channel", "Used", "Reserved", "Spare", "Not used"]))
 }

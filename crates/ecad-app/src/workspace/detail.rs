@@ -70,14 +70,13 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             let strip = r.strip_list.selected().map(Selected::Strip);
             if r.strips_focus { strip } else { first(&r.connection_points.table).map(Selected::ConnectionPoint).or(strip) }
         }),
-        // The level last picked: the node, a slot (slot 0 is the node's head device), or a channel.
+        // The level last picked: the node, a slot, or a channel.
         ListsView::Plc => r.and_then(|r| {
             use crate::plc::list::Focus;
             use ecad_electrical::plc::overview::TileKind;
             let node = r.io.node().map(Selected::Node);
             let slot = match r.io.selected_device() {
                 Some((i, TileKind::Slot(_))) => Some(Selected::Slot(i)),
-                Some((_, TileKind::Node(c))) => Some(Selected::Device(c)),
                 _ => None,
             };
             match r.io.focus {
@@ -225,6 +224,8 @@ pub(crate) struct Section {
     pub(crate) texts: Vec<String>,
     /// A part list: a line to pick a part from, then the picked part's detail.
     pub(crate) parts: Option<Parts>,
+    /// The device's network connections (drawn by [`crate::devices::network`]).
+    pub(crate) network: Option<crate::devices::network::Panel>,
     /// Greyed buttons with their reason.
     pub(crate) later: Vec<(&'static str, &'static str)>,
     pub(crate) note: Option<&'static str>,
@@ -534,6 +535,8 @@ pub struct FieldStore {
     pub(crate) names: crate::reports::report::Names,
     /// The device whose part lines were last read, and the lines.
     pub(crate) part_lines: (Option<DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The network connections of the device or slot shown.
+    pub(crate) network: Option<crate::devices::network::Panel>,
     /// The part types a line's list offers, read with the lines.
     pub(crate) part_types: part_type::Types,
     /// The loose item picked in Devices ▸ Parts list, and its part.
@@ -743,6 +746,10 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
             out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(Out::Rating));
+        }
+        if let Some(line) = sec.network.as_ref().and_then(|p| crate::devices::network::show(ui, p, writable)) {
+            out.push(line.map_or_else(|e| Out::Refused(ecad_electrical::CmdError::refused(e.to_string())), Out::Line));
+            store.wrote = Some(sec.title);
         }
         for p in &sec.props {
             prop_row(ui, p);
@@ -1492,6 +1499,7 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
         })
         .unwrap_or_default();
     (t.panel.devices.store.part_lines, t.panel.devices.store.part_types.own) = ((owner, part_lines.0), part_lines.1);
+    t.panel.devices.store.network = owner.and_then(|c| crate::devices::network::of_device(t, c));
     let item = match key {
         Some(Selected::Report(_)) => t.dialogs.reports.as_ref().and_then(|r| r.picked_item()),
         _ => None,
@@ -1782,6 +1790,18 @@ pub(crate) fn part_lines(main: (&str, &str, &str), rows: &[ecad_electrical::repo
             ..PartLine::default()
         }))
         .collect()
+}
+
+/// The network connections of device `c`, as they were read before the panel is drawn.
+pub(crate) fn network_section(t: &App, c: DeviceId) -> Section {
+    let Some(p) = t.panel.devices.store.network.clone().filter(|p| p.device == c) else { return Section::default() };
+    Section {
+        title: tr!("devices.network.title"),
+        folded: p.list.is_empty(),
+        hint: crate::devices::network::summary(&p.list),
+        network: Some(p),
+        ..Section::default()
+    }
 }
 
 /// The Parts (BOM) section every part-like item shows the same way (a device, a terminal, a PLC slot): a

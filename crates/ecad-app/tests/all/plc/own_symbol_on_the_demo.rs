@@ -66,13 +66,13 @@ fn a_node_drawn_with_the_projects_own_symbol_is_placed_in_one_step() {
     let placed = run(&mut h, "place", json!({"symbol": "cpu1500", "at": [100, 150]})).unwrap();
     let c = device(&placed);
     let d = doc(&mut h);
-    assert_eq!(slot_kind_of(&d, c), Some(SlotKind::Cpu), "a node, not a general device");
+    assert_eq!(slot_kind_of(&d, c), Some(SlotKind::Cpu), "a CPU, not a general device");
     assert_eq!(reps::additional(&d, c), [], "drawn once");
     assert!(reps::main_symbol(&d, c).is_some());
     assert_eq!(terminals(&mut h, c), printed(&[]), "named as the part prints them, none counted or added");
-    // It takes slots as any node does.
-    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": placed["tag"]})).unwrap();
-    assert_eq!(v["node"], json!(c.hex()), "{v}");
+    // Its node takes slots as any does.
+    let v = run(&mut h, "plcadd", json!({"symbol": "plcdi", "node": placed["node"]})).unwrap();
+    assert_eq!(v["node"], placed["node"], "{v}");
     take(&h, &deltas, "own-cpu.png");
 
     // A new version of the symbol is still a CPU, and brings its new terminal to the node drawn with it.
@@ -98,13 +98,13 @@ fn a_node_on_no_page_yet_is_drawn_with_the_projects_own_symbol_alone() {
     assert_eq!(terminals(&mut h, c), printed(&[]));
 }
 
-/// A built-in CPU redrawn as the project's own symbol stays the node it was, with its data and its slots.
+/// A built-in CPU redrawn as the project's own symbol stays the CPU it was, with its data.
 #[test]
-fn a_cpu_whose_symbol_is_edited_stays_a_node_with_its_data() {
+fn a_cpu_whose_symbol_is_edited_stays_a_cpu_with_its_data() {
     let (_tmp, mut h, _) = with_own_cpu(std::sync::Arc::default());
     let placed = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 150]})).unwrap();
     let c = device(&placed);
-    run(&mut h, "setprop", json!({"device": c.hex(), "key": "plc.slots", "value": "8"})).unwrap();
+    run(&mut h, "setprop", json!({"device": c.hex(), "key": "plc.channels", "value": "8 DI"})).unwrap();
     let was = doc(&mut h).devices()[&c].clone();
     let labels = terminals(&mut h, c);
     let points: Vec<Value> = labels.iter().enumerate().map(|(i, l)| json!({"key": l, "label": l, "at": [-25.0 + 10.0 * i as f64, 15.0]})).collect();
@@ -116,5 +116,5 @@ fn a_cpu_whose_symbol_is_edited_stays_a_node_with_its_data() {
     run(&mut h, "symboledit", edit).unwrap();
     let now = doc(&mut h).devices()[&c].clone();
     assert_ne!(now.definition, was.definition, "drawn with the project's symbol");
-    assert_eq!(now.device_type, was.device_type, "its slots, current and network are kept");
+    assert_eq!(now.device_type, was.device_type, "its channels are kept");
 }

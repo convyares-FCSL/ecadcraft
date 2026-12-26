@@ -85,7 +85,7 @@ fn closed_word_sets_are_listed() {
         ("bomitem", r#"unit?: "each"|"m"|null"#),
         ("projectprops", r#"proposal?: "propose"|"move"|"keep""#),
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
-        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"ratingtable"|"text"|"wire""#),
+        ("setstyle", r#"catalogue: "cable"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"frame""#),
         ("ratingtable", r#"layer?: "project"|"standard""#),
@@ -118,7 +118,7 @@ fn closed_word_sets_are_listed() {
         ("setprop", r#"conflict?: "swap"|"merge"|"next""#),
         (
             "plctype",
-            r#"type: "DI"|"DQ"|"AI"|"AO"|"MIXED"|"IOL"|"POSITION"|"MEASUREMENT"|"STEPPER DRIVE"|"SERVO DRIVE"|"DC MOTOR DRIVE"|"PS"|"PM"|"POTENTIAL"|"FUSING"|"CM"|"SAFETY LOGIC"|"custom: <name>""#,
+            r#"type: "CPU"|"IM"|"DI"|"DQ"|"AI"|"AO"|"MIXED"|"IOL"|"POSITION"|"MEASUREMENT"|"STEPPER DRIVE"|"SERVO DRIVE"|"DC MOTOR DRIVE"|"PS"|"PM"|"POTENTIAL"|"FUSING"|"CM"|"SAFETY LOGIC"|"custom: <name>""#,
         ),
         ("plcchannels", r#"type?: "DI"|"DQ"|"AI"|"AO"|"IOL""#),
         ("plcaddress", r#"style?: "byte.bit"|"iec"|"percent"|"slot"|"none"|null"#),
@@ -498,7 +498,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -510,13 +510,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -899,7 +899,7 @@ fn the_plc_commands_refuse_input_uniformly() {
         (
             "plctype",
             json!({"slot": "-A1"}),
-            r#"`plc_type` (one of "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
+            r#"`plc_type` (one of "CPU", "IM", "DI", "DQ", "AI", "AO", "MIXED", "IOL", "POSITION", "MEASUREMENT", "STEPPER DRIVE", "SERVO DRIVE", "DC MOTOR DRIVE", "PS", "PM", "POTENTIAL", "FUSING", "CM", "SAFETY LOGIC", "custom: <name>") is required"#,
         ),
         ("plctype", json!({"slot": "-A1", "plc_type": "DI", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
@@ -923,7 +923,7 @@ fn the_plc_commands_keep_their_rule_words() {
             "`slot_number` is the number of a slot in a node; `node: null` takes the slot out of its node.",
         ),
         ("plcslot", json!({"slot": "-A1"}), "The project has no node: add one, by its CPU or bus coupler, first."),
-        ("plcnodes", json!({"node": "-A1"}), "-A01 is not a node: a node is headed by a CPU or a bus coupler."),
+        ("plcnodes", json!({"node": "-A1"}), "-A01 is not a node."),
         ("plcchannels", json!({"slot": "-A1", "rest": true, "at": [1e13, 0]}), "`at` must be a point [x, y] on the sheet"),
         ("plcchannels", json!({"slot": "-A1"}), "`from` [x,y] is required"),
         ("plcchannels", json!({"first": "x", "from": [0, 0], "to": [9, 9]}), "A channel is a whole number from 0 to 9999."),
@@ -941,7 +941,7 @@ fn the_plc_commands_keep_their_rule_words() {
         ("plcmakevariables", json!({}), "Give `slot` or `node` (an ID or tag)."),
         ("plcexport", json!({"format": "xml"}), "No tag table format \"xml\"; the formats are: csv."),
         ("plcimport", json!({}), "Give `path` (a file) or `text` (the tag table)."),
-        ("plctype", json!({"slot": "-A1", "plc_type": "XX"}), r#"`plc_type` must be one of "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
+        ("plctype", json!({"slot": "-A1", "plc_type": "XX"}), r#"`plc_type` must be one of "CPU", "IM", "DI", "DQ", "AI", "AO", "MIXED", "IOL""#),
         ("plctype", json!({"slot": "-A1", "plc_type": "DQ", "x": 1}), "`x` is not a parameter of this command; it takes `plc_type`, `slot`"),
     ];
     for (cmd, params, says) in rows {

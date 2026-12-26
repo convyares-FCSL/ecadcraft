@@ -175,7 +175,8 @@ pub struct RevisionParams {
     /// Who approved it (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub approved: Option<Option<String>>,
-    /// Custom fields by name: text, or null to clear.
+    /// Any field by name, such as `drawn_date`, `checked_date` and `approved_date` (`YYYY-MM-DD`) or a custom one: text,
+    /// or null to clear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<BTreeMap<String, Option<String>>>,
     /// The revision row meant; refused unless it is the pending one.

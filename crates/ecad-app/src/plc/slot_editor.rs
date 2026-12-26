@@ -9,7 +9,7 @@
 //!
 //! Every edit is one command, as typed at the command line: `plctype`, `setprop` (`tag`,
 //! `description`, `function`, `location`, `manufacturer`, `manufacturer_part_no`), `plcslot`, `plcaddress`,
-//! `plcchannels {rest}`, `partline {add}`. A refusal shows under its field.
+//! `plcchannels {rest}`, `plcterminals`, `partline {add}`. A refusal shows under its field.
 //!
 //! **Update map.** The slot's values are read from the project when the panel draws (one slot, a
 //! handful of properties). A field being edited keeps its text until it is committed or the slot's
@@ -68,6 +68,8 @@ pub struct Info {
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
     pub backplane: String,
+    /// What it supplies to its node's backplane, empty when not set; `None`: it draws from it.
+    pub supplies: Option<String>,
     /// `16 outputs, relay · -N01, slot 2`.
     pub subtitle: String,
     pub description: String,
@@ -92,6 +94,9 @@ pub struct Info {
     pub manufacturer: String,
     pub manufacturer_part_no: String,
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
+    /// Its terminals as `plcterminals` takes them, empty when they are counted, and where they come from.
+    pub terminals: String,
+    pub terminals_from: ecad_electrical::plc::terminals::Source,
 }
 
 /// The editor's state: field buffers by key (`(model value, text)`), the accessory form, a refusal.
@@ -105,6 +110,8 @@ pub struct State {
     pub pending_type: Option<PlcType>,
     /// A style picked and waiting for **Change addresses**, by its place in the choices.
     pub pending_style: Option<usize>,
+    /// The table of its terminals is open.
+    pub terminals_open: bool,
     /// The value-with-hint field opened for typing (function or location), and whether its entry
     /// takes the focus on the next frame.
     editing: Option<&'static str>,
@@ -194,6 +201,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             by_place: data.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcSlot::is_by_place),
             undrawn: symbols.is_empty(),
             backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
+            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_budget.map(|a| a.0))),
             subtitle: match (&node, slot.slot_number) {
                 (Some(node), Some(n)) => {
                     tr!("plc.slot_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot_number = n.to_string())
@@ -223,6 +231,8 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             manufacturer: own("manufacturer").unwrap_or_default(),
             manufacturer_part_no: own("manufacturer_part_no").unwrap_or_default(),
             parts,
+            terminals: slot.terminals.as_ref().map(|t| ecad_electrical::plc::terminals::rows_text(t, slot.first)).unwrap_or_default(),
+            terminals_from: slot.terminals_from,
         })
     })
     .ok()
@@ -288,6 +298,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
         "backplane" => setprop("rating.backplane_current"),
+        "supplies" => setprop("rating.backplane_budget"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => {
@@ -387,6 +398,7 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("description", info.description.as_str()),
         ("channels", channels.as_str()),
         ("backplane", info.backplane.as_str()),
+        ("supplies", info.supplies.as_deref().unwrap_or_default()),
         ("slot", info.slot_number.as_str()),
     ] {
         st.sync(k, v);
@@ -527,7 +539,64 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     }
     address_style(ui, info, st, writable, lines, c);
-    field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
+    match info.supplies {
+        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_supplied"), "", ""),
+        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", ""),
+    }
+    terminals(ui, info, st, writable, lines, c);
+}
+
+/// The field of the slot's terminals.
+const TERMINALS: &str = "terminals";
+
+/// The slot's terminals: where they come from, and the table to type or paste them in, for the slot or for its part.
+fn terminals(ui: &mut egui::Ui, info: &Info, st: &mut State, writable: bool, lines: &mut Vec<(&'static str, String)>, c: DeviceId) {
+    use ecad_electrical::plc::commands::terminals::{Plcterminals, PlcterminalsParams};
+    use ecad_electrical::plc::terminals::Source;
+    let label = tr!("reports.panel.terminals");
+    let from = match info.terminals_from {
+        Source::Counted => tr!("plc.slot_editor.terminals_counted"),
+        Source::Slot => tr!("plc.slot_editor.terminals_of_slot"),
+        Source::Part => tr!("plc.slot_editor.terminals_of_part"),
+    };
+    w::row(ui, label, |ui| {
+        let r = read_text(ui, from, Decor::default(), &format!("{label}: {from}"));
+        ecad_widgets::prim::author_id(&r, &format!("{PANEL}.terminals.from"));
+    });
+    let button = |ui: &mut egui::Ui, name: &str, words: &str, on: bool| {
+        let id = format!("{PANEL}.terminals.{name}");
+        let r = ui.push_id(&id, |ui| ui.add_enabled_ui(on, |ui| w::button(ui, words, false, None)).inner).inner;
+        ecad_widgets::prim::author_id(&r, &id);
+        r.clicked()
+    };
+    if !st.terminals_open {
+        st.terminals_open = button(ui, "open", tr!("plc.slot_editor.terminals_edit"), writable);
+        return;
+    }
+    st.sync(TERMINALS, &info.terminals);
+    ui.add(egui::Label::new(w::rich(ui, tr!("plc.slot_editor.terminals_columns"), ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
+    let mut run = |rows: Option<String>, for_part: bool| {
+        let p = PlcterminalsParams { slot: c.hex(), rows: Some(rows), for_part: for_part.then_some(true) };
+        lines.extend(line::<Plcterminals>(&p).ok().map(|l| (TERMINALS, l)));
+    };
+    if let Some((_, text)) = st.fields.get_mut(TERMINALS) {
+        let id = format!("{PANEL}.terminals");
+        ui.add_enabled_ui(writable, |ui| ecad_widgets::control::TextArea::new(text, label).author_id(&id).rows(10).show(ui));
+        let rows = Some(text.clone()).filter(|t| !t.trim().is_empty());
+        ui.horizontal_wrapped(|ui| {
+            if button(ui, "slot", tr!("plc.slot_editor.terminals_set"), writable) {
+                run(rows.clone(), false);
+            }
+            if button(ui, "part", tr!("plc.slot_editor.terminals_for_part"), writable && !info.manufacturer_part_no.is_empty()) {
+                run(rows, true);
+            }
+        });
+    }
+    if button(ui, "close", tr!("agent.undo_session.cancel"), true) {
+        st.terminals_open = false;
+        st.fields.remove(TERMINALS);
+    }
+    error_line(ui, st, TERMINALS);
 }
 
 /// Slot `c`'s own address style at place `i` of its choices, as the command takes it.
@@ -572,6 +641,9 @@ pub(crate) fn ran(st: &mut State, key: &'static str, refusal: Option<String>) {
     if refusal.is_none() {
         // It reads what is stored again: `90` typed as a current reads `90 mA`.
         st.fields.remove(key);
+        if key == TERMINALS {
+            st.terminals_open = false;
+        }
     }
     st.error = refusal.map(|m| (key, m));
 }
@@ -592,7 +664,7 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
     }
 }
 
-/// Make its page for slot or node `c`: its label and command line.
+/// Make its page for slot `c`: its label and command line.
 pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
     line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }).ok().map(|l| (tr!("plc.slot_editor.make_its_page").to_string(), l))
 }

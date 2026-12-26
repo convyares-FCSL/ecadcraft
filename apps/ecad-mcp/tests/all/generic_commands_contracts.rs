@@ -80,7 +80,7 @@ fn fixture() -> (Client, Fx) {
         c.exec("wire", json!({"points": [[x, 100], [x, 70]]}));
     }
     let cable = s(&c.exec("cableslash", json!({"from": [315, 82], "to": [345, 88], "tag": "-W01"})), "cable");
-    let node = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "device");
+    let node = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "node");
     let slot = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "node": node, "slot_number": 2})), "device");
     let continuation = s(&c.exec("place", json!({"symbol": "continuation", "at": [380, 150], "name": "24V"})), "aid");
     let fx = Fx {
@@ -210,6 +210,10 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})
     }),
+    ("wireorder", |c, f| {
+        let last = c.doc().wires()[&ecad_model::WireId::parse(&f.conductor).unwrap()].ends[1];
+        json!({"connection_point": last.hex(), "after": null})
+    }),
     ("wirenumber", |_, f| json!({"wire": f.conductor, "value": "24V-50"})),
     ("wiresettings", |_, _| json!({"label_rule": "each", "label_min_length": 10})),
 ];
@@ -260,6 +264,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"manufacturer_part_no": "AB-1NO", "manufacturer": "Generic"}})),
     ("partset", |_, f| json!({"device": f.coil, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"})),
+    ("networkconnection", |_, f| json!({"device": f.coil, "network": "profinet", "address": "192.168.0.20"})),
     ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("pointnotused", |_, f| json!({"device": f.coil, "point": "A1"})),
     ("pointwires", |_, f| json!({"device": f.coil, "point": "A1", "wires": 4})),
@@ -322,6 +327,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
         json!({"slot": f.slot})
     }),
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
+    ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),

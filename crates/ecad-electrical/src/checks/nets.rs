@@ -133,7 +133,44 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
         };
         out.push(Check { kind: Kind::UnknownName, page: p, at: a, object: o, said: Sentence::subject(which), fix: None });
     }
+    let (small, passed) = under_minimum(doc, id, net);
+    out.extend(small);
+    strips.nets.extend(passed);
     (out, strips.nets)
+}
+
+/// The panel wires of `net` typed smaller than the minimum size of the potential that feeds it, and the nets read to
+/// find that.
+fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
+    use crate::wires::minimum;
+    let typed = |w: &WireId| Some((*w, minimum::typed(doc, *w)?.mm2()?));
+    let typed: Vec<(WireId, f64)> = net.wires.iter().filter_map(typed).filter(|(w, _)| minimum::applies(doc, *w)).collect();
+    if typed.is_empty() {
+        return Default::default();
+    }
+    let minimums = minimum::Minimums::new(doc);
+    if !minimums.any() {
+        return Default::default();
+    }
+    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
+    let row = |(w, size): (WireId, f64)| {
+        let (page, at) = conductor_place(doc, w, None);
+        let potential = Fill::names([About::Potential(least.potential)], doc.settings().wiring.potential_name(least.potential));
+        Check {
+            kind: Kind::WireUnderMinimum,
+            page,
+            at,
+            object: Object::Wire(w),
+            said: Sentence::new("{who} is {size} mm\u{b2}; {potential} takes {least} mm\u{b2} or more")
+                .with("who", crate::circuits::RatedSubject::Wire(w).fill(doc))
+                .with("size", size.to_string())
+                .with("potential", potential)
+                .with("least", least.size.0.to_string()),
+            fix: Some(Fix::UseSize(w, least.size.0)),
+        }
+    };
+    (typed.into_iter().filter(|(_, size)| *size < least.size.0).map(row).collect(), passed)
 }
 
 /// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.
@@ -325,16 +362,17 @@ pub(super) fn point_is_open(doc: &Document, t: ConnectionPointId) -> bool {
 }
 
 /// The checks of connection point `t`: more wires than it accepts (`-X1:3 takes
-/// 2 conductors; 3 are connected`); a device point with nothing attached.
+/// 2 conductors; 3 are connected: 24V → -K1:A1, …`); a device point with nothing attached.
 pub fn connection_point_checks(doc: &Document, t: ConnectionPointId) -> Vec<Check> {
     let mut out = Vec::new();
     let (wired, takes) = (doc.ends_at(t).len(), ecad_model::connectivity::wire_order::accepts(doc, t));
     if wired > takes {
         let (page, at) = connection_point_place(doc, t);
-        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected")
+        let said = Sentence::new("{point} takes {takes} conductors; {wired} are connected: {wires}")
             .with("point", Fill::own(wires::words::point_words(doc, t)))
             .with("takes", takes)
-            .with("wired", wired);
+            .with("wired", wired)
+            .with("wires", Fill::own(wires::words::wires_at(doc, t)));
         out.push(Check { kind: Kind::OverCount, page, at, object: Object::ConnectionPoint(t), said, fix: None });
     }
     if !point_is_open(doc, t) {

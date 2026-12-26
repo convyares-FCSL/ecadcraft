@@ -131,6 +131,10 @@ impl Touch {
                 let protected_at = key.raw == defaults::wires::INCOMING_PROTECTED_AT.key;
                 self.all_results |= protected_at;
                 self.all_traces |= protected_at;
+                // A wire's size may be a minimum, of a potential its trace is then read to.
+                let minimums = key.raw == defaults::wires::MINIMUM_SIZES.key;
+                self.all_results |= minimums;
+                self.all_traces |= minimums;
             }
             // A page's properties are read by no rating row; a cable is written whole.
             Effect::Prop { object: ObjectRef::Page(_) | ObjectRef::Cable(_), .. } => {}
@@ -286,7 +290,7 @@ pub struct Kept {
     boxes: BTreeMap<ecad_model::AidId, BoxTemp>,
     /// location → the wires whose ends are there (`at`).
     at: BTreeMap<String, BTreeSet<RatedSubject>>,
-    /// Panel wires a device protects that have no rating data (`rating-no-data`),
+    /// Panel wires with no rating data that something upstream gives a current to be sized for (`rating-no-data`),
     /// kept while the project rates anything.
     unrated: BTreeSet<WireId>,
     /// The current through each net from the load tree (a subject's load when none is typed).
@@ -430,7 +434,7 @@ impl Kept {
         let found = if retrace || !self.traces.contains_key(&s) { None } else { self.traces.get(&s).cloned() };
         self.forget(s);
         if !rated {
-            // A protected panel wire with no rating data, counted while the project rates
+            // A panel wire with no rating data that comes from a device or a supply, counted while the project rates
             // anything.
             if let RatedSubject::Wire(c) = s
                 && !self.results.is_empty()
@@ -439,7 +443,7 @@ impl Kept {
                 && crate::styles::custom::On::Wire(c).values(doc).is_none()
             {
                 let f = found.unwrap_or_else(|| ctx.traces.of(doc, s));
-                if f.devices.iter().any(|(c, _)| super::upstream::Upstream::of(doc, *c).protects()) {
+                if !f.devices.is_empty() || f.supply.is_some() {
                     self.unrated.insert(c);
                     // On the path index (a connectivity change re-traces it), not on `protects`: a
                     // device's rating does not change whether it has rating data.
@@ -471,7 +475,7 @@ impl Kept {
         self.results.insert(s, r);
     }
 
-    /// The protected panel wires with no rating data, from scratch: while the project rates
+    /// The panel wires of [`Self::unrated`], from scratch: while the project rates
     /// anything, one pass over the panel wires (open, and the rare ops that change what is rated);
     /// none otherwise.
     pub(super) fn unrated_pass(&mut self, doc: &Document, ctx: &mut Context) {
@@ -487,7 +491,7 @@ impl Kept {
         }
     }
 
-    /// How many protected wires have no rating data.
+    /// How many panel wires from a device or a supply have no rating data.
     pub fn unrated(&self) -> usize {
         self.unrated.len()
     }

@@ -1108,6 +1108,12 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         {
             row.value = format!("{} ({n})", shown(d));
             row.inherited = true;
+            if let Some(p) = draw.raised_by.filter(|_| key == crate::properties::commands::wires::SIZE) {
+                let of = doc.settings().wiring.potential_name(p);
+                let said = Sentence::new("{size} (minimum size of {potential})").with("size", d.clone()).with("potential", of);
+                row.value = said.english();
+                row.says.push((row.value.clone(), said));
+            }
         }
         top.push(row);
     }

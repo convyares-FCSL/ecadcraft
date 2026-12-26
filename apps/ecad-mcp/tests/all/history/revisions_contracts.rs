@@ -22,17 +22,21 @@ fn frame_texts(c: &mut Client) -> (Vec<String>, String) {
     c.s.with_session(|s, h| {
         h.read(s, |p, _| {
             let pending = ecad_electrical::releases::revisions::is_pending(&p.ledger);
-            assert_eq!(p.frame.pending, pending, "the kept flag is the walk's");
+            assert_eq!(p.frame.as_of.pending, pending, "the kept flag is the walk's");
             let doc = p.ledger.document();
             let page: PageId = doc.page_order()[0];
-            let texts =
-                ecad_engine::pages::generated::parts_of_pending(doc, page, ecad_engine::project::engine_views().report_models(doc).as_ref(), pending)
-                    .into_iter()
-                    .filter_map(|part| match part.kind {
-                        ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
-                        _ => None,
-                    })
-                    .collect();
+            let texts = ecad_engine::pages::generated::parts_as_of(
+                doc,
+                page,
+                ecad_engine::project::engine_views().report_models(doc).as_ref(),
+                p.frame.as_of,
+            )
+            .into_iter()
+            .filter_map(|part| match part.kind {
+                ecad_canvas::doc::EntityKind::Text(t) => Some(t.value),
+                _ => None,
+            })
+            .collect();
             (texts, ecad_electrical::releases::revisions::rev_box(doc, pending))
         })
         .unwrap()
@@ -91,11 +95,11 @@ fn the_pending_marker_follows_the_undo_stack() {
     let texts =
         c.s.with_session(|s, h| {
             h.read(s, |p, _| {
-                ecad_engine::pages::generated::parts_of_pending(
+                ecad_engine::pages::generated::parts_as_of(
                     p.ledger.document(),
                     page,
                     ecad_engine::project::engine_views().report_models(p.ledger.document()).as_ref(),
-                    p.frame.pending,
+                    p.frame.as_of,
                 )
                 .into_iter()
                 .filter_map(|part| match part.kind {

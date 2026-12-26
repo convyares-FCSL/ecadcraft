@@ -405,6 +405,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Logo",
             "Code",
             "SolidCraft",
+            "Excel",
             "Browser",
             "Ortho",
             "Text",
@@ -420,6 +421,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
     (
         "fr",
         &[
+            "Excel",
             "Images",
             "Horizontal",
             "Vertical",

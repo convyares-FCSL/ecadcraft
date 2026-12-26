@@ -97,7 +97,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
@@ -120,7 +120,7 @@ impl Project {
                 branch_gen: 0,
             },
             warm: crate::warm::Warm::default(),
-            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), as_of: Default::default(), pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::default(),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
@@ -209,7 +209,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
@@ -232,7 +232,7 @@ impl Project {
                 branch_gen: 0,
             },
             warm: crate::warm::Warm::default(),
-            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), as_of: Default::default(), pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(tag_high),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),
@@ -398,7 +398,7 @@ impl Project {
             display: super::parts::Display {
                 views: BTreeSet::new(),
                 sheet: &ecad_model::palette::sheet::PAPER,
-                show_hidden_text: false,
+                extras: Default::default(),
                 show_points: true,
                 view_settings: crate::cables::views::Settings::none(),
                 said_not_remembered: false,
@@ -421,7 +421,7 @@ impl Project {
                 branch_gen: 0,
             },
             warm: crate::warm::Warm::default(),
-            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), pending: false, pending_known: false },
+            frame: super::parts::FrameCache { drawn: None, stale: false, models: (None, 0), as_of: Default::default(), pending_known: false },
             indexes: super::parts::Indexes {
                 tag_high: ecad_electrical::devices::tags::TagHigh::starting_at(std::mem::take(&mut o.tag_high)),
                 designation_uses: ecad_electrical::locations::designations::Uses::default(),

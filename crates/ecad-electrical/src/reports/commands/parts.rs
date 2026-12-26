@@ -156,6 +156,18 @@ pub(crate) fn web_address(field: &str, v: Option<&str>) -> Result<Option<WebAddr
         .transpose()
 }
 
+/// Refuses a part for a node, which is a collection of slots and is not bought.
+///
+/// # Errors
+/// `c` is a PLC node.
+pub(crate) fn node_takes_no_part(doc: &Document, c: DeviceId) -> Result<(), CmdError> {
+    if crate::plc::edit::node_of(doc, c).is_none() {
+        return Ok(());
+    }
+    let who = crate::devices::tags::tag_words(doc, c);
+    Err(CmdError::refused(format!("{who} is a PLC node, which has no part of its own. Set the part on the slot: the CPU, the coupler or the I/O.")))
+}
+
 /// Device `c`'s main part after `p`, or the refusal in words.
 ///
 /// # Errors
@@ -169,6 +181,9 @@ pub fn planned_main(doc: &Document, c: DeviceId, p: &PartsetParams) -> Result<Op
     }
     if line.counted_in() == ItemUnit::Metres && d.device_type.as_strip().is_some() {
         return Err(CmdError::refused(format!("{}'s terminals are counted in pieces.", who())));
+    }
+    if !line.is_blank() {
+        node_takes_no_part(doc, c)?;
     }
     Ok((!line.is_blank()).then_some(line))
 }

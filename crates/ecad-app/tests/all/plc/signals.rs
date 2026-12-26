@@ -124,7 +124,7 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
 
     // A: the node heading and the tiles.
     let v = view(&h);
-    assert!(v.slots_line.contains("05 / 32"), "its five slots, not its head: {}", v.slots_line);
+    assert!(v.slots_line.contains("05 / 32"), "its five slots beside the CPU: {}", v.slots_line);
     assert_eq!(v.strip[2].kind, "16 outputs, relay");
     assert_eq!(v.strip[2].lines, ["Outputs, pumps and valves"]);
     assert_eq!(v.strip[1].kind, "16 inputs, 24 V");
@@ -156,6 +156,7 @@ fn project_plc_shows_the_node_the_slot_and_its_signal_list() {
             "Safe state",
             "Safety",
             "Not used",
+            "Terminals",
             "Drives",
             "Page"
         ],

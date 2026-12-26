@@ -94,7 +94,13 @@ pub const ECAD_FILE: PathSpec = PathSpec::open(PROJECTS, Some(("ECAD", &["ecad"]
 pub const DXF_FILE: PathSpec = PathSpec::open(DRAWINGS, Some(("DXF", &["dxf"])));
 pub const CSV_FILE: PathSpec = PathSpec::open(TABLES, Some(("CSV", &["csv", "txt"])));
 pub const CSV_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("CSV", &["csv"])));
+pub const XLSX_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("Excel", &["xlsx"])));
 pub const PDF_OUT: PathSpec = PathSpec::save(OUTPUTS, Some(("PDF", &["pdf"])));
+
+/// The file a list is written to, of the kind `path` names.
+pub(crate) fn list_out(path: &str) -> PathSpec {
+    if ecad_electrical::reports::is_excel(path) { XLSX_OUT } else { CSV_OUT }
+}
 
 /// The frame's facts the app leaves for the fields, and the picks the fields ask for, in egui's frame data.
 const CAN: &str = "ecad.pick.can";

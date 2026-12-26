@@ -38,7 +38,7 @@ pub(crate) fn bench_gate(args: &[String]) -> Result<(), String> {
             other => return Err(format!("bench-gate: unknown argument {other}\n{USAGE}")),
         }
     }
-    let path = ecad_root().join("docs").join("reference").join("benchmarks.md");
+    let path = ecad_root()?.join("docs").join("reference").join("benchmarks.md");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let machine = machine.ok_or_else(|| format!("bench-gate: say which machine this is; there are lists for {}", machines(&text).join(", ")))?;
     let mut list = List::of(&text, &machine)?;
@@ -64,7 +64,7 @@ pub(crate) fn bench_gate(args: &[String]) -> Result<(), String> {
 
 /// Times both projects in release and returns the results file.
 fn measured() -> Result<PathBuf, String> {
-    let dir = ecad_root().join("target").join("bench");
+    let dir = ecad_root()?.join("target").join("bench");
     let before = newest_json(&dir);
     bench(&["--tier".into(), TIERS.join(",")])?;
     newest_json(&dir)

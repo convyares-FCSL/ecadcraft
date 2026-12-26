@@ -21,7 +21,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     let (net, conductor): (NetId, ConductorId) = (ids.fresh(), ids.fresh());
     let before = Wire {
         net_order: 3,
-        order_fixed: true,
+        order_from: Some(ecad_model::End::A),
         number: Some(WireNumber { text: Text::new("24V-07").unwrap(), kind: ecad_model::objects::wire::NumberKind::Fixed }),
         potential: Some(ecad_model::connectivity::wiring::default_potential_id("24V")),
         ..Wire::new(net, conductor, a, b)
@@ -65,7 +65,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let log = run(&[path.to_str().unwrap(), "log", "main", "--last", "2"]).unwrap();
-    for want in ["CreateWire", "net_order", "order_fixed", &net.hex(), &conductor.hex()] {
+    for want in ["CreateWire", "net_order", "order_from", &net.hex(), &conductor.hex()] {
         assert!(log.contains(want), "{want} in the readable log: {log}");
     }
     let f = FileSource::from_path(&path);
@@ -89,7 +89,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     // The ModifyWire record (the last) and the CreateWire record (the one before it).
     for (back, wants) in [
         (0, &["ModifyWire", "colours", "GN/YE", "size", "rating", "load", "wire_type", "dc24"][..]),
-        (1, &["CreateWire", "net", "conductor", "net_order", "order_fixed", "ends", &net.hex(), &conductor.hex(), &a.hex(), &b.hex()][..]),
+        (1, &["CreateWire", "net", "conductor", "net_order", "order_from", "ends", &net.hex(), &conductor.hex(), &a.hex(), &b.hex()][..]),
     ] {
         let key = key_of(back);
         let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
@@ -106,7 +106,7 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
     let row = &wires["ok"]["rows"][0];
     assert_eq!(row["ends"], serde_json::json!(["-K7:A1", "-K7:A2"]), "{wires}");
     assert_eq!((row["net"].as_str(), row["conductor"].as_str()), (Some(net.to_string().as_str()), Some(conductor.to_string().as_str())), "{wires}");
-    assert_eq!((row["net_order"].as_u64(), row["order_fixed"].as_bool()), (Some(3), Some(true)), "{wires}");
+    assert_eq!((row["net_order"].as_u64(), row["order_from"].as_str()), (Some(3), Some("A")), "{wires}");
 }
 
 #[test]

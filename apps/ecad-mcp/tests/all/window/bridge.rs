@@ -63,6 +63,10 @@ pub(crate) fn live_app() -> (H, u16) {
     (h, port)
 }
 
+/// The longest any answer is waited for. A busy machine takes many times as long as a free one, and an answer waits for a
+/// flush to the disk, so only something that hangs meets this.
+pub(crate) const GUARD: Duration = Duration::from_secs(240);
+
 /// An `ecad-mcp --connect` server on its own thread (it is not `Send`).
 pub(crate) struct Server {
     tx: Sender<Value>,
@@ -97,7 +101,7 @@ pub(crate) fn server(port: u16, write: bool, name: &str) -> Server {
     let srv = Server { tx, rx, next: 1 };
     let init = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}});
     srv.tx.send(init).unwrap();
-    srv.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    srv.rx.recv_timeout(GUARD).unwrap();
     srv
 }
 
@@ -110,8 +114,7 @@ impl Server {
             if let Ok(v) = self.rx.try_recv() {
                 return v;
             }
-            // Only so a hang ends: a flush on a busy disk was seen to take 12 s, and an answer waits for one.
-            assert!(start.elapsed() < Duration::from_secs(60), "no reply within 60 s");
+            assert!(start.elapsed() < GUARD, "no reply within {GUARD:?}");
             h.run_steps(1);
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -149,7 +152,7 @@ impl Server {
 
     pub(crate) fn mode(&mut self) -> String {
         self.tx.send(json!("mode")).unwrap();
-        self.rx.recv_timeout(Duration::from_secs(10)).unwrap().as_str().unwrap().to_string()
+        self.rx.recv_timeout(GUARD).unwrap().as_str().unwrap().to_string()
     }
 
     pub(crate) fn bye(&mut self, h: &mut H) {
@@ -341,7 +344,7 @@ fn raw(h: &mut H, port: u16, lines: Vec<Value>) -> Vec<Value> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        c.set_read_timeout(Some(GUARD)).unwrap();
         let mut r = BufReader::new(c.try_clone().unwrap());
         let mut out = Vec::new();
         for l in lines {
@@ -361,7 +364,7 @@ fn raw(h: &mut H, port: u16, lines: Vec<Value>) -> Vec<Value> {
         if let Ok(v) = rx.try_recv() {
             return v;
         }
-        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(start.elapsed() < GUARD, "no raw replies within {GUARD:?}");
         h.run_steps(1);
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -442,7 +445,7 @@ fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_chan
     // No window: headless (no app frames needed).
     let call = |s: &mut Server, msg: Value| -> Value {
         s.tx.send(msg).unwrap();
-        s.rx.recv_timeout(Duration::from_secs(10)).unwrap()
+        s.rx.recv_timeout(GUARD).unwrap()
     };
     let conn = |id: u64| json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": "ecad_connection", "arguments": {}}});
     let r = call(&mut a, conn(1));
@@ -574,7 +577,7 @@ fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recor
     });
     let mut a = Server { tx, rx, next: 1 };
     a.tx.send(json!({"jsonrpc": "2.0", "id": 0, "method": "tools/call", "params": {"name": "ecad_project", "arguments": {}}})).unwrap();
-    let r = a.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let r = a.rx.recv_timeout(GUARD).unwrap();
     assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("\"path\""), "a headless read: {r}");
     // The person opens the same file in the window, writable.
     ecad_engine::install();
@@ -636,7 +639,6 @@ fn document(h: &mut Harness<'static, App>) -> ecad_model::Document {
 }
 
 const AGENT: &str = "claude-code";
-const GUARD: Duration = Duration::from_secs(10);
 
 /// Each test has its own settings folder (`Agent::use_settings`), so tests run in parallel.
 fn lock() {}
@@ -889,13 +891,13 @@ impl Agent {
     }
 
     /// Wait for the next reply, pumping the app's frames meanwhile.
-    fn wait(&mut self, mut live: Option<&mut Live>, guard: Duration) -> Value {
+    fn wait(&mut self, mut live: Option<&mut Live>) -> Value {
         let t0 = Instant::now();
         loop {
             if let Ok(line) = self.from.try_recv() {
                 return serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON-RPC: {line:?} ({e})"));
             }
-            assert!(t0.elapsed() < guard, "no reply within {guard:?}");
+            assert!(t0.elapsed() < GUARD, "no reply within {GUARD:?}");
             match live.as_deref_mut() {
                 Some(l) => l.pump(),
                 None => std::thread::sleep(Duration::from_millis(5)),
@@ -907,7 +909,7 @@ impl Agent {
         let id = self.next;
         self.next += 1;
         self.send_line(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string());
-        let v = self.wait(live, GUARD);
+        let v = self.wait(live);
         assert_eq!(v["id"], json!(id), "{v}");
         v
     }
@@ -970,7 +972,7 @@ fn token(port: u16) -> String {
         if let Some(t) = ecad_engine::agent::channel::token(port) {
             return t;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "no token file for port {port}");
+        assert!(start.elapsed() < GUARD, "no token file for port {port}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -982,7 +984,7 @@ fn raw_live(live: &mut Live, lines: Vec<Value>) -> Vec<Value> {
     let (tx, rx) = channel::<Value>();
     std::thread::spawn(move || {
         let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) else { return };
-        let _ = s.set_read_timeout(Some(Duration::from_secs(70)));
+        let _ = s.set_read_timeout(Some(GUARD));
         let mut r = BufReader::new(s.try_clone().unwrap());
         for l in lines {
             if writeln!(s, "{l}").is_err() {
@@ -1235,7 +1237,7 @@ fn refused_failed_and_panicking_agent_calls_leave_the_person_as_author() {
         {"jsonrpc": "2.0", "id": 901, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 35], [60, 35]]}}}}
     ]);
     a.send_line(&batch.to_string());
-    let _ = a.wait(Some(&mut live), GUARD);
+    let _ = a.wait(Some(&mut live));
     assert_eq!(live.author(), (Author::User, None));
     assert_eq!(live.person_wire(40.0).author, Author::User, "after a rolled-back call");
     // Panicking inside the command.
@@ -1272,7 +1274,7 @@ fn a_batch_is_one_call_and_records_at_most_one() {
         {"jsonrpc": "2.0", "id": 901, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 5], [60, 5]]}}}}
     ]);
     a.send_line(&batch.to_string());
-    let replies = a.wait(Some(&mut live), GUARD);
+    let replies = a.wait(Some(&mut live));
     let replies = replies.as_array().unwrap();
     assert_ne!(replies[0]["result"]["isError"], json!(true), "{}", replies[0]);
     assert_eq!(replies[1]["result"]["isError"], json!(true), "{}", replies[1]);
@@ -1372,7 +1374,7 @@ fn an_agent_write_waits_five_seconds_then_is_refused_while_the_person_draws_a_wi
     assert!(live.state_text().contains("waiting for you to finish WIRE"), "{}", live.state_text());
     // The held write: refused at 5 s, not-run, nothing changed, the person's WIRE intact.
     clock.advance(Duration::from_millis(1));
-    let r = a.wait(Some(&mut live), GUARD);
+    let r = a.wait(Some(&mut live));
     assert_eq!(r["id"], json!(777));
     let m = r["result"]["content"][0]["text"].as_str().or(r["error"]["message"].as_str()).unwrap().to_string();
     assert!(m.contains("Refused: the designer is in the middle of WIRE; nothing was changed. Try again when they finish."), "{m}");
@@ -1765,7 +1767,7 @@ fn bridged_sticks_and_a_closed_window_is_said_in_words() {
     std::thread::sleep(Duration::from_millis(300));
     live.hard_close = true;
     drop(live);
-    let r = a.wait(None, Duration::from_secs(75));
+    let r = a.wait(None);
     assert_eq!(r["id"], json!(4242));
     let m = r["result"]["content"][0]["text"].as_str().or(r["error"]["message"].as_str()).unwrap_or_default().to_string();
     assert!(r["result"]["isError"] == json!(true) || r.get("error").is_some(), "{r}");
@@ -2144,7 +2146,7 @@ fn an_agents_change_is_answered_once_the_journal_has_it_and_no_frame_waits_for_t
     }
     assert!(a.from.try_recv().is_err(), "answered before the change is on the disk");
     drop(busy);
-    let r = a.wait(Some(&mut live), GUARD);
+    let r = a.wait(Some(&mut live));
     assert_eq!((r["id"].clone(), r["result"]["isError"].clone()), (json!(77), Value::Null), "{r}");
     a.close(Some(&mut live));
 }

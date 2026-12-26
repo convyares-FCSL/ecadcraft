@@ -56,6 +56,10 @@ pub struct Device {
     /// out while it has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbol_links: Vec<crate::objects::symbol_link::SymbolLink>,
+    /// Where it joins each network it is on ([`crate::objects::network`]), in order; left out while it joins none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[merge(show = crate::objects::network::connections_shown)]
+    pub network_connections: Vec<crate::objects::network::NetworkConnection>,
     /// Whether it works one way round only, when a person has said so for this device: over its symbol's own
     /// ([`SymbolDefaults::has_polarity`](crate::SymbolDefaults)). Left out while it is as its symbol says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -327,7 +331,7 @@ impl Device {
 
 /// How many conductors a connection point accepts: 1 to
 /// [`Accepts::MAX`]; two unless its symbol says more (PE bars, earth studs). The wire order chains
-/// through a point that accepts two and fans out (a star) from one that accepts more; a point
+/// through a point that accepts two and fans out (a star) from an earth point that accepts more and has room for all; a point
 /// with more wires than it accepts is a Checks error. Any other number is a read error.
 ///
 /// # Example

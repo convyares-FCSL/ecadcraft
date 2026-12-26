@@ -420,6 +420,19 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateDevice {
                 id: supplied,
                 device: Device {
+                    // On two networks: one with every field, one with its type alone.
+                    network_connections: vec![
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profinet),
+                            name: Some("plant".parse().unwrap()),
+                            address: ecad_model::objects::network::NetAddress::parse("192.168.0.10"),
+                            ports: vec!["X1 P1".parse().unwrap(), "X1 P2".parse().unwrap()],
+                        },
+                        ecad_model::objects::network::NetworkConnection {
+                            network: Some(ecad_model::objects::network::NetworkType::Profibus),
+                            ..Default::default()
+                        },
+                    ],
                     accessories: vec![
                         typed_part("AB-1", ecad_model::objects::parts::PartType::ContactBlock),
                         typed_part("BR-1", ecad_model::objects::parts::PartType::named("Brake").unwrap()),
@@ -526,6 +539,20 @@ pub(crate) fn fixture() -> Fixture {
                 after: Some(ecad_model::objects::styles::StyleRecord::new(
                     "Brake",
                     ecad_model::objects::styles::StyleBody::empty(ecad_model::objects::styles::StyleCatalogue::PartType),
+                )),
+            },
+            // What the project keeps of a PLC part: its terminals.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::PlcPart,
+                id: ecad_model::objects::styles::StyleRef::Own(0x9a48),
+                before: None,
+                after: Some(ecad_model::objects::styles::StyleRecord::new(
+                    "EX-SDI2",
+                    ecad_model::objects::styles::StyleBody::PlcPart(ecad_model::objects::slot_terminals::PlcPart {
+                        manufacturer: Some("Example Works".parse().unwrap()),
+                        terminals: Some(slot_terminals()),
+                    }),
                 )),
             },
             // Values typed for one object: a record that says it is on no list.
@@ -902,13 +929,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             node,
             DeviceType::PlcNode(PlcNode {
-                network: Some(Text::new("plant").unwrap()),
-                address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: NodeHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
+                cpu: Some(cpu),
                 address_style: Some(AddressStyle::ByteBit),
-                supply: None,
-                backplane_budget: None,
-                power: None,
                 slots: Some(12),
                 first_slot: Some(ecad_model::objects::plc::FirstNumber::Zero),
                 start: ecad_model::objects::plc::IoStart { input: Some(0), output: Some(256) },
@@ -924,13 +946,24 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 attributes: SlotAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
                 address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
+                power: Some(Watts(12.0)),
+                backplane_budget: Some(MilliAmps(1500.0)),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
+                terminals: Some(slot_terminals()),
             }),
         ),
+        (
+            f.ids.fresh(),
+            DeviceType::PlcSlot(PlcSlot::new(
+                PlcType::Cpu(ecad_model::objects::plc::Cpu { family: Some(Text::new("S7-1500").unwrap()) }),
+                Vec::new(),
+            )),
+        ),
+        (f.ids.fresh(), DeviceType::PlcSlot(PlcSlot::new(PlcType::Coupler, Vec::new()))),
         // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {
             let mut m = PlcSlot::new(
@@ -953,6 +986,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 output: v(24.0, Current::Dc),
                 output_current: Some(Amps(5.0)),
                 output_power: Some(Watts(120.0)),
+                rated_frequency: None,
                 input_current: None,
                 efficiency: None,
             })),
@@ -1027,8 +1061,12 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
         (
             f.ids.fresh(),
             DeviceType::Protection(Protection::MotorBreaker(MotorBreaker {
+                rated_current: None,
                 current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
+                trip_class: None,
                 breaking: Some(KiloAmps(50.0)),
+                poles: None,
+                rated_voltage: None,
                 contacts: contacts(),
             })),
         ),
@@ -1334,10 +1372,11 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         },
     ])
     .unwrap();
-    // Issued, with its checker's and approver's dates.
+    // Issued, with the dates it was drawn, checked and approved.
     after.revisions = vec![ecad_model::Revision {
         rev: Some(ecad_model::Rev { stage: 1, n: 1 }),
         issued: true,
+        drawn_date: ecad_model::document::project::parse_date("2026-03-10").ok(),
         checked_date: ecad_model::document::project::parse_date("2026-03-11").ok(),
         approved_date: ecad_model::document::project::parse_date("2026-03-12").ok(),
         ..Default::default()
@@ -1636,6 +1675,27 @@ fn ratings(doc: &Document) -> Vec<Op> {
 }
 
 /// An accessory of part number `n`, which is a `part_type`.
+/// Terminals of every role, one drawn at a point of its own, in two supply groups.
+fn slot_terminals() -> ecad_model::objects::slot_terminals::SlotTerminals {
+    use ecad_model::objects::slot_terminals::{SlotTerminal, SlotTerminals, SupplyGroup, TerminalRole as R};
+    let t = |name: &str, role, channels: &[u16], point| SlotTerminal { name: name.parse().unwrap(), role, channels: channels.to_vec(), point };
+    let terminals = vec![
+        t("1", R::Signal, &[0], None),
+        t("2", R::SupplyOut, &[0], Some(ecad_model::ChannelRole::SupplyPlus)),
+        t("3", R::Signal, &[1], None),
+        t("9", R::Common, &[0, 1], None),
+        t("10", R::Shield, &[0], None),
+        t("A1", R::SupplyIn, &[], None),
+        t("B1", R::SupplyIn, &[], None),
+    ];
+    let group = |name: &str, terminal: &str, channel| SupplyGroup {
+        name: name.parse().unwrap(),
+        terminals: vec![terminal.parse().unwrap()],
+        channels: vec![channel],
+    };
+    SlotTerminals::new(terminals, vec![group("A", "A1", 0), group("B", "B1", 1)]).unwrap()
+}
+
 fn typed_part(n: &str, part_type: ecad_model::objects::parts::PartType) -> ecad_model::objects::parts::Accessory {
     ecad_model::objects::parts::Accessory { part_type: Some(part_type), ..ecad_model::objects::parts::Accessory::of(strip_part(n)) }
 }

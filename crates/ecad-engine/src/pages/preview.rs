@@ -16,7 +16,7 @@ use ecad_canvas::geom::Vec2;
 use ecad_canvas::render::{self as pipeline, raster};
 use ecad_model::{PageId, Pt, RepresentationId, Subject};
 
-use crate::project::{HandleMap, Project, base_drawing, project_page_with};
+use crate::project::{HandleMap, Project, base_drawing, project_page_framed, project_page_with};
 
 /// The width of drawing a preview on a reference shows, in millimetres (`ecad.preview-span`,
 /// Four columns of 40 mm).
@@ -100,7 +100,7 @@ pub(crate) const ORPHAN: &str = "This reference has no other end (orphan).";
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.
 pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
-    drawing_with(p, page, p.derived().page_reports(p.ledger.document()))
+    drawing_with(p, page, p.derived().page_reports(p.ledger.document())).map(|(d, _)| d)
 }
 
 /// [`preview_drawing`] for a window that follows the project ([`Project::shown_as_of`]): report rows as they were last
@@ -109,16 +109,24 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectErro
 /// # Errors
 /// As [`preview_drawing`].
 pub fn window_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
-    drawing_with(p, page, p.page_models())
+    drawing_with(p, page, p.page_models()).map(|(d, _)| d)
 }
 
-fn drawing_with(p: &Project, page: PageId, reports: Option<&ecad_electrical::reports::kept::ReportModels>) -> Result<Drawing, ProjectError> {
+/// `page` as the project's own pages are drawn, and its watermarks.
+fn drawing_with(
+    p: &Project, page: PageId, reports: Option<&ecad_electrical::reports::kept::ReportModels>,
+) -> Result<(Drawing, Vec<ecad_canvas::doc::Handle>), ProjectError> {
     let doc = p.ledger.document();
     if !doc.pages().contains_key(&page) {
         return Err(ProjectError::refused("The previewed page no longer exists."));
     }
     let base = Drawing { picture_files: p.images_for(doc, &[page]), ..base_drawing() };
-    project_page_with(doc, page, &base, &HandleMap::default(), &p.display.views, p.tolerance, reports, p.display.sheet).map(|(d, _)| d)
+    let parts = crate::pages::generated::parts_as_of(doc, page, reports, p.as_of());
+    let extras = crate::project::Extras { wire_order: p.display.extras.wire_order, finished: true, ..Default::default() };
+    let views = &p.display.views;
+    let (d, map) = project_page_framed(doc, page, &base, &HandleMap::default(), views, p.tolerance, &parts, extras, reports, p.display.sheet)?;
+    let watermarks = crate::pages::frame::watermarks(&parts, &map);
+    Ok((d, watermarks))
 }
 
 /// `e` as it goes into any output (Publish, Print Book, DXF): a missing value's `?` in ink, its on-screen box left
@@ -142,7 +150,7 @@ pub(crate) fn as_output(e: &ecad_canvas::doc::Entity) -> Option<ecad_canvas::doc
 /// # Errors
 /// As [`preview_drawing`].
 pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawing, ProjectError> {
-    let mut d = preview_drawing(p, page)?;
+    let (mut d, watermarks) = drawing_with(p, page, p.derived().page_reports(p.ledger.document()))?;
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         if let Some(mut e) = as_output(e) {
@@ -150,7 +158,7 @@ pub fn published_drawing(p: &Project, page: PageId, black: bool) -> Result<Drawi
             if black && e.common.layer == ecad_electrical::terminal_strips::pages::PE_SECOND_LAYER {
                 continue;
             }
-            if black {
+            if black && !watermarks.contains(&e.handle) {
                 e.common.color = Color::Index(7);
             }
             store.push(e);

@@ -262,3 +262,52 @@ fn a_wire_to_a_fuse_bank_is_sized_for_its_outputs_together() {
     assert_eq!(amps(h, w), 40.0);
     same_afresh(h);
 }
+
+/// What `power` says of source `-T95`: what it may give, and what it runs.
+fn transformer(h: &mut H) -> (Option<f64>, f64) {
+    let v = run(h, "power", json!({"source": "-T95"}));
+    let r = v["sources"].as_array().unwrap().iter().find(|r| r["source"] == json!("-T95")).unwrap_or_else(|| panic!("{v}")).clone();
+    (r["capacity"].as_f64(), r["running"].as_f64().unwrap())
+}
+
+/// Power holds a transformer to the secondary current its wires are sized for: worked out, for three phases, or as typed. A
+/// wire from it with no rating of its own is counted, as is one from the incoming supply once that is protected at something.
+#[test]
+fn power_and_the_count_of_unrated_wires_know_a_transformer() {
+    let (_tmp, mut h) = demo(Deltas::default());
+    let h = &mut h;
+    let page = page(
+        h,
+        &[("trafo", "T95", [100.0, 240.0]), ("lamp", "H95", [60.0, 150.0]), ("lamp", "H96", [160.0, 150.0]), ("mcb1", "F97", [220.0, 170.0])],
+    );
+    let out: Vec<String> = {
+        let (d, t) = (doc(h), device(h, "T95"));
+        let of = d.connection_points_of(t).filter(|(_, p)| p.role == Some(ecad_model::PointRole::Output) && !p.protective_earth);
+        of.filter_map(|(_, p)| p.label.as_deref().map(str::to_string)).collect()
+    };
+    let mut wires = Vec::new();
+    for (i, (tag, amps)) in [("H95", "8 A"), ("H96", "3 A")].into_iter().enumerate() {
+        set(h, tag, "rating.current", json!(amps));
+        let (from, to) = (pin(h, page, "T95", &out[i]), pin(h, page, tag, "X1"));
+        let y = 200.0 + 5.0 * i as f64;
+        wires.push(line(h, &[from, [from[0], y], [to[0], y], to], None).unwrap());
+    }
+    set(h, "T95", "rating.voltages", json!("400/24 V"));
+    set(h, "T95", "rating.apparent_power", json!("240 VA"));
+    assert_eq!(transformer(h), (Some(10.0), 11.0), "one phase: all its loads together");
+    assert_eq!(of(h, "power-over", "-T95").len(), 1);
+    set(h, "T95", "rating.phases", json!("3~"));
+    let (gives, runs) = transformer(h);
+    assert!((gives.unwrap() - 5.7735).abs() < 1e-3 && runs == 8.0, "its most loaded line: {gives:?} {runs}");
+    set(h, "T95", "rating.current", json!("9 A"));
+    assert_eq!(transformer(h), (Some(9.0), 8.0));
+    assert!(of(h, "power-over", "-T95").is_empty());
+    assert_eq!(amps(h, wires[0]), 9.0, "its wires go by the same");
+
+    let count = |h: &mut H| rows(h, "rating-no-data").iter().filter_map(|r| r.split(' ').next()?.parse::<usize>().ok()).sum::<usize>();
+    manual(h, wires[0], "10");
+    let rated = count(h);
+    run(h, "rating", json!({"wire": wires[0].hex(), "basis": null, "manual": null}));
+    assert_eq!(count(h), rated + 1, "the wire from the transformer has none");
+    same_afresh(h);
+}

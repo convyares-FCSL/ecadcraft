@@ -13,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::order::WireRun;
 use super::wires::{self as rules, Conflict, NetChoice, Numbered, PotentialRow, WireSettingsChange, Wires};
 use crate::checks::CheckRow;
 use crate::commands::input::MAX_HANDLES;
@@ -132,6 +133,9 @@ pub struct NetReply {
     pub continuations: BTreeSet<String>,
     /// The pages it is drawn on, in page order.
     pub pages: Vec<NetPage>,
+    /// The order it is wired in: one run of wires, or one for each part a jumper bar or a bridge joins
+    /// (`wireorder` changes it).
+    pub runs: Vec<WireRun>,
 }
 impl Reply for NetReply {}
 
@@ -361,6 +365,10 @@ pub struct PotentialRowParam {
     /// is sized for that. Only with a `supply` of its own. Absent: not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected_at: Option<TextOrNumber>,
+    /// The smallest size of its panel wires, in mm² (`0.75`): one whose size comes from its wire type is no smaller, and a
+    /// smaller size typed on one has a row in Checks. Absent: what the default `wiring.minimum_sizes` gives its name, else none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum_size: Option<TextOrNumber>,
     /// What you say of it (`55-0-55, centre tapped`), one line; nothing reads it. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -469,6 +477,9 @@ pub struct PotentialSetting {
     /// What its own supply is protected at, in amperes (none: not typed, or it follows the incoming supply).
     #[serde(default)]
     pub protected_at: Option<ecad_model::geometry::units::Amps>,
+    /// The smallest size of its panel wires, in mm² (none: not typed).
+    #[serde(default)]
+    pub minimum_size: Option<ecad_model::geometry::units::Mm2>,
     /// What a person says of it (none: nothing typed).
     #[serde(default)]
     pub description: Option<wiring::PotentialText>,
@@ -498,6 +509,10 @@ pub struct WiresettingsReply {
     /// The prefix of wires of no potential (none: no prefix).
     #[serde(default)]
     pub unclassified_prefix: Option<wiring::NumberPrefix>,
+    /// The minimum size in mm² of each potential that has none typed in its row, by name; `setdefault` with the key
+    /// `wiring.minimum_sizes` sets them (`"24V = 0.75, L1 = 1.5"`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub minimum_sizes_by_default: std::collections::BTreeMap<String, ecad_model::geometry::units::Mm2>,
     /// What feeds the mains potentials; `setdefault` with the key `wiring.incoming_supply` sets it, and the rows that
     /// follow it change with it.
     #[serde(default)]
@@ -785,8 +800,15 @@ impl Generic for Wiresettings {
                             }
                             _ => None,
                         };
+                        let minimum_size = match r.minimum_size.as_ref().map(TextOrNumber::text) {
+                            Some(t) if !t.trim().is_empty() => {
+                                crate::wires::minimum::read(&t).map_err(|e| CmdError::refused(format!("{}: {e}", r.name.trim())))?
+                            }
+                            _ => None,
+                        };
                         Ok(PotentialRow {
                             protected_at,
+                            minimum_size,
                             name: r.name,
                             prefix: r.prefix,
                             numbered: r.numbered,

@@ -105,10 +105,7 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
             crate::devices::merge::shown_connection_points(doc, c, r).iter().find_map(|(t, _)| crate::plc::channels::point_of(doc, *t)).map(|x| x.0);
         (-w / 2.0, w / 2.0, CELL_TOP, Some(i?))
     } else {
-        let ty = SlotKind::of_symbol(s)?;
-        if ty.is_head() {
-            return None;
-        }
+        SlotKind::of_symbol(s)?;
         let def = s.definition().ok()?;
         // Its points' edge: the top one, else (a communication slot) the bottom one.
         let side = if def.connection_points.iter().any(|t| t.at.y > 0.0) { 1.0 } else { -1.0 };
@@ -221,7 +218,7 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
-        out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
+        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::Tag));
     }
     // A slot named by its slot number already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
@@ -264,8 +261,42 @@ pub fn parts_on_page_measured(doc: &Document, page: PageId, m: &dyn Look) -> Vec
     }
     for (rid, r) in doc.representations_on(page) {
         lone_cell_parts(doc, rid, r, &mut out);
+        beside_parts(doc, rid, r, &mut out);
     }
     out
+}
+
+/// The parts of a cell's other terminals are indexed from here, after those of its slot's frame.
+const BESIDE_BASE: u32 = INDEX_BASE + (1 << 16);
+/// The height of those texts and from one line to the next, mm.
+const BESIDE_H: f64 = 1.5;
+const BESIDE_PITCH: f64 = 1.8;
+/// How far they stand out of the mark band into the name band, so that three lines clear the wire's end, mm.
+const BESIDE_OUT: f64 = 0.6;
+
+/// The slot's terminals that serve a cell's channel and are none of its points (`2 supply out`, `9 common`): a line for
+/// each role, at the foot of the cell's mark band.
+fn beside_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
+    use crate::language::{Language, Prints};
+    let Subject::Device(c) = r.subject else { return };
+    if crate::plc::terminals::of(doc, c).is_none() {
+        return;
+    }
+    let Some((p, dir)) = piece(doc, c, rid, r) else { return };
+    let Some(i) = p.channel else { return };
+    let lang = Language::of(doc);
+    let mut lines = crate::plc::terminals::beside_words(&crate::plc::terminals::beside(doc, c, i), |w| lang.say(w).to_string());
+    // The longest farthest from the wire's end.
+    lines.sort_by_key(|t| std::cmp::Reverse(t.chars().count()));
+    let foot = p.top + dir * (HEADER_BAND + MARK_BAND);
+    for (k, value) in lines.into_iter().enumerate() {
+        let from_foot = k as f64 * BESIDE_PITCH - BESIDE_OUT;
+        let at = Pt::new(p.left + LINE_GAP, foot - dir * from_foot);
+        let valign = if dir < 0.0 { VAlign::Bottom } else { VAlign::Top };
+        let shape = Shape::Text { kind: TextKind::PointLabel, at, value, height: BESIDE_H, halign: HAlign::Left, valign, rotation: 0.0 };
+        let index = BESIDE_BASE.saturating_add(u32::try_from(k).unwrap_or(u32::MAX));
+        out.push(Part { rep: rid, index, shape, aci: None, row: None, bar: false });
+    }
 }
 
 /// A cell outside any frame (turned 90°, or its slot's frame hidden) draws its own share of a slot's edge: its top
@@ -392,7 +423,7 @@ pub const FRAME_DERIVED: &str = "The slot's frame is derived; move the slot's ce
 /// slot frame's: a cell or body has no cross-reference parts of its own).
 pub fn is_frame_rep(doc: &Document, rid: RepresentationId) -> bool {
     let Some(s) = doc.representations().get(&rid).and_then(|r| crate::devices::tags::rep_starter(doc, r)) else { return false };
-    crate::symbols::cells::cell_shape(s.key).is_some() || SlotKind::of_symbol(s).is_some_and(|t| !t.is_head())
+    crate::symbols::cells::cell_shape(s.key).is_some() || SlotKind::of_symbol(s).is_some()
 }
 
 /// Whether representation `r` (id `rid`) of `c` is in a framed run that is drawn: its own tag

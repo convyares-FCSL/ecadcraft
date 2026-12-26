@@ -13,6 +13,7 @@ use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
+use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::*;
@@ -36,26 +37,26 @@ impl Draw {
     }
     pub fn line(&mut self, a: (f64, f64), b: (f64, f64)) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part { kind, weight: Some(THIN_WEIGHT), aci: None, layer: LAYER });
+        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
     }
     /// A line of weight `weight` (a heading's rule).
     pub fn rule(&mut self, a: (f64, f64), b: (f64, f64), weight: u16) {
         let kind = kind_for_primitive(&Primitive::Line { a: self.p(a.0, a.1), b: self.p(b.0, b.1) });
-        self.out.push(Part { kind, weight: Some(weight), aci: None, layer: LAYER });
+        self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
     /// A filled dot of `radius` millimetres (concentric circles, like the junction glyph).
     pub fn dot(&mut self, at: (f64, f64), radius: f64) {
         let center = self.p(at.0, at.1);
         for k in [1.0, 0.66, 0.33] {
             let kind = kind_for_primitive(&Primitive::Circle { center, radius: radius * k * self.k });
-            self.out.push(Part { kind, weight: Some(THIN_WEIGHT), aci: None, layer: LAYER });
+            self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
         }
     }
     /// A closed rectangle from `a` to `b` (paper millimetres), weight `weight`, colour `aci`.
     pub fn rect(&mut self, a: (f64, f64), b: (f64, f64), weight: u16, aci: Option<u8>) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
         let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
-        self.out.push(Part { kind, weight: Some(weight), aci, layer: LAYER });
+        self.out.push(Part::new(kind, Some(weight), aci, LAYER));
     }
     pub fn text(&mut self, at: (f64, f64), draw: TextDraw, value: &str, h: HAlign, aci: Option<u8>, room: Option<f64>) {
         if value.is_empty() {
@@ -79,7 +80,11 @@ impl Draw {
             backwards: false,
             upside_down: false,
         });
-        self.out.push(Part { kind, weight: draw.weight, aci, layer: LAYER });
+        self.out.push(Part::new(kind, draw.weight, aci, LAYER));
+    }
+    /// What was drawn from part `from` on goes to `to` when it is clicked in a PDF.
+    pub fn go(&mut self, from: usize, to: Option<&Goes>) {
+        crate::pages::frame::go(self.out.get_mut(from..), to);
     }
 }
 
@@ -125,13 +130,13 @@ fn content(
         return reports.map_or_else(Vec::new, |o| crate::terminal_strips::draw::content(doc, page, input, i, x0, o));
     }
     // The I/O list as ruled tables per slot, the node overview as tiles.
-    if matches!(kind, GenKind::IoList | GenKind::PlcNodes) {
+    if matches!(kind, GenKind::IoList | GenKind::IoTest | GenKind::PlcNodes) {
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
-        if kind == GenKind::IoList {
-            crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i);
-        } else {
-            crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i);
+        match kind {
+            GenKind::IoList => crate::plc::draw::sheets::io_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
+            GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
+            _ => crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i),
         }
         return d.out;
     }
@@ -214,6 +219,7 @@ fn content(
             let mid = y - row_mm() / 2.0;
             for (c, (cell, w)) in row.cells.iter().zip(&widths).enumerate() {
                 let aci = (cell == MISSING).then_some(FLAGGED_ACI);
+                let from = d.out.len();
                 if cell == MISSING && row.marks.terminal_block_box != Some(c) {
                     d.out.extend(missing_mark(doc, d.p(x, y - row_mm()), d.p(x + w, y), d.k, cell_draw));
                 } else if row.marks.terminal_block_box == Some(c) {
@@ -232,6 +238,7 @@ fn content(
                     let over = if row.marks.spans == Some(c) { widths.get(c + 1).copied().unwrap_or(0.0) } else { 0.0 };
                     d.text((x + 1.0, mid), cell_draw, cell, HAlign::Left, aci, Some(w + over - 2.0 - dots));
                 }
+                d.go(from, row.marks.goes_at(c));
                 x += w;
             }
             for (c, lane, group) in row.marks.bridges.iter().flat_map(|(c, on)| on.iter().map(|(lane, group)| (*c, *lane, *group))) {
@@ -277,6 +284,7 @@ fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: 
     for (c, w) in widths.iter().enumerate() {
         d.line((x, y), (x, bottom));
         if let Some(cell) = row.cells.get(c) {
+            let from = d.out.len();
             if cell == MISSING && !row.marks.header {
                 d.out.extend(missing_mark(doc, d.p(x, bottom), d.p(x + w, y), d.k, draw));
             } else if c < 2 {
@@ -284,6 +292,7 @@ fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: 
             } else {
                 d.text((x + w / 2.0, mid), style, cell, HAlign::Center, row.marks.header.then_some(LABEL_ACI), Some(w - 2.0));
             }
+            d.go(from, row.marks.goes_at(c));
         }
         x += w;
     }
@@ -356,10 +365,21 @@ fn sheets_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Optio
 
 /// The frame input of `page` with Total counting sheets, and that total.
 pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> (FrameInput, usize) {
-    let mut input = FrameInput::of(doc, page, &Book::of(doc));
     let total = book_sheets_of(doc, reports);
+    (input_in(doc, page, &Book::of(doc), total), total)
+}
+
+/// The frame input of `page` in `book`, which has `total` sheets.
+fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInput {
+    let mut input = FrameInput::of(doc, page, book);
     input.total = total.to_string();
-    (input, total)
+    input
+}
+
+/// [`parts_as_of`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
+pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
+    let input = input_in(doc, page, book, total).as_of(doc, when);
+    page_parts(doc, page, &input, reports, total)
 }
 
 /// Every frame and content part of `page`, the pages drawn from the report models with
@@ -367,21 +387,21 @@ pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) ->
 /// it does not keep).
 /// Without them those pages are drawn empty, one sheet each.
 pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Vec<Part> {
-    parts_of_pending(doc, page, reports, false)
+    parts_as_of(doc, page, reports, AsOf::default())
 }
 
-/// [`parts_of`] with the project's pending flag: the Rev box and the cover say
-/// when the drawing has changed since the newest issue.
-pub fn parts_of_pending(doc: &Document, page: PageId, reports: Option<&ReportModels>, pending: bool) -> Vec<Part> {
+/// [`parts_of`] as of `when`: the Rev box, the cover and the watermark say when the drawing has changed since the newest
+/// issue, and the foot which day it is.
+pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.with_pending(doc, pending);
+    let input = input.as_of(doc, when);
     page_parts(doc, page, &input, reports, total)
 }
 
-/// [`parts_of_pending`] for sheet `sheet` only, at the origin ([`sheet_parts`]): the page as the
+/// [`parts_as_of`] for sheet `sheet` only, at the origin ([`sheet_parts`]): the page as the
 /// page window shows it.
-pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, pending: bool, sheet: usize) -> Vec<Part> {
+pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf, sheet: usize) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
-    let input = input.with_pending(doc, pending);
+    let input = input.as_of(doc, when);
     sheet_parts(doc, page, &input, reports, total, sheet)
 }

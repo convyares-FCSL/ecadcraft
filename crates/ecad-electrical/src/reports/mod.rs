@@ -139,7 +139,7 @@ pub enum Owner {
     PanelItem(PanelItemId),
     /// The gland at one end of a cable, by its gland type's part, one piece.
     Gland(CableId, crate::cables::Side),
-    /// The ferrules on the wires of one wire type, by the first of those wires.
+    /// The ferrules on the wires of one wire type, or of one size, by the first of those wires.
     Ferrules(WireId),
 }
 
@@ -424,11 +424,14 @@ pub struct WireRow {
     pub wire_type: Option<(ecad_model::StyleRef, String)>,
     pub colour_own: bool,
     pub cross_section_own: bool,
-    /// What its wire type buys, when the type has a part number; none for a cable's core.
+    /// What it buys, when its wire type has a part number; none for a cable's core.
     pub part: Option<supply::WirePart>,
+    /// The wire type whose part is of its size and colour ([`crate::styles::wire::WireDraws::bought_as`]); none for a cable's
+    /// core.
+    pub bought_as: Option<ecad_model::StyleRef>,
     /// Its run length as typed.
     pub length: Option<Qty>,
-    /// The ferrule its wire type names, by its part number, else what else is known of it; none for a cable's core.
+    /// The ferrule of its size that a wire type names, by its part number, else what else is known of it; none for a cable's core.
     pub ferrule: Option<String>,
     pub cable: String,
     /// The busbar it is a run of: no wire number, size, colour or cut length is asked of it.
@@ -746,6 +749,11 @@ impl BomRow {
                 let description = if manufacturer.is_none() { text(&self.description) } else { None };
                 RowPart::Number { manufacturer, manufacturer_part_no, description, counts }
             }
+            // Wire of no part: by its size and colour, whatever its metres are.
+            (None, Some(supply::Supply::Wire { size, colour })) => {
+                let words: Vec<&str> = ["wire"].into_iter().chain([size, colour].into_iter().filter_map(Option::as_deref)).collect();
+                RowPart::Drawn { manufacturer, description: text(&Some(words.join(" ")))?, counts }
+            }
             (None, Some(supply::Supply::Cable(k))) => RowPart::Of { owner: RowOwner::Cable(*k), description: None },
             (None, _) => match self.entries.first() {
                 Some((Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_), _)) => {
@@ -1045,6 +1053,9 @@ pub struct Table {
     /// shorter than `headers`, or `None`, where the column keeps its own header. Shown in place of the
     /// header by the app and the CSV ([`Table::heading`]); `headers` stays the column's identity.
     pub names: Vec<Option<String>>,
+    /// Per column, the unit its cells are numbers of ([`ReportColumn::unit`]); shorter than `headers`, or `None`, where
+    /// they are text.
+    pub units: Vec<Option<&'static str>>,
 }
 
 /// One cell: its text and, when flagged (`?`), why.
@@ -1125,6 +1136,28 @@ impl Table {
             headers: columns.iter().map(|c| c.header()).collect(),
             rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
             names: Vec::new(),
+            units: columns.iter().map(|c| c.unit()).collect(),
+        }
+    }
+
+    /// The table with the columns headed `counts` as numbers.
+    pub(crate) fn with_counts(mut self, counts: &[&str]) -> Table {
+        self.units = self.headers.iter().map(|h| counts.contains(h).then_some("")).collect();
+        self
+    }
+
+    /// The table as an Excel sheet called `name`.
+    pub fn sheet(&self, name: &str) -> crate::lists::xlsx::Sheet {
+        use crate::lists::xlsx::{Sheet, Value};
+        let value = |i: usize, c: &Cell| {
+            let unit = self.units.get(i).copied().flatten().filter(|_| c.text.starts_with(|c: char| c.is_ascii_digit()));
+            let number = unit.and_then(|u| Some((c.text.strip_suffix(u).unwrap_or(&c.text).trim_end().parse::<f64>().ok()?, u)));
+            number.map_or_else(|| Value::Text(c.text.clone()), |(n, u)| Value::Number(n, u))
+        };
+        Sheet {
+            name: name.to_string(),
+            headings: (0..self.headers.len()).map(|i| self.heading(i).to_string()).collect(),
+            rows: self.rows.iter().map(|r| r.iter().enumerate().map(|(i, c)| value(i, c)).collect()).collect(),
         }
     }
 }
@@ -1144,6 +1177,10 @@ pub trait ReportColumn: Copy {
     /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
     fn number(self) -> bool {
         false
+    }
+    /// The unit its cells are numbers of in a spreadsheet, empty for a count; `None` when they are text.
+    fn unit(self) -> Option<&'static str> {
+        self.number().then_some("")
     }
 }
 
@@ -1300,6 +1337,11 @@ pub fn left_out(doc: &Document, of: Owner) -> bool {
 /// which Excel also reads as formulas) gets a leading `'`.
 pub fn csv(t: &Table, excel_safe: bool) -> String {
     csv_guarding(t, |s| excel_safe && reads_as_formula(s))
+}
+
+/// Whether the file at `path` is an Excel workbook, by its name.
+pub fn is_excel(path: &str) -> bool {
+    std::path::Path::new(path.trim()).extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
 }
 
 /// Whether a spreadsheet reads the cell `s` as a formula: by how it starts.

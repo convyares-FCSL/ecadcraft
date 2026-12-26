@@ -65,9 +65,10 @@ pub struct Wire {
     /// Its two connection points.
     #[merge(label = "connection points")]
     pub ends: [ConnectionPointId; 2],
-    /// The person reordered this net by hand: the rewrite keeps its order.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub order_fixed: bool,
+    /// A person chose the order the net is wired in, which the rewrite then keeps: the end this wire is wired from. None:
+    /// the order follows the lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_from: Option<End>,
     /// Its own wire type (a style of catalogue `wire`), over the one its net's
     /// potential or the registry gives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,7 +119,7 @@ impl Wire {
             conductor,
             net_order: 1,
             ends: [a, b],
-            order_fixed: false,
+            order_from: None,
             wire_type: None,
             size: None,
             colours: None,
@@ -153,7 +154,7 @@ impl Wire {
             conductor: other.conductor,
             net_order: other.net_order,
             ends: other.ends,
-            order_fixed: other.order_fixed,
+            order_from: other.order_from,
             ..self.clone()
         }
     }
@@ -178,8 +179,8 @@ impl Wire {
     /// for change lists, diffs and the inspector.
     pub fn values(&self) -> Vec<(&'static str, String)> {
         let mut out = vec![("net", self.net.to_string()), ("conductor", self.conductor.to_string()), ("net order", self.net_order.to_string())];
-        if self.order_fixed {
-            out.push(("order fixed", "yes".into()));
+        if let Some(from) = self.order_from {
+            out.push(("order chosen, wired from end", if from == End::A { "A".into() } else { "B".into() }));
         }
         if let Some(n) = &self.number {
             out.push(("wire number", n.text.to_string()));

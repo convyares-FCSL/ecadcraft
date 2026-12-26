@@ -68,6 +68,9 @@ approval = ""
 source = ""
 rows = ""
 
+[fields.plcpart]
+manufacturer = ""
+
 [fields.heattransfer]
 k = ""
 source = ""

@@ -111,7 +111,7 @@ panel row, an asset number, who checked it. Devices, cables, enclosures, loose B
   name it again and they are back.
 - **In the lists**: Devices, Cables and Panels each have a column for every named field of their type, off until you tick
   it (**Columns** in the ribbon, or right-click a column title); Devices and Cables take typing in it. The filter finds a value, ticked or not, and
-  **Copy as CSV** has the columns ticked. The BOM and the cable report have theirs under **Columns**
+  **Copy as CSV** and **Save as Excel…** have the columns ticked. The BOM and the cable report have theirs under **Columns**
   ([Reports](reports.md)); a [title block](pages.md) can show a page's.
 - Two devices made one keep both devices' values; where both have one, the device that stays keeps its own and ECAD says so.
 

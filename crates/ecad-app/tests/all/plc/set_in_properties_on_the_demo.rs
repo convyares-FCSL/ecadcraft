@@ -1,7 +1,7 @@
 //! On the demo project, what a node and a slot are given in Properties, on screen and by command: a slot's channel
 //! count, kept by a change of type and never lowered over a channel that would lose something.
 
-use super::counts_on_the_demo::{H, demo, node, pick, run, slot};
+use super::counts_on_the_demo::{H, controller, demo, node, pick, run, slot};
 use crate::canvas::mouse::{Deltas, doc};
 use crate::common::ById;
 use crate::pages::project_panel::take;
@@ -130,6 +130,7 @@ fn checks_on(h: &mut H, c: DeviceId) -> Vec<(String, String)> {
 }
 
 const BACKPLANE: &str = "ecad.plc.slot.editor.backplane";
+const SUPPLIES: &str = "ecad.plc.slot.editor.supplies";
 
 #[test]
 fn a_nodes_slot_limit_and_backplane_current_are_set_and_checked_against_its_slots() {
@@ -152,7 +153,9 @@ fn a_nodes_slot_limit_and_backplane_current_are_set_and_checked_against_its_slot
     assert!(checks_on(&mut h, slots[2]).iter().all(|(k, _)| k != "slot-range"));
 
     // No slot's current is known, then only some: the sum is at least that, and no pass is given.
-    type_in(&mut h, "Backplane current supplied", "300");
+    let cpu = controller(&mut h, n);
+    show_slot(&mut h, n, cpu);
+    type_over(&mut h, SUPPLIES, "300");
     let power = |h: &mut H| checks_on(h, n).into_iter().filter(|(k, _)| k.starts_with("power-")).collect::<Vec<_>>();
     assert!(power(&mut h).iter().any(|(k, _)| k == "power-load-missing"), "{:?}", power(&mut h));
     for (c, ma) in [(slots[0], "120"), (slots[1], "100 mA")] {
@@ -177,8 +180,10 @@ fn a_nodes_slot_limit_and_backplane_current_are_set_and_checked_against_its_slot
     assert!(power(&mut h).iter().any(|(k, w)| k == "power-over" && w.contains("backplane")), "{:?}", power(&mut h));
     take(&h, &deltas, "node-backplane-over.png");
 
-    // A head that gives enough: nothing left to say.
-    type_in(&mut h, "Backplane current supplied", "1000");
+    // A CPU that gives enough: nothing left to say.
+    show_slot(&mut h, n, cpu);
+    type_over(&mut h, SUPPLIES, "1000");
+    pick(&mut h, n);
     assert_eq!(power(&mut h), []);
     assert!(reads(&h, "310 mA of 1000 mA"));
 }

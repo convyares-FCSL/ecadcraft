@@ -83,7 +83,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **frame** | The border inside the paper's margins, divided into zones: **columns** from the left and **rows** from the top, over the whole frame. A new A3 project numbers columns `1`–`8` and letters rows `A`–`F`; the sheet can letter or number either. |
 | **column**, **row** | The frame's zones, used in reference texts. A new project writes the page, then the zone, letter first: `105/B3` is page 105, row B, column 3. The reference style can also be `105-B-3` or `/105.3` (page and column). |
 | **title block** | The box along the bottom of the frame showing the project's and the page's facts and the revisions. Derived from the properties, never drawn by hand. |
-| **revision** | One step in the project's release history (`Rev A`, `B`…), with its date, description and who drew, checked and approved it. Users only ever see "revision", never "version". |
+| **revision** | One step in the project's release history (`Rev A`, `B`…), with its date, description, who drew, checked and approved it and when. Users only ever see "revision", never "version". |
 | **checkpoint** | A point in the project's history that someone named (History ▸ Mark a checkpoint) to compare with or come back to. Not issued, and not a revision. Never called a "version" on screen (that word belongs to symbols). |
 | **issue** | Releasing a revision: its fields are fixed and the project as it is then can be reopened read-only (**Reopen**). Undoing an issue asks first. |
 | **release** | Issuing a revision and writing its outputs to one folder. Also the folder itself. |
@@ -196,18 +196,20 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 
 | Word | Means |
 | --- | --- |
-| **node** | A collection of slots headed by a CPU or a bus coupler, or one device on a fieldbus or Ethernet network, which may have no slots: `N01`. Not "rack" or "station". |
+| **node** | A collection of slots with a tag, a location and a function, and nothing else: `N01`. Not "rack" or "station". |
 | **slot** | One collection of terminals in a node, normally one part and one type: a "16x DI", a "2x AI", a CPU, a supply. It carries the tag: `N01S05`. Not "card" or "module". |
+| **network connection** | One place a device, a slot included, joins a network: the network, its name, an address and ports. A device has none, one or several. |
 | **slot body** | The outline of a PLC slot, a CPU included, with its supply points; its channels join it as PLC input and output symbols: `-A01:L+`. |
 | **PLC type** | What a slot is: CPU, coupler, DI, DQ, AI, AO, mixed, IO-Link, communication, supply, safety. |
 | **channel** | One signal of a slot, or one IO-Link port, usually with one to four connections. It has one or more **channel points**, one per **role**. |
+| **slot terminals** | What is printed on a slot's part: each terminal's text, its use (signal, supply out, common, shield, supply in) and its channels, with the **supply groups**: the channels one incoming supply feeds. |
 | **role** | What a channel point is: `in`, `out`, `+`, `-`, `U+`, `U-`, `Uv`, `I+`, `S+`, `S-`, `I-`, `L+`, `C/Q`, `L-`. |
 | **pin** | The label printed at a channel point and typed after the tag (`-A02:4`): the point's connection point label. |
 | **channel number** | The channel's index shown from the slot's first number (0 or 1): `channel 3`. |
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
-| **head** | The CPU or bus coupler of a node. Its place is called **Head** and is not one of the slots the node counts. |
 | **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
+| **I/O test sheet** | One row per channel in address order, with a box to tick, room for initials and a date, and signatures at the end. |
 
 ## Connectors
 

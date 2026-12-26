@@ -277,6 +277,27 @@ sensor's rating line is told to show it (Standards ▸ Defaults); the BOM can ha
 Typed: `setprop {"device":"-B01","key":"rating.signal","value":"4..20 mA"}`, with `rating.sensing`, `rating.output`,
 `rating.range` and `rating.safety` the same way.
 
+### Network connections
+
+A device that is on a network says so in **Network connections**: a drive, a valve block, a panel PC, a PLC slot. It has one
+connection for each network it is on. A PLC node has none of its own: they are its slots', the CPU's or the coupler's first.
+
+- **Network**: PROFINET, EtherCAT, EtherNet/IP, Modbus TCP, PROFIBUS, IO-Link and others, or **Custom**.
+- **Name**: which one it is, where the project has several of a type (`Line 1`), or what a custom one is.
+- **Address**: an IP address (`192.168.0.10`) or a number (`4`).
+- **Ports**: the names printed on the device, with a comma between them (`X1 P1, X1 P2`).
+
+**Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
+[given twice on one network](checks.md#network-address-given-twice) or is [one that network does not
+have](checks.md#address-its-network-does-not-have). A copy of a device is on the same networks and has no address there yet.
+The project's connections are listed in [Project ▸ PLC ▸ Network](plc.md#the-plc-workspace).
+
+```
+networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"]}
+networkconnection {"device": "-T01", "connection": 1, "address": "192.168.0.21"}
+networkconnection {"device": "-T01", "connection": 1, "remove": true}
+```
+
 ### Datasheet and Link
 
 Every part has two web addresses: **Datasheet**, the manufacturer's page or document about it, and **Link**, your

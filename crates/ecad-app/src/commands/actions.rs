@@ -314,6 +314,7 @@ pub enum App {
     NewPage,
     /// Rename the page (the Pages tab's rename).
     RenamePage,
+    DuplicatePage,
     /// Preview the page without leaving the one shown.
     PreviewPage,
     /// A new folder beside the page's row.
@@ -388,6 +389,8 @@ pub enum Params {
     /// Select the object's drawn handles (the selection, for a key), then start the command, which
     /// takes the selection first.
     Selected,
+    /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
+    SelectedWith(&'static str),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -755,6 +758,7 @@ pub const ACTIONS: &[Action] = &[
         3,
         &["draw a potential", "rail", "supply line", "bus", "24V", "L1"],
     ),
+    tool("wire.turn", "wireorder", "Turn", Icon::Rotate, ToolGroup::Wire, 4, &["wire order", "tee", "T", "which way a wire goes"]),
     tool("cable.slash", "cableslash", "Cable slash", Icon::Cable, ToolGroup::Cable, 0, &["new cable"]),
     tool("cable.continue", "cablecontinue", "Continue cable", Icon::GoTo, ToolGroup::Cable, 1, &["cable on another page"]),
     // Drawn on a cable's cores: a twist or a screen (Twist / Screen at its prompt).
@@ -837,6 +841,19 @@ pub const ACTIONS: &[Action] = &[
         wheel: &[(K::Mixed, S::TopLeft)],
         key: Some(Key::X),
         search: &["flip"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.mirror_y",
+        command: "mirror",
+        params: Params::SelectedWith("top_bottom"),
+        label: "Mirror top to bottom",
+        icon: Icon::Mirror,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &["flip", "upside down", "mirror y"],
         searchable: true,
         enabled: write,
     },
@@ -1043,8 +1060,9 @@ pub const ACTIONS: &[Action] = &[
     slot("page.new", "newpage", Params::App(App::NewPage), "New page", Icon::NewPage, &[(K::EmptyPage, S::Left), (K::PageRow, S::Left)], write),
     slot("page.open", "openpage", Params::App(App::OpenPage), "Open", Icon::GoTo, &[(K::PageRow, S::Right)], ok),
     slot("page.rename", "renamepage", Params::App(App::RenamePage), "Rename", Icon::Edit, &[(K::PageRow, S::Top)], write),
+    slot("page.duplicate", "duplicatepage", Params::App(App::DuplicatePage), "Duplicate", Icon::Duplicate, &[(K::PageRow, S::BottomLeft)], write),
     slot("page.preview", "", Params::App(App::PreviewPage), "Preview", Icon::Eye, &[(K::PageRow, S::TopLeft)], ok),
-    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[(K::PageRow, S::BottomLeft)], write),
+    slot("page.folder", "newfolder", Params::App(App::NewFolder), "New folder", Icon::Pages, &[], write),
     // ---- The symbol builder.
     Action {
         id: "symbol.edit",
@@ -1184,6 +1202,7 @@ pub const ACTIONS: &[Action] = &[
         &["show number again", "second number"],
     ),
     search_only("text.movetool", "textplace", Params::Start, "Move text", Icon::Move, &["tag position"]),
+    search_only("wire.order", "showwireorder", Params::Start, "Show wire order", Icon::Number, &["order", "sequence", "run"]),
     search_only("text.hidden", "hiddentext", Params::Start, "Show hidden text", Icon::Eye, &["dimmed"]),
     search_only(
         "device.propertiestool",
@@ -1325,6 +1344,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "Wiring \u{25b8} Potentials: editing a name runs it"),
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
+    ("plcterminals", "a slot's Properties set its terminals"),
+    ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),

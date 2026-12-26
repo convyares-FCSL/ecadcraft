@@ -45,6 +45,11 @@ impl TagHigh {
         self.seen = log.len();
     }
 
+    /// Count the tag `text` as used, though no device has it yet: a list's own tags stay free for its rows.
+    pub(crate) fn note(&mut self, text: &str) {
+        tag::note(&mut self.high, text);
+    }
+
     /// The highest number of each prefix (the high-water mark), as read so far.
     pub fn marks(&self) -> &tag::HighWater {
         &self.high
@@ -196,16 +201,19 @@ pub fn tag_shown_of(doc: &Document, c: DeviceId) -> Option<String> {
     d.tag_shown()
 }
 
+/// A device's tag as a page prints it: as [`tag_shown_of`], but for a node's first slot where the project leaves its number
+/// off the drawing (`-N01` for `-N01S00`).
+pub fn tag_printed_of(doc: &Document, c: DeviceId) -> Option<String> {
+    crate::plc::first_slot_tag(doc, c).or_else(|| tag_shown_of(doc, c))
+}
+
 /// The devices whose shown tag has the tag of `c` in it ([`tag_shown_of`]): a node's slots, and every sub-part of
 /// it and of them.
 pub(crate) fn named_by(doc: &Document, c: DeviceId) -> Vec<DeviceId> {
     let mut out: Vec<DeviceId> = doc.all_sub_parts_of(c);
-    if crate::plc::slot_kind_of(doc, c).is_some_and(crate::plc::node::SlotKind::is_head) {
-        let slotted = |d: &ecad_model::Device| matches!(&d.device_type, ecad_model::DeviceType::PlcSlot(m) if m.node == Some(c));
-        for (id, _) in doc.devices().iter().filter(|(_, d)| slotted(d)) {
-            out.push(*id);
-            out.extend(doc.all_sub_parts_of(*id));
-        }
+    for id in doc.plc_slots(c) {
+        out.push(id);
+        out.extend(doc.all_sub_parts_of(id));
     }
     out
 }

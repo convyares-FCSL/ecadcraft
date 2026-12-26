@@ -35,6 +35,14 @@ impl Accept {
     }
 }
 
+/// What a command says beside the pointer of a click there: "-> 3 wires".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Says {
+    pub text: String,
+    /// The click would do nothing, and `text` says why.
+    pub refused: bool,
+}
+
 /// A question of the running command.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,6 +221,10 @@ pub trait Interactive: Send {
     /// Shapes shown with a look of their own, under the rubber band.
     fn preview_objects(&self, _s: &Session, _cursor: Vec2) -> Vec<Entity> {
         Vec::new()
+    }
+    /// What a click at the cursor would do, in words the window shows beside the pointer.
+    fn says(&self, _s: &Session, _cursor: Vec2) -> Option<Says> {
+        None
     }
     /// The value the cursor would give, as the prompt asks for it.
     fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {

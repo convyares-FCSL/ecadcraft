@@ -5,12 +5,12 @@
 use crate::ProjectError;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_model::{DeviceId, Pt, Word};
 
 use crate::connectors::commands::{Connector, ConnectorParams, NamesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, RING_PX, cursor_words, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, safely};
 use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
 use ecad_electrical::connectors::{self as cn, FamilyRules};
@@ -450,7 +450,13 @@ impl Interactive for PlaceConnector {
             _ => Vec::new(),
         }
     }
-    /// The intent line at the cursor, and a ring at each crossing.
+    /// What a click would place.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        (self.stage == Stage::Point && in_range(cursor) && pixel(s).is_some())
+            .then(|| self.intent(s, pt(cursor)))?
+            .map(|(text, refused)| Says { text, refused })
+    }
+    /// A ring at each crossing, and the names of the halves.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         if self.stage != Stage::Point || !in_range(cursor) {
             return Vec::new();
@@ -466,9 +472,6 @@ impl Interactive for PlaceConnector {
             for (at, name) in read(s, |p, _| Ok(self.half_marks(p.ledger.document(), &found))).unwrap_or_default() {
                 out.push(preview_text(s, Pt::new(at.x + MARK_PX * px, at.y), px, name, ATTACHED_ACI));
             }
-        }
-        if let Some((text, refused)) = self.intent(s, pt(cursor)) {
-            out.push(cursor_words(s, pt(cursor), px, text, refused));
         }
         out
     }

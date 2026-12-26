@@ -41,6 +41,8 @@ use {
 pub(crate) struct Ctx<'a> {
     pub ledger: &'a mut Ledger,
     pub page: PageId,
+    /// The ops the transaction starts with, such as the one that makes `page`.
+    pub before: Vec<Op>,
     pub map: &'a HandleMap,
     pub last: &'a Drawing,
     pub now: &'a Drawing,
@@ -370,7 +372,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     }
     let (_, before) = entities(cx.last);
     let (now_order, after) = entities(cx.now);
-    let mut t = Translation::default();
+    let mut t = Translation { ops: std::mem::take(&mut cx.before), ..Translation::default() };
     let mut reps: BTreeMap<RepresentationId, Representation> = BTreeMap::new();
     let rep = |reps: &mut BTreeMap<RepresentationId, Representation>, id: RepresentationId, doc: &Document| -> Result<(), ProjectError> {
         if let std::collections::btree_map::Entry::Vacant(e) = reps.entry(id) {
@@ -397,7 +399,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     // Device cross-references too.
     let drawn = |map: &HandleMap, h: Handle| {
         matches!(map.get(h), Some(Mapped::Fan(k)) if !map.is_fan(k))
-            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)))
+            || matches!(map.get(h), Some(Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_)))
     };
     // Device tag texts and terminal labels are left out the same way when changed or
     // copied with other objects; erasing one erases its symbol (below).
@@ -558,6 +560,10 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
         if skipped.iter().all(|h| end_name(cx.map, *h) || copied_source(h, &end_name)) {
             return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED));
         }
+        let order = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::WireOrder(_)));
+        if skipped.iter().all(|h| order(cx.map, *h) || copied_source(h, &order)) {
+            return Err(ProjectError::refused(ecad_electrical::wires::ORDER_DERIVED));
+        }
         return Err(ProjectError::refused(if tags_only {
             ecad_electrical::devices::TAG_DERIVED
         } else if labels_only {
@@ -598,10 +604,12 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                 counts[2] += 1;
             }
             // Left out (above); drawn again from the document.
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_))
+                if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
             Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
+            Some(Mapped::WireOrder(_)) => return Err(ProjectError::refused(ecad_electrical::wires::ORDER_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => {
                 erased_labels.insert(k);
             }
@@ -712,10 +720,12 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
                     counts[1] += 1;
                 }
             }
-            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_)) if skipped.contains(h) => {}
+            Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_))
+                if skipped.contains(h) => {}
             Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
             Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
+            Some(Mapped::WireOrder(_)) => return Err(ProjectError::refused(ecad_electrical::wires::ORDER_DERIVED)),
             Some(Mapped::Panel(PanelObject::Label(k))) => dragged_labels.entry(k).or_default().push(*h),
             Some(Mapped::Panel(_)) => return Err(ProjectError::refused(ecad_electrical::panel::PANEL_DERIVED)),
             Some(m @ Mapped::DeviceReference(_)) => {
@@ -1042,6 +1052,7 @@ fn copy_batch(
             Some(Mapped::Frame(_)) => return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED)),
             Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
             Some(Mapped::EndName(_)) => return Err(ProjectError::refused(ecad_electrical::wires::END_NAME_DERIVED)),
+            Some(Mapped::WireOrder(_)) => return Err(ProjectError::refused(ecad_electrical::wires::ORDER_DERIVED)),
             _ => {}
         }
         src_doc = Some(doc);

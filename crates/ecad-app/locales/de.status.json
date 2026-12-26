@@ -6087,10 +6087,6 @@
     "en": "Book order",
     "status": "draft"
   },
-  "publish.bookmarks_and_cross_reference_links": {
-    "en": "Bookmarks and cross-reference links",
-    "status": "draft"
-  },
   "publish.changed_since_the_last_release": {
     "en": "Changed since the last release",
     "status": "draft"
@@ -7059,18 +7055,6 @@
     "en": "Pages and sheets",
     "status": "draft"
   },
-  "settings.project.approved_by": {
-    "en": "Approved by",
-    "status": "draft"
-  },
-  "settings.project.checked_by": {
-    "en": "Checked by",
-    "status": "draft"
-  },
-  "settings.project.comes_with_people_and_approval": {
-    "en": "Comes with people and approval",
-    "status": "draft"
-  },
   "settings.project.comes_with_project_details": {
     "en": "Comes with project details",
     "status": "draft"
@@ -7103,10 +7087,6 @@
     "en": "Drawing no.",
     "status": "draft"
   },
-  "settings.project.drawn_by": {
-    "en": "Drawn by",
-    "status": "draft"
-  },
   "settings.project.drop_an_image_comes_later": {
     "en": "Drop an image: comes later",
     "status": "draft"
@@ -7135,14 +7115,6 @@
     "en": "{n}  of {pages}",
     "status": "draft"
   },
-  "settings.project.name_at_release": {
-    "en": "Name, at release",
-    "status": "draft"
-  },
-  "settings.project.nobody_checked_checked_and_approved": {
-    "en": "Nobody · Checked · Checked and approved",
-    "status": "draft"
-  },
   "settings.project.optional_prints_on_the_cover_sheet": {
     "en": "Optional, prints on the cover sheet",
     "status": "draft"
@@ -7151,16 +7123,8 @@
     "en": "Other properties",
     "status": "draft"
   },
-  "settings.project.people_and_approval": {
-    "en": "People and approval",
-    "status": "draft"
-  },
   "settings.project.property": {
     "en": "+ Property",
-    "status": "draft"
-  },
-  "settings.project.release_needs": {
-    "en": "Release needs",
     "status": "draft"
   },
   "settings.project.set_in_pages_and_sheets": {

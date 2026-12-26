@@ -168,6 +168,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::channel::Plcchannel>(),
     Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
     Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
+    Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
@@ -204,6 +205,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<device::Symbols>(),
     Entry::of::<device::Devices>(),
     Entry::of::<device::Tagsettings>(),
+    Entry::of::<ecad_electrical::devices::commands::network_connection::Networkconnection>(),
     Entry::of::<ecad_electrical::devices::commands::point_role::Pointrole>(),
     Entry::of::<ecad_electrical::devices::commands::point_wires::Pointwires>(),
     Entry::of::<ecad_electrical::devices::commands::point_not_used::Pointnotused>().interactive(crate::devices::point_interact::pointnotused),
@@ -223,6 +225,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
+    Entry::of::<ecad_electrical::wires::commands::order::Wireorder>().interactive(crate::wires::interact::wireorder),
     Entry::of::<net::Potential>(),
     Entry::of::<net::Wiretype>(),
     Entry::of::<net::Wiresettings>(),
@@ -274,6 +277,8 @@ fn base_specs() -> Vec<CommandSpec> {
             .interactive(crate::devices::interact::place)
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
+        CommandSpec::new("duplicatepage", "Duplicate Page", crate::commands::input::typed::<crate::pages::commands::duplicate::Duplicatepage>)
+            .noundo(),
         CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
         CommandSpec::new("deleteenclosure", "Delete Enclosure", crate::commands::input::typed::<crate::pages::commands::pages::Deleteenclosure>)
             .noundo(),
@@ -426,6 +431,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
         [
             crate::wires::commands::TYPED,
             crate::pages::commands::sheets::TYPED,
+            crate::pages::commands::duplicate::TYPED,
             crate::reports::commands::TYPED,
             crate::export::commands::TYPED,
             crate::styles::commands::TYPED,

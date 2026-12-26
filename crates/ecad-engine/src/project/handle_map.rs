@@ -36,13 +36,16 @@ pub enum Mapped {
     /// nothing (unlink with `unlinksymbols`); it is left out of an edit with other objects, and an edit of it alone is
     /// refused.
     SymbolLink(DeviceId, u32),
-    /// A ring of a T's dot, by the route that ends on another route: computed,
+    /// A T's dot, or a part of its angle, by the route that ends on another route: computed,
     /// not an item. Left out of an edit that also touches other objects; an edit of it alone is
     /// refused.
     Tee(ecad_model::RouteId),
     /// A potential's name at an open end, by the route that ends there: computed, not an item. Left out of an edit that
     /// also touches other objects; an edit of it alone is refused.
     EndName(ecad_model::RouteId),
+    /// A wire order number, by the route that ends there: computed, not an item. Left out of an edit that also touches
+    /// other objects; an edit of it alone is refused.
+    WireOrder(ecad_model::RouteId),
     /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
     /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
     Panel(crate::panel::draw::PanelObject),
@@ -79,6 +82,8 @@ pub struct HandleMap {
     labels: BTreeMap<(RepresentationId, u8), (WireId, Handle)>,
     /// Potentials' names at open ends: (route, end) → handle.
     end_names: BTreeMap<(ecad_model::RouteId, u8), Handle>,
+    /// Wire order numbers: (route, end) → handle.
+    wire_order: BTreeMap<(ecad_model::RouteId, u8), Handle>,
     /// The sheet frame's parts: index → handle.
     frame: BTreeMap<u32, Handle>,
     /// Device cross-references: (contact or head representation, part index) → handle.
@@ -99,7 +104,7 @@ pub struct HandleMap {
     /// The further pieces of a core line drawn broken under a twist mark: (its item, piece from 1) → handle. Each
     /// maps to its item, so picking a piece picks the line.
     pieces: BTreeMap<(ecad_model::ItemId, u32), Handle>,
-    /// The rings of the T dots, (route, end index, ring) → handle.
+    /// The parts of the T's, (route, end index, part) → handle.
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
     /// A panel layout page's parts: (what it draws, index) → handle.
     panel: BTreeMap<(crate::panel::draw::PanelObject, u32), Handle>,
@@ -259,9 +264,9 @@ impl HandleMap {
         self.symbol_links.insert((device, group, index), h);
         self.by_handle.insert(h, Mapped::SymbolLink(device, group));
     }
-    /// The handle of ring `ring` of the T dot at end `end` of route `r`.
-    pub fn tee(&self, r: ecad_model::RouteId, end: u8, ring: u8) -> Option<Handle> {
-        self.tees.get(&(r, end, ring)).copied()
+    /// The handle of part `part` of the T at end `end` of route `r`.
+    pub fn tee(&self, r: ecad_model::RouteId, end: u8, part: u8) -> Option<Handle> {
+        self.tees.get(&(r, end, part)).copied()
     }
     /// The handle of part `index` of what `of` draws on a panel layout page.
     pub fn panel(&self, of: crate::panel::draw::PanelObject, index: u32) -> Option<Handle> {
@@ -279,8 +284,8 @@ impl HandleMap {
     pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
         self.panel.range((of, 0)..=(of, u32::MAX)).map(|(_, h)| *h).collect()
     }
-    pub fn insert_tee(&mut self, r: ecad_model::RouteId, end: u8, ring: u8, h: Handle) {
-        self.tees.insert((r, end, ring), h);
+    pub fn insert_tee(&mut self, r: ecad_model::RouteId, end: u8, part: u8, h: Handle) {
+        self.tees.insert((r, end, part), h);
         self.by_handle.insert(h, Mapped::Tee(r));
     }
     /// The handle of the potential's name at end `end` of route `r`.
@@ -291,7 +296,15 @@ impl HandleMap {
         self.end_names.insert((r, end), h);
         self.by_handle.insert(h, Mapped::EndName(r));
     }
-    /// Every handle of a T dot's ring.
+    /// The handle of the wire order number at end `end` of route `r`.
+    pub fn wire_order(&self, r: ecad_model::RouteId, end: u8) -> Option<Handle> {
+        self.wire_order.get(&(r, end)).copied()
+    }
+    pub fn insert_wire_order(&mut self, r: ecad_model::RouteId, end: u8, h: Handle) {
+        self.wire_order.insert((r, end), h);
+        self.by_handle.insert(h, Mapped::WireOrder(r));
+    }
+    /// Every handle of a T's parts.
     pub fn tee_handles(&self) -> impl Iterator<Item = Handle> + '_ {
         self.tees.values().copied()
     }
@@ -375,6 +388,7 @@ impl HandleMap {
                 + self.dashes.len()
                 + self.tees.len()
                 + self.end_names.len()
+                + self.wire_order.len()
                 + self.panel.len()
                 + self.images.len()
             && self.dash_routes.len() == self.dashes.len()
@@ -396,6 +410,7 @@ impl HandleMap {
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
             && self.end_names.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::EndName(*r)))
+            && self.wire_order.iter().all(|((r, _), h)| self.by_handle.get(h) == Some(&Mapped::WireOrder(*r)))
             && self.images.iter().all(|(id, h)| self.by_handle.get(h) == Some(&Mapped::Image(*id)))
             && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }

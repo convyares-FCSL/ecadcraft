@@ -56,7 +56,7 @@ pub struct PaletteRow {
 }
 
 /// The palette.
-pub const PALETTE: [PaletteRow; 15] = [
+pub const PALETTE: [PaletteRow; 16] = [
     PaletteRow { label: "Project name", drops: Drops::Fields(&[("project:title", "Project")]), chip: "project" },
     PaletteRow { label: "Drawing number", drops: Drops::Fields(&[("project:drawing_number", "Drawing no.")]), chip: "project" },
     PaletteRow { label: "Customer", drops: Drops::Fields(&[("project:customer", "Customer")]), chip: "project" },
@@ -70,6 +70,15 @@ pub const PALETTE: [PaletteRow; 15] = [
     PaletteRow {
         label: "Drawn, checked, approved",
         drops: Drops::Fields(&[("revision:drawn", "Drawn"), ("revision:checked", "Checked"), ("revision:approved", "Approved")]),
+        chip: "people",
+    },
+    PaletteRow {
+        label: "Drawn, checked, approved dates",
+        drops: Drops::Fields(&[
+            ("revision:drawn_date", "Drawn date"),
+            ("revision:checked_date", "Checked date"),
+            ("revision:approved_date", "Approved date"),
+        ]),
         chip: "people",
     },
     PaletteRow { label: "Revision table, 4 rows", drops: Drops::Table, chip: "revision" },

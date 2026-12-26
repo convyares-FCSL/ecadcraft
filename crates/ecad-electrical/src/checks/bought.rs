@@ -515,7 +515,7 @@ impl Scope {
                 // its own has its device's.
                 if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
                     self.devices.extend(doc.all_sub_parts_of(*id));
-                    if crate::plc::slot_kind_of(doc, *id).is_some_and(crate::plc::node::SlotKind::is_head) {
+                    if crate::plc::edit::node_of(doc, *id).is_some() {
                         self.all_devices = true;
                     }
                 }

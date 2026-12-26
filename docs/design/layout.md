@@ -84,7 +84,7 @@ ecad-model/src/
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
                    plc, power, wire, route, aid, loose_part, panel, underlay, image, title_block, user, role, styles/
-  connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
+  connectivity/    connectivity, jumper_bars, wire_order, wire_run, wire_walk, source, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
   palette/         the canvas palette: line weights, markers, sheet colours, wire colours, the sheet font

@@ -5,8 +5,8 @@ use ecad_model::Word;
 use ecad_model::naming::keys::{Holder, is_reserved_on};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::plc::{
-    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, ChannelSafety, CommLink, CommRole, DigitalSignal, Drive, DriveKind, NetAddress,
-    NodeHead, PlcNode, PlcSlot, PlcType, Protocol, SafeState, Signal, SystemKind,
+    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, ChannelSafety, CommRole, Cpu, DigitalSignal, Drive, DriveKind, PlcNode, PlcSlot,
+    PlcType, SafeState, Signal, SystemKind,
 };
 use ecad_model::objects::signal_range::{EngineeringUnit, RangeError, SignalRange};
 use ecad_model::{DeviceId, DeviceType};
@@ -25,13 +25,7 @@ const PT100: Signal = Signal::AnalogIn(AnalogSignal::Pt100);
 #[test]
 fn nodes_and_slots_round_trip() {
     round_trip(&DeviceType::PlcNode(PlcNode::default()));
-    round_trip(&DeviceType::PlcNode(PlcNode {
-        network: Text::new("Line 1").ok(),
-        address: NetAddress::parse("10.0.0.7"),
-        head: NodeHead::Coupler { protocol: Protocol::Ethercat, cpu: None },
-        address_style: Some(AddressStyle::ByteBit),
-        ..PlcNode::default()
-    }));
+    round_trip(&DeviceType::PlcNode(PlcNode { cpu: Some(DeviceId::from(9u128)), address_style: Some(AddressStyle::ByteBit), ..PlcNode::default() }));
     let mut g = ChannelGroup::new(DI, 16);
     g.channels.insert(
         3,
@@ -54,14 +48,12 @@ fn nodes_and_slots_round_trip() {
     m.address.start.input = Some(12);
     round_trip(&DeviceType::PlcSlot(m));
     for t in [
+        PlcType::Cpu(Cpu { family: Text::new("S7-1500").ok() }),
+        PlcType::Coupler,
         PlcType::IoLink,
         PlcType::Position,
         PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
-        PlcType::Communication(CommLink {
-            protocol: Protocol::ModbusTcp,
-            role: CommRole::Gateway,
-            ports: vec![ecad_model::objects::plc::Port { name: Text::new("X1").ok() }],
-        }),
+        PlcType::Communication(CommRole::Gateway),
         PlcType::Measurement,
         PlcType::SafetyLogic,
         PlcType::System(SystemKind::EndCap),
@@ -69,7 +61,7 @@ fn nodes_and_slots_round_trip() {
     ] {
         round_trip(&DeviceType::PlcSlot(PlcSlot::new(t, Vec::new())));
     }
-    for w in Protocol::WORDS.iter().chain(AddressStyle::WORDS) {
+    for w in CommRole::WORDS.iter().chain(AddressStyle::WORDS) {
         assert!(!w.is_empty());
     }
     assert_eq!(AddressStyle::ByteBit.word(), "byte.bit");
@@ -79,11 +71,12 @@ fn nodes_and_slots_round_trip() {
 #[test]
 fn reading_is_strict() {
     for bad in [
-        r#"{"plc_node":{"head":{"cpu":{}},"colour":"red"}}"#,
-        r#"{"plc_node":{"head":{"gateway":{}}}}"#,
-        r#"{"plc_node":{"head":{"coupler":{"protocol":"fieldbus9"}}}}"#,
-        r#"{"plc_node":{"head":{"cpu":{}},"address":"300.1.1.1"}}"#,
-        r#"{"plc_node":{"head":{"cpu":{}},"address":"03"}}"#,
+        r#"{"plc_node":{"colour":"red"}}"#,
+        r#"{"plc_node":{"head":{"cpu":{}}}}"#,
+        // A slot's and a node's networks are the device's connections, never the type's.
+        r#"{"plc_slot":{"plc_type":{"coupler":{"protocol":"profinet"}}}}"#,
+        r#"{"plc_node":{"network":"Line 1"}}"#,
+        r#"{"plc_node":{"address":"10.0.0.7"}}"#,
         // A type names itself; its channels say what they carry, each a signal of one kind.
         r#"{"plc_slot":{"groups":[]}}"#,
         r#"{"plc_slot":{"plc_type":"teleport"}}"#,
@@ -180,16 +173,6 @@ fn the_replaced_keys_are_reserved() {
     // A node's own slots became its field too; a display choice stays a value.
     assert!(is_reserved_on(Holder::Device, "plc.slots"), "plc.slots");
     assert!(!is_reserved_on(Holder::Device, "plc.text.address.show"), "a registry entry stays a value");
-}
-
-/// A node's network address: an IPv4 address in its one written form, or a node number.
-#[test]
-fn network_addresses_read_strictly() {
-    assert_eq!(NetAddress::parse("192.168.0.10").map(|a| a.to_string()).as_deref(), Some("192.168.0.10"));
-    assert_eq!(NetAddress::parse("7"), Some(NetAddress::Node(7)));
-    for bad in ["300.1.1.1", "1.2.3", "1.2.3.4.5", "01.2.3.4", "65536", "x"] {
-        assert_eq!(NetAddress::parse(bad), None, "{bad}");
-    }
 }
 
 /// A PLC slot's channel point is keyed by its channel (`.0.in`). An old `I1.3` channel key is

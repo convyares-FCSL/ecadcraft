@@ -434,7 +434,7 @@ impl WiresView {
         for e in self.table.show(ui, &self.source) {
             match e {
                 TableEvent::GoTo { key, .. } | TableEvent::Open(key) => go = self.gos.get(key).copied().flatten(),
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Commit { key, col: LENGTH, value } => typed = self.source.ids.get(key).map(|w| TypedLength { row: key, wire: *w, value }),
                 _ => {}
             }

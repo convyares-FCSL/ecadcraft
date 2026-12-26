@@ -422,8 +422,7 @@ fn preview_and_click_agree_inside_and_outside_the_aperture() {
             let off = pixels * px / std::f64::consts::SQRT_2;
             let at = Vec2::new(105.0 + off, -off);
             h.s.cursor = at;
-            let preview = h.s.preview(at);
-            let shows = preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value.contains("A2")));
+            let shows = h.s.says(at).is_some_and(|w| w.text.contains("A2"));
             assert_eq!(shows, inside, "{tool} at {pixels} px: preview");
             click(&mut h, at);
             if h.s.running.is_some() {
@@ -672,7 +671,7 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     let px = h2.s.pixel_size();
     let near = Vec2::new(40.0 + 2.0 * px, 10.0);
     h2.s.cursor = near;
-    assert!(h2.s.preview(near).iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-> 1")));
+    assert!(h2.s.says(near).is_some_and(|w| w.text == "-> 1"));
     click(&mut h2, near);
     end_wire_tool(&mut h2);
     assert!(h2.s.running.is_none());

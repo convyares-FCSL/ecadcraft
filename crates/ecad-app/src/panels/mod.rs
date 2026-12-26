@@ -671,7 +671,7 @@ impl App {
                                         TableEvent::GoTo { key, .. } => {
                                             open_page = v.enclosures.rows.get(key).and_then(|r| r.page.as_ref().map(|p| p.0));
                                         }
-                                        TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                                        TableEvent::Export(what) => crate::workspace::export(ui, what),
                                         _ => {}
                                     }
                                 }
@@ -723,8 +723,8 @@ impl App {
                             ui.allocate_ui(vec2(inside, h), |ui| {
                                 ui.set_min_height(h);
                                 for e in v.contents_table.show(ui, &v.contents) {
-                                    if let TableEvent::Export(csv) = e {
-                                        crate::workspace::copy_csv(ui, csv);
+                                    if let TableEvent::Export(what) = e {
+                                        crate::workspace::export(ui, what);
                                     }
                                 }
                             });

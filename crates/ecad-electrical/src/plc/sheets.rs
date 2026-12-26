@@ -48,7 +48,7 @@ pub fn pack(rows: &[usize], head: f64, row: f64, gap: f64, height: f64) -> Vec<V
 }
 
 /// [`pack`] for groups of rows of their own heights, where the head of group `g` costs `head(g, first on its sheet)`.
-fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
+pub(crate) fn pack_rows(groups: &[Vec<f64>], head: impl Fn(usize, bool) -> f64, gap: f64, height: f64) -> Vec<Vec<Seg>> {
     let mut sheets: Vec<Vec<Seg>> = vec![Vec::new()];
     let mut used = 0.0;
     let eps = 1e-9;
@@ -128,19 +128,11 @@ fn joined(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
-/// `Node -N01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 · Manufacturer Acme`: what is not set is
-/// left out.
+/// `Node -N01 · Location +CP1 · Network Line 1 · Address 192.168.0.10`: what is not set is left out.
 pub fn node_heading(lang: Language, node: Option<&crate::plc::NodeData>) -> String {
     let Some(n) = node else { return lang.say("In no node").to_string() };
     let said = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("{} {v}", lang.say(name)));
-    joined([
-        Some(format!("{} {}", lang.say("Node"), n.tag)),
-        Some(format!("{} {}", lang.say(overview::HEAD), lang.say(n.ty.shown()))),
-        said("Location", &n.location),
-        said("Network", &n.network),
-        said("Address", &n.address),
-        said("Manufacturer", &n.manufacturer),
-    ])
+    joined([Some(format!("{} {}", lang.say("Node"), n.tag)), said("Location", &n.location), said("Network", &n.network), said("Address", &n.address)])
 }
 
 /// `Slot 2 · -N01S02 · DQ 16 · Acme · <part number> · 9 used, 1 reserved, 6 spare`.
@@ -219,10 +211,10 @@ pub(crate) fn node_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
     node_pack(plc, r - l, t - b).1.len().max(1)
 }
 
-/// `-N01 · CPU · <part number> · 32 slots, 6 used`.
+/// `-N01 · <description> · 32 slots, 6 used`.
 pub fn node_sheet_heading(lang: Language, plc: &Plc, node: &crate::plc::NodeData) -> String {
-    let mut parts = vec![node.tag.clone(), lang.say(node.ty.shown()).to_string()];
-    if let Some(p) = &node.manufacturer_part_no {
+    let mut parts = vec![node.tag.clone()];
+    if let Some(p) = &node.description {
         parts.push(p.clone());
     }
     parts.push(lang.said(&plc.slot_count(node).words()));
@@ -249,17 +241,13 @@ pub(crate) fn node_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     let mut push = |node: &str, t: &Tile| {
         // What it is and what it is for, each on its own: a tile shows one or the other.
         let (ty, description) = match t.kind {
-            TileKind::Node(r) => plc.nodes.get(&r).map(|r| (lang.say(r.ty.shown()).to_string(), r.description.clone())),
             TileKind::Slot(x) => plc.slots.get(&x).map(|x| (x.type_shown(lang).to_string(), x.description.clone())),
             TileKind::Free => None,
         }
         .map_or_else(Default::default, |(ty, d)| (ty, d.unwrap_or_default()));
         rows.push(vec![
             c(node.to_string()),
-            c(match t.kind {
-                TileKind::Node(_) => lang.say(&t.head).to_string(),
-                TileKind::Slot(_) | TileKind::Free => t.slot_number.map(|s| s.to_string()).unwrap_or_default(),
-            }),
+            c(t.slot_number.map(|s| s.to_string()).unwrap_or_default()),
             c(if t.kind == TileKind::Free { String::new() } else { t.tag.clone() }),
             c(ty),
             c(description),
@@ -280,9 +268,11 @@ pub(crate) fn node_csv(doc: &Document, plc: &Plc) -> Option<crate::reports::Tabl
     for t in overview::no_node_tiles(doc, plc) {
         push("", &t);
     }
-    Some(Table {
+    let table = Table {
         names: Vec::new(),
+        units: Vec::new(),
         headers: vec!["Node", "Slot", "Tag", "PLC type", "Description", "Addresses", "Channels", "Used", "Reserved", "Spare", "Not used", "Place"],
         rows,
-    })
+    };
+    Some(table.with_counts(&["Slot", "Channels", "Used", "Reserved", "Spare", "Not used"]))
 }

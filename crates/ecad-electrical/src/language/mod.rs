@@ -120,7 +120,7 @@ impl Prints for Language {
             .collect();
         let cell = |c: Cell| Cell { text: self.cell(&c), ..c };
         let rows = table.rows.into_iter().map(|r| r.into_iter().map(cell).collect()).collect();
-        Table { names, rows, headers: table.headers }
+        Table { names, rows, headers: table.headers, units: table.units }
     }
 }
 

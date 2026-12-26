@@ -28,6 +28,7 @@ pub mod rating;
 pub mod text;
 pub mod wire;
 
+pub use crate::objects::slot_terminals::PlcPart;
 pub use cable::CableType;
 pub use frame::FrameStyle;
 pub use gland::GlandType;
@@ -102,6 +103,8 @@ crate::word_enum! {
         Page,
         #[strum(serialize = "parttype")]
         PartType,
+        #[strum(serialize = "plcpart")]
+        PlcPart,
         #[strum(serialize = "ratingtable")]
         RatingTable,
         Text,
@@ -285,6 +288,7 @@ impl StyleRecord {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -306,6 +310,9 @@ pub enum StyleBody {
     Page(PageType),
     #[serde(rename = "parttype")]
     PartType(ListedPartType),
+    /// A PLC part, by its Manufacturer Part No, with its terminals.
+    #[serde(rename = "plcpart")]
+    PlcPart(PlcPart),
     #[serde(rename = "ratingtable")]
     RatingTable(RatingTable),
     Text(TextStyle),
@@ -322,6 +329,7 @@ impl StyleBody {
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
             StyleCatalogue::Page => StyleBody::Page(PageType::default()),
             StyleCatalogue::PartType => StyleBody::PartType(ListedPartType::default()),
+            StyleCatalogue::PlcPart => StyleBody::PlcPart(PlcPart::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
             StyleCatalogue::HeatTransfer => StyleBody::HeatTransfer(HeatTransferEntry::default()),
             StyleCatalogue::Text => StyleBody::Text(TextStyle::default()),
@@ -338,6 +346,7 @@ impl StyleBody {
             StyleBody::Location(_) => StyleCatalogue::Location,
             StyleBody::Page(_) => StyleCatalogue::Page,
             StyleBody::PartType(_) => StyleCatalogue::PartType,
+            StyleBody::PlcPart(_) => StyleCatalogue::PlcPart,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
             StyleBody::HeatTransfer(_) => StyleCatalogue::HeatTransfer,
             StyleBody::Text(_) => StyleCatalogue::Text,
@@ -352,6 +361,7 @@ impl StyleBody {
             StyleBody::Gland(g) => g.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::PartType(ListedPartType {}) => Vec::new(),
+            StyleBody::PlcPart(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::HeatTransfer(h) => h.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Location(l) => l.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -368,6 +378,7 @@ impl StyleBody {
             StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
             StyleBody::PartType(ListedPartType {}) => true,
+            StyleBody::PlcPart(p) => *p == PlcPart::default(),
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
             StyleBody::HeatTransfer(h) => *h == HeatTransferEntry::default(),
             StyleBody::Location(l) => *l == LocationStyle::default(),
@@ -392,6 +403,7 @@ impl StyleBody {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -408,6 +420,7 @@ impl StyleBody {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -424,6 +437,7 @@ impl StyleBody {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
@@ -441,9 +455,15 @@ impl StyleBody {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Wire(_) => None,
         }
+    }
+
+    /// Its PLC part, if it is one.
+    pub fn plc_part(&self) -> Option<&PlcPart> {
+        if let StyleBody::PlcPart(p) = self { Some(p) } else { None }
     }
 
     /// Its wire type, if it is one.
@@ -457,6 +477,7 @@ impl StyleBody {
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
             | StyleBody::PartType(_)
+            | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
             | StyleBody::Text(_) => None,
         }

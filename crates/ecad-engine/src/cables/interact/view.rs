@@ -45,7 +45,7 @@ pub(crate) fn cable_named(doc: &ecad_model::Document, m: Mapped) -> Result<Cable
             _ => Err(NOT_A_CABLE),
         },
         Mapped::Label(w) => doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE),
-        Mapped::Tee(r) | Mapped::EndName(r) => {
+        Mapped::Tee(r) | Mapped::EndName(r) | Mapped::WireOrder(r) => {
             let w = ecad_electrical::wires::routes::cabled_wire(doc, r).ok_or(WIRE_NOT_IN_CABLE)?;
             doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE)
         }

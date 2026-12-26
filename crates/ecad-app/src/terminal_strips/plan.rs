@@ -701,7 +701,7 @@ impl TerminalStripPlanView {
                         out.push(ListAction::GoTo(pg, at));
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col, .. } => {
                     if let Some(PlanRow::Block { row, .. }) = self.source.row(key) {
                         out.extend(open_on(row, col).map(ListAction::JoinEnd));

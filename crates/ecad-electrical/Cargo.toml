@@ -28,6 +28,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 
 # Lists a person has as an .xlsx (`lists`): read only.
 calamine = { version = "0.39.0", default-features = false }
+# Lists written as an .xlsx: the version and features calamine brings.
+zip = { version = "9.2.0", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 # Folds the app's `locales/pending/*.json` into one file the catalogs read.

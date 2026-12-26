@@ -10,7 +10,7 @@ use crate::shell::app::App;
 use crate::shell::pick::{OUTPUTS, PathSpec, path_field};
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::locations::designations::{Aspect, entries};
-use ecad_electrical::reports::commands::labels::{LabelCount, MAX_QUANTITY};
+use ecad_electrical::reports::commands::labels::{LabelCount, MAX_QTY};
 use ecad_electrical::reports::labels::{LabelKind, Scope, WireLabel};
 use ecad_model::Word;
 use ecad_text_macros::tr;
@@ -25,7 +25,7 @@ pub const DIALOG: &str = "ecad.labels";
 pub const TICK: &str = "ecad.labels.tick";
 pub const LOCATION: &str = "ecad.labels.location";
 pub const WIRE_LABEL: &str = "ecad.labels.wire_label";
-pub const QUANTITY: &str = "ecad.labels.quantity";
+pub const QTY: &str = "ecad.labels.qty";
 pub const FOLDER: &str = "ecad.labels.folder";
 pub const EXPORT: &str = "ecad.labels.export";
 pub const CLOSE: &str = "ecad.labels.close";
@@ -44,7 +44,7 @@ pub struct LabelsDialog {
     pub location: Option<String>,
     pub wire_label: WireLabel,
     /// How many of each label, as typed.
-    pub quantity: String,
+    pub qty: String,
     pub folder: String,
     /// What each file's name starts with.
     stem: String,
@@ -85,10 +85,10 @@ fn kind_words(k: LabelKind) -> &'static str {
     }
 }
 
-/// How many labels `c` gives at `quantity` of each, and what has none.
-fn count_words(c: &LabelCount, quantity: usize) -> String {
-    let n = (c.labels * quantity).to_string();
-    let n = if c.labels * quantity == 1 { tr!("reports.labels.n1_label").to_string() } else { tr!("reports.labels.n_labels", n = n) };
+/// How many labels `c` gives at `qty` of each, and what has none.
+fn count_words(c: &LabelCount, qty: usize) -> String {
+    let n = (c.labels * qty).to_string();
+    let n = if c.labels * qty == 1 { tr!("reports.labels.n1_label").to_string() } else { tr!("reports.labels.n_labels", n = n) };
     if c.unnamed == 0 {
         return n;
     }
@@ -106,7 +106,7 @@ impl LabelsDialog {
             ticked: LabelKind::ALL.iter().copied().collect(),
             location: None,
             wire_label: WireLabel::default(),
-            quantity: "1".into(),
+            qty: "1".into(),
             folder,
             stem,
             counts: Vec::new(),
@@ -116,15 +116,15 @@ impl LabelsDialog {
         }
     }
 
-    /// The quantity typed, when it is one.
+    /// The qty typed, when it is one.
     fn number(&self) -> Option<u32> {
-        self.quantity.trim().parse().ok().filter(|n| (1..=MAX_QUANTITY).contains(n))
+        self.qty.trim().parse().ok().filter(|n| (1..=MAX_QTY).contains(n))
     }
 
     /// Why nothing can be exported.
     fn greyed(&self) -> Option<&'static str> {
         if self.number().is_none() {
-            return Some(tr!("reports.labels.quantity_is"));
+            return Some(tr!("reports.labels.qty_is"));
         }
         if self.folder.trim().is_empty() {
             return Some(tr!("reports.labels.choose_a_folder"));
@@ -154,11 +154,11 @@ impl LabelsDialog {
         });
         let label = tr!("reports.labels.of_each");
         prim::property_row(ui, label, |ui| {
-            let bad = self.number().is_none().then(|| tr!("reports.labels.quantity_is"));
-            TextEntry::new(&mut self.quantity, label).author_id(QUANTITY).number("").invalid(bad).width(NUMBER_W).show(ui);
+            let bad = self.number().is_none().then(|| tr!("reports.labels.qty_is"));
+            TextEntry::new(&mut self.qty, label).author_id(QTY).number("").invalid(bad).width(NUMBER_W).show(ui);
         });
         ui.add_space(space::S);
-        let quantity = self.number().unwrap_or(1) as usize;
+        let qty = self.number().unwrap_or(1) as usize;
         for kind in LabelKind::ALL {
             ui.horizontal(|ui| {
                 let mut on = self.ticked.contains(kind);
@@ -177,7 +177,7 @@ impl LabelsDialog {
                     };
                 }
                 match self.counts.iter().find(|c| c.kind == *kind) {
-                    Some(c) => prim::body(ui, &count_words(c, quantity), true),
+                    Some(c) => prim::body(ui, &count_words(c, qty), true),
                     None => prim::body(ui, tr!("checks.panel.running"), true),
                 };
             });
@@ -218,11 +218,11 @@ impl LabelsDialog {
 impl App {
     /// Open the Labels dialog. The files go beside the project's other exports.
     pub fn open_labels(&mut self) {
-        let Some(p) = self.project.clone() else { return };
-        let (folder, stem) =
-            p.read(&mut self.cad.session, |p, _| (ecad_engine::export::output_folder(p), ecad_engine::export::output_stem(p))).unwrap_or_default();
-        let folder = folder.map_or_else(|| self.in_default_folder(ecad_engine::export::OUTPUT_DIR), |f| f.to_string_lossy().into_owned());
-        self.dialogs.labels = Some(LabelsDialog::new(folder, stem));
+        if self.project.is_none() {
+            return;
+        }
+        let (folder, stem) = self.exports();
+        self.dialogs.labels = Some(LabelsDialog::new(folder.to_string_lossy().into_owned(), stem));
     }
 
     /// Count the labels again when the report models or the choices changed.
@@ -259,7 +259,7 @@ impl App {
     fn write_labels(&mut self, d: &LabelsDialog) -> Result<Vec<String>, AppError> {
         let p = self.project.clone().ok_or_else(|| AppError::refused(tr!("publish.no_project_is_open")))?;
         let folder = std::path::PathBuf::from(self.report_path(&d.folder)?);
-        let quantity = d.number().ok_or_else(|| AppError::refused(tr!("reports.labels.quantity_is")))?;
+        let qty = d.number().ok_or_else(|| AppError::refused(tr!("reports.labels.qty_is")))?;
         let files = p
             .read(&mut self.cad.session, |p, _| {
                 let (doc, o) = (p.ledger.document(), p.reports());
@@ -267,7 +267,7 @@ impl App {
                 let lang = Language::of(doc);
                 let file = |kind: &LabelKind| {
                     let rows = o.labels(doc, *kind, &scope).rows;
-                    let text = ecad_electrical::reports::labels::csv(&lang.table(o.label_table(*kind, &rows, quantity)));
+                    let text = ecad_electrical::reports::labels::csv(&lang.table(o.label_table(*kind, &rows, qty)));
                     (!rows.is_empty()).then(|| (kind.file(), text))
                 };
                 Ok::<_, ecad_electrical::CmdError>(d.ticked.iter().filter_map(file).collect::<Vec<_>>())

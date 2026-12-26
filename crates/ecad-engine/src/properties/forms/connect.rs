@@ -3,11 +3,11 @@
 use super::{R, Safe, commit, end_name, not_a_point, other, safely};
 use crate::ProjectError;
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pick, pixel, pt, read, v2};
-use crate::pointer::preview::{ATTACHED_ACI, LOOSE_ACI, RING_PX, capture_preview, line_kind, preview_entity, ring_kind};
+use crate::pointer::preview::{ATTACHED_ACI, LOOSE_ACI, RING_PX, capture_preview, capture_says, line_kind, preview_entity, ring_kind};
 use crate::project::Mapped;
 use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::{End, Pt, RouteId, Subject};
 use serde_json::json;
@@ -112,6 +112,10 @@ impl Interactive for ConnectForm {
             }
             _ => Vec::new(),
         }
+    }
+    /// The connection point a click would connect to.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        self.end.is_some().then(|| capture_says(s, cursor)).flatten()
     }
     /// The end a click would choose, or the connection point a click would connect to.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {

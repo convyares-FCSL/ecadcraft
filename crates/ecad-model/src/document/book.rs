@@ -296,6 +296,13 @@ pub fn folder_depth(doc: &Document, folder: FolderId) -> Option<usize> {
     Some(depth)
 }
 
+/// The folders `page` is in, the outermost first.
+pub fn folder_path(doc: &Document, page: PageId) -> Vec<FolderId> {
+    let mut out: Vec<FolderId> = std::iter::successors(folder_of(doc, page), |f| doc.folders.get(f)?.parent).take(MAX_FOLDER_DEPTH).collect();
+    out.reverse();
+    out
+}
+
 /// Most characters of a page number.
 pub const MAX_PAGE_NO_CHARS: usize = 12;
 

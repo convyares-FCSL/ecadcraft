@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use crate::references::commands::cables::{Cablegoto, CablegotoParams};
 use ecad_canvas::doc::{Entity, EntityKind, Handle};
 use ecad_canvas::geom::Vec2;
-use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::Point;
 use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablecontinue, CablecontinueParams, Cablereference};
 use ecad_model::connectivity::derive::CableReference;
@@ -17,7 +17,7 @@ use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
 
 use crate::cables::interact::view::{NOTHING_THERE, cable_named};
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
-use crate::pointer::preview::{cursor_words, line_kind, preview_entity, preview_text, ring_kind};
+use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
 use crate::properties::forms::{R, Safe, not_a_point, other, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
@@ -397,8 +397,18 @@ impl Interactive for Continue {
         out.push(line_kind(plan.slash.0, plan.slash.1));
         out
     }
-    /// Step 2: the ring and the live text this end will show; step 3: the ring at the point and
-    /// how many wires continue, beside the cursor.
+    /// Step 3: how many wires continue.
+    fn says(&self, s: &Session, cursor: Vec2) -> Option<Says> {
+        let (k, at) = (self.cable?, self.at.filter(|_| in_range(cursor))?);
+        let plan = self.plan(s, k, at, pt(cursor))?;
+        let n = plan.stubs.len();
+        let mut text = format!("-> {} continue", if n == 1 { "1 wire".to_string() } else { format!("{n} wires") });
+        if !plan.skipped.is_empty() {
+            text.push_str(&format!(", {} skipped", plan.skipped.len()));
+        }
+        Some(Says { text, refused: false })
+    }
+    /// The ring and the live text this end will show: at the cursor in step 2, at the point in step 3.
     fn preview_objects(&self, s: &Session, cursor: Vec2) -> Vec<Entity> {
         let Some(k) = self.cable else { return Vec::new() };
         if !in_range(cursor) {
@@ -409,23 +419,7 @@ impl Interactive for Continue {
         };
         match self.at {
             None => ring_and_text(s, pt(cursor), &text, orphan, false),
-            Some(at) => {
-                let mut out = ring_and_text(s, at, &text, orphan, cursor.x > at.x);
-                let Some(px) = pixel(s) else { return out };
-                let words = match self.plan(s, k, at, pt(cursor)) {
-                    Some(plan) => {
-                        let n = plan.stubs.len();
-                        let mut w = format!("-> {} continue", if n == 1 { "1 wire".to_string() } else { format!("{n} wires") });
-                        if !plan.skipped.is_empty() {
-                            w.push_str(&format!(", {} skipped", plan.skipped.len()));
-                        }
-                        w
-                    }
-                    None => "->".to_string(),
-                };
-                out.push(cursor_words(s, pt(cursor), px, words, false));
-                out
-            }
+            Some(at) => ring_and_text(s, at, &text, orphan, cursor.x > at.x),
         }
     }
 }

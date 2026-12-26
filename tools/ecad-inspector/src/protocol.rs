@@ -699,7 +699,7 @@ fn wires(d: &Document) -> Vec<Value> {
                 "net": w.net.to_string(),
                 "conductor": w.conductor.to_string(),
                 "net_order": w.net_order,
-                "order_fixed": w.order_fixed,
+                "order_from": w.order_from,
                 "size": w.size.map(|s| s.to_string()),
                 "colours": w.colours.as_ref().map(ToString::to_string),
                 "fixed": w.number_fixed(),

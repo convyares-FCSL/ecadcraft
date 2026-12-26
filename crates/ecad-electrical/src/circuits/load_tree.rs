@@ -36,7 +36,7 @@ use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::{Operator, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
-use super::trace::{contact_points, crossed, load_side, pair};
+use super::trace::{contact_points, crossed, pair};
 
 /// Most nets one source's walk visits.
 pub const MAX_TREE_NETS: usize = 4096;
@@ -294,7 +294,7 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
             DeviceType::Protection(_) => match protective_kind(doc, *c) {
                 Some(ProtectionKind::FuseBank) => {
                     let mut outs: Vec<String> =
-                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| load_side(ProtectionKind::FuseBank, l)).collect();
+                        doc.connection_points_of(*c).map(|(t, _)| label(doc, t)).filter(|l| ProtectionKind::FuseBank.load_side(l)).collect();
                     outs.sort_by_key(|l| (l.parse::<u32>().unwrap_or(u32::MAX), l.clone()));
                     outs.dedup();
                     out.extend(outs.into_iter().map(|o| (SourceKey { device: *c, output: Some(o) }, SourceType::FuseBankOutput)));
@@ -344,7 +344,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
         SourceType::FuseBankOutput => doc.connection_points_of(c).filter(|(t, _)| Some(label(doc, *t)) == key.output).map(|(t, _)| t).collect(),
         SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::MotorBreaker | SourceType::FuseTerminal => {
             let Some(kind) = protective_kind(doc, c) else { return Vec::new() };
-            doc.connection_points_of(c).filter(|(t, _)| load_side(kind, &label(doc, *t))).map(|(t, _)| t).collect()
+            doc.connection_points_of(c).filter(|(t, _)| kind.load_side(&label(doc, *t))).map(|(t, _)| t).collect()
         }
         SourceType::StripFuse => crate::terminal_strips::terminal_blocks::positions(doc, c)
             .into_iter()
@@ -370,7 +370,7 @@ pub(super) fn supply_side(doc: &Document, key: &SourceKey, ty: SourceType) -> Ve
     let Some(kind) = protective_kind(doc, key.device) else { return Vec::new() };
     let feeds =
         |x: &ecad_model::ConnectionPoint| ty != SourceType::FuseBankOutput || !x.protective_earth && x.polarity != Some(ecad_model::Polarity::Minus);
-    let points = doc.connection_points_of(key.device).filter(|(t, x)| !load_side(kind, &label(doc, *t)) && feeds(x));
+    let points = doc.connection_points_of(key.device).filter(|(t, x)| !kind.load_side(&label(doc, *t)) && feeds(x));
     points.map(|(t, _)| t).collect()
 }
 
@@ -441,11 +441,12 @@ pub(crate) fn lines(doc: &Document, key: &SourceKey, ty: SourceType, walk: &Walk
 }
 
 /// Whether device `c` draws current when reached: a load, motor, indicator, sensor, a coil or SSR
-/// input, a PLC node, or any device with a typed supply current.
+/// input, a CPU or bus coupler, a PLC slot with a typed power, or any device with a typed supply current.
 pub fn is_load(doc: &Document, c: DeviceId) -> bool {
     let Some(d) = doc.devices().get(&c) else { return false };
     match &d.device_type {
-        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcNode(_) => true,
+        DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) => true,
+        DeviceType::PlcSlot(m) => m.feeds_backplane() || m.power.is_some() || d.datasheet.power.usable().supply_current.is_some(),
         DeviceType::Switching(s) => {
             matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
         }
@@ -453,7 +454,7 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
-        | DeviceType::PlcSlot(_)
+        | DeviceType::PlcNode(_)
         | DeviceType::Busbar(_)
         | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
     }
@@ -472,8 +473,9 @@ enum Reach {
 }
 
 /// What reaching point `t` of device `c` means, which gives out at some points what it is fed at its supply point: a PNP
-/// sensor at its output, a PLC slot at its digital output channels. None for another device, and at another point of it. Of
-/// a slot with more than one supply point it is not known which feeds which channel.
+/// sensor at its output, a PLC slot at its digital output channels. None for another device, and at another point of it.
+/// Where a slot's terminals name its supply points, their supply groups say which feeds which channel; without them, of a
+/// slot with more than one it is not known.
 fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach> {
     use ecad_model::Polarity::Plus;
     use ecad_model::geometry::point::ChannelRole;
@@ -494,8 +496,21 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
     };
     let supply: BTreeSet<(ConnectionPointId, Option<&str>)> =
         points().filter(|(p, x)| x.polarity == Some(Plus) && !is_channel(doc, *p)).map(|(p, x)| (p, x.label.as_deref())).collect();
-    if supply.iter().map(|(_, l)| l).collect::<BTreeSet<_>>().len() != 1 {
-        return None;
+    let grouped = crate::plc::terminals::of(doc, c).is_some_and(|(t, _)| {
+        let named = |n: &str| supply.iter().any(|(_, l)| *l == Some(n));
+        t.supply_groups().iter().flat_map(|g| &g.terminals).any(|n| named(n.as_str()))
+    });
+    if grouped || supply.iter().map(|(_, l)| l).collect::<BTreeSet<_>>().len() != 1 {
+        let feeds = |out: ConnectionPointId, label: Option<&str>| {
+            let group = crate::plc::channels::point_of(doc, out).and_then(|(i, _)| crate::plc::terminals::fed_by(doc, c, i));
+            group.is_some_and(|g| g.iter().any(|n| Some(n.as_str()) == label))
+        };
+        if outs.contains(&t) {
+            return supply.iter().any(|(_, l)| feeds(t, *l)).then_some(Reach::Out);
+        }
+        let (_, label) = supply.iter().find(|(p, _)| *p == t)?;
+        let fed: Vec<ConnectionPointId> = outs.into_iter().filter(|o| feeds(*o, *label)).collect();
+        return (!fed.is_empty()).then_some(Reach::Through(c, fed));
     }
     if outs.contains(&t) {
         return Some(Reach::Out);
@@ -528,7 +543,7 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
         return Reach::Cross(drawn.side(side.other()).and_then(|m| m.get(&name)).cloned().unwrap_or_default());
     }
     if let Some(kind) = protective_kind(doc, c) {
-        if load_side(kind, &l) {
+        if kind.load_side(&l) {
             return Reach::Stop;
         }
         let keys = device_sources(doc, c).into_iter().map(|(k, _)| k).collect();
@@ -782,7 +797,8 @@ fn cross_to(
 pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
     let mut walk = Walk::default();
     if ty == SourceType::PlcBackplane {
-        for c in doc.plc_slots(key.device) {
+        let feeds = |c: &DeviceId| crate::plc::edit::slot_of(doc, *c).is_some_and(ecad_model::objects::plc::PlcSlot::feeds_backplane);
+        for c in doc.plc_slots(key.device).filter(|c| !feeds(c)) {
             walk.loads.insert(c, BTreeSet::new());
         }
     } else {

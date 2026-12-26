@@ -131,7 +131,7 @@ impl DeviceGroup {
             DeviceGroup::Load => load::FIELDS,
             DeviceGroup::Indicator => indicator::FIELDS,
             DeviceGroup::Connector => CONNECTOR_FIELDS,
-            DeviceGroup::PlcNode => PLC_NODE_FIELDS,
+            DeviceGroup::PlcNode => &[],
             DeviceGroup::PlcSlot => PLC_SLOT_FIELDS,
             DeviceGroup::Busbar => busbar::FIELDS,
             DeviceGroup::TerminalStrip | DeviceGroup::General => &[],
@@ -288,6 +288,12 @@ impl DeviceType {
         }
     }
 
+    /// Whether it is only the name of other devices together (a PLC node): it has no symbol, part or place in a panel of
+    /// its own.
+    pub fn is_collection(&self) -> bool {
+        matches!(self, DeviceType::PlcNode(_))
+    }
+
     /// The rating fields this device takes, in its group's order: those of [`DeviceGroup::rating_fields`] its kind has.
     /// What is offered for it and what is written on it both go by the field's `set`.
     pub fn rating_fields(&self) -> impl Iterator<Item = &'static RatingField> {
@@ -344,10 +350,9 @@ impl DeviceType {
             DeviceType::Load(l) => l.problem(),
             DeviceType::Indicator(i) => i.problem(),
             DeviceType::PowerSupply(p) => p.problem(),
-            DeviceType::PlcNode(r) => r.problem(),
             DeviceType::PlcSlot(m) => m.problem(),
             DeviceType::Busbar(b) => b.problem(),
-            DeviceType::General => None,
+            DeviceType::PlcNode(_) | DeviceType::General => None,
         }
     }
 
@@ -630,33 +635,31 @@ const CONNECTOR_MAX_MM2: f64 = 300.0;
 
 /// A connector's rating fields, all from its datasheet: it has no rating line of its own, so they
 /// show in the Device tab, answers and BOM columns.
-/// A PLC node's rating fields, all from its head's datasheet: it has no rating line.
-static PLC_NODE_FIELDS: &[RatingField] = &[
-    rating_field!("supply", "Supply", Datasheet, crate::geometry::units::RatedVoltage, DeviceType::PlcNode(r) => r.supply),
+/// A PLC slot's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
+static PLC_SLOT_FIELDS: &[RatingField] = &[
+    rating_field!("supply", "Supply", Datasheet, crate::geometry::units::RatedVoltage, DeviceType::PlcSlot(m) => m.supply),
+    rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcSlot(m) => m.power),
     rating_field!(
         "backplane_budget",
         "Backplane current supplied",
         Datasheet,
         crate::geometry::units::MilliAmps,
-        DeviceType::PlcNode(r) => r.backplane_budget
+        DeviceType::PlcSlot(m) => m.backplane_budget
     ),
-    rating_field!("power", "Power", Datasheet, crate::geometry::units::Watts, DeviceType::PlcNode(r) => r.power),
-];
-
-/// A PLC slot's rating fields, from its datasheet: it has no rating line. One can draw nothing from the backplane.
-static PLC_SLOT_FIELDS: &[RatingField] = &[RatingField {
-    word: "backplane_current",
-    label: "Backplane current",
-    source: FieldSource::Datasheet,
-    ty: fields::FieldType::SmallCurrent,
-    marker: Marker::None,
-    get: |t| if let DeviceType::PlcSlot(m) = t { fields::shown(m.backplane_current) } else { None },
-    set: |t, v| {
-        let DeviceType::PlcSlot(m) = t else { return Err(fields::FieldError::NotHere) };
-        fields::put_draw(&mut m.backplane_current, v)
+    RatingField {
+        word: "backplane_current",
+        label: "Backplane current",
+        source: FieldSource::Datasheet,
+        ty: fields::FieldType::SmallCurrent,
+        marker: Marker::None,
+        get: |t| if let DeviceType::PlcSlot(m) = t { fields::shown(m.backplane_current) } else { None },
+        set: |t, v| {
+            let DeviceType::PlcSlot(m) = t else { return Err(fields::FieldError::NotHere) };
+            fields::put_draw(&mut m.backplane_current, v)
+        },
+        reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
     },
-    reads: |v| fields::put_draw(&mut None, Some(v)).is_ok(),
-}];
+];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),

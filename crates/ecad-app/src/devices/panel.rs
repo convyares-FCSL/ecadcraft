@@ -564,7 +564,7 @@ impl DevicesPanel {
                             let mut room = (pr.left() - dx - 6.0).max(0.0);
                             // What a device drawn in part draws next; its description takes the room left. One on no page
                             // is known by its description: the symbol it places is in the tooltip.
-                            let undrawn = e.symbols.is_empty();
+                            let undrawn = e.is_unplaced();
                             if let Some(w) = crate::devices::place::row_words(&e.next).filter(|_| !undrawn) {
                                 let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
                                 let w = crate::pages::project_panel::cut_text(ui, &format!("+ {w}"), &small, room);
@@ -693,7 +693,7 @@ impl DevicesPanel {
         }
         let shown: Vec<usize> = self.list.entries.iter().enumerate().filter(|(_, e)| self.finds(e)).map(|(i, _)| i).collect();
         let (unplaced, placed): (Vec<usize>, Vec<usize>) =
-            shown.into_iter().partition(|i| self.list.entries.get(*i).is_some_and(|e| e.symbols.is_empty()));
+            shown.into_iter().partition(|i| self.list.entries.get(*i).is_some_and(ecad_electrical::devices::device_list::DeviceEntry::is_unplaced));
         let mut lines = Vec::new();
         if let Some(g) = &self.panel {
             let index: std::collections::HashMap<DeviceId, usize> = self.list.entries.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
@@ -923,7 +923,7 @@ impl DevicesPanel {
                         out.push(Action::SetDeviceProperty { component: key, key: k, value, conflict: None });
                     }
                 }
-                TableEvent::Export(csv) => crate::workspace::copy_csv(ui, csv),
+                TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { .. } => {}
             }
         }

@@ -1039,7 +1039,7 @@ pub struct IssuePlan {
 /// ([`IssuePlan`] is made on a release line only); `today` gives the date when the row has none.
 ///
 /// # Errors
-/// Off a release line, nothing done yet, Rev, Description or Drawn empty, or a rev used before:
+/// Off a release line, nothing done yet, Rev or Description empty, or a rev used before:
 /// in words, each with its way forward.
 pub fn plan_issue(
     ledger: &Ledger, refusal: Option<String>, before: &[Op], f: &RevisionFields, today: impl FnOnce() -> Option<String>,
@@ -1387,6 +1387,10 @@ pub struct RevisionRow {
     pub approved: String,
     /// The change request.
     pub ecr: String,
+    /// When it was drawn, checked and approved, `YYYY-MM-DD` (empty: unset).
+    pub drawn_date: String,
+    pub checked_date: String,
+    pub approved_date: String,
     /// Whether it was issued.
     pub issued: bool,
     /// The release folder, when it was issued by a release.
@@ -1402,13 +1406,33 @@ pub struct RevisionRow {
 
 impl RevisionRow {
     /// The row's own keys, which a custom column never shadows.
-    const OWN: [&str; 10] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr", "issued", "released", "checks_left_out"];
+    const OWN: [&str; 3] = ["issued", "released", "checks_left_out"];
 
     fn of(r: &Revision) -> RevisionRow {
-        let [rev, date, description, drawn, checked, approved, ecr] = r.fields.clone();
-        let custom = r.extra.iter().filter(|(k, _)| !RevisionRow::OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let [rev, date, description, drawn, checked, approved, ecr, drawn_date, checked_date, approved_date] = r.fields.clone();
+        let custom = r
+            .extra
+            .iter()
+            .filter(|(k, _)| !FIELDS.contains(&k.as_str()) && !RevisionRow::OWN.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         let checks_left_out = r.left_out.as_ref().and_then(crate::releases::release::left_out_words);
-        RevisionRow { rev, date, description, drawn, checked, approved, ecr, issued: r.issued, released: r.released.clone(), checks_left_out, custom }
+        RevisionRow {
+            rev,
+            date,
+            description,
+            drawn,
+            checked,
+            approved,
+            ecr,
+            drawn_date,
+            checked_date,
+            approved_date,
+            issued: r.issued,
+            released: r.released.clone(),
+            checks_left_out,
+            custom,
+        }
     }
 
     /// A text field by name: one of [`FIELDS`] or a custom column (none: the row has no such field).
@@ -1421,6 +1445,9 @@ impl RevisionRow {
             "checked" => &self.checked,
             "approved" => &self.approved,
             "ecr" => &self.ecr,
+            "drawn_date" => &self.drawn_date,
+            "checked_date" => &self.checked_date,
+            "approved_date" => &self.approved_date,
             other => return self.custom.get(other).map(String::as_str),
         })
     }
