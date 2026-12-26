@@ -439,7 +439,7 @@ pub fn plan_cell(
             connection_point: ConnectionPoint {
                 owner: slot.into(),
                 label: Some(crate::devices::point_label(pin)?),
-                key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
+                key: Some(key(j.index, *role).ok_or(CmdError::not_found("connection point", "That channel has no such point."))?),
                 accepts: Default::default(),
                 polarity: role.polarity(),
                 protective_earth: false,

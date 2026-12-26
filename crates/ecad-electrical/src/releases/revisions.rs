@@ -114,7 +114,7 @@ pub fn with_field(project: &Project, n: u32, field: &str, value: Option<&str>) -
         }
         p.revisions.push(ecad_model::Revision::default());
     }
-    let row = p.revisions.get_mut(i).ok_or_else(|| CmdError::refused(format!("There is no revision row {n}.")))?;
+    let row = p.revisions.get_mut(i).ok_or_else(|| CmdError::not_found("revision", format!("There is no revision row {n}.")))?;
     let text = |v: &str| RevValue::new(v).map_err(|e| CmdError::refused(format!("\"{v}\" is refused: {e}.")));
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     if field == RELEASED {
@@ -153,7 +153,7 @@ pub fn with_field(project: &Project, n: u32, field: &str, value: Option<&str>) -
 pub fn with_issued(project: &Project, n: u32) -> Result<Project, CmdError> {
     let mut p = project.clone();
     let row = usize::try_from(n).ok().and_then(|n| n.checked_sub(1)).and_then(|i| p.revisions.get_mut(i));
-    row.ok_or_else(|| CmdError::refused(format!("There is no revision row {n}.")))?.issued = true;
+    row.ok_or_else(|| CmdError::not_found("revision", format!("There is no revision row {n}.")))?.issued = true;
     Ok(p)
 }
 

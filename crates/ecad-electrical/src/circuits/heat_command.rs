@@ -216,7 +216,7 @@ impl Generic for Heat {
         let b = all
             .iter()
             .find(|b| enclosure_code(doc, b.enclosure).eq_ignore_ascii_case(want))
-            .ok_or_else(|| CmdError::refused(format!("No enclosure at {want}.")))?;
+            .ok_or_else(|| CmdError::not_found("enclosure", format!("No enclosure at {want}.")))?;
         let tag = |c| crate::devices::tags::tag_words(doc, c);
         let sources = b.sources.iter().map(|s| source_row(doc, s)).collect();
         Ok(Outcome::answer(HeatReply {

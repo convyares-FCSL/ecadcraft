@@ -37,7 +37,7 @@ use serde_json::Value;
 
 use crate::access::Pages;
 use crate::commands::input::Typed;
-use crate::commands::{UNAVAILABLE, err, on_any_page, on_project};
+use crate::commands::{UNAVAILABLE, on_any_page, on_project};
 use crate::project::Project;
 
 /// A generic command as the registry lists it: its schema and declaration, and how it registers.
@@ -143,8 +143,8 @@ enum Held {
 /// it returned that could not be written.
 pub(crate) fn run<P: Declared>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     crate::commands::clear_refusal(s);
-    let p = crate::commands::input::read::<P::Params>(s, params)?;
-    P::check(&p).map_err(|e| err(e.to_string()))?;
+    let p = crate::commands::input::read::<P::Params>(s, params).map_err(|e| crate::commands::refusal(s, e))?;
+    P::check(&p).map_err(|e| crate::commands::refusal(s, e))?;
     let read: Read = P::IO.reads.iter().filter_map(|(k, what)| Some((*k, read_file(given(params, k)?, *what)))).collect();
     let (v, lines) = match P::PAGES {
         Runs::Available => on_project(s, |proj, pg, page| commit::<P>(proj, pg, Some(page), params, &read, p, None))?,

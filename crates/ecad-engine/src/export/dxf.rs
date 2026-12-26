@@ -306,7 +306,7 @@ pub fn export(
     progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {
-        return Err(ProjectError::refused("No page matches."));
+        return Err(ProjectError::not_found("page", "No page matches."));
     }
     // A headless export names the sheet font as the window does.
     crate::styles::draw::register_sheet_font();

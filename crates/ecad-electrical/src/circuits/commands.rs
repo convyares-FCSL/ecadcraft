@@ -303,7 +303,7 @@ pub(crate) fn plan_temperature(doc: &Document, typed: &str, after: Option<&str>)
             .collect(),
     };
     if boxes.is_empty() {
-        return Err(CmdError::refused(format!("No location box is {loc}; draw one with Location Box first.")));
+        return Err(CmdError::not_found("location box", format!("No location box is {loc}; draw one with Location Box first.")));
     }
     let temp = after.map(panel_temperature).transpose()?;
     let mut ops = Vec::new();

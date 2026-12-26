@@ -35,20 +35,20 @@ pub(crate) trait Command: Request {
 ///
 /// # Errors
 /// Parameters that do not read, or a name the project does not have, in words.
-pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value) -> ecad_canvas::Result<P> {
+pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value) -> Result<P, CmdError> {
     // Names are looked for only when the parameters do not read as they are.
     let refused = match parse::<P>(params) {
         Ok(p) => return Ok(p),
-        Err(e) => err(e.to_string()),
+        Err(e) => e,
     };
     let Ok(owner) = owner_of_active(s) else { return Err(refused) };
     let resolved = {
         let Ok(mut guard) = try_lock(&owner) else { return Err(refused) };
         let Some(p) = guard.as_any_mut().downcast_mut::<Project>() else { return Err(refused) };
-        resolved::<P>(p.ledger.document(), params).map_err(|e| err(e.to_string()))?
+        resolved::<P>(p.ledger.document(), params)?
     };
     match resolved {
-        Some(v) => parse(&v).map_err(|e| err(e.to_string())),
+        Some(v) => parse(&v),
         None => Err(refused),
     }
 }
@@ -59,7 +59,7 @@ pub(crate) fn read<P: DeserializeOwned + JsonSchema>(s: &Session, params: &Value
 /// Parameters that do not read ([`parse`]), or the command's own refusal, in words.
 pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> ecad_canvas::Result<Value> {
     super::clear_refusal(s);
-    let p = read::<C::Params>(s, params)?;
+    let p = read::<C::Params>(s, params).map_err(|e| super::refusal(s, e))?;
     let reply = C::run(p, s).map_err(|e| super::refusal(s, e))?;
     serde_json::to_value(reply).map_err(|e| err(format!("{}: the reply could not be written: {e}", C::ID)))
 }

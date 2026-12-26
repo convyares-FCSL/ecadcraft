@@ -31,7 +31,7 @@ authorship never depends on the connection.
 |---|---|---|
 | `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, writer, app_version}` |
 | `ecad.execute` | `{session, name, line, command, params, dry_run?}` | `ecad-mcp`'s `execute` result, with `ecadTransactions` (the transactions the call recorded); with `dry_run`, the dry run's answer ([mcp.md](mcp.md#dry-runs)) |
-| `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`); `{protocolError}` for invalid arguments or an unknown tool |
+| `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`); `{protocolError: {error, kind}}` for invalid arguments or an unknown tool |
 | `ecad.bye` | `{session}` | `{}` |
 
 Answered by the window's own handler: `drawing.inspect`, `engine.commands`, `ui.render` and `ui.screenshot`
@@ -40,8 +40,11 @@ lists the methods above. The transport itself answers `control.pending` and `con
 is refused without running:
 
 ```json
-{"ok": false, "error": "not offered over ECAD's port: <why>", "state": "not-run"}
+{"ok": false, "error": "not offered over ECAD's port: <why>", "kind": "not_allowed", "state": "not-run"}
 ```
+
+Every failed reply has its `kind` beside `error`, with `what` or `by` where the kind has one ([the
+kinds](mcp.md#the-kind-of-a-refusal)). `not-run` says that nothing ran.
 
 ## Rules
 

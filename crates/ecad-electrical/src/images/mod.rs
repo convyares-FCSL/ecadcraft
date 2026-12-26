@@ -177,7 +177,7 @@ pub fn free_name(doc: &Document, name: &str) -> Result<ImageName, CmdError> {
 pub fn image_named(doc: &Document, name: &str) -> Result<ImageId, CmdError> {
     let name = name.trim().to_lowercase();
     let found = doc.images().iter().find(|(_, i)| i.name.to_lowercase() == name).map(|(k, _)| *k);
-    found.ok_or_else(|| CmdError::refused(format!("No image is called {name:?}; `images` lists them.")))
+    found.ok_or_else(|| CmdError::not_found("image", format!("No image is called {name:?}; `images` lists them.")))
 }
 
 /// `placed` with its height for a picture of `to` pixels where it had one of `from`: its width and a stretch it had stay.

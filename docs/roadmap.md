@@ -239,6 +239,8 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | DEV-77 W | The label files' **Qty** column, the `labels` command and the guide use the name docs/reference/fields.md gives it | Built | Found building REP-8 |
 | DEV-78 W | The test that places every starter symbol passes with a PLC slot's terminal among them: `a_bridge_to_an_unknown_key_is_refused` | Built: a slot's terminal placed with no slot named starts a new slot, so the test names none | Found building REP-6 |
 | DEV-79 | The test that gives every project setting a value gives the logo one: `the_project_its_settings_and_its_standard` | It fails: the settings hold a logo, and the test's values do not | Found building PAN-21 |
+| DEV-80 | Every generic edit command has a row in its test table: `outputset`, `outputsetremove` and `poles` have none | `every_generic_edit_command_has_a_row` fails | Found building AGT-2 |
+| DEV-81 | The agent test of a supply and a rated voltage always finds its Checks row | `a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off` failed once in three runs, on a busy machine: Checks answered no row | Found building AGT-2 |
 
 **Terminals**
 
@@ -591,7 +593,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | AGT-1 | One editor at a time: while an agent works it has control and you look on, until you press **Take back control** | Both can edit; undo is the way back | Owner |
-| AGT-2 | An agent gets typed replies, and a refusal as a kind as well as a sentence | Partly: a refusal's sentence is in a field of its own (`structuredContent.error`) | Design |
+| AGT-2 W | An agent gets typed replies, and a refusal as a kind as well as a sentence | Built: a failed call has a kind from a closed list of eight beside its sentence, and every command offered has the schema of its reply. A rule that has only a sentence is `not_allowed` | Design |
 | AGT-3 ✓ | An agent can recover unsaved work of more than one change | Built: it is put back by itself when the project opens | Use |
 | AGT-7 | A command line for scripts, under the same rule: one program writes at a time | Agents run headless; one at a time | Owner |
 

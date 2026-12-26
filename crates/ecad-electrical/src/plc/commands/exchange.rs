@@ -14,7 +14,8 @@ use crate::plc::tagtable::{self, TagFormat};
 fn format_named(id: Option<&str>) -> Result<&'static dyn TagFormat, CmdError> {
     match id {
         None => Ok(&tagtable::GenericCsv),
-        Some(id) => tagtable::format(id).ok_or_else(|| CmdError::refused(format!("No tag table format \"{id}\"; the formats are: csv."))),
+        Some(id) => tagtable::format(id)
+            .ok_or_else(|| CmdError::not_found("tag table format", format!("No tag table format \"{id}\"; the formats are: csv."))),
     }
 }
 

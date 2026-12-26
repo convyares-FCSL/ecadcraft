@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_electrical::ErrorKind;
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
@@ -105,6 +106,7 @@ impl DocumentOwner for Project {
         if let Some(m) = self.view_refusal() {
             self.restore(pg, c.uid, page);
             self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
             return Verdict::Refuse(m);
         }
         // Nothing is drawn on a generated page.
@@ -350,6 +352,7 @@ impl Project {
         let command = if undo { "undo" } else { "redo" };
         // An undo or redo is a write: none while a past state is shown read-only.
         if let Some(m) = self.view_refusal() {
+            self.last_refusal = Some(ecad_electrical::CmdError::Of { kind: ErrorKind::ReadOnly, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
         self.oops.stale();

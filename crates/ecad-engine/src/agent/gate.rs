@@ -30,10 +30,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::ProjectHandle;
 use ecad_canvas::Session;
+use ecad_electrical::ErrorKind;
 use ecad_model::{Author, Transaction, TxId, TxKind};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::agent::{MAX_TRANSACTIONS_PER_CALL, UNREADABLE, policy};
+use crate::agent::{MAX_TRANSACTIONS_PER_CALL, Refused, UNREADABLE, policy, run};
 
 /// The transactions one bridge session recorded (its own steps, for the agent-undo rule and
 /// Undo session), oldest first.
@@ -86,7 +89,7 @@ pub struct Call<'a> {
     /// conditions).
     pub write: bool,
     /// Said instead of [`policy::WRITES_OFF`] when `write` is off for a reason of the host's.
-    pub refusal: Option<&'a str>,
+    pub refusal: Option<&'a Refused>,
     /// Transactions already recorded by the request line this call belongs to (one request line
     /// is one call for [`MAX_TRANSACTIONS_PER_CALL`], batches included). Updated by the call.
     pub line_transactions: &'a mut usize,
@@ -96,8 +99,8 @@ pub struct Call<'a> {
 }
 
 impl Call<'_> {
-    fn writes_off(&self) -> String {
-        self.refusal.map_or_else(|| policy::WRITES_OFF.to_string(), str::to_string)
+    fn writes_off(&self) -> ProjectError {
+        self.refusal.map_or(ProjectError::Agent(policy::Refusal::WritesOff), |r| r.clone().into())
     }
 }
 
@@ -106,7 +109,7 @@ impl Call<'_> {
 /// # Errors
 /// [`UNREADABLE`] when the project cannot be read (callers refuse: fail closed).
 pub fn read_only(s: &mut Session, p: &ProjectHandle) -> Result<Option<String>, ProjectError> {
-    p.read(s, |p, _| p.file_status().read_only).map_err(|_| ProjectError::refused(UNREADABLE))
+    p.read(s, |p, _| p.file_status().read_only).map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))
 }
 
 /// Refuse a write when writes are off for `call`, or the project is read-only.
@@ -115,17 +118,17 @@ pub fn read_only(s: &mut Session, p: &ProjectHandle) -> Result<Option<String>, P
 /// The refusal in words.
 pub(crate) fn may_write(s: &mut Session, p: &ProjectHandle, call: &Call<'_>) -> Result<(), ProjectError> {
     if !call.write {
-        return Err(ProjectError::refused(call.writes_off()));
+        return Err(call.writes_off());
     }
     match read_only(s, p)? {
-        Some(why) => Err(ProjectError::refused(policy::project_read_only(&why))),
+        Some(why) => Err(policy::Refusal::ReadOnly(why).into()),
         None => Ok(()),
     }
 }
 
 /// The branch shown and the length of its log in memory: where a call's transactions start.
 fn log_len(s: &mut Session, p: &ProjectHandle) -> Result<(String, usize), ProjectError> {
-    p.read(s, |p, _| (crate::history::current(p).hex(), p.ledger.log().len())).map_err(|_| ProjectError::refused(UNREADABLE))
+    p.read(s, |p, _| (crate::history::current(p).hex(), p.ledger.log().len())).map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))
 }
 
 /// The transactions recorded since `from`. A call that switched branch saved the
@@ -150,8 +153,8 @@ pub fn focus_project(s: &mut Session) -> Result<(), ProjectError> {
     if s.state().is_ok_and(|st| owned(s, st.uid)) {
         return Ok(());
     }
-    let i = s.docs.iter().position(|d| owned(s, d.uid)).ok_or(ProjectError::refused("no ECAD page is open"))?;
-    s.execute("document.switch", &json!({ "index": i })).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
+    let i = s.docs.iter().position(|d| owned(s, d.uid)).ok_or(ProjectError::not_found("page", "no ECAD page is open"))?;
+    run(s, "document.switch", &json!({ "index": i })).map(drop)
 }
 
 /// The command that takes back `t`: an undo is redone, a merge or an issue is undone with its
@@ -225,7 +228,7 @@ fn check_restore(s: &mut Session, p: &ProjectHandle, params: &Value, owned: &Own
             None => Ok(()),
         }
     })
-    .map_err(|_| ProjectError::refused(UNREADABLE))?
+    .map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))?
 }
 
 /// The agent-undo rule: `u` (and its confirming forms) only when the step it
@@ -245,7 +248,7 @@ fn check_own_step(s: &mut Session, p: &ProjectHandle, id: &str, params: &Value, 
             let t = if undo { p.ledger.undo_top() } else { p.ledger.redo_top() };
             t.map(|t| (t.id, t.seq, t.label.clone()))
         })
-        .map_err(|_| ProjectError::refused(UNREADABLE))?;
+        .map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))?;
     match top {
         // Nothing to undo or redo: the engine says so in its own words.
         None => Ok(()),
@@ -255,14 +258,34 @@ fn check_own_step(s: &mut Session, p: &ProjectHandle, id: &str, params: &Value, 
 }
 
 /// A transaction as the tools report it.
-pub(crate) fn tx_summary(t: &Transaction) -> Value {
-    json!({
-        "seq": t.seq,
-        "id": t.id.hex(),
-        "label": t.label,
-        "author": ecad_file::history::logged_author_text(&t.author),
-        "ops": t.ops.len(),
-    })
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TxSummary {
+    pub seq: u64,
+    pub id: String,
+    pub label: String,
+    /// `user`, or `agent <name>`.
+    pub author: String,
+    /// How many ops it holds.
+    pub ops: usize,
+}
+
+/// What the gate adds to the reply of a command that recorded something, beside the command's own fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Recorded {
+    /// The transaction it recorded.
+    #[serde(rename = "ecadTransactions")]
+    pub transactions: Vec<TxSummary>,
+    /// The errors and warnings in Checks that were not there before it, one line each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_checks: Vec<String>,
+    /// Said when the checks are not worked out yet, so `new_checks` cannot name any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_pending: Option<String>,
+}
+
+/// A transaction, summed up.
+pub(crate) fn tx_summary(t: &Transaction) -> TxSummary {
+    TxSummary { seq: t.seq, id: t.id.hex(), label: t.label.to_string(), author: ecad_file::history::logged_author_text(&t.author), ops: t.ops.len() }
 }
 
 /// Said when `dry_run` is asked of a command that is not generic.
@@ -277,7 +300,7 @@ fn dry_run_of(req: &Value) -> Result<bool, ProjectError> {
     match req.get("dry_run") {
         None | Some(Value::Null) => Ok(false),
         Some(Value::Bool(b)) => Ok(*b),
-        Some(_) => Err(ProjectError::refused("`dry_run` must be true or false")),
+        Some(_) => Err(ProjectError::of(ErrorKind::NeedsValue, "`dry_run` must be true or false")),
     }
 }
 
@@ -293,22 +316,20 @@ fn set_dry_run(s: &mut Session, p: &ProjectHandle, dry: bool) -> Result<(), Proj
 /// # Errors
 /// The refusal or the command's error, in words.
 pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Value) -> Result<Value, ProjectError> {
-    let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::refused("missing `command`"))?.to_string();
+    let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::of(ErrorKind::NeedsValue, "missing `command`"))?.to_string();
     let params = req.get("params").cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!({}));
     let Some(id) = ecad_canvas::find_command(&given).map(|c| c.id.to_string()) else {
         let near = policy::near_commands(&given, ecad_canvas::command_specs().iter().map(|c| c.id));
-        return Err(ProjectError::refused(policy::no_such_command(&given, &near)));
+        return Err(ProjectError::not_found("command", policy::no_such_command(&given, &near)));
     };
     let dry = dry_run_of(req)?;
     if dry && policy::offered(&id).is_some() && !crate::commands::is_generic(&id) {
         return Err(ProjectError::refused(dry_run_refused(&id)));
     }
     let ro = read_only(s, p)?;
-    let writes_off = call.writes_off();
     // A dry run records nothing: it runs with writes off and on a read-only project.
     let (write, ro) = if dry { (true, None) } else { (call.write, ro) };
-    policy::check(&id, &params, write, ro.as_deref())
-        .map_err(|e| if e == policy::Refusal::WritesOff { ProjectError::refused(writes_off) } else { e.into() })?;
+    policy::check(&id, &params, write, ro.as_deref()).map_err(|e| if e == policy::Refusal::WritesOff { call.writes_off() } else { e.into() })?;
     if dry {
         return dry_run(s, p, &given, &params);
     }
@@ -331,14 +352,14 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     set_budget(s, p, Some(MAX_TRANSACTIONS_PER_CALL.saturating_sub(line_used)))?;
     // Only what the command changed is read: a list not built yet is built off the thread, and the reply says so.
     let marked = writes && p.configure(s, |p| p.pump_checks() && p.mark_checks()).unwrap_or(false);
-    let r = s.execute(&given, &params).map_err(|e| e.to_string());
+    let r = run(s, &given, &params);
     // Read at once, so the rows are never left marked.
     let moved = if marked { p.configure(s, crate::project::Project::moved_checks).ok().flatten() } else { None };
     set_budget(s, p, None)?;
     let name = id.to_ascii_uppercase();
     let new = log_since(s, p, &before)
         .map_err(|e| format!("{name} ran, but its transactions could not be read back ({e}); check ecad_history."))
-        .map_err(ProjectError::refused)?;
+        .map_err(|said| ProjectError::of(ErrorKind::Failed, said))?;
     let used = *call.line_transactions;
     // One call records at most one transaction: `issuerevision` and `release` record Finalise and
     // the issue together.
@@ -372,11 +393,10 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
             owned.add(t.id);
         }
     }
-    let v = r.map_err(ProjectError::refused)?;
+    let v = r?;
     if new.is_empty() {
         return Ok(v);
     }
-    let txs: Vec<Value> = new.iter().map(tx_summary).collect();
     let mut left = moved.and_then(|m| new_checks(s, p, m).ok()).unwrap_or_default();
     // Only a bounded few are named; the Checks list has them all.
     if left.len() > MAX_NEW_CHECKS {
@@ -388,12 +408,13 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         Value::Object(o) => o,
         other => serde_json::Map::from_iter([("result".to_string(), other)]),
     };
-    o.insert("ecadTransactions".into(), Value::Array(txs));
-    if !left.is_empty() {
-        o.insert("new_checks".into(), json!(left));
-    }
-    if writes && !marked {
-        o.insert("checks_pending".into(), json!(CHECKS_PENDING));
+    let recorded = Recorded {
+        transactions: new.iter().map(tx_summary).collect(),
+        new_checks: left,
+        checks_pending: (writes && !marked).then(|| CHECKS_PENDING.to_string()),
+    };
+    if let Ok(Value::Object(more)) = serde_json::to_value(recorded) {
+        o.extend(more);
     }
     Ok(Value::Object(o))
 }
@@ -435,7 +456,7 @@ fn line(c: &ecad_electrical::checks::Check) -> String {
 fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> Result<Value, ProjectError> {
     let before = log_len(s, p)?;
     set_dry_run(s, p, true)?;
-    let r = s.execute(given, params).map_err(|e| e.to_string());
+    let r = run(s, given, params);
     // Reset whatever the result; should the reset fail, the next real call clears it (`set_budget`).
     set_dry_run(s, p, false)?;
     let new = log_since(s, p, &before)?;
@@ -444,7 +465,7 @@ fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> R
             roll_back(s, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
         return Err(ProjectError::refused(format!("Refused: the dry run of {} recorded a transaction. {back}", given.to_ascii_uppercase())));
     }
-    r.map_err(ProjectError::refused)
+    r
 }
 
 /// What [`as_agent`] found.
@@ -458,6 +479,11 @@ pub struct Scoped<R> {
     pub restored: bool,
 }
 
+/// The answer to a call that panicked.
+pub fn caught() -> ProjectError {
+    ProjectError::of(ErrorKind::Failed, "Refused: the call failed unexpectedly inside ECAD (the failure was caught); check ecad_history.")
+}
+
 /// Run `f` with `Author::Agent(name)` as the author of the project's transactions, then restore
 /// `Author::User` and no transaction budget, also when `f` returns an error or panics.
 ///
@@ -465,7 +491,7 @@ pub struct Scoped<R> {
 /// The author could not be set (the project is busy or not attached): nothing ran (fail closed,
 /// [`UNREADABLE`]).
 pub fn as_agent<R>(s: &mut Session, p: &ProjectHandle, name: &str, f: impl FnOnce(&mut Session) -> R) -> Result<Scoped<R>, ProjectError> {
-    p.configure(s, |p| p.caller.author = Author::Agent(name.to_string())).map_err(|_| ProjectError::refused(UNREADABLE))?;
+    p.configure(s, |p| p.caller.author = Author::Agent(name.to_string())).map_err(|_| ProjectError::of(ErrorKind::Busy, UNREADABLE))?;
     let result = catch_unwind(AssertUnwindSafe(|| f(s))).ok();
     let restored = restore_user_retrying(s, p);
     Ok(Scoped { result, restored })

@@ -377,7 +377,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
             let found = tagtable::key_of(address).and_then(|a| self.known.by_address.get(&a));
             return found.map(|c| Target::Channel(*c)).ok_or_else(|| {
                 let a = ecad_model::naming::text::clip(address, 32);
-                (Some(F::Address), CmdError::refused(format!("No channel has the address {a}: give its node, slot and channel.")))
+                (Some(F::Address), CmdError::not_found("channel", format!("No channel has the address {a}: give its node, slot and channel.")))
             });
         };
         let node = self.node_of(self.cell(r, F::Node).unwrap_or_default()).map_err(|e| (Some(F::Node), e))?;
@@ -484,7 +484,7 @@ impl<'a, 'd> IoRows<'a, 'd> {
                 (slot, Some(n))
             }
             Target::Slot(node, slot_number, channel) => {
-                let none = || (F::Slot, CmdError::refused("That slot is not there."));
+                let none = || (F::Slot, CmdError::not_found("slot", "That slot is not there."));
                 (*self.slots.get(&(node, slot_number)).ok_or_else(none)?, channel)
             }
         };

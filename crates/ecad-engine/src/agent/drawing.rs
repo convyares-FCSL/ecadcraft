@@ -12,6 +12,7 @@ use ecad_canvas::Session;
 use ecad_canvas::doc::color::Rgb;
 use ecad_canvas::geom::{Bounds2, Vec2};
 use ecad_canvas::render::{self as pipeline, raster};
+use ecad_electrical::ErrorKind;
 use serde_json::{Value, json};
 
 use super::tools;
@@ -80,10 +81,10 @@ fn fits(v: &Value, schema: &Value) -> bool {
 /// # Errors
 /// The invalid-params message.
 pub fn arguments(name: &str, args: &Value) -> Result<Value, ProjectError> {
-    let refused = |e: String| Err(ProjectError::refused(e));
+    let refused = |e: String| Err(ProjectError::of(ErrorKind::NeedsValue, e));
     // Made once: the tools do not change while ECAD runs.
     static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| definitions(false));
-    let Some(def) = TOOLS.iter().find(|d| d["name"] == name) else { return refused(super::not_offered(name)) };
+    let Some(def) = TOOLS.iter().find(|d| d["name"] == name) else { return Err(ProjectError::not_found("tool", super::not_offered(name))) };
     let a = match args {
         Value::Null => json!({}),
         Value::Object(_) => args.clone(),
@@ -132,7 +133,7 @@ pub fn read(session: &mut Session, method: &str, params: &Value) -> Result<Value
         crate::commands::follow_reports(session);
     }
     match method {
-        "drawing.inspect" => session.execute("drawing.inspect", params).map_err(|e| ProjectError::refused(e.to_string())),
+        "drawing.inspect" => crate::agent::run(session, "drawing.inspect", params),
         "engine.commands" => Ok(ecad_canvas::command_specs().iter().map(|c| serde_json::to_value(c.info(session)).unwrap_or_default()).collect()),
         "ui.render" => render(session, params),
         "ping" => Ok(json!("pong")),
@@ -164,13 +165,15 @@ impl RenderLook {
         let text = |key: &str| match p.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) => Ok(Some(s.trim().to_ascii_lowercase())),
-            Some(_) => Err(ProjectError::refused(format!("`{key}` must be a string"))),
+            Some(_) => Err(ProjectError::of(ErrorKind::NeedsValue, format!("`{key}` must be a string"))),
         };
         let shown = |v: &str| v.chars().take(40).collect::<String>();
         let mono = match text("plot_style")?.as_deref() {
             None | Some("" | "none") => false,
             Some("monochrome.ctb" | "monochrome") => true,
-            Some(other) => return Err(ProjectError::refused(format!("unknown plot style `{}`: use none or monochrome.ctb", shown(other)))),
+            Some(other) => {
+                return Err(ProjectError::of(ErrorKind::NeedsValue, format!("unknown plot style `{}`: use none or monochrome.ctb", shown(other))));
+            }
         };
         let paper = if mono { WHITE } else { raster::RasterOptions::DARK_BACKGROUND };
         let background = match text("background")?.as_deref() {
@@ -178,10 +181,13 @@ impl RenderLook {
             Some("dark") => raster::RasterOptions::DARK_BACKGROUND,
             Some("white" | "paper") => WHITE,
             Some(v) => v.starts_with('#').then(|| Rgb::parse_hex(v)).flatten().ok_or_else(|| {
-                ProjectError::refused(format!(
-                    "unknown background `{}`: use \"dark\" (the default), \"white\" (the default in black), \"paper\" or \"#rrggbb\"",
-                    shown(v)
-                ))
+                ProjectError::of(
+                    ErrorKind::NeedsValue,
+                    format!(
+                        "unknown background `{}`: use \"dark\" (the default), \"white\" (the default in black), \"paper\" or \"#rrggbb\"",
+                        shown(v)
+                    ),
+                )
             })?,
         };
         Ok(RenderLook { background, mono })
@@ -190,8 +196,7 @@ impl RenderLook {
 
 /// `ui.render`: the active page as a PNG, `{pngBase64, width, height, truncated}`.
 fn render(session: &Session, p: &Value) -> Result<Value, ProjectError> {
-    let refused = |e: String| ProjectError::refused(e);
-    let st = session.state().map_err(|e| refused(e.to_string()))?;
+    let st = session.state().map_err(|e| ProjectError::not_found("page", e.to_string()))?;
     let window = area(&p["window"]);
     let look = RenderLook::from_params(p)?;
     let options = pipeline::Options { view: window, transparency: session.settings.transparency_display, mono: look.mono, ..Default::default() };
@@ -208,6 +213,6 @@ fn render(session: &Session, p: &Value) -> Result<Value, ProjectError> {
         }
     };
     let png = raster::render_png(&list, &view, &raster::RasterOptions { background: look.background, ..raster::RasterOptions::default() })
-        .ok_or_else(|| refused("render failed".into()))?;
+        .ok_or_else(|| ProjectError::of(ErrorKind::Failed, "render failed"))?;
     Ok(json!({"pngBase64": crate::export::printbook::base64(&png), "width": view.width, "height": view.height, "truncated": list.truncated}))
 }
