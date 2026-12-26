@@ -121,6 +121,7 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
     drawn.into_iter().for_each(|e| now.model.push(e));
     p.indexes.tag_high.catch_up(&p.ledger);
     let t = translate(&mut Ctx {
+        grab: false,
         ledger: &mut p.ledger,
         page,
         before: add,

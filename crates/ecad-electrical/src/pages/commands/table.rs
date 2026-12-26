@@ -177,6 +177,7 @@ impl Generic for Drawtable {
                     value: value.clone(),
                     halign: TextHAlign::Left,
                     valign: TextVAlign::Middle,
+                    width: None,
                 };
                 ops.push(Op::AddItem { id, item: Item { page, style: cx.plain.clone(), kind: ItemKind::Primitive(text) } });
                 texts.push(id);

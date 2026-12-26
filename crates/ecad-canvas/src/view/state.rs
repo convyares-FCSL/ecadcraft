@@ -62,6 +62,8 @@ pub struct CanvasState {
     pub(super) pictures: Pictures,
     pub(super) drag_pictures: Vec<Seen>,
 
+    /// The words of a text being typed on the page.
+    pub words: Option<super::words_box::Words>,
     pub(super) snap: Option<SnapHit>,
     /// Tab was pressed on a snap: show the next one there.
     pub(super) snap_tab: bool,

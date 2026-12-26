@@ -1,6 +1,7 @@
 pub(crate) mod connector_half;
 mod fed_by_supply;
 mod from_supply;
+pub(crate) mod grab;
 pub(crate) mod incoming_supply;
 pub(crate) mod known_loads;
 pub(crate) mod label_form;

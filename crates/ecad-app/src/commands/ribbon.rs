@@ -48,6 +48,10 @@ pub enum ShellRun {
     StepCheck(bool),
     /// Fit the page.
     Fit,
+    /// Fit what is selected.
+    ZoomSelection,
+    /// Open the selection filter's menu in the bottom bar.
+    Filters,
     /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
     Show(ecad_engine::pointer::shown::What),
     /// Open or close the companion half beside the page (Reports in Draw).
@@ -132,6 +136,8 @@ pub enum Menu {
     Export,
     /// The Parts list as a file, CSV or Excel.
     ExportParts,
+    /// The ways to mirror, under Mirror X's own click.
+    Mirror,
 }
 
 impl Menu {
@@ -149,9 +155,21 @@ impl Menu {
                 TableExport::Copy => g("Export", 0, &[PARTS_CSV, PARTS_EXCEL], &[]),
                 TableExport::Excel => g("Export", 0, &[PARTS_EXCEL, PARTS_CSV], &[]),
             },
+            Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
         }
     }
 }
+
+impl Run {
+    /// The list a right-click on the button opens: other ways to do the same. Its rows are in its group's list too.
+    pub const fn more(self) -> Option<Menu> {
+        match self {
+            Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
+            _ => None,
+        }
+    }
+}
+const MIRRORS: &[Button] = &[b("Mirror in a line", Icon::Mirror, None, Run::Action("edit.mirror_line"))];
 
 const fn label(name: &'static str, what: LabelShows, look: LookOrNone) -> Button {
     b(name, Icon::TextSlot, None, Run::Shell(ShellRun::PanelLabel(LabelRun::Look(what, look))))
@@ -465,9 +483,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 }
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
-pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
-pub const WHY_FILTERS: &str = "Selection filters come later.";
-pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
 pub const WHY_PRESETS: &str = "Layout presets come later.";
 pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
@@ -490,7 +505,7 @@ const MODIFY: Group = g(
     2,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-        off("Grab", Icon::Connect, WHY_GRAB),
+        b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
         b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
@@ -764,11 +779,19 @@ const VIEW: &[Group] = &[
             b("History", Icon::History, None, Run::Shell(ShellRun::Panel(LeftTab::History))),
             b("Properties", Icon::Properties, None, Run::Shell(ShellRun::Properties)),
             b("Checks", Icon::Checks, Some("check.checks"), Run::Shell(ShellRun::Checks)),
-            off("Filters", Icon::Filter, WHY_FILTERS),
+            b("Filters", Icon::Filter, None, Run::Shell(ShellRun::Filters)),
         ],
         &[],
     ),
-    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit))], &[]),
+    g(
+        "Navigate",
+        2,
+        &[
+            b("Zoom to selection", Icon::Search, Some("zoom_selection"), Run::Shell(ShellRun::ZoomSelection)),
+            b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit)),
+        ],
+        &[],
+    ),
     EDITORS,
     g(
         "Layout",

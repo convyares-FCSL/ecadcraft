@@ -229,8 +229,8 @@ pub trait Interactive: Send {
     fn highlight_all(&self, _s: &Session, _cursor: Vec2) -> Option<Vec<(Handle, EntityKind)>> {
         None
     }
-    /// The text whose new words are asked for: the window can ask for them where it stands.
-    fn editing(&self) -> Option<Handle> {
+    /// The text whose words are asked for, as it is now: the window asks for them where it stands.
+    fn writing(&self, _s: &Session) -> Option<EntityKind> {
         None
     }
     /// The preview as shapes of the drawing under one transform, when it is that (MOVE, ROTATE): drawing them that way
@@ -249,4 +249,6 @@ pub struct Drag {
     pub extra: Vec<EntityKind>,
     /// The shapes are the clipboard's, not the drawing's.
     pub clipboard: bool,
+    /// What is joined to the shapes is drawn again to fit, not only taken along at its end.
+    pub joined: bool,
 }

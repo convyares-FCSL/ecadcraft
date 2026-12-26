@@ -384,6 +384,8 @@ pub struct Dialogs {
     pub add_page: Option<crate::pages::add_page::AddPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
+    /// Find and replace, when open.
+    pub find_text: Option<crate::pages::find_text::FindText>,
     /// The Labels dialog, when open.
     pub labels: Option<crate::reports::labels::LabelsDialog>,
     /// The Save as Excel dialog, when open.
@@ -551,6 +553,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                find_text: None,
                 labels: None,
                 excel: None,
                 import_list: None,
@@ -763,6 +766,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.find_text_window(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.excel_window(ui.ctx());

@@ -265,7 +265,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
     assert!(running(&h).is_none(), "Esc");
     keys(&mut h, Modifiers::NONE, Key::V);
     assert!(running(&h).is_none(), "V: Select");
-    // The coil selected: R, X, F2, Ctrl+D, Ctrl+C act on it; Ctrl+V pastes; Del deletes.
+    // The coil selected: R, F2, Ctrl+D, Ctrl+C act on it; Ctrl+V pastes; Del deletes.
     let select = |h: &mut H| {
         let at = to_screen(h, coil_at);
         pointer(h, at, PointerButton::Primary, true);
@@ -274,12 +274,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
         h.run_steps(2);
         assert!(!h.state().cad.session.selection().is_empty(), "the coil is selected");
     };
-    for (m, k, want) in [
-        (Modifiers::NONE, Key::R, "rotate"),
-        (Modifiers::NONE, Key::X, "mirror"),
-        (Modifiers::NONE, Key::F2, "deviceprops"),
-        (Modifiers::COMMAND, Key::D, "copy"),
-    ] {
+    for (m, k, want) in [(Modifiers::NONE, Key::R, "rotate"), (Modifiers::NONE, Key::F2, "deviceprops"), (Modifiers::COMMAND, Key::D, "copy")] {
         cancel(&mut h);
         select(&mut h);
         keys(&mut h, m, k);
@@ -490,6 +485,48 @@ fn mirror_y_mirrors_the_selection_in_one_click() {
     h.state_mut().submit_command("u");
     h.run_steps(3);
     assert!(doc(&mut h) == before, "one undo takes it back");
+}
+
+/// The ribbon's Mirror X and its key swap left and right of what is selected at once, and each is one step. A right-click
+/// on the button lists the way that asks for a line to mirror in.
+#[test]
+fn mirror_x_mirrors_at_once_and_its_button_lists_the_other_way() {
+    let F { mut h, k1, .. } = fixture();
+    let page = doc(&mut h).page_order()[0];
+    let points = |h: &mut H| -> Vec<f64> {
+        let d = doc(h);
+        let at = ecad_model::connectivity::derive::connection_point_positions(&d, page);
+        d.connection_points_of(k1).filter_map(|(t, _)| at.iter().find(|(x, _, _)| *x == t).map(|(_, _, p)| p.x)).collect()
+    };
+    let (was, before) = (points(&mut h), doc(&mut h));
+    for by_key in [false, true] {
+        h.state_mut().submit_command("selectall");
+        h.run_steps(2);
+        if by_key {
+            let main = h.state().shell.slots.unwrap().main.center();
+            h.event(Event::PointerMoved(main));
+            h.run_steps(2);
+            keys(&mut h, Modifiers::NONE, Key::X);
+        } else {
+            h.get_by_label("Modify group").click();
+            h.run_steps(3);
+            h.get_by_label("Mirror X X").click();
+            h.run_steps(4);
+        }
+        assert!(running(&h).is_none(), "{:?}", running(&h));
+        let now = points(&mut h);
+        assert_eq!(was[0] < was[1], now[0] > now[1], "A1 and A2 changed places: {was:?} {now:?}");
+        h.state_mut().submit_command("u");
+        h.run_steps(3);
+        assert!(doc(&mut h) == before, "one undo takes it back");
+    }
+    h.state_mut().submit_command("selectall");
+    h.run_steps(2);
+    h.get_by_label("Modify group").click();
+    h.run_steps(3);
+    h.get_by_label("Mirror in a line").click();
+    h.run_steps(4);
+    assert_eq!(running(&h).as_deref(), Some("mirror"), "it asks for the line");
 }
 
 /// Duplicate copies the page of the row from its wheel, and the open page from the ribbon.

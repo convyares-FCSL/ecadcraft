@@ -397,6 +397,21 @@ fn main() -> ExitCode {
             }
         };
     }
+    // `--drag <file>`: one step of a drag and its drop, with Move and with Grab.
+    if let [flag, file] = args.as_slice()
+        && flag == "--drag"
+    {
+        for command in ["move", "grab"] {
+            match ecad_bench::measure::dragged(std::path::Path::new(file), ecad_bench::measure::RUNS, command) {
+                Ok((step, drop)) => println!("{command}: {step:.2} ms a step, {drop:.2} ms the drop"),
+                Err(e) => {
+                    eprintln!("{command}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
     // `--journal <file> <counts>`: the per-edit rows with the recovery journal off, then on, side by side.
     if let [flag, file, counts] = args.as_slice()
         && flag == "--journal"

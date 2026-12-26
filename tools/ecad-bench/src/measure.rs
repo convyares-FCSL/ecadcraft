@@ -584,6 +584,40 @@ fn draw_target(project: &ecad_engine::ProjectHandle, s: &mut ecad_canvas::Sessio
         .map_err(String::from)
 }
 
+/// One step of the drag and the drop, in milliseconds, of a component of page 1 moved with `command` (`move` or `grab`).
+///
+/// # Errors
+/// When the file does not open or the command is refused.
+pub fn dragged(path: &Path, runs: usize, command: &str) -> Result<(f64, f64), String> {
+    let mut s = ecad_canvas::Session::empty();
+    ecad_engine::install();
+    let (project, _) = ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(path)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+        .map_err(|e| e.to_string())?;
+    let (mut steps, mut drops) = (Vec::new(), Vec::new());
+    for run in 0..runs {
+        let target = draw_target(&project, &mut s)?;
+        s.set_selection(vec![target.symbol]);
+        s.cmdline(&format!("{command} 0,0")).map_err(|e| e.to_string())?;
+        let way = if run % 2 == 0 { 1.0 } else { -1.0 };
+        for k in 1..=20 {
+            let to = ecad_canvas::geom::Vec2::new(way * 0.5 * f64::from(k), way * -0.25 * f64::from(k));
+            let t = Instant::now();
+            let seen = s.drag(to).ok_or("nothing follows the cursor")?;
+            steps.push(ms(t));
+            std::hint::black_box(seen);
+        }
+        let t = Instant::now();
+        s.cmdline(if run % 2 == 0 { "10,-5" } else { "-10,5" }).map_err(|e| e.to_string())?;
+        drops.push(ms(t));
+        let head = project.read(&mut s, |p, _| p.ledger.head()).map_err(|e| e.to_string())?;
+        if head != target.head + 1 {
+            return Err(format!("the {command} was not recorded as one transaction"));
+        }
+        s.execute("undo", &serde_json::json!({})).map_err(|e| e.to_string())?;
+    }
+    Ok((median(&mut steps), median(&mut drops)))
+}
+
 /// Draw-edit timings: move, move with wires, wire.
 type DrawTimes = (Vec<f64>, Vec<f64>, Vec<f64>);
 

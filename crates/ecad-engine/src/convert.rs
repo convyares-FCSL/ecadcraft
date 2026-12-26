@@ -6,7 +6,7 @@
 
 use crate::ProjectError;
 use ecad_canvas::doc::{
-    Arc as CArc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Point as CPoint, Text, VAlign,
+    Arc as CArc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Paragraph, Point as CPoint, Text, VAlign,
 };
 use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::Radians;
@@ -83,11 +83,11 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
         }),
         Primitive::Arc { center, radius, start, end } => EntityKind::Arc(CArc { center: v3(*center), radius: *radius, start: *start, end: *end }),
         Primitive::Circle { center, radius } => EntityKind::Circle(Circle { center: v3(*center), radius: *radius, fill: None }),
-        Primitive::Text { at, height, rotation, value, halign, valign } => {
+        Primitive::Text { at, height, rotation, value, halign, valign, width } => {
             // A justified text keeps its alignment point.
             let (h, v) = (engine_halign(*halign), engine_valign(*valign));
             let left = h == HAlign::Left && v == VAlign::Baseline;
-            EntityKind::Text(Text {
+            let text = Text {
                 insert: v3(*at),
                 align_pt: (!left).then(|| v3(*at)),
                 height: *height,
@@ -100,7 +100,11 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
                 valign: v,
                 backwards: false,
                 upside_down: false,
-            })
+            };
+            match width {
+                Some(width) => EntityKind::Paragraph(Paragraph { text, width: *width }),
+                None => EntityKind::Text(text),
+            }
         }
         Primitive::Point { at } => EntityKind::Point(CPoint { p: v3(*at), angle: 0.0 }),
     }
@@ -144,7 +148,7 @@ pub(crate) fn entity_for(doc: &Document, item: &Item, handle: Handle) -> Option<
     };
     // A free text on a page is drawn in the `Free` text style's font and weight (its
     // height and colour are the user's own).
-    if let EntityKind::Text(t) = &mut kind {
+    if let Some(t) = kind.text_mut() {
         t.style = ecad_drawing_style::text::text_style(doc, ecad_model::look::TextKind::Free).style_name.to_string();
     }
     Some(Entity { handle, common: common_for(&item.style, &layer.name), kind })
@@ -176,7 +180,8 @@ pub(crate) fn primitive_from(kind: &EntityKind) -> Option<Primitive> {
         },
         EntityKind::Arc(a) => Primitive::Arc { center: pt(a.center), radius: a.radius, start: a.start, end: a.end },
         EntityKind::Circle(c) => Primitive::Circle { center: pt(c.center), radius: c.radius },
-        EntityKind::Text(t) => {
+        EntityKind::Text(_) | EntityKind::Paragraph(_) => {
+            let t = kind.text()?;
             // Left, centre and right with any vertical alignment are recorded at
             // their alignment point; Aligned, Middle and Fit are not (the round trip refuses them).
             let halign = match t.halign {
@@ -192,7 +197,8 @@ pub(crate) fn primitive_from(kind: &EntityKind) -> Option<Primitive> {
                 VAlign::Top => TextVAlign::Top,
             };
             let at = t.align_pt.filter(|_| !(halign == TextHAlign::Left && valign == TextVAlign::Baseline)).unwrap_or(t.insert);
-            Primitive::Text { at: pt(at), height: t.height, rotation: Radians(t.rotation), value: t.value.clone(), halign, valign }
+            let width = if let EntityKind::Paragraph(p) = kind { Some(p.width) } else { None };
+            Primitive::Text { at: pt(at), height: t.height, rotation: Radians(t.rotation), value: t.value.clone(), halign, valign, width }
         }
         EntityKind::Point(p) => Primitive::Point { at: pt(p.p) },
         _ => return None,
@@ -213,7 +219,7 @@ pub fn kind_name(kind: &EntityKind) -> &'static str {
         EntityKind::LwPolyline(_) => "polyline",
         EntityKind::Arc(_) => "arc",
         EntityKind::Circle(_) => "circle",
-        EntityKind::Text(_) => "text",
+        EntityKind::Text(_) | EntityKind::Paragraph(_) => "text",
         EntityKind::Point(_) => "point",
         EntityKind::Insert(_) => "block reference",
         EntityKind::Solid(_) => "filled shape",

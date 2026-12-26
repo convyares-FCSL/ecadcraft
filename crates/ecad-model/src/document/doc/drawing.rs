@@ -339,7 +339,7 @@ pub enum Primitive {
         center: Pt,
         radius: f64,
     },
-    /// Single-line text in the standard style. `at` is its alignment point: the left end of the
+    /// Text of one line or several in the standard style. `at` is its alignment point: the left end of the
     /// baseline unless `halign`/`valign` say otherwise (both are left out of the
     /// file at left/baseline).
     Text {
@@ -351,6 +351,9 @@ pub enum Primitive {
         halign: TextHAlign,
         #[serde(default, skip_serializing_if = "is_default")]
         valign: TextVAlign,
+        /// The width its lines are broken at; left out of the file when they are not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<f64>,
     },
     Point {
         at: Pt,
@@ -395,7 +398,9 @@ impl Primitive {
             Primitive::Polyline { vertices, .. } => vertices.iter().all(|p| p.is_finite()),
             Primitive::Arc { center, radius, start, end } => center.is_finite() && radius.is_finite() && start.is_finite() && end.is_finite(),
             Primitive::Circle { center, radius } => center.is_finite() && radius.is_finite(),
-            Primitive::Text { at, height, rotation, .. } => at.is_finite() && height.is_finite() && rotation.is_finite(),
+            Primitive::Text { at, height, rotation, width, .. } => {
+                at.is_finite() && height.is_finite() && rotation.is_finite() && width.is_none_or(f64::is_finite)
+            }
             Primitive::Point { at } => at.is_finite(),
         }
     }

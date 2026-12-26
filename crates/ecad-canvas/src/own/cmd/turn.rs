@@ -285,7 +285,7 @@ impl Direction {
         let mut measured = BlockBoundsCache::default();
         let (mut drawn, mut texts) = (Bounds2::EMPTY, Bounds2::EMPTY);
         for e in shapes.iter().filter_map(|h| d.entity(*h)) {
-            let all = if matches!(e.kind, EntityKind::Text(_)) { &mut texts } else { &mut drawn };
+            let all = if e.kind.text().is_some() { &mut texts } else { &mut drawn };
             *all = all.union(&entity_bounds_cached(d, e, 0, &mut measured));
         }
         let all = if drawn.is_empty() { texts } else { drawn };

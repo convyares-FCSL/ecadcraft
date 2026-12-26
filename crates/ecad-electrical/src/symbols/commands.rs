@@ -1096,7 +1096,9 @@ pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
         Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed, bulges },
         Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius, start, end },
         Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius },
-        Primitive::Text { at, height, rotation, value, halign, valign } => Primitive::Text { at: m(at), height, rotation, value, halign, valign },
+        Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+            Primitive::Text { at: m(at), height, rotation, value, halign, valign, width }
+        }
         Primitive::Point { at } => Primitive::Point { at: m(at) },
     }
 }

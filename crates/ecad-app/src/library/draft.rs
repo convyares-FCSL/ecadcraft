@@ -754,6 +754,7 @@ mod tests {
             value: "-LS1".into(),
             halign: TextHAlign::Left,
             valign: TextVAlign::Baseline,
+            width: None,
         };
         let circle = Primitive::Circle { center: Pt::new(0.0, 15.0), radius: 5.0 };
         // Two leads: one free end each on the grid; the third line ends on the circle.

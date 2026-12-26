@@ -36,6 +36,7 @@ pub(crate) mod dialogs;
 pub(crate) mod drawer;
 pub(crate) mod empty;
 pub(crate) mod files;
+pub mod filter;
 pub(crate) mod glyphs;
 pub(crate) mod help;
 pub mod home;
@@ -229,6 +230,12 @@ pub struct Shell {
     pub restore_view: bool,
     /// A selected tag or label held by its grip: its text, the grip and where the button went down.
     pub(crate) grip_drag: Option<(ecad_canvas::doc::Handle, usize, egui::Pos2)>,
+    /// What clicks and selection windows take.
+    pub filter: ecad_engine::pointer::filter::Filter,
+    /// The bottom bar's filter menu is to open.
+    pub(crate) open_filter: bool,
+    /// The drawing, its revision and the filter that the objects left out were found for.
+    pub(crate) filtered: Option<(u64, u64, ecad_engine::pointer::filter::Filter)>,
     /// The zoom % being typed in the bottom bar, while its box is open.
     pub(crate) zoom_edit: Option<String>,
     /// Library opened the symbol search: it closes again when another workspace is shown.
@@ -303,6 +310,9 @@ impl Shell {
             page_rect: None,
             restore_view: false,
             grip_drag: None,
+            filter: Default::default(),
+            open_filter: false,
+            filtered: None,
             zoom_edit: None,
             search_from_library: false,
             view_of: None,
@@ -633,6 +643,7 @@ impl App {
             None
         };
         self.shell.page_rect = page_rect;
+        self.leave_out_filtered();
         // Read before the page view's drawing takes the keys: Esc, or a click on the page shown.
         // A click on a bar or panel floating over the page is not a click on the page.
         let ctx = ui.ctx().clone();

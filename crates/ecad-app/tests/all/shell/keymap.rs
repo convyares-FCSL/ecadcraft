@@ -59,7 +59,7 @@ fn search_opens_on_ctrl_space_alone_and_follows_a_rebinding() {
 #[test]
 fn the_keys_file_round_trips_and_says_what_it_leaves_out() {
     let mut km = Keymap::default();
-    km.set("fit", vec![chord("Shift+F")]).expect("free");
+    km.set("fit", vec![chord("Shift+J")]).expect("free");
     km.set("action.redo", vec![]).expect("unbinds");
     let (back, said) = Keymap::from_text(&km.to_text());
     assert_eq!((&back, said.len()), (&km, 0));

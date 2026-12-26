@@ -1,5 +1,7 @@
 // Adapted from CADCraft, Copyright (c) 2026 ArtCraft Team and the CADCraft contributors, MIT OR Apache-2.0.
-//! MOVE, COPY and STRETCH: how far shapes go is asked for in the same way.
+//! MOVE, GRAB, COPY and STRETCH: how far shapes go is asked for in the same way.
+
+use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
@@ -18,6 +20,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             .alias(&["m"])
             .params("{handles?, delta: [dx,dy] | from: [x,y], to: [x,y]}")
             .interactive(|_| Ok(Box::new(SelectThen::new(Displace::new(What::Move))))),
+        CommandSpec::new("grab", "Grab", run_grab)
+            .menu(&["Modify", "Grab"])
+            .params("{handles?, delta: [dx,dy] | from: [x,y], to: [x,y]}")
+            .interactive(|_| Ok(Box::new(SelectThen::new(Displace::new(What::Grab))))),
         CommandSpec::new("copy", "Copy", run_copy)
             .menu(&["Modify", "Copy"])
             .alias(&["co", "cp"])
@@ -42,6 +48,24 @@ fn run_move(s: &mut Session, p: &Value) -> Result<Value> {
     let shapes = targets(s, p)?;
     let moved = transform(s, &shapes, &Mat3::translate(delta("move", p)?), false)?;
     Ok(json!({ "moved": moved.len() }))
+}
+
+/// MOVE, with what is joined to the shapes drawn again by the drawing's owner.
+fn run_grab(s: &mut Session, p: &Value) -> Result<Value> {
+    let shapes = grabbed(s, targets(s, p)?)?;
+    let moved = transform(s, &shapes, &Mat3::translate(delta("grab", p)?), false)?;
+    Ok(json!({ "moved": moved.len() }))
+}
+
+/// Those of `shapes` that a grab moves: the owner draws the others again.
+fn grabbed(s: &Session, mut shapes: Vec<Handle>) -> Result<Vec<Handle>> {
+    let follow: HashSet<Handle> = s.owner_follow(&shapes).into_iter().collect();
+    let any = !shapes.is_empty();
+    shapes.retain(|h| !follow.contains(h));
+    if any && shapes.is_empty() {
+        return Err(say("Grab moves symbols, and their wires follow. Select a symbol."));
+    }
+    Ok(shapes)
 }
 
 /// Most copies `count` makes of each shape.
@@ -90,6 +114,8 @@ const MOST_SHAPES: usize = 100_000;
 
 enum What {
     Move,
+    /// MOVE, with what is joined to the shapes drawn again.
+    Grab,
     /// On until Enter, unless it makes one copy only.
     Copy {
         single: bool,
@@ -221,6 +247,7 @@ impl Then for Displace {
     fn name(&self) -> &'static str {
         match self.what {
             What::Move => "MOVE",
+            What::Grab => "GRAB",
             What::Copy { .. } => "COPY",
             What::Stretch(_) => "STRETCH",
         }
@@ -235,6 +262,12 @@ impl Then for Displace {
             Some(area) => how.areas.push(area),
             None => how.whole.extend(shapes),
         }
+    }
+    fn sift(&self, s: &Session, shapes: Vec<Handle>) -> Result<Vec<Handle>> {
+        if matches!(self.what, What::Grab) { grabbed(s, shapes) } else { Ok(shapes) }
+    }
+    fn joined(&self) -> bool {
+        matches!(self.what, What::Grab)
     }
     fn begin(&mut self, s: &mut Session, _shapes: &[Handle]) -> Result<Step> {
         if let What::Copy { single } = &mut self.what {

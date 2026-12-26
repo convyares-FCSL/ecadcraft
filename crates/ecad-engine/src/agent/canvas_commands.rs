@@ -33,6 +33,7 @@ pub(crate) const CANVAS_COMMANDS: &[(&str, Offered)] = &[
     ("revcloud", Offered::Write),
     // Editing what is on the page; ECAD moves what is attached or refuses what would break a meaning.
     ("move", Offered::Write),
+    ("grab", Offered::Write),
     ("copy", Offered::Write),
     ("rotate", Offered::Write),
     ("mirror", Offered::Write),
@@ -99,8 +100,7 @@ mod tests {
         "offset",
         "pedit",
         "polygon",
-        // `text` makes a text of several lines too; a page keeps no fill yet.
-        "note",
+        // A page keeps no fill yet.
         "fill",
     ];
 

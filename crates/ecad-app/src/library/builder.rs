@@ -450,6 +450,7 @@ impl Builder {
                 value: text.trim().chars().take(200).collect(),
                 halign: TextHAlign::Left,
                 valign: TextVAlign::Baseline,
+                width: None,
             }),
             Entry::Label(i) => self.draft.set_label(i, &text),
             Entry::Text(_) => {}
@@ -714,7 +715,7 @@ fn paint_prim(p: &egui::Painter, b: &Builder, rect: Rect, g: &Primitive, stroke:
         Primitive::Arc { center, radius, start, end } => {
             p.add(Shape::line(arc_points(*center, *radius, *start, *end).into_iter().map(s).collect(), stroke));
         }
-        Primitive::Text { at, height, rotation, value, halign, valign } => {
+        Primitive::Text { at, height, rotation, value, halign, valign, .. } => {
             let _ = paint_text(p, s(*at), value, (*height as f32) * b.scale * 1.25, rotation.0, *halign, *valign, stroke.color);
         }
         Primitive::Point { at } => {

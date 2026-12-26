@@ -437,20 +437,20 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-1 | Grab: move a symbol and its wires stay joined and follow | Greyed | Design |
+| DRW-1 W | Grab: move a symbol and its wires stay joined and follow | Built; square and round other symbols, seen while dragging. A move of more than 10 mm can change which terminal comes next in a wire order | Design |
 | DRW-2 W | Mirror top to bottom in one click | Built; about the middle of what is selected, wires stay joined | Design |
 | DRW-3 ✓ | Mark a connection point not used, so it is not reported as open | Built | Design |
 | DRW-4 W | Duplicate a page | Built; cables, continuation arrows and location boxes stay behind, as when pasted, and a panel layout page is refused | Design |
-| DRW-5 | Notes and text with several lines, and find and replace in them | Greyed | Owner |
+| DRW-5 W | Notes and text with several lines, and find and replace in them | Built; the lines wrap at a width if one is set, and are aligned left, centre or right | Owner |
 | DRW-6 | Fills: solid, 45 degree lines or dots, on shapes, trunking and cut-outs, and a choice of what lies on top | Not built | Owner |
 | DRW-7 | The everyday edit tools: trim, align, array, match properties, and fillet and chamfer for the symbol builder; a symbol locked in place or changed to another variant | Not built | Owner |
 | DRW-8 | The same drawing tools on pages, in the symbol builder and in the title block editor, with title blocks and frames built from ready elements (revision, field, notice, logo) | Three separate sets | Owner |
 | DRW-9 | Measure a distance or an area | Not built | Owner |
 | DRW-11 ✓ | Draw a potential as a line you hang things from | Built | Design |
 | DRW-12 ✓ | Show a whole potential, all open ends or a device's other symbols on the page | Built | Design |
-| DRW-13 | Selection filters, and zoom to what is selected | Greyed | Design |
+| DRW-13 W | Selection filters, and zoom to what is selected | Built; symbols, wires, texts, shapes and cables, in the bottom bar; Shift+F zooms to the selection | Design |
 | DRW-14 | One box for function and location, drawn by dragging, and an outline box for a device or PLC. A location and a function each have a **Tag** (`+CP1`, IEC 81346) and a **Description** (Main room), named so everywhere; a box shows its tag, its description or both, by project setting and per box | Greyed; the tag is called Code on screen, and a box always shows both | Design |
-| DRW-17 | A symbol dropped on a wire's free end joins it | To check | Use |
+| DRW-17 W | A symbol dropped on a wire's free end joins it | Built; placed, moved, grabbed or copied, and on a T or a corner of a wire too. On a straight piece of a wire only a terminal joins | Use |
 | DRW-18 ✓ | Double-click a reference to follow it, and see the other page when hovering | Built | Owner |
 | DRW-19 ✓ | Show which way the wires run at a T | Built | Design |
 | DRW-20 ✓ | Text and references: move one contact reference on its own, one arrow's style by right-click, unlink from the wheel, ratings placed like other text | Built | Use |

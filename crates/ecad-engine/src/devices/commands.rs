@@ -370,7 +370,12 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                 plan.ops.extend(land.ops.clone());
                 Some((*t, land))
             }
-            _ => None,
+            _ => {
+                let joined = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
+                plan.ops.extend(joined);
+                ecad_electrical::pages::erase::merge_route_edits(&mut plan.ops);
+                None
+            }
         };
         // A new slot goes in a node when the project has a node.
         let in_node = match new_type {

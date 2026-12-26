@@ -16,7 +16,8 @@ use craft_dxf::model::{self as m, parse_handle};
 use craft_dxf::{Tag as DxfTag, Version};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{
-    Common, Drawing, Entity, EntityKind, EntityStore, Fill, FillPattern, Group, HAlign, HVal, Lineweight, Text, Transparency, VAlign, Wipeout,
+    Common, Drawing, Entity, EntityKind, EntityStore, Fill, FillPattern, Group, HAlign, HVal, Lineweight, Paragraph, Text, Transparency, VAlign,
+    Wipeout,
 };
 use ecad_canvas::geom::{Bounds2, Vec2, Vec3};
 use ecad_canvas::text::{self, Fonts};
@@ -168,6 +169,11 @@ fn paragraph(t: &Text) -> Option<m::MText> {
 /// `e` without its fill as the library writes it; `handle` when something names it.
 fn entities(d: &Drawing, e: &Entity, handle: Option<u64>) -> Vec<m::Entity> {
     match &e.kind {
+        // Broken where the page breaks it: another program's font is as wide as it is.
+        EntityKind::Paragraph(p) => {
+            let text = text::broken(Fonts::shared(), d, p);
+            entities(d, &Entity { kind: EntityKind::Text(text), ..e.clone() }, handle)
+        }
         EntityKind::Text(t) if t.value.contains('\n') => {
             if let Some(paragraph) = paragraph(t) {
                 return vec![m::Entity { common: common(&e.common, handle), kind: m::EntityKind::MText(paragraph) }];
@@ -208,7 +214,7 @@ fn entity(d: &Drawing, e: &Entity, handle: Option<u64>) -> m::Entity {
             const_width: p.const_width,
             elevation: 0.0,
         }),
-        EntityKind::Text(t) => m::EntityKind::Text(m::Text {
+        EntityKind::Text(t) | EntityKind::Paragraph(Paragraph { text: t, .. }) => m::EntityKind::Text(m::Text {
             // Where its baseline starts, also when it is placed by another point: some programs read only this one.
             insert: if t.align_pt.is_some() { point(text::place(Fonts::shared(), d, t).start.to3(0.0)) } else { point(t.insert) },
             align: t.align_pt.map(point),

@@ -491,6 +491,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
     match b.run {
         Run::Action(id) => actions::find(id).is_some_and(|a| a.is_tool() && runs(a.command)),
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
+        Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
         Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => {
@@ -526,6 +527,7 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             let more = if resp.hovered() || resp.has_focus() { t.row_goes_with(b.run) } else { None };
             match more {
                 Some(more) => resp.on_hover_text(format!("{name}\n{more}")),
+                None if b.run.more().is_some() => resp.on_hover_text(format!("{name}\n{}", tr!("shell.ribbon.right_click_for_more"))),
                 None => resp.on_hover_text(&name),
             }
         }
@@ -544,6 +546,18 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
             group_list(t, ui, r, &g, &mut asks);
         }
         return asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None });
+    }
+    if let Some(g) = b.run.more().map(|m| m.group(t.shell.state.last_export)) {
+        if resp.secondary_clicked() {
+            t.ribbon.open = if t.ribbon.open == Some(g.caption) { None } else { Some(g.caption) };
+        }
+        if t.ribbon.open == Some(g.caption) {
+            let mut asks = Vec::new();
+            group_list(t, ui, r, &g, &mut asks);
+            if let Some(run) = asks.into_iter().find_map(|a| if let Ask::Run(r) = a { Some(r) } else { None }) {
+                return Some(run);
+            }
+        }
     }
     (resp.clicked() && can.is_ok()).then_some(b.run)
 }
@@ -652,7 +666,10 @@ pub fn group_name(g: &Group) -> String {
 /// The list a caption opens under `at`: the group's buttons, then its tool groups' tools.
 fn group_list(t: &mut App, ui: &mut egui::Ui, at: Rect, g: &Group, asks: &mut Vec<Ask>) {
     let s = ecad_widgets::SHELL;
-    let rows: Vec<(Button, Result<(), Greyed>, bool)> = g.buttons.iter().map(|b| (*b, enabled(t, b), lit(t, b))).collect();
+    let last = t.shell.state.last_export;
+    let more = |b: &Button| b.run.more().map_or(&[][..], |m| m.group(last).buttons);
+    let rows: Vec<(Button, Result<(), Greyed>, bool)> =
+        g.buttons.iter().flat_map(|b| std::iter::once(b).chain(more(b))).map(|b| (*b, enabled(t, b), lit(t, b))).collect();
     let tools: Vec<(&'static actions::Action, Result<(), Greyed>)> = g
         .tools
         .iter()
@@ -742,7 +759,15 @@ impl App {
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
             }),
+            ShellRun::ZoomSelection => need(open).and_then(|()| {
+                if self.cad.session.selection().is_empty() {
+                    Err(Greyed::from(tr!("shell.ribbon.select_something_first").to_string()))
+                } else {
+                    Ok(())
+                }
+            }),
             ShellRun::Fit
+            | ShellRun::Filters
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
             | ShellRun::TitleBlocks
@@ -889,6 +914,10 @@ impl App {
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }
+                ShellRun::ZoomSelection => {
+                    self.zoom_to_selection();
+                }
+                ShellRun::Filters => self.shell.open_filter = true,
                 ShellRun::Split => {
                     self.shell.state.companion = match self.shell.state.companion {
                         Some(_) => None,

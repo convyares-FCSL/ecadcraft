@@ -170,7 +170,7 @@ fn ask_for_text(app: &mut CadApp, ctx: &egui::Context) {
 
 /// Takes this frame's keys, unless another control has the keyboard. Called while a command asks for something.
 pub(super) fn keyboard(app: &mut CadApp, ctx: &egui::Context) {
-    if framework::widget_has_keyboard(ctx) {
+    if framework::widget_has_keyboard(ctx) || app.canvas.words.is_some() {
         app.cmd.unfinished.clear();
         app.cmd.asking = false;
         return;
@@ -357,17 +357,11 @@ mod tests {
     #[test]
     fn an_input_method_writes_only_what_it_finished() {
         let mut page = Page::new();
-        page.app.cmdline("text 0,0 2.5 0");
+        page.app.cmdline("text justify");
         assert!(page.app.session.space_is_text(), "{:?}", page.app.session.current_prompt());
         page.events(vec![Event::Ime(egui::ImeEvent::Preedit { text: "zhong".into(), active_range_chars: None })]);
         assert_eq!((page.app.cmd.unfinished.as_str(), page.app.cmd.buffer.as_str()), ("zhong", ""));
         page.events(vec![Event::Ime(egui::ImeEvent::Commit("中 文".into()))]);
-        page.keys(&["Enter"]);
-        let doc = page.app.session.doc().unwrap();
-        let text = doc.model.iter().find_map(|e| match &e.kind {
-            crate::own::doc::EntityKind::Text(t) => Some(t.value.clone()),
-            _ => None,
-        });
-        assert_eq!(text.as_deref(), Some("中 文"));
+        assert_eq!((page.app.cmd.unfinished.as_str(), page.app.cmd.buffer.as_str()), ("", "中 文"));
     }
 }

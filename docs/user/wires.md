@@ -31,8 +31,10 @@ attaches to it. A point given twice in a row counts once, and points all in one 
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
 given terminal blocks, but carries no wire yet: Checks lists **Line not connected at both ends: no
-wire yet** with its page and place. Draw on from its free end to a connection point, or place a
-symbol with one of its connection points on the free end, and the wire forms.
+wire yet** with its page and place. Draw on from its free end to a connection point, or place or move a
+symbol so that one of its connection points is on the free end, and the wire forms. A connection point put on a T or on
+a corner of a line is joined to every line that meets there. One put on a straight piece of a line is not joined: draw a
+wire to it, or place a terminal there, which cuts the line.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print, or an angle (below). It is drawn from the lines, never stored: it moves and goes with its

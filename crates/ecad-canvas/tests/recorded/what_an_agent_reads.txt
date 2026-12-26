@@ -161,6 +161,7 @@
 > 0
   prompt: "Enter text:"
 > A
+  prompt: "Enter the next line:"
   shapes + [text #704 halign "left" height 2.5 insert 1700,0 style "Standard" valign "baseline" value "A" widthFactor 1]
 > 
   prompt: null

@@ -92,6 +92,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "deleteplacedimage",
     "deviceimages",
     "modifyplacedimage",
+    "modifytext",
+    "findtext",
+    "replacetext",
     "placeimage",
     "removeimage",
     "renameimage",
@@ -368,7 +371,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
         [
             vec!["Select"],
             vec!["Line", "Polyline", "Rectangle", "Circle", "Arc", "Image"],
-            vec!["Text", "Note", "Revision cloud"],
+            vec!["Text", "Find and replace", "Revision cloud"],
             vec!["Symbol", "Connector"],
             vec!["Terminal", "Terminals across wires", "Draw a jumper bar", "Swap top and bottom", "Reorder the strip…", "Renumber…"],
             vec!["PLC nodes and slots", "Detail page…", "Slot…", "Channel…"],
@@ -451,12 +454,11 @@ fn ctrl_k_finds_the_moves_of_a_location() {
     }
 }
 
-/// Note is greyed with its reason and offers Text: a page stores no multi-line text.
+/// A note is a text of several lines: looking for one finds Text, which can run.
 #[test]
-fn note_is_greyed_with_its_reason_until_a_page_stores_one() {
-    let note = actions::ACTIONS.iter().find(|a| a.id == "text.note").unwrap();
+fn a_note_is_made_with_text() {
+    let found = actions::search("note", 8);
+    let text = found.iter().find(|a| a.id == "text.text").expect("Text is found by note");
     let cx = actions::Context { target: None, writable: true };
-    let actions::Enabled::Greyed { why, next } = (note.enabled)(&cx) else { panic!("Note runs a command a page refuses") };
-    assert!(why.contains("Text"), "{why}");
-    assert_eq!(next, Some("text.text"));
+    assert_eq!((text.enabled)(&cx), actions::Enabled::Ok);
 }

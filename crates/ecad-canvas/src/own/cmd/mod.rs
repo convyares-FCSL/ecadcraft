@@ -14,7 +14,7 @@
 //! - `rectangle`: RECTANG. `cloud`: REVCLOUD. `text`: TEXT and TEXTEDIT.
 //! - `arcs`: arcs from what is known of them. `tangent`: circles that touch shapes.
 //! - `erase`: ERASE and OOPS.
-//! - `displace`: MOVE, COPY and STRETCH; `stretch`: what the last does to a shape. `trim`: TRIM and EXTEND; `trim_shape`: what they do to a shape. `path`: a shape as one path.
+//! - `displace`: MOVE, GRAB, COPY and STRETCH; `stretch`: what the last does to a shape. `trim`: TRIM and EXTEND; `trim_shape`: what they do to a shape. `path`: a shape as one path.
 //! - `explode`: EXPLODE. `join`: JOIN. `array`: ARRAY.
 //! - `view`: ZOOM and PAN. `drafting`: ORTHO, GRID, SNAP, POLAR and DSETTINGS.
 //! - `reads`: what an agent reads of the drawing. `closed_shapes`: SHAPES and LOOPS. `usage`: USAGE.

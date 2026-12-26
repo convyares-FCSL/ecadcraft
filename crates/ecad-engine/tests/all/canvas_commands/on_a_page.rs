@@ -469,12 +469,12 @@ fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
 fn a_note_of_several_lines_is_kept_as_one_text_and_goes_with_one_undo() {
     let mut h = fixture();
     let before = h.s.doc().unwrap().model.len();
-    h.cmdline("note 10,60 2.5 0");
+    h.cmdline("text 10,60 2.5 0");
     for line in ["first line", "second line", ""] {
         h.cmdline(line);
     }
     let words = |h: &H| -> Vec<String> {
-        let texts = h.s.doc().unwrap().model.iter().filter_map(|e| if let EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None });
+        let texts = h.s.doc().unwrap().model.iter().filter_map(|e| e.kind.text().map(|t| t.value.clone()));
         texts.filter(|t| t.contains('\n')).collect()
     };
     assert_eq!(words(&h), ["first line\nsecond line"]);

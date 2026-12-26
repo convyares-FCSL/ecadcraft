@@ -59,6 +59,7 @@ impl DocumentOwner for Project {
             tags: &mut self.indexes.tag_high,
             ledger: &mut self.ledger,
             page,
+            grab: c.command == "grab",
             before: Vec::new(),
             map: &view.map,
             last: &last,
@@ -256,8 +257,15 @@ impl DocumentOwner for Project {
         let doc = self.ledger.document();
         let dragged: BTreeSet<Handle> = drag.handles.iter().copied().collect();
         let mut moved: HashMap<ConnectionPointId, Pt> = HashMap::new();
+        let mut carried = ecad_electrical::wires::grab::Carried::default();
+        let to = |at: Pt| {
+            let p = drag.matrix.apply(ecad_canvas::geom::Vec2::new(at.x, at.y));
+            Pt::new(p.x, p.y)
+        };
+        let origin = to(Pt::default());
         for (t, rep, at) in ecad_model::connectivity::derive::connection_point_positions(doc, page) {
-            let carried = match doc.representations().get(&rep).map(|r| &r.form) {
+            let form = doc.representations().get(&rep).map(|r| &r.form);
+            let goes = match form {
                 Some(Form::Drawn | Form::Slash { .. }) => view.map.marker(rep, t).is_some_and(|h| dragged.contains(&h)),
                 Some(Form::Symbol) => doc
                     .representations()
@@ -267,16 +275,35 @@ impl DocumentOwner for Project {
                     .is_some_and(|h| dragged.contains(&h)),
                 Some(Form::Footprint(_)) | None => false,
             };
-            if carried {
-                let p = drag.matrix.apply(ecad_canvas::geom::Vec2::new(at.x, at.y));
-                moved.insert(t, Pt::new(p.x, p.y));
+            if goes {
+                moved.insert(t, to(at));
+                if drag.joined {
+                    carried.points.insert(t, origin);
+                    carried.symbols.insert(rep, origin);
+                }
             }
         }
         let _ = s;
         if moved.is_empty() {
             return Vec::new();
         }
+        if drag.joined {
+            let after = ecad_electrical::wires::grab::plan(doc, page, &carried);
+            return after.into_values().map(|r| piece_kind(r.points)).collect();
+        }
         self.following_routes(page, &|t| moved.get(&t).copied())
+    }
+
+    /// The lines of wires, and what is drawn along them.
+    fn follow(&self, uid: u64, shapes: &[Handle]) -> Vec<Handle> {
+        let Some(view) = self.page_of(uid).and_then(|p| self.pages.get(&p)) else { return Vec::new() };
+        let doc = self.ledger.document();
+        let follows = |h: &Handle| match view.map.get(*h) {
+            Some(Mapped::Item(i)) => doc.representation_of_item(i).is_some_and(|(_, r)| matches!(r.subject, Subject::Route(_))),
+            Some(Mapped::Label(_) | Mapped::Tee(_) | Mapped::EndName(_) | Mapped::WireOrder(_) | Mapped::Fan(_)) => true,
+            _ => false,
+        };
+        shapes.iter().copied().filter(follows).collect()
     }
 
     /// Connection point rings and wire-end marks over an open page.

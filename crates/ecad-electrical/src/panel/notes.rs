@@ -287,7 +287,7 @@ pub fn drafted_texts(doc: &Document, page: PageId) -> Vec<(Pt, Pt)> {
     use ecad_model::{ItemKind, TextHAlign, TextVAlign};
     doc.items_on(page)
         .filter_map(|(_, i)| match &i.kind {
-            ItemKind::Primitive(ecad_model::Primitive::Text { at, height, rotation, value, halign, valign }) => {
+            ItemKind::Primitive(ecad_model::Primitive::Text { at, height, rotation, value, halign, valign, .. }) => {
                 let w = value.chars().count() as f64 * height * CHAR_WIDTH;
                 let x0 = match halign {
                     TextHAlign::Center => -w / 2.0,

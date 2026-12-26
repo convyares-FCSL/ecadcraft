@@ -126,6 +126,8 @@ pub struct Session {
     pub(in crate::own) selected_area: Option<Area>,
     /// A shape named for the point it is picked at ([`Session::input_object`]).
     pick_hint: Option<(Handle, Vec2)>,
+    /// The shapes no click, window or "all" selects.
+    pub left_out: std::collections::HashSet<Handle>,
     /// What was said to the user, last line last.
     pub log: Vec<String>,
     echoed: u64,

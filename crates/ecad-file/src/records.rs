@@ -151,6 +151,9 @@ pub enum Primitive {
         halign: m::TextHAlign,
         #[serde(default, skip_serializing_if = "is_baseline")]
         valign: m::TextVAlign,
+        /// The width its lines are broken at.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<f64>,
     },
     Point {
         at: Pt,
@@ -1338,9 +1341,15 @@ impl From<&m::Primitive> for Primitive {
             }
             m::Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: pt(*center), radius: *radius, start: *start, end: *end },
             m::Primitive::Circle { center, radius } => Primitive::Circle { center: pt(*center), radius: *radius },
-            m::Primitive::Text { at, height, rotation, value, halign, valign } => {
-                Primitive::Text { at: pt(*at), height: *height, rotation: *rotation, value: value.clone(), halign: *halign, valign: *valign }
-            }
+            m::Primitive::Text { at, height, rotation, value, halign, valign, width } => Primitive::Text {
+                at: pt(*at),
+                height: *height,
+                rotation: *rotation,
+                value: value.clone(),
+                halign: *halign,
+                valign: *valign,
+                width: *width,
+            },
             m::Primitive::Point { at } => Primitive::Point { at: pt(*at) },
         }
     }
@@ -1787,8 +1796,8 @@ impl From<Primitive> for m::Primitive {
             }
             Primitive::Arc { center, radius, start, end } => m::Primitive::Arc { center: mpt(center), radius, start, end },
             Primitive::Circle { center, radius } => m::Primitive::Circle { center: mpt(center), radius },
-            Primitive::Text { at, height, rotation, value, halign, valign } => {
-                m::Primitive::Text { at: mpt(at), height, rotation, value, halign, valign }
+            Primitive::Text { at, height, rotation, value, halign, valign, width } => {
+                m::Primitive::Text { at: mpt(at), height, rotation, value, halign, valign, width }
             }
             Primitive::Point { at } => m::Primitive::Point { at: mpt(at) },
         }
