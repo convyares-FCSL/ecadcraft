@@ -27,7 +27,7 @@ fn the_same_change_on_the_same_part_number_is_one_question() {
     let s = ecad.update(&f, &[(Thing::Device(K01), What::Size, Answer::In3d)]);
     for d in [K01, K02, K03] {
         assert_eq!(size(&ecad, d), Some(DeviceSize::new(45.0, 98.0, Some(75.0))));
-        assert_eq!(ecad.place(d).unwrap().in_3d.unwrap().picture.fits, Size2::new(45.0, 98.0));
+        assert_eq!(ecad.place(d).unwrap().in_3d.unwrap().shape.unwrap().picture.fits, Size2::new(45.0, 98.0));
     }
     assert!(s.said.english().contains("devices changed"), "{}", s.said.english());
 }
@@ -39,7 +39,11 @@ fn a_size_that_was_answered_is_not_asked_again_until_3d_changes_it() {
     design.resize(K01, [45.0, 98.0, 75.0]);
     ecad.update(&design.send(), &[]);
     assert_eq!(size(&ecad, K01), Some(DeviceSize::new(45.0, 90.0, Some(75.0))));
-    assert_eq!(ecad.place(K01).unwrap().in_3d.unwrap().picture.fits, Size2::new(45.0, 90.0), "the picture belongs to the size that was kept");
+    assert_eq!(
+        ecad.place(K01).unwrap().in_3d.unwrap().shape.unwrap().picture.fits,
+        Size2::new(45.0, 90.0),
+        "the picture belongs to the size that was kept"
+    );
     design.import_again(ecad.doc());
     assert!(asked(&ecad.plan(&design.send())).is_empty());
     design.resize(K01, [45.0, 99.0, 75.0]);
@@ -63,7 +67,48 @@ fn a_size_typed_later_leaves_the_picture_with_the_size_it_was_made_for() {
     let (mut ecad, design) = linked();
     ecad.device(K01, |d| d.datasheet.size = Some(DeviceSize::new(54.0, 90.0, Some(75.0))));
     ecad.update(&design.send(), &[]);
-    assert_eq!(ecad.place(K01).unwrap().in_3d.unwrap().picture.fits, Size2::new(45.0, 90.0));
+    assert_eq!(ecad.place(K01).unwrap().in_3d.unwrap().shape.unwrap().picture.fits, Size2::new(45.0, 90.0));
+}
+
+/// A stand-in box stands where its device does and says nothing else of it: no size is asked for, and it has no picture.
+#[test]
+fn a_stand_in_gives_a_place_and_no_size() {
+    let mut ecad = Ecad::new(project());
+    let mut design = Design::import(ecad.doc());
+    design.move_to(S01, 320.0, 500.0);
+    let f = design.send();
+    let p = ecad.plan(&f);
+    assert!(p.questions.is_empty(), "{:?}", said(&asked(&p)));
+    let s = ecad.update(&f, &[]);
+    let place = ecad.place(S01).unwrap();
+    assert_eq!((ecad.at(S01), size(&ecad, S01)), (Some([320.0, 500.0]), None));
+    assert_eq!(place.in_3d.as_ref().unwrap().shape, None);
+    assert!(ecad_electrical::panel::footprint_size(ecad.doc(), S01).placeholder, "drawn as any device with no size");
+    let sheets = [f.enclosure.plate.view, f.enclosure.door.unwrap().view];
+    let k01 = f.devices[&K01].stands.unwrap().shape.unwrap().view;
+    assert!(s.views.keys().all(|v| sheets.contains(v) || *v == k01), "no view of the box is kept");
+
+    // Moved in 3D again, it is compared with where 3D last had it, as any other device is.
+    design.move_to(S01, 340.0, 500.0);
+    let p = ecad.plan(&design.send());
+    assert!(p.questions.is_empty() && p.changes.iter().any(|l| l.of == Thing::Device(S01)));
+    ecad.update(&design.send(), &[]);
+    assert_eq!(ecad.at(S01), Some([340.0, 500.0]));
+}
+
+/// ECAD's size stays while 3D still has the box it made without one, and what 3D had of an earlier model goes.
+#[test]
+fn a_stand_in_leaves_ecads_size_as_it_is() {
+    let (mut ecad, mut design) = linked();
+    ecad.device(S01, |d| d.datasheet.size = Some(DeviceSize::new(30.0, 30.0, Some(60.0))));
+    for key in ["front", "size", "size_from", "drawn", "view"] {
+        design.device(K01)[key] = Value::Null;
+    }
+    assert!(ecad.plan(&design.send()).questions.is_empty());
+    ecad.update(&design.send(), &[]);
+    assert_eq!(size(&ecad, S01), Some(DeviceSize::new(30.0, 30.0, Some(60.0))));
+    assert_eq!(size(&ecad, K01), Some(DeviceSize::new(45.0, 90.0, Some(75.0))));
+    assert_eq!(ecad.place(K01).unwrap().in_3d.unwrap().shape, None);
 }
 
 #[test]
@@ -103,7 +148,11 @@ fn a_strips_width_is_its_positions_and_a_difference_of_a_pitch_is_named() {
     assert_eq!(p.notes[0].said.english(), "-K03: 1 positions are 5.2 mm wide in ECAD, 10.4 mm in 3D");
     ecad.update(&f, &[(Thing::Device(K03), What::Size, Answer::In3d)]);
     assert_eq!(size(&ecad, K03), Some(DeviceSize::new(5.2, 50.0, Some(45.0))));
-    assert_eq!(ecad.place(K03).unwrap().in_3d.unwrap().picture.fits, Size2::new(5.2, 45.0), "the size in the export the part was made from");
+    assert_eq!(
+        ecad.place(K03).unwrap().in_3d.unwrap().shape.unwrap().picture.fits,
+        Size2::new(5.2, 45.0),
+        "the size in the export the part was made from"
+    );
 }
 
 #[test]

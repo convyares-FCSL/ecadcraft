@@ -17,7 +17,8 @@ Every field is left out while empty:
 
 ```text
 PanelPlacement  + in_3d: DeviceIn3d
-DeviceIn3d      { face, at, turn, size, part_no, front, picture: Picture }
+DeviceIn3d      { face, at, turn, part_no, shape: ShapeIn3d }
+ShapeIn3d       { size, front, picture: Picture }
 Picture         { view, fits }
 
 PanelItem       + in_3d: ItemIn3d
@@ -40,6 +41,8 @@ PanelView       + device_detail: Automatic | On | Off
   difference that was answered is not asked again.
 - **A panel item's `in_3d` is of its own kind.** A rail that is a cut-out in 3D is refused, and so is any on a dimension or a
   busbar, which 3D does not give.
+- **`shape`** is what the model of the device is like. A device with no size is a box of a made-up size in 3D, a stand-in, and has none:
+  the box says where the device stands, never how big it is, how far it reaches or what it looks like.
 - **`front`** is how far the part's foremost point stands from its face: it decides what covers what.
 - **`fits`** is ECAD's size of the device that the picture belongs to. When ECAD's size is no longer that, the picture is
   out of date. A picture is never stretched.
@@ -113,6 +116,7 @@ cannot change it; a difference of a pitch or more is a note.
 
 | Particular case | What happens |
 | --- | --- |
+| A stand-in box, for a device with no size | Its place is taken and nothing is asked. The footprint is drawn as for any device without a size, with no picture |
 | No layout page yet | The step also adds it, as **New page** does |
 | A layout made in ECAD first | Only what 3D changed is taken. What 3D never held stays; a device the file names as not placed is asked about, with the first drawing only |
 | A rail drawn in both programs | A new run covering at least half of ECAD's of the same kind and direction is offered as its replacement. Devices, busbars, dimensions and detail pages go over to it, and it keeps ECAD's note |

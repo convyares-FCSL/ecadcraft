@@ -25,10 +25,12 @@ fn device_in_3d(x: f64, view: u8) -> DeviceIn3d {
         face: Face::Plate,
         at: FacePt::new(x, 596.5),
         turn: QuarterTurn::R0,
-        size: DeviceSize::new(45.0, 90.0, Some(75.0)),
         part_no: Some("CON-45-A".parse().unwrap()),
-        front: Mm(82.5),
-        picture: Picture { view: AssetHash([view; 32]), fits: Size2::new(45.0, 90.0) },
+        shape: Some(ShapeIn3d {
+            size: DeviceSize::new(45.0, 90.0, Some(75.0)),
+            front: Mm(82.5),
+            picture: Picture { view: AssetHash([view; 32]), fits: Size2::new(45.0, 90.0) },
+        }),
     }
 }
 
@@ -225,11 +227,17 @@ fn what_3d_said_is_refused_where_it_makes_no_sense() {
         e.plate.size = Size2::new(0.0, 730.0);
         e
     };
+    let shaped = |f: &dyn Fn(&mut ShapeIn3d)| {
+        let mut d = device_in_3d(1.0, 7);
+        d.shape.iter_mut().for_each(f);
+        d
+    };
     let cases: Vec<(&str, Op)> = vec![
         ("a rail that is a cut-out in 3D", item(&start, |i| i.in_3d = Some(cut.clone()))),
         ("a rail of no length", item(&start, |i| i.in_3d = Some(rail_in_3d(0.0)))),
         ("a device at no number", place(&start, |p| p.in_3d = Some(Box::new(device_in_3d(f64::NAN, 7))))),
-        ("a front that is no number", place(&start, |p| p.in_3d = Some(Box::new(DeviceIn3d { front: Mm(f64::INFINITY), ..device_in_3d(1.0, 7) })))),
+        ("a front that is no number", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.front = Mm(f64::INFINITY)))))),
+        ("a size of nothing", place(&start, |p| p.in_3d = Some(Box::new(shaped(&|s| s.size.width = Mm(0.0)))))),
         ("a flat plate", enclosure(&start, |e| e.in_3d = Some(Box::new(flat(enclosure_in_3d(7, "Fan")))))),
     ];
     for (what, op) in cases {
@@ -260,12 +268,21 @@ fn the_records_read_only_as_they_are_written() {
     let placed = PanelPlacement { in_3d: Some(Box::new(device_in_3d(102.5, 7))), ..Default::default() };
     let text = serde_json::to_string(&placed).unwrap();
     let want = format!(
-        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"size":{{"width":45.0,"height":90.0,"depth":75.0}},"part_no":"CON-45-A","front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}}}}"#,
+        r#""in_3d":{{"face":"plate","at":{{"x":102.5,"y":596.5}},"part_no":"CON-45-A","shape":{{"size":{{"width":45.0,"height":90.0,"depth":75.0}},"front":82.5,"picture":{{"view":"{}","fits":{{"width":45.0,"height":90.0}}}}}}}}"#,
         hex(7)
     );
     assert!(text.contains(&want), "{text}");
     assert_eq!(serde_json::from_str::<PanelPlacement>(&text).unwrap(), placed);
     assert!(serde_json::from_str::<PanelPlacement>(&text.replace("\"front\"", "\"depth\"")).is_err());
+
+    // A stand-in box has a place and nothing else.
+    let stand_in = DeviceIn3d { shape: None, ..device_in_3d(102.5, 7) };
+    let text = serde_json::to_string(&stand_in).unwrap();
+    assert_eq!(text, r#"{"face":"plate","at":{"x":102.5,"y":596.5},"part_no":"CON-45-A"}"#);
+    assert_eq!(serde_json::from_str::<DeviceIn3d>(&text).unwrap(), stand_in);
+    assert_eq!(stand_in.words(), "on the plate at 102.5, 596.5, no size, part CON-45-A");
+    let placed = PanelPlacement { in_3d: Some(Box::new(stand_in)), ..Default::default() };
+    assert_eq!(ecad_model::Form::Footprint(placed).view(), None, "it has no picture");
 
     let e = enclosure_in_3d(7, "Fan");
     let text = serde_json::to_string(&e).unwrap();

@@ -16,6 +16,8 @@ const ENC: EnclosureId = EnclosureId(0x20);
 const RAIL: PanelItemId = PanelItemId(0x40);
 const K01: DeviceId = DeviceId(0x51);
 const X1: DeviceId = DeviceId(0x54);
+/// In 3D as a stand-in, with no size.
+const T01: DeviceId = DeviceId(0x57);
 
 /// The reference's example as it stands there.
 fn example_text() -> String {
@@ -79,12 +81,15 @@ fn the_reference_example_reads_into_typed_values() {
 
     let k = &f.devices[&K01];
     let stands = k.stands.unwrap();
+    let shape = stands.shape.unwrap();
     assert_eq!((stands.place.at, stands.place.turn, stands.rail), (FacePt::new(102.5, 596.5), QuarterTurn::R0, Some(RAIL)));
-    assert_eq!((stands.front, stands.size, stands.drawn), (Mm(82.5), Size3::new(45.0, 90.0, 75.0), Drawn::Detailed));
+    assert_eq!((shape.front, shape.size, shape.drawn), (Mm(82.5), Size3::new(45.0, 90.0, 75.0), Drawn::Detailed));
     assert_eq!(k.agreed.unwrap().at, FacePt::new(62.5, 600.0));
-    assert_eq!(f.views[&stands.view].lines().count(), 7);
-    let x = f.devices[&X1].stands.unwrap();
+    assert_eq!(f.views[&shape.view].lines().count(), 7);
+    let x = f.devices[&X1].stands.unwrap().shape.unwrap();
     assert_eq!((x.size_from, x.drawn), (Origin::WorkedOut, Drawn::TooHeavy));
+    let t = &f.devices[&T01];
+    assert_eq!((t.exported_size, t.stands.unwrap().place.at, t.stands.unwrap().shape), (None, FacePt::new(300.0, 600.0), None), "a stand-in");
     assert_eq!(f.left_out[0].why, LeftOutWhy::NoDevice);
 }
 
@@ -129,7 +134,7 @@ fn what_is_not_known_is_no_reason_to_refuse() {
     assert_eq!(f.runs[&RAIL].kind, DrawnRunKind::Rail(None));
     assert!(f.runs.values().any(|r| r.kind == DrawnRunKind::Trunking(None)));
     let k = &f.devices[&K01];
-    assert_eq!((&k.tag, k.stands.unwrap().place.face, k.stands.unwrap().front), (&None, EnclosureFace::Left, Mm(-3.5)));
+    assert_eq!((&k.tag, k.stands.unwrap().place.face, k.stands.unwrap().shape.unwrap().front), (&None, EnclosureFace::Left, Mm(-3.5)));
     assert_eq!(f.cut_outs[&PanelItemId(0x60)].shape, CutOutShape::Round { diameter: Mm(22.5) });
     assert_eq!(f.cut_outs[&PanelItemId(0x61)].shape, CutOutShape::Rect { width: Mm(92.0), height: Mm(45.0) });
 }
@@ -186,7 +191,7 @@ fn a_view_may_be_shared() {
         v["devices"].as_array_mut().unwrap().push(d);
     }))
     .unwrap();
-    assert_eq!(f.devices[&DeviceId(0x99)].stands.unwrap().view, f.devices[&K01].stands.unwrap().view);
+    assert_eq!(f.devices[&DeviceId(0x99)].stands.unwrap().shape.unwrap().view, f.devices[&K01].stands.unwrap().shape.unwrap().view);
 }
 
 #[test]
@@ -269,7 +274,14 @@ fn a_file_with_something_wrong_is_refused_in_words() {
         ("a rail on another face", with(|v| v["devices"][0]["placement"]["face"] = json!("door")), "not a rail of the file on the same face"),
         ("a turn between", with(|v| v["devices"][0]["placement"]["turn"] = json!(45)), "-K01 is turned by 45 degrees"),
         ("an agreed turn between", with(|v| v["devices"][0]["agreed"]["turn"] = json!(360)), "-K01 is turned by 360 degrees"),
-        ("a device half there", with(|v| v["devices"][0]["front"] = Value::Null), "-K01 must have a placement, front, size"),
+        ("a device half there", with(|v| v["devices"][0]["front"] = Value::Null), "-K01 must have all of front, size"),
+        ("a stand-in with a size", with(|v| v["devices"][2]["size"] = json!([50.0, 50.0, 50.0])), "-T01 must have all of front, size"),
+        ("a stand-in with a view", with(|v| v["devices"][2]["view"] = v["devices"][0]["view"].clone()), "-T01 must have all of front, size"),
+        (
+            "a size of a device that is nowhere",
+            with(|v| (v["devices"][2]["placement"], v["devices"][2]["front"]) = (Value::Null, json!(50.0))),
+            "-T01 has no placement",
+        ),
         ("a place too far", with(|v| v["devices"][0]["placement"]["at"][0] = json!(100_000.5)), "-K01 has a place that is not within 100 m"),
         ("an agreed place too far", with(|v| v["devices"][0]["agreed"]["at"][1] = json!(-1e300)), "-K01 has a place that is not within 100 m"),
         ("a front too far", with(|v| v["devices"][0]["front"] = json!(1e6)), "-K01 has a place that is not within 100 m"),

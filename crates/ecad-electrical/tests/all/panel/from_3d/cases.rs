@@ -10,7 +10,7 @@ use super::*;
 
 const THEIRS: PanelItemId = PanelItemId(0x7d1f_0c52_b6a9);
 
-/// What the plan leaves out, but -S01's own lines.
+/// What the plan leaves out.
 fn left(p: &Plan) -> Vec<(String, WhyLeftOut)> {
     p.left_out.iter().map(|l| (l.name.to_string(), l.why)).collect()
 }
@@ -33,7 +33,8 @@ fn an_enclosure_with_no_layout_page_gets_one_in_the_same_step() {
     let mut design = Design::import(ecad.doc());
     design.add_rail(THEIRS.0, [40.0, 600.0], 450.0);
     let place = json!({"face": "plate", "at": [102.5, 596.5], "turn": 0, "rail": exchange::item_text(THEIRS)});
-    stand(design.device(K01), place, json!([45.0, 90.0, 75.0]));
+    design.device(K01)["placement"] = place;
+    design.resize(K01, [45.0, 90.0, 75.0]);
     let f = design.send();
     assert!(ecad.plan(&f).adds_page);
     let s = ecad.update(&f, &[]);
@@ -230,7 +231,7 @@ fn what_stands_on_a_side_the_top_or_the_bottom_is_named_and_not_placed() {
 #[test]
 fn devices_with_one_view_name_the_same_asset_until_one_is_replaced() {
     let (mut ecad, mut design) = linked();
-    let picture = |e: &Ecad, d| e.place(d).unwrap().in_3d.unwrap().picture.view;
+    let picture = |e: &Ecad, d| e.place(d).unwrap().in_3d.unwrap().shape.unwrap().picture.view;
     assert_eq!(picture(&ecad, K01), picture(&ecad, K02));
     design.device(K02)["lines"] = json!([{"line": [0, 2000, 4500, 2000]}]);
     let s = ecad.update(&design.send(), &[]);

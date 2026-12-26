@@ -20,8 +20,9 @@ fn main() -> ExitCode {
     match drawing_file::read(&whole) {
         Ok(f) => {
             let standing = f.devices.values().filter(|d| d.stands.is_some()).count();
+            let bare = f.devices.values().filter(|d| d.stands.is_some_and(|s| s.shape.is_none())).count();
             println!(
-                "{} devices of which {standing} stand in 3D, {} runs, {} cut-outs, {} left out, {} views",
+                "{} devices of which {standing} stand in 3D, {bare} without a size, {} runs, {} cut-outs, {} left out, {} views",
                 f.devices.len(),
                 f.runs.len(),
                 f.cut_outs.len(),

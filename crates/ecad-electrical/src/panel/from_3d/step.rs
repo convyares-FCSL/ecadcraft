@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::book::Book;
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, SheetIn3d, WhyLeftOut};
+use ecad_model::objects::panel::in_3d::{DeviceIn3d, EnclosureIn3d, ItemIn3d, LinkTo3d, Picture, ShapeIn3d, SheetIn3d, WhyLeftOut};
 use ecad_model::objects::panel::{Anchor, Crop, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, Size2, TrunkingStyle};
 use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
@@ -29,7 +29,7 @@ use crate::devices::tags::tag_words;
 use crate::error::CmdError;
 use crate::panel::checks::code;
 use crate::panel::commands::{PanelPage, plan_panel_page, stamp_panel_page};
-use crate::panel::drawing_file::{DrawingFile, DrawnCutOut, DrawnDevice, DrawnPart, DrawnRun, DrawnRunKind, Stands};
+use crate::panel::drawing_file::{DrawingFile, DrawnCutOut, DrawnDevice, DrawnPart, DrawnRun, DrawnRunKind, DrawnShape, Stands};
 use crate::panel::{Footprint, footprint_of, footprint_size, footprints, page_of};
 use crate::reports::kept::ReportModels;
 
@@ -380,10 +380,12 @@ impl Draft<'_> {
                 face: *face,
                 at: s.place.at,
                 turn: s.place.turn,
-                size: s.size.into(),
                 part_no: part_text(&d.part.manufacturer_part_no),
-                front: s.front,
-                picture: Picture { view: s.view, fits: self.fits(*id, d, s, size, last) },
+                shape: s.shape.map(|m| ShapeIn3d {
+                    size: m.size.into(),
+                    front: m.front,
+                    picture: Picture { view: m.view, fits: self.fits(*id, d, &m, size, last) },
+                }),
             };
             let mut place = match here {
                 Some(f) if !taken => {
@@ -393,9 +395,10 @@ impl Draft<'_> {
                 }
                 _ => PanelPlacement { face: *face, at: s.place.at, turn: s.place.turn, rail: self.rail(s.rail, *face), in_3d: None },
             };
-            let new_picture = last.is_none_or(|l| l.picture.view != s.view);
+            let view = in_3d.shape.map(|m| m.picture.view);
+            let new_picture = view.is_some() && view != last.and_then(|l| l.shape).map(|m| m.picture.view);
             place.in_3d = Some(Box::new(in_3d));
-            self.views.insert(s.view);
+            self.views.extend(view);
             if here.is_none() {
                 self.tally.add(Deed::Placed, kind);
             } else {
@@ -437,7 +440,7 @@ impl Draft<'_> {
     fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands) -> Option<DeviceSize> {
         let of = Thing::Device(id);
         let own = self.doc.devices().get(&id).and_then(|x| x.datasheet.size);
-        let size = if self.takes(of, What::Size) { Some(size_to_take(self.doc, id, s.size.into(), own)) } else { own };
+        let size = s.shape.filter(|_| self.takes(of, What::Size)).map(|m| size_to_take(self.doc, id, m.size.into(), own)).or(own);
         let part = self.takes(of, What::Part);
         crate::devices::edit_planned(self.doc, &mut self.devices, id, |x| {
             x.datasheet.size = size;
@@ -450,14 +453,14 @@ impl Draft<'_> {
 
     /// ECAD's front of device `id` that its picture belongs to: a strip's is that of the export its part was made from, since positions may
     /// have been added since. Any other's is its size after the step; a picture that is the same as before belongs to what it did.
-    fn fits(&self, id: DeviceId, d: &DrawnDevice, s: &Stands, size: Option<DeviceSize>, last: Option<&DeviceIn3d>) -> Size2 {
+    fn fits(&self, id: DeviceId, d: &DrawnDevice, s: &DrawnShape, size: Option<DeviceSize>, last: Option<&DeviceIn3d>) -> Size2 {
         if let Some((n, pitch)) = strip(self.doc, id) {
             let now = size.map(|z| Size2 { width: Mm(n as f64 * pitch.0), height: z.height });
             return d.exported_size.map(|z| z.front()).or(now).unwrap_or(footprint_size(self.doc, id).size);
         }
         let same_picture =
-            |l: &&DeviceIn3d| l.picture.view == s.view && same_size(&l.size, &s.size.into()) && !self.takes(Thing::Device(id), What::Size);
-        if let Some(l) = last.filter(same_picture) {
+            |l: &ShapeIn3d| l.picture.view == s.view && same_size(&l.size, &s.size.into()) && !self.takes(Thing::Device(id), What::Size);
+        if let Some(l) = last.and_then(|l| l.shape).filter(same_picture) {
             return l.picture.fits;
         }
         size.map_or_else(|| footprint_size(self.doc, id).size, |z| z.front())

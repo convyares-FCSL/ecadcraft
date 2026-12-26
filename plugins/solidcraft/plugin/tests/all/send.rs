@@ -411,6 +411,32 @@ fn the_file_says_how_everything_stands_and_copies_what_the_export_said() {
     assert_eq!(runs[1]["agreed"], json!({"face": "plate", "from": [40.0, 660.0], "axis": "horizontal"}));
 }
 
+/// The import's box for a device with no size says where the device is; its 50 mm never reach the file.
+#[test]
+fn a_stand_in_is_sent_by_its_place_alone() {
+    let mut c = Cabinet::of(with_devices(vec![plate_device(1, [100.0, 600.0], None, 0, true), door_device(2, [200.0, 500.0], None)]));
+    let sent = c.send();
+    let f = c.file();
+    let words = sent["message"].as_str().unwrap();
+    assert!(words.contains("sent by place only") && words.contains("-K1, -K2"), "{words}");
+    for (tag, face, at) in [("-K1", "plate", [100.0, 600.0]), ("-K2", "door", [200.0, 500.0])] {
+        let d = device(&f, tag);
+        assert_eq!((&d["placement"]["face"], &d["placement"]["at"], &d["exported_size"]), (&json!(face), &json!(at), &Value::Null), "{tag}");
+        assert!(["front", "size", "size_from", "drawn", "view"].iter().all(|k| d[k].is_null()), "{d}");
+    }
+    assert_eq!(f["left_out"], json!([]));
+    assert_eq!(f["views"].as_object().unwrap().len(), 2, "the plate's and the door's");
+
+    // A box somebody gave a size, and a model beside the box, are the device's own.
+    let (_, hi) = c.stand.bodies.get_mut("-K1").unwrap();
+    hi[2] += 30.0;
+    c.stand.insert_model("-K2", "button", ([180.0, -40.0, 480.0], [220.0, -10.0, 520.0]));
+    c.send();
+    let f = c.file();
+    assert_eq!((&device(&f, "-K1")["size"], &device(&f, "-K1")["size_from"]), (&json!([50.0, 80.0, 50.0]), &json!("measured")));
+    assert_eq!(device(&f, "-K2")["size"], json!([40.0, 40.0, 30.0]));
+}
+
 #[test]
 fn a_model_is_drawn_once_for_all_its_like_and_a_box_not_at_all() {
     let mut c = cabinet();

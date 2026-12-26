@@ -616,8 +616,8 @@ Each field is left out while empty.
     `{"size": {"width", "height"}, "view": "<hash>"}`, and `left_out` (left out while empty) a list of `{"name", "why"}`. `why` is
     `no_device`, `{"on_face": "left"}` (or `right`, `top`, `bottom`), `off_face`, `behind_door`, `used_twice`, `not_in_project`,
     `other_enclosure`, `too_heavy` or `unknown_profile`.
-  - A footprint's is `{"face", "at", "turn", "size", "part_no", "front", "picture"}`: `turn` is left out while upright and
-    `part_no` while unknown, `front` is how far it stands out from the face, and `picture` is
+  - A footprint's is `{"face", "at", "turn", "part_no", "shape"}`: `turn` is left out while upright, `part_no` while unknown, and
+    `shape` for a stand-in box, whose size is made up. `shape` is `{"size", "front", "picture"}`: `front` is how far it stands out from the face, and `picture` is
     `{"view": "<hash>", "fits": {"width", "height"}}`, the part view and the size of the footprint it was made for.
   - A panel item's is of the item's own kind: `{"rail": {"face", "from", "axis", "length", "profile", "part_no"}}`,
     `{"trunking": {"face", "from", "axis", "length", "width", "depth", "style", "part_no"}}` or

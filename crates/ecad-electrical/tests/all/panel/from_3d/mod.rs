@@ -25,7 +25,7 @@ const RAIL: PanelItemId = PanelItemId(0x40);
 const DUCT: PanelItemId = PanelItemId(0x41);
 /// On the rail at 62.5, 45 × 90 × 75, `Maker 3RT2016-1BB41`.
 const K01: DeviceId = DeviceId(0x51);
-/// In the door at 300, 500, with no size.
+/// In the door at 300, 500, with no size: a stand-in in 3D.
 const S01: DeviceId = DeviceId(0x52);
 /// As -K01, on the rail at 107.5.
 const K02: DeviceId = DeviceId(0x55);
@@ -182,7 +182,10 @@ impl Design {
                 "placement": null, "front": null, "size": null, "size_from": null, "drawn": null, "view": null, "agreed": null
             });
             if !exported.is_null() {
-                stand(&mut d, exported.clone(), if e["size"].is_null() { json!([50.0, 50.0, 50.0]) } else { e["size"].clone() });
+                d["placement"] = exported.clone();
+                if !e["size"].is_null() {
+                    shape(&mut d, e["size"].clone());
+                }
                 d["agreed"] = place;
             }
             self.0["devices"].as_array_mut().unwrap().push(d);
@@ -203,8 +206,9 @@ impl Design {
         self.device(d)["placement"]["at"] = json!([x, y]);
     }
 
+    /// Gives a device a model of this size.
     fn resize(&mut self, d: DeviceId, size: [f64; 3]) {
-        self.device(d)["size"] = json!(size);
+        shape(self.device(d), json!(size));
     }
 
     /// Takes a device out of the design.
@@ -269,9 +273,8 @@ fn list(v: &mut Value) -> impl Iterator<Item = &mut Value> {
     v.as_array_mut().unwrap().iter_mut()
 }
 
-/// Stands a device of the file at `placement`.
-fn stand(d: &mut Value, placement: Value, size: Value) {
-    d["placement"] = placement;
+/// Gives a device of the file a model of size `size`.
+fn shape(d: &mut Value, size: Value) {
     d["size"] = size;
     d["front"] = json!(80.0);
     d["size_from"] = json!("measured");
@@ -293,9 +296,8 @@ fn run_of(r: &Value) -> Value {
     out
 }
 
-/// The questions but those of -S01, which has no size in ECAD.
 fn asked(p: &Plan) -> Vec<&Question> {
-    p.questions.iter().filter(|q| q.id.of != Thing::Device(S01)).collect()
+    p.questions.iter().collect()
 }
 
 fn said(q: &[&Question]) -> Vec<String> {

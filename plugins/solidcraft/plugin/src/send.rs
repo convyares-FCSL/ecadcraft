@@ -8,6 +8,7 @@
 //! - A device that is a plain box is its rectangle. Any other part is drawn once and kept (`kept`): its view is sent again until its
 //!   faces and edges have changed. Where that cannot be told, nothing is written and the form of `send-with` opens, which names the parts
 //!   and asks.
+//! - The import's 50 mm box for a device with no size is a stand-in: the file has its place, and neither a size nor a view.
 //! - On the door only what stands in front of the door's face is drawn. A body behind it is left out and one that passes through is cut
 //!   there.
 //! - `ecad.drawn` on a part's component says how it is drawn, as the person chose: a device in detail unless it says `outline`, the plate and
@@ -96,6 +97,8 @@ struct Part {
     /// The bodies drawn, by their place in the component's list.
     bodies: Vec<usize>,
     detailed: bool,
+    /// A box that only marks the place: nothing is drawn of it.
+    is_stand_in: bool,
 }
 
 /// One rail or trunking run.
@@ -388,7 +391,16 @@ impl Sending<'_> {
             let pose = Pose { side, turn: 0, flat: side.flat_box(&block) };
             let detailed = c.says.drawn.as_deref() == Some("detailed");
             let name = if role == "plate" { "the mounting plate" } else { "the door" };
-            found.parts.push(Part { key: role.into(), name: name.into(), built: i, pose, door: None, bodies: on_sheet(c, &block), detailed });
+            found.parts.push(Part {
+                key: role.into(),
+                name: name.into(),
+                built: i,
+                pose,
+                door: None,
+                bodies: on_sheet(c, &block),
+                detailed,
+                is_stand_in: false,
+            });
         }
         self.find_runs(&mut found, &plate, &door);
         self.find_devices(&mut found);
@@ -500,7 +512,8 @@ impl Sending<'_> {
             let front = found.door.as_ref().filter(|_| side == Side::Door).map(|d| d.min[1]);
             let seen = |b: &Body| front.is_none_or(|f| b.block.min[1] < f - IN_FRONT_MM);
             let bodies: Vec<usize> = c.bodies.iter().enumerate().filter(|(_, b)| seen(b)).map(|(i, _)| i).collect();
-            if bodies.is_empty() {
+            let is_stand_in = c.is_stand_in();
+            if bodies.is_empty() && !is_stand_in {
                 out.push((c.name.clone(), "behind_door", Some(s.id.clone())));
                 continue;
             }
@@ -513,6 +526,7 @@ impl Sending<'_> {
                 door: front,
                 bodies,
                 detailed: c.says.drawn.as_deref() != Some("outline"),
+                is_stand_in,
             });
         }
         for (name, why, device) in out {
@@ -534,6 +548,10 @@ impl Sending<'_> {
                 return Err(Error::Cancelled);
             }
             host.progress(0.05 + 0.25 * i as f32 / all, &format!("Reading {}", p.name));
+            if p.is_stand_in {
+                keys.push(None);
+                continue;
+            }
             let bodies = self.bodies(p);
             if let [one] = bodies.as_slice()
                 && one.is_block()
@@ -602,7 +620,7 @@ impl Sending<'_> {
                 },
             ));
         }
-        let names: BTreeSet<String> = of.iter().map(|(v, _)| v.name()).collect();
+        let names: BTreeSet<String> = found.parts.iter().zip(&of).filter(|(p, _)| !p.is_stand_in).map(|(_, (v, _))| v.name()).collect();
         if names.len() > panel_drawing::MAX_VIEWS {
             return Err(Error::Limit(format!(
                 "this panel has {} different parts to draw and ECADCraft reads {} at most",
@@ -749,17 +767,17 @@ impl Sending<'_> {
                 && let (Some(face), Some(c)) = (origin(p.pose.side), self.design.built.get(p.built))
             {
                 let centre = p.pose.flat.centre();
-                let measured =
-                    is_square(&c.rotation) && !(c.says.is_placeholder && c.set_aside.is_none() && c.bodies.iter().all(|b| b.path == c.path));
                 out["placement"] = json!({
                     "face": p.pose.side.word(), "at": at(p.pose.side, centre), "turn": p.pose.turn,
                     "rail": rail_of(p, &found.runs, d["exported"]["placement"]["rail"].as_str()),
                 });
-                out["front"] = json!(rounded(p.pose.flat.max[2] - face.max[2]));
-                out["size"] = lengths(&p.pose.size());
-                out["size_from"] = json!(if measured { "measured" } else { "worked_out" });
-                out["drawn"] = json!(word);
-                out["view"] = json!(name_of(view));
+                if !p.is_stand_in {
+                    out["front"] = json!(rounded(p.pose.flat.max[2] - face.max[2]));
+                    out["size"] = lengths(&p.pose.size());
+                    out["size_from"] = json!(if is_square(&c.rotation) { "measured" } else { "worked_out" });
+                    out["drawn"] = json!(word);
+                    out["view"] = json!(name_of(view));
+                }
             }
             devices.push(out);
         }
@@ -912,6 +930,10 @@ impl Sending<'_> {
                 "; sent as an outline, as its lines are too many to read: {} (to have them, choose Send to ECADCraft with options in the Plugins menu and give the exchange folder)",
                 heavy.join(", ")
             ));
+        }
+        let bare: Vec<&str> = found.parts.iter().filter(|p| p.is_stand_in).map(|p| p.name.as_str()).collect();
+        if !bare.is_empty() {
+            words.push_str(&format!("; sent by place only, as neither ECADCraft nor a model gives a size: {}", bare.join(", ")));
         }
         for n in &self.notes {
             words.push_str(&format!("; {n}"));

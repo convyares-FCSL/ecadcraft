@@ -173,6 +173,8 @@ commands.
   a wider body does not show, and a device with nothing in front is named as left out.
 - **On a side, the top or the bottom** of the enclosure a device is sent too, when it touches the wall. A device not in panel yet that still
   stands beside the enclosure is named as left out.
+- **A device still at the 50 mm cube** of the import, with no 3D model and not resized, is sent by its place alone, and the message names it: its
+  size is not known, so none is sent. Give the cube its real size, or link the device to a component, and its size and view are sent.
 - **A cut-out you moved** in 3D is found by its shape. When two holes could be it, or none, the message says so and it is not sent.
 - **A rail or trunking you drew yourself** is sent when it is a body or a part in `Rails and trunking` (`Door rails and trunking` for the door).
   One that is copied is a new one. Do not rename a loose body there: it would count as another run.
