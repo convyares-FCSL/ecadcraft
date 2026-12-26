@@ -14,13 +14,13 @@ use {
 
 /// [`labels_on_page`] without the routes whose items are `hidden` (a cable drawn as a fan: its
 /// members' routes and their labels are not shown), measured with
-/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines` and `draws`: the wires of the
-/// page's lines and the project's wire types, read once for the page.
+/// the canvas's fonts ([`ecad_electrical::wires::labels::labels_measured`]); `lines`, `texts` and `draws`: the wires
+/// of the page's lines, its device texts and the project's wire types, read once for the page.
 pub fn labels_on_page_with(
     doc: &Document, lines: &LineWires<'_>, page: PageId, hidden: &std::collections::BTreeSet<ItemId>,
-    draws: &ecad_electrical::styles::wire::WireDraws,
+    texts: Option<&[ecad_electrical::devices::texts::PageText]>, draws: &ecad_electrical::styles::wire::WireDraws,
 ) -> Vec<WireLabel> {
-    ecad_electrical::wires::labels::labels_measured(doc, lines, page, hidden, &LOOK, draws)
+    ecad_electrical::wires::labels::labels_clear_of(doc, lines, page, hidden, texts, &LOOK, draws)
 }
 
 /// Draw the page's wires and cores in their colour codes: the route entity
@@ -120,7 +120,14 @@ pub(crate) fn route_dashes(r: &crate::cables::draw::ColouredRoute, route: &Commo
 
 /// Every conductor label on `page`: one per route, on its longest segment.
 pub fn labels_on_page(doc: &Document, page: PageId) -> Vec<WireLabel> {
-    labels_on_page_with(doc, &LineWires::new(doc), page, &std::collections::BTreeSet::new(), &ecad_electrical::styles::wire::WireDraws::new(doc))
+    labels_on_page_with(
+        doc,
+        &LineWires::new(doc),
+        page,
+        &std::collections::BTreeSet::new(),
+        None,
+        &ecad_electrical::styles::wire::WireDraws::new(doc),
+    )
 }
 
 /// A label as an entity on [`LABEL_LAYER`].

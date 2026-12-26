@@ -603,7 +603,8 @@ pub(crate) fn project_page_kept(
     }
     // The symbols that show a connection point label: a level of a terminal block among them needs no level tick.
     let mut labelled: BTreeSet<RepresentationId> = BTreeSet::new();
-    for t in ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &crate::styles::draw::LOOK) {
+    let texts = ecad_electrical::devices::texts::all_texts_measured(doc, page, plc, &crate::styles::draw::LOOK);
+    for t in &texts {
         if t.shown && matches!(t.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)) {
             labelled.insert(t.text.rep);
         }
@@ -758,7 +759,7 @@ pub(crate) fn project_page_kept(
     // Wire labels: derived on every draw of the page, never stored.
     // A cable in fan view hides its members' routes, and their labels with them:
     // display only, nothing is written.
-    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, &draws) {
+    for l in crate::wires::draw::labels_on_page_with(doc, &lines, page, &hidden, Some(&texts), &draws) {
         if let Some(f) = l.own.as_ref().and_then(|o| o.family.as_deref()) {
             crate::styles::draw::install_family(&mut d, doc, f);
         }

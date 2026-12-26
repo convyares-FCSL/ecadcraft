@@ -422,24 +422,47 @@ pub fn is_drain(doc: &Document, w: WireId) -> bool {
     doc.cables_of(w).iter().filter_map(|k| doc.cables.get(k)).any(|c| c.place_of(|m| m.is_drain() && m.wire() == Some(w)).is_some())
 }
 
-/// The cable screens of one net, and the lines they run along: the net's lines are walked once, for every line asked
-/// about.
+/// The cable screens of one net, and the lines they run along: worked out once for the net, for every line asked about.
 ///
 /// # Semantics
 /// - A line is part of a screen when the drain core's wire has one end each way along it, also when the line itself lands
-///   on no device point (from an arrow to a T). A T on the line leads both ways.
-/// - What lies each way along a line is what is still joined to that end with the line taken out. The walk goes depth
-///   first and notes for each line the earliest one its later lines lead back to, which tells the parts the net falls
-///   into without that line.
-pub struct Screens {
-    /// The drain cores' wires in net order, with their ends.
-    drains: Vec<(WireId, [ConnectionPointId; 2])>,
-    /// The lines and names in the order they were walked.
-    places: Vec<NetPlace>,
-    line: BTreeMap<RouteId, usize>,
-    name: BTreeMap<ConnectionPointId, usize>,
-    /// The lines that land on each device point.
-    at: BTreeMap<ConnectionPointId, Vec<usize>>,
+///   on no device point (from an arrow to a T). A T on the line leads both ways. Of several screens it is part of, the
+///   first in net order.
+/// - What lies each way along a line is what is still joined to that end with the line taken out ([`NetWalk`]).
+pub struct Screens(BTreeMap<RouteId, WireId>);
+
+impl Screens {
+    /// The screens of a net whose drain core wires are `drains`, in net order ([`is_drain`]).
+    pub fn of_net(doc: &Document, drains: &[WireId]) -> Screens {
+        let drains: Vec<(WireId, [ConnectionPointId; 2])> = drains.iter().filter_map(|w| Some((*w, doc.wires.get(w)?.ends))).collect();
+        let mut at: BTreeMap<ConnectionPointId, BTreeSet<usize>> = BTreeMap::new();
+        for (k, (_, ends)) in drains.iter().enumerate() {
+            for t in ends {
+                at.entry(*t).or_default().insert(k);
+            }
+        }
+        let mut out = BTreeMap::new();
+        let mut seen: BTreeSet<Along> = BTreeSet::new();
+        for start in at.keys().flat_map(|t| doc.routes_at(*t)) {
+            if seen.contains(&Along::Line(start)) {
+                continue;
+            }
+            let places = joined_lines(doc, start);
+            seen.extend(places.keys().copied());
+            // The screens with both ends on these lines, in net order.
+            let points: BTreeSet<ConnectionPointId> = places.values().flat_map(|x| x.points).flatten().collect();
+            let here: BTreeSet<usize> = points.iter().filter_map(|t| at.get(t)).flatten().copied().collect();
+            let here = here.into_iter().filter_map(|k| drains.get(k));
+            let here: Vec<_> = here.filter(|(_, [p, q])| p != q && points.contains(p) && points.contains(q)).copied().collect();
+            out.extend(NetWalk::of(places, &here).screens(&here));
+        }
+        Screens(out)
+    }
+
+    /// The screen line `r` is part of; `None` for a line that is part of none.
+    pub fn of(&self, r: RouteId) -> Option<WireId> {
+        self.0.get(&r).copied()
+    }
 }
 
 /// What the walk of a net goes through: a line, or a name that joins lines (its lowest point).
@@ -449,163 +472,196 @@ enum Along {
     Name(ConnectionPointId),
 }
 
-/// One line or name of a net, as walked.
+/// One line or name of a net.
 #[derive(Default)]
 struct NetPlace {
-    /// The first place of the walk it belongs to.
-    root: usize,
+    /// The device point at each end of a line.
+    points: [Option<ConnectionPointId>; 2],
+    /// The line or name at each end of a line.
+    joins: [Option<Along>; 2],
+    /// The lines that land on a line at a T, or on a name's points.
+    landing: Vec<Along>,
+}
+
+impl NetPlace {
+    /// Everything it leads to.
+    fn around(&self) -> Vec<Along> {
+        self.joins.iter().flatten().chain(&self.landing).copied().collect()
+    }
+}
+
+/// The lines and names joined to line `start`, itself included.
+fn joined_lines(doc: &Document, start: RouteId) -> BTreeMap<Along, NetPlace> {
+    let mut names: BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    let mut open = vec![Along::Line(start)];
+    while let Some(a) = open.pop() {
+        if out.contains_key(&a) {
+            continue;
+        }
+        walked(1);
+        let place = net_place(doc, a, &mut names);
+        open.extend(place.around());
+        out.insert(a, place);
+    }
+    out
+}
+
+/// Line or name `a`, and what it leads to. `names`: each named point's group met so far, under its lowest point.
+fn net_place(doc: &Document, a: Along, names: &mut BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)>) -> NetPlace {
+    let mut place = NetPlace::default();
+    let r = match a {
+        Along::Line(r) => r,
+        Along::Name(t) => {
+            let group = names.get(&t).map(|(_, g)| g.clone()).unwrap_or_default();
+            place.landing = group.into_iter().flat_map(|t| doc.routes_at(t)).map(Along::Line).collect();
+            return place;
+        }
+    };
+    let ends = doc.routes.get(&r).map(|x| x.ends).unwrap_or([RouteEnd::Free, RouteEnd::Free]);
+    for ((e, point), join) in ends.into_iter().zip(&mut place.points).zip(&mut place.joins) {
+        match e {
+            RouteEnd::Free => {}
+            RouteEnd::On { route, .. } => *join = doc.routes.contains_key(&route).then_some(Along::Line(route)),
+            RouteEnd::Point(t) => {
+                if let Some((lowest, _)) = names.get(&t) {
+                    *join = Some(Along::Name(*lowest));
+                } else if let Some(mut group) = doc.named_points(t) {
+                    group.push(t);
+                    let lowest = group.iter().copied().min().unwrap_or(t);
+                    for g in &group {
+                        names.insert(*g, (lowest, Vec::new()));
+                    }
+                    group.sort_unstable();
+                    group.dedup();
+                    names.insert(lowest, (lowest, group));
+                    *join = Some(Along::Name(lowest));
+                } else {
+                    *point = Some(t);
+                }
+            }
+        }
+    }
+    place.landing = doc.tees_of(r).map(Along::Line).collect();
+    place
+}
+
+/// One line or name of a net, as walked.
+struct Walked {
+    along: Along,
+    place: NetPlace,
+    /// The place it was reached from; itself for the first.
+    from: usize,
     /// One past the last place reached through it.
     end: usize,
     /// The earliest place that it, or a place reached through it, leads to.
     low: usize,
     /// The places reached directly from it, in order.
     next: Vec<usize>,
-    /// The device point at each end of a line.
-    points: [Option<ConnectionPointId>; 2],
-    /// The line or name at each end of a line.
-    joins: [Option<Along>; 2],
-    /// The lines that land on it at a T.
-    tees: Vec<RouteId>,
 }
 
 /// A part a net falls into without one of its lines: what is reached through it from this place on, or the rest.
 type Part = Option<usize>;
 
-impl Screens {
-    /// The screens of a net whose drain core wires are `drains`, in net order ([`is_drain`]).
-    pub fn of_net(doc: &Document, drains: &[WireId]) -> Screens {
-        let drains: Vec<_> = drains.iter().filter_map(|w| Some((*w, doc.wires.get(w)?.ends))).collect();
-        let mut out = Screens { places: Vec::new(), line: BTreeMap::new(), name: BTreeMap::new(), at: BTreeMap::new(), drains };
-        let mut names: BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)> = BTreeMap::new();
-        let mut index: BTreeMap<Along, usize> = BTreeMap::new();
-        let starts: BTreeSet<RouteId> = out.drains.iter().flat_map(|(_, ends)| ends).flat_map(|t| doc.routes_at(*t)).collect();
-        for start in starts {
-            if index.contains_key(&Along::Line(start)) {
+/// Joined lines and names in the order a walk goes through them, depth first. The earliest place each one's later places
+/// lead back to tells the parts they fall into without one of them.
+struct NetWalk {
+    places: Vec<Walked>,
+    index: BTreeMap<Along, usize>,
+    /// The lines that land on each device point, in walked order.
+    at: BTreeMap<ConnectionPointId, Vec<usize>>,
+}
+
+impl NetWalk {
+    /// The walk of `places`, started on a line of the first of `screens`; empty when there is none.
+    fn of(mut places: BTreeMap<Along, NetPlace>, screens: &[(WireId, [ConnectionPointId; 2])]) -> NetWalk {
+        let mut out = NetWalk { places: Vec::new(), index: BTreeMap::new(), at: BTreeMap::new() };
+        let first = screens.first().and_then(|(_, [t, _])| places.iter().find(|(_, x)| x.points.contains(&Some(*t)))).map(|(a, _)| *a);
+        // The places being walked, each with what is still to look at from it.
+        let mut open: Vec<(usize, std::vec::IntoIter<Along>)> = Vec::new();
+        let mut enter = first;
+        loop {
+            if let Some(place) = enter.and_then(|a| Some((a, places.remove(&a)?))) {
+                let (along, place) = place;
+                let i = out.places.len();
+                let from = open.last().map_or(i, |(from, _)| *from);
+                if let Some(f) = out.places.get_mut(from) {
+                    f.next.push(i);
+                }
+                for t in place.points.into_iter().flatten().collect::<BTreeSet<_>>() {
+                    out.at.entry(t).or_default().push(i);
+                }
+                open.push((i, place.around().into_iter()));
+                out.index.insert(along, i);
+                out.places.push(Walked { along, place, from, end: i + 1, low: i, next: Vec::new() });
+            }
+            enter = None;
+            let Some((i, around)) = open.last_mut() else { break };
+            let i = *i;
+            if let Some(a) = around.next() {
+                match (out.index.get(&a), out.places.get_mut(i)) {
+                    (Some(seen), Some(p)) => p.low = p.low.min(*seen),
+                    _ => enter = Some(a),
+                }
                 continue;
             }
-            let root = out.places.len();
-            // The places being walked, each with what is still to look at from it.
-            let mut open: Vec<(usize, std::vec::IntoIter<Along>)> = Vec::new();
-            let mut enter = Some(Along::Line(start));
-            loop {
-                if let Some(a) = enter.take() {
-                    let i = out.places.len();
-                    walked(1);
-                    let (place, around) = out.place(doc, a, &mut names);
-                    out.places.push(NetPlace { root, end: i + 1, low: i, ..place });
-                    index.insert(a, i);
-                    if let Some(from) = open.last().and_then(|(from, _)| out.places.get_mut(*from)) {
-                        from.next.push(i);
-                    }
-                    open.push((i, around.into_iter()));
-                }
-                let Some((i, around)) = open.last_mut() else { break };
-                let i = *i;
-                match around.next() {
-                    Some(a) => match index.get(&a) {
-                        Some(seen) => {
-                            if let Some(p) = out.places.get_mut(i) {
-                                p.low = p.low.min(*seen);
-                            }
-                        }
-                        None => enter = Some(a),
-                    },
-                    None => {
-                        open.pop();
-                        let end = out.places.len();
-                        let Some(low) = out.places.get_mut(i).map(|p| {
-                            p.end = end;
-                            p.low
-                        }) else {
-                            break;
-                        };
-                        if let Some(from) = open.last().and_then(|(from, _)| out.places.get_mut(*from)) {
-                            from.low = from.low.min(low);
-                        }
-                    }
-                }
-            }
-        }
-        for (a, i) in index {
-            match a {
-                Along::Line(r) => out.line.insert(r, i),
-                Along::Name(t) => out.name.insert(t, i),
+            open.pop();
+            let end = out.places.len();
+            let Some((from, low)) = out.places.get_mut(i).map(|p| {
+                p.end = end;
+                (p.from, p.low)
+            }) else {
+                break;
             };
-            for t in out.places.get(i).into_iter().flat_map(|p| p.points).flatten() {
-                out.at.entry(t).or_default().push(i);
+            if let Some(f) = out.places.get_mut(from) {
+                f.low = f.low.min(low);
             }
         }
         out
     }
 
-    /// Line or name `a`, and what it leads to. `names`: each named point's group met so far, under its lowest point.
-    fn place(
-        &self, doc: &Document, a: Along, names: &mut BTreeMap<ConnectionPointId, (ConnectionPointId, Vec<ConnectionPointId>)>,
-    ) -> (NetPlace, Vec<Along>) {
-        let mut place = NetPlace::default();
-        let r = match a {
-            Along::Line(r) => r,
-            Along::Name(t) => {
-                let group = names.get(&t).map(|(_, g)| g.clone()).unwrap_or_default();
-                return (place, group.into_iter().flat_map(|t| doc.routes_at(t)).map(Along::Line).collect());
-            }
-        };
-        let ends = doc.routes.get(&r).map(|x| x.ends).unwrap_or([RouteEnd::Free, RouteEnd::Free]);
-        for ((e, point), join) in ends.into_iter().zip(&mut place.points).zip(&mut place.joins) {
-            match e {
-                RouteEnd::Free => {}
-                RouteEnd::On { route, .. } => *join = doc.routes.contains_key(&route).then_some(Along::Line(route)),
-                RouteEnd::Point(t) => {
-                    if let Some((lowest, _)) = names.get(&t) {
-                        *join = Some(Along::Name(*lowest));
-                    } else if let Some(mut group) = doc.named_points(t) {
-                        group.push(t);
-                        let lowest = group.iter().copied().min().unwrap_or(t);
-                        for g in &group {
-                            names.insert(*g, (lowest, Vec::new()));
-                        }
-                        group.sort_unstable();
-                        group.dedup();
-                        names.insert(lowest, (lowest, group));
-                        *join = Some(Along::Name(lowest));
-                    } else {
-                        *point = Some(t);
-                    }
-                }
-            }
+    /// The first of `screens` each line is part of. All of them have both ends on these lines, and the walk starts on
+    /// the first.
+    ///
+    /// A line is part of a screen unless both ends lie the same one way along it. So of the screens that lie on the line
+    /// or reach what comes after it in the walk, it is part of each that lies on it, that goes in or out of a part, or
+    /// that lies wholly in a part both ways lead to. What comes before it holds the first screen: when both ways lead
+    /// there, that is the one.
+    fn screens(&self, screens: &[(WireId, [ConnectionPointId; 2])]) -> Vec<(RouteId, WireId)> {
+        let mut found = Found::new(self);
+        for (k, (_, ends)) in screens.iter().enumerate() {
+            found.add(k, *ends);
         }
-        place.tees = doc.tees_of(r).collect();
-        let around = place.joins.into_iter().flatten().chain(place.tees.iter().map(|t| Along::Line(*t))).collect();
-        (place, around)
-    }
-
-    /// The screen line `r` is part of; `None` for a line that is part of none.
-    pub fn of(&self, r: RouteId) -> Option<WireId> {
-        let here = *self.line.get(&r)?;
-        let place = self.places.get(here)?;
-        let part = |other: usize| self.part(here, other);
-        let tees = || place.tees.iter().filter_map(|t| part(*self.line.get(t)?));
-        let sides: [BTreeSet<Part>; 2] = place.joins.map(|join| {
-            let first = match join {
-                Some(Along::Line(l)) => self.line.get(&l).copied(),
-                Some(Along::Name(t)) => self.name.get(&t).copied(),
-                None => None,
-            };
-            first.and_then(part).into_iter().chain(tees()).collect()
-        });
-        let leads = |side: usize, t: ConnectionPointId| {
-            place.points.get(side) == Some(&Some(t))
-                || self.at.get(&t).into_iter().flatten().filter_map(|i| part(*i)).any(|x| sides.get(side).is_some_and(|s| s.contains(&x)))
+        found.sum_up();
+        let of = |i: usize, p: &Walked| -> Option<(RouteId, WireId)> {
+            let Along::Line(r) = p.along else { return None };
+            let k = self.first_on(i, p, &found)?;
+            Some((r, screens.get(k)?.0))
         };
-        let found = self.drains.iter().find(|(_, [p, q])| (leads(0, *p) && leads(1, *q)) || (leads(0, *q) && leads(1, *p)));
-        found.map(|(w, _)| *w)
+        self.places.iter().enumerate().filter_map(|(i, p)| of(i, p)).collect()
     }
 
-    /// The part place `other` is in once line `here` is taken out; `None` for the line itself and for a place of another
-    /// walk, which `here` never leads to.
+    /// The first screen line `p`, walked as `here`, is part of ([`NetWalk::screens`]).
+    fn first_on(&self, here: usize, p: &Walked, found: &Found<'_>) -> Option<usize> {
+        let part = |a: &Along| self.part(here, *self.index.get(a)?);
+        let [one, other] = p.place.joins.each_ref().map(|j| j.as_ref().and_then(part));
+        let mut both: BTreeSet<Part> = p.place.landing.iter().filter_map(part).collect();
+        both.extend(one.filter(|x| other.as_ref() == Some(x)));
+        if both.contains(&None) {
+            return Some(0);
+        }
+        let beyond = p.next.iter().filter(|c| self.places.get(**c).is_some_and(|x| x.low >= here)).flat_map(|c| {
+            let within = both.contains(&Some(*c)).then(|| found.within.get(*c).copied().flatten()).flatten();
+            [found.leaves.get(*c).copied().flatten(), within]
+        });
+        let on = p.place.points.iter().flatten().map(|t| found.points.get(t).map(|x| x.first));
+        beyond.chain(on).flatten().min()
+    }
+
+    /// The part place `other` is in once line `here` is taken out; `None` for the line itself.
     fn part(&self, here: usize, other: usize) -> Option<Part> {
-        let (line, to) = (self.places.get(here)?, self.places.get(other)?);
-        if other == here || line.root != to.root {
+        let line = self.places.get(here)?;
+        if other == here {
             return None;
         }
         if other < here || other >= line.end {
@@ -613,6 +669,99 @@ impl Screens {
         }
         let through = *line.next.get(line.next.partition_point(|n| *n <= other).checked_sub(1)?)?;
         Some((self.places.get(through)?.low >= here).then_some(through))
+    }
+}
+
+/// A device point's lines in a walk, for the screens that end on it.
+#[derive(Clone, Copy)]
+struct PointLines {
+    /// The first screen that ends on it.
+    first: usize,
+    /// The first and the last of its lines.
+    span: (usize, usize),
+    /// A place all its lines are reached through.
+    top: usize,
+}
+
+/// Where the screens of a walk lie, each screen by its place in net order. They are added in that order, so what a
+/// place holds first stays, and a later screen passes over the places already held in one step.
+struct Found<'a> {
+    walk: &'a NetWalk,
+    /// The first screen that goes in or out of what is reached through each place.
+    leaves: Vec<Option<usize>>,
+    /// The first screen that lies wholly in what is reached through each place, once [`Found::sum_up`] has run. A screen
+    /// may be missing where `leaves` holds an earlier one.
+    within: Vec<Option<usize>>,
+    /// For each place, one it is reached through with every place up to it held in `leaves`; itself when it is not held.
+    over: Vec<usize>,
+    points: BTreeMap<ConnectionPointId, PointLines>,
+}
+
+impl<'a> Found<'a> {
+    fn new(walk: &'a NetWalk) -> Self {
+        let n = walk.places.len();
+        Found { walk, leaves: vec![None; n], within: vec![None; n], over: (0..n).collect(), points: BTreeMap::new() }
+    }
+
+    /// Screen `k`, between the points `ends`.
+    fn add(&mut self, k: usize, ends: [ConnectionPointId; 2]) {
+        let [Some(p), Some(q)] = ends.map(|t| self.point(k, t)) else { return };
+        let span = (p.span.0.min(q.span.0), p.span.1.max(q.span.1));
+        self.climb(k, p.top, span);
+        let top = self.climb(k, q.top, span);
+        if let Some(w) = self.within.get_mut(top) {
+            w.get_or_insert(k);
+        }
+    }
+
+    /// The lines of point `t`, on which screen `k` ends: a screen ends on all of them, so the first does for the others.
+    fn point(&mut self, k: usize, t: ConnectionPointId) -> Option<PointLines> {
+        if let Some(x) = self.points.get(&t) {
+            return Some(*x);
+        }
+        let walk = self.walk;
+        let lines = walk.at.get(&t)?;
+        let span = (*lines.first()?, *lines.last()?);
+        let mut top = span.0;
+        for i in lines {
+            top = self.climb(k, *i, span);
+        }
+        let x = PointLines { first: k, span, top };
+        self.points.insert(t, x);
+        Some(x)
+    }
+
+    /// Goes back from place `i` to one that the places from `span.0` to `span.1` are all reached through: screen `k`
+    /// leaves each place on the way.
+    fn climb(&mut self, k: usize, i: usize, span: (usize, usize)) -> usize {
+        let mut i = i;
+        loop {
+            walked(1);
+            let over = self.over.get(i).copied().unwrap_or(i);
+            if over != i {
+                // Each place passed is set to one further on, so the way is shorter for the next.
+                let further = self.over.get(over).copied().unwrap_or(over);
+                if let Some(o) = self.over.get_mut(i) {
+                    *o = further;
+                }
+                i = further;
+                continue;
+            }
+            let Some(p) = self.walk.places.get(i).filter(|p| p.from != i && !(i <= span.0 && span.1 < p.end)) else { return i };
+            if let (Some(l), Some(o)) = (self.leaves.get_mut(i), self.over.get_mut(i)) {
+                (*l, *o) = (Some(k), p.from);
+            }
+        }
+    }
+
+    /// Adds to each place the screens that lie in what is reached through it.
+    fn sum_up(&mut self) {
+        for (i, p) in self.walk.places.iter().enumerate().rev() {
+            let here = self.within.get(i).copied().flatten();
+            if let Some(w) = self.within.get_mut(p.from) {
+                *w = w.iter().copied().chain(here).min();
+            }
+        }
     }
 }
 
@@ -1583,5 +1732,34 @@ mod screen_tests {
             }
         }
         assert!(found > 100, "the nets drawn hold {found} lines of screens");
+    }
+
+    /// Finding each line's screen on a net takes a fixed number of looks for each line, not one for each screen on it.
+    /// The net is a rail every terminal lands on at a T, and each fifth terminal's line is a screen to the one before.
+    #[test]
+    fn finding_the_screens_takes_a_fixed_number_of_looks_for_each_line() {
+        let looks = |terminals: u16| {
+            let mut doc = Document::default();
+            let mut drains = Vec::new();
+            for i in 0..u128::from(terminals) {
+                let tee = RouteEnd::On { route: RouteId(i), at: Pt::new(0.0, 0.0) };
+                let ends = [RouteEnd::Point(ConnectionPointId(i + 1)), if i == 0 { RouteEnd::Free } else { tee }];
+                let route = Route::new(crate::naming::id::PageId(1), vec![Pt::new(0.0, 0.0), Pt::new(1.0, 0.0)], ends);
+                Op::AddRoute { id: RouteId(i + 1), route }.apply(&mut doc).unwrap();
+                if i % 5 == 4 {
+                    let mut wire = Wire::new(NetId(1), ConductorId(i + 1), ConnectionPointId(i), ConnectionPointId(i + 1));
+                    wire.net_order = i as u16;
+                    Op::CreateWire { id: WireId(i + 1), wire }.apply(&mut doc).unwrap();
+                    drains.push(WireId(i + 1));
+                }
+            }
+            let before = nets_walked();
+            let screens = Screens::of_net(&doc, &drains);
+            let lines = doc.routes.keys().filter(|r| screens.of(**r).is_some()).count();
+            assert!(lines >= drains.len(), "{lines} lines of {} screens", drains.len());
+            nets_walked() - before
+        };
+        let (few, many) = (looks(100), looks(400));
+        assert!(few > 0 && many <= few * 5, "{few} looks for 100 lines, {many} for 400");
     }
 }
