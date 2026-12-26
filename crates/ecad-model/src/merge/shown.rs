@@ -234,9 +234,9 @@ impl Shown for [RouteEnd; 2] {
 }
 
 impl Shown for crate::PageKind {
-    /// The generated page's kind, or `schematic`.
+    /// Its name.
     fn shown(&self, _: &[&Document]) -> String {
-        self.generated_kind().map_or("schematic", Word::word).to_string()
+        self.name().to_string()
     }
 }
 

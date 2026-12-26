@@ -726,6 +726,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     polarity: nd.polarity,
                     protective_earth: crate::symbols::seeds_pe(new, &nd.key),
                     not_used: false,
+                    heading: None,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
                         new,
@@ -1298,6 +1299,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             role: ecad_model::Role::Part(part),
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     ops.push(Op::SetDeviceDefinition { id: c, before: comp.definition, after: Some(id) });
@@ -1385,6 +1387,7 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
@@ -1403,6 +1406,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(if additional { ecad_model::PartRole::Additional } else { def.part_role }),
                     items: vec![item],
                     connection_points: cps.clone(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.
@@ -1455,6 +1459,7 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
+                        heading: None,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
                             def,
@@ -1478,6 +1483,7 @@ pub fn plan_place(
                     role: ecad_model::Role::Part(def.part_role),
                     items: vec![item],
                     connection_points: BTreeMap::new(),
+                    locked: false,
                 },
             });
             // Free line ends lying on its new points land on them.

@@ -5,7 +5,10 @@
 //! - A row's values are what the wire list shows ([`super::columns`]), but a value that is not known is blank and an end that
 //!   lands nowhere is a loose end.
 //! - A filter compares text without case, and two numbers as numbers. A blank is only `is_blank`, and is not anything else.
-//! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then by wire number.
+//!   A line of any column looks in every column of the list ([`ReportModels::wire_words`]).
+//! - Rows are put in order as every list is ([`ecad_model::naming::order`]), blanks last, then by wire number. Under
+//!   headings by page, a heading is the page's number.
+//! - The list on screen reads the same: its search looks in the same words, and it is sorted by the same values ([`rank`]).
 //! - A wire is in a place when both its ends are. A wire between cabinets has each end in a cabinet, not the same one, and is
 //!   no core of a cable; an end in no cabinet is not judged ([`crate::panel::enclosure_of`]).
 //!
@@ -14,7 +17,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ecad_model::naming::order::{self, By, Rank, RowRank};
+use ecad_model::naming::order::{self, Rank, RowRank};
 use ecad_model::objects::report::{self, FilterLine, Lists, Place, Report, RollUp, Test, WireColumn};
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
@@ -77,10 +80,37 @@ fn passes(test: &Test, shown: &str) -> bool {
     }
 }
 
-/// What a cell of column `c` that shows `text` is sorted by: a size and a length as numbers.
-fn rank(c: WireColumn, text: &str) -> Rank {
+/// `cell` of column `c` as a report has it: a value that is not known is blank, and an end that lands nowhere a loose end.
+fn known(c: WireColumn, cell: Cell) -> Cell {
+    match c {
+        WireColumn::From | WireColumn::To if cell.flag.is_some() => Cell::said(Sentence::new("loose end")),
+        _ if cell.flag.is_some() => Cell::default(),
+        _ => cell,
+    }
+}
+
+/// What `cell` of column `c` is sorted by: a size and a length as numbers.
+pub fn rank(c: WireColumn, cell: &Cell) -> Rank {
+    let text = known(c, cell.clone()).text;
     let number = matches!(c, WireColumn::CrossSection | WireColumn::Length).then(|| text.trim().parse().ok()).flatten();
-    number.map_or_else(|| Rank::Text(text.to_string()), Rank::Number)
+    number.map_or_else(|| Rank::Text(text), Rank::Number)
+}
+
+/// What a filter line of no field is of.
+pub const ANY_COLUMN: &str = "Any column";
+
+/// A line of a filter in words: `Size is 0.75`, its column as `name` says it (none: [`ANY_COLUMN`]).
+pub fn filter_words<C: Copy>(l: &FilterLine<C>, name: impl Fn(Option<C>) -> String) -> Sentence {
+    let field = name(l.field);
+    let (words, value) = match &l.test {
+        Test::Is(v) => ("{field} is {value}", v.as_str()),
+        Test::IsNot(v) => ("{field} is not {value}", v.as_str()),
+        Test::Contains(v) => ("{field} contains {value}", v.as_str()),
+        Test::IsBlank => ("{field} is blank", ""),
+        Test::IsNotBlank => ("{field} is not blank", ""),
+    };
+    let said = Sentence::new(words).with("field", field);
+    if value.is_empty() { said } else { said.with("value", value) }
 }
 
 /// Which wires are in a place.
@@ -151,12 +181,40 @@ impl ReportModels {
 
     /// The cell of column `c` for wire row `r` in a report rolled up to `level`.
     fn report_cell(&self, c: WireColumn, r: &WireRow, level: RollUp) -> Cell {
-        let cell = wire_cell(c, self, r);
+        let cell = known(c, wire_cell(c, self, r));
         match c {
-            WireColumn::From | WireColumn::To if cell.flag.is_some() => Cell::said(Sentence::new("loose end")),
-            _ if cell.flag.is_some() => Cell::default(),
             WireColumn::FromLocation | WireColumn::ToLocation if !level.is_all() => Cell::ok(crate::defaults::bom::place(level, &cell.text)),
             _ => cell,
+        }
+    }
+
+    /// The words of wire row `r` a search looks in: every column's, in lower case.
+    pub fn wire_words(&self, r: &WireRow) -> String {
+        let mut words = String::new();
+        for c in <WireColumn as ecad_model::Word>::ALL {
+            words.push_str(&self.report_cell(*c, r, RollUp::All).text.to_lowercase());
+            words.push('\u{1f}');
+        }
+        words
+    }
+
+    /// The heading wire row `r` is under in a report grouped by column `c`: for the page, its number alone.
+    fn wire_heading(&self, c: WireColumn, r: &WireRow, level: RollUp) -> Cell {
+        match c {
+            WireColumn::Page => Cell::ok(r.page.as_ref().map(|p| p.page.clone()).unwrap_or_default()),
+            _ => self.report_cell(c, r, level),
+        }
+    }
+
+    /// Whether wire row `r` passes `line` in a report rolled up to `level`.
+    fn holds(&self, line: &FilterLine<WireColumn>, r: &WireRow, level: RollUp) -> bool {
+        let cell = |c| passes(&line.test, &self.report_cell(c, r, level).text);
+        let all = <WireColumn as ecad_model::Word>::ALL;
+        match (line.field, &line.test) {
+            (Some(c), _) => cell(c),
+            (None, Test::Contains(v)) => self.wire_words(r).contains(&v.trim().to_lowercase()),
+            (None, Test::IsNot(_)) => all.iter().all(|c| cell(*c)),
+            (None, _) => all.iter().any(|c| cell(*c)),
         }
     }
 
@@ -170,21 +228,18 @@ impl ReportModels {
         let mut rows: Vec<(&WireRow, Vec<String>, Vec<Rank>)> = Vec::new();
         for r in self.wires.values().filter(|r| r.busbar.is_none()) {
             total += 1;
-            if !judge.holds(r) || !choices.filter.iter().all(|l| passes(&l.test, &cell(l.field, r).text)) {
+            if !judge.holds(r) || !choices.filter.iter().all(|l| self.holds(l, r, report.roll_up)) {
                 continue;
             }
-            let headings = choices.group.iter().map(|g| cell(g.field, r).text).collect();
-            let sorts = choices.sort.iter().map(|s| (s.field, cell(s.field, r)));
-            let mut sorts: Vec<Rank> = sorts.map(|(c, cell)| rank(c, &cell.text)).collect();
+            let headings = choices.group.iter().map(|g| self.wire_heading(g.field, r, report.roll_up).text).collect();
+            let mut sorts: Vec<Rank> = choices.sort.iter().map(|s| rank(s.field, &cell(s.field, r))).collect();
             sorts.push(Rank::Text(r.wire_number.clone().unwrap_or_default()));
             rows.push((r, headings, sorts));
         }
-        // A blank heading is the last.
-        let blank_group = |headings: &[String]| headings.first().is_some_and(String::is_empty);
-        let by: Vec<By> = choices.sort.iter().map(|s| s.descending).chain([false]).map(|descending| By { descending, blanks_last: true }).collect();
+        let descending: Vec<bool> = choices.sort.iter().map(|s| s.descending).chain([false]).collect();
         rows.sort_by(|(a, ha, sa), (b, hb, sb)| {
             let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
-            blank_group(ha).cmp(&blank_group(hb)).then_with(|| order::rows(rank(ha, sa), rank(hb, sb), &by)).then(a.conductor.cmp(&b.conductor))
+            order::rows(rank(ha, sa), rank(hb, sb), &descending).then(a.conductor.cmp(&b.conductor))
         });
         let columns: Vec<WireColumn> = choices.columns.iter().map(|c| c.field).collect();
         let mut headings: Vec<(usize, Cell)> = Vec::new();
@@ -193,7 +248,7 @@ impl ReportModels {
             for (i, (r, heading, _)) in rows.iter().enumerate() {
                 let now = heading.first().map(String::as_str);
                 if now != last {
-                    let words = cell(g.field, r);
+                    let words = self.wire_heading(g.field, r, report.roll_up);
                     headings.push((i, if words.text.is_empty() { Cell::said(Sentence::new(BLANK)) } else { words }));
                     last = now;
                 }
@@ -223,18 +278,11 @@ impl ReportModels {
             },
         };
         let lang = Language::of(doc);
-        let line = |l: &FilterLine<WireColumn>| {
-            let field = l.field.field().and_then(|f| self.field_names.get(&f).cloned()).unwrap_or_else(|| lang.say(l.field.header()).to_string());
-            let (words, value) = match &l.test {
-                Test::Is(v) => ("{field} is {value}", v.as_str()),
-                Test::IsNot(v) => ("{field} is not {value}", v.as_str()),
-                Test::Contains(v) => ("{field} contains {value}", v.as_str()),
-                Test::IsBlank => ("{field} is blank", ""),
-                Test::IsNotBlank => ("{field} is not blank", ""),
-            };
-            let said = Sentence::new(words).with("field", field);
-            if value.is_empty() { said } else { said.with("value", value) }
+        let name = |c: Option<WireColumn>| match c {
+            Some(c) => c.field().and_then(|f| self.field_names.get(&f).cloned()).unwrap_or_else(|| lang.say(c.header()).to_string()),
+            None => lang.say(ANY_COLUMN).to_string(),
         };
+        let line = |l: &FilterLine<WireColumn>| filter_words(l, name);
         let count = if n == total {
             Sentence::new("{n} wires").with("n", n)
         } else {

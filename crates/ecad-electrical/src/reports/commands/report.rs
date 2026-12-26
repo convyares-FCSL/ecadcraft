@@ -4,6 +4,8 @@
 //! - A report is said by its id or its name, without case. No two reports have one name.
 //! - A ready-made report is changed like any other: the project then stores it, and one changed back to what is shipped, or
 //!   removed, is the ready-made one again.
+//! - A page's report can be the page's own ([`ReportParams::page`]): a page that shows a ready-made report, or one that another
+//!   page shows too, gets a copy with the changes, so nothing else changes with it.
 //! - Only what is given changes. Nothing is refused because pages show the report: they show it as it is now, and a page whose
 //!   report is gone says so.
 //!
@@ -12,10 +14,10 @@
 use std::borrow::Cow;
 
 use ecad_model::objects::report::{
-    self, Choices, FilterLine, GroupLine, Lists, MAX_SORT, Place, READY_MADE, Report, ReportColumn, ReportName, RollUp, SortLine, WIRE_LIST,
-    WireColumn,
+    self, BETWEEN_CABINETS, Choices, FilterLine, GroupLine, Lists, MAX_SORT, Place, READY_MADE, Report, ReportColumn, ReportName, RollUp, SortLine,
+    WIRE_LIST, WireColumn,
 };
-use ecad_model::{Document, LocationId, Op, ReportId, Word};
+use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -76,10 +78,14 @@ pub struct ReportParams {
     /// every project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
+    /// The page whose report to change, in place of `report`. A page that shows a ready-made report, or one another page shows
+    /// too, gets a report of its own with the changes: the other stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// For a new report: the report it starts as (default `Wire list`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
-    /// Its name, at most 40 characters.
+    /// Its name, at most 40 characters (default for a new one: that of the report it starts as, with its location or a number).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Its columns, the whole list in order, each once: `{"field": "wire_number"}`, with a `heading` to call it something else.
@@ -87,7 +93,7 @@ pub struct ReportParams {
     pub columns: Option<Vec<ReportColumn<WireColumn>>>,
     /// Which rows it lists: lines that must all hold, the whole list (`[]`: every row), such as
     /// `{"field": "cross_section", "test": {"is": "0.75"}}`. The tests are `is`, `is_not`, `contains`, `is_blank` and
-    /// `is_not_blank`. A field need not be one of its columns.
+    /// `is_not_blank`. A field need not be one of its columns; without a `field`, any column will do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<Vec<FilterLine<WireColumn>>>,
     /// What its rows are sorted by, the first first, at most three, the whole list: `{"field": "from", "descending": true}`.
@@ -199,19 +205,82 @@ fn write(doc: &Document, id: ReportId, after: Report) -> Vec<Op> {
     }
 }
 
+/// A new report as `p` says, its id and its record: what `report` makes, and `newpage` with a page that shows it. Last, its
+/// name before a number made it no other report's: a page of it is titled by that.
+///
+/// # Errors
+/// A report or page to change is named; the choices' refusals.
+pub fn plan_new(doc: &Document, ids: &mut IdAllocator, p: &ReportParams) -> Result<(ReportId, Report, String), CmdError> {
+    if p.report.is_some() || p.page.is_some() {
+        return Err(CmdError::input("A new report is given by its choices; leave `report` and `page` out."));
+    }
+    let start = match &p.copy {
+        Some(said) => find(doc, said)?.1.into_owned(),
+        None => {
+            let like = if p.place == Some(PlaceParam::BetweenCabinets) { BETWEEN_CABINETS } else { WIRE_LIST };
+            report::report(doc, like).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?.into_owned()
+        }
+    };
+    let base = ecad_model::naming::text::clip(start.name.as_str(), 24).to_string();
+    let mut made = p.apply(doc, None, start)?;
+    let mut wanted = made.name.to_string();
+    if p.name.is_none() {
+        let at = match made.place {
+            Place::Location(l) => designations::code_of(doc, Aspect::Location, &l.hex()),
+            Place::Project | Place::BetweenCabinets => None,
+        };
+        let named = at.map(|code| format!("{base} {code}")).filter(|n| ReportName::new(n).is_ok()).unwrap_or(base);
+        made.name = free_name(doc, &named)?;
+        wanted = named;
+    }
+    Ok((ids.fresh(), made, wanted))
+}
+
+/// The ops that change the report page `page` shows as `p` says, and the report it shows then: its own, or a copy when it is a
+/// ready-made one or another page shows it too.
+fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &ReportParams) -> Result<(ReportId, String, Vec<Op>), CmdError> {
+    let before = doc.pages().get(&page).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
+    let id = before.kind.report().ok_or_else(|| CmdError::refused("That page shows no report whose choices can be changed."))?;
+    let kept = report::report(doc, id).map(Cow::into_owned);
+    let others = || doc.pages().iter().any(|(other, x)| *other != page && x.kind.report() == Some(id));
+    if let Some(was) = kept.clone().filter(|_| !READY_MADE.contains(&id) && !others()) {
+        let after = p.apply(doc, Some(id), was)?;
+        return Ok((id, after.name.to_string(), write(doc, id, after)));
+    }
+    let start = kept.clone().or_else(|| report::ready_made(WIRE_LIST)).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?;
+    let mut after = p.apply(doc, None, start)?;
+    if Some(&after) == kept.as_ref() {
+        return Ok((id, after.name.to_string(), Vec::new()));
+    }
+    if p.name.is_none() {
+        after.name = free_name(doc, &ecad_model::naming::text::clip(after.name.as_str(), 36))?;
+    }
+    let own: ReportId = ids.fresh();
+    let mut now = before.clone();
+    now.kind = PageKind::Report { report: own };
+    let name = after.name.to_string();
+    let ops = vec![Op::CreateReport { id: own, report: after }, Op::ModifyPage { id: page, before: before.clone(), after: now }];
+    Ok((own, name, ops))
+}
+
 impl Generic for ReportCmd {
     const TITLE: &'static str = "Report";
     const PAGES: Pages = Pages::Any;
 
     fn run(p: ReportParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportChanged>, CmdError> {
         let doc = cx.doc;
+        if let Some(page) = p.page {
+            if p.report.is_some() || p.copy.is_some() {
+                return Err(CmdError::input("Give `page`, or `report` or `copy`: a page's report is the one it shows."));
+            }
+            let (id, name, ops) = change_of_page(doc, cx.ids, page, &p)?;
+            let changed = !ops.is_empty();
+            let number = ecad_model::document::book::Book::of(doc).number(doc, page);
+            let message = if changed { format!("Updated page {number}.") } else { format!("Page {number} is so already.") };
+            return Ok(Outcome::edit_if_any("Update page", ops, ReportChanged { report: id, name, changed, message }).echo_message());
+        }
         let Some(said) = &p.report else {
-            let from = p.copy.clone().unwrap_or_else(|| WIRE_LIST.hex());
-            let mut new = find(doc, &from)?.1.into_owned();
-            let room = ecad_model::naming::text::clip(new.name.as_str(), 30).to_string();
-            new.name = free_name(doc, &format!("{room} copy"))?;
-            let report = p.apply(doc, None, new)?;
-            let id: ReportId = cx.ids.fresh();
+            let (id, report, _) = plan_new(doc, cx.ids, &p)?;
             let name = report.name.to_string();
             let reply = ReportChanged { report: id, message: format!("Made report {name}."), name, changed: true };
             return Ok(Outcome::edit("New report", vec![Op::CreateReport { id, report }], reply).echo_message());

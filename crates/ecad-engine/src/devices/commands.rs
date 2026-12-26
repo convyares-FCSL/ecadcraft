@@ -513,6 +513,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     polarity: td.polarity,
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -531,6 +532,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                 role: ecad_model::Role::Part(def.part_role),
                 items: vec![item],
                 connection_points: BTreeMap::new(),
+                locked: false,
             },
         });
         p.apply_edit(pg, "place", "Place symbol", ops)?;

@@ -28,6 +28,7 @@ pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
+pub mod lock;
 pub mod offers;
 pub mod poles;
 pub(crate) mod printed;

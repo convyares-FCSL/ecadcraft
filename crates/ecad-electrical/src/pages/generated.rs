@@ -348,7 +348,7 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
 
 /// How many sheets the whole book has (Total).
 pub fn book_sheets_of(doc: &Document, reports: Option<&ReportModels>) -> usize {
-    let extra: usize = doc.pages().iter().filter(|(_, p)| !p.kind.is_schematic()).map(|(id, _)| sheets_of(doc, *id, reports).saturating_sub(1)).sum();
+    let extra: usize = doc.pages().iter().filter(|(_, p)| !p.kind.is_drawn()).map(|(id, _)| sheets_of(doc, *id, reports).saturating_sub(1)).sum();
     doc.page_order().len() + extra
 }
 

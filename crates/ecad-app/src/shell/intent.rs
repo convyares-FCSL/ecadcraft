@@ -244,6 +244,9 @@ impl App {
     /// The running tool's icon and name for the intent line: the symbol being placed, or the
     /// tool's label in the action table, or the command's own name.
     fn intent_title(&self) -> (ecad_widgets::tokens::Icon, String) {
+        if let Some(title) = self.cad.session.running_title() {
+            return (ecad_widgets::tokens::Icon::Move, crate::text::label(title).to_string());
+        }
         let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase()).unwrap_or_default();
         if tool == "place"
             && let Some(sym) = self.shell.tools.placing.symbol.map(ecad_electrical::symbols::catalogue::starter)
@@ -321,6 +324,16 @@ impl App {
         self.shell.tools.intent.reads += 1;
         self.shell.tools.intent.cache = Some((key, s.clone()));
         s
+    }
+
+    /// Say `words`, which no tool said, in the line for [`RESULT_SECONDS`], with nothing to answer; empty words clear it.
+    pub(crate) fn say_in_passing(&mut self, words: String) {
+        let i = &mut self.shell.tools.intent;
+        i.refusal = None;
+        i.note = Some(words).filter(|w| !w.is_empty());
+        i.result = None;
+        // The command history holds the same words: they are not a tool's.
+        i.log_len = self.cad.session.log.len();
     }
 
     /// A line the running tool echoed (its refusal of a click) becomes the line's refusal.

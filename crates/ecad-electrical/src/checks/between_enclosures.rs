@@ -130,6 +130,7 @@ mod tests {
                     protective_earth: false,
                     not_used: false,
                     role: None,
+                    heading: None,
                 };
                 p.connection_points.insert(ConnectionPointId(id), point);
             }

@@ -447,7 +447,7 @@ pub(crate) fn kind_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Op
             Place::Location(l) => Some(l.hex()),
             Place::Project | Place::BetweenCabinets => None,
         }),
-        PageKind::Schematic | PageKind::Generated(_) | PageKind::TerminalStrip { .. } => None,
+        PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } => None,
     }
 }
 
@@ -796,6 +796,7 @@ pub(crate) fn plan_box_with(
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })
@@ -848,6 +849,7 @@ pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: I
             role: ecad_model::Role::LocationBox,
             items: vec![item],
             connection_points: BTreeMap::new(),
+            locked: false,
         },
     });
     Ok(Planned { aid, rep, item, ops, added: pending.words() })

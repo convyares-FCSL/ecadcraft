@@ -44,7 +44,7 @@ pub(crate) fn placefootprint(s: &Session) -> R<Box<dyn Interactive>> {
 }
 
 /// A question the place form is asking.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Ask {
     /// A device by its tag.
     Tag,
@@ -87,7 +87,7 @@ impl PlaceForm {
     fn place_at(&self, doc: &Document, p: &Placing, face: Face, at: FacePt) -> PanelPlacement {
         let rail = p.rail_device.then(|| rail_under(doc, self.page.id, face, at)).flatten();
         let at = rail.map_or(at, |r| on_rail(doc, r, Some(p.device), p.size, at));
-        PanelPlacement { face, at, turn: self.turn, rail }
+        PanelPlacement { face, at, turn: self.turn, rail, in_3d: None }
     }
 
     fn read<T>(&self, s: &Session, f: impl FnOnce(&Document) -> T) -> R<T> {
@@ -158,7 +158,7 @@ impl PlaceForm {
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
-        match (self.asking, i) {
+        match (self.asking.clone(), i) {
             (_, Input::Cancel) => Ok(Step::Cancel),
             (Some(Ask::Tag), Input::Enter) => {
                 self.asking = None;
@@ -318,21 +318,14 @@ fn footprint_size_unturned(p: &Placing, turn: QuarterTurn) -> Size2 {
 /// What a pick form acts on.
 #[derive(Clone, Copy, PartialEq)]
 enum Picked {
-    Footprint(DeviceId, Face, Rect),
+    Footprint(DeviceId, Face),
     Item(PanelItemId, Face, Option<Rect>),
 }
 
 impl Picked {
     fn face(&self) -> Face {
         match self {
-            Picked::Footprint(_, f, _) | Picked::Item(_, f, _) => *f,
-        }
-    }
-
-    fn area(&self) -> Option<Rect> {
-        match self {
-            Picked::Footprint(_, _, r) => Some(*r),
-            Picked::Item(_, _, r) => *r,
+            Picked::Footprint(_, f) | Picked::Item(_, f, _) => *f,
         }
     }
 
@@ -352,7 +345,7 @@ fn pick_at(s: &Session, page: &PanelPage, p: Vec2) -> R<Picked> {
     let hit = read(s, |pr, _| {
         let doc = pr.ledger.document();
         Ok(object_at(doc, page.id, face, at, tol).map(|h| match h {
-            PanelHit::Footprint(f) => Picked::Footprint(f.device, f.place.face, footprint_area(doc, &f)),
+            PanelHit::Footprint(f) => Picked::Footprint(f.device, f.place.face),
             PanelHit::Item(i) => Picked::Item(i, face, doc.panel_items().get(&i).and_then(|it| item_rect(&it.kind))),
         }))
     })
@@ -374,14 +367,34 @@ struct MoveForm {
 }
 
 impl MoveForm {
-    /// The face and move a second point gives: the face under it (the object's own when off both), and how far.
+    /// The face and move a second point gives: the face under a click (the object's own when off both, and for a typed
+    /// distance), and how far.
     fn target(&self, s: &Session, p: Vec2, clicked: bool) -> Option<(Face, [f64; 2])> {
         let (picked, base) = (self.picked?, self.base?);
         let face = if clicked { self.page.layout.from_page(&self.page.enclosure, crate::pointer::pick::pt(p)).map(|(f, _)| f) } else { None };
         let face = face.unwrap_or(picked.face());
-        let at = if clicked { self.page.cursor_on(p, face)? } else { self.page.on(s, p, face)? };
+        let at = self.page.cursor_on(p, face)?;
         let at = if clicked && s.settings.snapmode { ecad_electrical::panel::pick::snapped(at, self.page.snap) } else { at };
-        Some((face, [at.x.0 - base.x.0, at.y.0 - base.y.0]))
+        // A distance typed comes back from the page's scale as it was typed.
+        let whole = |mm: f64| (mm * 1e6).round() / 1e6;
+        Some((face, [whole(at.x.0 - base.x.0), whole(at.y.0 - base.y.0)]))
+    }
+
+    /// What device `d` covers once it is moved: it keeps to its rail where the pointer does not.
+    fn landing(&self, s: &Session, d: DeviceId, face: Face, by: [f64; 2]) -> Option<Rect> {
+        let area = read(s, |p, _| {
+            let doc = p.ledger.document();
+            Ok(ecad_electrical::panel::footprint_of(doc, d).map(|f| {
+                let place = ecad_electrical::panel::commands::landing(doc, self.page.id, &f, by, Some(face));
+                footprint_area(doc, &ecad_electrical::panel::Footprint { place, ..f })
+            }))
+        });
+        area.ok().flatten()
+    }
+
+    /// The base point on the page.
+    fn base_on_page(&self) -> Option<Vec2> {
+        self.page.page_pt(self.picked?.face(), self.base?).map(crate::pointer::pick::v2)
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -405,12 +418,14 @@ impl MoveForm {
                     if face != picked.face() {
                         params["face"] = json!(face.word());
                     }
-                    let r = commit(s, "panelmove", &params);
-                    if let Err(e) = r {
-                        s.echo(e.to_string());
-                        return Ok(Step::Continue);
-                    }
-                    Ok(Step::Done)
+                    let why = match commit(s, "panelmove", &params) {
+                        Ok(r) if r["changed"] == false => r["message"].as_str().unwrap_or_default().to_string(),
+                        Ok(_) => return Ok(Step::Done),
+                        Err(e) => e.to_string(),
+                    };
+                    // Refused, or there already: it says so and asks for the second point again.
+                    s.echo(why);
+                    Ok(Step::Continue)
                 }
             },
             _ => Ok(Step::Continue),
@@ -426,17 +441,26 @@ impl Interactive for MoveForm {
         match (self.picked, self.base) {
             (None, _) => Prompt::new("Pick a footprint, rail, trunking run or cut-out to move", Accept::POINT),
             (Some(_), None) => Prompt::new("Base point", Accept::POINT),
-            (Some(_), Some(_)) => Prompt::new("Second point", Accept::POINT),
+            (Some(_), Some(_)) => {
+                let p = Prompt::new("Second point, or type how far", Accept::POINT);
+                // Typed in millimetres of the panel, whatever the page's scale.
+                match self.base_on_page() {
+                    Some(base) => p.measured(base, self.page.layout.face(1.0)),
+                    None => p,
+                }
+            }
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
         safely(s, "panelmove", |s| self.step(s, i))
     }
     fn preview(&self, s: &Session, cursor: Vec2) -> Vec<EntityKind> {
-        let Some(r) = self.picked.and_then(|p| p.area()) else { return Vec::new() };
-        let Some((face, by)) = self.target(s, cursor, true) else { return Vec::new() };
-        let moved = Rect { x0: r.x0 + by[0], y0: r.y0 + by[1], x1: r.x1 + by[0], y1: r.y1 + by[1] };
-        self.page.outline(face, &moved).into_iter().collect()
+        let (Some(picked), Some((face, by))) = (self.picked, self.target(s, cursor, true)) else { return Vec::new() };
+        let moved = match picked {
+            Picked::Footprint(d, ..) => self.landing(s, d, face, by),
+            Picked::Item(.., r) => r.map(|r| Rect { x0: r.x0 + by[0], y0: r.y0 + by[1], x1: r.x1 + by[0], y1: r.y1 + by[1] }),
+        };
+        moved.and_then(|r| self.page.outline(face, &r)).into_iter().collect()
     }
 }
 

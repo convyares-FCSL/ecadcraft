@@ -11,6 +11,7 @@ pub(crate) mod network_connections;
 pub(crate) mod network_page;
 pub(crate) mod not_used_points;
 pub(crate) mod part_contacts;
+pub(crate) mod pin_headings;
 pub(crate) mod protective_earth;
 pub(crate) mod rating_fields;
 pub(crate) mod rating_line;

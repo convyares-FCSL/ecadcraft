@@ -1,10 +1,10 @@
-//! `plcpage`: a new schematic page with every channel
+//! `plcpage`: a new drawn page with every channel
 //! of a slot not drawn yet, its supplies and commons and, when it is drawn nowhere, its body; a CPU or bus coupler as any
 //! other. What one sheet does not take goes on further pages after it. One transaction.
 //!
 //! # Semantics
 //! - The page goes after `after` (a page number as shown), else after the last page on which a slot
-//!   of the same node (or the node) is drawn, else after the last schematic page, else at the end.
+//!   of the same node (or the node) is drawn, else after the last drawn page, else at the end.
 //! - Its title is `plc.page.title` with the slot's words filled in; a further page's has its number after it.
 //! - What stands where is `ecad_electrical::plc::commands::page`.
 //!

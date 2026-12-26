@@ -472,7 +472,16 @@ pub struct ConnectionPoint {
     /// connected to it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_used: bool,
+    /// The heading over the group of points it belongs to (`Encoder`), drawn with a line over those next to each other that
+    /// have the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<PinHeading>,
 }
+
+/// Most characters of a heading over connection points.
+pub const MAX_PIN_HEADING: usize = 40;
+/// A heading over a group of connection points: one line of text.
+pub type PinHeading = crate::naming::text::Text<MAX_PIN_HEADING>;
 
 impl ConnectionPoint {
     /// The device it belongs to; `None` for a drawing aid's point.
@@ -481,9 +490,9 @@ impl ConnectionPoint {
     }
 
     /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
-    /// (its role, its polarity and whether it is marked not used) different.
+    /// (its role, its polarity, whether it is marked not used and its heading) different.
     pub fn same_point(&self, other: &ConnectionPoint) -> bool {
-        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, ..p.clone() };
+        let rest = |p: &ConnectionPoint| ConnectionPoint { role: None, polarity: None, not_used: false, heading: None, ..p.clone() };
         rest(self) == rest(other)
     }
 }

@@ -53,6 +53,7 @@ pub mod placing;
 pub(crate) mod raised;
 pub mod router;
 pub mod routes;
+pub mod scoot;
 pub mod tee_marks;
 pub mod words;
 use self::{joining::*, label_rule::*, placing::*, routes::*};

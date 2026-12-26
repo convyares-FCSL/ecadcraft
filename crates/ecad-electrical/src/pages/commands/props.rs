@@ -53,6 +53,10 @@ pub struct PagepropsParams {
     /// hidden): nothing stored moves, the page redraws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    /// How a panel layout page draws the devices that have a picture from 3D: `automatic` (their lines down to 1:5, outlines
+    /// alone at a smaller scale), `on` (always their lines) or `off` (outlines alone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
     /// What a new function or location does to the page's device symbols: propose (default),
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,9 +82,18 @@ pub struct ProjectpropsParams {
     /// The drawing number (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub drawing_number: Option<Option<String>>,
+    /// The project number (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub project_number: Option<Option<String>>,
     /// The customer (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub customer: Option<Option<String>>,
+    /// The site it is built for or stands at (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub site: Option<Option<String>>,
+    /// The company that makes the drawing (null clears).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub company: Option<Option<String>>,
     /// The status, any text (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub status: Option<Option<String>>,
@@ -190,7 +203,10 @@ impl ProjectpropsParams {
         let slot = match name {
             crate::pages::frames::TITLE => &mut self.title,
             crate::pages::frames::DRAWING_NUMBER => &mut self.drawing_number,
+            crate::pages::frames::PROJECT_NUMBER => &mut self.project_number,
             crate::pages::frames::CUSTOMER => &mut self.customer,
+            crate::pages::frames::SITE => &mut self.site,
+            crate::pages::frames::COMPANY => &mut self.company,
             crate::pages::frames::STATUS => &mut self.status,
             ecad_model::document::book::FUNCTION_KEY => &mut self.function,
             ecad_model::document::book::LOCATION_KEY => &mut self.location,
@@ -202,7 +218,17 @@ impl ProjectpropsParams {
 
     /// Whether no field is given (`projectprops` then only reads).
     pub fn is_empty(&self) -> bool {
-        let fields = [&self.title, &self.drawing_number, &self.customer, &self.status, &self.function, &self.location];
+        let fields = [
+            &self.title,
+            &self.drawing_number,
+            &self.project_number,
+            &self.customer,
+            &self.site,
+            &self.company,
+            &self.status,
+            &self.function,
+            &self.location,
+        ];
         fields.iter().all(|f| f.is_none())
             && self.sheet.is_none()
             && self.page_number_step.is_none()
@@ -329,21 +355,26 @@ impl Generic for Pageprops {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
         let scale = p.scale.map(|s| panel_scale(doc, page, s)).transpose()?;
-        if p.cable_entry.is_some() && doc.pages().get(&page).and_then(|x| x.kind.enclosure()).is_none() {
+        let on_panel = doc.pages().get(&page).is_some_and(|x| x.kind.enclosure().is_some());
+        if p.cable_entry.is_some() && !on_panel {
             return Err(CmdError::refused(CABLE_ENTRY_PANEL_ONLY));
         }
+        if p.device_detail.is_some() && !on_panel {
+            return Err(CmdError::refused(DEVICE_DETAIL_PANEL_ONLY));
+        }
+        let view = ViewChange { scale, cable_entry: p.cable_entry, device_detail: p.device_detail };
         let look = cx.look;
         // A panel layout page's answer names the notes it has no room for.
         let with_notes = move |doc: &Document, r: PageReply| PageReply { notes_not_shown: crate::panel::notes::page_words(doc, page, look), ..r };
-        if !change.writes() && scale.is_none() && p.cable_entry.is_none() && p.user.is_none() {
+        if !change.writes() && !view.writes() && p.user.is_none() {
             return Ok(Outcome::answer(with_notes(doc, page_reply(doc, &Book::of(doc), page, cx.derived.reports_of(doc, page)))));
         }
         change.mode = proposal_mode(p.proposal);
         // A typed number may be one of the sheets a report page has now.
         let sheets = if change.number.is_some() { cx.derived.page_reports(doc) } else { cx.derived.last_reports() };
         let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, sheets)? } else { PropsPlan::default() };
-        if scale.is_some() || p.cable_entry.is_some() {
-            with_page(doc, page, &mut plan.ops, |x| set_view(x, scale, p.cable_entry));
+        if view.writes() {
+            with_page(doc, page, &mut plan.ops, |x| view.set(x));
         }
         if let Some(given) = &p.user {
             let mut user = doc.pages().get(&page).map(|x| x.user.clone()).unwrap_or_default();
@@ -385,13 +416,28 @@ fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::
 /// The refusal of `cable_entry` on a page that is not a panel layout.
 pub const CABLE_ENTRY_PANEL_ONLY: &str = "Only a panel layout page has a cable-entry list.";
 
-/// A panel layout page's scale and cable-entry list set (those given).
-fn set_view(
-    page: &mut ecad_model::Page, scale: Option<ecad_model::objects::panel::Scale>, cable_entry: Option<ecad_model::objects::panel::CableEntry>,
-) {
-    if let ecad_model::PageKind::PanelLayout { scale: s, view, .. } = &mut page.kind {
-        *s = scale.unwrap_or(*s);
-        view.cable_entry = cable_entry.unwrap_or(view.cable_entry);
+/// The refusal of `device_detail` on a page that is not a panel layout.
+pub const DEVICE_DETAIL_PANEL_ONLY: &str = "Only a panel layout page has a device detail.";
+
+/// What changes of how a panel layout page shows its enclosure: those given.
+#[derive(Clone, Copy)]
+struct ViewChange {
+    scale: Option<ecad_model::objects::panel::Scale>,
+    cable_entry: Option<ecad_model::objects::panel::CableEntry>,
+    device_detail: Option<ecad_model::objects::panel::DeviceDetail>,
+}
+
+impl ViewChange {
+    fn writes(&self) -> bool {
+        self.scale.is_some() || self.cable_entry.is_some() || self.device_detail.is_some()
+    }
+
+    fn set(&self, page: &mut ecad_model::Page) {
+        if let ecad_model::PageKind::PanelLayout { scale, view, .. } = &mut page.kind {
+            *scale = self.scale.unwrap_or(*scale);
+            view.cable_entry = self.cable_entry.unwrap_or(view.cable_entry);
+            view.device_detail = self.device_detail.unwrap_or(view.device_detail);
+        }
     }
 }
 
@@ -424,7 +470,7 @@ impl Generic for Projectprops {
         if p.is_empty() {
             return Ok(Outcome::answer(project_reply(doc, registry)));
         }
-        let given = [p.title, p.drawing_number, p.customer, p.status, p.function, p.location];
+        let given = [p.title, p.drawing_number, p.project_number, p.customer, p.site, p.company, p.status, p.function, p.location];
         let fields = PROJECT_KEYS.into_iter().zip(given).filter_map(|(k, v)| v.map(|v| (k, v))).collect();
         let mut change = ProjectChange {
             fields,

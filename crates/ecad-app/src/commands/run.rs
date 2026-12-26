@@ -609,6 +609,14 @@ impl App {
             A::Reports => self.reports_view(),
             A::ShowPower(c) => self.show_power(Some(c), None),
             A::ShowHeat(e) => self.show_power(None, Some(e)),
+            A::UpdateFrom3d(e) => {
+                let code = self.enclosure_code(e);
+                self.update_from_3d(e, &code);
+            }
+            A::LinkTo3d(e, link) => {
+                let code = self.enclosure_code(e);
+                self.link_to_3d(e, &code, link);
+            }
             A::OpenPotentials => self.open_potentials(),
             A::HelpOn(kind) => self.open_help_on(kind),
             A::ProjectDevices => self.show_list(shell::ListsView::Devices),

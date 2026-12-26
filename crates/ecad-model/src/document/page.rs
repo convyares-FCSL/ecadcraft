@@ -125,13 +125,14 @@ impl GenKind {
     }
 }
 
-/// What a page is.
+/// What a page is: where its content comes from. How it looks and which rules it follows is its page type
+/// ([`super::sheet::page_type_of`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum PageKind {
     /// A page a person draws on.
     #[default]
-    Schematic,
+    Drawn,
     /// A page whose content ECAD draws from the project; nothing drawn on it is stored.
     /// `Generated(GenKind::Terminals)` is a real page: the terminal plan of every strip in the
     /// project, one after another; a plan of one strip is [`PageKind::TerminalStrip`].
@@ -166,7 +167,18 @@ impl PageKind {
             PageKind::Generated(what) => Some(what),
             PageKind::TerminalStrip { .. } => Some(GenKind::TerminalBlocks),
             PageKind::Report { .. } => Some(GenKind::Report),
-            PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+            PageKind::Drawn | PageKind::PanelLayout { .. } => None,
+        }
+    }
+
+    /// Its name on screen.
+    pub fn name(self) -> &'static str {
+        match self {
+            PageKind::Drawn => "Drawn",
+            PageKind::PanelLayout { .. } => "Panel layout",
+            PageKind::Generated(what) => what.title(),
+            PageKind::TerminalStrip { .. } => GenKind::TerminalBlocks.title(),
+            PageKind::Report { .. } => GenKind::Report.title(),
         }
     }
 
@@ -174,7 +186,7 @@ impl PageKind {
     pub fn strip(self) -> Option<DeviceId> {
         match self {
             PageKind::TerminalStrip { strip } => Some(strip),
-            PageKind::Generated(_) | PageKind::Report { .. } | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+            PageKind::Generated(_) | PageKind::Report { .. } | PageKind::Drawn | PageKind::PanelLayout { .. } => None,
         }
     }
 
@@ -182,7 +194,7 @@ impl PageKind {
     pub fn report(self) -> Option<ReportId> {
         match self {
             PageKind::Report { report } => Some(report),
-            PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+            PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Drawn | PageKind::PanelLayout { .. } => None,
         }
     }
 
@@ -190,21 +202,22 @@ impl PageKind {
     pub fn enclosure(self) -> Option<EnclosureId> {
         match self {
             PageKind::PanelLayout { enclosure, .. } => Some(enclosure),
-            PageKind::Schematic | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
+            PageKind::Drawn | PageKind::Generated(_) | PageKind::TerminalStrip { .. } | PageKind::Report { .. } => None,
         }
     }
 
-    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view may
-    /// differ (a `ModifyPage` may change only those).
+    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale and view and
+    /// the report a report page shows may differ (a `ModifyPage` may change only those).
     pub fn same_kind(self, other: PageKind) -> bool {
         match (self, other) {
             (PageKind::PanelLayout { enclosure: a, .. }, PageKind::PanelLayout { enclosure: b, .. }) => a == b,
+            (PageKind::Report { .. }, PageKind::Report { .. }) => true,
             (a, b) => a == b,
         }
     }
 
     /// Whether it is a drawn page (left out of records: the default).
-    pub fn is_schematic(&self) -> bool {
-        *self == PageKind::Schematic
+    pub fn is_drawn(&self) -> bool {
+        *self == PageKind::Drawn
     }
 }

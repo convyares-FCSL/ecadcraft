@@ -30,6 +30,7 @@ fn rail(length: f64, pn: Option<&str>) -> PanelItem {
             profile: RailProfile::Ts35x7_5,
             part: pn.map(part).unwrap_or_default(),
         },
+        in_3d: None,
     }
 }
 
@@ -49,6 +50,7 @@ fn trunking(length: f64) -> PanelItem {
             // A maker and no part number: bought, added up by what it is.
             part: PartLine::one(Some("Generic".parse().unwrap()), None),
         },
+        in_3d: None,
     }
 }
 
@@ -64,6 +66,7 @@ fn fixture(seed: u64) -> H {
         face: Face::Door,
         note: None,
         kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) } },
+        in_3d: None,
     };
     let ops = vec![
         Op::CreateEnclosure { id: ENC, enclosure },

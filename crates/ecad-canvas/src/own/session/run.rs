@@ -342,7 +342,7 @@ impl Session {
     }
 
     /// What the command itself asks, whatever way of selecting is under way.
-    fn command_prompt(&self) -> Option<Prompt> {
+    pub(super) fn command_prompt(&self) -> Option<Prompt> {
         self.running.as_ref().map(|r| r.prompt(self))
     }
 
@@ -351,9 +351,12 @@ impl Session {
         self.running.is_some()
     }
 
-    /// What is asked now.
+    /// What is asked now. A length it offers is the real one.
     pub fn current_prompt(&self) -> Option<Prompt> {
-        let prompt = self.command_prompt()?;
+        let mut prompt = self.command_prompt()?;
+        if let (Some(sized), Some(offered)) = (prompt.sized, prompt.default.as_deref().and_then(|d| d.parse::<f64>().ok())) {
+            prompt.default = Some(format!("{:.4}", offered * self.read_in().each(sized)));
+        }
         let prompt = self.select_mode.as_ref().filter(|_| prompt.accept.select).map_or(prompt, super::SelectMode::prompt);
         Some(self.words_prompt(prompt))
     }
@@ -381,6 +384,16 @@ impl Session {
     /// What the running command says of a click at the cursor.
     pub fn says(&self, cursor: Vec2) -> Option<Says> {
         self.running.as_ref()?.look(|m| m.says(self, cursor))?
+    }
+
+    /// What the running command calls itself now, when it is not by its own name.
+    pub fn running_title(&self) -> Option<&'static str> {
+        self.running.as_ref()?.look(|m| m.title())?
+    }
+
+    /// The shapes the running command shows somewhere else: where they are now is faded.
+    pub fn leaves(&self) -> Vec<Handle> {
+        self.running.as_ref().and_then(|r| r.look(|m| m.leaves(self))).unwrap_or_default()
     }
 
     /// What the running command measures with the cursor there, and the unit.

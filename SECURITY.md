@@ -16,7 +16,7 @@ ECADCraft treats these as untrusted, and a way past them is a vulnerability:
 
 - **Project files.** Opening an `.ecad` file, or a file made elsewhere, must not run code, write outside the paths you
   chose, or crash the app. A damaged or hostile file opens read-only at what verifies, or is refused.
-- **Files ECAD reads in.** A DXF placed from a 3D program, its drawing map, a panel exchange file, a CSV import, a title
+- **Files ECAD reads in.** A DXF placed as a background, a panel drawing file from a 3D program, a panel exchange file, a CSV import, a title
   block or a logo must not do any of the above either.
 - **Agent access.** The control port listens on loopback only, only while agent access is on, and needs the session token
   from an owner-only file on every request. An agent connected through `ecad-mcp` is held to the access you chose (read

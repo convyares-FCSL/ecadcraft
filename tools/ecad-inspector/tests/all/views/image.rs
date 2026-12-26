@@ -49,5 +49,8 @@ fn an_image_and_its_picture_are_shown_raw_and_readable() {
     let d = &readable["ok"]["decoded"];
     assert_eq!((d["media_type"].as_str(), d["bytes"].as_u64()), (Some("image/png"), Some(PICTURE.len() as u64)), "{readable:#}");
     let raw = ask(s, json!({"op": "row", "table": "assets", "key": key, "form": "raw"}));
-    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| h.contains(&"89504e47".to_string())), "{raw:#}");
+    // Stored as it is: Raw is the flag, the media type and the picture itself.
+    assert_eq!((&readable["ok"]["compression"], &raw["ok"]["compression"]), (&json!("raw"), &json!("raw")));
+    let row = [&b"\x00\x09image/png"[..], PICTURE].concat();
+    assert_eq!(raw["ok"]["hex"], ecad_inspector::text::hex(&row), "{raw:#}");
 }

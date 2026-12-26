@@ -159,9 +159,9 @@ impl Then for Array {
             }
             Ask::Rows => number("Enter the number of rows (---)").default("1"),
             Ask::Columns => number("Enter the number of columns (|||)").default("1"),
-            Ask::RowDistance => Prompt::new("Enter the distance between rows or specify unit cell (---)", Accept::POINT_OR_NUMBER),
+            Ask::RowDistance => Prompt::new("Enter the distance between rows or specify unit cell (---)", Accept::POINT_OR_NUMBER).length(),
             Ask::Cell(a) => point("Specify opposite corner").corner(a),
-            Ask::ColumnDistance => number("Specify the distance between columns (|||)"),
+            Ask::ColumnDistance => number("Specify the distance between columns (|||)").length(),
             Ask::Center => point("Specify center point of array").kw(&["Base"]),
             Ask::Base => point("Specify base point of objects"),
             Ask::Items => number("Enter the number of items in the array"),

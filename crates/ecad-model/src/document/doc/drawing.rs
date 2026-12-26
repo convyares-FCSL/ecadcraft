@@ -40,7 +40,7 @@ pub struct Page {
     #[merge(show = crate::merge::shown::page_folder)]
     pub folder: Option<FolderId>,
     /// What the page is; set when it is made.
-    #[serde(default, skip_serializing_if = "PageKind::is_schematic")]
+    #[serde(default, skip_serializing_if = "PageKind::is_drawn")]
     pub kind: PageKind,
     /// Its page type (a style of catalogue `page`); `None` takes the type its kind
     /// implies.
@@ -79,13 +79,13 @@ pub struct Page {
 }
 
 impl Page {
-    /// A schematic page titled `title`, with nothing else set.
+    /// A drawn page titled `title`, with nothing else set.
     pub fn new(title: PageTitle) -> Self {
         Page {
             title,
             number: None,
             folder: None,
-            kind: PageKind::Schematic,
+            kind: PageKind::Drawn,
             page_type: None,
             sheet: None,
             title_block: None,
@@ -121,7 +121,7 @@ impl Page {
         }
     }
 
-    /// A schematic page titled `title`, if it is a valid title.
+    /// A drawn page titled `title`, if it is a valid title.
     ///
     /// # Errors
     /// Why the title was refused.
@@ -550,6 +550,11 @@ impl Form {
         }
     }
 
+    /// The part view of a footprint's picture from 3D.
+    pub fn view(&self) -> Option<crate::objects::underlay::AssetHash> {
+        self.footprint()?.in_3d.as_ref()?.shape.map(|s| s.picture.view)
+    }
+
     /// The cores it shows, if it is a cable's slash.
     pub fn slash(&self) -> Option<&std::collections::BTreeSet<crate::naming::id::CoreId>> {
         match self {
@@ -581,6 +586,9 @@ pub struct Representation {
     /// in the contact table. One line, at most [`MAX_DESCRIPTION`] characters; only on a device's symbol (I14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<SymbolDescription>,
+    /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Most characters of a symbol's description.

@@ -229,7 +229,8 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
     }
     d.text((mid, heading_y), cover_draw, &line, HAlign::Center, None, Some(heading_room));
     if on(Block::CustomerSite) {
-        let cs: Vec<String> = [prop(ecad_electrical::pages::frames::CUSTOMER), prop("site")].into_iter().flatten().collect();
+        let cs: Vec<String> =
+            [prop(ecad_electrical::pages::frames::CUSTOMER), prop(ecad_electrical::pages::frames::SITE)].into_iter().flatten().collect();
         if !cs.is_empty() {
             d.text((mid, customer_y), sized("front.cover.customer"), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(heading_room));
         }

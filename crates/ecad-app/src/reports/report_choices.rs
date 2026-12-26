@@ -1,0 +1,296 @@
+//! Properties of a report page: what the page's report shows (its place, filter, sort, group and columns), in words, and the
+//! fields that change it. Each change is one `report {page, …}` and one step to undo. The list the page was made from is the
+//! person's own and stays as it is.
+
+use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
+use ecad_electrical::reports::kept::filter_words;
+use ecad_model::objects::report::{
+    self, Choices, FilterLine, FilterValue, GroupLine, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, SortLine, Test, WireColumn,
+};
+use ecad_model::{Document, PageId, Word};
+use ecad_text_macros::tr;
+use ecad_widgets::control::{Select, TextEntry};
+use ecad_widgets::prim::{self, Kind};
+use ecad_widgets::tokens::space;
+use eframe::egui;
+
+use super::report::Names;
+use super::to_page::{Aspect, column_name, in_words, places};
+use crate::inspector::widgets;
+use crate::shell::table_editor::{Caps, Row, TableEditor};
+
+/// The section of the Page card these fields are in.
+pub(crate) const SECTION: &str = "page.report";
+
+/// Stable ids (author ids); a field of the filter's or the sort's line `n` ends in `.n`.
+pub const PLACE: &str = "ecad.page.report.place";
+pub const FILTER_COLUMN: &str = "ecad.page.report.filter.column";
+pub const FILTER_TEST: &str = "ecad.page.report.filter.test";
+pub const FILTER_VALUE: &str = "ecad.page.report.filter.value";
+pub const FILTER_ADD: &str = "ecad.page.report.filter.add";
+pub const FILTER_REMOVE: &str = "ecad.page.report.filter.remove";
+pub const SORT: &str = "ecad.page.report.sort";
+pub const REVERSED: &str = "ecad.page.report.reversed";
+pub const GROUP: &str = "ecad.page.report.group";
+pub const NEW_SHEET: &str = "ecad.page.report.new_sheet";
+pub const COLUMNS: &str = "ecad.page.report.columns";
+
+/// What the table editor of the columns edits.
+pub(crate) const EDITS_COLUMNS: &str = "report_columns";
+
+/// What a report page shows, copied from the project.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportView {
+    pub choices: Choices<WireColumn>,
+    /// The places to choose from, and which it is of; none when its location is gone.
+    pub places: Vec<(PlaceParam, String)>,
+    pub place: Option<usize>,
+    pub names: Names,
+}
+
+/// The filter line being typed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Typed {
+    /// 0: any column; then each column.
+    column: usize,
+    test: usize,
+    value: String,
+}
+
+/// What `page` shows; `between`: there are wires between cabinets to list.
+pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Option<ReportView> {
+    let r = report::report(doc, doc.pages().get(&page)?.kind.report()?)?;
+    let Lists::Wires(choices) = &r.lists;
+    let places = places(doc, between || r.place == Place::BetweenCabinets);
+    let of = match r.place {
+        Place::Project => PlaceParam::Project,
+        Place::Location(l) => PlaceParam::Location(l.hex()),
+        Place::BetweenCabinets => PlaceParam::BetweenCabinets,
+    };
+    let place = places.iter().position(|(p, _)| *p == of);
+    Some(ReportView { choices: choices.clone(), places, place, names: names.clone() })
+}
+
+/// The tests a filter line offers, in order: those that compare with a value first.
+/// `None`: one that compares, with no value to compare with.
+fn test(n: usize, value: Option<FilterValue>) -> Option<Test> {
+    match n {
+        0 => value.map(Test::Contains),
+        1 => value.map(Test::Is),
+        2 => value.map(Test::IsNot),
+        3 => Some(Test::IsBlank),
+        _ => Some(Test::IsNotBlank),
+    }
+}
+
+/// How many of [`test`]'s compare with a value.
+const WITH_VALUE: usize = 3;
+
+/// Bring field `r` into view with the keyboard on it.
+fn arrive(r: &egui::Response) {
+    r.scroll_to_me(Some(egui::Align::Center));
+    r.request_focus();
+}
+
+/// The section's fields; `go_to` is the line to bring into view. Returns the change asked for, and whether the columns are to be edited.
+pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: Option<Aspect>, writable: bool) -> (Option<ReportParams>, bool) {
+    let mut out = None;
+    let mut edit = false;
+    let names: Vec<String> = WireColumn::ALL.iter().map(|c| column_name(Some(*c), &v.names)).collect();
+    // A list to pick a column from, after `first` for none.
+    let with = |first: &'static str| -> Vec<&str> { std::iter::once(first).chain(names.iter().map(String::as_str)).collect() };
+    let at = |c: Option<WireColumn>| c.and_then(|c| WireColumn::ALL.iter().position(|x| *x == c)).map_or(0, |n| n + 1);
+    let column = |n: usize| n.checked_sub(1).and_then(|n| WireColumn::ALL.get(n)).copied();
+    let changed = |c: Choices<WireColumn>, a: Aspect| Some(super::to_page::params(&[a], c));
+
+    widgets::row(ui, tr!("inspector.layout_tab.where"), |ui| {
+        let words: Vec<&str> = v.places.iter().map(|(_, w)| w.as_str()).collect();
+        let mut n = v.place.unwrap_or(usize::MAX);
+        let width = ui.available_width();
+        let gone = tr!("printed.location_gone");
+        if Select::new(&mut n, &words, tr!("inspector.layout_tab.where"))
+            .author_id(PLACE)
+            .placeholder(gone)
+            .read_only(!writable)
+            .width(width)
+            .show(ui)
+            .changed()
+        {
+            out = v.places.get(n).map(|(p, _)| ReportParams { place: Some(p.clone()), ..Default::default() });
+        }
+    });
+    for (n, l) in v.choices.filter.iter().enumerate() {
+        widgets::row(ui, if n == 0 { tr!("workspace.frame.filter") } else { "" }, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if writable {
+                    let x = ui.add(prim::Button::new("\u{d7}").kind(Kind::Quiet).small()).on_hover_text(tr!("cables.editor.remove"));
+                    prim::author_id(&x, &format!("{FILTER_REMOVE}.{n}"));
+                    if x.clicked() {
+                        let mut c = v.choices.clone();
+                        c.filter.remove(n);
+                        out = changed(c, Aspect::Filter);
+                    }
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let words = crate::text::said(&filter_words(l, |c| column_name(c, &v.names)));
+                    ui.add(egui::Label::new(widgets::rich(ui, words, ecad_widgets::tokens::ui_type::BODY, widgets::text())).truncate());
+                });
+            });
+        });
+    }
+    if writable && let Some(l) = new_line(ui, v, typed, &with(tr!("printed.any_column")), column, go_to == Some(Aspect::Filter)) {
+        let mut c = v.choices.clone();
+        c.filter.push(l);
+        out = changed(c, Aspect::Filter);
+    }
+    for n in 0..(v.choices.sort.len() + 1).min(MAX_SORT) {
+        let now = v.choices.sort.get(n);
+        if now.is_none() && !writable {
+            continue;
+        }
+        let label = if n == 0 { tr!("reports.to_page.sort") } else { tr!("reports.report_choices.then_by") };
+        widgets::row(ui, label, |ui| {
+            let mut k = at(now.map(|s| s.field));
+            let mut reversed = now.is_some_and(|s| s.descending);
+            let width = (ui.available_width() - REVERSED_WIDTH).max(80.0);
+            let mut c = v.choices.clone();
+            if Select::new(&mut k, &with(tr!("cables.editor.none")), label)
+                .author_id(&format!("{SORT}.{n}"))
+                .read_only(!writable)
+                .width(width)
+                .show(ui)
+                .changed()
+            {
+                match (column(k), c.sort.get_mut(n)) {
+                    (Some(field), Some(s)) => s.field = field,
+                    (Some(field), None) => c.sort.push(SortLine { field, descending: false }),
+                    (None, Some(_)) => drop(c.sort.remove(n)),
+                    (None, None) => {}
+                }
+                out = changed(c, Aspect::Sort);
+            } else if now.is_some() {
+                let r = ui.add_enabled_ui(writable, |ui| prim::Checkbox::new(&mut reversed, tr!("reports.report_choices.reversed")).show(ui)).inner;
+                prim::author_id(&r, &format!("{REVERSED}.{n}"));
+                if r.changed() {
+                    c.sort.iter_mut().skip(n).take(1).for_each(|s| s.descending = reversed);
+                    out = changed(c, Aspect::Sort);
+                }
+            }
+        });
+    }
+    let group = v.choices.group.as_ref();
+    widgets::row(ui, tr!("reports.panel.group"), |ui| {
+        let mut k = at(group.map(|g| g.field));
+        let width = ui.available_width();
+        let r = Select::new(&mut k, &with(tr!("cables.editor.none")), tr!("reports.panel.group"))
+            .author_id(GROUP)
+            .read_only(!writable)
+            .width(width)
+            .show(ui);
+        if go_to == Some(Aspect::Group) {
+            arrive(&r);
+        }
+        if r.changed() {
+            let new_sheet = group.is_some_and(|g| g.new_sheet);
+            out = changed(Choices { group: column(k).map(|field| GroupLine { field, new_sheet }), ..v.choices.clone() }, Aspect::Group);
+        }
+    });
+    if let Some(g) = group {
+        widgets::row(ui, "", |ui| {
+            let mut on = g.new_sheet;
+            let r = ui.add_enabled_ui(writable, |ui| prim::Checkbox::new(&mut on, tr!("reports.report_choices.new_sheet")).show(ui)).inner;
+            prim::author_id(&r, NEW_SHEET);
+            if r.changed() {
+                out = changed(Choices { group: Some(GroupLine { field: g.field, new_sheet: on }), ..v.choices.clone() }, Aspect::Group);
+            }
+        });
+    }
+    widgets::row(ui, tr!("reports.detail.columns"), |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if writable {
+                let b = ui.add(prim::Button::new(tr!("inspector.page.edit")).small());
+                prim::author_id(&b, COLUMNS);
+                edit = b.clicked();
+                if go_to == Some(Aspect::Columns) {
+                    arrive(&b);
+                }
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let words = in_words(Aspect::Columns, &v.choices, &v.names);
+                let l = ui.add(egui::Label::new(widgets::rich(ui, &words, ecad_widgets::tokens::ui_type::BODY, widgets::text_2())).truncate());
+                l.on_hover_text(words);
+            });
+        });
+    });
+    (out, edit)
+}
+
+/// The room a sort line leaves for its Reversed tick.
+const REVERSED_WIDTH: f32 = 92.0;
+
+/// The fields a new filter line is typed in, and the line once it is added.
+fn new_line(
+    ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, columns: &[&str], column: impl Fn(usize) -> Option<WireColumn>, go_to: bool,
+) -> Option<FilterLine<WireColumn>> {
+    let tests = [
+        tr!("reports.report_choices.contains"),
+        tr!("reports.report_choices.is"),
+        tr!("reports.report_choices.is_not"),
+        tr!("reports.report_choices.is_blank"),
+        tr!("reports.report_choices.is_not_blank"),
+    ];
+    let label = if v.choices.filter.is_empty() { tr!("workspace.frame.filter") } else { "" };
+    widgets::row(ui, label, |ui| {
+        let half = (ui.available_width() - space::S) / 2.0;
+        let r = Select::new(&mut typed.column, columns, tr!("reports.report_choices.filter_column")).author_id(FILTER_COLUMN).width(half).show(ui);
+        if go_to {
+            arrive(&r);
+        }
+        Select::new(&mut typed.test, &tests, tr!("reports.report_choices.filter_test")).author_id(FILTER_TEST).width(half).show(ui);
+    });
+    let mut added = false;
+    widgets::row(ui, "", |ui| {
+        let blank = typed.test < WITH_VALUE && typed.value.trim().is_empty();
+        if typed.test < WITH_VALUE {
+            let width = (ui.available_width() - REVERSED_WIDTH).max(80.0);
+            let r = TextEntry::new(&mut typed.value, tr!("reports.report_choices.filter_value")).author_id(FILTER_VALUE).width(width).show(ui);
+            added = !blank && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        }
+        let b = ui.add_enabled(!blank, prim::Button::new(tr!("plc.slot_editor.add")).small());
+        prim::author_id(&b, FILTER_ADD);
+        added |= b.clicked();
+    });
+    if !added {
+        return None;
+    }
+    let value = FilterValue::new(&ecad_model::naming::text::clip(typed.value.trim(), 200)).ok();
+    let line = FilterLine { field: column(typed.column), test: test(typed.test, value)? };
+    typed.value.clear();
+    Some(line)
+}
+
+/// The editor of a report's columns: those shown, in order, then the others, hidden; the words of a row are its heading.
+pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
+    let row = |c: WireColumn, heading: Option<String>, shown| {
+        let name = column_name(Some(c), &v.names);
+        Row { key: c.word().into(), text: heading.unwrap_or_else(|| name.clone()), generated: name, shown }
+    };
+    let on = v.choices.columns.iter().map(|c| row(c.field, c.heading.as_ref().map(ToString::to_string), true));
+    let off = WireColumn::ALL.iter().filter(|c| v.choices.columns.iter().all(|x| x.field != **c)).map(|c| row(*c, None, false));
+    TableEditor::new(EDITS_COLUMNS, tr!("reports.report_choices.columns_of_the_page"), on.chain(off).collect(), Caps::GENERATED, writable)
+}
+
+/// The columns the editor's rows say.
+///
+/// # Errors
+/// A heading that is too long; no column shown.
+pub(crate) fn columns(rows: &[Row]) -> Result<Vec<ReportColumn<WireColumn>>, crate::AppError> {
+    let mut out = Vec::new();
+    for r in rows.iter().filter(|r| r.shown) {
+        let Some(field) = WireColumn::parse(&r.key) else { continue };
+        let own = Some(r.text.trim()).filter(|t| !t.is_empty() && *t != r.generated);
+        let heading = own.map(ReportHeading::new).transpose().map_err(|e| crate::AppError::refused(format!("{}: {e}", r.generated)))?;
+        out.push(ReportColumn { field, heading });
+    }
+    if out.is_empty() { Err(crate::AppError::refused(tr!("reports.report_choices.show_a_column"))) } else { Ok(out) }
+}

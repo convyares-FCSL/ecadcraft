@@ -26,7 +26,8 @@ it back.
 
 **What it means.** Two devices on one rail are drawn in the same place. Together they need more room than the drawing shows.
 
-**The rule.** The footprints of two devices on the same rail share more than an edge. One row for each pair.
+**The rule.** The footprints of two devices on the same rail share more than 1 mm: devices that butt have sizes some tenths apart in
+a datasheet and in 3D. One row for each pair.
 
 **Exceptions.** Devices that touch are right.
 
@@ -82,8 +83,8 @@ next.
 
 **What it means.** Something reaches past the edge of the mounting plate or of the door, or is on a door the enclosure does not have.
 
-**The rule.** The edges of each device, rail, trunking run and cut-out are compared with those of its face. Past one of them is a row, with
-how far. So is anything left on a door that was taken away.
+**The rule.** The edges of each device, rail, trunking run and cut-out are compared with those of its face. More than 0.5 mm past one of
+them is a row, with how far. So is anything left on a door that was taken away.
 
 **What it leaves out.** Dimensions and busbars. The edge of a door that cannot be used, for its seal and hinges.
 
@@ -98,10 +99,11 @@ door again.
 
 **What it means.** Two things are drawn in one place on the panel and cannot both be there.
 
-**The rule.** The footprint of a device shares more than an edge with that of another on the same face, or with a rail or a trunking run it is not
+**The rule.** The footprint of a device shares more than 1 mm with that of another on the same face, or with a rail or a trunking run it is not
 mounted on. One row for each pair.
 
-**Exceptions.** Two devices on one rail have [a row of their own](#devices-overlap-on-a-rail). A device on its rail is right.
+**Exceptions.** Two devices on one rail have [a row of their own](#devices-overlap-on-a-rail). A device on its rail is right. Two devices from 3D that stand one
+before the other do not meet.
 
 **What it leaves out.** Cut-outs. The depth: a device on the door that meets one on the plate when it is shut is not seen.
 
@@ -249,38 +251,70 @@ the BOM counts both`.
 
 **Settings.** None of its own.
 
-## Drawing from 3D out of date
+## Panel not as in 3D
 
-**What it means.** The drawing that came back from the 3D program no longer shows the panel as it is in ECAD.
+**What it means.** The panel layout and the 3D design say different things, so a panel built from one is not the other.
 
-**The rule.** The map that came with the drawing says what the 3D program was given. When the panel in ECAD is not as it was given, it is a row: a device
-added, removed, renamed, moved, resized or given another part, or the enclosure gone. So it is when a device has another size or part in 3D.
+**The rule.** Each device, rail, trunking run and cut-out that came from 3D is compared with what the last update said of it: its place, its
+size and its part, and a run's length and type. So are the sizes of the enclosure, its plate and its door. There is one row for each enclosure,
+naming what differs: `+CP1 is not as in 3D: rail 1 (length), -K01 (place, size)`. It names ten and counts the rest.
 
-**Exceptions.** A device that was only moved in 3D has no row: laying a panel out there is the usual way. It is listed in **Changes** on
-the page.
+**What it leaves out.** Lengths within 0.5 mm; what was added in ECAD and never was in 3D; a part 3D does not name; and a panel that is
+detached. A drawing sent and not taken yet is not looked at.
 
-**What it leaves out.** Lengths within 0.5 mm of each other. A DXF file that changed or is missing: the page says that itself. A drawing
-placed with no map.
+**Fine.** `-K01` at 100.3 mm, and at 100 mm in 3D. **Not fine.** `-K01` moved 60 mm along its rail after the update.
 
-**Fine.** The panel is as it was exported. **Not fine.** Two devices were resized in ECAD since: `+CP1's drawing from 3D: Out of date: 2 devices changed;
-export again`.
+**To put it right.** Export for 3D and move it there too, or update from 3D and answer with 3D's value. When the panel no longer follows the
+design, run `paneldetach`.
 
-**To put it right.** Export the panel again and place the new drawing. When the change was made in 3D, decide which side is right and change the
-other ([Keep it up to date](../panel-3d.md#keep-it-up-to-date)).
+**Settings.** None of its own. An ignored row comes back when something else differs.
+
+## Left out by the last update from 3D
+
+**What it means.** The 3D design holds something the panel layout does not show, or shows plainer than asked.
+
+**The rule.** One row for each enclosure, with each thing and why, as the last update had them: no device assigned, on a side, the top or the
+bottom, on no face, behind the door, one device on two parts, not in the project, not in this enclosure now, too heavy to draw in detail, or an
+unknown rail profile.
+
+**What it leaves out.** Parts you marked in 3D as not a device.
+
+**Fine.** Every part that is a device is assigned. **Not fine.** `The last update of +CP1 from 3D left out: Earth bar (no device assigned)`.
+
+**To put it right.** Assign it in SolidCraft's panel **Devices**, or stand it on the plate or the door; send the panel and update again. For
+what is meant to be left out, ignore the row.
+
+**Settings.** None of its own. An ignored row comes back when something else is left out.
+
+## Picture from 3D of another size
+
+**What it means.** The device's picture was drawn for a size it no longer has. A picture is never stretched, so a plain rectangle of the new
+size stands in for it.
+
+**The rule.** One row for each device whose width or height now is not that of its picture from 3D.
+
+**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm. A terminal strip that is
+wider in 3D by its end brackets has its picture until its positions or their pitch change.
+
+**Fine.** `-K01` with 45 × 90 mm and a picture of 45 × 90 mm. **Not fine.** `-K01` made 54 mm wide in ECAD.
+
+**To put it right.** Give the part that size in 3D, send the panel and update again; or put the size in ECAD right.
 
 **Settings.** None of its own.
 
-## Drawing from 3D names a device not in the project
+## Picture from 3D missing or damaged
 
-**What it means.** The 3D model has a device that ECAD does not: it was added there, or deleted here.
+**What it means.** The project file does not hold a picture the panel layout needs, or holds other bytes. Every place, size and part is still
+there.
 
-**The rule.** The map lists the devices in the drawing. Each that is not in the project is a row, with its tag as the map gives it.
+**The rule.** One row for each enclosure, naming the plate, the door and the devices concerned. A missing picture is found when the project opens,
+a damaged one when it is read.
 
-**What it leaves out.** A drawing placed with no map.
+**What it leaves out.** Pictures that only an earlier step or an issued revision shows.
 
-**Fine.** Every device of the map is in the project. **Not fine.** -K07 was deleted in ECAD: `The drawing from 3D names -K07, which is not in the
-project`.
+**Fine.** A file copied whole. **Not fine.** `Pictures from 3D missing or damaged in the file, on +CP1: the plate, -K01`.
 
-**To put it right.** Take it out of the 3D model and export again, or draw the device in ECAD.
+**To put it right.** Update from 3D: the same drawing puts them back, though nothing else changed. When that drawing is gone, send the panel
+from 3D again.
 
 **Settings.** None of its own.

@@ -456,6 +456,7 @@ impl Command for Cablefan {
                                 role: ecad_model::Role::FanAnchor,
                                 items: vec![item],
                                 connection_points: BTreeMap::new(),
+                                locked: false,
                             },
                         },
                     ]

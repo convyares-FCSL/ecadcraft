@@ -290,6 +290,8 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Project, PropKey("drawing_number")),
     (Holder::Project, PropKey("customer")),
     (Holder::Project, PropKey("site")),
+    (Holder::Project, PropKey("company")),
+    (Holder::Project, PropKey("project_number")),
     (Holder::Project, PropKey("status")),
     (Holder::Project, PropKey("cover.notes")),
     // A PLC node's own slots, first slot and first bytes, and a slot's own first channel, pin layout and

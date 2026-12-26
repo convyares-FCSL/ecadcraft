@@ -2,7 +2,7 @@
 //!
 //! Our own arrangement of what a good drawing's title block holds: a revision grid with an ECR
 //! column, a red status field, the function and location, page, next and total counters, the
-//! page title and the drawing number, a logo box with an owner line. 40 mm high, as the standard block,
+//! page title and the drawing number, a logo box with the company under it. 40 mm high, as the standard block,
 //! so nothing on a page moves. Columns from the right: counters 30 mm, drawing 90 mm (its Rev box 25 mm), project
 //! 80 mm; the revision table takes the rest, and is left out on a frame too narrow for it. Rows from the top: 15, 12.5 and 12.5 mm.
 //!
@@ -33,7 +33,7 @@ pub(crate) const MIN_TABLE_MM: f64 = 55.0;
 /// The three columns, and the narrowest they get on a small sheet with wide margins (mm).
 const WIDTH_MM: f64 = COUNTERS_MM + DRAWING_MM + PROJECT_MM;
 const MIN_WIDTH_MM: f64 = 100.0;
-/// The Function and Location boxes, and the Customer box (mm).
+/// The Function and Location boxes, and the Customer box with the logo over it (mm).
 const FUNCTION_MM: f64 = 32.5;
 const CUSTOMER_MM: f64 = 45.0;
 
@@ -72,6 +72,8 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
     let r = w;
     let (xc, xd, xp) = (r - counters, r - counters - drawing, (r - counters - drawing - project).max(0.0));
     let (y1, y2) = (h - TOP_ROW_MM, h - TOP_ROW_MM - ROW_MM);
+    // The site and the project number share the top row, one over the other.
+    let half = TOP_ROW_MM / 2.0;
     let value = text.value.mm;
     let main = text.main.mm;
     let mut items = vec![
@@ -87,7 +89,9 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
         line((xc - rev, y2), (xc - rev, y1)),
         line((xd + function, 0.0), (xd + function, y2)),
         line((xc - rev, 0.0), (xc - rev, y2)),
-        // Project column: Customer | Status.
+        // Project column: the logo | Site over Project number, then Customer | Status.
+        line((xp + customer, y1), (xp + customer, h)),
+        line((xp + customer, y1 + half), (xd, y1 + half)),
         line((xp + customer, 0.0), (xp + customer, y2)),
         // Counters.
         field(Rect::new(xc, y1, counters, TOP_ROW_MM), page(PageField::Number), "Page", draw(text.page.mm, text.page.bold(), Align::Centre)),
@@ -105,17 +109,28 @@ pub fn house(width: f64, text: &FrameText) -> TitleBlockLayout {
         field(Rect::new(xd, 0.0, function, ROW_MM), page(PageField::Function), "Function", draw(value, text.value.bold(), Align::Left)),
         field(Rect::new(xd + function, 0.0, function, ROW_MM), page(PageField::Location), "Location", draw(value, text.value.bold(), Align::Left)),
         field(Rect::new(xc - rev, 0.0, rev, ROW_MM), Binding::Print(PrintField::Sheet), "Size", draw(value, text.value.bold(), Align::Centre)),
-        // Project: a logo box and the owner line, the project, the customer and the status.
-        BlockItem::Logo { at: Rect::new(xp + 2.0, y1 + 4.0, project - 4.0, TOP_ROW_MM - 5.0), name: String::new(), prims: Vec::new(), image: None },
-        // The owner line: `company` is a free project key, not an info field.
+        // Project: a logo box and the company, the site and the number, the title, the customer and the status.
+        BlockItem::Logo { at: Rect::new(xp + 2.0, y1 + 4.0, customer - 4.0, TOP_ROW_MM - 5.0), name: String::new(), prims: Vec::new(), image: None },
         BlockItem::Field {
-            at: Rect::new(xp + 2.0, y1 + 0.5, project - 4.0, 3.0),
-            bind: ProjectKey::new("company").map_or_else(|| info(InfoField::Customer), Binding::Project),
+            at: Rect::new(xp + 2.0, y1 + 0.5, customer - 4.0, 3.0),
+            bind: info(InfoField::Company),
             label: None,
             draw: draw(text.caption.mm, text.caption.bold(), Align::Centre),
             if_empty: IfEmpty::Blank,
         },
-        field(Rect::new(xp, y2, project, ROW_MM), info(InfoField::Title), "Project", draw(main, text.main.bold(), Align::Left)),
+        field(
+            Rect::new(xp + customer, y1 + half, project - customer, half),
+            info(InfoField::Site),
+            "Site",
+            draw(value, text.value.bold(), Align::Left),
+        ),
+        field(
+            Rect::new(xp + customer, y1, project - customer, half),
+            info(InfoField::ProjectNumber),
+            "Project number",
+            draw(value, text.value.bold(), Align::Left),
+        ),
+        field(Rect::new(xp, y2, project, ROW_MM), info(InfoField::Title), "Project title", draw(main, text.main.bold(), Align::Left)),
         field(Rect::new(xp, 0.0, customer, ROW_MM), info(InfoField::Customer), "Customer", draw(value, text.value.bold(), Align::Left)),
     ];
     if table {

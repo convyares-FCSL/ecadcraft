@@ -471,6 +471,22 @@ pub trait TableSource {
         None
     }
 
+    /// Whether the search looks in words of the source's own ([`TableSource::words`]), not in the shown texts. They are read
+    /// only while there is a search.
+    fn own_words(&self) -> bool {
+        false
+    }
+
+    /// The words the search looks in for row `key`, in lower case, for a source with its own.
+    fn words(&self, _key: Self::Key) -> String {
+        String::new()
+    }
+
+    /// What row `key` is sorted by in column `col`, when that is not its shown text or number.
+    fn rank(&self, _key: Self::Key, _col: ColumnId) -> Option<ecad_model::naming::order::Rank> {
+        None
+    }
+
     /// Whether a right-click on a row opens a menu ([`TableSource::row_menu`]).
     fn has_row_menu(&self) -> bool {
         false

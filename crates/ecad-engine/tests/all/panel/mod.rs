@@ -7,3 +7,5 @@ mod busbar;
 mod draw;
 mod edits;
 mod forms;
+mod pictures;
+mod scene;

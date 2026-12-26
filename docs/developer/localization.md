@@ -108,7 +108,7 @@ its command recorded, shown through `text::label`, so a label with a message of 
 ## A sentence is data
 
 A **sentence** is what a Checks row says of its own (`-X10's halves differ: …`, `+CP1 makes 12 W; it can lose 9 W`),
-and any other sentence Core builds from values (an open core, what uses a list entry, an underlay's status). It is
+and any other sentence Core builds from values (an open core, what uses a list entry). It is
 `ecad_electrical::checks::Sentence`: an English **template** with `{name}` placeholders, and the **values** each
 stands for, typed by what they are:
 

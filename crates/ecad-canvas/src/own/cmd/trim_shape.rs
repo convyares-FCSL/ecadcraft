@@ -7,6 +7,8 @@
 //! - A cut within [`ON_CUT`] of the pick is passed over: which side was meant can't be told.
 //! - A polyline that is one of the edges also cuts itself: at its corners and where it crosses itself.
 
+use std::collections::HashSet;
+
 use super::path::{Path, along, shape};
 use crate::own::doc::{Drawing, Entity, EntityKind, Handle, LwPolyline};
 use crate::own::geom::{Arc, Bounds2, EPS, Line, PolyVertex, Segment, TAU, Vec2, arc_to_bulge, intersect_segments, norm_angle};
@@ -57,10 +59,11 @@ impl From<Refusal> for EngineError {
 }
 
 /// What shapes are trimmed or extended to.
-#[derive(Clone, Copy)]
 pub(super) struct Edges<'a> {
     /// `None`: every shape that shows.
     pub(super) only: Option<&'a [Handle]>,
+    /// Shapes that are no edge, as they only mark others.
+    pub(super) marks: HashSet<Handle>,
     /// Lines and open polylines run on past their ends, and arcs all round.
     pub(super) run_on: bool,
 }
@@ -87,7 +90,7 @@ impl Edges<'_> {
         };
         match self.only {
             Some(only) => only.iter().filter_map(|h| d.entity(*h)).for_each(|e| add(e)),
-            None => d.model.iter().for_each(|e| add(e)),
+            None => d.model.iter().filter(|e| !self.marks.contains(&e.handle)).for_each(|e| add(e)),
         }
         out
     }

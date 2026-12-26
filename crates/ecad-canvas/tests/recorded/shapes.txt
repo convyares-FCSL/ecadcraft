@@ -32,18 +32,18 @@
 > Wipeout 106
   box: Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }
   pieces: 24 numbers 340.613095, words 61E24E40h
-  moved: 40 numbers 4.905026, words 35576EA7h
-  dragged: 329 numbers 5721.229169, words 8ED8F72Ah
+  moved: 60 numbers 24.034326, words 8318E534h
+  dragged: 361 numbers 5798.736425, words 61B6EC2Ah
 > Wipeout 107
   box: Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }, on paper Bounds2 { min: Vec2 { x: 0.0, y: 0.0 }, max: Vec2 { x: 8.0, y: 6.0 } }
   pieces: 24 numbers 340.613095, words 61E24E40h
-  moved: 50 numbers -21.359949, words 13F0C5E4h
-  dragged: 345 numbers 6232.964682, words 21EF5A2Ah
+  moved: 60 numbers 24.034326, words 8318E534h
+  dragged: 361 numbers 5798.736425, words 61B6EC2Ah
 > Wipeout 108
   box: Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }, on paper Bounds2 { min: Vec2 { x: inf, y: inf }, max: Vec2 { x: -inf, y: -inf } }
   pieces: 2 numbers 0, words D9AD6049h
-  moved: 10 numbers -14.409313, words 1D6116A4h
-  dragged: 110 numbers 994.224378, words E2858720h
+  moved: 15 numbers -14.935864, words 20990973h
+  dragged: 112 numbers 1036.652648, words 8DCF2880h
 > Arc 109
   box: Bounds2 { min: Vec2 { x: 6.052267294011048, y: -1.0 }, max: Vec2 { x: 9.5, y: 5.311032386059224 } }, on paper Bounds2 { min: Vec2 { x: 6.052267294011048, y: -1.0 }, max: Vec2 { x: 9.5, y: 5.311032386059224 } }
   pieces: 13 numbers 105.059929, words 3D641A7Ch

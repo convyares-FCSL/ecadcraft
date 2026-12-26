@@ -387,6 +387,7 @@ pub fn rail_cut(runs: usize, wires: usize, rated: bool) -> Result<(Vec<f64>, eca
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         },
@@ -405,6 +406,7 @@ pub fn rail_cut(runs: usize, wires: usize, rated: bool) -> Result<(Vec<f64>, eca
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

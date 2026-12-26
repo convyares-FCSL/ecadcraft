@@ -29,6 +29,7 @@ fn cable_on_a_wire() -> (Ledger, CableId, WireId, WireId) {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -181,6 +182,7 @@ fn a_slashs_cores_merge_with_what_each_branch_changed() {
         role: Role::Slash,
         items: vec![item],
         connection_points: Default::default(),
+        locked: false,
     };
     ops.push(Op::LinkRepresentation { id: rep, rep: slash(&[0, 1, 2]) });
     base.commit(Author::User, "base", ops).unwrap();

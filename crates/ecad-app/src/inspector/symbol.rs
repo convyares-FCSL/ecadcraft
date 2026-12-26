@@ -1,5 +1,5 @@
 //! The Symbol level of Properties: this one drawing of the selected device. Its symbol and library update,
-//! Placement (position, rotation and mirror read from the drawing; variant and lock not available yet), Texts (per
+//! Placement (position, rotation and mirror read from the drawing; the lock that keeps it in place; its variant, others not available yet), Texts (per
 //! text: shown, its position as one box that reads the stored anchor with a list to change it, and its size from
 //! the standard, with Reset to standard), Connections (each connection point drawn here, its wire and what else is
 //! on it), Connection points ([`super::points`]), the contact table under a coil, Line and colour (folded), and the checks about this symbol. With no
@@ -20,7 +20,7 @@ const SIZE_ROW_H: f32 = 18.0;
 /// The slot column's least width, and the most of the panel it takes (a longer name wraps), and the Shown
 /// column's (its check box).
 const STYLE_WIDTH: f32 = 86.0;
-const SLOT_SHARE: f32 = 0.4;
+const SLOT_SHARE: f32 = 0.3;
 const SHOWN_WIDTH: f32 = 30.0;
 /// The Shown check: its tick and stroke, and an empty box's stroke, px.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.0, -3.0)];
@@ -28,8 +28,8 @@ const TICK_PX: f32 = 1.6;
 const BOX_PX: f32 = 1.2;
 
 /// The text size box: a size such as 3.5 and its chevron; the Size column round it.
-const SIZE_WIDTH: f32 = 52.0;
-const SIZE_COLUMN: f32 = 70.0;
+const SIZE_WIDTH: f32 = 62.0;
+const SIZE_COLUMN: f32 = 64.0;
 
 /// The segmented controls' stable ids (each segment's author id is `<id>.<its text in lower case>`).
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
@@ -188,16 +188,20 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             }
             w::read(ui, tr!("inspector.layout_tab.variant"), &d.symbol_name, "ecad.inspector.layout.variant")
                 .on_hover_text(tr!("inspector.layout_tab.other_variants_not_available_yet"));
-            w::row(ui, tr!("inspector.layout_tab.lock"), |ui| {
-                let mut locked = false;
-                ecad_widgets::control::Toggle::new(&mut locked, tr!("inspector.layout_tab.lock"))
+            let mut locked = d.locked;
+            let label = tr!("inspector.layout_tab.lock");
+            let says = if d.locked { tr!("inspector.symbol.stays_where_it_is") } else { tr!("inspector.symbol.can_be_moved") };
+            w::row(ui, label, |ui| {
+                ecad_widgets::control::Toggle::new(&mut locked, label)
                     .author_id("ecad.inspector.layout.lock")
-                    .read_only(true)
-                    .show(ui)
-                    .on_hover_text(crate::text::label(crate::inspector::device::NOT_YET));
+                    .read_only(!cx.writable || d.rep.is_none())
+                    .show(ui);
                 // Wrapped in the room left, so a longer sentence never widens the panel.
-                ui.add(egui::Label::new(w::rich(ui, tr!("inspector.layout_tab.can_be_moved_and_joined"), ui_type::SMALL, w::text_2())).wrap());
+                ui.add(egui::Label::new(w::rich(ui, says, ui_type::SMALL, w::text_2())).wrap());
             });
+            if let Some(rep) = d.rep.filter(|_| locked != d.locked) {
+                out.push(InspectorAction::RunLine(Ok(format!("locksymbols {}", serde_json::json!({"symbols": [rep.hex()], "locked": locked})))));
+            }
         });
         // Texts: each slot's shown setting, position and size; under the pin labels, each labelled point's own.
         let insp = &mut *cx.insp;

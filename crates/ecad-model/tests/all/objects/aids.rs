@@ -25,6 +25,7 @@ fn aids_are_added_modified_removed_and_undone() {
         role: Role::Drawn,
         items: Vec::new(),
         connection_points: Default::default(),
+        locked: false,
     };
     l.commit(
         Author::User,

@@ -73,9 +73,9 @@ fn simple() -> Vec<EntityKind> {
         EntityKind::Circle(Circle { center: v(3.0, 3.0), radius: 4.0, fill: None }),
         EntityKind::Circle(Circle { center: v(3.0, 3.0), radius: 0.0, fill: None }),
         EntityKind::Solid(Solid { corners }),
-        EntityKind::Wipeout(Wipeout { boundary: square.to_vec() }),
-        EntityKind::Wipeout(Wipeout { boundary: square.iter().copied().chain([square[0]]).collect() }),
-        EntityKind::Wipeout(Wipeout { boundary: vec![square[0]] }),
+        EntityKind::Wipeout(Wipeout::new(square.to_vec())),
+        EntityKind::Wipeout(Wipeout::new(square.iter().copied().chain([square[0]]).collect::<Vec<_>>())),
+        EntityKind::Wipeout(Wipeout::new(vec![square[0]])),
     ];
     for (start, end) in [(0.0, 1.0), (5.5, 0.5), (1.0, 1.0), (-7.0, 20.0), (0.0, 1e-15)] {
         out.push(EntityKind::Arc(Arc { center: v(2.0, -1.0), radius: 7.5, start, end }));

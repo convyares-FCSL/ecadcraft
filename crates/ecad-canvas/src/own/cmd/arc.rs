@@ -198,7 +198,8 @@ impl Interactive for ArcM {
         }
         let (words, measure) = self.by.asks(self.given.len());
         let options: Vec<&str> = self.by.options(self.given.len()).iter().map(|(word, _)| *word).collect();
-        Prompt::new(words, if measure.is_some() { Accept::POINT_OR_NUMBER } else { Accept::POINT }).kw(&options).base_opt(self.base())
+        let prompt = Prompt::new(words, if measure.is_some() { Accept::POINT_OR_NUMBER } else { Accept::POINT }).kw(&options).base_opt(self.base());
+        if matches!(measure, Some(Measure::Distance(_))) { prompt.length() } else { prompt }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
         let arc = match (i, self.goes_on) {

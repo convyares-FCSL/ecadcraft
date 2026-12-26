@@ -66,6 +66,7 @@ pub fn cloud_ops(doc: &Document, ids: &mut IdAllocator, page: PageId, item: Item
         role: Role::RevisionCloud,
         items: vec![item],
         connection_points: BTreeMap::new(),
+        locked: false,
     };
     [Op::CreateAid { id, aid: Aid::Cloud(pending_row(doc)) }, Op::LinkRepresentation { id: ids.fresh(), rep }]
 }

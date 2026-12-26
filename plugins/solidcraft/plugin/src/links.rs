@@ -1,0 +1,901 @@
+//! Which part in 3D the mounting plate, the door, the enclosure and each device of the panel is: the list, and assigning by hand and by
+//! name.
+//!
+//! # Semantics
+//! - The list holds the mounting plate, the door and the enclosure and then the devices of the record (`record`), in groups (`list`)
+//!   whose order does not change with what is assigned. Each is **assigned**
+//!   when exactly one part, placed once, is it. What is on more parts, or on a part placed more than once, is said in words, and so is a
+//!   part that belongs to another cabinet or to a device the export does not hold.
+//! - A part says itself what it is: `ecad.role`, the cabinet in `ecad.enclosure`, a device's id in `ecad.device`. Nothing else keeps a
+//!   link, so an undo, a copy and a deleted part are right at the next reading, whoever did it.
+//! - [`read`] takes one list of the components and asks each for its properties: SolidCraft has no one command for all of them
+//!   that a run which only reads may use.
+//! - **assign** takes what is selected in 3D: a face, an edge or a body stands for its component, or for the
+//!   device's part it lies in, or for the linked design it came from. Every other part that was the same loses the link. Only
+//!   properties change, never a shape, a name or a part number.
+//! - **assign-by-name** assigns whatever has no part yet to the one component that is called as it is in the list, `-F1` or `-F1:1`. Two
+//!   that fit, or none, are left alone and named.
+//! - **unassign** takes the link off. **detail** swaps how `send` draws a device, the plate or the door, and **draw-as** sets it
+//!   (`ecad.drawn`). A part whose lines were too many at the last `send` is an outline whatever is chosen, until `send` reads them from the
+//!   folder; that is of the part, so another part in its place starts without it.
+//! - SolidCraft gives a ribbon button no row. The click on a row is kept for it, outside the design (`pick`). A device that was just
+//!   assigned has to be clicked again before another part takes its place, so that one click forgotten does not undo the last one.
+//!
+//! Excludes: showing a part (`go`), making one (`boxes`) and where they stand (`send`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
+
+use crate::design::{placement_of, rotation_text};
+use crate::entries::MAX_COMMANDS;
+use crate::facing::{self, NOT_TURNED, Rotation};
+use crate::list::{self, Drawn, Mark, PART_ROW, Row};
+use crate::pick::{self, Pick};
+use crate::record::{self, Held};
+use crate::role::{Role, placed};
+use crate::waiting;
+use crate::{Error, Host, kept};
+
+/// Most components one run looks at.
+const MAX_COMPONENTS: usize = MAX_COMMANDS - 100;
+/// Most placements of one component looked at, and how deep they may nest.
+const MAX_PLACEMENTS: usize = 50;
+const MAX_DEPTH: usize = 64;
+/// Most names one sentence lists.
+const MAX_NAMED: usize = 5;
+/// Most names of each kind that assigning by name reports.
+const MAX_REPORTED: usize = 30;
+/// How the part is drawn for ECAD.
+const DRAWN: &str = "ecad.drawn";
+/// The properties that make a component what it is to the panel.
+const LINK_PROPERTIES: [&str; 6] = ["ecad.role", "ecad.enclosure", "ecad.device", "ecad.turn", "ecad.base", DRAWN];
+
+/// One component of the design.
+#[derive(Debug, Clone)]
+pub(crate) struct Part {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    parent: i64,
+    link: Option<i64>,
+    /// Whether it or anything placed in it has a body.
+    has_body: bool,
+    /// Its placements: each the occurrence and the component that one is in.
+    occurrences: Vec<(i64, i64)>,
+    pub(crate) role: Option<Role>,
+    device: Option<String>,
+    enclosure: Option<String>,
+    drawn: Option<String>,
+}
+
+/// One thing of the panel that a part can be.
+#[derive(Debug, Clone)]
+pub(crate) struct Wanted {
+    /// Its ECAD id, or its role's word.
+    pub(crate) id: String,
+    pub(crate) role: Role,
+    tag: Option<String>,
+    description: String,
+    part_number: String,
+    location: String,
+    /// How ECAD has it turned on its face, in degrees.
+    turn: Option<u64>,
+}
+
+impl Wanted {
+    fn cabinet(role: Role) -> Wanted {
+        let none = String::new;
+        Wanted { id: role.word().into(), role, tag: Some(role.name().into()), description: none(), part_number: none(), location: none(), turn: None }
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        self.tag.as_deref().unwrap_or(&self.id)
+    }
+
+    /// The group of its row.
+    fn group(&self) -> String {
+        if self.role == Role::Device { list::code(self.tag.as_deref().unwrap_or_default()) } else { list::CABINET.into() }
+    }
+
+    /// What the list has no room for, as a sentence, or nothing.
+    fn about(&self) -> String {
+        let known: Vec<&str> = [self.description.as_str(), &self.part_number].into_iter().filter(|s| !s.is_empty()).collect();
+        if known.is_empty() { String::new() } else { format!("{}: {}.", self.name(), known.join(", ")) }
+    }
+}
+
+/// The panel's devices and the design's components as they are now.
+#[derive(Debug, Clone)]
+pub(crate) struct Links {
+    pub(crate) enclosure: String,
+    /// The cabinet's own parts, then the devices.
+    wanted: Vec<Wanted>,
+    parts: BTreeMap<i64, Part>,
+    /// How each occurrence stands turned in the component it is in; one that is not turned is not here.
+    turns: BTreeMap<i64, Rotation>,
+    /// Whose lines were too many to read at the last `send`.
+    too_many_lines: BTreeSet<String>,
+}
+
+/// A text that is there and not empty.
+fn text(v: &Value) -> Option<String> {
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+fn list(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+/// The devices of `panel`, the record of this design in `document`, and the parts they are now.
+///
+/// # Errors
+/// `unsupported` for a design with more components than a run may look at; whatever a command refuses.
+fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, Error> {
+    let listed = host.run("component.list", &json!({"compact": true}))?;
+    let mut parts: BTreeMap<i64, Part> = BTreeMap::new();
+    let mut turns = BTreeMap::new();
+    for c in list(&listed["components"]) {
+        let occurrences: Vec<(i64, i64)> =
+            list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, o["parent"].as_i64().unwrap_or(0)))).collect();
+        turns.extend(list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, placement_of(o)))).filter(|(_, r)| *r != NOT_TURNED));
+        let Some(id) = c["id"].as_i64() else { continue };
+        // A component with no placement is not in the design now: it is suppressed.
+        if id != 0 && occurrences.is_empty() {
+            continue;
+        }
+        let part = Part {
+            id,
+            name: text(&c["name"]).unwrap_or_default(),
+            parent: c["parent"].as_i64().unwrap_or(0),
+            link: c["link"].as_i64(),
+            has_body: c["bodies"].as_u64().is_some_and(|n| n > 0),
+            occurrences,
+            role: None,
+            device: None,
+            enclosure: None,
+            drawn: None,
+        };
+        parts.insert(id, part);
+    }
+    if parts.len() > MAX_COMPONENTS {
+        return Err(Error::Unsupported(format!(
+            "this design has {} components and one run may look at {MAX_COMPONENTS}: simplify the models in it",
+            parts.len()
+        )));
+    }
+    for (id, p) in parts.iter_mut().filter(|(id, _)| **id != 0) {
+        let meta = host.run("component.metadata", &json!({"component": id}))?;
+        let of = |key: &str| text(&meta["properties"][key]);
+        p.role = Role::of(of("ecad.role").as_deref(), &p.name);
+        (p.device, p.enclosure, p.drawn) = (of("ecad.device"), of("ecad.enclosure"), of(DRAWN));
+    }
+    // A body counts for every component it is placed in.
+    let with_body: Vec<i64> = parts.values().filter(|p| p.has_body).map(|p| p.id).collect();
+    for id in with_body {
+        let mut above: Vec<i64> = parts.get(&id).into_iter().flat_map(|p| p.occurrences.iter().map(|(_, parent)| *parent)).collect();
+        while let Some(p) = above.pop().and_then(|id| parts.get_mut(&id)) {
+            if !p.has_body {
+                p.has_body = true;
+                above.extend(p.occurrences.iter().map(|(_, parent)| *parent));
+            }
+        }
+    }
+    let devices = record::devices(panel).filter_map(|d| {
+        Some(Wanted {
+            id: text(&d["id"])?,
+            role: Role::Device,
+            tag: text(&d["tag"]),
+            description: text(&d["description"]).unwrap_or_default(),
+            part_number: text(&d["exported"]["manufacturer_part_no"]).unwrap_or_default(),
+            location: text(&d["location"]["designation"]).unwrap_or_default(),
+            turn: d["exported"]["placement"]["turn"].as_u64(),
+        })
+    });
+    let wanted = Role::CABINET.into_iter().map(Wanted::cabinet).chain(devices).collect();
+    Ok(Links { enclosure: text(&panel["enclosure"]).unwrap_or_default(), wanted, parts, turns, too_many_lines: kept::too_many_lines(document) })
+}
+
+/// The panel this design holds, with its devices and the parts they are now.
+///
+/// # Errors
+/// `unsupported` for a design with no panel, or an older record; as [`read`].
+pub(crate) fn links(host: &mut dyn Host) -> Result<Links, Error> {
+    let document = record::document(host)?;
+    read(host, &document, &record::panel(&document)?)
+}
+
+/// `names`, at most `most` of them.
+fn some_of<'a>(names: impl Iterator<Item = &'a str>, most: usize) -> String {
+    let names: Vec<&str> = names.collect();
+    let shown = names.iter().take(most).copied().collect::<Vec<_>>().join(", ");
+    if names.len() > most { format!("{shown} and {} more", names.len() - most) } else { shown }
+}
+
+fn named<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    some_of(names, MAX_NAMED)
+}
+
+/// The names of `parts` as a message gives a component's, in backquotes: a part may be called as a device is.
+fn quoted(parts: &[&Part]) -> String {
+    let names: Vec<String> = parts.iter().map(|p| format!("`{}`", p.name)).collect();
+    named(names.iter().map(String::as_str))
+}
+
+/// `-K2` before `-K10`: digits compare as numbers.
+pub(crate) fn in_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let key = |s: &str| {
+        let mut out: Vec<(u8, u64, char)> = Vec::new();
+        let mut in_number = false;
+        for c in s.chars() {
+            match (c.to_digit(10), out.last_mut().filter(|_| in_number)) {
+                (Some(d), Some(last)) => last.1 = last.1.saturating_mul(10).saturating_add(u64::from(d)),
+                (Some(d), None) => out.push((0, u64::from(d), '0')),
+                (None, _) => out.push((1, 0, c)),
+            }
+            in_number = c.is_ascii_digit();
+        }
+        out
+    };
+    key(a).cmp(&key(b)).then_with(|| a.cmp(b))
+}
+
+impl Links {
+    /// The parts that are `w`.
+    pub(crate) fn parts_of(&self, w: &Wanted) -> Vec<&Part> {
+        self.parts.values().filter(|p| self.is(p, w)).collect()
+    }
+
+    fn is(&self, p: &Part, w: &Wanted) -> bool {
+        p.role == Some(w.role)
+            && if w.role == Role::Device { p.device.as_deref() == Some(&w.id) } else { p.enclosure.as_deref() == Some(&self.enclosure) }
+    }
+
+    /// What `p` is, if it is anything of this panel.
+    fn wanted_of(&self, p: &Part) -> Option<&Wanted> {
+        self.wanted.iter().find(|w| self.is(p, w))
+    }
+
+    /// The parts that are of another cabinet, or a device the export does not hold.
+    fn strays(&self) -> Vec<&Part> {
+        self.parts.values().filter(|p| p.role.is_some_and(|r| !r.is_runs()) && self.wanted_of(p).is_none()).collect()
+    }
+
+    /// Whether `p` is nothing of the panel, so that it can be given to a device.
+    pub(crate) fn is_free(&self, p: &Part) -> bool {
+        p.role.is_none_or(|r| !r.is_runs()) && self.wanted_of(p).is_none()
+    }
+
+    /// Every placement of `part`, as the occurrences from the design down to it.
+    pub(crate) fn placements(&self, part: &Part) -> Vec<Vec<i64>> {
+        let mut found = Vec::new();
+        let mut todo: Vec<(Vec<i64>, i64)> = part.occurrences.iter().rev().map(|(o, parent)| (vec![*o], *parent)).collect();
+        while let Some((path, parent)) = todo.pop() {
+            if found.len() >= MAX_PLACEMENTS || path.len() > MAX_DEPTH {
+                break;
+            }
+            if parent == 0 {
+                found.push(path.into_iter().rev().collect());
+            } else if let Some(p) = self.parts.get(&parent) {
+                todo.extend(p.occurrences.iter().rev().map(|(o, above)| ([path.as_slice(), &[*o]].concat(), *above)));
+            }
+        }
+        found
+    }
+
+    /// How `part` stands turned in the design, at its first placement.
+    fn rotation(&self, part: &Part) -> Rotation {
+        let path = self.placements(part).into_iter().next().unwrap_or_default();
+        path.iter().filter_map(|o| self.turns.get(o)).fold(NOT_TURNED, |all, r| facing::after(&all, r))
+    }
+
+    /// What `part` lies in, from the component it is in upwards.
+    fn above<'a>(&'a self, part: &'a Part) -> impl Iterator<Item = &'a Part> {
+        std::iter::successors(Some(part), |p| self.parts.get(&p.parent).filter(|a| a.id != 0)).skip(1).take(MAX_DEPTH)
+    }
+
+    /// What a person or an agent means by `word`: its id, or its tag as the list has it.
+    fn find(&self, word: &str) -> Result<&Wanted, Error> {
+        if let Some(d) = self.wanted.iter().find(|d| d.id == word) {
+            return Ok(d);
+        }
+        let tagged: Vec<&Wanted> = self.wanted.iter().filter(|d| d.tag.as_deref() == Some(word)).collect();
+        match tagged.as_slice() {
+            [d] => Ok(d),
+            [] => Err(Error::invalid(
+                "device",
+                format!("`{word}` is no device of this panel: press Refresh, or export the panel again in ECADCraft and import it"),
+            )),
+            more => Err(Error::invalid("device", format!("{} devices of this panel are tagged `{word}`: give the device's id", more.len()))),
+        }
+    }
+
+    /// How it stands with something the `parts` are.
+    fn standing(&self, parts: &[&Part]) -> Standing {
+        match parts {
+            [] => Standing::Nothing,
+            [p] => match self.placements(p).len() {
+                n if n > 1 => Standing::Placed(n),
+                _ if !p.has_body => Standing::NoBody,
+                _ => Standing::Good,
+            },
+            _ => Standing::Several,
+        }
+    }
+
+    /// The list: the cabinet's own parts, the devices by the letter codes of their tags, and last the parts that are of
+    /// nothing here. Only the groups in `open` show what is in them.
+    fn rows(&self, open: &BTreeSet<String>) -> Vec<Row> {
+        let mut groups: BTreeMap<String, Vec<&Wanted>> = BTreeMap::new();
+        for w in &self.wanted {
+            groups.entry(w.group()).or_default().push(w);
+        }
+        let cabinet = groups.remove(list::CABINET).unwrap_or_default();
+        let mut devices: Vec<(String, Vec<&Wanted>)> = groups.into_iter().collect();
+        devices.iter_mut().for_each(|(_, of)| of.sort_by(|a, b| in_order(a.name(), b.name())));
+        let mut rows = Vec::new();
+        for (name, of) in std::iter::once((list::CABINET.to_string(), cabinet)).chain(devices) {
+            let standing: Vec<Standing> = of.iter().map(|w| self.standing(&self.parts_of(w))).collect();
+            let marks: Vec<Mark> = standing.iter().map(|s| s.mark()).collect();
+            let (is_open, done) = (open.contains(&name), standing.iter().filter(|s| s.is_assigned()).count());
+            rows.push(Row::Group { name, is_open, mark: Mark::of_all(&marks), done, all: of.len() });
+            if is_open {
+                let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
+                    id: w.id.clone(),
+                    mark,
+                    drawn: self.sent_as(w),
+                    name: w.name().into(),
+                    part_number: w.part_number.clone(),
+                };
+                rows.extend(of.iter().zip(marks).map(item));
+            }
+        }
+        let strays = self.strays();
+        if !strays.is_empty() {
+            let is_open = open.contains(list::STRAYS);
+            rows.push(Row::Group { name: list::STRAYS.into(), is_open, mark: Mark::Half, done: 0, all: strays.len() });
+            rows.extend(strays.into_iter().filter(|_| is_open).map(|p| Row::Stray { component: p.id, name: p.name.clone() }));
+        }
+        rows
+    }
+
+    /// How the next `send` draws `w`, as far as is known: nothing of what is not sent, or as its size alone.
+    fn sent_as(&self, w: &Wanted) -> Option<Drawn> {
+        let parts = self.parts_of(w);
+        let one = parts.first().filter(|_| w.role != Role::Enclosure && self.standing(&parts).is_assigned())?;
+        Some(if self.too_many_lines.contains(&w.id) { Drawn::Outline } else { one.drawn_as() })
+    }
+
+    /// How many are assigned, and what is wrong, if anything.
+    fn state(&self) -> State {
+        let of: Vec<(&Wanted, Standing)> = self.wanted.iter().map(|w| (w, self.standing(&self.parts_of(w)))).collect();
+        let mut wrong: Vec<String> = Vec::new();
+        let twice: Vec<&str> = of.iter().filter(|(_, s)| matches!(s, Standing::Several | Standing::Placed(_))).map(|(w, _)| w.name()).collect();
+        if !twice.is_empty() {
+            let verb = if twice.len() == 1 { "is" } else { "are" };
+            wrong.push(format!("{} {verb} in 3D more than once: click the row, select the right part and press Assign.", named(twice.into_iter())));
+        }
+        let strays = self.strays();
+        if !strays.is_empty() {
+            let (noun, verb) = if strays.len() == 1 { ("part", "is") } else { ("parts", "are") };
+            wrong.push(format!("{} {noun} {verb} assigned to nothing of this export: assign or unassign {}.", strays.len(), quoted(&strays)));
+        }
+        let done = of.iter().filter(|(_, s)| s.is_assigned()).count();
+        State { count: format!("{done} of {} assigned", self.wanted.len()), wrong: wrong.join(" ") }
+    }
+}
+
+/// How it stands with one thing of the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// It has no part.
+    Nothing,
+    Good,
+    /// Its part has nothing in it yet.
+    NoBody,
+    /// Its part is in the design this many times.
+    Placed(usize),
+    /// More than one part is it.
+    Several,
+}
+
+impl Standing {
+    /// Whether `send` takes it.
+    fn is_assigned(self) -> bool {
+        matches!(self, Standing::Good | Standing::NoBody)
+    }
+
+    fn mark(self) -> Mark {
+        match self {
+            Standing::Nothing => Mark::Empty,
+            Standing::Good => Mark::Full,
+            Standing::NoBody | Standing::Placed(_) | Standing::Several => Mark::Half,
+        }
+    }
+}
+
+/// What is wrong with how a device is assigned: for the notice, and for the status line.
+pub(crate) struct Trouble {
+    pub(crate) words: String,
+    pub(crate) brief: String,
+}
+
+impl Part {
+    fn is_device(&self) -> bool {
+        self.role == Some(Role::Device)
+    }
+
+    /// How `send` is to draw it.
+    fn drawn_as(&self) -> Drawn {
+        let without = if self.is_device() { Drawn::Detailed } else { Drawn::Outline };
+        self.drawn.as_deref().and_then(Drawn::of_word).unwrap_or(without)
+    }
+}
+
+/// Fill the panel with the list, and under it `status` or else the count.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Result<(), Error> {
+    let open = pick::kept(host)?.open;
+    host.show(&status.unwrap_or_else(|| l.state().count), &l.rows(&open));
+    Ok(())
+}
+
+/// Fill the panel from the design as it is now: the devices, over `status` or else the count, or, while no panel is imported, the panels waiting.
+///
+/// # Errors
+/// As [`read`].
+pub(crate) fn show(host: &mut dyn Host, status: Option<String>) -> Result<Value, Error> {
+    let document = record::document(host)?;
+    match record::held(&document) {
+        Held::Panel(panel) => {
+            let l = read(host, &document, &panel)?;
+            fill(host, &l, status)?;
+            Ok(l.reply())
+        }
+        Held::Older => {
+            let said = format!("{}.", capital(record::OLDER));
+            host.show("Older version", &[]);
+            Ok(json!({"said": said}))
+        }
+        Held::Nothing => waiting::show(host),
+    }
+}
+
+/// `s` as a sentence begins.
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|first| first.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+impl Links {
+    /// The list for an agent.
+    fn reply(&self) -> Value {
+        let row = |w: &Wanted| {
+            let parts = self.parts_of(w);
+            let of: Vec<Value> = parts.iter().map(|p| json!({"component": p.id, "name": p.name, "placements": self.placements(p).len()})).collect();
+            json!({
+                "id": w.id, "tag": w.tag, "description": w.description, "part_number": w.part_number, "location": w.location,
+                "assigned": self.standing(&parts).is_assigned(), "drawn": self.sent_as(w).map(Drawn::word), "too_many_lines": self.too_many_lines.contains(&w.id), "parts": of
+            })
+        };
+        let (cabinet, devices): (Vec<&Wanted>, Vec<&Wanted>) = self.wanted.iter().partition(|w| w.role != Role::Device);
+        let strays: Vec<Value> = self.strays().iter().map(|p| json!({"component": p.id, "name": p.name, "device": p.device})).collect();
+        let State { count, wrong } = self.state();
+        json!({
+            "cabinet": cabinet.into_iter().map(row).collect::<Vec<_>>(), "devices": devices.into_iter().map(row).collect::<Vec<_>>(),
+            "not_in_export": strays, "wrong": wrong, "said": format!("{count}. {wrong}").trim_end()
+        })
+    }
+}
+
+/// What the status line and the notice say of it as a whole.
+struct State {
+    count: String,
+    /// What is wrong, in whole sentences, or nothing.
+    wrong: String,
+}
+
+/// What a row or an agent names.
+pub(crate) enum Subject<'a> {
+    Wanted(&'a Wanted),
+    /// A part of nothing here, by its row.
+    Stray(&'a Part),
+}
+
+impl<'a> Subject<'a> {
+    pub(crate) fn name(&self) -> &'a str {
+        match self {
+            Subject::Wanted(w) => w.name(),
+            Subject::Stray(p) => &p.name,
+        }
+    }
+
+    /// The group of its row.
+    pub(crate) fn group(&self) -> String {
+        match self {
+            Subject::Wanted(w) => w.group(),
+            Subject::Stray(_) => list::STRAYS.into(),
+        }
+    }
+
+    /// What is wrong with how it is assigned.
+    pub(crate) fn trouble(&self, l: &Links) -> Option<Trouble> {
+        let Subject::Wanted(w) = self else { return None };
+        let parts = l.parts_of(w);
+        let one = parts.first()?;
+        match l.standing(&parts) {
+            Standing::Several => Some(Trouble {
+                words: format!("It is on {} parts, {}: select the right one and press Assign.", parts.len(), quoted(&parts)),
+                brief: format!("On {} parts", parts.len()),
+            }),
+            Standing::Placed(n) => Some(Trouble {
+                words: format!("`{}` is in the design {n} times: delete the others, or make this one independent (Paste New).", one.name),
+                brief: format!("Placed {n} times"),
+            }),
+            Standing::NoBody => Some(Trouble { words: String::new(), brief: "No body yet".into() }),
+            Standing::Nothing | Standing::Good => None,
+        }
+    }
+
+    /// What ECAD says of it, its part and how it is drawn, for the person who clicked it.
+    pub(crate) fn about(&self, l: &Links) -> String {
+        let Subject::Wanted(w) = self else { return String::new() };
+        let drawn = l.sent_as(w).map(|drawn| match drawn {
+            Drawn::Detailed => "Sent in detail.".to_string(),
+            Drawn::Outline if l.parts_of(w).first().is_some_and(|p| p.drawn_as() == Drawn::Detailed) => {
+                format!("Sent as an outline: {TOO_MANY_LINES}.")
+            }
+            Drawn::Outline => "Sent as an outline.".to_string(),
+        });
+        let part = match l.parts_of(w).as_slice() {
+            [p] => format!("Its part is `{}`.", p.name),
+            _ => String::new(),
+        };
+        let said = [w.about(), part, drawn.unwrap_or_default()];
+        said.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Whether its lines were too many to read at the last `send`.
+    fn has_too_many_lines(&self, l: &Links) -> bool {
+        matches!(self, Subject::Wanted(w) if l.too_many_lines.contains(&w.id))
+    }
+
+    pub(crate) fn parts(&self, l: &'a Links) -> Vec<&'a Part> {
+        match self {
+            Subject::Wanted(w) => l.parts_of(w),
+            Subject::Stray(p) => vec![*p],
+        }
+    }
+}
+
+/// The row last clicked, or that an agent went to, and what is kept of it.
+///
+/// # Errors
+/// `invalid-input` with none, or one that is no longer there.
+pub(crate) fn picked<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'a>, Pick), Error> {
+    let kept = pick::kept(host)?.pick.ok_or_else(|| Error::invalid("device", "no device is picked: click one in the list first"))?;
+    Ok((named_by(l, &kept.row)?, kept))
+}
+
+/// What `named` is: a row's id, or a device's tag.
+///
+/// # Errors
+/// `invalid-input` for one that is not there.
+pub(crate) fn named_by<'a>(l: &'a Links, named: &str) -> Result<Subject<'a>, Error> {
+    match named.strip_prefix(PART_ROW) {
+        Some(id) => {
+            let part = id.parse().ok().and_then(|id: i64| l.parts.get(&id)).filter(|p| p.role.is_some_and(|r| !r.is_runs()));
+            let part =
+                part.ok_or_else(|| Error::invalid("row", "that part is no longer in the design or is nothing of a panel now: press Refresh"))?;
+            Ok(l.wanted_of(part).map_or(Subject::Stray(part), Subject::Wanted))
+        }
+        None => l.find(named).map(Subject::Wanted),
+    }
+}
+
+/// What is selected in 3D, as the one component it stands for.
+pub(crate) enum Selected<'a> {
+    Nothing,
+    /// It stands for no one component, in words.
+    Unfit(String),
+    /// The component, and the one at the top of what it lies in when only a piece of that was selected.
+    One(&'a Part, Option<&'a Part>),
+}
+
+/// The component a picked body of `part` stands for: the device it lies in, or `part` with the outermost component above it that holds
+/// nothing of the panel yet, as a model of several components does and the whole cabinet soon does not.
+fn holder<'a>(l: &'a Links, part: &'a Part) -> (&'a Part, Option<&'a Part>) {
+    if part.role.is_some() {
+        return (part, None);
+    }
+    let mut top = None;
+    for p in l.above(part) {
+        match p.role {
+            Some(Role::Device) => return (p, None),
+            Some(_) => break,
+            None if l.parts.values().any(|o| o.role.is_some() && l.above(o).any(|a| a.id == p.id)) => break,
+            None => top = Some(p),
+        }
+    }
+    (part, top)
+}
+
+/// What is selected in 3D.
+///
+/// # Errors
+/// Whatever the command refuses.
+pub(crate) fn selected<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Selected<'a>, Error> {
+    let reply = host.run("selection.get", &json!({}))?;
+    let mut found: Vec<(&Part, Option<&Part>)> = Vec::new();
+    for item in list(&reply["items"]) {
+        let Some(part) = item["component"]["id"].as_i64().and_then(|id| l.parts.get(&id)) else {
+            return Ok(Selected::Unfit("what is selected is not a part: select a component, or a body or face of one".into()));
+        };
+        if part.id == 0 {
+            return Ok(Selected::Unfit(
+                "the body selected is in no component: right-click it, make a component of it (Create Components from Bodies), and select that"
+                    .into(),
+            ));
+        }
+        // A piece of a linked design cannot carry anything of its own.
+        let whole = part.link.and_then(|id| l.parts.get(&id));
+        let one = match whole {
+            Some(whole) => (whole, None),
+            None if item["kind"] == "occurrence" => (part, None),
+            None => holder(l, part),
+        };
+        if !found.iter().any(|(p, _)| p.id == one.0.id) {
+            found.push(one);
+        }
+    }
+    Ok(match found.as_slice() {
+        [] => Selected::Nothing,
+        [(p, top)] => Selected::One(p, *top),
+        more => {
+            Selected::Unfit(format!("{} parts are selected ({}): select one", more.len(), quoted(&more.iter().map(|(p, _)| *p).collect::<Vec<_>>())))
+        }
+    })
+}
+
+fn unlink(host: &mut dyn Host, part: &Part) -> Result<(), Error> {
+    let none: serde_json::Map<String, Value> = LINK_PROPERTIES.iter().map(|k| ((*k).to_string(), Value::Null)).collect();
+    host.run("component.metadata.set", &json!({"component": part.id, "properties": none})).map(|_| ())
+}
+
+/// The properties that make a component, turned as `base`, the part of `w`.
+fn link_of(l: &Links, w: &Wanted, base: &Rotation, drawn: Option<&str>) -> Value {
+    let mut p =
+        json!({"ecad.role": w.role.word(), "ecad.enclosure": l.enclosure, "ecad.device": null, "ecad.turn": null, "ecad.base": null, DRAWN: drawn});
+    if w.role == Role::Device {
+        // Its turn is counted from how it stands now, which is how ECAD has it now.
+        p["ecad.device"] = json!(w.id);
+        p["ecad.turn"] = json!(w.turn.map(|t| t.to_string()));
+        p["ecad.base"] = json!(rotation_text(base));
+    }
+    p
+}
+
+/// The properties of a part made for `w` as it is, not turned.
+pub(crate) fn link_as_made(l: &Links, w: &Wanted) -> Value {
+    link_of(l, w, &NOT_TURNED, None)
+}
+
+/// Forget that the lines of the parts that `of` had were too many to read.
+fn forget_views(host: &mut dyn Host, l: &Links, of: &[Option<&Wanted>]) -> Result<(), Error> {
+    let of: Vec<&str> = of.iter().flatten().map(|w| w.id.as_str()).filter(|id| l.too_many_lines.contains(*id)).collect();
+    if of.is_empty() {
+        return Ok(());
+    }
+    let mut document = record::document(host)?;
+    for id in of {
+        kept::forget(&mut document, id);
+    }
+    host.run("storage.set", &json!({"document": document})).map(|_| ())
+}
+
+fn link(host: &mut dyn Host, l: &Links, w: &Wanted, part: &Part, drawn: Option<&str>) -> Result<(), Error> {
+    let properties = link_of(l, w, &l.rotation(part), drawn);
+    host.run("component.metadata.set", &json!({"component": part.id, "properties": properties})).map(|_| ())
+}
+
+/// `assign`: make the component selected in 3D the part of the row picked.
+///
+/// # Errors
+/// `invalid-input` when no row is picked, or not exactly one component is selected; `unsupported` for a component that
+/// holds rails and trunking or is placed more than once; whatever a command refuses.
+pub(crate) fn assign(host: &mut dyn Host) -> Result<Value, Error> {
+    let l = links(host)?;
+    let (subject, kept) = picked(host, &l)?;
+    let w = match subject {
+        Subject::Wanted(w) => w,
+        Subject::Stray(_) => return Err(Error::invalid("row", "this row is a part that is nothing of this export: click the device it should be")),
+    };
+    if kept.is_done {
+        return Err(Error::invalid("device", format!("{} was assigned just now: click the device that this part is, then press Assign", w.name())));
+    }
+    let (part, top) = match selected(host, &l)? {
+        Selected::One(p, top) => (p, top),
+        Selected::Nothing => {
+            return Err(Error::invalid(
+                "component",
+                format!("nothing is selected in 3D: select the part that is {}, click {0} in the list and press Assign", w.name()),
+            ));
+        }
+        Selected::Unfit(why) => return Err(Error::invalid("component", why)),
+    };
+    if let Some(folder) = std::iter::once(part).chain(l.above(part)).find(|p| p.role.is_some_and(Role::is_runs)) {
+        return Err(Error::Unsupported(format!(
+            "`{}` is or lies in `{}`, which holds the rails and trunking: they are sent without a tag",
+            part.name, folder.name
+        )));
+    }
+    let places = l.placements(part).len();
+    if places > 1 {
+        return Err(Error::Unsupported(format!(
+            "`{}` is in the design {places} times, and {} is one part: delete the others, or make this one independent (Paste New), and assign again",
+            part.name,
+            w.name()
+        )));
+    }
+    let others: Vec<&Part> = l.parts_of(w).into_iter().filter(|p| p.id != part.id).collect();
+    let before = l.wanted_of(part);
+    pick::keep(host, Pick { row: w.id.clone(), is_done: true })?;
+    if others.is_empty() && before.is_some_and(|b| b.id == w.id) {
+        let how = "to change it, click the device, select the other part in 3D and press Assign";
+        return Ok(
+            json!({"device": w.id, "component": part.id, "changed": false, "message": format!("{} is `{}` already; {how}.", w.name(), part.name)}),
+        );
+    }
+    for p in &others {
+        unlink(host, p)?;
+    }
+    forget_views(host, &l, &[Some(w), before])?;
+    // The way it is drawn goes with the device.
+    link(host, &l, w, part, others.first().and_then(|p| p.drawn.as_deref()))?;
+    let mut words = format!("{} is `{}` now.", w.name(), part.name);
+    if let Some(top) = top {
+        words.push_str(&format!(
+            " That part lies inside `{}`: to assign all of it, select it in the Browser, click {} and press Assign.",
+            top.name,
+            w.name()
+        ));
+    }
+    if !part.has_body {
+        words.push_str(" It has no body yet, so it is not drawn.");
+    }
+    if !others.is_empty() {
+        words.push_str(&format!(" {} {} not assigned any more.", quoted(&others), if others.len() == 1 { "is" } else { "are" }));
+    }
+    match before.filter(|b| b.id != w.id) {
+        Some(b) if l.parts_of(b).len() == 1 => words.push_str(&format!(" It was {}, which has no part now.", b.name())),
+        Some(b) => words.push_str(&format!(" It was {} before.", b.name())),
+        None => {}
+    }
+    Ok(json!({"device": w.id, "component": part.id, "changed": true, "message": words}))
+}
+
+/// `assign-by-name`: assign all that has no part to the component called as it is.
+///
+/// # Errors
+/// Whatever a command refuses.
+pub(crate) fn assign_by_name(host: &mut dyn Host) -> Result<Value, Error> {
+    let l = links(host)?;
+    let open: Vec<&Wanted> = l.wanted.iter().filter(|w| l.parts_of(w).is_empty()).collect();
+    // Two devices with one tag cannot be told apart by a name.
+    let is_only = |w: &Wanted| open.iter().filter(|o| o.name() == w.name()).count() == 1;
+    let (mut done, mut none, mut several) = (Vec::new(), Vec::new(), Vec::new());
+    for w in &open {
+        let is_called = |p: &&Part| {
+            let name = placed(&p.name);
+            if w.role == Role::Device { name == w.name() } else { name.eq_ignore_ascii_case(w.name()) }
+        };
+        let fit: Vec<&Part> = l.parts.values().filter(|p| p.id != 0 && p.role.is_none() && p.link.is_none()).filter(is_called).collect();
+        match fit.as_slice() {
+            [] => none.push(w.name()),
+            [p] if is_only(w) && l.placements(p).len() == 1 => {
+                forget_views(host, &l, &[Some(w)])?;
+                link(host, &l, w, p, None)?;
+                done.push(w.name());
+            }
+            _ => several.push(w.name()),
+        }
+    }
+    let some = |names: &[&str]| some_of(names.iter().copied(), MAX_REPORTED);
+    let mut words = match done.as_slice() {
+        [] if open.is_empty() => "Everything in the list has a part already.".to_string(),
+        [] => "Nothing could be assigned by its name.".to_string(),
+        names => format!("Assigned by name: {}.", some(names)),
+    };
+    if !none.is_empty() {
+        words.push_str(&format!(" No component has the name of {}.", some(&none)));
+    }
+    if !several.is_empty() {
+        words.push_str(&format!(" More than one could be {}, so assign {} by hand.", some(&several), if several.len() == 1 { "it" } else { "them" }));
+    }
+    Ok(json!({"assigned": done, "no_component": none, "several": several, "changed": !done.is_empty(), "message": words}))
+}
+
+/// `unassign`: take the link off the parts of the row picked.
+///
+/// # Errors
+/// `invalid-input` when none is picked; whatever a command refuses.
+pub(crate) fn unassign(host: &mut dyn Host) -> Result<Value, Error> {
+    let l = links(host)?;
+    let (subject, _) = picked(host, &l)?;
+    let parts = subject.parts(&l);
+    for p in &parts {
+        unlink(host, p)?;
+    }
+    if let Subject::Wanted(w) = &subject {
+        forget_views(host, &l, &[Some(w)])?;
+    }
+    let words = match (&subject, parts.is_empty()) {
+        (Subject::Wanted(w), true) => format!("{} has no part, so there is nothing to unassign.", w.name()),
+        (Subject::Wanted(w), false) => format!("{} has no part now. {} keeps its shape and name.", w.name(), quoted(&parts)),
+        (Subject::Stray(p), _) => format!("`{}` is assigned to nothing now. It keeps its shape and name.", p.name),
+    };
+    Ok(json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "changed": !parts.is_empty(), "message": words}))
+}
+
+/// Why a part is an outline whatever is chosen, and what to do.
+const TOO_MANY_LINES: &str =
+    "its lines were too many to read; to have them, choose Send to ECADCraft with options in the Plugins menu and give the exchange folder";
+
+/// The row picked, if its part is one that is drawn.
+fn drawn_row<'a>(host: &mut dyn Host, l: &'a Links) -> Result<(Subject<'a>, &'a Part), Error> {
+    let (subject, _) = picked(host, l)?;
+    if matches!(&subject, Subject::Wanted(w) if w.role == Role::Enclosure) {
+        return Err(Error::invalid("device", "the enclosure is sent as its size alone, so there is nothing to draw"));
+    }
+    let first = subject.parts(l).first().copied();
+    let part = first.ok_or_else(|| Error::invalid("device", format!("{} has no part, so there is nothing to draw", subject.name())))?;
+    Ok((subject, part))
+}
+
+/// Have `send` draw what `subject` is as `how`.
+fn set_drawn(host: &mut dyn Host, l: &Links, subject: &Subject, how: Drawn) -> Result<Value, Error> {
+    let (name, parts) = (subject.name(), subject.parts(l));
+    for p in &parts {
+        host.run("component.metadata.set", &json!({"component": p.id, "properties": {DRAWN: how.word()}}))?;
+    }
+    let (words, status) = match how {
+        Drawn::Outline => (format!("Send to ECADCraft draws {name} as an outline."), "Sent as outline"),
+        Drawn::Detailed if subject.has_too_many_lines(l) => {
+            (format!("Send to ECADCraft still draws {name} as an outline: {TOO_MANY_LINES}."), TOO_MANY)
+        }
+        Drawn::Detailed => (format!("Send to ECADCraft draws {name} in detail."), "Sent in detail"),
+    };
+    Ok(
+        json!({"components": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "drawn": how.word(), "changed": true, "status": status, "message": words}),
+    )
+}
+
+/// The status line for a part with too many lines.
+const TOO_MANY: &str = "Too many lines";
+
+/// `detail`: swap how `send` draws the row picked. One that is an outline as its lines are too many stays so, and is left as chosen.
+///
+/// # Errors
+/// `invalid-input` when none is picked, or it has no part or is not drawn; whatever a command refuses.
+pub(crate) fn swap_detail(host: &mut dyn Host) -> Result<Value, Error> {
+    let l = links(host)?;
+    let (subject, part) = drawn_row(host, &l)?;
+    let now = part.drawn_as();
+    if now == Drawn::Detailed && subject.has_too_many_lines(&l) {
+        let words = format!("{} is sent as an outline: {TOO_MANY_LINES}.", subject.name());
+        return Ok(json!({"components": [], "drawn": now.word(), "changed": false, "status": TOO_MANY, "message": words}));
+    }
+    set_drawn(host, &l, &subject, now.other())
+}
+
+/// `draw-as`: how `send` draws the row picked, by the parameter `as`.
+///
+/// # Errors
+/// `invalid-input` for another word; as [`swap_detail`].
+pub(crate) fn draw_as(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
+    let how = params["as"].as_str().and_then(Drawn::of_word).ok_or_else(|| Error::invalid("as", "say `detailed` or `outline`"))?;
+    let l = links(host)?;
+    let (subject, _) = drawn_row(host, &l)?;
+    set_drawn(host, &l, &subject, how)
+}

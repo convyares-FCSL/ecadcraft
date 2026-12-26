@@ -12,8 +12,10 @@ its cross, Esc or the house button again goes back.
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project** and **Open project…**; then the views
   **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
-  release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
+  release's changes, area by area). At the
   foot, the standard a new project starts on.
+- **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
+  Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;
@@ -45,7 +47,7 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`. A name that is taken gets a number (`Panel 2.ecad`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecad`, on **Create** or Enter in the name. A name that is taken gets a number (`Panel 2.ecad`); the folder offered is the one in **Settings ▸ Projects and copies**. **Standard**: the built-in IEC, or a copy of another project's standard (pick its `.ecad` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). An open project is closed first, as **Close project** does. **Language** and templates cannot be chosen here yet |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and goes on under the new name; the old file stays as it was. The command line says **Saved to** and the file |
 | **Close project** | Writes what is left into the file and closes, with nothing to answer. Home shows again |
@@ -92,10 +94,9 @@ Closing the project (or the program) cleanly deletes it. A lock file still there
 the project open was left by a crash.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
-  another session is editing it. Nothing it changes goes into that file; Save As makes a copy under another name.
-  On Windows it cannot name the other session.
-- If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  edits that were not in the file yet are put back from the recovery journal ([Recovery](recovery.md)).
+  another window has it open. Nothing it changes goes into that file; Save As makes a copy under another name.
+- If the program is killed or crashes, the next open takes the leftover lock over. The
+  edits that were not in the file yet are put back from the recovery journal, and ECAD says how many ([Recovery](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
 - A file replaced or deleted behind an open project is detected, and ECAD does not write to it
@@ -105,9 +106,9 @@ the project open was left by a crash.
 
 A project opens read-only, with the reason, when:
 
-- another session is editing it (above);
+- another window has it open (above);
 - no writer lock can be taken at all (for example the folder cannot be written); this is not
-  reported as another session;
+  reported as another window;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is ([A damaged file](#a-damaged-file));
 - it holds words this build does not know;
@@ -139,7 +140,7 @@ says which one that is:
 - Often nothing is missing, and the sentence says **with every change that was saved**.
 - When the file no longer says how many changes there were, the sentence says that this is not known.
 - When the branch you had open cannot be read, another one is shown, and the sentence names it.
-- When the kept drawing of an underlay is lost, the sentence names its page. The new file is made without that underlay.
+- When the kept DXF of a [background](background-drawing.md) is lost, the sentence names its page. The new file is made without that background.
 - When a picture is lost, the sentence names it. In the new file its place on the page is kept, and **Replace** in
   Library ▸ Images puts the picture back.
 - **Save As** first, then compare the new file with your last print or backup. The damaged file is never changed.
@@ -164,9 +165,9 @@ written".
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
 
-- **Settings ▸ Project info**: title, drawing number,
-  customer, status, the default function and location, and other properties, with a preview of
-  the title block. It also holds the project's list of functions and locations
+- **Settings ▸ Project info**: project title, project number, drawing number, customer, site, company and status, the
+  default function and location, and other properties. At the top is a picture of the title block of the page shown
+  ([Title blocks](pages.md#title-blocks)). It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
 - **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
   what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each

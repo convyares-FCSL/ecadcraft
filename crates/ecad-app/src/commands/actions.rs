@@ -29,6 +29,8 @@ use ecad_widgets::Icon;
 use ecad_engine::cables::commands::ViewParam;
 use ecad_engine::pointer::kind::Target;
 
+use crate::commands::ribbon::PanelsRun;
+
 /// A wheel slot, clockwise from the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slot {
@@ -83,10 +85,12 @@ pub enum ToolGroup {
     CutOut,
     /// A dimension between two anchors.
     Dimension,
+    /// The edit tools of the ribbon's Modify list; on no strip.
+    Modify,
 }
 
 impl ToolGroup {
-    pub const ALL: [ToolGroup; 14] = [
+    pub const ALL: [ToolGroup; 15] = [
         ToolGroup::Select,
         ToolGroup::Draw,
         ToolGroup::Text,
@@ -101,6 +105,7 @@ impl ToolGroup {
         ToolGroup::Trunking,
         ToolGroup::CutOut,
         ToolGroup::Dimension,
+        ToolGroup::Modify,
     ];
 
     /// Whether it is on the strip of a panel layout page (`panel`) or of any other page: Select, Draw and
@@ -110,6 +115,7 @@ impl ToolGroup {
             ToolGroup::Select | ToolGroup::Draw | ToolGroup::Text => true,
             ToolGroup::PanelDevice | ToolGroup::Rail | ToolGroup::Trunking | ToolGroup::CutOut | ToolGroup::Dimension => panel,
             ToolGroup::Device | ToolGroup::TerminalBlock | ToolGroup::Plc | ToolGroup::Wire | ToolGroup::Cable | ToolGroup::Location => !panel,
+            ToolGroup::Modify => false,
         }
     }
 
@@ -131,7 +137,8 @@ impl ToolGroup {
             | ToolGroup::Rail
             | ToolGroup::Trunking
             | ToolGroup::CutOut
-            | ToolGroup::Dimension => None,
+            | ToolGroup::Dimension
+            | ToolGroup::Modify => None,
         }
     }
 
@@ -152,6 +159,7 @@ impl ToolGroup {
             ToolGroup::Trunking => "Trunking",
             ToolGroup::CutOut => "Cut-out",
             ToolGroup::Dimension => "Dimension",
+            ToolGroup::Modify => "Modify",
         }
     }
 
@@ -172,6 +180,7 @@ impl ToolGroup {
             ToolGroup::Trunking => Icon::Rectangle,
             ToolGroup::CutOut => Icon::Circle,
             ToolGroup::Dimension => Icon::Polyline,
+            ToolGroup::Modify => Icon::Edit,
         }
     }
 
@@ -196,7 +205,8 @@ impl ToolGroup {
             | ToolGroup::Rail
             | ToolGroup::Trunking
             | ToolGroup::CutOut
-            | ToolGroup::Dimension => None,
+            | ToolGroup::Dimension
+            | ToolGroup::Modify => None,
         }
     }
 
@@ -280,6 +290,8 @@ pub enum IdOf {
 pub enum App {
     /// A command of Devices \u{25b8} Structure on the entry picked there.
     Structure(crate::commands::ribbon::StructureRun),
+    /// A Panels ribbon button, on the panel shown or picked.
+    Panels(crate::commands::ribbon::PanelsRun),
     /// Back to selecting: end the running command.
     Select,
     /// Select the object and show the right panel (the inspector).
@@ -331,6 +343,8 @@ pub enum App {
     Finalise,
     /// Type a connector pin's new name in a box.
     RenamePin,
+    /// Choose a DXF for the page shown as its background; where paths are typed, as [`App::Template`].
+    Background,
     /// Open the Text panel's command field with a template for the object (no form exists yet).
     Template,
     /// Library ▸ the symbol builder, empty.
@@ -393,6 +407,8 @@ pub enum Params {
     Selected,
     /// [`Params::Selected`], and tell the command this word at once, so it asks for nothing more.
     SelectedWith(&'static str),
+    /// [`Params::Selected`]; the slot's list beside it offers something else to do with the object ([`Choices::Lock`]).
+    SelectedOrChoose(Choices),
     /// Run the JSON form now with the object's id: one transaction.
     Id(IdOf),
     /// Run the JSON form now with the object's id, as [`Params::Id`] does; the slot's list beside it offers what the id
@@ -420,6 +436,8 @@ pub enum Choices {
     ArrowHeads,
     /// How a cable is drawn: traditional, fan, or as text (`cableview {cable, view}`).
     CableViews,
+    /// Lock the symbol in place, or unlock it (`locksymbols {symbols, locked}`).
+    Lock,
     /// The project's cables, each with its type and spare cores (`cableadd {wires, cable}`).
     Cables,
 }
@@ -774,6 +792,10 @@ pub const ACTIONS: &[Action] = &[
     tool("draw.circle", "circle", "Circle", Icon::Circle, ToolGroup::Draw, 3, &["geometry"]),
     tool("draw.arc", "arc", "Arc", Icon::Arc, ToolGroup::Draw, 4, &["geometry"]),
     tool("draw.image", "placeimage", "Image", Icon::Image, ToolGroup::Draw, 5, &["picture", "photo", "logo"]),
+    Action {
+        params: Params::App(App::Background),
+        ..tool("draw.background", "underlay", "Background", Icon::NewPage, ToolGroup::Draw, 6, &["background drawing", "dxf", "import dxf"])
+    },
     tool("box.location", "locationbox", "Location box", Icon::LocationBox, ToolGroup::Location, 0, &["location", "+"]),
     tool("box.function", "functionbox", "Function box", Icon::Box, ToolGroup::Location, 1, &["function", "="]),
     coming_tool("box.both", "Function and location box", Icon::Box, ToolGroup::Location, 2),
@@ -832,7 +854,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         id: "edit.rotate",
         command: "rotate",
-        params: Params::Selected,
+        params: Params::SelectedOrChoose(Choices::Lock),
         label: "Rotate",
         icon: Icon::Rotate,
         group: None,
@@ -873,12 +895,12 @@ pub const ACTIONS: &[Action] = &[
         id: "edit.mirror_y",
         command: "mirror",
         params: Params::SelectedWith("top_bottom"),
-        label: "Mirror top to bottom",
+        label: "Mirror Y",
         icon: Icon::Mirror,
-        group: None,
+        group: Some((ToolGroup::Modify, 0)),
         wheel: &[],
         key: None,
-        search: &["flip", "upside down", "mirror y"],
+        search: &["flip", "upside down", "top to bottom"],
         searchable: true,
         enabled: write,
     },
@@ -888,7 +910,7 @@ pub const ACTIONS: &[Action] = &[
         params: Params::Selected,
         label: "Mirror in a line",
         icon: Icon::Mirror,
-        group: None,
+        group: Some((ToolGroup::Modify, 1)),
         wheel: &[],
         key: None,
         search: &["flip", "axis"],
@@ -918,6 +940,98 @@ pub const ACTIONS: &[Action] = &[
         wheel: &[(K::Mixed, S::Top)],
         key: None,
         search: &[],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.scoot",
+        command: "scoot",
+        params: Params::Selected,
+        label: "Scoot",
+        icon: Icon::ChevronsRight,
+        group: None,
+        wheel: &[(K::TerminalBlock, S::Left), (K::Aid, S::Left)],
+        key: None,
+        search: &["slide", "along the wire", "nudge", "shift"],
+        searchable: true,
+        enabled: write,
+    },
+    // ---- The edit tools in the ribbon's Modify list.
+    Action {
+        id: "edit.trim",
+        command: "trim",
+        params: Params::Start,
+        label: "Trim",
+        icon: Icon::Disconnect,
+        group: Some((ToolGroup::Modify, 2)),
+        wheel: &[],
+        key: None,
+        search: &["cut", "shorten"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.extend",
+        command: "extend",
+        params: Params::Start,
+        label: "Extend",
+        icon: Icon::Line,
+        group: Some((ToolGroup::Modify, 3)),
+        wheel: &[],
+        key: None,
+        search: &["lengthen", "to a line"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.align_row",
+        command: "lineup",
+        params: Params::SelectedWith("Row"),
+        label: "Align in a row",
+        icon: Icon::TerminalBlock,
+        group: Some((ToolGroup::Modify, 4)),
+        wheel: &[],
+        key: None,
+        search: &["line up", "same height", "horizontal"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.align_column",
+        command: "lineup",
+        params: Params::SelectedWith("Column"),
+        label: "Align in a column",
+        icon: Icon::TerminalBlockPin,
+        group: Some((ToolGroup::Modify, 5)),
+        wheel: &[],
+        key: None,
+        search: &["line up", "vertical"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.array",
+        command: "array",
+        params: Params::Selected,
+        label: "Array",
+        icon: Icon::DeviceGrid,
+        group: Some((ToolGroup::Modify, 6)),
+        wheel: &[],
+        key: None,
+        search: &["copies", "rows and columns", "pattern", "circle"],
+        searchable: true,
+        enabled: write,
+    },
+    Action {
+        id: "edit.match",
+        command: "matchproperties",
+        params: Params::Selected,
+        label: "Match properties",
+        icon: Icon::Properties,
+        group: Some((ToolGroup::Modify, 7)),
+        wheel: &[],
+        key: None,
+        search: &["copy colour", "copy size", "copy style", "matchprop"],
         searchable: true,
         enabled: write,
     },
@@ -1365,21 +1479,15 @@ pub const ACTIONS: &[Action] = &[
         enabled: ok,
     },
     search_only(
-        "underlay.place",
-        "underlay",
-        Params::App(App::Template),
-        "Place drawing from 3D",
-        Icon::NewPage,
-        &["place drawing from 3d", "3d", "dxf", "underlay"],
-    ),
-    search_only(
-        "underlay.reload",
-        "reloadunderlay",
-        Params::App(App::Template),
-        "Reload drawing from 3D",
+        "panel.update3d",
+        "panelfrom3d",
+        Params::App(App::Panels(PanelsRun::UpdateFrom3d)),
+        "Update from 3D",
         Icon::History,
-        &["reload drawing", "3d", "underlay"],
+        &["update from 3d", "3d", "solidcraft"],
     ),
+    search_only("panel.detach3d", "paneldetach", Params::App(App::Panels(PanelsRun::Detach)), "Detach from 3D", Icon::Disconnect, &["detach", "3d"]),
+    search_only("panel.follow3d", "panelfollow", Params::App(App::Panels(PanelsRun::Follow)), "Follow 3D again", Icon::Connect, &["follow", "3d"]),
 ];
 
 const fn search_only(
@@ -1395,10 +1503,10 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    // Settings ▸ Checks (Required fields) is not built yet.
-    ("fieldrules", "None yet: a read; commands and agents list the field rules"),
-    ("fieldrule", "None yet: commands and agents set a field's rule"),
-    ("applyfielddefaults", "None yet: commands and agents take the company's field rules again"),
+    ("fieldrules", "a read; Settings \u{25b8} Checks lists the fields"),
+    ("fieldrule", "Settings \u{25b8} Checks: a field's Required switch, Shown as and Reset"),
+    ("applyfielddefaults", "Settings \u{25b8} Checks: Apply company defaults"),
+    ("requirenofields", "Settings \u{25b8} Checks: Require none"),
     ("checkrules", "a read; Settings \u{25b8} Checks lists the checks"),
     ("checkrule", "Settings \u{25b8} Checks: a check's switch and Reset"),
     ("ignorecheck", "the Checks screen: Ignore and Put back on a row, and Ctrl+I"),
@@ -1421,6 +1529,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
         "strippart",
         "the Device panel's strip part rows and a terminal's Properties run it on a strip, Settings \u{25b8} Terminals and connectors on the project",
     ),
+    ("locksymbols", "the Symbol panel's Lock, and the list beside Rotate on a symbol's wheel"),
+    ("pointheading", "the Symbol panel's Connection points, Headings"),
     ("contactdescription", "the Symbol panel's Description field sets it"),
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
@@ -1431,9 +1541,10 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("panellabel", "Layout \u{25b8} Tag and BOM ref, and the Device card's Labels on this page"),
     ("panelautoplace", "Layout \u{25b8} Auto place"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
-    ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
-    ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
-    ("underlayinfo", "a read; the drawing's right panel shows it"),
+    ("modifyunderlay", "the Page card's Background section sets the scale"),
+    ("deleteunderlay", "the Page card's Background section, Delete"),
+    ("underlayinfo", "a read; the Page card's Background section shows it"),
+    ("panelfrom3dinfo", "a read, for commands and agents"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
@@ -1551,7 +1662,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("bomorder", "Devices ▸ Parts list: the Order qty cell's list"),
     ("outputset", "Release ▸ Publish: the Sets group, and the ticks and settings while a set is shown"),
     ("outputsetremove", "Release ▸ Publish ▸ Delete"),
-    ("report", "typed, and for agents: what a report page and a release's file show"),
+    ("report", "Wiring ▸ Wires ▸ Update page, and the Properties of a report page"),
     ("reportremove", "typed, and for agents"),
     ("bomsetup", "Devices ▸ Parts list ▸ BOM setup…, and Add to project when the page is a BOM"),
     ("article", "the command line and Checks' Use … for all until 2.3's catalogue"),
@@ -1598,11 +1709,17 @@ pub fn wheel(kind: ObjectKind) -> [Option<&'static Action>; 8] {
 
 /// What the list beside a slot offers, by the id of the slot's action: other things done to the same object. A click on the
 /// slot runs its own action; the list opens when the pointer rests on it. A row that does not apply to the object is left out.
-pub const ALSO: &[(&str, &[&str])] = &[("wire.fixnumber", &["wire.copynumberhere"]), ("symbol.edit", ON_SYMBOL), ("symbol.make", ON_DRAWN)];
+pub const ALSO: &[(&str, &[&str])] = &[
+    ("wire.fixnumber", &["wire.copynumberhere"]),
+    ("cable.reference", &["edit.scoot"]),
+    ("edit.move", &["edit.scoot"]),
+    ("symbol.edit", ON_SYMBOL),
+    ("symbol.make", ON_DRAWN),
+];
 
-const ON_SYMBOL: &[&str] = &["connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
+const ON_SYMBOL: &[&str] = &["edit.scoot", "connector.renamepin", "device.mainsymbol", "device.linksymbols", "terminal_block.toposition"];
 /// A device whose drawing is plain lines has no points until they are added.
-const ON_DRAWN: &[&str] = &["component.addpoint", "device.mainsymbol"];
+const ON_DRAWN: &[&str] = &["edit.scoot", "component.addpoint", "device.mainsymbol"];
 
 /// The wheel of `target`: its kind's ([`wheel`]), except that a device whose clicked
 /// representation is a drawing offers Make symbol where a symbol offers Edit symbol, a PLC slot has Flip where
@@ -1628,6 +1745,20 @@ pub fn wheel_for(target: &Target) -> [Option<&'static Action>; 8] {
         && let Some(slot) = out.get_mut(Slot::Left.index())
     {
         *slot = find("jumper.hide");
+    }
+    // Only a device's text has places round a symbol; what a person typed on the page moves as any drawing does.
+    let number = target.kind == ObjectKind::Text && target.conductor.is_some();
+    if (number || target.free_text || target.kind == ObjectKind::Reference && target.cable.is_some())
+        && let Some(slot) = out.get_mut(Slot::TopLeft.index())
+    {
+        *slot = find("edit.scoot").filter(|_| number);
+    }
+    if target.kind == ObjectKind::Text && target.free_text {
+        for (at, id) in [(Slot::Left, Some("edit.move")), (Slot::TopRight, None)] {
+            if let Some(slot) = out.get_mut(at.index()) {
+                *slot = id.and_then(find);
+            }
+        }
     }
     if target.wires
         && let Some(slot) = out.get_mut(Slot::TopLeft.index())

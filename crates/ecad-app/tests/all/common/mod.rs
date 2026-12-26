@@ -244,6 +244,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             });
@@ -262,6 +263,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                 role: ecad_model::Role::Part(ecad_model::PartRole::Head),
                 items: Vec::new(),
                 connection_points: cps,
+                locked: false,
             },
         });
         p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -327,6 +329,7 @@ pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_
                 role: ecad_model::Role::Reference,
                 items: vec![item],
                 connection_points: Default::default(),
+                locked: false,
             },
         },
     ];

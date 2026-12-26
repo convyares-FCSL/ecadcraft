@@ -86,6 +86,8 @@ pub struct FileStatus {
     pub display_name: Option<String>,
     /// Why the project cannot be saved to that file (damaged, or another session is editing it).
     pub read_only: Option<String>,
+    /// It is read-only because another window has it open.
+    pub open_elsewhere: bool,
     /// The last Save As replaced its target, but durability was not confirmed; Save confirms it.
     pub unconfirmed: bool,
 }
@@ -347,6 +349,7 @@ impl Binding {
             path: Some(d.path().display().to_string()),
             display_name: d.path().file_name().map(|f| f.to_string_lossy().into_owned()),
             read_only: d.read_only().map(ToString::to_string),
+            open_elsewhere: matches!(d.read_only(), Some(crate::disk::ReadOnly::Locked { .. })),
             unconfirmed: d.unconfirmed(),
         }
     }

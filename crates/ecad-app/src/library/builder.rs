@@ -2,8 +2,8 @@
 //! `sheet.sheet` ground, `sheet.grid` dots every 2.5 mm and a heavier dot every 5 mm, the origin
 //! as a `sheet.ink_2` cross; connection points as `sheet.connection_point` rings with their key,
 //! text slots as samples in `sheet.ink_2` in a dashed `sheet.placement_preview` box with an anchor
-//! dot; offers dashed. The six tools: Select (V), Draw (D: Line, Polyline, Rectangle, Circle,
-//! Arc), Text (T), Connection point (C), Text slot (S), Origin (O).
+//! dot; offers dashed. The tools: Select (V), Draw (D: Line, Polyline, Rectangle, Circle,
+//! Arc), Modify (M: [`crate::library::edit_tools`]), Text (T), Connection point (C), Text slot (S), Origin (O).
 //!
 //! The draft is drawn and edited here; nothing reaches the project until Save.
 
@@ -15,6 +15,7 @@ use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
+use crate::library::edit_tools::Asked;
 use crate::library::review::Review;
 use ecad_electrical::symbols::offers::{Offer, on_point_grid};
 
@@ -74,9 +75,41 @@ pub enum Tool {
     Point,
     Slot,
     Origin,
+    Move,
+    Rotate,
+    MirrorX,
+    MirrorY,
+    Trim,
+    Extend,
+    AlignRow,
+    AlignColumn,
+    Array,
+    Match,
+    Fillet,
+    Chamfer,
 }
 
 impl Tool {
+    /// The Modify group's tools, in flyout order.
+    pub const MODIFY: [Tool; 12] = [
+        Tool::Move,
+        Tool::Rotate,
+        Tool::MirrorX,
+        Tool::MirrorY,
+        Tool::Trim,
+        Tool::Extend,
+        Tool::AlignRow,
+        Tool::AlignColumn,
+        Tool::Array,
+        Tool::Match,
+        Tool::Fillet,
+        Tool::Chamfer,
+    ];
+
+    pub fn is_modify(self) -> bool {
+        Tool::MODIFY.contains(&self)
+    }
+
     /// The Draw group's tools, in flyout order.
     pub const DRAW: [Tool; 5] = [Tool::Line, Tool::Polyline, Tool::Rectangle, Tool::Circle, Tool::Arc];
 
@@ -96,6 +129,18 @@ impl Tool {
             Tool::Point => tr!("library.builder.connection_point"),
             Tool::Slot => tr!("library.builder.text_slot"),
             Tool::Origin => tr!("library.builder.origin"),
+            Tool::Move => tr!("commands.actions.move"),
+            Tool::Rotate => tr!("commands.actions.rotate"),
+            Tool::MirrorX => tr!("shell.ribbon.mirror_x"),
+            Tool::MirrorY => tr!("shell.ribbon.mirror_y"),
+            Tool::Trim => tr!("commands.actions.trim"),
+            Tool::Extend => tr!("commands.actions.extend"),
+            Tool::AlignRow => tr!("commands.actions.align_in_a_row"),
+            Tool::AlignColumn => tr!("commands.actions.align_in_a_column"),
+            Tool::Array => tr!("commands.actions.array"),
+            Tool::Match => tr!("commands.actions.match_properties"),
+            Tool::Fillet => tr!("library.edit_tools.fillet"),
+            Tool::Chamfer => tr!("library.edit_tools.chamfer"),
         }
     }
 
@@ -111,6 +156,17 @@ impl Tool {
             Tool::Point => Icon::ConnectionPoint,
             Tool::Slot => Icon::TextSlot,
             Tool::Origin => Icon::Origin,
+            Tool::Move => Icon::Move,
+            Tool::Rotate => Icon::Rotate,
+            Tool::MirrorX | Tool::MirrorY => Icon::Mirror,
+            Tool::Trim => Icon::Disconnect,
+            Tool::Extend => Icon::Line,
+            Tool::AlignRow => Icon::TerminalBlock,
+            Tool::AlignColumn => Icon::TerminalBlockPin,
+            Tool::Array => Icon::DeviceGrid,
+            Tool::Match => Icon::Properties,
+            Tool::Fillet => Icon::Arc,
+            Tool::Chamfer => Icon::Polyline,
         }
     }
 }
@@ -122,10 +178,11 @@ pub struct StripButton {
     pub tip: &'static str,
 }
 
-/// The strip's six buttons, in order.
-pub const STRIP: [StripButton; 6] = [
+/// The strip's buttons, in order.
+pub const STRIP: [StripButton; 7] = [
     StripButton { name: "library.builder.tool.select", key: Key::V, tip: "Select (V)" },
     StripButton { name: "library.builder.tool.draw", key: Key::D, tip: "Draw (D)" },
+    StripButton { name: "library.builder.tool.modify", key: Key::M, tip: "Modify (M)" },
     StripButton { name: "library.builder.tool.text", key: Key::T, tip: "Text (T)" },
     StripButton { name: "library.builder.tool.point", key: Key::C, tip: "Connection point (C)" },
     StripButton { name: "library.builder.tool.slot", key: Key::S, tip: "Text slot (S)" },
@@ -147,6 +204,8 @@ pub enum Entry {
     Text(Pt),
     /// Point `n`'s default label ("Adds point 3. Label?").
     Label(usize),
+    /// The number an edit tool asks for.
+    Asked(Asked),
 }
 
 /// The builder's state between frames.
@@ -156,6 +215,10 @@ pub struct Builder {
     pub tool: Tool,
     /// The Draw button's last tool.
     pub draw_tool: Tool,
+    /// The Modify button's last tool.
+    pub modify_tool: Tool,
+    /// What an edit tool was given first, and where it was clicked.
+    pub(crate) held: Option<(Picked, Pt)>,
     /// The text the Slot tool places (a chip).
     pub slot_text: String,
     /// Millimetres at the view's centre, and pixels per millimetre.
@@ -181,8 +244,8 @@ pub struct Builder {
     pub cursor: Option<Pt>,
     /// The intent line's text last frame (tests read it).
     pub intent: String,
-    /// The Draw flyout is open.
-    pub flyout: bool,
+    /// Whose list of tools is open: Draw's or Modify's.
+    pub flyout: Option<&'static str>,
     /// A Details field to focus next frame (a Missing row's button).
     pub focus: Option<&'static str>,
     fitted: bool,
@@ -194,6 +257,8 @@ impl Builder {
             draft,
             tool: Tool::Select,
             draw_tool: Tool::Line,
+            modify_tool: Tool::Move,
+            held: None,
             slot_text: "tag".into(),
             center: Pt::new(0.0, 0.0),
             scale: START_SCALE,
@@ -208,7 +273,7 @@ impl Builder {
             ask_discard: false,
             cursor: None,
             intent: String::new(),
-            flyout: false,
+            flyout: None,
             focus: None,
             fitted: false,
         }
@@ -216,7 +281,7 @@ impl Builder {
 
     /// Pick a tool: what was being drawn is dropped.
     pub fn set_tool(&mut self, tool: Tool) {
-        if self.draft.fixed_drawing() && (tool.is_draw() || tool == Tool::Text || tool == Tool::Point || tool == Tool::Origin) {
+        if self.draft.fixed_drawing() && (tool.is_draw() || tool.is_modify() || tool == Tool::Text || tool == Tool::Point || tool == Tool::Origin) {
             self.at_cursor = Some((tr!("library.builder.a_promoted_drawing_keeps_its_shapes").into(), Pt::new(0.0, 0.0)));
             return;
         }
@@ -224,6 +289,11 @@ impl Builder {
         if tool.is_draw() {
             self.draw_tool = tool;
         }
+        if tool.is_modify() {
+            self.modify_tool = tool;
+        }
+        self.held = None;
+        self.selected = self.selected.filter(|_| tool == Tool::Select);
         if tool == Tool::Slot {
             let used = self.draft.used_slot_texts();
             if used.contains(&self.slot_text.as_str())
@@ -243,6 +313,8 @@ impl Builder {
             self.entry = None;
         } else if !self.pending.is_empty() {
             self.pending.clear();
+        } else if self.held.take().is_some() {
+            // What was clicked first is let go; the tool stays.
         } else if self.tool != Tool::Select {
             self.tool = Tool::Select;
         } else {
@@ -287,6 +359,10 @@ impl Builder {
                 tr!("library.builder.text_slot_click_where_the_slot", slot_text = (draft::slot_label(&self.slot_text)).to_string())
             }
             Tool::Origin => tr!("library.builder.origin_click_the_symbol_s_base").into(),
+            _ => match &self.entry {
+                Some((Entry::Asked(a), _)) => a.label().into(),
+                _ => self.edit_intent().into(),
+            },
         }
     }
 
@@ -317,7 +393,7 @@ impl Builder {
 
     /// The point `raw` snaps to: a shape's end, middle or centre within [`PICK_PX`], else the
     /// 2.5 mm grid.
-    fn snap(&self, raw: Pt) -> Pt {
+    pub(crate) fn snap(&self, raw: Pt) -> Pt {
         let tol = f64::from(PICK_PX / self.scale);
         let mut best: Option<(f64, Pt)> = None;
         for c in snap_points(&self.draft) {
@@ -330,7 +406,7 @@ impl Builder {
     }
 
     /// What is under `at` (millimetres): offers, then points, slots, shapes.
-    fn pick(&self, at: Pt) -> Option<Picked> {
+    pub(crate) fn pick(&self, at: Pt) -> Option<Picked> {
         let tol = f64::from(PICK_PX / self.scale);
         let sh = &self.draft.shape;
         if let Some(i) = sh.offers.iter().position(|o| match o {
@@ -427,7 +503,13 @@ impl Builder {
                 self.center = Pt::new(self.center.x - at.x, self.center.y - at.y);
                 self.tool = Tool::Select;
             }
+            _ => self.edit_click(at),
         }
+    }
+
+    /// Whether a click names what is under it, and so is not taken to the grid.
+    fn clicks_what_is_there(&self) -> bool {
+        self.tool == Tool::Select || self.tool.is_modify()
     }
 
     /// Enter or a right-click: a polyline being drawn is finished; a line chain stops.
@@ -453,6 +535,7 @@ impl Builder {
                 width: None,
             }),
             Entry::Label(i) => self.draft.set_label(i, &text),
+            Entry::Asked(a) => self.edit_typed(a, &text),
             Entry::Text(_) => {}
         }
     }
@@ -500,15 +583,18 @@ impl Builder {
                 return;
             }
         }
-        for (b, tool) in STRIP.iter().zip([Tool::Select, self.draw_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin]) {
+        for (b, tool) in STRIP.iter().zip([Tool::Select, self.draw_tool, self.modify_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin]) {
             if take(egui::Modifiers::NONE, b.key) {
-                // D again steps through the Draw tools.
-                let tool = if b.key == Key::D && self.tool.is_draw() {
-                    let i = Tool::DRAW.iter().position(|t| *t == self.tool).unwrap_or(0);
-                    Tool::DRAW.get((i + 1) % Tool::DRAW.len()).copied().unwrap_or(Tool::Line)
+                // D again steps through the Draw tools, M through the Modify tools.
+                let of: &[Tool] = if b.key == Key::D {
+                    &Tool::DRAW
+                } else if b.key == Key::M {
+                    &Tool::MODIFY
                 } else {
-                    tool
+                    &[]
                 };
+                let next = of.iter().position(|t| *t == self.tool).and_then(|i| of.get((i + 1) % of.len()));
+                let tool = next.copied().unwrap_or(tool);
                 self.set_tool(tool);
             }
         }
@@ -555,16 +641,31 @@ fn text_size(value: &str, height: f64) -> (f64, f64) {
     (value.chars().count() as f64 * height * 0.6, height)
 }
 
+/// A polyline's run as straight pieces, its arcs in short ones; a closed one ends where it starts.
+fn run_of(vertices: &[Pt], closed: bool, bulges: &ecad_model::Bulges) -> Vec<Pt> {
+    let n = vertices.len();
+    let mut out: Vec<Pt> = vertices.first().copied().into_iter().collect();
+    for k in 0..if closed { n } else { n.saturating_sub(1) } {
+        let (Some(a), Some(b)) = (vertices.get(k).copied(), vertices.get((k + 1) % n).copied()) else { continue };
+        if let Some(Primitive::Arc { center, radius, start, end }) = ecad_model::geometry::geom::bulge_arc(a, b, bulges.at(k)) {
+            let mut arc = arc_points(center, radius, start, end);
+            // An arc runs counter-clockwise, whichever way the line does.
+            if bulges.at(k) < 0.0 {
+                arc.reverse();
+            }
+            out.extend(arc.into_iter().skip(1));
+        } else {
+            out.push(b);
+        }
+    }
+    out
+}
+
 fn near(g: &Primitive, p: Pt, tol: f64) -> bool {
     match g {
         Primitive::Line { a, b } => seg_dist(*a, *b, p) <= tol,
-        Primitive::Polyline { vertices, closed, .. } => {
-            let n = vertices.len();
-            let segs = if *closed { n } else { n.saturating_sub(1) };
-            (0..segs).any(|k| match (vertices.get(k), vertices.get((k + 1) % n.max(1))) {
-                (Some(a), Some(b)) => seg_dist(*a, *b, p) <= tol,
-                _ => false,
-            })
+        Primitive::Polyline { vertices, closed, bulges } => {
+            run_of(vertices, *closed, bulges).windows(2).any(|w| matches!(w, [a, b] if seg_dist(*a, *b, p) <= tol))
         }
         Primitive::Circle { center, radius } => (dist(*center, p) - radius).abs() <= tol,
         Primitive::Arc { center, radius, start, end } => {
@@ -701,13 +802,8 @@ fn paint_prim(p: &egui::Painter, b: &Builder, rect: Rect, g: &Primitive, stroke:
         Primitive::Line { a, b: e } => {
             p.line_segment([s(*a), s(*e)], stroke);
         }
-        Primitive::Polyline { vertices, closed, .. } => {
-            let pts: Vec<Pos2> = vertices.iter().map(|v| s(*v)).collect();
-            if *closed {
-                p.add(Shape::closed_line(pts, stroke));
-            } else {
-                p.add(Shape::line(pts, stroke));
-            }
+        Primitive::Polyline { vertices, closed, bulges } => {
+            p.add(Shape::line(run_of(vertices, *closed, bulges).into_iter().map(s).collect(), stroke));
         }
         Primitive::Circle { center, radius } => {
             p.circle_stroke(s(*center), (*radius as f32) * b.scale, stroke);
@@ -811,7 +907,8 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let preview = c32(sheet.placement_preview);
     let outline = Stroke::new(((OUTLINE_MM as f32) * b.scale).max(1.0), ink);
     for (i, g) in b.draft.shape.graphics.iter().enumerate() {
-        let st = if b.selected == Some(Picked::Graphic(i)) { Stroke::new(outline.width + 1.0, sel) } else { outline };
+        let st =
+            if [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Graphic(i))) { Stroke::new(outline.width + 1.0, sel) } else { outline };
         paint_prim(&p, b, rect, g, st);
     }
 
@@ -819,7 +916,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let cp = c32(sheet.connection_point);
     for (i, pt) in b.draft.shape.points.iter().enumerate() {
         let c = b.to_screen(rect, pt.at);
-        let chosen = b.selected == Some(Picked::Point(i));
+        let chosen = [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Point(i)));
         p.circle_stroke(c, RING_PX / 2.0, Stroke::new(if chosen { 2.5 } else { 1.5 }, if chosen { sel } else { cp }));
         p.text(c + vec2(-RING_PX, 0.0), Align2::RIGHT_CENTER, &pt.key, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::CAPTION.size), cp);
         if let Some(l) = &pt.label {
@@ -829,7 +926,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
 
     // Text slots: the sample in ink_2, a dashed box, the anchor dot (ecad.slot-anchor).
     for (i, s) in b.draft.shape.slots.iter().enumerate() {
-        let chosen = b.selected == Some(Picked::Slot(i));
+        let chosen = [b.selected, b.held.map(|(w, _)| w)].contains(&Some(Picked::Slot(i)));
         let h = slot_height(&s.text.word());
         let corners = paint_text(
             &p,
@@ -871,7 +968,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     // Input.
     let pointer = resp.hover_pos();
     let raw = pointer.map(|q| b.to_mm(rect, q));
-    b.cursor = raw.map(|r| if b.tool == Tool::Select { r } else { b.snap(r) });
+    b.cursor = raw.map(|r| if b.clicks_what_is_there() { r } else { b.snap(r) });
     if b.ask_version.is_none() {
         if resp.clicked_by(egui::PointerButton::Primary)
             && let Some(r) = raw
@@ -879,7 +976,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             if b.entry.is_some() {
                 b.commit_entry();
             }
-            let at = if b.tool == Tool::Select { r } else { b.snap(r) };
+            let at = if b.clicks_what_is_there() { r } else { b.snap(r) };
             b.click(at);
         }
         if resp.clicked_by(egui::PointerButton::Secondary) {
@@ -912,7 +1009,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     }
 
     // The shape being drawn, rubber-banded to the cursor.
-    if let Some(c) = b.cursor.filter(|_| b.tool != Tool::Select) {
+    if let Some(c) = b.cursor.filter(|_| !b.clicks_what_is_there()) {
         let st = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview);
         let cs = b.to_screen(rect, c);
         let mut chain: Vec<Pos2> = b.pending.iter().map(|q| b.to_screen(rect, *q)).collect();
@@ -1071,10 +1168,15 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let entry_at = b.entry.as_ref().map(|(e, _)| match e {
         Entry::Text(at) => *at,
         Entry::Label(i) => b.draft.shape.points.get(*i).map_or(Pt::new(0.0, 0.0), |p| p.at),
+        Entry::Asked(a) => a.at(&b.draft),
     });
     let entry_q = entry_at.map(|at| b.to_screen(rect, at) + vec2(RING_PX, -ENTRY_RISE));
     if let (Some((e, text)), Some(q)) = (&mut b.entry, entry_q) {
-        let placeholder = if matches!(e, Entry::Label(_)) { tr!("library.builder.label") } else { tr!("commands.actions.text") };
+        let placeholder = match e {
+            Entry::Label(_) => tr!("library.builder.label"),
+            Entry::Asked(a) => a.label(),
+            Entry::Text(_) => tr!("commands.actions.text"),
+        };
         let mut done = None;
         egui::Area::new(egui::Id::unique(ENTRY)).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
             let r = TextEntry::new(text, placeholder).author_id(ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
@@ -1175,7 +1277,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     acts
 }
 
-/// The builder's tool strip: six buttons, Draw with its flyout.
+/// The builder's tool strip: its buttons, Draw and Modify with their flyouts.
 pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     let shell = ecad_widgets::SHELL;
     ui.painter().rect_filled(rect, 0.0, c32(shell.panel));
@@ -1183,10 +1285,11 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     // 54 × 44 buttons, an 18 px icon over a 10 px label, as Draw's strip.
     let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
     let mut y = rect.top() + space::S;
-    let tools = [Tool::Select, b.draw_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin];
+    let tools = [Tool::Select, b.draw_tool, b.modify_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin];
     let words = [
         tr!("commands.actions.select"),
         tr!("commands.actions.draw"),
+        tr!("shell.ribbon.modify"),
         tr!("commands.actions.text"),
         tr!("library.builder.point"),
         tr!("inspector.layout_tab.slot"),
@@ -1194,7 +1297,7 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     ];
     let mut over_flyout = false;
     for (i, (sb, tool)) in STRIP.iter().zip(tools).enumerate() {
-        if i == 3 {
+        if i == 4 {
             let d = y + space::XS;
             ui.painter().hline(
                 (rect.left() + space::M)..=(rect.right() - space::M),
@@ -1205,48 +1308,55 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
         }
         let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
         y += size::TOOL_BUTTON + space::XS;
-        let on = if tool.is_draw() { b.tool.is_draw() } else { b.tool == tool };
+        // Draw and Modify stand for the last of their tools, and open the others beside them.
+        let group = if tool.is_draw() {
+            Some((&Tool::DRAW[..], "draw", tr!("library.builder.draw_d_tools"), tr!("library.builder.draw_d_tool", tool = tool.label().to_string())))
+        } else if tool.is_modify() {
+            let tip = tr!("library.edit_tools.modify_m_tool", tool = tool.label().to_string());
+            Some((&Tool::MODIFY[..], "modify", tr!("library.edit_tools.modify_m_tools"), tip))
+        } else {
+            None
+        };
+        let on = group.as_ref().map_or(b.tool == tool, |(all, ..)| all.contains(&b.tool));
         let resp = strip_button(ui, r, tool.icon(), words.get(i).copied().unwrap_or(""), sb.name, on);
-        if tool.is_draw() {
+        if group.is_some() {
             let c = if on { c32(shell.on_accent) } else { c32(shell.text_3) };
             let (cx, cy) = (r.right() - 3.0, r.bottom() - 3.0);
             ui.painter().add(egui::Shape::convex_polygon(vec![pos2(cx, cy - 4.0), pos2(cx, cy), pos2(cx - 4.0, cy)], c, Stroke::NONE));
         }
-        let resp =
-            resp.on_hover_text(if tool.is_draw() { tr!("library.builder.draw_d_tool", tool = tool.label().to_string()) } else { sb.tip.to_string() });
+        let resp = resp.on_hover_text(group.as_ref().map_or_else(|| sb.tip.to_string(), |(_, _, _, tip)| tip.clone()));
         if resp.clicked() {
             b.set_tool(tool);
-            b.flyout = false;
+            b.flyout = None;
         }
-        if tool.is_draw() {
-            if resp.hovered() {
-                b.flyout = true;
-            }
-            if b.flyout {
-                let area = egui::Area::new(egui::Id::unique("library.builder.draw.flyout"))
-                    .order(egui::Order::Foreground)
-                    .fixed_pos(pos2(r.right(), r.top()))
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.set_min_width(160.0);
-                            ecad_widgets::prim::read_value(ui, tr!("library.builder.draw_d_tools"));
-                            for t in Tool::DRAW {
-                                let c = ui.add(ecad_widgets::prim::Button::new(t.label()).kind(ecad_widgets::prim::Kind::Quiet).small());
-                                ecad_widgets::prim::author_id(&c, &format!("library.builder.draw.{}", t.label().to_lowercase()));
-                                if c.clicked() {
-                                    b.set_tool(t);
-                                    b.flyout = false;
-                                }
+        let Some((all, name, title, _)) = group else { continue };
+        if resp.hovered() {
+            b.flyout = Some(name);
+        }
+        if b.flyout == Some(name) {
+            let area = egui::Area::new(egui::Id::unique(("library.builder.flyout", name)))
+                .order(egui::Order::Foreground)
+                .fixed_pos(pos2(r.right(), r.top()))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_min_width(160.0);
+                        ecad_widgets::prim::read_value(ui, title);
+                        for t in all.iter().copied() {
+                            let c = ui.add(ecad_widgets::prim::Button::new(t.label()).kind(ecad_widgets::prim::Kind::Quiet).small());
+                            ecad_widgets::prim::author_id(&c, &format!("library.builder.{name}.{}", t.label().to_lowercase()));
+                            if c.clicked() {
+                                b.set_tool(t);
+                                b.flyout = None;
                             }
-                        });
+                        }
                     });
-                over_flyout =
-                    ui.ctx().pointer_hover_pos().is_some_and(|p| area.response.rect.expand(space::S).contains(p) || r.expand(space::S).contains(p));
-            }
+                });
+            over_flyout =
+                ui.ctx().pointer_hover_pos().is_some_and(|p| area.response.rect.expand(space::S).contains(p) || r.expand(space::S).contains(p));
         }
     }
     if !over_flyout {
-        b.flyout = false;
+        b.flyout = None;
     }
     // The foot: Snap, Grid and Ortho, as Draw's. The builder always snaps to its grid, so they
     // show as on and say so.

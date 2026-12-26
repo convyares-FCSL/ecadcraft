@@ -12,6 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
+use crate::common::ById;
 use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
@@ -805,4 +806,86 @@ fn show_open_ends_is_switched_on_and_off_from_the_ribbon() {
     assert_eq!(rings(&h), 4, "it follows the edit");
     press(&mut h);
     assert_eq!(rings(&h), 0);
+}
+
+/// The wheel locks a symbol in place and unlocks it, its card says so, and a move of it is refused meanwhile.
+#[test]
+fn a_symbol_is_locked_in_place_from_its_wheel_and_its_card() {
+    let F { mut h, k1, coil_at, .. } = fixture();
+    let locked = |h: &mut H| doc(h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().1.locked;
+    let choose = |h: &mut H, word: &str| {
+        let at = to_screen(h, coil_at);
+        pointer(h, at, PointerButton::Secondary, true);
+        pointer(h, at, PointerButton::Secondary, false);
+        wheel_slot(h, "Rotate").hover();
+        h.run_steps(3);
+        h.get_by_label(word).click();
+        h.run_steps(4);
+    };
+    choose(&mut h, "Lock in place");
+    assert!(locked(&mut h));
+    let before = doc(&mut h);
+    let at = to_screen(&h, coil_at);
+    pointer(&mut h, at, PointerButton::Primary, true);
+    pointer(&mut h, at, PointerButton::Primary, false);
+    h.run_steps(4);
+    let handle = h.state().cad.session.selection().to_vec();
+    let moved = h.state_mut().cad.run("move", json!({"handles": handle.iter().map(|x| x.hex()).collect::<Vec<_>>(), "delta": [10, 0]}));
+    assert!(moved.unwrap_err().to_string().contains("locked in place"));
+    assert!(doc(&mut h) == before);
+    // Its card unlocks it.
+    let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(k1)).next().unwrap().0;
+    h.state_mut().goto_symbols(&[rep]).unwrap();
+    h.state_mut().open_inspector(ecad_app::shell::RightTab::Device);
+    crate::inspector::tabs::only(&mut h, ecad_app::shell::cards::Card::Symbol);
+    h.run_steps(6);
+    h.get_by_id("ecad.inspector.layout.lock").click();
+    h.run_steps(4);
+    assert!(!locked(&mut h));
+    choose(&mut h, "Lock in place");
+    choose(&mut h, "Unlock");
+    assert!(!locked(&mut h));
+}
+
+/// The ribbon's Modify group lists the edit tools; each starts its command on what is selected.
+#[test]
+fn the_modify_list_starts_the_edit_tools() {
+    let F { mut h, .. } = fixture();
+    for (label, id, command) in [
+        ("Trim", "edit.trim", "trim"),
+        ("Extend", "edit.extend", "extend"),
+        ("Array", "edit.array", "array"),
+        ("Match properties", "edit.match", "matchproperties"),
+    ] {
+        assert!(ecad_app::commands::actions::find(id).is_some());
+        h.state_mut().submit_command("selectall");
+        h.run_steps(2);
+        h.get_by_label("Modify group").click();
+        h.run_steps(3);
+        h.get_by_label(label).click();
+        h.run_steps(3);
+        assert_eq!(running(&h).as_deref(), Some(command), "{label}");
+        cancel(&mut h);
+    }
+}
+
+/// The ribbon's Modify group and its list at 1920 and 1366 wide, for a person to look at (written only when
+/// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
+#[test]
+fn screenshots_of_the_modify_group() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let F { mut h, .. } = fixture_with(Some(deltas.clone()));
+    let groups = ecad_app::commands::ribbon::groups(Workspace::Draw, ecad_app::shell::Tab::Page, Default::default());
+    let modify = groups.iter().find(|g| g.tools.contains(&ecad_app::commands::actions::ToolGroup::Modify)).expect("the edit tools");
+    for (w, height) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        h.set_size(eframe::egui::vec2(w, height));
+        h.run_steps(6);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}.png")));
+        h.get_by_label(&ecad_app::shell::ribbon::group_name(modify)).click();
+        h.run_steps(40);
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("modify-{w}-list.png")));
+        keys(&mut h, Modifiers::NONE, Key::Escape);
+        h.run_steps(40);
+    }
 }

@@ -138,7 +138,7 @@ pub fn texts_for(
         };
         out.push((TextOf::Tag, t.to_string(), at, sizes.tag, h, v));
     }
-    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(def, pl) };
+    let drawn = if labels.is_empty() { Vec::new() } else { drawn_lines(&def.graphics, |p| pl.apply(p)) };
     for (of, label, at) in labels {
         if !at.is_finite() {
             continue;
@@ -183,8 +183,8 @@ pub fn texts_for(
     out
 }
 
-/// The lines a symbol at `pl` draws on the page, a circle or an arc as short ones; its texts and points left out.
-fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
+/// The lines `graphics` draw, each point taken `to` its place, a circle or an arc as short ones; texts and points left out.
+pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model::Primitive>, to: impl Fn(Pt) -> Pt) -> Vec<(Pt, Pt)> {
     use ecad_model::Primitive as P;
     const CHORDS: u8 = 32;
     let round = |c: Pt, r: f64, from: f64, sweep: f64| -> Vec<Pt> {
@@ -196,7 +196,7 @@ fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
             .collect()
     };
     let mut out = Vec::new();
-    for g in &def.graphics {
+    for g in graphics {
         let v = match g {
             P::Line { a, b } => vec![*a, *b],
             P::Polyline { vertices, closed, .. } => vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect(),
@@ -204,7 +204,7 @@ fn drawn_lines(def: &Definition, pl: &Placement) -> Vec<(Pt, Pt)> {
             P::Arc { center, radius, start, end } => round(*center, *radius, *start, (end - start).rem_euclid(std::f64::consts::TAU)),
             P::Text { .. } | P::Point { .. } => continue,
         };
-        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (pl.apply(*a), pl.apply(*b))));
+        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (to(*a), to(*b))));
     }
     out
 }

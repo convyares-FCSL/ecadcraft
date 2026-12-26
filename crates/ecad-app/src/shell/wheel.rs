@@ -15,6 +15,7 @@ use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdO
 use ecad_canvas::Input;
 use ecad_canvas::geom::Vec2;
 use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::symbols::lock::{Locksymbols, LocksymbolsParams};
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
@@ -67,6 +68,25 @@ pub struct Refusal {
     pub at: Option<[f64; 2]>,
     /// Refused by the window or a command run from it; a running tool's echoed line is not marked.
     pub refused: bool,
+}
+
+/// Whether `t` is a device or an item of a panel layout page, drawn from its record.
+fn is_on_panel(t: &Target) -> bool {
+    matches!(t.kind, ObjectKind::Footprint | ObjectKind::PanelItem)
+}
+
+/// What `a` is for something a panel layout draws from its records (`drawn`): its own Move or Rotate; any other edit of the
+/// drawing is refused. Every other object, and every other action, keeps `a`.
+fn of_the_panel(a: &'static Action, drawn: bool) -> Result<&'static Action, AppError> {
+    let own = match a.id {
+        "edit.move" if drawn => "panel.move",
+        "edit.rotate" if drawn => "panel.rotate",
+        "edit.mirror" | "edit.mirror_y" | "edit.delete" | "edit.duplicate" if drawn => {
+            return Err(AppError::refused(ecad_electrical::panel::PANEL_DERIVED));
+        }
+        _ => return Ok(a),
+    };
+    Ok(actions::find(own).unwrap_or(a))
 }
 
 impl crate::shell::app::App {
@@ -159,9 +179,9 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
-            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) = a.params {
+            } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
                 let list = self.choices(c, &target);
-                spec.quick = matches!(a.params, Params::IdOrChoose(..));
+                spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
                 spec.list = (!list.rows.is_empty()).then(|| list.rows.clone());
                 if let Some(l) = lists.get_mut(i) {
                     *l = list;
@@ -210,6 +230,7 @@ impl crate::shell::app::App {
                 "component.addpoint" => target.drawn,
                 "device.linksymbols" => rep.is_some_and(|r| r.form == ecad_model::Form::Symbol),
                 "connector.renamepin" => pin_of(doc, target).is_some(),
+                "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
                     target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
                 }
@@ -301,6 +322,20 @@ impl crate::shell::app::App {
                 let anchors = <ecad_model::Compass8 as ecad_model::Word>::ALL;
                 let names = anchors.iter().map(|c| ecad_model::Word::word(*c).to_ascii_uppercase()).collect();
                 let vals = anchors.iter().map(|c| Value::String(ecad_model::Word::word(*c).to_string())).collect();
+                (names, vals)
+            }
+            Choices::Lock => {
+                // Only what would change: a symbol locked already is unlocked.
+                let symbols = self.symbols_of(target);
+                let (mut names, mut vals) = (Vec::new(), Vec::new());
+                if symbols.iter().any(|(_, locked)| !locked) {
+                    names.push(tr!("shell.wheel.lock_in_place").to_string());
+                    vals.push(Value::Bool(true));
+                }
+                if symbols.iter().any(|(_, locked)| *locked) {
+                    names.push(tr!("shell.wheel.unlock").to_string());
+                    vals.push(Value::Bool(false));
+                }
                 (names, vals)
             }
             Choices::ArrowHeads => {
@@ -416,6 +451,31 @@ impl crate::shell::app::App {
             .flatten()
     }
 
+    /// The device symbols `target`'s shapes draw on the page shown, and whether each is locked in place.
+    fn symbols_of(&mut self, target: &Target) -> std::collections::BTreeMap<ecad_model::RepresentationId, bool> {
+        let Some(p) = self.project.clone() else { return Default::default() };
+        let handles = &target.handles;
+        p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let map = &p.active_page().and_then(|page| p.pages.get(&page))?.map;
+            let of = |h: &ecad_canvas::doc::Handle| match map.get(*h)? {
+                ecad_engine::project::Mapped::Item(i) => doc.representation_of_item(i),
+                _ => None,
+            };
+            let all = handles.iter().filter_map(of).filter(|(_, r)| ecad_electrical::symbols::lock::can_lock(r));
+            Some(all.map(|(id, r)| (id, r.locked)).collect())
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    /// Lock the symbols under `target` in place, or unlock them.
+    fn lock_in_place(&mut self, target: &Target, locked: bool) -> Result<(), AppError> {
+        let symbols = self.symbols_of(target).into_keys().collect();
+        self.call::<Locksymbols>(LocksymbolsParams { symbols, locked }).map(|_| ()).map_err(|e| AppError::refused(e.to_string()))
+    }
+
     /// Select symbol `rep` on the page shown, the view as it is.
     pub(crate) fn select_symbol(&mut self, rep: ecad_model::RepresentationId) {
         let Some(p) = self.project.clone() else { return };
@@ -425,12 +485,23 @@ impl crate::shell::app::App {
         }
     }
 
+    /// Whether only labels of a panel layout page are selected, which a person may move and delete.
+    fn labels_are_selected(&self) -> bool {
+        let selected = self.cad.session.selection();
+        let label = |h: &ecad_canvas::doc::Handle| {
+            self.cad.session.doc().ok().and_then(|d| d.entity(*h)).is_some_and(|e| e.common.layer == ecad_electrical::panel::LABEL_LAYER)
+        };
+        !selected.is_empty() && selected.iter().all(label)
+    }
+
     /// Run action `a` on `target` (the wheel's object; `None` for a tool, or the selection for a
-    /// key or Ctrl+Space). `choice` is a short list's value.
+    /// key or Ctrl+Space). `choice` is a short list's value. What a panel layout draws from its records has a Move and a
+    /// Rotate of its own, which run instead of the drawing's.
     ///
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
     pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
+        let a = of_the_panel(a, target.is_some_and(is_on_panel) && !self.labels_are_selected())?;
         let writable = self.writable();
         if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
             return Err(AppError::refused(why));
@@ -440,6 +511,14 @@ impl crate::shell::app::App {
             self.cad.session.cancel();
         }
         let need = || tr!("shell.wheel.label_needs_an_object_select_one", label = crate::text::label(a.label).to_string());
+        // A wire's number has one way of moving, by its wheel, by a key and by the ribbon: along its wire.
+        if matches!(a.command, "textplace" | "move") && matches!(a.params, Params::StartAt | Params::Selected) {
+            let handles = target.map(|t| t.handles.clone()).filter(|h| !h.is_empty()).unwrap_or_else(|| self.cad.session.selection());
+            if self.is_wire_number(&handles) {
+                self.cad.session.set_selection(handles);
+                return self.start_command("textplace");
+            }
+        }
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartWith(answers) => {
@@ -462,8 +541,18 @@ impl crate::shell::app::App {
                 }
                 r
             }
-            Params::Selected | Params::SelectedWith(_) => {
-                if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
+            Params::SelectedOrChoose(_) if choice.is_some() => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Choose(Choices::Lock) => {
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                self.lock_in_place(t, choice.and_then(|v| v.as_bool()).unwrap_or(true))
+            }
+            Params::Selected | Params::SelectedWith(_) | Params::SelectedOrChoose(_) => {
+                // A label's target is what it names: the edit is of the label itself.
+                let label = target.is_some_and(is_on_panel) && self.labels_are_selected();
+                if let Some(t) = target.filter(|t| !t.handles.is_empty() && !label) {
                     self.cad.session.set_selection(t.handles.clone());
                 }
                 self.start_command(a.command)?;
@@ -566,6 +655,16 @@ impl crate::shell::app::App {
             self.cad.session.input(Input::Point(at))
         };
         Some(r.map_err(|e| AppError::refused(e.to_string())))
+    }
+
+    /// Whether `handles` are one wire's number on the page shown.
+    pub(crate) fn is_wire_number(&mut self, handles: &[ecad_canvas::doc::Handle]) -> bool {
+        let (Some(&first), Some(p)) = (handles.first(), self.project.clone()) else { return false };
+        p.read(&mut self.cad.session, |p, _| {
+            let parts = p.active_page().and_then(|page| p.pages.get(&page)).map(|v| v.map.label_parts(first)).unwrap_or_default();
+            !parts.is_empty() && handles.iter().all(|h| parts.contains(h))
+        })
+        .unwrap_or(false)
     }
 
     pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {
@@ -789,15 +888,27 @@ impl crate::shell::app::App {
                 let (point, name) = pin.ok_or_else(|| AppError::refused(tr!("shell.wheel.pick_a_connector_pin")))?;
                 self.open_name_box(crate::shell::app::NameBoxKind::Pin(point), name);
             }
-            App::Template => {
-                let line = template(a, target, &self.picked());
-                self.command.text = line;
-                self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
-                self.command.focus = true;
-                self.developer.open = true;
+            App::Panels(run) => {
+                self.panels_run_enabled(run).map_err(|why| AppError::refused(why.to_string()))?;
+                self.panels_run(run);
             }
+            App::Background => {
+                if !self.choose_background()? {
+                    self.type_template(a, target);
+                }
+            }
+            App::Template => self.type_template(a, target),
         }
         Ok(())
+    }
+
+    /// The command field with `a`'s command typed, for the person to fill in.
+    fn type_template(&mut self, a: &Action, target: Option<&Target>) {
+        let line = template(a, target, &self.picked());
+        self.command.text = line;
+        self.command.hint = Some(tr!("shell.wheel.fill_in_the_placeholders_then_press"));
+        self.command.focus = true;
+        self.developer.open = true;
     }
 }
 
@@ -845,12 +956,10 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
     if let Some((line, _)) = crate::commands::tools::template(tool, picked) {
         return line;
     }
-    // The link to a 3D program: the page shown fills in what it can.
+    // The commands that name a file.
     match (a.command, picked.page) {
         ("panelexport", _) => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
-        ("underlay", _) => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
-        ("reloadunderlay", Some(p)) => return format!(r#"reloadunderlay {{"page":"{}"}}"#, p.hex()),
-        ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
+        ("underlay", _) => return r#"underlay {"path":"<drawing>.dxf"}"#.to_string(),
         _ => {}
     }
     match target.and_then(|t| t.connection_point) {

@@ -2144,6 +2144,7 @@ fn hand_made_connectors_never_panic() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -2159,6 +2160,7 @@ fn hand_made_connectors_never_panic() {
                 polarity: None,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });

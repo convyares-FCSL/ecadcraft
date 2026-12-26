@@ -216,8 +216,8 @@ pub struct App {
     pub(crate) branch: BranchView,
     /// What each copy the app keeps was built for.
     pub seen: Seen,
-    /// The open dialogs and what they wait on.
-    pub dialogs: Dialogs,
+    /// The open dialogs and what they wait on. Boxed: a third of the app's own size, which is moved whole as it starts.
+    pub dialogs: Box<Dialogs>,
 }
 
 /// The project's files: snapshots, the file dialog, Save As and closing.
@@ -234,6 +234,9 @@ pub struct Files {
     pub(crate) keep_open: Option<bool>,
     /// The home folder that `~` in typed paths stands for ([`crate::shell::host::Host::home`] by default).
     pub home: Option<PathBuf>,
+    /// The exchange folder of the link to a 3D program: the program installs the one in the home folder; by default none, and
+    /// Panels ▸ 3D says so.
+    pub exchange: Option<ecad_engine::underlay::exchange_folder::Folder>,
     /// The `.ecad` files in a folder ([`crate::shell::host::Host::list_projects`] by default).
     pub list_projects: fn(&std::path::Path) -> Vec<String>,
     /// Opens a web address in the person's browser ([`crate::shell::host::Host::open_web`] by default).
@@ -392,6 +395,8 @@ pub struct Dialogs {
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
     /// Add to project (a generated page), when open.
     pub add_page: Option<crate::pages::add_page::AddPage>,
+    /// Add to project or Update page from a list whose choices a report page takes, when open.
+    pub to_page: Option<crate::reports::to_page::ToPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
     /// Find and replace, when open.
@@ -518,6 +523,7 @@ impl App {
                 keep_open: None,
                 confirming_close: false,
                 home: crate::shell::host::host().home.clone(),
+                exchange: None,
                 list_projects: crate::shell::host::host().list_projects,
                 open_web: crate::shell::host::host().open_web,
                 leaving: None,
@@ -556,7 +562,7 @@ impl App {
                 props_rebuilds: 0,
                 frame_checked: Vec::new(),
             },
-            dialogs: Dialogs {
+            dialogs: Box::new(Dialogs {
                 notice: None,
                 preview: None,
                 name_box: None,
@@ -572,10 +578,11 @@ impl App {
                 excel: None,
                 import_list: None,
                 add_page: None,
+                to_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
-            },
+            }),
         }
     }
 
@@ -716,6 +723,7 @@ impl App {
         if self.files.opening.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+        self.poll_from_3d(ctx);
         self.after_logic();
         self.tend_copies();
         self.autosave(ctx);
@@ -782,10 +790,12 @@ impl App {
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
         self.find_text_window(ui.ctx());
+        self.window_from_3d(ui.ctx());
         self.import_list_window(ui.ctx());
         self.labels_window(ui.ctx());
         self.excel_window(ui.ctx());
         self.add_page_window(ui.ctx());
+        self.show_to_page(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());

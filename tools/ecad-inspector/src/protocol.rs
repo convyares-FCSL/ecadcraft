@@ -553,7 +553,7 @@ fn pages(d: &Document) -> Vec<Value> {
                 "number": page_number(d, *id),
                 "title": p.title,
                 "folder": folder,
-                "kind": p.kind.generated_kind().map_or("schematic", ecad_model::Word::word),
+                "kind": p.kind.generated_kind().map_or("drawn", ecad_model::Word::word),
                 "strip": p.kind.strip().map(|c| c.to_string()),
                 "report": p.kind.report().and_then(|r| ecad_model::objects::report::report(d, r)).map(|r| r.name.to_string()),
                 "page_type": p.page_type.as_ref().map(ToString::to_string),
@@ -608,10 +608,13 @@ fn devices(d: &Document, detail: bool) -> Vec<Value> {
                         .or_else(|| term.key.as_ref().map(ToString::to_string))
                         .unwrap_or_else(|| t.short());
                     let wires: Vec<String> = attached.get(&t).into_iter().flatten().map(|w| wire_name(d, *w)).collect();
-                    // How many conductors it accepts, and whether it is marked not used.
+                    // How many conductors it accepts, and whether it is marked not used and its heading.
                     let mut point = json!({"name": name, "wires": wires, "accepts": term.accepts.get()});
                     if term.not_used {
                         point["not_used"] = json!(true);
+                    }
+                    if let Some(h) = &term.heading {
+                        point["heading"] = json!(h.as_str());
                     }
                     point
                 })
@@ -935,7 +938,7 @@ fn table_of(req: &Request) -> Result<&'static str, Problem> {
 
 fn stored_flag(table: &str, value: &[u8]) -> Option<&'static str> {
     match table {
-        "transactions" | "chunks" => value.first().map(|f| text::flag_name(*f)),
+        "transactions" | "chunks" | "assets" => value.first().map(|f| text::flag_name(*f)),
         _ => None,
     }
 }

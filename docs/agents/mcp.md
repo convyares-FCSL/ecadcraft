@@ -27,7 +27,7 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 
 | Option | Does |
 | --- | --- |
-| `--automation-read-root <dir>` | required: the folder the agent's files may be read from |
+| `--automation-read-root <dir>` | required: the folder the agent's files may be read from. Headless, the drawings of panels from 3D are looked for there, laid out as in the folder for the 3D link |
 | `--automation-write-root <dir>` | required: the folder the agent's files may be written to. With `--write` or `--create` the project must lie in it; read-only, in either root. The server refuses to start without both roots, or with a project outside them |
 | `<project.ecad>` | the project to open headless; without one, a new project in memory, with no file |
 | `--write` | let the agent change the project through ECAD commands; without it the server is read-only |
@@ -93,7 +93,7 @@ nothing:
 
 | Command | Answers |
 | --- | --- |
-| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `schematic` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, the report of a report page, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
+| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `drawn`, `panel` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, the report of a report page, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
 | `devices {tag?}` | the devices, each with its properties, its symbols and the pages they are on, and its connection points (`connection_points`: ID and label) |
 | `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, wire type, pages |
 | `references {…}` | the cross references between a device's symbols |
@@ -150,7 +150,8 @@ serves headless and live, so the same project state gives the same reply text in
   (`Refused: <COMMAND> is not available to agents. …`). The canvas commands offered:
   - read: `entities`, `texts`, `shapes`, `usage`, `loops`, `drawing.inspect`, `getvar`, `document.switch`;
   - write: `line`, `pline`, `circle`, `arc`, `rectang`, `text`, `textedit`, `revcloud`, `move`, `grab`, `copy`, `rotate`,
-    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `array`, `u`, `undo`,
+    `mirror`, `scale`, `stretch`, `erase`, `oops`, `explode`, `join`, `trim`, `extend`, `lineup`,
+    `array`, `u`, `undo`,
     `redo`, `mredo`.
   A test fails when the canvas gets a command nobody has classified (offered, never, or not offered).
 - **Never** (`NEVER_COMMANDS`): closing, and saving the drawing itself (an agent uses `save`); `agentaccess` (an agent never
@@ -159,17 +160,19 @@ serves headless and live, so the same project state gives the same reply text in
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
   (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `exportdxf`,
-  `prerelease`, `panelexport`, `underlayinfo`, …), and
+  `prerelease`, `panelexport`, `underlayinfo`, `panelfrom3dinfo`, …), and
   the canvas's are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
   `numbering {}`, `textstyle {}`, `merge`/`renumber`/`finalise` with `preview: true`, `release {rev}` for an
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.
 - **Files:** behind the allowlist, a parameter that names a file (`path`, `file`, `patternFile`, `template`,
-  `folder`, `output`, `map_path`, `dxf_path`, or a file key a command declares) is refused in every mode, except where
+  `folder`, `output`, or a file key a command declares) is refused in every mode, except where
   the name is not a file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64
-  data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` and
-  `reloadunderlay` take a drawing from 3D as data: the DXF's text (`dxf`) and the drawing map's JSON (`map`); such
-  an underlay has no file and its status is `from data`. A `reloadunderlay` without `map` keeps the kept map.
+  data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` takes a
+  background drawing as data, the DXF's text (`dxf`), and keeps no file's name for it.
+  `panelfrom3d` and `panelfrom3dinfo` take no file and no data: they find the drawing 3D last sent of the enclosure by its fixed name, in the
+  window's folder for the 3D link (bridged) or under the read root (headless). `panelfrom3d` with something to ask records nothing and returns
+  `questions` with the `drawing` they are of; the person decides, and the second call gives that `drawing` and an answer to each.
   `addimage` and `replaceimage` take a picture as base64 `data` (PNG or JPEG) in place of `path`; a request line's cap
   holds for it.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line

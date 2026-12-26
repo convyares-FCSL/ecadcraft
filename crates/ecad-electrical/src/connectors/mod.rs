@@ -643,6 +643,7 @@ pub fn symbol_ops(
                 polarity: td.polarity,
                 protective_earth: false,
                 not_used: false,
+                heading: None,
                 role: None,
             },
         });
@@ -661,6 +662,7 @@ pub fn symbol_ops(
             role: ecad_model::Role::Part(starter.part_role()),
             items: vec![item],
             connection_points: cps,
+            locked: false,
         },
     });
     Ok((rep, item, shown))

@@ -66,6 +66,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
         polarity: None,
         protective_earth: false,
         not_used: false,
+        heading: None,
         role: None,
     };
     l.commit(
@@ -128,6 +129,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     polarity: None,
                     protective_earth: false,
                     not_used: false,
+                    heading: None,
                     role: None,
                 },
             },
@@ -143,6 +145,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     role: ecad_model::Role::Part(Default::default()),
                     items: vec![i],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],
@@ -210,6 +213,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
                     role: ecad_model::Role::LocationBox,
                     items: vec![i],
                     connection_points: Default::default(),
+                    locked: false,
                 },
             },
         ],

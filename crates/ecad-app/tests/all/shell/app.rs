@@ -374,13 +374,12 @@ fn a_second_window_on_the_same_file_is_read_only() {
     edit(&mut first);
     save_via_dialog(&mut first, &path);
     let mut second = App::with_file(None, &path).unwrap();
-    assert!(second.notice().unwrap_or_default().contains("read-only"), "{:?}", second.notice());
+    assert!(second.notice().is_none(), "said in passing: {:?}", second.notice());
     assert!(second.status().unwrap().file.read_only.is_some());
-    second.dismiss_notice();
     edit(&mut second);
     let before = std::fs::read(&path).unwrap();
     let said = second.save_state().sentence();
-    assert!(said.contains("another session is editing it") && said.contains("Save As"), "{said}");
+    assert!(said.contains("another window has this project open") && said.contains("Save As"), "{said}");
     assert_eq!(std::fs::read(&path).unwrap(), before);
     // Closing would lose the change: Save As puts it in another file.
     second.close_project();

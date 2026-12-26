@@ -12,10 +12,11 @@
 //! - Enter sends the entry with `@` before it when it is measured from the last point. An empty box takes the cursor's
 //!   value.
 //! - A number alone goes that far towards the cursor. `@` and `#` entries, options and command names are sent as typed.
+//! - Lengths are the real ones of what is drawn: on a drawing at 1:10 they are ten times what they are on the paper.
 //! - Arrow Down lists the prompt's options at the cursor ([`OptionsMenu`]).
 
 use crate::own::geom::Vec2;
-use crate::own::session::{parse_angle, parse_distance, to_degrees};
+use crate::own::session::{TypedFrom, parse_angle, parse_distance, to_degrees};
 
 /// How the boxes read the point.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,12 +39,21 @@ impl Format {
 }
 
 /// The prompt the boxes are for.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Frame {
     /// The point before this one, if there is one: values are measured from it.
     pub base: Option<Vec2>,
     /// X and Y are asked for, also when there is a point before this one.
     pub cartesian: bool,
+    /// Where X and Y are counted from with no point before this one, and how long the thing drawn is for each unit of the
+    /// drawing.
+    pub from: TypedFrom,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Frame { base: None, cartesian: false, from: TypedFrom { zero: Vec2::ZERO, scale: 1.0 } }
+    }
 }
 
 impl Frame {
@@ -53,7 +63,7 @@ impl Frame {
     }
     /// Where the values are measured from.
     pub(super) fn origin(&self) -> Vec2 {
-        self.base.unwrap_or(Vec2::ZERO)
+        self.base.unwrap_or(self.from.zero)
     }
     /// Whether values are measured from the last point.
     pub(super) fn relative(&self) -> bool {
@@ -62,7 +72,7 @@ impl Frame {
 
     /// X and Y, or distance and angle, of `cursor`.
     pub(super) fn live(&self, format: Format, cursor: Vec2) -> (f64, f64) {
-        let d = cursor - self.origin();
+        let d = (cursor - self.origin()) * self.from.scale;
         match format {
             Format::Cartesian => (d.x, d.y),
             Format::Polar => (d.len(), d.y.atan2(d.x)),
@@ -211,16 +221,17 @@ pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked
     let Some(v) = entry.first_locked() else {
         let held = match (second_locked, entry.second_value()) {
             (true, Some(w)) => match entry.format {
-                Format::Cartesian => Vec2::new(p.x, o.y + w),
+                Format::Cartesian => Vec2::new(p.x, o.y + w / frame.from.scale),
                 Format::Polar => o + Vec2::from_angle(w) * (p - o).len(),
             },
             _ => return p,
         };
         return if held.is_finite() { held } else { p };
     };
+    let v = v / frame.from.scale;
     if second_locked && let Some(w) = entry.second_value() {
         let q = match entry.format {
-            Format::Cartesian => o + Vec2::new(v, w),
+            Format::Cartesian => o + Vec2::new(v, w / frame.from.scale),
             Format::Polar => o + Vec2::from_angle(w) * v,
         };
         if q.is_finite() {
@@ -239,8 +250,8 @@ pub(super) fn constrain(entry: &Entry<'_>, frame: &Frame, p: Vec2, second_locked
 }
 
 /// The text to send for a finished entry; `None`: send it as typed (a number alone). Empty boxes take the cursor's
-/// value. An entry measured from the last point (`last`, which `@` means) is sent with `@`. Any other is sent as the
-/// finished point, so what was shown is what is placed.
+/// value. An entry measured from the last point (`last`, which `@` means) is sent with `@`. Any other is sent as the finished
+/// point, so what was shown is what is placed.
 pub(super) fn complete(entry: &Entry<'_>, frame: &Frame, cursor: Vec2, last: Vec2) -> Option<String> {
     if !entry.split {
         return None;
@@ -254,9 +265,10 @@ pub(super) fn complete(entry: &Entry<'_>, frame: &Frame, cursor: Vec2, last: Vec
             Format::Polar => format!("@{first}<{}", to_degrees(second)),
         });
     }
+    let origin = frame.from.to_typed(frame.origin());
     let p = match entry.format {
-        Format::Cartesian => frame.origin() + Vec2::new(first, second),
-        Format::Polar => frame.origin() + Vec2::from_angle(second) * first,
+        Format::Cartesian => origin + Vec2::new(first, second),
+        Format::Polar => origin + Vec2::from_angle(second) * first,
     };
     p.is_finite().then(|| format!("#{},{}", p.x, p.y))
 }
@@ -298,7 +310,7 @@ mod tests {
     use super::*;
 
     fn second_point(base: Vec2) -> Frame {
-        Frame { base: Some(base), cartesian: false }
+        Frame { base: Some(base), ..Frame::default() }
     }
 
     fn sent(text: &str, frame: &Frame, cursor: Vec2, last: Vec2) -> Option<Vec2> {
@@ -312,11 +324,41 @@ mod tests {
     }
 
     #[test]
+    fn values_in_a_unit_of_the_prompts_own_are_shown_and_held_in_it() {
+        // A view at 1:5: a millimetre typed is 0.2 on the page.
+        let base = Vec2::new(100.0, 50.0);
+        let f = Frame { from: TypedFrom { zero: base, scale: 5.0 }, ..second_point(base) };
+        assert!((f.live(Format::Cartesian, Vec2::new(103.0, 50.0)).0 - 15.0).abs() < 1e-9);
+        let held = |text: &str| constrain(&parse(text, &f).unwrap(), &f, Vec2::new(120.0, 50.0), true);
+        assert!(close(Some(held("15<0")), Vec2::new(103.0, 50.0)));
+        assert!(close(Some(held("15,10")), Vec2::new(103.0, 52.0)));
+        // Sent as typed, whatever the last point was: the session measures it from the base, in the same unit.
+        assert_eq!(complete(&parse("15<0", &f).unwrap(), &f, base, base).as_deref(), Some("@15<0"));
+        assert_eq!(complete(&parse("15<0", &f).unwrap(), &f, base, Vec2::ZERO).as_deref(), Some("#15,0"));
+    }
+
+    #[test]
     fn rectangle_corner_with_comma_is_relative() {
         // Corner snapped at (0,60); `40,40` Enter -> (40,100).
         let base = Vec2::new(0.0, 60.0);
         let f = second_point(base);
         assert!(close(sent("40,40", &f, Vec2::ZERO, base), Vec2::new(40.0, 100.0)));
+    }
+
+    #[test]
+    fn lengths_are_the_real_ones_on_a_drawing_to_scale() {
+        let base = Vec2::new(10.0, 10.0);
+        let from = TypedFrom { zero: Vec2::new(5.0, 5.0), scale: 10.0 };
+        let f = Frame { base: Some(base), cartesian: false, from };
+        let at = Vec2::new(40.0, 50.0);
+        assert_eq!(f.live(Format::Polar, at).0, 500.0);
+        assert_eq!(Frame { base: None, ..f }.live(Format::Cartesian, at), (350.0, 450.0), "X and Y from the zero point");
+        let e = parse("200<", &f).unwrap();
+        assert_eq!(constrain(&e, &f, Vec2::new(90.0, 10.0), false), Vec2::new(30.0, 10.0), "200 holds the pointer at 20");
+        let e = parse("200<0", &f).unwrap();
+        assert_eq!(complete(&e, &f, at, base).as_deref(), Some("@200<0"));
+        // From a base that is not the last point it is sent as X and Y from the zero point.
+        assert_eq!(complete(&e, &f, at, Vec2::ZERO).as_deref(), Some("#250,50"));
     }
 
     #[test]

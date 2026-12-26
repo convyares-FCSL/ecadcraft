@@ -103,7 +103,7 @@ fn page_kinds_and_their_words_round_trip() {
     }
     let strip = ecad_model::DeviceId(0xabc);
     for kind in [
-        PageKind::Schematic,
+        PageKind::Drawn,
         PageKind::generated(GenKind::Cover),
         PageKind::TerminalStrip { strip },
         PageKind::Report { report: ecad_model::ReportId(1) },
@@ -112,7 +112,7 @@ fn page_kinds_and_their_words_round_trip() {
         p.kind = kind;
         let text = serde_json::to_string(&p).unwrap();
         assert_eq!(serde_json::from_str::<Page>(&text).unwrap(), p, "{text}");
-        assert_eq!(text.contains("kind"), kind != PageKind::Schematic, "a schematic page writes no kind: {text}");
+        assert_eq!(text.contains("kind"), kind != PageKind::Drawn, "a drawn page writes no kind: {text}");
     }
 }
 
@@ -283,12 +283,12 @@ fn revision_rows_are_ordered_and_kept_by_restore() {
 #[test]
 fn the_project_info_is_reserved_and_strict() {
     let (mut ledger, _, _) = one_page();
-    for key in ["title", "drawing_number", "customer", "site", "status", "cover.notes"] {
+    for key in ["title", "drawing_number", "project_number", "customer", "site", "company", "status", "cover.notes"] {
         let op = Op::SetProperty { object: ObjectRef::Project, key: key.into(), before: None, after: Some("x".into()) };
         assert!(matches!(ledger.commit(Author::User, key, vec![op]).unwrap_err(), ModelError::Precondition(_)), "{key}");
         assert!(<ecad_model::InfoField as Word>::parse(key).is_some(), "{key} names an info field");
     }
-    for text in [r#"{"title":"P","company":"X"}"#, r#"{"title":"a\nb"}"#, "{\"customer\":\"a\u{202E}b\"}"] {
+    for text in [r#"{"title":"P","architect":"X"}"#, r#"{"title":"a\nb"}"#, "{\"customer\":\"a\u{202E}b\"}"] {
         assert!(serde_json::from_str::<ecad_model::ProjectInfo>(text).is_err(), "{text}");
     }
     let text = r#"{"title":"Plant","drawing_number":"D-1","notes":"one\ntwo"}"#;

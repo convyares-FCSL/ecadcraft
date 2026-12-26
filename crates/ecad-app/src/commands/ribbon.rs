@@ -87,6 +87,8 @@ pub enum ShellRun {
     ImportList(ListKind),
     /// Add to project: a generated page of the shown table's kind.
     TableAddPage,
+    /// Put the shown list's choices on the page that shows it.
+    TableUpdatePage,
     /// Open **Labels**: the files for the label printer.
     Labels,
     /// The shown table's column chooser.
@@ -144,6 +146,8 @@ pub enum Menu {
     ExportParts,
     /// The ways to mirror, under Mirror X's own click.
     Mirror,
+    /// Another page of a list that has one, under Update page's own click.
+    AnotherPage,
 }
 
 impl Menu {
@@ -162,15 +166,17 @@ impl Menu {
                 TableExport::Excel => g("Export", 0, &[PARTS_EXCEL, PARTS_CSV], &[]),
             },
             Menu::Mirror => g("Mirror", 0, MIRRORS, &[]),
+            Menu::AnotherPage => g("Page", 0, &[ADD_PAGE], &[]),
         }
     }
 }
 
 impl Run {
-    /// The list a right-click on the button opens: other ways to do the same. Its rows are in its group's list too.
+    /// The list a right-click on the button opens: other ways to do the same. Its rows are among the tools its group's list ends with.
     pub const fn more(self) -> Option<Menu> {
         match self {
             Run::Action(id) if matches!(id.as_bytes(), b"edit.mirror") => Some(Menu::Mirror),
+            Run::Shell(ShellRun::TableUpdatePage) => Some(Menu::AnotherPage),
             _ => None,
         }
     }
@@ -269,6 +275,8 @@ pub enum ReportPageRun {
     List,
     /// The page's rows, as CSV or Excel.
     Export(TableExport),
+    /// Its columns, group or filter: the page's Properties, at that line.
+    Properties(crate::reports::to_page::Aspect),
 }
 
 /// What a Publish \u{25b8} Revisions ribbon button does.
@@ -349,10 +357,12 @@ pub enum PanelsRun {
     Layout,
     /// Write the enclosure meant for a 3D program.
     Export,
-    /// Place the drawing a 3D program made.
-    Place,
-    /// Read the drawing shown again from its files.
-    Update,
+    /// Take the panel as its 3D design has it.
+    UpdateFrom3d,
+    /// Stop following the 3D design.
+    Detach,
+    /// Follow the 3D design again.
+    Follow,
 }
 
 /// What a Cables ribbon button does.
@@ -473,8 +483,9 @@ pub struct Button {
     /// is not a tool or editing key of its own runs this button ([`crate::shell::keymap::Entry::ribbon`]).
     pub key: Option<&'static str>,
     pub run: Run,
-    /// It leaves the ribbon for its group's list before any group folds, when the window is too narrow.
-    pub early: bool,
+    /// When it leaves the ribbon for its group's list on a window too narrow, before any group folds: 1 first, 2 after
+    /// those, 0 never without its group.
+    pub early: u8,
 }
 
 /// One captioned group.
@@ -513,14 +524,18 @@ impl PageType {
 }
 
 const fn b(label: &'static str, icon: Icon, key: Option<&'static str>, run: Run) -> Button {
-    Button { label, icon, key, run, early: false }
+    Button { label, icon, key, run, early: 0 }
 }
 /// A button that is the first to go into its group's list on a narrow window.
 const fn early(label: &'static str, icon: Icon, run: Run) -> Button {
-    Button { label, icon, key: None, run, early: true }
+    Button { label, icon, key: None, run, early: 1 }
+}
+/// A button that goes into its group's list after every [`early`] one, before any group folds.
+const fn next_early(label: &'static str, icon: Icon, run: Run) -> Button {
+    Button { label, icon, key: None, run, early: 2 }
 }
 const fn off(label: &'static str, icon: Icon, why: &'static str) -> Button {
-    Button { label, icon, key: None, run: Run::Off(why), early: false }
+    Button { label, icon, key: None, run: Run::Off(why), early: 0 }
 }
 const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &'static [ToolGroup]) -> Group {
     Group { caption, buttons, tools, fold }
@@ -528,7 +543,6 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
-pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
 pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
 pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
 pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
@@ -543,13 +557,13 @@ const MODIFY: Group = g(
     2,
     &[
         b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
+        b("Scoot", Icon::ChevronsRight, None, Run::Action("edit.scoot")),
         b("Grab", Icon::Connect, Some("edit.grab"), Run::Action("edit.grab")),
         b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("edit.rotate")),
         b("Mirror X", Icon::Mirror, Some("action.mirror"), Run::Action("edit.mirror")),
-        b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
         b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
     ],
-    &[],
+    &[ToolGroup::Modify],
 );
 
 /// Draw ▸ Schematic.
@@ -605,9 +619,9 @@ const SCHEMATIC: &[Group] = &[
         "Number",
         1,
         &[
-            early("Copy number", Icon::Duplicate, Run::Action("wire.numberagain")),
-            b("Renumber", Icon::Number, None, Run::Shell(ShellRun::Renumber)),
-            b("Not used", Icon::Close, None, Run::Action("point.notused")),
+            b("Copy number", Icon::Duplicate, None, Run::Action("wire.numberagain")),
+            early("Renumber", Icon::Number, Run::Shell(ShellRun::Renumber)),
+            next_early("Not used", Icon::Close, Run::Action("point.notused")),
         ],
         &[],
     ),
@@ -651,7 +665,11 @@ const REPORT: &[Group] = &[
     g(
         "Show",
         0,
-        &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
+        &[
+            b("Columns", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Columns)))),
+            b("Group", Icon::Number, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Group)))),
+            b("Filter", Icon::Filter, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Filter)))),
+        ],
         &[],
     ),
     g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks))], &[]),
@@ -715,7 +733,7 @@ const LAYOUT: &[Group] = &[
             b("Mirror Y", Icon::Mirror, None, Run::Action("edit.mirror_y")),
             b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
         ],
-        &[],
+        &[ToolGroup::Modify],
     ),
     g(
         "This panel",
@@ -892,7 +910,10 @@ const GO_TO: Group = g(
     &[],
 );
 /// A table as a page of the book: this is its report.
-const REPORT_GROUP: Group = g("Report", 1, &[b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage)), LABELS], &[]);
+const REPORT_GROUP: Group = g("Report", 1, &[ADD_PAGE, LABELS], &[]);
+const ADD_PAGE: Button = b("Add to project", Icon::NewPage, None, Run::Shell(ShellRun::TableAddPage));
+/// [`REPORT_GROUP`] of a list that a page shows already; Add to project is in its list, for another page.
+const REPORT_UPDATE: Group = g("Report", 1, &[b("Update page", Icon::NewPage, None, Run::Shell(ShellRun::TableUpdatePage)), LABELS], &[]);
 /// The labels of the whole project, for the label printer.
 const LABELS: Button = b("Labels", Icon::Number, None, Run::Shell(ShellRun::Labels));
 const TABLE: &[Group] = &[DEVICE_ROWS, SHOW, DEVICE_DATA, REPORT_GROUP, GO_TO, EDITORS];
@@ -994,15 +1015,13 @@ const PARTS_LIST: &[Group] = &[
 ];
 
 /// Wiring ▸ Wires: wires are drawn, not added here, so Add and Duplicate are greyed and say so.
-const WIRES: &[Group] = &[
-    ROWS,
-    g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]),
-    g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
-    g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]),
-    REPORT_GROUP,
-    GO_TO,
-    EDITORS,
-];
+const WIRES: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_GROUP, GO_TO, EDITORS];
+const WIRES_NUMBER: Group = g("Number", 4, &[b("Renumber", Icon::Number, None, Run::Shell(ShellRun::RenumberWires))], &[]);
+const WIRES_SHOW: Group = g("Show", 3, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]);
+const WIRES_DATA: Group = g("Data", 2, &[b("Import", Icon::Folder, None, Run::Shell(ShellRun::ImportList(ListKind::Wires))), EXPORT], &[]);
+
+/// [`WIRES`] once a page shows the wire list.
+pub const WIRES_ON_PAGE: &[Group] = &[ROWS, WIRES_NUMBER, WIRES_SHOW, WIRES_DATA, REPORT_UPDATE, GO_TO, EDITORS];
 
 /// Wiring ▸ Cables: add or assign a cable, turn and go to the one picked, then the table's own.
 const CABLES: &[Group] = &[
@@ -1129,11 +1148,6 @@ const PLC: &[Group] = &[
     EDITORS,
 ];
 
-/// Why a drawing from 3D takes no dimension yet.
-const WHY_DIMENSION_3D: &str = "A dimension measures an enclosure's face, a run or a placed device; measuring a drawing from 3D comes later.";
-/// Why the tags of a drawing from 3D have no switch.
-const WHY_TAGS_3D: &str = "The tags come from the drawing's map and follow the project; hiding them comes later.";
-
 /// Panels ▸ Panels: the picked location's enclosure and its pages. Rails, trunking and devices are drawn on
 /// the layout page.
 const PANELS_MANAGER: &[Group] = &[
@@ -1160,39 +1174,25 @@ const PANELS_MANAGER: &[Group] = &[
     EDITORS,
 ];
 
-/// Panels ▸ 3D: the files that carry a panel to a 3D program and back, then the tools that annotate the
-/// drawing that came back.
+/// Panels ▸ 3D: a panel's way to its 3D design and back onto its layout page.
 const THREE_D: &[Group] = &[
     g(
         "SolidCraft",
-        4,
+        3,
         &[
             b("Export for 3D", Icon::Share, None, Run::Shell(ShellRun::Panels(PanelsRun::Export))),
-            b("Place drawing", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Place))),
-            b("Update drawing", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::Update))),
+            b("Update from 3D", Icon::History, None, Run::Shell(ShellRun::Panels(PanelsRun::UpdateFrom3d))),
             off("Send", Icon::Share, WHY_SOLIDCRAFT),
             off("Open 3D", Icon::Cube, WHY_SOLIDCRAFT),
         ],
         &[],
     ),
     g(
-        "Annotate",
-        3,
-        &[
-            off("Tags", Icon::Text, WHY_TAGS_3D),
-            off("Dimension", Icon::Polyline, WHY_DIMENSION_3D),
-            b("Text", Icon::Text, Some("tool.text"), Run::Group(ToolGroup::Text)),
-            b("Line", Icon::Pencil, None, Run::Group(ToolGroup::Draw)),
-            b("Image", Icon::Image, None, Run::Action("draw.image")),
-        ],
-        &[ToolGroup::Text, ToolGroup::Draw],
-    ),
-    g(
-        "Modify",
+        "3D link",
         2,
         &[
-            b("Move", Icon::Move, Some("edit.move"), Run::Action("edit.move")),
-            b("Edit", Icon::Edit, Some("edit.properties"), Run::Shell(ShellRun::Properties)),
+            b("Detach from 3D", Icon::Disconnect, None, Run::Shell(ShellRun::Panels(PanelsRun::Detach))),
+            b("Follow 3D again", Icon::Connect, None, Run::Shell(ShellRun::Panels(PanelsRun::Follow))),
         ],
         &[],
     ),
@@ -1205,7 +1205,6 @@ const THREE_D: &[Group] = &[
         ],
         &[],
     ),
-    g("Shapes", 0, &[off("Part shapes", Icon::Cube, WHY_SOLIDCRAFT), off("Boxes from sizes", Icon::Rectangle, WHY_SOLIDCRAFT)], &[]),
 ];
 
 /// Devices \u{25b8} Structure: the two lists' own commands, on the list last clicked in.

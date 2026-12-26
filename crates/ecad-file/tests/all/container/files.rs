@@ -229,10 +229,70 @@ fn the_append_only_api_refuses_rewrites_and_unknown_meta() {
     let h = schema::chunk_hash(body);
     assert!(w.put_chunk(&h, body).unwrap() > 0);
     assert_eq!(w.put_chunk(&h, body).unwrap(), 0);
-    let asset = w.put_asset("image/png", b"\x89PNG....").unwrap();
-    assert_eq!(w.put_asset("image/png", b"\x89PNG....").unwrap(), asset);
+    let (asset, wrote) = w.put_asset("image/png", b"\x89PNG....").unwrap();
+    assert!(wrote > 0);
+    assert_eq!(w.put_asset("image/png", b"\x89PNG....").unwrap(), (asset, 0));
     w.commit().unwrap();
     assert_eq!(BranchId::main_of(PROJECT.0), b);
+}
+
+/// The stored value of the asset `hash`, after `change` when one is given, past the program.
+fn asset_row(path: &std::path::Path, hash: [u8; 32], change: Option<Vec<u8>>) -> Vec<u8> {
+    use redb::ReadableTable;
+    let db = redb::Database::builder().set_concurrency_mode(redb::ConcurrencyMode::SingleWriter).open(path).unwrap();
+    let w = db.begin_write().unwrap();
+    let value = {
+        let mut t = w.open_table(redb::TableDefinition::<[u8; 32], &[u8]>::new("assets")).unwrap();
+        if let Some(value) = change {
+            t.insert(hash, value.as_slice()).unwrap();
+        }
+        t.get(hash).unwrap().unwrap().value().to_vec()
+    };
+    w.commit().unwrap();
+    value
+}
+
+#[test]
+fn a_file_is_one_asset_packed_or_not_and_a_damaged_copy_is_written_over() {
+    let dir = TempDir::new("asset-forms");
+    let p = dir.path("p.ecad");
+    drop(create(&p, &fixture().ledger, 2_000));
+    let dxf = DXF.repeat(8);
+    let put = || {
+        let store = Store::open(&p, true).unwrap();
+        let mut w = store.writer().unwrap();
+        let put = w.put_asset("image/vnd.dxf", &dxf).unwrap();
+        w.commit().unwrap();
+        put
+    };
+    let read = |hash| Store::open(&p, false).unwrap().reader().unwrap().asset(&hash);
+    let whole = Some(("image/vnd.dxf".to_string(), dxf.clone()));
+
+    let (hash, wrote) = put();
+    assert_eq!(hash, schema::asset_hash(&dxf), "the hash is of the file, not of what is stored");
+    let packed = asset_row(&p, hash, None);
+    assert_eq!((packed[0], packed.len() as u64), (ecad_file::pack::ZSTD, wrote));
+    assert!(packed.len() < dxf.len());
+    assert_eq!(read(hash).unwrap(), whole);
+
+    // The same file stored raw is the same asset: it reads, and nothing is written over it.
+    let raw = [&b"\x00\x0dimage/vnd.dxf"[..], &dxf].concat();
+    asset_row(&p, hash, Some(raw.clone()));
+    assert_eq!(read(hash).unwrap(), whole);
+    assert_eq!(put(), (hash, 0));
+    assert_eq!(asset_row(&p, hash, None), raw);
+
+    // A flag no build writes is damage, and the message says what it is.
+    let mut unknown = packed.clone();
+    unknown[0] = 9;
+    let mut cut = packed.clone();
+    cut.truncate(packed.len() - 4);
+    for (damaged, says) in [(unknown, "unknown compression flag 9"), (cut, "damaged compressed body")] {
+        asset_row(&p, hash, Some(damaged));
+        assert!(matches!(read(hash), Err(StoreError::Damaged(e)) if e.contains(says)), "{says}");
+        assert_eq!(put(), (hash, wrote), "written over");
+        assert_eq!(asset_row(&p, hash, None), packed);
+    }
 }
 
 #[test]

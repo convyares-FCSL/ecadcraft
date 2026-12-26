@@ -9,6 +9,7 @@ pub mod main_symbol;
 pub mod network_cable;
 pub mod network_connection;
 pub mod place;
+pub mod point_heading;
 pub mod point_not_used;
 pub mod point_role;
 pub mod point_wires;

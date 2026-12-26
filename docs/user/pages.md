@@ -44,12 +44,21 @@ which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-th
 - **Duplicate** a page: the ribbon's **Pages ▸ Duplicate**, a page's wheel, or its tick and the Book footer. The copy goes
   right after the page, with the next free number and the same title, and opens. What is drawn on it is copied as
   [Paste](drawing.md#move-turn-copy-delete) does: each device takes the next free tag and keeps its parts, and the wires,
-  texts and images come along. Cables, continuation arrows and location boxes are not copied, and the message says so. A
-  copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
+  texts and images come along. Cables, continuation arrows, location boxes and the background drawing are not
+  copied, and the message says so. A copy of a report page or a terminal plan is one more view of it. A panel layout page is not duplicated.
 - **Tick** pages (checkbox or Ctrl+click) for **Move to group**, **Duplicate** (one page) and **Delete**. Delete takes the pages with
   everything drawn on them; it is greyed while a panel layout page is ticked (that page goes with its enclosure).
 
 Each of these is one step of undo.
+
+## Page kind and page type
+
+Two things say what a page is, and both show in its properties:
+
+- **Page kind** is where its content comes from. **Drawn**: you draw it. **Panel layout**: one enclosure, to scale. Any other
+  page is generated, and its kind is what it shows: **Cover**, **BOM by location**, **Terminal plan** and the rest. A page keeps
+  the kind it was made with.
+- **Page type** is how it looks and which rules it follows.
 
 ## Page types
 
@@ -58,7 +67,7 @@ Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-lin
 zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
 fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
-A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
+A page's type is its own, else its page kind's (a cover, revision history or contents is a Cover
 sheet page; a BOM, terminal plan, cable schedule, PLC nodes, I/O list, I/O test sheet or network page is a Report page), else
 Schematic.
 
@@ -95,9 +104,13 @@ The frame and title block are derived: a click on a frame line selects nothing a
 ## Title blocks
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
-the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
-the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
-properties; nothing is drawn by hand. On A4, Letter and Legal portrait there is no room for the revision table: the
+the top), a logo box with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no.,
+Rev, Function, Location, Size, and the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the
+page's properties; nothing is drawn by hand, and a value left blank prints blank.
+
+**Settings ▸ Project info** shows a picture of the title block of the page shown, with what it prints now, also while you
+type. Each of the project's own fields is lit where it prints: click one to go to its box. A field that no title block of
+the project has says so under its box; **Edit title block** opens the block in the editor below, to add it. On A4, Letter and Legal portrait there is no room for the revision table: the
 block has the rest, **Rev** included, and a Revision history page lists the revisions.
 
 **Library ▸ Title blocks** is the editor:

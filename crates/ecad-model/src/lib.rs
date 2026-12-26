@@ -43,7 +43,8 @@ pub use crate::document::doc::definition::{
     TextSlot,
 };
 pub use crate::document::doc::device::{
-    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole, Polarity,
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_PIN_HEADING, MAX_POINT_LABEL, PinHeading, PointLabel, PointRole,
+    Polarity,
 };
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
@@ -82,6 +83,6 @@ pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
-pub use crate::objects::underlay::{DrawingMap, Underlay};
+pub use crate::objects::underlay::Underlay;
 pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldNo, UserText, UserValues};
 pub use crate::objects::wire::{End, Wire};

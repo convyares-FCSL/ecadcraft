@@ -3,7 +3,7 @@
 
 use ecad_file::chain;
 use ecad_file::pack;
-use ecad_file::schema::{BranchId, RowKind, split_asset_value, split_tx_value};
+use ecad_file::schema::{AssetRow, BranchId, RowKind, split_tx_value};
 use ecad_file::{Reader, Store, StoreError};
 use serde_json::{Value, json};
 
@@ -180,13 +180,15 @@ pub fn decode_raw(table: &str, value: &[u8]) -> Result<(Option<u8>, Value), Stri
             (Some(flag), json_of(&body))
         }
         "assets" => {
-            let (media, bytes) = split_asset_value(value).map_err(|e| e.to_string())?;
-            // A text file (a DXF) shows its first 4 kB, so the kept copy is never a black box.
-            let text = (media.starts_with("text/") || media == ecad_model::objects::underlay::DXF_MEDIA)
+            let row = AssetRow::read(value).map_err(|e| e.to_string())?;
+            let (media, bytes) = (row.media, row.bytes().map_err(|e| e.to_string())?);
+            // A text file (a DXF, a part view) shows its first 4 kB, so the kept copy is never a black box.
+            let is_text = [ecad_model::objects::underlay::DXF_MEDIA, ecad_model::objects::panel::in_3d::PART_VIEW_MEDIA].contains(&media);
+            let text = (media.starts_with("text/") || is_text)
                 .then(|| String::from_utf8_lossy(bytes.get(..bytes.len().min(ASSET_TEXT)).unwrap_or_default()).into_owned());
             match text {
-                Some(t) => (None, json!({"media_type": media, "bytes": bytes.len(), "text": t})),
-                None => (None, json!({"media_type": media, "bytes": bytes.len()})),
+                Some(t) => (Some(row.flag), json!({"media_type": media, "bytes": bytes.len(), "text": t})),
+                None => (Some(row.flag), json!({"media_type": media, "bytes": bytes.len()})),
             }
         }
         other => return Err(format!("unknown table {other}")),

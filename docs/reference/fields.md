@@ -267,13 +267,30 @@ What each one is: [PLC](../design/plc.md).
 | Channel: signal (its kind and exact name) | typed | no: it has its slot's |
 | Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |
 
+## Project
+
+What the title block and the cover print of the project. Each has one box, in **Settings ▸ Project info**, and one place
+in the built-in title block. A blank one that is required is a Checks row, `The project has no Site`.
+
+| Field | Kind | Required |
+| --- | --- | --- |
+| Project title | typed | no |
+| Project number | typed | no |
+| Drawing number | typed | no |
+| Customer | typed | no |
+| Site: where it is built for or stands | typed | no |
+| Company: who makes the drawing | typed | no |
+| Status | typed | no |
+
 ## Page
 
 | Field | Kind | Required |
 | --- | --- | --- |
 | Number | typed (identity in the book) | identity |
 | Title | typed | yes |
-| Folder, kind, page type, sheet, title block | typed | no |
+| Page kind: where its content comes from (Drawn, Panel layout, or what is generated) | set when the page is made | identity |
+| Page type: its sheet, frame, title block, zones and rules (Schematic, Single-line, Plain…) | typed | no |
+| Folder, sheet, title block | typed | no |
 | Location, function | typed | no |
 | User field 1 to 5 | user | never |
 
@@ -299,7 +316,7 @@ one of them only once it is changed.
 | Name | typed | yes |
 | Where: the whole project, a location and all in it, or between cabinets | typed | yes |
 | Columns, each with a heading of its own if wanted | typed | yes |
-| Filter: lines of a field, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
+| Filter: lines of a field or any column, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
 | Sort: up to three fields, each up or down | typed | no |
 | Group: a field, and whether each heading starts a sheet | typed | no |
 | Roll up: the level its locations are shown to | typed | no |

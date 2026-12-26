@@ -48,9 +48,9 @@ pub const TAB: &str = "library.tab";
 pub const TILE: &str = "library.browser.tile";
 /// The tree's width inside the main view.
 pub(crate) const TREE_W: f32 = 236.0;
-/// A tile's size.
+/// A tile's size: its picture, a name of two lines and its source.
 pub const TILE_W: f32 = 164.0;
-pub const TILE_H: f32 = 150.0;
+pub const TILE_H: f32 = 160.0;
 /// The filter row's height.
 pub(crate) const FILTERS_H: f32 = 40.0;
 /// The search field's width in the filter row.

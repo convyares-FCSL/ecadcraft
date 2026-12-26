@@ -149,10 +149,10 @@ impl Interactive for LengthenM {
         let size = |m: &str| Prompt::new(m, Accept::NUMBER);
         match self.ask {
             Ask::Measure => point("Select an object to measure").kw(&["DElta", "Percent", "Total", "DYnamic"]).default("DYnamic"),
-            Ask::Size(Unit::More) => size("Enter delta length").kw(&["Angle"]),
+            Ask::Size(Unit::More) => size("Enter delta length").length().kw(&["Angle"]),
             Ask::Size(Unit::MoreAngle) => size("Enter delta angle"),
             Ask::Size(Unit::Percent) => size("Enter percentage length"),
-            Ask::Size(Unit::Total) => size("Specify total length").kw(&["Angle"]),
+            Ask::Size(Unit::Total) => size("Specify total length").length().kw(&["Angle"]),
             Ask::Size(Unit::TotalAngle) => size("Specify total angle"),
             Ask::Shape => point("Select an object to change").kw(&["Undo"]),
             Ask::End(..) => point("Specify new end point"),
@@ -165,7 +165,7 @@ impl Interactive for LengthenM {
                 let kind = s.doc()?.entity(h).map(|e| e.kind.clone()).ok_or_else(|| say("no such object"))?;
                 let (length, angle) = measured(&kind)?;
                 let angle = angle.map(|a| format!(", included angle: {a:.0}")).unwrap_or_default();
-                s.echo(format!("Current length: {length:.4}{angle}"));
+                s.echo(format!("Current length: {:.4}{angle}", length * s.read_in().scale));
                 Ask::Measure
             }
             (Ask::Measure, Input::Keyword(k)) => match k.as_str() {

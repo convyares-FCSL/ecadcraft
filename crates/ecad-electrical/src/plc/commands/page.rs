@@ -125,7 +125,7 @@ pub fn page_slot(doc: &Document, slot: &str) -> Result<PageSlot, CmdError> {
 }
 
 /// The page a slot's new page goes after: `after` (a page number as shown), else the last page on
-/// which a slot of the same node is drawn, else the last schematic page.
+/// which a slot of the same node is drawn, else the last drawn page.
 ///
 /// # Errors
 /// An `after` that names no page.
@@ -153,7 +153,7 @@ pub fn after_page(doc: &Document, book: &Book, slot: DeviceId, after: Option<&st
     if let Some(p) = book.order.iter().rev().find(|p| pages.contains(p)) {
         return Ok(Some(*p));
     }
-    // Else the last schematic (not generated) page.
+    // Else the last page that is not generated.
     Ok(book.order.iter().rev().find(|p| crate::pages::generated::kind_of(doc, **p).is_none()).copied())
 }
 

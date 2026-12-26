@@ -79,6 +79,8 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | --- | --- |
 | **page** | One drawing sheet of the project. Exactly one is the **active page**, shown and editable in the page window. |
 | **page number** | The number a page is shown with, chosen by the designer (`100`, `105a`) and kept when the page moves; a page without one shows its position. |
+| **page kind** | Where a page's content comes from: **Drawn** (a person draws it), **Panel layout** (one enclosure, to scale), or one of the generated kinds, named as it is (`Cover`, `BOM by location`, `Terminal plan`…). Set when the page is made and never changed. |
+| **page type** | How a page looks and which rules it follows: its sheet, frame, title block, zones, and whether it is checked and numbered. **Schematic**, **Single-line**, **Plain**, **Report**… or one the project adds. A drawn page can have any of them, so a page is called schematic only when its type is meant. |
 | **folder** | A named group of pages in the Pages tree; folders nest (at most 8 deep). Within a folder, pages come before sub-folders. |
 | **sheet** | The paper a page is drawn on (A3 by default; A4 to A0, a US size or a custom one, landscape or portrait), with its **frame** and grid. The paper's bottom-left corner is the drawing's origin. |
 | **frame** | The border inside the paper's margins, divided into zones: **columns** from the left and **rows** from the top, over the whole frame. A new A3 project numbers columns `1`–`8` and letters rows `A`–`F`; the sheet can letter or number either. |
@@ -105,7 +107,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a wire list shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a wire list shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. What is chosen on the list on screen is the person's own and changes a report only by **Add to project** or **Update page**. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -141,10 +143,12 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
 | **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
-| **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a drawing map names the one it was built from. |
-| **underlay** (drawing from 3D) | `Underlay` | A drawing made in a 3D program, placed on a drawn page as a background: its DXF kept in the project, where it sits, its scale, and its drawing map if it has one. At most one per page. |
-| **drawing map** | `DrawingMap` | A file from the 3D program that says where each device's outline lies on the drawing's sheet, view by view, and which panel exchange file it was built from. |
-| **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF), by their hash. |
+| **exchange folder** | `Folder` | The one folder per person on a computer, `ECADCraft/3D link` in the home folder, through which panels go to the 3D program and their drawings come back; one subfolder per project. |
+| **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a panel drawing file names the one its 3D design was built from. |
+| **underlay** (background drawing) | `Underlay` | A DXF from another program shown on a page under everything else, as a plain background: its bytes kept in the project, where it sits and its scale. It names no device. At most one per page. |
+| **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF, a part view), by their hash. |
+| **in 3D** | `in_3d` | What the 3D program last said of an enclosure, a device or a panel item, kept beside ECAD's own values. Nothing fills it yet. |
+| **part view** | `Picture`, `SheetIn3d` | What is seen of one part from in front of its face, from 3D: a device's picture, or the outline of the plate or the door with its holes. |
 
 ## Power
 

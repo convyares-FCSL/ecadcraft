@@ -233,6 +233,18 @@ pub(crate) fn field_text(
     }
 }
 
+/// A caption's height with no sample page to read it from (mm).
+const CAPTION_MM: f64 = 1.8;
+
+/// Paint `text` with its capitals, `cap` px high, hung from or centred on `at`, as the page places them.
+fn paint_caps(p: &egui::Painter, at: Pos2, align: Align2, text: String, font: egui::FontId, cap: f32, ink: Color32) {
+    let galley = p.layout_no_wrap(text, font, ink);
+    let base = galley.rows.first().map_or(cap, |r| r.pos.y + r.glyphs.first().map_or(cap, |g| g.pos.y));
+    let x = align.x().align_size_within_range(galley.size().x, at.x..=at.x).min;
+    let y = if align.y() == egui::Align::Min { at.y + cap } else { at.y + cap / 2.0 };
+    p.galley(pos2(x, y - base), galley, ink);
+}
+
 /// Paint the text `value` in box `r` (screen) with `draw`; returns whether it was cut.
 fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, draw: &TextDraw, ink: Color32) -> bool {
     if value.is_empty() {
@@ -256,7 +268,7 @@ fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, 
     } else {
         ecad_widgets::style::ui_font(px * wf as f32)
     };
-    p.text(v.at(x, y), align, shown, font, ink);
+    paint_caps(p, v.at(x, y), align, shown, font, draw.size as f32 * v.k, ink);
     cut
 }
 
@@ -267,7 +279,7 @@ fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
 
 /// Paint the block's items (and their editor marks) in `v`.
 #[allow(clippy::too_many_arguments)]
-fn paint_items(
+pub(crate) fn paint_items(
     ui: &egui::Ui, v: View, d: &Draft, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
     marks: bool,
 ) {
@@ -295,9 +307,10 @@ fn paint_items(
                 let r = v.rect(at);
                 let mut gap = 0.0;
                 if let Some(l) = label.as_deref().filter(|l| !l.is_empty()) {
-                    let px = (1.8 * v.k / 0.72).max(4.0);
-                    p.text(v.at(at.x + 1.0, at.top() - 1.0), Align2::LEFT_TOP, l, ecad_widgets::style::ui_font(px), ink2);
-                    gap = 1.8 + 1.5;
+                    let mm = sample.map_or(CAPTION_MM, |s| s.input.text.caption.mm);
+                    let (cap, font) = (mm as f32 * v.k, ecad_widgets::style::ui_font((mm as f32 * v.k / 0.72).max(4.0)));
+                    paint_caps(p, v.at(at.x + 1.0, at.top() - 1.0), Align2::LEFT_TOP, l.to_string(), font, cap, ink2);
+                    gap = mm + ecad_engine::title_blocks::layout::CAPTION_GAP_MM;
                 }
                 let (value, name) = field_text(sample, sample_on, b, if_empty);
                 let c = if name { ink2 } else { colour(draw) };

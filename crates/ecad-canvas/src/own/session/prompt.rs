@@ -43,6 +43,15 @@ pub struct Says {
     pub refused: bool,
 }
 
+/// What a number asked for is a measure of. The command has it in the drawing's unit; the person sees and types it in the
+/// unit the drawing is read in ([`ReadIn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sized {
+    Length,
+    Area,
+}
+
 /// What a measuring command reads off the drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Measured {
@@ -63,9 +72,36 @@ pub struct ReadIn {
     pub scale: f64,
 }
 
+/// How X and Y are typed and shown: counted from `zero`, a point of the drawing, with `scale` of the unit typed to each of the
+/// drawing's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TypedFrom {
+    pub zero: Vec2,
+    pub scale: f64,
+}
+
+impl TypedFrom {
+    pub(crate) fn to_typed(self, p: Vec2) -> Vec2 {
+        (p - self.zero) * self.scale
+    }
+    pub(crate) fn to_drawing(self, typed: Vec2) -> Vec2 {
+        self.zero + typed / self.scale
+    }
+}
+
 impl Default for ReadIn {
     fn default() -> Self {
         ReadIn { unit: "mm", scale: 1.0 }
+    }
+}
+
+impl ReadIn {
+    /// How many of the unit read are in one of the drawing's.
+    pub(super) fn each(self, sized: Sized) -> f64 {
+        match sized {
+            Sized::Length => self.scale,
+            Sized::Area => self.scale * self.scale,
+        }
     }
 }
 
@@ -96,6 +132,10 @@ pub struct Prompt {
     pub accept: Accept,
     /// Where the rubber band starts: a typed distance, ortho and polar go from here.
     pub base: Option<Vec2>,
+    /// What is typed is measured from the base in a unit of its own, this long on the page (a millimetre of what a scaled
+    /// view shows). Then a typed point is always how far to go from the base, with `@` or without.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<f64>,
     /// The command can work with a [`Deferred`] snap here; elsewhere one arrives as the point it was picked at.
     pub deferred: bool,
     /// The base is a rectangle's first corner, so ortho leaves the opposite one alone.
@@ -107,6 +147,10 @@ pub struct Prompt {
     /// An angle round the base is asked for.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub angle: bool,
+    /// The number asked for is a length or an area of what is drawn; `None` for a count, a factor or an angle, and for a size on
+    /// the paper such as a text's height.
+    #[serde(skip)]
+    pub sized: Option<Sized>,
     /// The grip that is stretched to the point, by its shape and number: the window offers its lengths as fields.
     #[serde(skip)]
     pub grip: Option<(Handle, usize)>,
@@ -128,6 +172,11 @@ impl Prompt {
         self.base = p;
         self
     }
+    /// Typed values count from `p`, in units this long on the page (`unit`).
+    pub fn measured(mut self, p: Vec2, unit: f64) -> Self {
+        self.unit = Some(unit).filter(|u| u.is_finite() && *u > 0.0);
+        self.base(p)
+    }
     /// `p` is a rectangle's first corner (`corner`).
     pub fn corner(mut self, p: Vec2) -> Self {
         self.corner = true;
@@ -136,6 +185,16 @@ impl Prompt {
     /// Asks for a distance from the base (`distance`).
     pub fn distance(mut self) -> Self {
         self.distance = true;
+        self.length()
+    }
+    /// The number asked for is a length (`sized`).
+    pub fn length(mut self) -> Self {
+        self.sized = Some(Sized::Length);
+        self
+    }
+    /// The number asked for is an area (`sized`).
+    pub fn area(mut self) -> Self {
+        self.sized = Some(Sized::Area);
         self
     }
     /// Asks for an angle round the base (`angle`).
@@ -266,6 +325,14 @@ pub trait Interactive: Send {
     /// The value the cursor would give, as the prompt asks for it.
     fn live_value(&self, _s: &Session, _cursor: Vec2) -> Option<String> {
         None
+    }
+    /// What the command calls itself while it works on what it has now, where its own name says less.
+    fn title(&self) -> Option<&'static str> {
+        None
+    }
+    /// The shapes shown somewhere else for the cursor: where they are now is faded.
+    fn leaves(&self, _s: &Session) -> Vec<Handle> {
+        Vec::new()
     }
     /// The part of the shape `h` under the cursor that a click would change (TRIM: the piece that goes). `None`: all of it.
     fn highlight(&self, _s: &Session, _h: Handle, _cursor: Vec2) -> Option<Vec<EntityKind>> {

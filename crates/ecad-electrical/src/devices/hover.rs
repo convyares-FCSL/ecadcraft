@@ -121,7 +121,6 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
             lines.push(HoverLine { text: format!("  {}", ends.join("        ")), quiet: open });
         }
     }
-    lines.push(HoverLine::quiet(format!("id {}", c.hex())));
     lines
 }
 
@@ -130,16 +129,20 @@ pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind
     if symbol { kind_of(of) } else { ecad_model::look::TextKind::LocationLabel }
 }
 
-/// A device without a tag: its tag line, ID, and each connection point with its wire end count.
+/// A device without a tag: its tag line and each connection point with its wire end count.
 pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
+    let mut lines = footprint_lines(doc, c);
+    lines.insert(1, HoverLine::quiet(format!("id {}", c.hex())));
+    lines
+}
+
+/// A device on a panel layout page: its tag line, and each connection point with its wire end count.
+pub fn footprint_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     let component = doc.devices().get(&c);
-    let mut lines = vec![
-        HoverLine::from(format!(
-            "Device {}",
-            component.and_then(|_| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into())
-        )),
-        HoverLine::quiet(format!("id {}", c.hex())),
-    ];
+    let mut lines = vec![HoverLine::from(format!(
+        "Device {}",
+        component.and_then(|_| crate::devices::tags::tag_shown_of(doc, c)).unwrap_or_else(|| "(no tag)".into())
+    ))];
     let connection_points: Vec<(ConnectionPointId, String)> =
         doc.connection_points_of(c).map(|(t, x)| (t, x.label.as_ref().map(ToString::to_string).unwrap_or_else(|| "(no label)".into()))).collect();
     lines.push(format!("Connection points: {}", connection_points.len()).into());
@@ -150,7 +153,7 @@ pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     lines
 }
 
-/// A connection point's lens: its name, its component, its ID and the wire ends on it.
+/// A connection point's lens: its name, its component and the wire ends on it.
 pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<HoverLine> {
     let term = doc.connection_points().get(&t);
     let of = term.and_then(|x| x.device()).map_or_else(|| "(no tag)".to_string(), |c| crate::devices::tags::tag_words(doc, c));
@@ -164,7 +167,6 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Hover
         )
         .into(),
         format!("of component {of}").into(),
-        HoverLine::quiet(format!("id {}", t.hex())),
     ];
     let ends = doc.ends_at(t);
     if ends.is_empty() {
@@ -177,14 +179,10 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Hover
 }
 
 /// A device's lens with its cross-reference lines: the coil's place on a contact, the table's
-/// contacts on a coil, a main symbol's other places, before the lens's last (`id`) line.
+/// contacts on a coil, a main symbol's other places, after the lens's own lines.
 pub fn with_device_references(doc: &Document, c: DeviceId, rep: RepresentationId, mut lines: Vec<HoverLine>) -> Vec<HoverLine> {
-    let mut extra = crate::references::devices::read::contact_lines(doc, c, rep);
-    extra.extend(crate::references::devices::read::head_lines(doc, c, rep));
-    extra.extend(crate::references::devices::read::main_symbol_lines(doc, c, rep));
-    let at = lines.len().saturating_sub(1);
-    for (i, l) in extra.into_iter().enumerate() {
-        lines.insert(at + i, l);
-    }
+    lines.extend(crate::references::devices::read::contact_lines(doc, c, rep));
+    lines.extend(crate::references::devices::read::head_lines(doc, c, rep));
+    lines.extend(crate::references::devices::read::main_symbol_lines(doc, c, rep));
     lines
 }

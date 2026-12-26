@@ -141,7 +141,7 @@ pub fn page_keys(ui: &Ui, over: egui::Rect, focused: bool) -> isize {
     })
 }
 
-/// The page bar for list `id`: previous, the page numbers, next, and "Page 2 of 5" at the right. Returns the
+/// The page bar for list `id`: previous, the page numbers, next, and "Page 2 of 5" at the right where it fits. Returns the
 /// page the person chose, if they chose one.
 pub fn bar(ui: &mut Ui, id: Id, pager: Pager) -> Option<usize> {
     let ctx = ui.ctx().clone();
@@ -180,10 +180,17 @@ pub fn bar(ui: &mut Ui, id: Id, pager: Pager) -> Option<usize> {
             chosen = Some(pager.page + 1);
         }
         let of = crate::i18n::format(&ctx, "Page {page} of {pages}", &[("page", (pager.page + 1).to_string()), ("pages", pager.pages.to_string())]);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = ui.label(egui::RichText::new(&of).color(crate::color(crate::SHELL.text_3)));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &of));
-        });
+        let text = egui::RichText::new(&of).color(crate::color(crate::SHELL.text_3));
+        let words = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+        // A narrow list has the numbers, not half the words.
+        let past = (ui.max_rect().right() - ui.clip_rect().right() + space::XS).max(0.0);
+        if words.size().x + past <= ui.available_width() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(past);
+                let r = ui.label(words);
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &of));
+            });
+        }
     });
     if let Some(p) = chosen {
         set_page(&ctx, id, p);
