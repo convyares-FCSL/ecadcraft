@@ -137,6 +137,28 @@ fn a_negative_line_takes_the_minus() {
     assert!(rows.len() == 1 && rows[0].contains("-B91 is reversed"), "{rows:?}");
 }
 
+/// Between two lines the + belongs on the higher voltage; a line with no voltage typed is not compared.
+#[test]
+fn between_two_lines_the_plus_belongs_on_the_higher_voltage() {
+    let mut d = Drawn::new("reversed-two-lines");
+    let mut table = d.run("wiresettings", json!({}))["potentials"].clone();
+    for r in table.as_array_mut().unwrap().iter_mut().filter_map(Value::as_object_mut) {
+        r.retain(|_, v| !v.is_null());
+        r.entry("prefix").or_insert(json!(""));
+    }
+    table.as_array_mut().unwrap().extend([
+        json!({"name": "48V", "prefix": "48V-", "kind": "line", "supply": "48 V DC"}),
+        json!({"name": "AUX", "prefix": "AUX-", "kind": "line"}),
+    ]);
+    d.run("wiresettings", json!({"potentials": table}));
+    sensor(&mut d, "B91", 100.0, "48V", "24V");
+    sensor(&mut d, "B92", 150.0, "24V", "AUX");
+    assert_eq!(d.rows(Kind::Reversed), [""; 0], "the + on the higher line, and a line of no known voltage");
+    sensor(&mut d, "B93", 200.0, "24V", "48V");
+    let rows = d.rows(Kind::Reversed);
+    assert!(rows.len() == 1 && rows[0].contains("-B93 is reversed") && rows[0].contains("on 24V") && rows[0].contains("on 48V"), "{rows:?}");
+}
+
 #[test]
 fn a_reversed_device_is_ignored_or_the_check_turned_off() {
     let mut d = Drawn::new("reversed-ignored");

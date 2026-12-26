@@ -4,7 +4,8 @@
 //! new row's name; its **Remove** drops the selected one. A refusal shows under its cell. Kind is picked from
 //! its words. Over the table is the project's incoming supply, picked from the usual ones or typed (`setdefault`): the
 //! rows that follow it change with it, in one undo step. **Supply from** says which do, and is where one is put back to
-//! following; a supply typed in a row is the row's own. Adding one asks what it is in a circuit; a kind left blank counts
+//! following; a supply typed in a row is the row's own. Adding one asks what it is in a circuit, with what its
+//! name says first, and takes the voltage its name says; a kind left blank counts
 //! as a line, and the table says so. **Check** cleared leaves the potential out of the checks on
 //! supplies and joins. When the project cannot be changed the table is read-only and the ribbon says why.
 //!
@@ -19,6 +20,7 @@ use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, SupplyInput, Wiresettings, WiresettingsParams};
 use ecad_electrical::wires::commands::potentials::{Renamepotential, RenamepotentialParams};
 use ecad_electrical::wires::incoming::{IncomingSetting, is_earth};
+use ecad_model::connectivity::potential_names::said_by;
 use ecad_model::geometry::units::Mm2;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -146,10 +148,9 @@ fn kind_shown(r: &PotentialSetting) -> String {
     }
 }
 
-/// What a potential of this name usually is: the start table's kind for it, else a line.
+/// What a potential of this name usually is: what the name says, else a line.
 fn usual_kind(name: &str) -> ecad_model::connectivity::wiring::PotentialKind {
-    use ecad_model::connectivity::wiring::{PotentialKind, default_potentials};
-    default_potentials().into_iter().find(|p| p.name.as_str().eq_ignore_ascii_case(name)).and_then(|p| p.kind).unwrap_or(PotentialKind::Line)
+    said_by(name).kind.unwrap_or(ecad_model::connectivity::wiring::PotentialKind::Line)
 }
 
 /// Where a row's supply comes from: one of [`FROMS`], none for a row with no supply that does not follow.
@@ -572,7 +573,10 @@ impl Potentials {
         let kind = picked.or_else(|| enter.then(|| focused.unwrap_or(Some(usual))))?;
         self.asking_kind = None;
         let line = self.table_line(|rows| {
-            rows.push(PotentialRowParam { name, numbered: Some(true), kind, ..PotentialRowParam::default() });
+            // The voltage the name says goes with the kind it says.
+            let said = said_by(&name);
+            let supply = said.supply.filter(|_| kind == said.kind).map(SupplyInput::Fields);
+            rows.push(PotentialRowParam { name, numbered: Some(true), kind, supply, ..PotentialRowParam::default() });
             Ok(())
         });
         match line {

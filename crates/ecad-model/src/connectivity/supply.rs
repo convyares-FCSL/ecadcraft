@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - A row of the potentials table ([`super::wiring::PotentialDef`]) may carry a [`Supply`]; none
-//!   means not known, and nothing is inferred from the potential's name.
+//!   means not known. A DC one is filled in from the potential's name when it is made ([`super::potential_names`]).
 //! - Every voltage is the one the person typed; none is computed from another. A three-phase
 //!   supply has its line-to-line voltage and may have its line-to-neutral voltage
 //!   (`400/230 V 3~`); a single-phase supply has its line-to-neutral voltage (`230 V 1~`) and, with two
@@ -89,11 +89,6 @@ impl Supply {
         }
     }
 
-    /// Whether it is a DC supply whose line is below its return.
-    pub fn is_negative(&self) -> bool {
-        matches!(self, Supply::Dc { nominal } if nominal.0 < 0.0)
-    }
-
     /// What is wrong with it, in words: a voltage (a DC one without its sign) or frequency that is not a number above zero,
     /// or beyond [`MAX_VOLTS`] or 1 kHz; a line-to-neutral voltage not below the line-to-line.
     pub fn problem(&self) -> Option<String> {
@@ -171,7 +166,7 @@ mod tests {
         assert_eq!(split(208.0).problem(), None, "no ratio is assumed");
         assert_eq!(Supply::Dc { nominal: Volts(24.0) }.problem(), None);
         let below = Supply::Dc { nominal: Volts(-15.0) };
-        assert_eq!((below.problem(), below.is_negative(), below.to_string()), (None, true, "-15 V DC".to_string()));
+        assert_eq!((below.problem(), below.to_string()), (None, "-15 V DC".to_string()));
     }
 
     #[test]

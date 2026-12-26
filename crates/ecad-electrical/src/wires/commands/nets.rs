@@ -341,6 +341,7 @@ pub struct PotentialRowParam {
     /// What feeds it, as typed (`"400/230 V 3~ 50 Hz"`, `"230 V 1~"`, `"120/240 V 1~ 60 Hz"`, `"24 V DC"`) or as fields
     /// (`{system: "ac3", line_to_line: 400, line_to_neutral?: 230, frequency?: 50}`,
     /// `{system: "ac1", line_to_neutral: 120, line_to_line?: 240, frequency?: 60}`, `{system: "dc", nominal: 24}`).
+    /// A DC line below 0 V has its minus (`"-10 V DC"`); `"0 V DC"` makes it a return.
     /// Absent: not known. It is the potential's own, also when it is the same as the project's incoming supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
@@ -782,9 +783,14 @@ impl Generic for Wiresettings {
             .map(|rows| {
                 rows.into_iter()
                     .map(|r| {
+                        let mut kind = r.kind;
                         let supply = match r.supply {
                             None => None,
                             Some(SupplyInput::Fields(s)) => Some(s),
+                            Some(SupplyInput::Text(t)) if crate::devices::supply::is_zero(&t) => {
+                                kind = Some(wiring::PotentialKind::Return);
+                                None
+                            }
                             Some(SupplyInput::Text(t)) => Some(
                                 crate::devices::supply::read(&t)
                                     .map_err(|e| CmdError::refused(format!("{}: '{t}' does not read: {e}", r.name.trim())))?,
@@ -816,7 +822,7 @@ impl Generic for Wiresettings {
                             follows_incoming: r.follows_incoming.unwrap_or(false),
                             checked: r.checked.unwrap_or(true),
                             name_at_ends: r.name_at_ends.unwrap_or(false),
-                            kind: r.kind,
+                            kind,
                             fed_by,
                             description: r.description.unwrap_or_default(),
                             colours: r.colour.is_some() || r.cross_section.is_some(),

@@ -163,7 +163,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **spare** (A) | — | Capacity minus current drawn. |
 | **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
-| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). Power walks only line potentials and those with no kind. |
+| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
 | **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
 

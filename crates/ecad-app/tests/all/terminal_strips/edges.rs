@@ -134,7 +134,6 @@ const CHECKS: &[&str] = &[
     "power-load-missing -Q11 has no load whose current is known; not checked against its capacity of 4 A",
     "power-no-capacity -Q03 has loads but no rated current",
     "power-no-load-data 5 loads under sources have no current and no power",
-    "power-no-supply 24V has no supply typed; power on its nets gives no current",
     "power-no-supply L1 has no supply typed; power on its nets gives no current",
     "power-no-supply L2 has no supply typed; power on its nets gives no current",
     "power-no-supply L3 has no supply typed; power on its nets gives no current",

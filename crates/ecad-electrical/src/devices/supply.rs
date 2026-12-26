@@ -195,6 +195,11 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
     }
 }
 
+/// Whether a typed supply is 0 V: that potential is a return, which has no voltage of its own.
+pub(crate) fn is_zero(text: &str) -> bool {
+    text.trim_start().starts_with(['0', '+', '-']) && ecad_model::connectivity::potential_names::said_by(text).kind == Some(PotentialKind::Return)
+}
+
 /// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC`, `-15 V DC` (`3ph`, `1ph`,
 /// `AC` and a decimal comma also read). Phases and system are said, never guessed.
 ///
@@ -204,7 +209,8 @@ pub(crate) fn read(text: &str) -> Result<Supply, CmdError> {
     let mut volts: Option<(f64, Option<f64>)> = None;
     let mut hertz: Option<f64> = None;
     let (mut three, mut one, mut dc) = (false, false, false);
-    let words = pieces(text);
+    // `+24 V DC` is `24 V DC`.
+    let words = pieces(text.trim_start().trim_start_matches('+'));
     let mut i = 0;
     while let Some(w) = words.get(i) {
         i += 1;
@@ -348,6 +354,7 @@ mod tests {
             ("400 VAC 3~", "400 V 3~"),
             ("230 V 1~ 60 Hz", "230 V 1~ 60 Hz"),
             ("120/240 V 1~ 60 Hz", "120/240 V 1~ 60 Hz"),
+            ("+24 V DC", "24 V DC"),
             ("240/120 V 1ph 60 Hz", "120/240 V 1~ 60 Hz"),
             ("24 V DC", "24 V DC"),
             ("24VDC", "24 V DC"),

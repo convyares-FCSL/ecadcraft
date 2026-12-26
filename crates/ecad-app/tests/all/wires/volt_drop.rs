@@ -96,7 +96,10 @@ pub(crate) fn supplies(h: &mut H, set: &[(&str, &str)]) {
         r.retain(|_, v| !v.is_null());
         r.entry("prefix").or_insert(json!(""));
         if let Some((_, s)) = set.iter().find(|(n, _)| r["name"] == json!(n)) {
-            r.insert("supply".into(), json!(s));
+            r.remove("supply");
+            if !s.is_empty() {
+                r.insert("supply".into(), json!(s));
+            }
         }
     }
     run(h, "wiresettings", json!({"potentials": rows}));
@@ -133,6 +136,8 @@ fn a_wire_says_what_is_missing_until_its_drop_can_be_worked_out() {
     let w = wire(&mut h, "Q03:2", "S01:11");
     assert!(wires_missing(&mut h).is_empty(), "a project that rates no wire is not nagged");
     length(&mut h, w, Some("10"));
+    assert_eq!(drop_of(&mut h, w), Err(vec!["current".into()]), "24V has the supply its name says");
+    supplies(&mut h, &[("24V", "")]);
     assert_eq!(drop_of(&mut h, w), Err(vec!["current".into(), "supply".into()]));
     all_supplies(&mut h);
     draws(&mut h, "K01", Some("0.2"));

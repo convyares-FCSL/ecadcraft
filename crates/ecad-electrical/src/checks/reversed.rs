@@ -8,7 +8,8 @@
 //! - The + is wrong on a return and the − on a line, by the kind the potentials table gives them. A line whose supply is
 //!   below zero (`-15 V DC`) is the other way round: the − belongs on it, with the + on the return. A potential with no
 //!   kind, an earth, one with an AC supply, one left out of the checks and a net that comes to both kinds say nothing.
-//! - A − on one line with the + on another is a supply on top of another or a load between two lines, not a fault.
+//! - A − on one line with the + on another is a supply on top of another or a load between two lines, not a fault, as long
+//!   as the + is on the higher voltage. A line with no voltage typed is not compared with another.
 //! - One row per device, with both points in it when both are wrong: it is one mistake.
 //! - Points joined to each other are the short's row ([`super::miswired`]), not one here.
 
@@ -50,13 +51,32 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
 }
 
 /// Where a potential is against the return.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Level {
-    /// A line with a negative supply.
-    Below,
     Return,
-    /// Any other line.
-    Above,
+    /// A DC line of this voltage, below zero for a negative one.
+    Dc(f64),
+    /// A line with no voltage typed: above the return.
+    Unknown,
+}
+
+impl Level {
+    fn is_below(self) -> bool {
+        matches!(self, Level::Dc(v) if v < 0.0)
+    }
+
+    fn is_above(self) -> bool {
+        match self {
+            Level::Dc(v) => v > 0.0,
+            Level::Unknown => true,
+            Level::Return => false,
+        }
+    }
+
+    /// Whether both are lines and this one is on the lower voltage.
+    fn is_line_under(self, other: Level) -> bool {
+        matches!((self, other), (Level::Dc(a), Level::Dc(b)) if a < b)
+    }
 }
 
 /// The potential point `t` is on, as its name and its level; none when that can't be told. The nets read are added to
@@ -85,8 +105,10 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
             return None;
         }
         let level = match row.kind? {
-            PotentialKind::Line if row.supply.is_some_and(|s| s.is_negative()) => Level::Below,
-            PotentialKind::Line => Level::Above,
+            PotentialKind::Line => match row.supply {
+                Some(Supply::Dc { nominal }) => Level::Dc(nominal.0),
+                Some(Supply::Ac1 { .. } | Supply::Ac3 { .. }) | None => Level::Unknown,
+            },
             PotentialKind::Return => Level::Return,
             PotentialKind::Earth => return None,
         };
@@ -113,16 +135,19 @@ pub(super) fn reversed(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Net
         }
     }
     let any = |polarity: Polarity, at: &dyn Fn(&str, Level) -> bool| on.iter().any(|(_, p, name, level)| *p == polarity && at(name, *level));
+    // Where the − is higher than a + on another line, both are wrong.
     let plus = on.iter().find(|(_, p, _, level)| {
         *p == Polarity::Plus
-            && match level {
-                Level::Return => !any(Polarity::Minus, &|_, l| l == Level::Below),
-                Level::Below => any(Polarity::Minus, &|_, l| l != Level::Below),
-                Level::Above => false,
+            && match *level {
+                Level::Return => !any(Polarity::Minus, &|_, l| l.is_below()),
+                l if any(Polarity::Minus, &|_, m| l.is_line_under(m)) => true,
+                l => l.is_below() && any(Polarity::Minus, &|_, m| !m.is_below()),
             }
     });
     let minus = on.iter().find(|(_, p, name, level)| {
-        *p == Polarity::Minus && *level == Level::Above && !any(Polarity::Plus, &|other, l| l == Level::Above && other != name)
+        *p == Polarity::Minus
+            && (any(Polarity::Plus, &|_, l| l.is_line_under(*level))
+                || (level.is_above() && !any(Polarity::Plus, &|other, l| l.is_above() && other != name)))
     });
     let Some(first) = plus.or(minus) else { return (Vec::new(), nets) };
     if device_shorts(doc, c).iter().any(|r| matches!(r.kind, Kind::LoadShorted | Kind::SupplyShorted)) {
