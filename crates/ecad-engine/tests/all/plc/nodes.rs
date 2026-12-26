@@ -1,8 +1,9 @@
-//! PLC nodes with a CPU or coupler head,
+//! PLC nodes and their
 //! slots with one stated type and attributes, and their channels, stored and edited as fields.
 
+use ecad_model::naming::text::Text;
 use ecad_model::objects::plc::{
-    AddressStyle, AnalogSignal, DigitalSignal, NetAddress, NodeHead, PlcNode, PlcSlot, PlcType, Protocol, Signal, SystemKind,
+    AddressStyle, AnalogSignal, Coupler, Cpu, DigitalSignal, NetAddress, PlcNode, PlcSlot, PlcType, Protocol, Signal, SystemKind,
 };
 use ecad_model::{DeviceId, DeviceType, Document};
 use serde_json::json;
@@ -12,6 +13,11 @@ use crate::common::{H, id};
 fn placed(h: &mut H, symbol: &str, at: [f64; 2]) -> DeviceId {
     let v = h.run("place", json!({"symbol": symbol, "at": at})).unwrap_or_else(|e| panic!("{symbol}: {e}"));
     id::<DeviceId>(&v, "device")
+}
+
+fn placed_node(h: &mut H, symbol: &str, at: [f64; 2]) -> DeviceId {
+    let c = placed(h, symbol, at);
+    super::contracts::node_with(h, c)
 }
 
 fn node(doc: &Document, c: DeviceId) -> &PlcNode {
@@ -28,17 +34,47 @@ fn slot(doc: &Document, c: DeviceId) -> &PlcSlot {
     }
 }
 
-/// A CPU slot is a node with a CPU head, a head slot a node with a coupler; neither
-/// is a slot.
+/// A CPU and a bus coupler are slots like any other: each has a number, its own part and the full name of its place. The
+/// node is the collection they are in and has nothing but a tag, a location and a function.
 #[test]
-fn cpu_and_head_slot_numbers_are_nodes() {
+fn a_cpu_and_a_coupler_are_slots_of_the_node_they_start() {
     let mut h = H::new(0x72_c1);
     let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
     let im = placed(&mut h, "plcim", [140.0, 40.0]);
+    h.run("setprop", json!({"device": cpu.hex(), "key": "manufacturer_part_no", "value": "CPU-1"})).unwrap();
     let doc = h.doc();
-    assert!(node(&doc, cpu).head.is_cpu());
-    assert_eq!(node(&doc, im).head, NodeHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) }, "the project has one CPU");
+    assert!(slot(&doc, cpu).plc_type.is_cpu());
+    assert_eq!(slot(&doc, im).plc_type, PlcType::Coupler(Coupler { protocol: Protocol::Profinet }));
+    let nodes = [cpu, im].map(|c| slot(&doc, c).node.unwrap());
+    assert_eq!([cpu, im].map(|c| slot(&doc, c).slot_number), [Some(0), Some(0)]);
+    assert_eq!([cpu, im].map(|c| super::contracts::tag(&mut h, c)), ["-N01S00", "-N02S00"]);
+    assert_eq!(node(&doc, nodes[1]).cpu, Some(nodes[0]), "the project has one CPU");
     assert_eq!(ecad_electrical::plc::node::nodes(&doc).len(), 2);
+    let n = &doc.devices()[&nodes[0]];
+    assert!(n.main.is_none() && doc.connection_points_of(nodes[0]).next().is_none());
+    assert!(doc.representations_of(ecad_model::Subject::Device(nodes[0])).next().is_none());
+    // A CPU goes at any number of the node named, before its first slot too, and has channels of its own.
+    let v = h.run("plcadd", json!({"plc_type": "CPU", "node": "-N02", "slot_number": 7})).unwrap();
+    let second = id::<DeviceId>(&v, "device");
+    assert_eq!(slot(&h.doc(), second).slot_number, Some(7));
+    h.run("setprop", json!({"device": cpu.hex(), "key": "plc.channels", "value": "14 DI, 10 DQ"})).unwrap();
+    assert_eq!(slot(&h.doc(), cpu).channel_count(), 24);
+}
+
+/// With the setting off, a node's first slot prints its node's tag alone on a page. Lists, replies and the file have it in
+/// full, and the other slots print theirs.
+#[test]
+fn a_nodes_first_slot_can_print_without_its_number() {
+    let mut h = H::new(0x72_d1);
+    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let di = placed(&mut h, "plcdi", [140.0, 40.0]);
+    let printed = |h: &mut H| [cpu, di].map(|c| ecad_electrical::devices::tags::tag_printed_of(&h.doc(), c).unwrap());
+    assert_eq!(printed(&mut h), ["-N01S00", "-N01S01"]);
+    h.run("setdefault", json!({"key": "plc.slot.first.show", "value": "no"})).unwrap();
+    assert_eq!(printed(&mut h), ["-N01", "-N01S01"]);
+    assert_eq!(super::contracts::tag(&mut h, cpu), "-N01S00");
+    assert_eq!(slot(&h.doc(), cpu).slot_number, Some(0));
+    assert!(h.run("plcnodes", json!({})).unwrap().to_string().contains("-N01S00"));
 }
 
 /// Each PLC starter gives its slot's type and what its channels carry, with no attribute set.
@@ -86,7 +122,7 @@ fn a_new_slot_takes_the_project_channel_count() {
 #[test]
 fn setprop_writes_the_fields() {
     let mut h = H::new(0x72_c4);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
     let di = placed(&mut h, "plcdi", [140.0, 40.0]);
     let set = |h: &mut H, c: DeviceId, key: &str, value: &str| h.run("setprop", json!({"device": c.hex(), "key": key, "value": value}));
     set(&mut h, di, "plc.ch.3.text", "Pump running").unwrap();
@@ -98,7 +134,8 @@ fn setprop_writes_the_fields() {
     set(&mut h, di, "plc.addr.start.input", "10").unwrap();
     set(&mut h, cpu, "plc.network", "Line 1").unwrap();
     set(&mut h, cpu, "plc.network.address", "192.168.0.10").unwrap();
-    set(&mut h, cpu, "plc.cpu.family", "S7-1500").unwrap();
+    let own = h.doc().plc_slots(cpu).next().unwrap();
+    set(&mut h, own, "plc.cpu.family", "S7-1500").unwrap();
     set(&mut h, cpu, "plc.address.style", "iec").unwrap();
     let doc = h.doc();
     let m = slot(&doc, di);
@@ -113,7 +150,7 @@ fn setprop_writes_the_fields() {
     let s = node(&doc, cpu);
     assert_eq!(s.network.as_ref().map(|t| t.as_str()), Some("Line 1"));
     assert_eq!(s.address, NetAddress::parse("192.168.0.10"));
-    assert_eq!(s.head, NodeHead::Cpu { family: ecad_model::naming::text::Text::new("S7-1500").ok() });
+    assert_eq!(slot(&doc, own).plc_type, PlcType::Cpu(Cpu { family: Text::new("S7-1500").ok() }));
     assert_eq!(s.address_style, Some(AddressStyle::Iec));
     // The bag holds none of them.
     assert!(
@@ -144,7 +181,7 @@ fn setprop_writes_the_fields() {
 #[test]
 fn deleting_a_node_releases_its_slots() {
     let mut h = H::new(0x72_c5);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
     let di = placed(&mut h, "plcdi", [140.0, 40.0]);
     assert_eq!(slot(&h.doc(), di).node, Some(cpu));
     h.run("plcslot", json!({"slot": di.hex(), "slot_number": "5"})).unwrap();
@@ -187,7 +224,7 @@ fn a_slot_type_change_keeps_channel_data() {
 fn address_blocks_and_node_reads_are_methods() {
     use ecad_electrical::plc::address::{Addressed, Node};
     let mut h = H::new(0x72_c8);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
     let di = placed(&mut h, "plcdi", [140.0, 40.0]);
     let dq = placed(&mut h, "plcdq", [180.0, 40.0]);
     let ai = placed(&mut h, "plcai", [220.0, 40.0]);
@@ -199,7 +236,7 @@ fn address_blocks_and_node_reads_are_methods() {
     assert!(slot(&doc, di).address_block(&doc, di).is_some_and(|b| b.input.is_some() && b.output.is_none()));
     let s = node(&doc, cpu);
     let mods: Vec<DeviceId> = s.slots(&doc, cpu).into_iter().map(|(c, _)| c).collect();
-    assert_eq!(mods, [di, dq, ai], "by slot");
+    assert_eq!(mods[1..], [di, dq, ai], "by slot");
     assert_eq!(s.io_count(&doc, cpu), (20, 16), "16 DI + 4 AI in, 16 DQ out");
 }
 
@@ -209,9 +246,9 @@ fn address_blocks_and_node_reads_are_methods() {
 fn the_nodes_of_one_cpu_share_its_addresses_and_plc_variables() {
     use super::contracts::{checks_of, same_as_built};
     let mut h = H::new(0x72_c9);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
     let near = placed(&mut h, "plcdi", [140.0, 40.0]);
-    let im = placed(&mut h, "plcim", [40.0, 200.0]);
+    let im = placed_node(&mut h, "plcim", [40.0, 200.0]);
     let far = h.run("place", json!({"symbol": "plcdi", "at": [140.0, 200.0], "node": im.hex()})).unwrap();
     let far = id::<DeviceId>(&far, "device");
     let start = |h: &mut H, c: DeviceId| {
@@ -243,11 +280,11 @@ fn the_nodes_of_one_cpu_share_its_addresses_and_plc_variables() {
     same_as_built(&mut h);
 
     h.run("devicedelete", json!({"device": cpu.hex()})).unwrap();
-    assert_eq!(node(&h.doc(), im).head.cpu(), None);
+    assert_eq!(node(&h.doc(), im).cpu, None);
     assert_eq!(start(&mut h, far).0, first);
     same_as_built(&mut h);
     h.run("u", json!({})).unwrap();
-    assert_eq!(node(&h.doc(), im).head.cpu(), Some(cpu));
+    assert_eq!(node(&h.doc(), im).cpu, Some(cpu));
 }
 
 /// A tag table is of one CPU with all its nodes. An address two CPUs both have is never filled on a guess.
@@ -256,7 +293,7 @@ fn a_tag_table_goes_in_and_out_per_cpu() {
     let mut h = H::new(0x72_ca);
     let mut slots = Vec::new();
     for y in [40.0, 200.0] {
-        let cpu = placed(&mut h, "plccpu", [40.0, y]);
+        let cpu = placed_node(&mut h, "plccpu", [40.0, y]);
         let v = h.run("place", json!({"symbol": "plcdi", "at": [140.0, y], "node": cpu.hex()})).unwrap();
         slots.push(id::<DeviceId>(&v, "device"));
     }
@@ -267,7 +304,7 @@ fn a_tag_table_goes_in_and_out_per_cpu() {
     let tag = |h: &mut H, c| slot(&h.doc(), c).channel(0).and_then(|x| x.plc_variable.as_ref()).map(ToString::to_string);
     assert_eq!((tag(&mut h, slots[0]), tag(&mut h, slots[1])), (None, Some("Pump".into())));
     // A node with a coupler goes out with its CPU, whichever of the two is named.
-    let im = placed(&mut h, "plcim", [40.0, 360.0]);
+    let im = placed_node(&mut h, "plcim", [40.0, 360.0]);
     h.run("setprop", json!({"device": im.hex(), "key": "plc.cpu", "value": "-N02"})).unwrap();
     let rows = |h: &mut H, cpu: &str| h.run("plcexport", json!({"cpu": cpu})).unwrap()["rows"].as_u64();
     let im = super::contracts::tag(&mut h, im);
@@ -278,13 +315,13 @@ fn a_tag_table_goes_in_and_out_per_cpu() {
 #[test]
 fn a_cpu_copied_with_its_nodes_keeps_them_together() {
     let mut h = H::new(0x72_cb);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
-    let im = placed(&mut h, "plcim", [40.0, 200.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
+    let im = placed_node(&mut h, "plcim", [40.0, 200.0]);
     h.run("ecadduplicate", json!({"devices": [im.hex(), cpu.hex()]})).unwrap();
     let d = h.doc();
     let new: Vec<DeviceId> = ecad_electrical::plc::node::nodes(&d).into_iter().filter(|r| ![cpu, im].contains(r)).collect();
-    let (heads, others): (Vec<DeviceId>, Vec<DeviceId>) = new.into_iter().partition(|r| node(&d, *r).head.is_cpu());
-    assert_eq!(node(&d, others[0]).head.cpu(), Some(heads[0]));
+    let (heads, others): (Vec<DeviceId>, Vec<DeviceId>) = new.into_iter().partition(|r| ecad_electrical::plc::node::has_cpu(&d, *r));
+    assert_eq!(node(&d, others[0]).cpu, Some(heads[0]));
 }
 
 /// The channel `i` of slot `c` as its addresses say it: the input's, and the output's of a port.
@@ -296,7 +333,7 @@ fn addressed(h: &mut H, c: DeviceId, i: u32) -> [Option<String>; 2] {
 #[test]
 fn a_slot_has_an_input_start_and_an_output_start() {
     let mut h = H::new(0x72_cc);
-    let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+    let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
     let mut slot = |symbol: &str, x: f64| {
         let v = h.run("place", json!({"symbol": symbol, "at": [x, 40.0], "node": cpu.hex()})).unwrap();
         id::<DeviceId>(&v, "device")
@@ -321,7 +358,7 @@ fn a_slot_has_an_input_start_and_an_output_start() {
 fn a_tag_table_of_wide_values_and_ports_comes_back_the_same() {
     let build = || {
         let mut h = H::new(0x72_cd);
-        let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
+        let cpu = placed_node(&mut h, "plccpu", [40.0, 40.0]);
         let slots = [("plcai", "4"), ("plciol", "1"), ("plciol", "2"), ("plciol", "4"), ("plciol", "8")].map(|(symbol, bytes)| {
             let v = h.run("plcadd", json!({"symbol": symbol, "node": cpu.hex()})).unwrap();
             let c = id::<DeviceId>(&v, "device");

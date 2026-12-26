@@ -34,7 +34,7 @@ impl SlotPlace {
     /// The tag a new slot gets from the slot answered for it, where the project names slots by their slot number.
     pub(crate) fn slot_tag(&self, doc: &ecad_model::Document) -> Option<String> {
         let node = self.node??;
-        let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, node, None))?;
+        let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, node, None, None))?;
         ecad_electrical::plc::slot_tag_at(doc, node, slot_number)
     }
 
@@ -46,7 +46,7 @@ impl SlotPlace {
         match self.node {
             Some(Some(r)) => read(s, |p, _| {
                 let doc = p.ledger.document();
-                let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, r, None));
+                let slot_number = self.slot_number.or_else(|| node::next_free_slot(doc, r, None, None));
                 Ok(match slot_number {
                     Some(n) => format!(" in {} slot {n}", ecad_electrical::devices::tags::tag_words(doc, r)),
                     None => format!(" in {}", ecad_electrical::devices::tags::tag_words(doc, r)),
@@ -108,7 +108,7 @@ impl SlotPlace {
         let Some(Some(r)) = self.node else { return Ok(true) };
         let node = r.hex();
         let slot_number = typed.as_deref().map(str::trim);
-        let at = read(s, |p, _| node::place_target(p.ledger.document(), Some(Some(&node)), slot_number, None).map_err(ProjectError::from))
+        let at = read(s, |p, _| node::place_target(p.ledger.document(), None, Some(Some(&node)), slot_number, None).map_err(ProjectError::from))
             .map_err(other)?;
         self.slot_number = at.map(|(_, n)| n);
         Ok(true)
@@ -132,7 +132,7 @@ impl SlotPlace {
     /// The "Slot" question, the node's next free slot as default.
     pub(crate) fn slot_prompt(&self, s: &Session) -> Prompt {
         let next = match self.node {
-            Some(Some(r)) => read(s, |p, _| Ok(node::next_free_slot(p.ledger.document(), r, None))).ok().flatten(),
+            Some(Some(r)) => read(s, |p, _| Ok(node::next_free_slot(p.ledger.document(), r, None, None))).ok().flatten(),
             _ => None,
         };
         prompt("Slot", &[], next.map(|n| n.to_string()))

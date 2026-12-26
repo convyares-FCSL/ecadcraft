@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, DigitalSignal, NodeHead, PlcNode, PlcSlot, PlcType, Protocol, Signal};
+use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelSafety, Coupler, DigitalSignal, PlcNode, PlcSlot, PlcType, Protocol, Signal};
 use ecad_model::objects::signal_range::SignalRange;
 use ecad_model::{Author, Device, DeviceId, DeviceType, IdAllocator, Op};
 
@@ -16,10 +16,7 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
     let mut l = history();
     let mut ids = IdAllocator::seeded(72);
     let (r, c, cpu): (DeviceId, DeviceId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh());
-    let node = Device {
-        device_type: DeviceType::PlcNode(PlcNode { head: NodeHead::Coupler { protocol: Protocol::Ethercat, cpu: Some(cpu) }, ..PlcNode::default() }),
-        ..Device::default()
-    };
+    let node = Device { device_type: DeviceType::PlcNode(PlcNode { cpu: Some(cpu), ..PlcNode::default() }), ..Device::default() };
     let mut m = PlcSlot::new(PlcType::Mixed, vec![ChannelGroup::new(Signal::AnalogIn(AnalogSignal::Pt100), 4)]);
     // A channel with a signal of its own, and one that is not used.
     m.edit_channel(1, |c| c.signal = Some(Signal::DigitalOut(DigitalSignal::Relay)));
@@ -30,12 +27,24 @@ fn plc_fields_and_their_change_are_shown_raw_and_readable() {
         c.safety = Some(ChannelSafety::Standard);
     });
     m.node = Some(r);
+    let im: DeviceId = ids.fresh();
+    let mut head = PlcSlot::new(PlcType::Coupler(Coupler { protocol: Protocol::Ethercat }), Vec::new());
+    head.node = Some(r);
+    let coupler = Device { device_type: DeviceType::PlcSlot(head), ..Device::default() };
     let before = Device { device_type: DeviceType::PlcSlot(m.clone()), ..Device::default() };
     m.attributes.intrinsically_safe = true;
     m.slot_number = Some(3);
     let after = Device { device_type: DeviceType::PlcSlot(m), ..before.clone() };
-    l.commit(Author::User, "add", vec![Op::CreateDevice { id: r, device: node.clone() }, Op::CreateDevice { id: c, device: before.clone() }])
-        .unwrap();
+    l.commit(
+        Author::User,
+        "add",
+        vec![
+            Op::CreateDevice { id: r, device: node.clone() },
+            Op::CreateDevice { id: im, device: coupler },
+            Op::CreateDevice { id: c, device: before.clone() },
+        ],
+    )
+    .unwrap();
     l.commit(Author::User, "slot", vec![Op::ModifyDevice { id: c, before, after }]).unwrap();
     let path = written(&dir, &l);
 

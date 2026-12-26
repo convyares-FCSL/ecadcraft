@@ -345,7 +345,7 @@ pub fn slot_gives(slot: &Slot, doc: &Document) -> bool {
         "wire-types" => doc.wires().keys().any(|w| crate::reports::wire_types::is_cut(doc, *w)),
         "cable-schedule" => !doc.cables().is_empty(),
         "io-list" => doc.devices().keys().any(|c| crate::plc::node::has_channels(doc, *c)),
-        "plc-nodes" => doc.devices().keys().any(|c| crate::plc::slot_kind_of(doc, *c).is_some()),
+        "plc-nodes" => doc.devices().values().any(crate::plc::is_plc),
         _ => slot.missing_why.is_empty(),
     }
 }

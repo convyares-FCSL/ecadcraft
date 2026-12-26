@@ -5,8 +5,8 @@ use ecad_model::Word;
 use ecad_model::naming::keys::{Holder, is_reserved_on};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::plc::{
-    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, ChannelSafety, CommLink, CommRole, DigitalSignal, Drive, DriveKind, NetAddress,
-    NodeHead, PlcNode, PlcSlot, PlcType, Protocol, SafeState, Signal, SystemKind,
+    AddressStyle, AnalogSignal, Channel, ChannelGroup, ChannelKind, ChannelSafety, CommLink, CommRole, Coupler, Cpu, DigitalSignal, Drive, DriveKind,
+    NetAddress, PlcNode, PlcSlot, PlcType, Protocol, SafeState, Signal, SystemKind,
 };
 use ecad_model::objects::signal_range::{EngineeringUnit, RangeError, SignalRange};
 use ecad_model::{DeviceId, DeviceType};
@@ -28,7 +28,7 @@ fn nodes_and_slots_round_trip() {
     round_trip(&DeviceType::PlcNode(PlcNode {
         network: Text::new("Line 1").ok(),
         address: NetAddress::parse("10.0.0.7"),
-        head: NodeHead::Coupler { protocol: Protocol::Ethercat, cpu: None },
+        cpu: Some(DeviceId::from(9u128)),
         address_style: Some(AddressStyle::ByteBit),
         ..PlcNode::default()
     }));
@@ -54,6 +54,8 @@ fn nodes_and_slots_round_trip() {
     m.address.start.input = Some(12);
     round_trip(&DeviceType::PlcSlot(m));
     for t in [
+        PlcType::Cpu(Cpu { family: Text::new("S7-1500").ok() }),
+        PlcType::Coupler(Coupler { protocol: Protocol::Ethercat }),
         PlcType::IoLink,
         PlcType::Position,
         PlcType::Drive(Drive { kind: DriveKind::Servo, axes: 2 }),
@@ -79,11 +81,11 @@ fn nodes_and_slots_round_trip() {
 #[test]
 fn reading_is_strict() {
     for bad in [
-        r#"{"plc_node":{"head":{"cpu":{}},"colour":"red"}}"#,
-        r#"{"plc_node":{"head":{"gateway":{}}}}"#,
-        r#"{"plc_node":{"head":{"coupler":{"protocol":"fieldbus9"}}}}"#,
-        r#"{"plc_node":{"head":{"cpu":{}},"address":"300.1.1.1"}}"#,
-        r#"{"plc_node":{"head":{"cpu":{}},"address":"03"}}"#,
+        r#"{"plc_node":{"colour":"red"}}"#,
+        r#"{"plc_node":{"head":{"cpu":{}}}}"#,
+        r#"{"plc_slot":{"plc_type":{"coupler":{"protocol":"fieldbus9"}}}}"#,
+        r#"{"plc_node":{"address":"300.1.1.1"}}"#,
+        r#"{"plc_node":{"address":"03"}}"#,
         // A type names itself; its channels say what they carry, each a signal of one kind.
         r#"{"plc_slot":{"groups":[]}}"#,
         r#"{"plc_slot":{"plc_type":"teleport"}}"#,

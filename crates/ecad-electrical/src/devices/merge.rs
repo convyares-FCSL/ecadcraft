@@ -45,14 +45,21 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
     }
 }
 
-/// Whether two devices can be one: both are terminal strips, or neither is.
+/// Whether two devices can be one: both are terminal strips, or both PLC nodes, or neither is either.
 pub(crate) fn of_one_kind(doc: &Document, a: DeviceId, b: DeviceId) -> bool {
     let strip = |c| crate::terminal_strips::strip_of(doc, c).is_some();
-    strip(a) == strip(b)
+    let node = |c| crate::plc::edit::node_of(doc, c).is_some();
+    strip(a) == strip(b) && node(a) == node(b)
 }
 
-/// Why a terminal strip and a device that is none are not made one, and what to do instead.
-fn strip_and_other(doc: &Document, from: DeviceId, into: DeviceId) -> String {
+/// Why a PLC node or a terminal strip and a device that is none are not made one, and what to do instead.
+fn unlike(doc: &Document, from: DeviceId, into: DeviceId) -> String {
+    let node = |c| crate::plc::edit::node_of(doc, c).is_some();
+    if node(from) != node(into) {
+        let (node, other) = if node(from) { (from, into) } else { (into, from) };
+        let (node, other) = (tag_words(doc, node), tag_words(doc, other));
+        return format!("{node} is a PLC node, which is only its slots, and {other} is a device: give each its own tag.");
+    }
     let (strip, other) = if crate::terminal_strips::strip_of(doc, from).is_some() { (from, into) } else { (into, from) };
     let fuse = crate::terminal_strips::fuse_terminal_block_of(doc, other).is_some();
     let (strip, other) = (tag_words(doc, strip), tag_words(doc, other));
@@ -74,7 +81,7 @@ fn strip_and_other(doc: &Document, from: DeviceId, into: DeviceId) -> String {
 /// of a strip, which would buy a terminal block for each, and a strip's terminals have no place on a coil.
 ///
 /// # Errors
-/// A strip and a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
+/// A strip or a node and a device that is none. A label or exclusive symbol `into` already has; a pin both connectors draw on the same half; more accessories than a
 /// device holds, or more positions or jumper bars than a strip has.
 pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Merged, CmdError> {
     if from == into {
@@ -91,7 +98,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
         )));
     }
     if !of_one_kind(doc, from, into) {
-        return Err(CmdError::refused(strip_and_other(doc, from, into)));
+        return Err(CmdError::refused(unlike(doc, from, into)));
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
     let mut new_connection_point: BTreeMap<ConnectionPointId, ConnectionPointId> = BTreeMap::new();

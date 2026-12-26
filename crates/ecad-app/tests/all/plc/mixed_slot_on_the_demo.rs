@@ -1,7 +1,7 @@
 //! On the demo project, a slot whose channels are of several kinds, each with its own signal, and one marked not used:
 //! every list, page, address and check reads each channel as what it is.
 
-use super::counts_on_the_demo::{H, demo, iolist, node, pick, run, slot, view};
+use super::counts_on_the_demo::{H, controller, demo, iolist, node, pick, run, slot, view};
 use super::iolist_on_the_demo::{page_of, printed};
 use super::set_in_properties_on_the_demo::{reads, show_slot, type_over};
 use crate::canvas::mouse::{Deltas, doc};
@@ -155,7 +155,8 @@ fn a_slot_that_draws_nothing_from_the_backplane_is_known() {
     let n = node(&mut h, "plccpu", 4);
     let (di, pm) = (slot(&mut h, &n, "plcdi", 8), run(&mut h, "plcadd", json!({"symbol": "plcpm", "node": n.hex()})).unwrap());
     let pm = DeviceId::parse(pm["device"].as_str().unwrap()).unwrap();
-    run(&mut h, "setprop", json!({"device": n.hex(), "key": "rating.backplane_budget", "value": "300 mA"})).unwrap();
+    let cpu = controller(&mut h, n);
+    run(&mut h, "setprop", json!({"device": cpu.hex(), "key": "rating.backplane_budget", "value": "300 mA"})).unwrap();
     run(&mut h, "setprop", json!({"device": di.hex(), "key": "rating.backplane_current", "value": "120 mA"})).unwrap();
     pick(&mut h, n);
     assert!(reads(&h, "at least 120 mA of 300 mA"), "the power feed's is not known yet");

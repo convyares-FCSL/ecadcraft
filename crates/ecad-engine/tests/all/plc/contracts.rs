@@ -46,6 +46,20 @@ pub(crate) fn placed(h: &mut H, symbol: &str, x: f64, y: f64) -> DeviceId {
     id(&v, "device")
 }
 
+/// The node that slot `c` is in.
+pub(crate) fn node_with(h: &mut H, c: DeviceId) -> DeviceId {
+    match &h.doc().devices()[&c].device_type {
+        ecad_model::DeviceType::PlcSlot(m) => m.node.expect("in a node"),
+        other => panic!("not a slot: {other:?}"),
+    }
+}
+
+/// The node that a new CPU or bus coupler starts.
+pub(crate) fn placed_node(h: &mut H, symbol: &str, x: f64, y: f64) -> DeviceId {
+    let slot = placed(h, symbol, x, y);
+    node_with(h, slot)
+}
+
 pub(crate) fn prop(h: &mut H, c: DeviceId, k: &str) -> Option<String> {
     crate::common::plc_value(&h.doc(), c, k)
 }
@@ -293,7 +307,7 @@ pub(crate) fn drops(h: &mut H, xs: &[f64]) {
 pub(crate) const IN_XS: [f64; 8] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0];
 pub(crate) const OUT_XS: [f64; 6] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0];
 
-/// Fixture P, simplified. Page 1 "PLC CPU": `plccpu` `-N01` at (100, 200). Page 2 "Inputs": eight
+/// Fixture P, simplified. Page 1 "PLC CPU": `plccpu` at (100, 200), in the node `-N01` it starts. Page 2 "Inputs": eight
 /// drops 10 mm apart (x 100…170, y 250→150) through a terminal strip `-X01` at y 160. Page 3
 /// "Analogue": empty (cells go in space). Page 4 "ReportModels": six drops with a strip at y 160.
 /// Page 5 "IO-Link": empty.
@@ -312,7 +326,7 @@ pub(crate) fn fixture_p(seed: u64) -> P {
     let cpu_page = h.first_page();
     h.run("renamepage", json!({"page": cpu_page.hex(), "title": "PLC CPU"})).unwrap();
     let r = h.run("place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let node: DeviceId = id(&r, "device");
+    let node: DeviceId = id(&r, "node");
     let inputs: PageId = id(&h.run("newpage", json!({"title": "Inputs"})).unwrap(), "page");
     h.activate(inputs);
     drops(&mut h, &IN_XS);

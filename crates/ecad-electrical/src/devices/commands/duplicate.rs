@@ -279,9 +279,9 @@ fn duplicate_devices(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh,
         .collect();
     for op in &mut to.ops {
         if let Op::CreateDevice { device: Device { device_type: DeviceType::PlcNode(s), .. }, .. } = op
-            && let Some(cpu) = s.head.cpu().and_then(|c| copies.get(&c))
+            && let Some(cpu) = s.cpu.and_then(|c| copies.get(&c))
         {
-            s.head.set_cpu(Some(*cpu));
+            s.cpu = Some(*cpu);
         }
     }
     Ok((to.ops, made))

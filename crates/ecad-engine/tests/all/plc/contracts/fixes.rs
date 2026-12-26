@@ -7,24 +7,24 @@ use serde_json::{Value, json};
 
 use crate::common::{H, id};
 use crate::plc::contracts::by_tag;
-use crate::plc::contracts::{placed, prop};
+use crate::plc::contracts::{placed, placed_node, prop};
 
 fn node_of(h: &mut H, c: DeviceId) -> Option<String> {
     prop(h, c, "plc.node")
 }
 
-/// A CPU `-N01` with two DI slots in slots 1 and 2, and a contact-only device `-K01` (no head).
-fn node_and_contact(seed: u64) -> (H, DeviceId, Vec<DeviceId>, DeviceId) {
+/// A node `-N01` with a CPU and two DI slots in slots 1 and 2, and a node `-N02` with a bus coupler.
+fn two_nodes(seed: u64) -> (H, DeviceId, Vec<DeviceId>, DeviceId) {
     let mut h = H::new(seed);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     let slots = vec![placed(&mut h, "plcdi", 100.0, 400.0), placed(&mut h, "plcdi", 140.0, 400.0)];
-    let k = placed(&mut h, "no", 300.0, 400.0);
+    let k = placed_node(&mut h, "plcim", 300.0, 400.0);
     (h, cpu, slots, k)
 }
 
 #[test]
 fn merging_a_node_by_tag_re_points_its_slots_in_the_same_transaction() {
-    let (mut h, cpu, slots, k) = node_and_contact(4581);
+    let (mut h, cpu, slots, k) = two_nodes(4581);
     let ktag = crate::plc::contracts::tag(&mut h, k);
     let before = h.head();
     h.run("setprop", json!({"device": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap();
@@ -32,7 +32,7 @@ fn merging_a_node_by_tag_re_points_its_slots_in_the_same_transaction() {
     let d = h.doc();
     assert!(!d.devices().contains_key(&cpu), "the node device merged away");
     for c in &slots {
-        assert_eq!(node_of(&mut h, *c), Some(k.hex()), "re-pointed to the device that took the node body");
+        assert_eq!(node_of(&mut h, *c), Some(k.hex()), "re-pointed to the node it went into");
     }
     assert!(crate::plc::contracts::checks_of(&mut h, "node-missing").is_empty());
     let r = h.run("plcnodes", json!({})).unwrap();
@@ -44,10 +44,22 @@ fn merging_a_node_by_tag_re_points_its_slots_in_the_same_transaction() {
     }
 }
 
+/// A node is only its slots: it is not made one with a device that has terminals.
+#[test]
+fn a_node_does_not_merge_with_a_device() {
+    let (mut h, cpu, ..) = two_nodes(4583);
+    let k = placed(&mut h, "no", 300.0, 300.0);
+    let ktag = crate::plc::contracts::tag(&mut h, k);
+    let before = h.head();
+    let e = h.run("setprop", json!({"device": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap_err();
+    assert!(e.contains("-N01 is a PLC node"), "{e}");
+    assert_eq!(h.head(), before);
+}
+
 #[test]
 fn make_them_one_re_points_the_slots_too() {
     // Make them one (a branch merge's tag clash) runs `plan_merge`: the same ops.
-    let (mut h, cpu, slots, k) = node_and_contact(4582);
+    let (mut h, cpu, slots, k) = two_nodes(4582);
     let d = h.doc();
     let ops = h.cfg(|p| ecad_electrical::devices::merge::plan_merge(&d, &mut p.ids, cpu, k)).unwrap().ops;
     for c in &slots {

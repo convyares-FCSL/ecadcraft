@@ -1,7 +1,8 @@
 # PLC nodes, slots and signals
 
-ECAD keeps a PLC as devices: a **node** is headed by its CPU or bus coupler and holds numbered **slots**, each of one
-**PLC type** (`DI`, `AO` …), and a slot has **channels**. Every channel has an address, a pin per role, a
+ECAD keeps a PLC as devices: a **node** is a collection of numbered **slots**, each of one **PLC type** (`CPU`, `DI`,
+`AO` …), and a slot has **channels**. The CPU or bus coupler is a slot like any other, with its own number, part, terminals
+and channels; the node itself has a tag, a location and a function, and nothing to buy or wire. Every channel has an address, a pin per role, a
 description, a PLC variable and a safe state. The node overview, the I/O list and the PLC pages are read off
 the project; nothing on them is stored.
 
@@ -9,19 +10,23 @@ Words used here are in the [glossary](../reference/glossary.md).
 
 ## Nodes and slots
 
-1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It is a node (`-N01`). A bus coupler
-   (`plcim`) makes a remote I/O node of its own, with a coupler head. While the project has one CPU, a new coupler
+1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It starts a node (`-N01`) and is its slot 0
+   (`-N01S00`). A bus coupler (`plcim`) starts a remote I/O node of its own in the same way. A tag typed while placing
+   either names the node. While the project has one CPU, a new coupler
    belongs to it: see [The CPU of a node](#the-cpu-of-a-node). No page is added by itself:
    while the book has no **PLC nodes** page, the place line says where to add it (**Project ▸ PLC ▸
    Add to project**, see [Pages](pages.md#generated-pages)).
    To draw a CPU as your part looks, use **Edit symbol** on the built-in one in the Library, label its connection
-   points as the part's terminals are printed (`X1 P1`), and place that symbol: one placement makes the node, with those
-   terminals.
+   points as the part's terminals are printed (`X1 P1`), and place that symbol: one placement makes the CPU, with those
+   terminals, and its node.
 2. Place a slot's body (search `card`: `plcdi`, `plcdq`, `plcai`, `plcao`, `plcrtd`, `plciol`, `plcps`,
    `plcpm`, `plccm`). ECAD asks **Node** (the node of the last slot placed, else the only node; `None`
    for no node) and **Slot** (the next free one): Enter, Enter takes both. A number already taken is refused
    with the slot that has it and the next free number.
-3. A slot in a node is tagged by its node and its number, `-N01S02`.
+3. A slot in a node is tagged by its node and its number, `-N01S02`. To print a node's first slot as the node alone
+   (`-N01` for `-N01S00`), untick Settings ▸ Standards ▸ PLC ▸ **Show the first slot's number on the drawing**
+   (`setdefault {"key": "plc.slot.first.show", "value": "no"}`). It changes the pages only: lists, files and commands always
+   have the full tag.
 
 The tag is the same everywhere: on the drawing, in every list and in what a command answers, and a command takes it too.
 It is the node's tag and then the **Slot name in its node** (`plc.slot.name`, `S{slot_number:02}`), so it follows when the
@@ -224,10 +229,10 @@ The **PLC** workspace (Ctrl+4) has two tabs, **PLC** and **Network**. The PLC ta
 node down to its channels. Each panel has a grip at its head's left (drag it up or down to reorder the
 panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arrangement is remembered.
 
-- **Node**: one small tile per node (its tag, what its head is, where it is and its network address),
-  then **Add a node**, which asks what heads it: **CPU** or **Bus coupler**. It is added on no page and listed under
+- **Node**: one small tile per node (its tag, its CPU or coupler, where it is and its network address),
+  then **Add a node**, which asks what its first slot is: **CPU** or **Bus coupler**. It is added on no page and listed under
   **Not on a page yet** until **Make its page** draws it. Pick a node to see its slots. An arrow at each end pages along when there are many.
-- **Slots**: one tile per slot of the picked node, the head first (its place is called **Head**) and the next free slot last.
+- **Slots**: one tile per slot of the picked node, by number, its CPU or coupler included, and the next free slot last.
   **Add a slot** on the free slot (or **Add slot** on the ribbon) opens the list of PLC types and puts a slot
   of the one picked there on no page. Until it is drawn its **PLC type** in Properties can change to any other: it keeps its
   channels, or says why it cannot (a power supply has none).
@@ -237,7 +242,7 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
   check. A slot with more than 16 channels ends in a count of the rest. The mark beside the tag goes to
   the slot's page, or makes its page when it is not drawn yet. **…** ▸ **Two rows** lays a long node out
   in two rows. The head line says how many slots are used of those the node has beside its
-  head: a full node of 32 reads `32 / 32`.
+  CPU or coupler: a full node of 32 reads `32 / 32`.
 - **Channels**: every channel of the picked slot, spare ones too. **Address**, **PLC variable**, **Description** and
   **Safe state** are set here (a safe state is typed as its word); **Channel type** (what
   the channel is, `DI`, whatever its slot's type) and **Signal** are
@@ -249,10 +254,10 @@ panels) and **…** at its right (**Move up**, **Move down**, **Fold**); the arr
 **Properties** follows the level picked last:
 
 - A **node** shows its tag, description, location and function, its **Network**, **Address** and, with a bus coupler,
-  **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **Backplane current supplied** (mA) are typed here too,
-  from the head's datasheet: see [Datasheet fields](#datasheet-fields).
+  **CPU** (typed here), its [addresses](#addresses) and what it holds. **Slot limit** and **First slot** (the number it counts from) are typed here too. A node has no part
+  and no symbol: they are its slots'.
 - A **slot** shows the same layout as any device: **Identity** (**Tag**, **Description**, **PLC type**, **Channels**, **Channel addresses** for a slot of several kinds, **Safety**,
-  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style** and **Backplane current**), **Parts (BOM)** and **Symbol** (how
+  **Node**, **Slot**, **First input byte** and **First output byte** (those the slot has), each typed as `%Q4.0` or `4`, empty for automatic, **Address style**, and **Backplane current** or, on a CPU or a coupler, **Backplane current supplied**), **Parts (BOM)** and **Symbol** (how
   many of its channels are drawn, a go-to, and **Draw the missing channel**). Tick **Safety-rated** for a safety-rated
   slot; unticked is "not stated", not "no". When its part (the library symbol it is made from) states it, the row
   reads **Safety-rated**, `from the part`, and cannot be taken off here.
@@ -302,7 +307,8 @@ the channel; Tag, Symbol, Function and Location of the device it is for.
   no slot. The preview shows it as node / slot / channel.
 - **A slot the node has not** is added when its rows give one PLC type (`DI`, `DQ`, `AI` …). The preview lists the slots it
   adds, with their channels. Rows of one slot that say different types add nothing: add that slot first.
-- **A node** is added by a row with its tag and the PLC type `CPU` (or `coupler`).
+- **A node** is added by a row with its tag, the PLC type `CPU` (or `coupler`) and no Slot, together with that CPU or
+  coupler as its slot 0.
 - **The device** in the Tag column is made when the project has not got it, and waits to be placed. A channel with no
   description of its own takes the device's tag, so the drawing says what is wired to it. ECAD reads which device a
   channel belongs to from the wires, so that is the only place the list's pairing is kept.
@@ -332,12 +338,12 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 - **Make its page** (on a tile, or **Detail page…** in the PLC group): a new page after the node's last
   slot page, titled `-N01S02 DQ 16`, with every channel not yet drawn and the slot body. Output slots are
-  drawn upside down, points on the bottom edge. A node's page has its CPU or bus coupler, and goes after the last
-  page one of its slots is drawn on.
+  drawn upside down, points on the bottom edge. A CPU or bus coupler is drawn the same way; a node has no page of
+  its own, being only its slots.
 - **PLC nodes** (generated): per node its tiles in ink, each slot's tag under it, and its place or `not drawn`.
 - **I/O list** (generated): one ruled table per slot, laid out for A3, to wire and test from.
-  - Over each node's slots: `Node -N01 · Head CPU · Location +CP1 · Network Line 1 · Address 192.168.0.10 ·
-    Manufacturer Acme`, said again at the top of each sheet the node goes on to; what is not set is left out.
+  - Over each node's slots: `Node -N01 · Location +CP1 · Network Line 1 · Address 192.168.0.10`,
+    said again at the top of each sheet the node goes on to; what is not set is left out.
   - Over each slot: `Slot 2 · -N01S02 · DQ 16 · Acme · <manufacturer part no> · 9 used, 1 reserved, 6 spare`; one of several
     kinds reads `4 DI, 2 DQ, 2 AI` in place of `DQ 16`. A slot
     longer than a sheet goes on with `(continued)`.
@@ -350,29 +356,29 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
 - A release writes ` IO list.csv` and `PLC nodes.csv` beside the other lists, or leaves them out when the project has
-  no PLC slots. `PLC nodes.csv` has a row for each node head and slot: **Node**, **Slot**, **Tag**, **PLC type**
+  no PLC slots. `PLC nodes.csv` has a row for each slot, CPUs and couplers included: **Node**, **Slot**, **Tag**, **PLC type**
   (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`
   has a row for each channel with the page's columns, its node and its slot on every row to filter by, and **State**,
   **Typed**, **Drawn**, **Channel type** and **Marked not used** after them; a channel with several wires has their numbers in one cell, `12, 14`. See [Releases](releases.md).
 
 ## Datasheet fields
 
-A node takes **Supply**, **Backplane current supplied** and **Power**; a slot takes **Backplane current**.
+A CPU or a coupler takes **Supply**, **Backplane current supplied** and **Power**; any slot takes **Backplane current**.
 They show in the inspector's Device tab and a BOM rating column; there is no rating line.
 
-A node's slots are checked against what its head can hold and supply, wherever the values are typed. A slot numbered
+A node's slots are checked against what it can hold and what its CPU or coupler supplies, wherever the values are typed. A slot numbered
 past the **Slot limit** is `Slot number its node does not have`. The slots' backplane currents are summed under
-**Backplane current**: more than the head supplies is an error, and near it a warning, as for any supply
+**Backplane current**: more than the slots of the node supply is an error, and near it a warning, as for any supply
 ([Power](power.md)). While a slot's current is not known the sum reads `at least 220 mA of 300 mA, the slots whose current
 is known`, and Checks says the node is not checked against its load. A slot that draws nothing, such as a power feed, says
 so with `0 mA`. Only a slot's backplane current counts: what it draws
 from its field supply is a load of that supply. The backplane is not a second source beside that supply: only a slot
 wired to two supplies is a `Load fed by two sources`.
 
-The head of a node's and a slot's Properties shows what Checks says of it, the worst first.
+The top of a node's and a slot's Properties shows what Checks says of it, the worst first.
 
 A slot's heat
-loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A node also takes a CPU family, a network and network address (`192.168.0.10`), and a slot a
+loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A CPU also takes a family, a node a network and network address (`192.168.0.10`), and a slot a
 signal, a protocol (communication modules) and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
 

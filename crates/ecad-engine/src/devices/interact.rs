@@ -310,6 +310,12 @@ impl Place {
                         {
                             t
                         }
+                        // A CPU or a coupler starts a node, which takes the tag.
+                        None if ecad_electrical::plc::node::SlotKind::of_symbol(sym)
+                            .is_some_and(ecad_electrical::plc::node::SlotKind::starts_node) =>
+                        {
+                            p.indexes.tag_high.peek(doc, &ecad_electrical::plc::node::prefix(doc))?
+                        }
                         None => p.indexes.tag_high.peek(doc, &ecad_electrical::devices::prefix_for(doc, sym))?,
                     };
                     // The contacts it is given, and the first contact's numbers from them.

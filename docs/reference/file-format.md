@@ -522,11 +522,13 @@ Each field is left out while empty.
   Both have `address_style`
   (`byte.bit`, `iec`, `percent`, `slot` or `none`). Each is left out when it follows the project's (a slot's
   `address_style`, its node's). A node's `start` left out goes on after the CPU's nodes before it.
-- A node's `head` is `{"cpu": {"family"?}}` or `{"coupler": {"protocol", "cpu"?}}`. A coupler's `cpu` is the ID of the
-  node whose CPU it belongs to, left out when it is on its own.
-- A slot's `plc_type` is one value: a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
+- A node has no symbol, part or connection points: its slots, the CPU or coupler among them, are devices of their own. Its
+  `cpu` is the ID of the node whose CPU it belongs to, left out when it is on its own or has a CPU slot.
+- A slot's `plc_type` is one value: `{"cpu": {"family"?}}`, `{"coupler": {"protocol"}}`, a word (`digital_in`, `digital_out`, `analog_in`, `analog_out`, `mixed`, `io_link`,
   `position`, `measurement`, `safety_logic`) or one with data (`{"drive": …}`, `{"communication": …}`,
   `{"system": "power_feed"}`, `{"custom": "<name>"}`).
+- A slot has its own `supply`, `power`, `backplane_budget` (what it supplies to its node) and `backplane_current` (what it
+  draws), each left out when not said.
 - A slot's `groups` (left out when it has no channels) are each `{"signal", "count", "channels"}`. A `signal` says which
   kind of channel it is and exactly what it carries: `{"digital_in": "dc24v"}`, `{"analog_in": "pt100"}`,
   `{"analog_in": {"custom": "0..50 mV"}}`, `"io_link"`.

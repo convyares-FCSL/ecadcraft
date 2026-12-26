@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 use crate::language::Language;
 use crate::symbols::StarterKey;
 use ecad_model::objects::plc::{ChannelKind, Drive, DriveKind, PlcType as Stated, Signal};
-use ecad_model::{DeviceId, Document, Op};
+use ecad_model::{Device, DeviceId, Document, Op};
 
 use crate::plc::edit;
 
@@ -39,8 +39,7 @@ pub const MAX_SLOT: u32 = ecad_model::objects::plc::MAX_SLOT as u32;
 /// The most channels a slot has.
 pub const MAX_CHANNELS: u32 = ecad_model::objects::plc::MAX_CHANNELS as u32;
 
-/// What a slot or a node's head is, without its data: its stated type ([`ecad_model::objects::plc::PlcType`]) one for
-/// one, or its [`ecad_model::objects::plc::NodeHead`].
+/// What a slot is, without its data: its stated type ([`ecad_model::objects::plc::PlcType`]) one for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SlotKind {
     Cpu,
@@ -162,14 +161,15 @@ impl SlotKind {
         }
     }
 
-    /// Whether placing starter `s` joining no device (`joins` false) makes a new slot: a slot body
-    /// that is not a node.
+    /// Whether placing starter `s` joining no device (`joins` false) makes a new slot that goes in a node there is: a CPU
+    /// or a coupler starts a node of its own unless one is named.
     pub fn new_slot(s: &crate::symbols::Starter, joins: bool) -> bool {
-        SlotKind::of_symbol(s).is_some_and(|t| !t.is_head()) && !joins
+        SlotKind::of_symbol(s).is_some_and(|t| !t.starts_node()) && !joins
     }
 
-    /// Whether a device of this type is a node (a CPU or a head slot).
-    pub fn is_head(self) -> bool {
+    /// Whether a new slot of this type starts a node of its own when none is named, and is not counted among the slots
+    /// its node can have: a CPU or a coupler.
+    pub fn starts_node(self) -> bool {
         matches!(self, SlotKind::Cpu | SlotKind::Im)
     }
 
@@ -209,7 +209,7 @@ impl SlotKind {
     /// Whether a slot of this type can have channels of any kind, each saying its own: a slot that becomes one keeps
     /// those it has.
     pub fn keeps_channels(self) -> bool {
-        matches!(self, SlotKind::Mixed | SlotKind::Drive | SlotKind::SafetyLogic | SlotKind::Custom)
+        matches!(self, SlotKind::Cpu | SlotKind::Im | SlotKind::Mixed | SlotKind::Drive | SlotKind::SafetyLogic | SlotKind::Custom)
     }
 
     /// The registry entry of its built-in channel count (`plc.<type>.channels`).
@@ -304,14 +304,15 @@ pub fn node_ref(doc: &Document, c: DeviceId) -> NodeRef {
     }
 }
 
-/// Whether node `r` has a CPU at its head.
-fn has_cpu(doc: &Document, r: DeviceId) -> bool {
-    edit::node_of(doc, r).is_some_and(|s| s.head.is_cpu())
+/// Whether one of node `r`'s slots is a CPU.
+pub fn has_cpu(doc: &Document, r: DeviceId) -> bool {
+    edit::node_of(doc, r).is_some() && doc.plc_slots(r).any(|c| edit::slot_of(doc, c).is_some_and(|m| m.plc_type.is_cpu()))
 }
 
-/// What node `r` names as its CPU: `Missing` when it is not a node with a CPU.
+/// What node `r` names as its CPU: `Missing` when it is not a node with a CPU. A node with a CPU of its own is controlled
+/// by that one, whatever it names.
 pub fn cpu_ref(doc: &Document, r: DeviceId) -> NodeRef {
-    match edit::node_of(doc, r).and_then(|s| s.head.cpu()) {
+    match edit::node_of(doc, r).and_then(|s| s.cpu).filter(|_| !has_cpu(doc, r)) {
         None => NodeRef::None,
         Some(c) if has_cpu(doc, c) => NodeRef::Node(c),
         Some(c) => NodeRef::Missing(c),
@@ -329,7 +330,7 @@ pub fn cpu_of(doc: &Document, r: DeviceId) -> DeviceId {
 /// The nodes of the CPU of node `cpu`, itself first and the others by tag.
 pub fn nodes_of(doc: &Document, cpu: DeviceId) -> Vec<DeviceId> {
     let mut v: Vec<(String, DeviceId)> = if has_cpu(doc, cpu) {
-        doc.plc_nodes(cpu).filter(|n| *n != cpu).map(|n| (crate::devices::tags::tag_words(doc, n), n)).collect()
+        doc.plc_nodes(cpu).filter(|n| *n != cpu && !has_cpu(doc, *n)).map(|n| (crate::devices::tags::tag_words(doc, n), n)).collect()
     } else {
         Vec::new()
     };
@@ -339,9 +340,16 @@ pub fn nodes_of(doc: &Document, cpu: DeviceId) -> Vec<DeviceId> {
 
 /// The project's node with a CPU, when it has exactly one.
 pub(crate) fn only_cpu(doc: &Document) -> Option<DeviceId> {
-    let mut cpus = doc.devices().iter().filter(|(_, d)| matches!(&d.device_type, ecad_model::DeviceType::PlcNode(s) if s.head.is_cpu()));
-    let (first, _) = cpus.next()?;
-    cpus.next().is_none().then_some(*first)
+    let cpus: BTreeSet<DeviceId> = doc
+        .devices()
+        .values()
+        .filter_map(|d| match &d.device_type {
+            ecad_model::DeviceType::PlcSlot(m) if m.plc_type.is_cpu() => m.node,
+            _ => None,
+        })
+        .filter(|r| edit::node_of(doc, *r).is_some())
+        .collect();
+    cpus.first().copied().filter(|_| cpus.len() == 1)
 }
 
 /// Slot `c`'s slot, when it has one.
@@ -367,12 +375,19 @@ pub(crate) fn slot_range(doc: &Document, node: DeviceId) -> (u32, u32) {
     (first, n.min(MAX_SLOT))
 }
 
+/// The first and last number a slot of type `ty` can have in `node`: a CPU or a coupler can stand before the node's first
+/// slot, at 0.
+pub(crate) fn places(doc: &Document, node: DeviceId, ty: Option<SlotKind>) -> (u32, u32) {
+    let (first, n) = slot_range(doc, node);
+    (if ty.is_some_and(SlotKind::starts_node) { 0 } else { first }, first.saturating_add(n).saturating_sub(1))
+}
+
 /// Slot `c`'s channel count, over all its channel groups.
 pub fn channel_count(doc: &Document, c: DeviceId) -> u32 {
     edit::slot_of(doc, c).map_or(0, ecad_model::objects::plc::PlcSlot::channel_count)
 }
 
-/// The nodes of the project, by tag (the order every list uses). Reads every component's head;
+/// The nodes of the project, by tag (the order every list uses). Reads every component;
 /// for prompts and commands, not per frame.
 pub fn nodes(doc: &Document) -> Vec<DeviceId> {
     let mut v: Vec<(String, DeviceId)> =
@@ -400,11 +415,11 @@ pub(crate) fn holder_of_slot(doc: &Document, node: DeviceId, slot_number: u32, e
     slots_naming(doc, node).into_iter().find(|(c, s)| *s == Some(slot_number) && Some(*c) != except).map(|(c, _)| c)
 }
 
-/// The lowest free slot of `node`, `except` not counting as holding one.
-pub fn next_free_slot(doc: &Document, node: DeviceId, except: Option<DeviceId>) -> Option<u32> {
+/// The lowest number of `node` free for a slot of type `ty`, `except` not counting as holding one.
+pub fn next_free_slot(doc: &Document, node: DeviceId, ty: Option<SlotKind>, except: Option<DeviceId>) -> Option<u32> {
     let taken: BTreeSet<u32> = slots_naming(doc, node).into_iter().filter(|(c, _)| Some(*c) != except).filter_map(|(_, s)| s).collect();
-    let (first, n) = slot_range(doc, node);
-    (first..first.saturating_add(n)).find(|s| !taken.contains(s))
+    let (first, last) = places(doc, node, ty);
+    (first..=last).find(|s| !taken.contains(s))
 }
 
 /// The words for a node whose `n` slots are all taken.
@@ -424,7 +439,7 @@ pub(crate) struct FreeSlots {
 }
 
 impl FreeSlots {
-    /// The free slots of `node`.
+    /// The free slots of `node`, but for a CPU or a coupler.
     pub(crate) fn of(doc: &Document, node: DeviceId) -> FreeSlots {
         let (first, slots) = slot_range(doc, node);
         let taken = doc.plc_slots(node).filter_map(|c| slot_number_of(doc, c)).collect();
@@ -492,7 +507,7 @@ pub(crate) fn summary<'a>(lang: Language, ty: SlotKind, name: &str, has_channels
 /// The refusal of a taken slot, with the way out.
 pub(crate) fn taken_words(doc: &Document, node: DeviceId, slot_number: u32, holder: DeviceId) -> String {
     // The slot's own slot counts as taken: Enter offers a slot it is not in.
-    let next = next_free_slot(doc, node, None).map_or_else(|| "none is free".to_string(), |s| s.to_string());
+    let next = next_free_slot(doc, node, None, None).map_or_else(|| "none is free".to_string(), |s| s.to_string());
     format!(
         "Slot {slot_number} of {} holds {} ({}). Pick another slot, or Enter for the next free one ({next}).",
         crate::devices::tags::tag_words(doc, node),
@@ -526,7 +541,7 @@ pub(crate) fn release_slots(doc: &Document, node: DeviceId, except: &BTreeSet<De
         n += 1;
     }
     for c in doc.plc_nodes(node).filter(|c| !except.contains(c)) {
-        edit::node(doc, &mut ops, c, |s| s.head.set_cpu(None));
+        edit::node(doc, &mut ops, c, |s| s.cpu = None);
     }
     (ops, n)
 }
@@ -542,13 +557,14 @@ pub(crate) fn released_words(n: usize) -> String {
 /// Nothing of that name, or it is not a node.
 pub fn node_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let c = crate::devices::tags::device_named(doc, t)?;
-    if !edit::node_of(doc, c).is_some() {
-        return Err(CmdError::refused(format!(
-            "{} is not a node: a node is headed by a CPU or a bus coupler.",
-            crate::devices::tags::tag_words(doc, c)
-        )));
+    if edit::node_of(doc, c).is_some() {
+        return Ok(c);
     }
-    Ok(c)
+    let who = crate::devices::tags::tag_words(doc, c);
+    Err(CmdError::refused(match edit::slot_of(doc, c).and_then(|s| s.node) {
+        Some(n) => format!("{who} is a slot, not a node: its node is {}.", crate::devices::tags::tag_words(doc, n)),
+        None => format!("{who} is not a node."),
+    }))
 }
 
 /// A slot named by `t`: a hex ID or a tag, of a device that is a slot (not a node).
@@ -558,12 +574,10 @@ pub fn node_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
 pub(crate) fn slot_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
     let c = crate::devices::tags::device_named(doc, t)?;
     match crate::plc::slot_kind_of(doc, c) {
-        Some(t) if t.is_head() => Err(CmdError::refused(format!(
-            "{} is a {}: it heads a node and is not one of its slots.",
-            crate::devices::tags::tag_words(doc, c),
-            t.noun()
-        ))),
         Some(_) => Ok(c),
+        None if edit::node_of(doc, c).is_some() => {
+            Err(CmdError::refused(format!("{} is a PLC node, not one of its slots.", crate::devices::tags::tag_words(doc, c))))
+        }
         None => Err(CmdError::refused(format!("{} is not a PLC slot.", crate::devices::tags::tag_words(doc, c)))),
     }
 }
@@ -592,7 +606,7 @@ pub fn default_node(doc: &Document, slot: Option<DeviceId>) -> Result<DeviceId, 
 ///
 /// # Errors
 /// Anything else, in words.
-pub(crate) fn read_slot_number(text: &str) -> Result<u32, CmdError> {
+pub fn read_slot_number(text: &str) -> Result<u32, CmdError> {
     crate::fields::plc_slot_number(text)
         .ok()
         .filter(|n| *n <= MAX_SLOT)
@@ -608,14 +622,15 @@ pub(crate) fn plan_slot(doc: &Document, slot: DeviceId, node: Option<DeviceId>, 
         Some(r) => r,
         None => default_node(doc, Some(slot))?,
     };
-    let (first, n) = slot_range(doc, node);
-    let last = first.saturating_add(n).saturating_sub(1);
+    let ty = crate::plc::slot_kind_of(doc, slot);
+    let (first, last) = places(doc, node, ty);
+    let n = slot_range(doc, node).1;
     let node_words = crate::devices::tags::tag_words(doc, node);
     let slot_number = match slot_number {
         Some(s) => s,
         // `slot_number` absent is the next free one; the slot's own number
         // counts as taken, so a slot already in the node moves.
-        None => next_free_slot(doc, node, None).ok_or_else(|| {
+        None => next_free_slot(doc, node, ty, None).ok_or_else(|| {
             CmdError::refused(format!("{node_words}'s {n} slots are all taken. Raise its slot count (plc.slots), or pick another node."))
         })?,
     };
@@ -649,14 +664,14 @@ pub fn place_words(doc: &Document, slot: DeviceId) -> String {
     }
 }
 
-/// Where a slot body `place`d goes: `node` (`None`: absent, the node of the
+/// Where a slot body of type `ty` `place`d goes: `node` (`None`: absent, the node of the
 /// last slot placed, else the only node, else none; `Some(None)`: null, no node; else an ID or a
 /// tag) and `slot_number` as written (absent: the next free one). `Ok(None)` when the slot goes in no node.
 ///
 /// # Errors
 /// An unknown node, a slot that is not a number or not in the node, a taken slot.
 pub fn place_target(
-    doc: &Document, node: Option<Option<&str>>, slot_number: Option<&str>, last_slot: Option<DeviceId>,
+    doc: &Document, ty: Option<SlotKind>, node: Option<Option<&str>>, slot_number: Option<&str>, last_slot: Option<DeviceId>,
 ) -> Result<Option<(DeviceId, u32)>, CmdError> {
     let node = match node {
         Some(None) => return Ok(None),
@@ -672,10 +687,10 @@ pub fn place_target(
             }
         }
     };
-    let (first, n) = slot_range(doc, node);
-    let last = first.saturating_add(n).saturating_sub(1);
+    let (first, last) = places(doc, node, ty);
+    let n = slot_range(doc, node).1;
     let slot_number = match slot_number {
-        None => next_free_slot(doc, node, None).ok_or_else(|| full_words(doc, node, n))?,
+        None => next_free_slot(doc, node, ty, None).ok_or_else(|| full_words(doc, node, n))?,
         Some(t) => read_slot_number(t)?,
     };
     if !(first..=last).contains(&slot_number) {
@@ -690,22 +705,41 @@ pub fn place_target(
     Ok(Some((node, slot_number)))
 }
 
+/// The tag prefix of a new node, as the project sets it.
+pub fn prefix(doc: &Document) -> String {
+    ecad_model::registry::resolve(doc, &defaults::plc::NODE_PREFIX, Scope::project()).text().to_string()
+}
+
+/// Adds to `ops` a new node with the tag `given`, holding the new slot `slot` that `ops` make, at `slot_number`. A node
+/// without a CPU of its own names the project's one CPU, when it has one and no other. The node takes the slot's function
+/// and location.
+///
+/// # Errors
+/// The tag is not one a device can have.
+pub fn start(
+    doc: &Document, ids: &mut ecad_model::IdAllocator, ops: &mut Vec<Op>, given: &ecad_model::naming::tag::Given, slot: DeviceId, slot_number: u32,
+) -> Result<DeviceId, CmdError> {
+    let made = edit::current(doc, ops, slot).unwrap_or_default();
+    let is_cpu = matches!(&made.device_type, ecad_model::DeviceType::PlcSlot(m) if m.plc_type.is_cpu());
+    let data = ecad_model::objects::plc::PlcNode { cpu: if is_cpu { None } else { only_cpu(doc) }, ..Default::default() };
+    let node: DeviceId = ids.fresh();
+    let device = Device { device_type: ecad_model::DeviceType::PlcNode(data), function: made.function, location: made.location, ..Device::default() };
+    ops.insert(0, Op::CreateDevice { id: node, device: crate::devices::with_given(device, given)? });
+    put(doc, ops, slot, Some((node, slot_number)));
+    Ok(node)
+}
+
 /// A new slot placed in a slot: its node and slot number set on the device the place transaction
 /// creates (in `ops`).
 pub fn put_new_slot(doc: &Document, ops: &mut Vec<Op>, slot: DeviceId, node: DeviceId, slot_number: u32) {
     put(doc, ops, slot, Some((node, slot_number)));
 }
 
-/// What merging device `from` into `into` adds to `ops` (the merge's ops so far) for node `from`:
-/// `into` takes `from`'s node data with its node body, unless it is a
-/// node already, and `from`'s slots are re-pointed to it (a slot clash then shows as
-/// `slot-twice`, with its fix). Nothing when `from` is not a node.
+/// What merging node `from` into node `into` adds to `ops` (the merge's ops so far): `from`'s slots are re-pointed to it (a
+/// slot clash then shows as `slot-twice`, with its fix). Nothing when `from` is not a node.
 pub(crate) fn merge_into(doc: &Document, ops: &mut Vec<Op>, from: DeviceId, into: DeviceId) {
-    let Some(node) = edit::node_of(doc, from).cloned() else { return };
-    // `from`'s representations, its node body among them, move to `into`, which so becomes the node
-    // (a merge that would give `into` two heads is refused before this).
-    if !edit::node_of(doc, into).is_some() {
-        edit::modify(doc, ops, into, |t| *t = ecad_model::DeviceType::PlcNode(node));
+    if edit::node_of(doc, from).is_none() {
+        return;
     }
     for (c, _) in slots_naming(doc, from) {
         if c != into {
@@ -713,7 +747,7 @@ pub(crate) fn merge_into(doc: &Document, ops: &mut Vec<Op>, from: DeviceId, into
         }
     }
     for c in doc.plc_nodes(from) {
-        edit::node(doc, ops, c, |s| s.head.set_cpu(Some(into).filter(|x| *x != c)));
+        edit::node(doc, ops, c, |s| s.cpu = Some(into).filter(|x| *x != c));
     }
 }
 
@@ -737,6 +771,8 @@ impl crate::commands::input::Words for IoType {
 /// What a list of slot types is grouped by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeGroup {
+    /// A CPU or a bus coupler.
+    Controllers,
     Channels,
     PositionAndDrives,
     Supply,
@@ -751,7 +787,8 @@ pub fn slot_types() -> Vec<(&'static str, TypeGroup, Stated)> {
     let of = |t: SlotKind| crate::plc::types::stated(t);
     let mut out = Vec::new();
     for (group, types) in [
-        (G::Channels, &[SlotKind::Di, SlotKind::Dq, SlotKind::Ai, SlotKind::Ao, SlotKind::Mixed, SlotKind::Iol][..]),
+        (G::Controllers, &[SlotKind::Cpu, SlotKind::Im][..]),
+        (G::Channels, &[SlotKind::Di, SlotKind::Dq, SlotKind::Ai, SlotKind::Ao, SlotKind::Mixed, SlotKind::Iol]),
         (G::PositionAndDrives, &[SlotKind::Position, SlotKind::Measurement]),
     ] {
         out.extend(types.iter().filter_map(|t| Some((t.code(), group, of(*t)?))));
@@ -771,9 +808,6 @@ pub fn slot_types() -> Vec<(&'static str, TypeGroup, Stated)> {
 /// Before the name of a slot type of the person's own, where a type is written as text (`custom: Weighing`).
 pub const OWN_TYPE: &str = ecad_model::objects::plc::CUSTOM_SIGNAL;
 
-/// What can head a node: a CPU or a bus coupler.
-pub const HEAD_TYPES: [SlotKind; 2] = [SlotKind::Cpu, SlotKind::Im];
-
 /// The name a person reads for the stated type `t`: `DI`, `Servo drive`, or their own name for it.
 pub fn stated_name(t: &Stated) -> String {
     match t {
@@ -783,8 +817,8 @@ pub fn stated_name(t: &Stated) -> String {
     }
 }
 
-/// A slot's PLC type as a call names it: one of [`slot_types`] by its word (`DO` reads as DQ), or `custom:` and a name of
-/// the person's own.
+/// A slot's PLC type as a call names it: one of [`slot_types`] by its word (`DO` reads as DQ, `coupler` as IM), or
+/// `custom:` and a name of the person's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SlotType(pub Stated);
 
@@ -796,6 +830,7 @@ impl SlotType {
         }
         // A drive by what it drives, however many axes it has.
         let same = |t: &Stated| match (t, &self.0) {
+            (Stated::Cpu(_), Stated::Cpu(_)) | (Stated::Coupler(_), Stated::Coupler(_)) => true,
             (Stated::Drive(a), Stated::Drive(b)) => a.kind == b.kind,
             (a, b) => a == b,
         };
@@ -806,6 +841,8 @@ impl SlotType {
 
 impl crate::commands::input::Words for SlotType {
     const WORDS: &'static [&'static str] = &[
+        "CPU",
+        "IM",
         "DI",
         "DQ",
         "AI",
@@ -832,64 +869,19 @@ impl crate::commands::input::Words for SlotType {
         if let Some(own) = t.get(..OWN_TYPE.len()).filter(|p| p.eq_ignore_ascii_case(OWN_TYPE)).and_then(|p| t.get(p.len()..)) {
             return ecad_model::naming::text::Text::new(own).ok().map(|n| SlotType(Stated::Custom(n)));
         }
-        let t = if t.eq_ignore_ascii_case("do") { "DQ" } else { t };
+        let t = match t.to_ascii_lowercase().as_str() {
+            "do" => "DQ",
+            "coupler" => "IM",
+            _ => t,
+        };
         slot_types().into_iter().find(|(w, ..)| w.eq_ignore_ascii_case(t)).map(|(.., s)| SlotType(s))
-    }
-}
-
-/// The PLC type of a slot or of a node's head as a call names it (`coupler` reads as IM, `DO` as DQ).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PlcType {
-    Head(SlotKind),
-    Slot(SlotType),
-}
-
-impl PlcType {
-    /// As a call names it.
-    pub fn text(&self) -> String {
-        match self {
-            PlcType::Head(t) => t.code().to_string(),
-            PlcType::Slot(t) => t.text(),
-        }
-    }
-}
-
-impl crate::commands::input::Words for PlcType {
-    const WORDS: &'static [&'static str] = &[
-        "CPU",
-        "IM",
-        "DI",
-        "DQ",
-        "AI",
-        "AO",
-        "MIXED",
-        "IOL",
-        "POSITION",
-        "MEASUREMENT",
-        "STEPPER DRIVE",
-        "SERVO DRIVE",
-        "DC MOTOR DRIVE",
-        "PS",
-        "PM",
-        "POTENTIAL",
-        "FUSING",
-        "CM",
-        "SAFETY LOGIC",
-        "custom: <name>",
-    ];
-    const OPEN: bool = true;
-
-    fn read(text: &str) -> Option<PlcType> {
-        let t = if text.trim().eq_ignore_ascii_case("coupler") { "IM" } else { text.trim() };
-        let head = HEAD_TYPES.into_iter().find(|h| h.code().eq_ignore_ascii_case(t));
-        head.map(PlcType::Head).or_else(|| SlotType::read(text).map(PlcType::Slot))
     }
 }
 
 /// `a DQ slot`, `an AO slot`.
 pub fn with_article(t: SlotKind) -> String {
     let noun = t.noun();
-    let an = matches!(t, SlotKind::Ai | SlotKind::Ao | SlotKind::Iol | SlotKind::Im | SlotKind::EndCap);
+    let an = matches!(t, SlotKind::Ai | SlotKind::Ao | SlotKind::Iol | SlotKind::EndCap);
     format!("{} {noun}", if an { "an" } else { "a" })
 }
 

@@ -897,11 +897,8 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
             DeviceType::PlcNode(PlcNode {
                 network: Some(Text::new("plant").unwrap()),
                 address: Some(NetAddress::Ip(core::net::Ipv4Addr::new(192, 168, 0, 10))),
-                head: NodeHead::Coupler { protocol: Protocol::Profinet, cpu: Some(cpu) },
+                cpu: Some(cpu),
                 address_style: Some(AddressStyle::ByteBit),
-                supply: None,
-                backplane_budget: None,
-                power: None,
                 slots: Some(12),
                 first_slot: Some(ecad_model::objects::plc::FirstNumber::Zero),
                 start: ecad_model::objects::plc::IoStart { input: Some(0), output: Some(256) },
@@ -917,12 +914,25 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 attributes: SlotAttributes { safety_rated: true, intrinsically_safe: true, calibration_certificate: true },
                 address: AddressPin { start: ecad_model::objects::plc::IoStart { input: Some(4), output: Some(16) }, size: Some(8) },
                 supply: v(24.0, Current::Dc),
+                power: Some(Watts(12.0)),
+                backplane_budget: Some(MilliAmps(1500.0)),
                 backplane_current: None,
                 first_channel: Some(ecad_model::objects::plc::FirstNumber::One),
                 pins: Some(ecad_model::objects::plc::PinLayout::Channel),
                 channel_bytes: Some(4),
                 address_style: Some(ecad_model::objects::plc::AddressStyle::Slot),
             }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::PlcSlot(PlcSlot::new(
+                PlcType::Cpu(ecad_model::objects::plc::Cpu { family: Some(Text::new("S7-1500").unwrap()) }),
+                Vec::new(),
+            )),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::PlcSlot(PlcSlot::new(PlcType::Coupler(ecad_model::objects::plc::Coupler { protocol: Protocol::Profinet }), Vec::new())),
         ),
         // A mixed slot: digital inputs, one of them reading a thermocouple over its range and stated to be an ordinary channel, and an output that is not used.
         (f.ids.fresh(), {

@@ -1,7 +1,7 @@
 //! On the demo project, a value a command changes shows in the PLC workspace at once: what the open view shows after
 //! each command is what it shows when it reads everything again.
 
-use super::counts_on_the_demo::{H, demo, node, pick, run, slot, view};
+use super::counts_on_the_demo::{H, controller, demo, node, pick, run, slot, view};
 use crate::canvas::mouse::Deltas;
 use ecad_model::DeviceId;
 use ecad_widgets::table::{TableSource, Words};
@@ -41,6 +41,7 @@ fn what_a_command_changes_shows_in_the_plc_workspace_at_once() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_tmp, mut h) = demo(deltas);
     let n = node(&mut h, "plccpu", 8);
+    let cpu = controller(&mut h, n);
     let di = slot(&mut h, &n, "plcdi", 8);
     let dq = slot(&mut h, &n, "plcdq", 8);
     let ai = slot(&mut h, &n, "plcai", 4);
@@ -75,7 +76,7 @@ fn what_a_command_changes_shows_in_the_plc_workspace_at_once() {
         (n, prop(n, "plc.slots", "12")),
         (n, prop(n, "plc.address.start.input", "20")),
         (n, prop(n, "tag", "-N77")),
-        (n, prop(n, "description", "Main controller")),
+        (cpu, prop(cpu, "description", "Main controller")),
         (di, ("plcchannel", json!({"slot": di.hex(), "channel": 2, "text": "Door closed", "plc_variable": "Door_Closed", "address": "I9.1"}))),
         (di, ("plcchannel", json!({"slot": di.hex(), "channel": 3, "not_used": true}))),
         (di, ("plcchannel", json!({"slot": di.hex(), "channel": 4, "kind": "AI", "signal": "Pt100"}))),

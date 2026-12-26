@@ -368,6 +368,7 @@ impl TableSource for DevicesSource {
                 Cell::read(names.join(", "))
             }
             TO_DRAW => Cell::read(crate::devices::place::row_words(&e.next).unwrap_or_default()),
+            PAGES | PART if e.is_collection => Cell::read(crate::reports::report::DASH),
             PAGES if e.symbols.is_empty() => Cell::read(crate::text::label(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's manufacturer and supplier part number; a device with no part says so quietly.
@@ -395,7 +396,7 @@ impl TableSource for DevicesSource {
             STATE => {
                 if e.tag_state.is_provisional() {
                     Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional)
-                } else if e.symbols.is_empty() {
+                } else if e.is_unplaced() {
                     Cell::Badge(crate::text::label(NOT_PLACED).into(), Tone::Warning)
                 } else if e.tag_state == ecad_model::naming::tag::TagState::Fixed {
                     Cell::Badge(tr!("devices.list.fixed").into(), Tone::Neutral)
@@ -434,8 +435,8 @@ impl TableSource for DevicesSource {
         let e = &r.entry;
         match chip {
             0 => e.tag_state.is_provisional(),
-            1 => e.symbols.is_empty(),
-            2 => e.properties.get(3).cloned().flatten().is_none_or(|p| p.trim().is_empty()),
+            1 => e.is_unplaced(),
+            2 => !e.is_collection && e.properties.get(3).cloned().flatten().is_none_or(|p| p.trim().is_empty()),
             3 => r.panel == InPanel::ToPlace,
             _ => true,
         }

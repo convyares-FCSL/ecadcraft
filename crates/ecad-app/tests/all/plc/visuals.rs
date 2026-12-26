@@ -79,7 +79,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let v = view(&h);
     assert!(v.chips.len() == 1, "one node, no chips drawn: {:?}", v.chips);
     let names: Vec<String> = v.strip.iter().map(|t| t.name.clone()).collect();
-    assert_eq!(names, ["node", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
+    assert_eq!(names, ["0", "1", "2", "3", "4", "5", "6", "free.7"].map(|s| format!("ecad.plc.tile.{s}")));
     assert_eq!(v.totals, "8 used, 3 reserved, 37 spare", "of 16 + 16 + 4 + 4 + 4 + 4 channels");
     // The first slot is selected: all its 16 channels, used and free, in the signal columns.
     assert_eq!(v.source.only(), Some(di));

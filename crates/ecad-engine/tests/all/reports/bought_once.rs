@@ -742,7 +742,7 @@ impl Hand {
         let at = self.at();
         self.log.run(h, "connector", json!({"halves": "plug", "family": "plain", "pins": 2, "layout": "row", "at": at}));
         self.log.run(h, "stripnew", json!({"offer": "6+2PE"}));
-        let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["device"].clone());
+        let node = self.log.run(h, "plcadd", json!({"symbol": "plccpu"})).map(|v| v["node"].clone());
         self.log.run(h, "plcadd", json!({"symbol": "plcdi", "node": node}));
         self.log.run(h, "enclosure", json!({"location": "+CP1"}));
         self.log.run(h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 412.5}));

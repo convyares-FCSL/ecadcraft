@@ -80,7 +80,7 @@ fn fixture() -> (Client, Fx) {
         c.exec("wire", json!({"points": [[x, 100], [x, 70]]}));
     }
     let cable = s(&c.exec("cableslash", json!({"from": [315, 82], "to": [345, 88], "tag": "-W01"})), "cable");
-    let node = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "device");
+    let node = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "node");
     let slot = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "node": node, "slot_number": 2})), "device");
     let continuation = s(&c.exec("place", json!({"symbol": "continuation", "at": [380, 150], "name": "24V"})), "aid");
     let fx = Fx {

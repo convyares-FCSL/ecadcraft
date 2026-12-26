@@ -259,9 +259,9 @@ What each one is: [PLC](../design/plc.md).
 
 | Field | Kind | Required |
 | --- | --- | --- |
-| Node: network, address, head, address style, supply, backplane budget, power | typed | no |
+| Node: network, address, its CPU, address style, slots, first slot | typed | no |
 | Slot: node, number | typed | yes |
-| Slot: PLC type, attributes, address, start, size, backplane current | typed | PLC type: yes; others no |
+| Slot: PLC type, attributes, address, start, size, supply, power, backplane budget, backplane current | typed | PLC type: yes; others no |
 | Channel: number | typed (identity) | identity |
 | Channel: signal (its kind and exact name) | typed | no: it has its slot's |
 | Channel: text, address, PLC variable, safe state, not used | typed | text: yes; others no |

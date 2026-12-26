@@ -1,6 +1,6 @@
 //! On the demo project, the printed I/O list as the technician who wires from it reads it: read off the page itself.
 
-use super::counts_on_the_demo::{H, demo, node, run, slot};
+use super::counts_on_the_demo::{H, controller, demo, node, run, slot};
 use crate::canvas::mouse::{Deltas, doc};
 use ecad_model::{DeviceId, PageId};
 use serde_json::json;
@@ -39,9 +39,11 @@ pub(crate) fn nodes(h: &mut H) -> Nodes {
         set(h, n, "location", &place);
         set(h, n, "plc.network", "Line 1");
         set(h, n, "plc.network.address", address);
-        part(h, n, manufacturer, number);
+        let own = controller(h, n);
+        part(h, own, manufacturer, number);
     }
-    set(h, cpu, "plc.cpu.family", "S15");
+    let own = controller(h, cpu);
+    set(h, own, "plc.cpu.family", "S15");
     let di = slot(h, &cpu, "plcdi", 8);
     let dq = slot(h, &cpu, "plcdq", 4);
     let ai = slot(h, &cpu, "plcai", 4);
@@ -141,14 +143,14 @@ fn the_page_and_the_csv_say_what_a_technician_wires_and_tests_from() {
     let tags: BTreeMap<DeviceId, String> = [n.cpu, n.coupler, n.di, n.dq, n.ai, n.iol, n.remote].map(|d| (d, tag(&mut h, d))).into();
     let row = |c: DeviceId, i: usize| rows.iter().filter(|r| r["Slot tag"] == tags[&c]).nth(i).unwrap();
 
-    // Each node and each slot is headed by what it is and whose it is.
-    line(&page, &[&tags[&n.cpu], "CPU", &place, "Line 1", "192.168.0.10", "Acme"]);
-    line(&page, &[&tags[&n.coupler], "Coupler", &place, "Line 1", "192.168.0.11", "Acme"]);
+    // Each node is headed by where it is, each slot by what it is and whose it is.
+    line(&page, &[&tags[&n.cpu], &place, "Line 1", "192.168.0.10"]);
+    line(&page, &[&tags[&n.coupler], &place, "Line 1", "192.168.0.11"]);
     line(&page, &["Slot 1", &tags[&n.di], "DI", "Acme", "DI8-24", "3 used, 1 reserved, 4 spare"]);
     // The CSV says the same on every row.
-    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "Line 1" && r["Node manufacturer"] == "Acme"));
+    assert!(rows.iter().all(|r| !r["Node"].is_empty() && r["Location"] == place && r["Network"] == "Line 1"));
     let r = row(n.remote, 0);
-    assert_eq!([&r["Node"], &r["Head"], &r["Network address"]], [&tags[&n.coupler], "Coupler", "192.168.0.11"]);
+    assert_eq!([&r["Node"], &r["Network address"]], [&tags[&n.coupler], "192.168.0.11"]);
     assert_eq!([&r["Slot"], &r["PLC type"], &r["Manufacturer"], &r["Manufacturer Part No"]], ["1", "DQ", "Acme", "DQ16-R"]);
     assert_eq!([&r["Used"], &r["Reserved"], &r["Spare"]], ["0", "3", "13"]);
 

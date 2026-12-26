@@ -29,8 +29,8 @@ pub(crate) fn touched(doc: &Document, effects: &ecad_model::document::effect::Ef
 /// Whether `effect` can change the model: a node or slot, a point or symbol of one, what the nets at its channels reach, a
 /// page it is drawn on, or what they all inherit. `clear` holds the nets already found to reach none.
 fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTreeSet<ecad_model::connectivity::NetKey>>) -> bool {
-    let is = |c: DeviceId| slot_kind_of(doc, c).is_some();
-    let typed = |d: &ecad_model::Device| SlotKind::of_type(&d.device_type).is_some();
+    let is = |c: DeviceId| doc.devices().get(&c).is_some_and(is_plc);
+    let typed = is_plc;
     let drawn = |r: &ecad_model::Representation| matches!(r.subject, ecad_model::Subject::Device(c) if is(c));
     let conn = doc.connectivity();
     let on_net = |n: ecad_model::Node| {
@@ -148,14 +148,14 @@ impl Plc {
 
     /// Add device `c` (a node, a slot, or neither) and note the check groups it touches.
     fn set(&mut self, doc: &Document, c: DeviceId, groups: &mut BTreeSet<Group>) {
-        let ty = doc.devices().get(&c).and_then(|_| slot_kind_of(doc, c));
-        let Some(ty) = ty else { return };
+        if !doc.devices().get(&c).is_some_and(is_plc) {
+            return;
+        }
         let tag = crate::devices::tags::tag_words(doc, c);
-        let page = first_page(doc, c);
         groups.insert(c);
         let device = doc.devices().get(&c);
         let text = |k: &str| device.and_then(|d| d.get(k)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        if ty.is_head() {
+        let Some(ty) = slot_kind_of(doc, c) else {
             let (first, slots) = node::slot_range(doc, c);
             self.nodes.insert(
                 c,
@@ -163,20 +163,18 @@ impl Plc {
                     id: c,
                     cpu: node::cpu_of(doc, c),
                     tag,
-                    ty,
+                    controller: doc.plc_slots(c).filter_map(|x| slot_kind_of(doc, x)).filter(|t| t.starts_node()).min(),
                     first,
                     slots,
-                    page,
                     description: overview::description(doc, c),
-                    manufacturer_part_no: text("manufacturer_part_no"),
-                    manufacturer: text("manufacturer"),
                     location: crate::locations::resolve(doc, c).value,
                     network: edit::node_of(doc, c).and_then(|s| s.network.as_ref()).map(ToString::to_string),
                     address: edit::node_of(doc, c).and_then(|s| s.address.as_ref()).map(ToString::to_string),
                 },
             );
             return;
-        }
+        };
+        let page = first_page(doc, c);
         let r = node::node_ref(doc, c);
         if let NodeRef::Node(x) | NodeRef::Missing(x) = r {
             self.naming.entry(x).or_default().insert(c);
@@ -283,12 +281,12 @@ impl Plc {
         self.slots.get(&c).map(|x| x.tag.clone()).or_else(|| self.nodes.get(&c).map(|x| x.tag.clone())).unwrap_or_else(|| "?".into())
     }
 
-    /// The next free slot of node `r` in the model.
-    pub(crate) fn next_free(&self, r: DeviceId) -> Option<u32> {
+    /// The next number of node `r` free for a slot of type `ty` in the model.
+    pub(crate) fn next_free(&self, r: DeviceId, ty: SlotKind) -> Option<u32> {
         let node = self.nodes.get(&r)?;
         let taken: BTreeSet<u32> =
             self.naming.get(&r).into_iter().flatten().filter_map(|c| self.slots.get(c)).filter_map(|c| c.slot_number).collect();
-        (node.first..node.first.saturating_add(node.slots)).find(|s| !taken.contains(s))
+        (if ty.starts_node() { 0 } else { node.first }..=node.last()).find(|s| !taken.contains(s))
     }
 
     /// How many slots node `r` needs for slot `slot` to be within them: `None` when more would not reach it.
@@ -299,7 +297,7 @@ impl Plc {
 
     /// The buttons of a slot outside its node's slots: only those that can do something.
     fn slot_range_fix(&self, r: &NodeData, slot: &SlotData) -> Option<Fix> {
-        let (raise, free) = (Self::slots_to_reach(r, slot).is_some(), self.next_free(r.id).is_some());
+        let (raise, free) = (Self::slots_to_reach(r, slot).is_some(), self.next_free(r.id, slot.ty).is_some());
         (raise || free).then_some(Fix::Plc(slot.id, PlcFix::SlotRange { raise, free }))
     }
 
@@ -325,10 +323,9 @@ impl Plc {
         }
         let Some(node) = self.nodes.get(&g) else { return out };
         let mut by_slot: BTreeMap<u32, Vec<&SlotData>> = BTreeMap::new();
-        let last = node.first.saturating_add(node.slots).saturating_sub(1);
         for slot in self.naming.get(&g).into_iter().flatten().filter_map(|c| self.slots.get(c)) {
             match slot.slot_number {
-                Some(s) if (node.first..=last).contains(&s) => by_slot.entry(s).or_default().push(slot),
+                Some(s) if node.has_slot(slot) => by_slot.entry(s).or_default().push(slot),
                 Some(s) => out.push(Check {
                     kind: Kind::SlotRange,
                     page: slot.page,
@@ -339,7 +336,7 @@ impl Plc {
                         .with("slot_number", s)
                         .with("node", Fill::name(About::Device(node.id), node.tag.clone()))
                         .with("first", node.first)
-                        .with("last", last),
+                        .with("last", node.last()),
                     fix: self.slot_range_fix(node, slot),
                 }),
                 None => out.push(Check {
@@ -357,7 +354,6 @@ impl Plc {
         if node.cpu == node.id {
             self.address_checks(doc, node, &mut out);
         }
-        let free = self.next_free(node.id);
         for (s, mut slots) in by_slot {
             if slots.len() < 2 {
                 continue;
@@ -376,7 +372,7 @@ impl Plc {
                         .with("node", Fill::name(About::Device(node.id), node.tag.clone()))
                         .with("slot_number", s)
                         .with("slots", Fill::names(slots.iter().map(|c| About::Device(c.id)), names.join(", "))),
-                    fix: free.map(|_| Fix::Plc(later.id, PlcFix::NextFreeSlot)),
+                    fix: self.next_free(node.id, later.ty).map(|_| Fix::Plc(later.id, PlcFix::NextFreeSlot)),
                 });
             }
         }
@@ -664,7 +660,7 @@ impl Plc {
             PlcFix::NextFreeSlot => {
                 let Some(slot) = self.slots.get(&c) else { return Vec::new() };
                 let NodeRef::Node(r) = slot.node else { return Vec::new() };
-                match self.next_free(r) {
+                match self.next_free(r, slot.ty) {
                     Some(s) => vec![(format!("Move {tag} to slot {s}"), "plcslot", json!({"slot": c.hex(), "slot_number": s}))],
                     None => Vec::new(),
                 }
@@ -685,7 +681,7 @@ impl Plc {
                         json!({"device": r.hex(), "key": crate::defaults::plc::SLOTS.key, "value": n.to_string()}),
                     ));
                 }
-                if let Some(s) = self.next_free(r) {
+                if let Some(s) = self.next_free(r, slot.ty) {
                     out.push((format!("Move to slot {s}"), "plcslot", json!({"slot": c.hex(), "slot_number": s})));
                 }
                 out
@@ -780,10 +776,14 @@ impl Plc {
     }
 
     /// How many of node `r`'s places have a slot in them: each place once, whatever shares it, and nothing outside
-    /// them. The head is in none of them.
+    /// them. A CPU or a coupler is not counted, nor the place it takes.
     pub fn slot_count(&self, r: &NodeData) -> crate::plc::SlotCount {
-        let used: BTreeSet<u32> = self.slots_of(r.id).into_iter().filter_map(|c| c.slot_number).filter(|s| r.has_slot(*s)).collect();
-        crate::plc::SlotCount { used: u32::try_from(used.len()).unwrap_or(u32::MAX), of: r.slots }
+        let (heads, others): (Vec<&SlotData>, Vec<&SlotData>) =
+            self.slots_of(r.id).into_iter().filter(|c| r.has_slot(c)).partition(|c| c.ty.starts_node());
+        let places = |v: Vec<&SlotData>| -> BTreeSet<u32> { v.into_iter().filter_map(|c| c.slot_number).filter(|s| *s >= r.first).collect() };
+        let (heads, others) = (places(heads), places(others));
+        let n = |s: usize| u32::try_from(s).unwrap_or(u32::MAX);
+        crate::plc::SlotCount { used: n(others.len()), of: r.slots.saturating_sub(n(heads.difference(&others).count())) }
     }
 
     /// One slot as `plcnodes` lists it.
@@ -826,23 +826,16 @@ impl Plc {
     pub(crate) fn node_plan(&self, doc: &Document, r: &NodeData) -> NodePlan {
         let slots = self.slots_of(r.id);
         let mut entries = Vec::new();
-        for s in r.first..=r.last() {
-            let here: Vec<&&SlotData> = slots.iter().filter(|c| c.slot_number == Some(s)).collect();
-            if here.is_empty() {
+        let lowest = slots.iter().filter(|c| r.has_slot(c)).filter_map(|c| c.slot_number).min();
+        for s in lowest.map_or(r.first, |n| n.min(r.first))..=r.last() {
+            let here: Vec<&&SlotData> = slots.iter().filter(|c| c.slot_number == Some(s) && r.has_slot(c)).collect();
+            if here.is_empty() && s >= r.first {
                 entries.push(NodeEntry::Free { slot_number: s });
             }
             entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
         }
-        let outside = slots.iter().filter(|c| c.slot_number.is_none_or(|s| !r.has_slot(s)));
+        let outside = slots.iter().filter(|c| !r.has_slot(c));
         entries.extend(outside.filter_map(|c| self.slot_plan(doc, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
-        NodePlan {
-            node: r.id,
-            tag: r.tag.clone(),
-            body: r.ty.body().map(|b| ecad_model::Word::word(b).to_string()),
-            plc_type: r.ty.code().to_string(),
-            first: r.first,
-            slot_count: r.slots,
-            slots: entries,
-        }
+        NodePlan { node: r.id, tag: r.tag.clone(), first: r.first, slot_count: r.slots, slots: entries }
     }
 }

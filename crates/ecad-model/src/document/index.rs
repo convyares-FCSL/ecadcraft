@@ -80,7 +80,7 @@ pub(crate) struct Index {
     /// inside the device are by label ([`crate::connectivity::bridged`]).
     pub(crate) position_points: Multi<(crate::ConnectionPointOwner, Option<crate::document::doc::device::PointLabel>), ConnectionPointId>,
     /// PLC node → the slots naming it.
-    pub(crate) node_slots: Multi<DeviceId, DeviceId>,
+    pub(crate) node_slots: Multi<DeviceId, (u16, DeviceId)>,
     /// PLC CPU → the nodes whose coupler names it.
     pub(crate) cpu_nodes: Multi<DeviceId, DeviceId>,
     /// Device → its sub-parts.
@@ -270,10 +270,10 @@ impl Index {
         if let crate::DeviceType::PlcSlot(m) = &c.device_type
             && let Some(r) = m.node
         {
-            bump(&mut self.node_slots, r, id, delta);
+            bump(&mut self.node_slots, r, (m.slot_number.unwrap_or(u16::MAX), id), delta);
         }
         if let crate::DeviceType::PlcNode(s) = &c.device_type
-            && let Some(cpu) = s.head.cpu()
+            && let Some(cpu) = s.cpu
         {
             bump(&mut self.cpu_nodes, cpu, id, delta);
         }

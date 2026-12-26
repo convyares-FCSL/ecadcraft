@@ -70,14 +70,13 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
             let strip = r.strip_list.selected().map(Selected::Strip);
             if r.strips_focus { strip } else { first(&r.connection_points.table).map(Selected::ConnectionPoint).or(strip) }
         }),
-        // The level last picked: the node, a slot (slot 0 is the node's head device), or a channel.
+        // The level last picked: the node, a slot, or a channel.
         ListsView::Plc => r.and_then(|r| {
             use crate::plc::list::Focus;
             use ecad_electrical::plc::overview::TileKind;
             let node = r.io.node().map(Selected::Node);
             let slot = match r.io.selected_device() {
                 Some((i, TileKind::Slot(_))) => Some(Selected::Slot(i)),
-                Some((_, TileKind::Node(c))) => Some(Selected::Device(c)),
                 _ => None,
             };
             match r.io.focus {

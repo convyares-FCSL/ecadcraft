@@ -13,17 +13,17 @@
 //! | `plc.addr.start.input`, `.output`, `plc.addr.size` | slot | the bytes its inputs and outputs are pinned at, and their size |
 //! | `plc.ch.<i>.text`, `.address`, `.plc_variable`, `.safe`, `.kind`, `.signal`, `.range`, `.min`, `.max`, `.unit`, `.safety`, `.not_used` | slot | channel `i`'s own data |
 //! | `plc.safety_rated`, `plc.ex_i`, `plc.calibration` | slot | its attributes (yes/no) |
-//! | `plc.protocol` | node with a coupler, communication slot | its protocol |
+//! | `plc.protocol` | coupler, communication slot | its protocol |
 //! | `plc.network`, `plc.network.address` | node | its network and address there |
-//! | `plc.cpu.family` | node with a CPU | the CPU's family |
-//! | `plc.cpu` | node with a coupler | the node whose CPU its slots belong to (a tag or ID, or none) |
+//! | `plc.cpu.family` | CPU | its family |
+//! | `plc.cpu` | node without a CPU | the node whose CPU its slots belong to (a tag or ID, or none) |
 //! | `plc.address.style` | node | its own address style (none: the project's) |
 //! | `plc.slots`, `plc.slot.first` | node | its slot count and first slot (none: the project's) |
 //! | `plc.address.start.input`, `.output` | node | its first input and output byte (none: the project's) |
 //! | `plc.channel.first`, `plc.pins` | slot | its first channel and pin layout (none: the project's) |
 //! | `plc.address.analog.bytes`, `plc.address.iol.bytes` | slot | its bytes a channel, the one its channels are (none: the project's) |
 
-use ecad_model::objects::plc::{NetAddress, NodeHead, PlcNode, PlcSlot, Protocol, Signal};
+use ecad_model::objects::plc::{NetAddress, PlcNode, PlcSlot, PlcType, Protocol, Signal};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, Word};
 
 use crate::error::CmdError;
@@ -56,7 +56,7 @@ pub(crate) const ADDRESS_STYLE: &str = "plc.address.style";
 use crate::defaults::plc as d;
 
 /// The PLC slot keys `setprop` sets here (besides the channel keys).
-const SLOT_KEYS: [&str; 15] = [
+const SLOT_KEYS: [&str; 17] = [
     node::NODE_KEY,
     node::SLOT_KEY,
     node::CHANNELS_KEY,
@@ -68,24 +68,16 @@ const SLOT_KEYS: [&str; 15] = [
     SAFETY_RATED,
     EX_I,
     CALIBRATION,
+    CPU_FAMILY,
+    PROTOCOL,
     d::CHANNEL_FIRST_KEY,
     d::PINS_KEY,
     d::ANALOG_BYTES_KEY,
     d::IOL_BYTES_KEY,
 ];
 /// The PLC node keys `setprop` sets here.
-const NODE_KEYS: [&str; 10] = [
-    NETWORK,
-    NETWORK_ADDRESS,
-    node::CPU_KEY,
-    CPU_FAMILY,
-    ADDRESS_STYLE,
-    PROTOCOL,
-    d::SLOTS_KEY,
-    d::SLOT_FIRST_KEY,
-    d::START_INPUT_KEY,
-    d::START_OUTPUT_KEY,
-];
+const NODE_KEYS: [&str; 8] =
+    [NETWORK, NETWORK_ADDRESS, node::CPU_KEY, ADDRESS_STYLE, d::SLOTS_KEY, d::SLOT_FIRST_KEY, d::START_INPUT_KEY, d::START_OUTPUT_KEY];
 
 /// Whether `key` is a PLC default a node or slot holds its own of in a typed field (set with
 /// `setprop`, never as an object-level registry value).
@@ -118,7 +110,7 @@ fn count(key: &str, v: Option<&str>, min: u32, max: u32) -> Result<Option<u32>, 
 pub(crate) static RULES: &[PropRule] = &[
     PropRule {
         what: "PLC slot fields",
-        claims: |doc, o, k| slot(doc, o).is_some() && (SLOT_KEYS.contains(&k) || k == PROTOCOL || channels::parse_ch_key(k).is_some()),
+        claims: |doc, o, k| slot(doc, o).is_some() && (SLOT_KEYS.contains(&k) || channels::parse_ch_key(k).is_some()),
         build: Build::Record(plan_slot_data),
     },
     PropRule { what: "PLC node fields", claims: |doc, o, k| node(doc, o).is_some() && NODE_KEYS.contains(&k), build: Build::Record(plan_node) },
@@ -144,8 +136,8 @@ fn not_plc(doc: &Document, _: &ecad_model::registry::data::Registry, o: ObjectRe
         ObjectRef::Device(c) => (
             crate::devices::tags::tag_words(doc, c),
             match crate::plc::slot_kind_of(doc, c) {
-                Some(t) if t.is_head() => "a node",
                 Some(_) => "a slot",
+                None if edit::node_of(doc, c).is_some() => "a node",
                 None => "neither",
             },
         ),
@@ -306,11 +298,17 @@ fn plan_slot_data(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) 
             let max = if iol { u32::from(ecad_model::objects::plc::MAX_CHANNEL_BYTES) } else { 16 };
             data.channel_bytes = count(key, v, 1, max)?.and_then(|n| u8::try_from(n).ok());
         }
-        PROTOCOL => match &mut data.plc_type {
-            ecad_model::objects::plc::PlcType::Communication(x) => {
-                x.protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
+        PROTOCOL => {
+            let to = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?;
+            match &mut data.plc_type {
+                PlcType::Communication(x) => x.protocol = to,
+                PlcType::Coupler(x) => x.protocol = to,
+                _ => return Err(CmdError::refused(format!("{who} is not a coupler or a communication link; only those have a protocol."))),
             }
-            _ => return Err(CmdError::refused(format!("{who} is not a communication link; only those have a protocol."))),
+        }
+        CPU_FAMILY => match &mut data.plc_type {
+            PlcType::Cpu(x) => x.family = text::<32>(key, v)?,
+            _ => return Err(CmdError::refused(format!("{who} is not a CPU; only a CPU has a family."))),
         },
         _ => return Err(CmdError::input("not a slot's key")),
     }
@@ -321,7 +319,7 @@ fn plan_slot_data(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) 
 /// The `ModifyDevice` of `setprop` `key` on node `o`.
 ///
 /// # Errors
-/// A value that does not read, or a key its head has no field for.
+/// A value that does not read.
 fn plan_node(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let c = node(doc, o).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     let who = crate::devices::tags::tag_words(doc, c);
@@ -340,26 +338,16 @@ fn plan_node(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Re
                 })?),
             };
         }
-        CPU_FAMILY => match &mut s.head {
-            NodeHead::Cpu { family } => *family = text::<32>(key, v)?,
-            NodeHead::Coupler { .. } => return Err(CmdError::refused(format!("{who} has a coupler at its head; only a CPU has a family."))),
-        },
         node::CPU_KEY => {
             let cpu = v.filter(|t| !t.eq_ignore_ascii_case("none")).map(|t| node::node_named(doc, t)).transpose()?;
-            if s.head.is_cpu() {
-                return Err(CmdError::refused(format!("{who} has a CPU of its own: only a node with a coupler names another's.")));
+            if cpu.is_some() && node::has_cpu(doc, c) {
+                return Err(CmdError::refused(format!("{who} has a CPU of its own: only a node without one names another's.")));
             }
-            if let Some(r) = cpu.filter(|r| !edit::node_of(doc, *r).is_some_and(|s| s.head.is_cpu())) {
+            if let Some(r) = cpu.filter(|r| !node::has_cpu(doc, *r)) {
                 return Err(CmdError::refused(format!("{} has no CPU of its own.", crate::devices::tags::tag_words(doc, r))));
             }
-            s.head.set_cpu(cpu);
+            s.cpu = cpu;
         }
-        PROTOCOL => match &mut s.head {
-            NodeHead::Coupler { protocol, .. } => {
-                *protocol = word::<Protocol>(key, v)?.ok_or_else(|| CmdError::refused(format!("{key} needs a protocol.")))?
-            }
-            NodeHead::Cpu { .. } => return Err(CmdError::refused(format!("{who} has a CPU at its head; only a coupler has a protocol."))),
-        },
         ADDRESS_STYLE => {
             s.address_style = match v {
                 None => None,

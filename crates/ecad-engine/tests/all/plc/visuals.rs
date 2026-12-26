@@ -10,7 +10,7 @@ use ecad_model::{DeviceId, PageId};
 use serde_json::{Value, json};
 
 use crate::common::{H, id, pts};
-use crate::plc::contracts::placed;
+use crate::plc::contracts::{placed, placed_node};
 
 /// A CPU with a DI slot in slot 1 wired to eight lamps through a fence, an AI slot in slot 2 and a
 /// DQ slot in slot 3, none of the AI's or DQ's channels drawn (the I/O fixture).
@@ -24,7 +24,7 @@ struct F {
 
 fn fixture(seed: u64) -> F {
     let mut h = H::new(seed);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     let ai = placed(&mut h, "plcai", 140.0, 400.0);
     let dq = placed(&mut h, "plcdq", 180.0, 400.0);
@@ -134,8 +134,8 @@ fn tiles_of_a_node_slots_squares_and_totals() {
         (overview::node_tiles(&d, plc, &node), overview::chip_counts(plc, &overview::chips(plc)[0]), overview::chips(plc))
     });
     let kinds: Vec<TileKind> = tiles.iter().map(|t| t.kind).collect();
-    assert_eq!(kinds, [TileKind::Node(cpu), TileKind::Slot(di), TileKind::Slot(ai), TileKind::Slot(dq), TileKind::Free]);
-    assert_eq!(tiles[0].range, "32 slots, 3 used");
+    assert_eq!(kinds, [tiles[0].kind, TileKind::Slot(di), TileKind::Slot(ai), TileKind::Slot(dq), TileKind::Free]);
+    assert_eq!((tiles[0].head.as_str(), tiles[0].tag.as_str(), tiles[0].what.as_str()), ("Slot 0", "-N01S00", "CPU"));
     assert_eq!(
         (tiles[1].head.as_str(), tiles[1].tag.as_str(), tiles[1].what.as_str()),
         ("Slot 1", "-N01S01", "DI 16"),
@@ -174,12 +174,12 @@ fn plcracks_returns_the_tile_data_and_records_nothing() {
     let head = h.head();
     let v = h.run("plcnodes", json!({})).unwrap();
     assert_eq!(h.head(), head);
-    let di = &v["nodes"][0]["slots"][0];
+    let di = &v["nodes"][0]["slots"][1];
     assert_eq!(di["tag"], "-N01S01");
     assert_eq!(di["range"], json!({"inputs": "I0.0\u{2013}I1.7", "outputs": null}));
     assert_eq!(di["checks"], 0);
     assert_eq!(di["pages"].as_array().map(Vec::len), Some(1));
-    let dq = &v["nodes"][0]["slots"][2];
+    let dq = &v["nodes"][0]["slots"][3];
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
 }
 
@@ -231,7 +231,8 @@ fn make_its_page_refuses_in_words() {
     let F { mut h, cpu, ai, .. } = fixture(5108);
     let head = h.head();
     for (params, want) in [
-        (json!({"slot": cpu.hex()}), "is drawn"),
+        (json!({"slot": cpu.hex()}), "-N01 is a node, which has no symbol"),
+        (json!({"slot": "-N01S00"}), "is drawn"),
         (json!({"slot": ai.hex(), "after": "999999999999"}), "No page 999999999999."),
         (json!({"slot": ai.hex(), "after": "x".repeat(10_000)}), "`after` is a page number"),
         (json!({"slot": ai.hex(), "after": [1]}), "`after` must be text"),
@@ -266,8 +267,8 @@ fn the_node_sheet_draws_a_heading_and_tiles_per_node() {
     assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC nodes"));
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
-    assert!(t.iter().any(|x| x == "-N01 \u{b7} CPU \u{b7} 32 slots, 3 used"), "{t:?}");
-    for w in ["Head", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-N01S01", "-N01S02", "-N01S03"] {
+    assert!(t.iter().any(|x| x == "-N01 \u{b7} 32 slots, 3 used"), "{t:?}");
+    for w in ["CPU", "Slot 0", "-N01S00", "Slot 1", "Slot 2", "Slot 3", "Slot 4", "Free", "-N01S01", "-N01S02", "-N01S03"] {
         assert!(t.iter().any(|x| x == w), "{w} in {t:?}");
     }
     assert!(t.iter().any(|x| x.starts_with('\u{2192}')), "a place: {t:?}");
@@ -286,7 +287,7 @@ fn the_node_sheet_without_nodes_says_so() {
 #[test]
 fn a_node_of_many_tiles_wraps_and_continues_on_sheets() {
     let mut h = H::new(5112);
-    let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
+    let cpu = placed_node(&mut h, "plccpu", 50.0, 400.0);
     h.run("setprop", json!({"device": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
     let slot = placed(&mut h, "plcdi", 100.0, 400.0);
     h.run("plcslot", json!({"slot": slot.hex(), "slot_number": 999})).unwrap();

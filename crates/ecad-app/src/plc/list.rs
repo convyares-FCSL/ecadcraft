@@ -29,7 +29,7 @@ const ADD_ROW: &str = "ecad.plc.add";
 use crate::plc::colours::Colours;
 use crate::plc::offers;
 use ecad_electrical::plc::iolist::{self, Field, Row};
-use ecad_electrical::plc::node::{HEAD_TYPES, PlcType, SlotKind};
+use ecad_electrical::plc::node::{SlotKind, SlotType};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
 use ecad_electrical::reports::kept::ReportModels;
@@ -84,7 +84,7 @@ pub(crate) const NODES: &str = "ecad.plc.nodes";
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct NodeRow {
     pub tag: String,
-    /// What its head is (`CPU`).
+    /// Its CPU or bus coupler (`CPU`).
     pub kind: String,
     /// Where it is and what it is for (`+CAB1 · =CTRL`).
     pub place: String,
@@ -577,16 +577,15 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
             }]);
             acts.push(vec![TileLink::Place { slot_number: t.slot_number.unwrap_or(0) }]);
         }
-        TileKind::Slot(c) | TileKind::Node(c) if t.checks > 0 => {
+        TileKind::Slot(c) if t.checks > 0 => {
             let words =
                 if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
             lines.push(vec![Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") }]);
             acts.push(vec![TileLink::Checks(c)]);
         }
-        TileKind::Slot(_) | TileKind::Node(_) => {}
+        TileKind::Slot(_) => {}
     }
     let head = match t.kind {
-        TileKind::Node(_) => crate::text::label(&t.head).to_string(),
         // A slot by its number in the language shown; a slot in no slot or node by its words.
         TileKind::Slot(_) | TileKind::Free => match t.slot_number {
             Some(n) => tr!("plc.words.slot_n", n = n.to_string()),
@@ -600,7 +599,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document, colo
     // The mark's stable id, its words and what it does.
     let go = match (t.kind, numbers.first()) {
         (TileKind::Free, _) => None,
-        (TileKind::Slot(_) | TileKind::Node(_), _) if !t.drawn => {
+        (TileKind::Slot(_), _) if !t.drawn => {
             Some((format!("{name}.makepage"), tr!("plc.slot_editor.make_its_page").to_string(), strip::GoKind::Make))
         }
         (_, Some(n)) => Some((format!("{name}.page.{n}"), tr!("plc.list.go_to_page_n", n = n.to_string()), strip::GoKind::GoTo)),
@@ -637,7 +636,7 @@ fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
 }
 
-/// What the add row is asked for: a node, by its head, or a slot at this number of the node shown, by its PLC type.
+/// What the add row is asked for: a node, by its CPU or bus coupler, or a slot at this number of the node shown, by its PLC type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Adding {
     Node,
@@ -669,14 +668,6 @@ pub(crate) fn plc_type_words(t: SlotKind) -> String {
         SlotKind::Custom => return tr!("plc.words.other_type").into(),
     };
     format!("{} \u{b7} {what}", t.shown())
-}
-
-/// What a node can hold and supply, as Properties sets it: its slot limit and its head's backplane current (`2000 mA`,
-/// empty when not set).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Limits {
-    pub slots: String,
-    pub backplane: String,
 }
 
 /// A current in mA with its unit, empty when it is not known.
@@ -721,12 +712,14 @@ pub struct IoView {
     /// The channel whose PLC variable cell opens at the next sync, wherever its slot is.
     wanted: Option<IoKey>,
     /// `Slots 06 / 32 · Power 200 mA / 3 A`: the node's slots used of those it has, and the backplane current
-    /// its slots draw of what its head supplies (only when the head's supply is stored).
+    /// its slots draw of what others of them supply (only when a supply is stored).
     pub slots_line: String,
-    /// What its slots draw from its backplane, of what its head supplies.
+    /// What its slots draw from its backplane, of what others of them supply.
     pub backplane_line: String,
     /// What the picked node can hold and supply, as Properties sets it.
-    pub limits: Limits,
+    pub slot_limit: String,
+    /// The number its slots start at.
+    pub first_slot: String,
     /// The selected slot's header.
     pub head: Option<SlotHead>,
     /// The path row of Import or Export PLC variables.
@@ -844,7 +837,8 @@ impl Default for IoView {
             wanted: None,
             slots_line: String::new(),
             backplane_line: String::new(),
-            limits: Limits::default(),
+            slot_limit: String::new(),
+            first_slot: String::new(),
             head: None,
             path_row: None,
             adding: None,
@@ -897,7 +891,7 @@ impl IoView {
     /// Add what the open row asks for as a `ty`, on no page: Make its page draws it.
     fn add(&mut self, ty: &str) -> Option<ListAction> {
         use ecad_electrical::commands::input::Words;
-        let plc_type = Some(Said(PlcType::read(ty)?));
+        let plc_type = Some(Said(SlotType::read(ty)?));
         let p = match self.adding? {
             Adding::Node => PlcaddParams { plc_type, ..PlcaddParams::default() },
             Adding::Slot(slot_number) => PlcaddParams {
@@ -921,17 +915,17 @@ impl IoView {
     pub fn picked(&self) -> Option<DeviceId> {
         let node = || self.node().filter(|_| self.focus == Focus::Node);
         node().or_else(|| match self.selected_device()?.1 {
-            TileKind::Slot(c) | TileKind::Node(c) => Some(c),
+            TileKind::Slot(c) => Some(c),
             TileKind::Free => None,
         })
     }
 
     /// The tile of device `c`.
     pub(crate) fn tile_of(&self, c: DeviceId) -> Option<usize> {
-        self.tiles.iter().position(|t| matches!(t.kind, TileKind::Slot(x) | TileKind::Node(x) if x == c))
+        self.tiles.iter().position(|t| t.slot() == Some(c))
     }
 
-    /// The node shown: the picked chip's head device.
+    /// The node shown: the picked chip's.
     pub(crate) fn node(&self) -> Option<DeviceId> {
         match self.chips.get(self.chip) {
             Some(Chip::Node(r, _)) => Some(*r),
@@ -939,7 +933,7 @@ impl IoView {
         }
     }
 
-    /// The selected tile's device: a slot, or the node's head.
+    /// The selected tile's device.
     pub(crate) fn selected_device(&self) -> Option<(usize, TileKind)> {
         self.selected.and_then(|i| self.tiles.get(i).map(|t| (i, t.kind)))
     }
@@ -995,9 +989,11 @@ impl IoView {
         self.links = made.into_iter().map(|(_, l)| l).collect();
         self.symbols = tiles.iter().map(|t| symbols_of(doc, t)).collect();
         self.tiles = tiles;
-        // Keep the selected slot when it is still shown, else the first slot tile.
-        self.selected =
-            slot.and_then(|c| self.tiles.iter().position(|t| t.slot() == Some(c))).or_else(|| self.tiles.iter().position(|t| t.slot().is_some()));
+        // Keep the selected slot when it is still shown, else the first with channels, else the first.
+        self.selected = slot
+            .and_then(|c| self.tiles.iter().position(|t| t.slot() == Some(c)))
+            .or_else(|| self.tiles.iter().position(|t| !t.squares.is_empty()))
+            .or_else(|| self.tiles.iter().position(|t| t.slot().is_some()));
     }
 
     /// The table's scope from the selection: the selected slot, or every slot.
@@ -1184,21 +1180,22 @@ impl IoView {
                 (s.network.as_ref().map(ToString::to_string).unwrap_or_default(), s.address.as_ref().map(ToString::to_string).unwrap_or_default())
             })
             .unwrap_or_default();
-        self.node_cpu = self.node().filter(|r| ecad_electrical::plc::edit::node_of(doc, *r).is_some_and(|s| !s.head.is_cpu())).map(|r| {
-            match ecad_electrical::plc::node::cpu_ref(doc, r) {
+        self.node_cpu =
+            self.node().filter(|r| !ecad_electrical::plc::node::has_cpu(doc, *r)).map(|r| match ecad_electrical::plc::node::cpu_ref(doc, r) {
                 ecad_electrical::plc::node::NodeRef::None => String::new(),
                 _ => ecad_electrical::plc::cpu_words(doc, r),
-            }
-        });
+            });
         self.slots_line.clear();
         self.backplane_line.clear();
-        self.limits = Limits::default();
+        self.slot_limit.clear();
+        self.first_slot.clear();
         if let Some(Chip::Node(r, _)) = &chip {
             let n = plc.nodes.get(r).map(|x| plc.slot_count(x)).unwrap_or_default();
             self.slots_line = tr!("plc.list.slots_used_of", used = format!("{:02}", n.used), of = n.of.to_string());
             let b = overview::Backplane::of(doc, plc, *r);
             self.backplane_line = b.said().map(|s| crate::text::said(&s)).unwrap_or_default();
-            self.limits = Limits { slots: n.of.to_string(), backplane: milliamps(b.supplied) };
+            self.slot_limit = plc.nodes.get(r).map(|x| x.slots.to_string()).unwrap_or_default();
+            self.first_slot = plc.nodes.get(r).map(|x| x.first.to_string()).unwrap_or_default();
         }
         // The slot header.
         self.head = if self.all_slots {
@@ -1618,7 +1615,7 @@ impl IoView {
     fn add_row(&mut self, ui: &mut eframe::egui::Ui, what: Adding, out: &mut Vec<ListAction>) {
         use eframe::egui;
         let words = match (self.adding, what) {
-            (Some(Adding::Node), Adding::Node) => tr!("plc.list.add_a_node_headed_by").to_string(),
+            (Some(Adding::Node), Adding::Node) => tr!("plc.list.add_a_node_with").to_string(),
             (Some(Adding::Slot(n)), Adding::Slot(_)) => tr!("plc.list.add_slot_n_as", n = n.to_string()),
             _ => return,
         };
@@ -1630,7 +1627,7 @@ impl IoView {
             ui.label(egui::RichText::new(&words).size(body.size).color(ecad_widgets::color(s.text_2)));
             let opened = std::mem::take(&mut self.add_focus);
             if what == Adding::Node {
-                for (i, t) in HEAD_TYPES.iter().enumerate() {
+                for (i, t) in [SlotKind::Cpu, SlotKind::Im].iter().enumerate() {
                     let r = ecad_widgets::prim::button(ui, &plc_type_words(*t), ecad_widgets::prim::Kind::Secondary);
                     ecad_widgets::prim::author_id(&r, &format!("{ADD_ROW}.{}", t.code()));
                     if let Some(h) = self.source.colours.hue(*t) {
@@ -1708,9 +1705,7 @@ impl IoView {
                 StripEvent::Go(i) => {
                     let Some(t) = self.tiles.get(i) else { continue };
                     match (t.kind, t.pages.first()) {
-                        (TileKind::Slot(c) | TileKind::Node(c), _) if !t.drawn => {
-                            out.extend(run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None })))
-                        }
+                        (TileKind::Slot(c), _) if !t.drawn => out.extend(run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))),
                         (_, Some(p)) => out.push(ListAction::GoToSlot(*p, t.slot())),
                         (_, None) => {}
                     }
@@ -1943,12 +1938,12 @@ impl IoView {
                 None
             }
             ListAction::GoSlotPage => {
-                let c = self.picked()?;
+                let c = self.selected_slot()?;
                 let t = self.tiles.get(self.tile_of(c)?)?;
                 Some(ListAction::GoToSlot(*t.pages.first()?, Some(c)))
             }
             ListAction::MakePage => {
-                let c = self.picked()?;
+                let c = self.selected_slot()?;
                 run(command_line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }))
             }
             ListAction::ImportVariables => {
@@ -1984,10 +1979,10 @@ impl IoView {
     }
 }
 
-/// The symbols of a tile's slot or node, by page in book order (at most 256).
+/// The symbols of a tile's slot, by page in book order (at most 256).
 fn symbols_of(doc: &Document, t: &Tile) -> Vec<ecad_model::RepresentationId> {
     let c = match t.kind {
-        TileKind::Slot(c) | TileKind::Node(c) => c,
+        TileKind::Slot(c) => c,
         TileKind::Free => return Vec::new(),
     };
     let mut out = Vec::new();

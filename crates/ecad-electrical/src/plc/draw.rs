@@ -105,10 +105,7 @@ fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad_model::Rep
             crate::devices::merge::shown_connection_points(doc, c, r).iter().find_map(|(t, _)| crate::plc::channels::point_of(doc, *t)).map(|x| x.0);
         (-w / 2.0, w / 2.0, CELL_TOP, Some(i?))
     } else {
-        let ty = SlotKind::of_symbol(s)?;
-        if ty.is_head() {
-            return None;
-        }
+        SlotKind::of_symbol(s)?;
         let def = s.definition().ok()?;
         // Its points' edge: the top one, else (a communication slot) the bottom one.
         let side = if def.connection_points.iter().any(|t| t.at.y > 0.0) { 1.0 } else { -1.0 };
@@ -221,7 +218,7 @@ fn name_block(doc: &Document, c: DeviceId, look: &dyn Look) -> Vec<(String, Text
     let mut out = Vec::new();
     let at = ecad_model::look::TextTarget { component: Some(c), ..ecad_model::look::TextTarget::default() };
     if look.shown(doc, at, TextKind::Tag) != ecad_model::look::Shown::Off {
-        out.push((crate::devices::tags::tag_words(doc, c), TextKind::Tag));
+        out.push((crate::devices::tags::tag_printed_of(doc, c).unwrap_or_else(|| "(no tag)".into()), TextKind::Tag));
     }
     // A slot named by its slot number already says it (`-N01S02`): no caption repeats it.
     if crate::plc::slot_tag(doc, c).is_none()
@@ -392,7 +389,7 @@ pub const FRAME_DERIVED: &str = "The slot's frame is derived; move the slot's ce
 /// slot frame's: a cell or body has no cross-reference parts of its own).
 pub fn is_frame_rep(doc: &Document, rid: RepresentationId) -> bool {
     let Some(s) = doc.representations().get(&rid).and_then(|r| crate::devices::tags::rep_starter(doc, r)) else { return false };
-    crate::symbols::cells::cell_shape(s.key).is_some() || SlotKind::of_symbol(s).is_some_and(|t| !t.is_head())
+    crate::symbols::cells::cell_shape(s.key).is_some() || SlotKind::of_symbol(s).is_some()
 }
 
 /// Whether representation `r` (id `rid`) of `c` is in a framed run that is drawn: its own tag

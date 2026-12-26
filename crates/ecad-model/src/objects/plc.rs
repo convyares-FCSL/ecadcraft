@@ -2,8 +2,9 @@
 //! [`crate::DeviceType::PlcNode`] and [`crate::DeviceType::PlcSlot`].
 //!
 //! # Semantics
-//! - A **node** ([`PlcNode`]) is on a network with an address; its head is a typed choice, a
-//!   CPU or a coupler ([`NodeHead`]). Usually one node has the CPU; the others have couplers.
+//! - A **node** ([`PlcNode`]) is a collection of slots, and nothing else: it has no part and no terminals.
+//!   A CPU and a coupler are slots of it, told by their PLC type only. Usually one node has the CPU; the others have
+//!   couplers and name that node ([`PlcNode::cpu`]).
 //! - A **slot** ([`PlcSlot`], a slot) names its node by ID (`node`), its slot number, and its one
 //!   stated PLC type ([`PlcType`], in generic names, never a vendor's). Safety-rated, intrinsically
 //!   safe (Ex i) and a calibration certificate are [`SlotAttributes`], never types: a safe digital
@@ -43,12 +44,12 @@ pub const MAX_BYTE: u32 = 65_535;
 pub const MAX_SIZE: u32 = 4_096;
 /// The most bytes one channel takes (an IO-Link port's process data).
 pub const MAX_CHANNEL_BYTES: u8 = 32;
-/// The largest supply voltage of a node's head, in volts.
+/// The largest supply voltage of a slot, in volts.
 const MAX_SUPPLY_VOLTS: f64 = 1000.0;
-/// The largest backplane current a node's head supplies, in milliamperes (100 A).
+/// The largest backplane current a slot supplies, in milliamperes (100 A).
 const MAX_BACKPLANE_MILLIAMPS: f64 = 100_000.0;
-/// The largest power a node's head takes, in watts.
-const MAX_HEAD_WATTS: f64 = 10_000.0;
+/// The largest power a slot takes, in watts.
+const MAX_SLOT_WATTS: f64 = 10_000.0;
 /// The largest backplane current a slot draws, in milliamperes (10 A).
 const MAX_SLOT_MILLIAMPS: f64 = 10_000.0;
 
@@ -61,15 +62,13 @@ pub type PlcVariable = Text<128>;
 
 // ------------------------------------------------------------------------------------- node
 
-/// A PLC node: on a network, with an address there, and a CPU or a coupler
-/// at its head. Its head's supply, the backplane current it supplies to the slots and the
-/// power it takes come from its datasheet.
+/// A PLC node: a collection of slots. Its slots name it; what it is built from (a CPU, a coupler, I/O) is said by them.
 ///
 /// # Example
 /// ```
-/// use ecad_model::objects::plc::{PlcNode, NodeHead, Protocol};
-/// let s = PlcNode { head: NodeHead::Coupler { protocol: Protocol::Ethercat, cpu: None }, ..PlcNode::default() };
-/// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"head":{"coupler":{"protocol":"ethercat"}}}"#);
+/// use ecad_model::objects::plc::{PlcNode, FirstNumber};
+/// let s = PlcNode { first_slot: Some(FirstNumber::Zero), ..PlcNode::default() };
+/// assert_eq!(serde_json::to_string(&s).unwrap(), r#"{"first_slot":"0"}"#);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,20 +79,14 @@ pub struct PlcNode {
     /// Its address there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<NetAddress>,
-    pub head: NodeHead,
+    /// The node whose CPU reads and sets its slots' channels, for a node with no CPU of its own. With none it is
+    /// addressed on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<DeviceId>,
     /// How its slots' channels are addressed; `None` follows the project's
     /// `plc.address.style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_style: Option<AddressStyle>,
-    /// The supply its CPU or coupler takes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supply: Option<RatedVoltage>,
-    /// The current its head supplies to the slots on the backplane; their draw stays under it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backplane_budget: Option<MilliAmps>,
-    /// The power its head takes, for supply sizing and cabinet heat.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub power: Option<Watts>,
     /// How many slots it has, 1–[`MAX_SLOT`]; `None` follows the project's `plc.slots`.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "slots_in_range")]
     pub slots: Option<u16>,
@@ -151,67 +144,6 @@ crate::word_enum! {
     pub enum PinLayout {
         Role,
         Channel,
-    }
-}
-
-impl PlcNode {
-    /// Why its data is not well formed, if it is not: a datasheet value out of range or not a
-    /// number.
-    pub fn problem(&self) -> Option<String> {
-        let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
-        let bad = self.supply.is_some_and(|v| !within(v.volts.0, MAX_SUPPLY_VOLTS))
-            || self.backplane_budget.is_some_and(|a| !within(a.0, MAX_BACKPLANE_MILLIAMPS))
-            || self.power.is_some_and(|w| !within(w.0, MAX_HEAD_WATTS));
-        bad.then(|| "a datasheet value of a PLC node is out of range".to_string())
-    }
-}
-
-/// What heads a node.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum NodeHead {
-    /// A CPU (usually one per project), with its family (`S7-1500`, written by the person).
-    Cpu {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        family: Option<Text<32>>,
-    },
-    /// A fieldbus coupler, and the node whose CPU reads and sets its slots' channels. With none it is addressed on
-    /// its own. A node with a CPU of its own names no other.
-    Coupler {
-        protocol: Protocol,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        cpu: Option<DeviceId>,
-    },
-}
-
-impl Default for NodeHead {
-    fn default() -> Self {
-        NodeHead::Cpu { family: None }
-    }
-}
-
-impl NodeHead {
-    /// Whether the head is a CPU.
-    pub fn is_cpu(&self) -> bool {
-        match self {
-            NodeHead::Cpu { .. } => true,
-            NodeHead::Coupler { .. } => false,
-        }
-    }
-
-    /// The node whose CPU a coupler names.
-    pub fn cpu(&self) -> Option<DeviceId> {
-        match self {
-            NodeHead::Cpu { .. } => None,
-            NodeHead::Coupler { cpu, .. } => *cpu,
-        }
-    }
-
-    /// Name node `to`'s CPU, or none. Nothing on a CPU.
-    pub fn set_cpu(&mut self, to: Option<DeviceId>) {
-        if let NodeHead::Coupler { cpu, .. } = self {
-            *cpu = to;
-        }
     }
 }
 
@@ -362,6 +294,12 @@ pub struct PlcSlot {
     /// The supply it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<RatedVoltage>,
+    /// The power it takes from that supply, for supply sizing and cabinet heat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<Watts>,
+    /// The current it supplies to its node's slots on the backplane, as a CPU, a coupler or a power feed does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backplane_budget: Option<MilliAmps>,
     /// The current it draws from the backplane, from its datasheet: checked against its
     /// node's supplied current. 0 mA is a slot that draws nothing (a power feed); `None` is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -468,11 +406,14 @@ impl SlotAttributes {
     }
 }
 
-/// What a slot is: one value a person states, in generic names, never a vendor's. A CPU and a bus coupler are the
-/// [`NodeHead`] of their node.
+/// What a slot is: one value a person states, in generic names, never a vendor's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlcType {
+    /// A CPU, with its family (`S7-1500`, written by the person).
+    Cpu(Cpu),
+    /// A bus coupler, with its fieldbus.
+    Coupler(Coupler),
     DigitalIn,
     DigitalOut,
     AnalogIn,
@@ -494,6 +435,21 @@ pub enum PlcType {
     System(SystemKind),
     /// A type of the person's own, by its name.
     Custom(Text<32>),
+}
+
+/// A CPU's data.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cpu {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<Text<32>>,
+}
+
+/// A bus coupler's data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Coupler {
+    pub protocol: Protocol,
 }
 
 /// A drive slot's data.
@@ -1038,9 +994,16 @@ impl<'de> Deserialize<'de> for SafeState {
 }
 
 impl PlcType {
+    /// Whether it is a CPU, which controls its whole node and the nodes that name it.
+    pub fn is_cpu(&self) -> bool {
+        matches!(self, PlcType::Cpu(_))
+    }
+
     /// Its word (`digital_in`), for messages; one of the person's own by its name.
     pub fn word(&self) -> &str {
         match self {
+            PlcType::Cpu(_) => "cpu",
+            PlcType::Coupler(_) => "coupler",
             PlcType::DigitalIn => "digital_in",
             PlcType::DigitalOut => "digital_out",
             PlcType::AnalogIn => "analog_in",
@@ -1059,19 +1022,25 @@ impl PlcType {
 }
 
 impl crate::Document {
-    /// The slots naming node `node` (whether or not it is a node now), in ID order: the
+    /// The slots naming node `node` (whether or not it is a node now), by number and then ID, those with no number last: the
     /// index's node → slots map, never a walk of the project.
     pub fn plc_slots(&self, node: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
-        crate::document::index::referrers(&self.index.node_slots, &node)
+        crate::document::index::referrers(&self.index.node_slots, &node).map(|(_, slot)| slot)
     }
 
-    /// The nodes whose coupler names `cpu` as its CPU, in ID order, from the index.
+    /// The nodes that name `cpu` as the node with their CPU, in ID order, from the index.
     pub fn plc_nodes(&self, cpu: DeviceId) -> impl Iterator<Item = DeviceId> + '_ {
         crate::document::index::referrers(&self.index.cpu_nodes, &cpu)
     }
 }
 
 impl PlcSlot {
+    /// Whether it supplies its node's backplane and so draws nothing from it: a CPU, a coupler, or a slot with a current
+    /// supplied to the backplane.
+    pub fn feeds_backplane(&self) -> bool {
+        matches!(self.plc_type, PlcType::Cpu(_) | PlcType::Coupler(_)) || self.backplane_budget.is_some()
+    }
+
     /// A slot of `plc_type` with these channels, in no node, with nothing pinned.
     pub fn new(plc_type: PlcType, groups: Vec<ChannelGroup>) -> PlcSlot {
         PlcSlot {
@@ -1082,6 +1051,8 @@ impl PlcSlot {
             attributes: SlotAttributes::default(),
             address: AddressPin::default(),
             supply: None,
+            power: None,
+            backplane_budget: None,
             backplane_current: None,
             first_channel: None,
             pins: None,
@@ -1094,7 +1065,11 @@ impl PlcSlot {
     /// number. A slot can draw nothing from the backplane.
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && (0.0..=max).contains(&x);
-        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_SLOT_MILLIAMPS));
+        let over_zero = |x: f64, max: f64| x > 0.0 && within(x, max);
+        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_SLOT_MILLIAMPS))
+            || self.supply.is_some_and(|v| !over_zero(v.volts.0, MAX_SUPPLY_VOLTS))
+            || self.backplane_budget.is_some_and(|a| !over_zero(a.0, MAX_BACKPLANE_MILLIAMPS))
+            || self.power.is_some_and(|w| !over_zero(w.0, MAX_SLOT_WATTS));
         bad.then(|| "a datasheet value of a PLC slot is out of range".to_string())
     }
 

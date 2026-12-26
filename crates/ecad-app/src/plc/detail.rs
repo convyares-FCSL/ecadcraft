@@ -34,13 +34,6 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
     let io = &t.dialogs.reports.as_ref()?.io;
     let pick = io.picks.get(io.chip)?;
     let (network, address) = io.node_net.clone();
-    // Where its head is drawn, or Make its page.
-    let tile = io.node().and_then(|c| io.tile_of(c));
-    let reps = tile.and_then(|i| io.symbols.get(i)).cloned().unwrap_or_default();
-    let page = tile.and_then(|i| io.numbers.get(i)).and_then(|n| n.first()).cloned().unwrap_or_default();
-    let go = (!reps.is_empty()).then_some(Go::Symbols(reps));
-    let mut symbol = symbol_section(go.iter().map(|g| (pick.kind.clone(), page.clone(), Vec::new(), Some(g.clone()))).collect());
-    symbol.actions = io.node().filter(|_| go.is_none()).and_then(crate::plc::slot_editor::make_page).into_iter().collect();
     Some(Detail {
         title: pick.title.clone(),
         subtitle: kind_line(tr!("shell.ribbon.node"), &[&pick.kind, &pick.line]),
@@ -48,7 +41,6 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
         checks: io.node().map(|c| checks_on(t, c)).unwrap_or_default(),
         slot: false,
         group: true,
-        go: go.map(|g| (page, g)),
         sections: vec![
             // One connection is stored today: its network and its address there, typed here.
             Section {
@@ -73,7 +65,7 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                         },
                     ]
                     .into_iter()
-                    // A node with a coupler says which node's CPU it belongs to.
+                    // A node without a CPU says which node's CPU it belongs to.
                     .chain(io.node_cpu.clone().map(|value| FieldEdit {
                         label: tr!("checks.word.cpu").into(),
                         on: FieldOn::Device(c),
@@ -112,13 +104,12 @@ pub(crate) fn node(t: &App) -> Option<Detail> {
                         placeholder: String::new(),
                     };
                     vec![
-                        typed(tr!("plc.detail.slot_limit"), "plc.slots", &io.limits.slots),
-                        typed(tr!("plc.detail.backplane_supplied"), "rating.backplane_budget", &io.limits.backplane),
+                        typed(tr!("plc.detail.slot_limit"), "plc.slots", &io.slot_limit),
+                        typed(tr!("plc.detail.first_slot"), "plc.slot.first", &io.first_slot),
                     ]
                 }),
                 ..Section::default()
             },
-            symbol,
         ],
         ..Detail::default()
     })

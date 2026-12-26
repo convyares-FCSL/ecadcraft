@@ -68,6 +68,8 @@ pub struct Info {
     pub undrawn: bool,
     /// What it draws from its node's backplane (`120 mA`); empty when it is not known.
     pub backplane: String,
+    /// What it supplies to its node's backplane, empty when not set; `None`: it draws from it.
+    pub supplies: Option<String>,
     /// `16 outputs, relay · -N01, slot 2`.
     pub subtitle: String,
     pub description: String,
@@ -194,6 +196,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             by_place: data.filter(|_| kinds.len() > 1).map(ecad_model::objects::plc::PlcSlot::is_by_place),
             undrawn: symbols.is_empty(),
             backplane: crate::plc::list::milliamps(ecad_electrical::plc::edit::slot_of(doc, c).and_then(|m| m.backplane_current).map(|a| a.0)),
+            supplies: data.filter(|m| m.feeds_backplane()).map(|m| crate::plc::list::milliamps(m.backplane_budget.map(|a| a.0))),
             subtitle: match (&node, slot.slot_number) {
                 (Some(node), Some(n)) => {
                     tr!("plc.slot_editor.kind_node_and_slot", kind = kind.to_string(), node = node.to_string(), slot_number = n.to_string())
@@ -288,6 +291,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         "description" | "function" | "location" | "manufacturer" | "manufacturer_part_no" => setprop(key),
         "channels" => setprop("plc.channels"),
         "backplane" => setprop("rating.backplane_current"),
+        "supplies" => setprop("rating.backplane_budget"),
         "groups" => setprop("plc.groups"),
         "safety" => setprop("plc.safety_rated"),
         "slot" => {
@@ -387,6 +391,7 @@ pub(crate) fn begin(st: &mut State, info: &Info) {
         ("description", info.description.as_str()),
         ("channels", channels.as_str()),
         ("backplane", info.backplane.as_str()),
+        ("supplies", info.supplies.as_deref().unwrap_or_default()),
         ("slot", info.slot_number.as_str()),
     ] {
         st.sync(k, v);
@@ -527,7 +532,10 @@ pub(crate) fn identity(ui: &mut egui::Ui, info: &Info, st: &mut State, writable:
         }
     }
     address_style(ui, info, st, writable, lines, c);
-    field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", "");
+    match info.supplies {
+        Some(_) => field(ui, st, lines, c, writable, "supplies", tr!("plc.detail.backplane_supplied"), "", ""),
+        None => field(ui, st, lines, c, writable, "backplane", tr!("plc.detail.backplane_current"), "", ""),
+    }
 }
 
 /// Slot `c`'s own address style at place `i` of its choices, as the command takes it.
@@ -592,7 +600,7 @@ pub(crate) fn page_actions(info: &Info) -> Vec<(String, String)> {
     }
 }
 
-/// Make its page for slot or node `c`: its label and command line.
+/// Make its page for slot `c`: its label and command line.
 pub(crate) fn make_page(c: DeviceId) -> Option<(String, String)> {
     line::<Plcpage>(&PlcpageParams { slot: c.hex(), after: None }).ok().map(|l| (tr!("plc.slot_editor.make_its_page").to_string(), l))
 }

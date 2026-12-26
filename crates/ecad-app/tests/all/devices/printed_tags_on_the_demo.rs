@@ -29,7 +29,7 @@ fn a_slot_number_and_a_sub_part_are_found_by_their_printed_tags() {
     // A node -N01 with a slot in a node, named by its slot number.
     run(&mut h, "newpage", json!({"title": "PLC"})).unwrap();
     let r = run(&mut h, "place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let node = r["device"].as_str().unwrap().to_string();
+    let node = r["node"].as_str().unwrap().to_string();
     let r = run(&mut h, "place", json!({"symbol": "plcdi", "at": [200, 200]})).unwrap();
     let slot = DeviceId::parse(r["device"].as_str().unwrap()).unwrap();
     run(&mut h, "setprop", json!({"device": node, "key": "tag", "value": "-N01"})).unwrap();
