@@ -99,6 +99,55 @@ fn the_grid_lies_under_the_drawing() {
     }
 }
 
+/// Every text of the last frame that `wanted` takes, and the smallest filled rectangle painted round it.
+fn boxed_words(h: &Harness<'static, App>, wanted: impl Fn(&str) -> bool) -> Vec<(String, egui::Rect)> {
+    let shapes = &h.output().shapes;
+    let round = |at: egui::Pos2| {
+        let filled = |c: &egui::epaint::ClippedShape| match &c.shape {
+            egui::Shape::Rect(r) if r.fill.a() > 200 && r.rect.contains(at) => Some(r.rect),
+            _ => None,
+        };
+        shapes.iter().filter_map(filled).min_by(|a, b| a.area().total_cmp(&b.area())).expect("the words have a ground")
+    };
+    let words = |c: &egui::epaint::ClippedShape| match &c.shape {
+        egui::Shape::Text(t) if wanted(t.galley.text()) => Some((t.galley.text().to_string(), round(t.pos + t.galley.size() / 2.0))),
+        _ => None,
+    };
+    shapes.iter().filter_map(words).collect()
+}
+
+/// What the Wire tool says of the connection point under the pointer stands clear of the typing box, of the snap's name and
+/// of the pointer, also where the pointer is at an edge of the drawing area.
+#[test]
+fn what_a_tool_says_beside_the_pointer_can_be_read() {
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::wires::order::run_of_four(&deltas);
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [110, 170], "p2": [190, 215]})).unwrap();
+    h.state_mut().cad.session.start("wire").unwrap();
+    crate::canvas::mouse::type_enter(&mut h, "150,195");
+    let room = h.state().shell.page_rect.unwrap();
+    let edges = [(0.5, 0.5), (0.01, 0.6), (0.99, 0.6), (0.5, 0.94), (0.99, 0.94), (0.01, 0.94)];
+    for (i, (x, y)) in edges.into_iter().enumerate() {
+        let at = room.min + room.size() * vec2(x, y);
+        let xf = h.state().cad.canvas.xf.unwrap();
+        let (now, to) = (xf.to_world(at), ecad_canvas::geom::Vec2::new(120.0, 175.0));
+        let view = h.state().cad.session.state().unwrap().view();
+        let center = ecad_canvas::geom::Vec2::new(view.center.x + to.x - now.x, view.center.y + to.y - now.y);
+        h.state_mut().cad.session.state_mut().unwrap().set_view(ecad_canvas::View { center, ..view });
+        h.run_steps(2);
+        common::pointer_to(&mut h, at);
+        h.run_steps(3);
+        let _ = crate::pages::project_panel::take(&h, &deltas, &format!("tool-says-{i}.png"));
+        let mut boxes = boxed_words(&h, |t| t.starts_with("-> "));
+        assert_eq!(boxes.len(), 1, "{at:?}: the tool names the connection point: {boxes:?}");
+        boxes.extend(boxed_words(&h, |t| t == "@"));
+        assert_eq!(boxes.len(), 2, "{at:?}: the typing box shows");
+        let (says, typing) = (boxes[0].1, boxes[1].1);
+        assert!(!says.intersects(typing), "{at:?}: {boxes:?}");
+        assert!([says, typing].iter().all(|r| room.contains_rect(*r) && !r.contains(at)), "{at:?}: {boxes:?}");
+    }
+}
+
 /// The coil `-K01` and two contacts on page 1, a third contact on page 2; back on page 1.
 fn device_on_two_pages(h: &mut Harness<'static, App>) -> (DeviceId, PageId, PageId, Vec<Handle>) {
     let k: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [60, 200]})), "device");

@@ -47,6 +47,10 @@ was refused, why, and offers **Show it**; it stays until you dismiss it or go on
 its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
 beside the cursor.
 
+Beside the pointer stand the prompt with its value boxes, above it, and under it what a click there would do
+(`-> 3 wires`, or in red why it is refused), the snap and the tracking path. None covers another; near an edge
+they move to where there is room.
+
 - Answer by clicking, or type a point (`40,10`, `@40,0`) or an option's first letter and press
   Enter. Typing goes to the running prompt.
 - Enter, Space or a right-click finishes the step; Esc cancels what is not done yet. While a tool

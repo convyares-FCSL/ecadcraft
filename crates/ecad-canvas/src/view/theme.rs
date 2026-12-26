@@ -70,6 +70,8 @@ pub(super) struct Tokens {
     /// The notes beside the cursor.
     pub(super) tip: Color32,
     pub(super) tip_text: Color32,
+    /// The words of a note that says why a click does nothing.
+    pub(super) refused: Color32,
     pub(super) field: Color32,
     pub(super) text: Color32,
     pub(super) text_dim: Color32,
@@ -99,6 +101,7 @@ impl Tokens {
         crossing_stroke: Color32::from_rgb(0x7f, 0xe0, 0x7f),
         tip: Color32::from_rgb(0xf4, 0xf4, 0xf4),
         tip_text: Color32::from_rgb(0x20, 0x20, 0x20),
+        refused: Color32::from_rgb(0xb4, 0x1f, 0x1f),
         field: Color32::from_rgb(0x31, 0x38, 0x44),
         text: Color32::from_rgb(0xd7, 0xdb, 0xe0),
         text_dim: Color32::from_rgb(0xa3, 0xaa, 0xb4),

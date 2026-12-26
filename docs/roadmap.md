@@ -460,7 +460,7 @@ Every drawing tool a page, a symbol or a title block needs, the same in all thre
 | DRW-27 | Portrait and A4 sheets, and the US sizes: Letter, Legal, Tabloid and ANSI A to E, each with a frame and a title block that fit, on screen, in the PDF and in print | A3 to A0 landscape | Design |
 | DRW-31 | Page kind and Page type defined and shown in full; a drawn page called drawn | "Type" alone; "schematic" for any drawn page | Review |
 | DRW-33 W | The grid lies under the drawing: its dots no longer cover lines, texts and wire end marks | Built; the dot of a T is filled at every zoom, on screen, in print and in a DXF | Found by the format lane |
-| DRW-34 | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | The typing box covers most of it | Found by the format lane |
+| DRW-34 W | What a tool says beside the pointer (`-> 3 wires`, `-> refused: ...`) can be read | Built; the typing box, what the tool says, the snap and the tracking path each have a place of their own | Found by the format lane |
 | DRW-35 ✓ | A cable's own texts and marks keep clear of each other | Built with WIR-67: the ring and the error disc of a cable reference stand just past the point of its flag, not on its first character | Found by the format lane |
 
 **Libraries and symbols**

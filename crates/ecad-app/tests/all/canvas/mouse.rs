@@ -83,11 +83,8 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
     let near = screen(&h, 95.0, 0.0) + egui::vec2(-4.0, 3.0);
     pointer_to(&mut h, near);
     let cursor = h.state().cad.canvas.cursor.unwrap();
-    let preview = h.state().cad.session.preview(cursor);
-    assert!(
-        preview.iter().any(|e| matches!(&e.kind, ecad_canvas::doc::EntityKind::Text(t) if t.value == "-> A1")),
-        "the capture shows before the click"
-    );
+    let says = h.state().cad.session.says(cursor);
+    assert!(says.is_some_and(|w| w.text == "-> A1" && !w.refused), "the capture shows before the click");
     click(&mut h, near);
     assert!(prompt(&h).starts_with("Specify next point"), "a click on a connection point finishes the wire; the next starts there");
     h.state_mut().cad.session.cancel();

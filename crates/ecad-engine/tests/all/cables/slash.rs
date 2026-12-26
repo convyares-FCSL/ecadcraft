@@ -176,10 +176,7 @@ fn the_interactive_form_records_the_json_forms_transaction() {
     let preview = h.s.preview(cursor);
     let green_rings = preview.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_)) && e.common.color == CColor::Index(3)).count();
     assert_eq!(green_rings, 9, "three bold rings (three circles each)");
-    assert!(
-        preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-> 3 wires, 1 other object ignored")),
-        "the count shows before the click"
-    );
+    assert!(h.s.says(cursor).is_some_and(|w| w.text == "-> 3 wires, 1 other object ignored" && !w.refused), "the count shows before the click");
     assert!(preview.iter().any(|e| matches!(e.kind, EntityKind::Line(_))), "the rubber band");
     assert_eq!(h.head(), head, "the preview records nothing");
     click(h, 32.0, 18.0);
@@ -366,17 +363,14 @@ fn refusals_write_nothing_and_say_why() {
     let cursor = Vec2::new(40.0, 7.0);
     f.h.s.cursor = cursor;
     let preview = f.h.s.preview(cursor);
-    assert!(preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t)
-        if t.value == "-> refused: 1 wire already in a cable")
-        && e.common.color == CColor::Index(1)));
+    assert!(f.h.s.says(cursor).is_some_and(|w| w.text == "-> refused: 1 wire already in a cable" && w.refused));
     let red_rings = preview.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_)) && e.common.color == CColor::Index(1)).count();
     assert_eq!(red_rings, 3, "one bold red ring on W5");
     // No wires is a refusal too: red text.
     // From the first point (40,3) to (45,4): between W0 and W5, crossing nothing.
     let empty = Vec2::new(45.0, 4.0);
     f.h.s.cursor = empty;
-    let preview = f.h.s.preview(empty);
-    assert!(preview.iter().any(|e| matches!(&e.kind, EntityKind::Text(t) if t.value == "-> no wires") && e.common.color == CColor::Index(1)));
+    assert!(f.h.s.says(empty).is_some_and(|w| w.text == "-> no wires" && w.refused));
     f.h.s.cancel();
     assert_eq!(members(&mut f.h, cable), vec![f.w0, f.w5, f.w10]);
 }
@@ -1245,15 +1239,7 @@ fn prompt_machine_steps() {
 /// count text; a blocked wire shows red and the refusal text. The preview writes nothing.
 #[test]
 fn preview_shows_what_the_click_will_do() {
-    use ecad_canvas::doc::EntityKind;
-    let texts = |e: &[ecad_canvas::doc::Entity]| -> Vec<String> {
-        e.iter()
-            .filter_map(|x| match &x.kind {
-                EntityKind::Text(t) => Some(t.value.clone()),
-                _ => None,
-            })
-            .collect()
-    };
+    let said = |s: &Session, x: f64, y: f64| s.says(Vec2::new(x, y)).map(|w| w.text);
     // A bold ring may be drawn as several concentric circles: count distinct centres.
     let circles = |e: &[ecad_canvas::doc::Entity]| ring_centres(e).len();
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -1261,20 +1247,16 @@ fn preview_shows_what_the_click_will_do() {
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 28.0, -3.0);
     let p = f.h.s.preview(Vec2::new(32.0, 18.0));
-    assert_eq!(texts(&p), vec!["-> 3 wires, 1 other object ignored".to_string()], "{p:?}");
     assert_eq!(circles(&p), 3, "three rings");
-    let p = f.h.s.preview(Vec2::new(28.5, 2.0));
-    assert_eq!(texts(&p), vec!["-> 1 wire".to_string()]);
-    let p = f.h.s.preview(Vec2::new(20.0, -10.0));
-    assert_eq!(texts(&p), vec!["-> no wires".to_string()]);
-    let p = f.h.s.preview(Vec2::new(f64::NAN, 0.0));
-    assert!(texts(&p).iter().all(|t| !t.contains("wire")) || p.is_empty(), "no preview at NaN: {p:?}");
+    assert_eq!(said(&f.h.s, 32.0, 18.0).as_deref(), Some("-> 3 wires, 1 other object ignored"));
+    assert_eq!(said(&f.h.s, 28.5, 2.0).as_deref(), Some("-> 1 wire"));
+    assert_eq!(said(&f.h.s, 20.0, -10.0).as_deref(), Some("-> no wires"));
+    assert_eq!(said(&f.h.s, f64::NAN, 0.0), None, "nothing is said at NaN");
     assert_eq!(f.h.head(), head, "preview writes nothing");
     click_crossing(&mut f.h, 32.0, 18.0);
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 40.0, 3.0);
-    let p = f.h.s.preview(Vec2::new(40.0, 7.0));
-    assert_eq!(texts(&p), vec!["-> refused: 1 wire already in a cable".to_string()], "{p:?}");
+    assert_eq!(said(&f.h.s, 40.0, 7.0).as_deref(), Some("-> refused: 1 wire already in a cable"));
     let _ = f.h.s.input(Input::Cancel);
 }
 
@@ -1516,14 +1498,8 @@ fn max_cable_members_is_the_cap() {
     h.s.start("cableslash").unwrap();
     h.s.input(Input::Point(Vec2::new(0.5, -0.5))).unwrap();
     let p = h.s.preview(Vec2::new(0.5, max as f64 + 0.5));
-    let text: Vec<String> = p
-        .iter()
-        .filter_map(|e| match &e.kind {
-            ecad_canvas::doc::EntityKind::Text(t) => Some(t.value.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(text, vec!["-> refused: more than 10000 wires".to_string()]);
+    let says = h.s.says(Vec2::new(0.5, max as f64 + 0.5));
+    assert!(says.is_some_and(|w| w.text == "-> refused: more than 10000 wires" && w.refused));
     let rings = ring_centres(&p).len();
     assert!(rings <= 200, "rings capped at 200: {rings}");
     // The interactive commit is refused the same way and keeps the first point.
@@ -1655,37 +1631,26 @@ fn many_wires_crossing_at_nearly_one_point() {
 /// The preview text is red whenever the slash would be refused, including `-> no wires`, and green when it would be accepted.
 #[test]
 fn preview_text_is_red_when_refused() {
-    use ecad_canvas::doc::EntityKind;
-    use ecad_canvas::doc::color::Color as CColor;
-    let text = |e: &[ecad_canvas::doc::Entity]| {
-        e.iter().find_map(|x| match &x.kind {
-            EntityKind::Text(t) => Some((t.value.clone(), x.common.color)),
-            _ => None,
-        })
-    };
+    let said = |s: &Session, x: f64, y: f64| s.says(Vec2::new(x, y)).map(|w| (w.text, w.refused));
     let mut f = fixture_crossing(SEED_CROSSING);
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 28.0, -3.0);
-    let (green, red) = (CColor::Index(3), CColor::Index(1));
-    for (to, want, colour) in
-        [((32.0, 18.0), "-> 3 wires, 1 other object ignored", green), ((28.5, 2.0), "-> 1 wire", green), ((20.0, -10.0), "-> no wires", red)]
+    for (to, want, refused) in
+        [((32.0, 18.0), "-> 3 wires, 1 other object ignored", false), ((28.5, 2.0), "-> 1 wire", false), ((20.0, -10.0), "-> no wires", true)]
     {
-        let p = f.h.s.preview(Vec2::new(to.0, to.1));
-        assert_eq!(text(&p), Some((want.to_string(), colour)), "{want}");
+        assert_eq!(said(&f.h.s, to.0, to.1), Some((want.to_string(), refused)), "{want}");
     }
     f.h.s.input(Input::Cancel).unwrap();
     // Plain line only: still `no wires`, red.
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 10.0, 13.0);
-    let p = f.h.s.preview(Vec2::new(10.0, 17.0));
-    assert_eq!(text(&p).map(|t| t.1), Some(red), "{:?}", text(&p));
+    assert_eq!(said(&f.h.s, 10.0, 17.0).map(|t| t.1), Some(true));
     f.h.s.input(Input::Cancel).unwrap();
     // Blocked: red.
     slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     f.h.s.start("cableslash").unwrap();
     click_crossing(&mut f.h, 40.0, 3.0);
-    let p = f.h.s.preview(Vec2::new(40.0, 7.0));
-    assert_eq!(text(&p), Some(("-> refused: 1 wire already in a cable".to_string(), red)));
+    assert_eq!(said(&f.h.s, 40.0, 7.0), Some(("-> refused: 1 wire already in a cable".to_string(), true)));
     f.h.s.input(Input::Cancel).unwrap();
 }
 
