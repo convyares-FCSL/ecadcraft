@@ -33,6 +33,7 @@ use serde_json::Value;
 
 use crate::error::CmdError;
 use crate::locations::designations::Aspect;
+use crate::panel::checks::run_names;
 
 /// The `format` word of a panel exchange file.
 pub const FORMAT: &str = "ecad.panel-exchange";
@@ -269,7 +270,7 @@ pub struct ExchangeDevice {
     pub tag: Option<String>,
     pub description: Option<String>,
     pub part: Part,
-    /// Width, height, depth from its datasheet; `null` when it has none.
+    /// Width, height, depth from its datasheet, a terminal strip as wide as its positions; `null` when it has none.
     pub size: Option<[f64; 3]>,
     pub mounting: Option<Mounting>,
     pub cut_out: Option<ExchangeShape>,
@@ -292,6 +293,7 @@ pub struct PanelExchange {
     /// The fingerprint of the drawing from 3D the enclosure last took; `null` when it has taken none.
     #[serde(deserialize_with = "Option::deserialize")]
     pub drawing_taken: Option<Fingerprint>,
+    /// In the order of their numbers: the nth rail here is ECAD's `Rail n`, the nth trunking run its `Trunking n`.
     pub runs: Vec<ExchangeRun>,
     pub cut_outs: Vec<ExchangeCutOut>,
     pub devices: Vec<ExchangeDevice>,
@@ -417,8 +419,11 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
             manufacturer: d.manufacturer().map(str::to_string),
             supplier_part_no: d.supplier_part_no().map(str::to_string),
         },
-        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`).
-        size: sheet.size.and_then(|s| s.whole()).map(|s| [s.width.0, s.height.0, s.depth.0]),
+        // A 3D model needs the depth too: a size without one is left out and counted (`without_size`). The front is the panel page's own.
+        size: sheet.size.and_then(|s| s.whole()).map(|s| {
+            let front = crate::panel::footprint_size(doc, id).size;
+            [front.width.0, front.height.0, s.depth.0]
+        }),
         mounting: sheet.mounting,
         cut_out: sheet.cut_out.as_ref().map(ExchangeShape::of),
         pitch: sheet.pitch.map(|p| p.0),
@@ -453,10 +458,13 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
         .collect();
     let mut runs = Vec::new();
     let mut cut_outs = Vec::new();
-    for (id, item) in doc.panel_items().iter().filter(|(_, i)| i.enclosure == e) {
+    let numbered = run_names(doc, e).into_iter().map(|(id, _)| id);
+    let others = doc.panel_items().iter().filter(|(_, i)| i.enclosure == e && matches!(i.kind, PanelItemKind::CutOut { .. })).map(|(id, _)| *id);
+    for id in numbered.chain(others) {
+        let Some(item) = doc.panel_items().get(&id) else { continue };
         match &item.kind {
             PanelItemKind::Rail { from, length, axis, profile, part } => runs.push(ExchangeRun::Rail {
-                id: item_text(*id),
+                id: item_text(id),
                 enclosure: enclosure.clone(),
                 face: item.face.into(),
                 from: [from.x.0, from.y.0],
@@ -466,7 +474,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 part: Part::of(part),
             }),
             PanelItemKind::Trunking { from, length, axis, width, depth, style, part, .. } => runs.push(ExchangeRun::Trunking {
-                id: item_text(*id),
+                id: item_text(id),
                 enclosure: enclosure.clone(),
                 face: item.face.into(),
                 from: [from.x.0, from.y.0],
@@ -478,7 +486,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
                 part: Part::of(part),
             }),
             PanelItemKind::CutOut { at, shape } => cut_outs.push(ExchangeCutOut {
-                id: item_text(*id),
+                id: item_text(id),
                 enclosure: enclosure.clone(),
                 face: item.face.into(),
                 at: [at.x.0, at.y.0],

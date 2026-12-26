@@ -30,6 +30,13 @@ fn trunking(n: u32, from: [f64; 2], length: f64) -> Value {
     })
 }
 
+fn rail(n: u32, face: &str, from: [f64; 2]) -> Value {
+    json!({
+        "kind": "rail", "id": format!("pni-{n:032x}"), "enclosure": ENCLOSURE, "face": face, "from": from, "length": 300.0,
+        "axis": "horizontal", "part": {"supplier_part_no": null, "manufacturer": null, "manufacturer_part_no": null}, "profile": "ts35x7.5"
+    })
+}
+
 fn hole(n: u32, at: [f64; 2]) -> Value {
     json!({"id": format!("pni-{n:032x}"), "enclosure": ENCLOSURE, "face": "plate", "at": at, "shape": {"round": 22.5}, "note": null})
 }
@@ -256,4 +263,39 @@ fn a_part_linked_by_hand_keeps_its_turn_when_ecad_turns_the_device() {
     execute(&mut c, "import", &json!({"exchange": sealed(v)}).to_string()).unwrap();
     c.send();
     assert_eq!(c.file()["devices"][0]["placement"]["turn"], json!(0));
+}
+
+/// ECAD numbers its rails and its trunking apart, over the plate and then the door, from the top: 3D calls them the same.
+#[test]
+fn rails_and_trunking_have_ecads_numbers_and_take_its_new_ones() {
+    let mut h = Stand::default();
+    let mut v = panel(vec![]);
+    v["runs"] = json!([trunking(0x70, [40.0, 700.0], 300.0), rail(0x71, "plate", [40.0, 600.0]), trunking(0x72, [40.0, 500.0], 300.0)]);
+    v["runs"].as_array_mut().unwrap().extend([rail(0x73, "plate", [40.0, 400.0]), rail(0x74, "door", [40.0, 300.0])]);
+    h.import(&sealed(v.clone()));
+    let named = |h: &Stand| {
+        let mut all: Vec<String> =
+            h.components.iter().map(|c| c.name.clone()).filter(|n| n.starts_with("Rail ") || n.starts_with("Trunking ")).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(named(&h), ["Rail 1", "Rail 2", "Rail 3", "Trunking 1", "Trunking 2"]);
+    let (first, second) = (h.at("Rail 1"), h.at("Rail 2"));
+    h.components[second].name = "Fan rail".into();
+
+    // A new one on top, and the door's: ECAD's first is its second now. One with a name of a person's own keeps it.
+    v["runs"].as_array_mut().unwrap().insert(0, rail(0x75, "plate", [40.0, 720.0]));
+    let r = h.import(&sealed(v.clone()));
+    assert_eq!(named(&h), ["Rail 1", "Rail 2", "Rail 4", "Trunking 1", "Trunking 2"]);
+    assert_eq!((h.components[first].name.as_str(), h.components[second].name.as_str()), ("Rail 2", "Fan rail"));
+    assert_eq!(r["new"], json!(["Rail 1"]));
+    assert_eq!(r["runs_numbered"], json!(["Rail 1 is Rail 2", "Rail 3 is Rail 4"]));
+    assert!(r["message"].as_str().unwrap().contains("is laid out: Rail 1 is Rail 2 now; Rail 3 is Rail 4 now; Rail 1 is new"), "{}", r["message"]);
+    // Its box has the new name too, by which it is told from a model.
+    assert!(h.components[first].bodies[0].starts_with("Rail 2"), "{:?}", h.components[first].bodies);
+    // The name SolidCraft gives a copy is not a person's either.
+    h.components[second].name = "Rail 2 (2)".into();
+    assert_eq!(h.import(&sealed(v.clone()))["runs_numbered"], json!(["Rail 2 (2) is Rail 3"]));
+    let again = h.import(&sealed(v));
+    assert_eq!((&again["runs_numbered"], &again["new"]), (&json!([]), &json!([])));
 }

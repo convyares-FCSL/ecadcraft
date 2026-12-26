@@ -133,7 +133,8 @@ whole.
 A device's footprint comes from its datasheet values, set with `setprop` (see
 [Properties](properties.md#typed-forms)): `size` (`45x90x75`, or `45x90` from a front view: the layout needs only the front), `mounting` (`rail`, `plate`, `door` or
 `elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
-another type loses it).
+another type loses it). A strip with a pitch is as wide as its positions times the pitch; one that came from 3D takes the width of its model
+there, end brackets included, while its positions stay the same, and its numbers stand in the middle of it.
 
 ## Add the page
 

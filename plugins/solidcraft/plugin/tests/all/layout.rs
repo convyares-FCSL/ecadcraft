@@ -111,7 +111,7 @@ fn each_run_is_a_part_with_its_ids_and_each_cut_out_a_hole_in_its_face() {
         .iter()
         .filter_map(|x| if let Role::Run { id, run_type, .. } = &x.role { Some((id.as_str(), *run_type, x.blocks.len())) } else { None })
         .collect();
-    assert_eq!(runs, [("pni-00000000000000000000000000000040", "ts35x7.5", 1), ("pni-00000000000000000000000000000041", "slotted", 1)]);
+    assert_eq!(runs, [("pni-00000000000000000000000000000041", "slotted", 1), ("pni-00000000000000000000000000000040", "ts35x7.5", 1)]);
     let holes = |role: Role| p.pieces.iter().find(|x| x.role == role).unwrap().holes.iter().map(|h| h.at).collect::<Vec<_>>();
     // The door is 35 mm wider than the plate on each side.
     assert_eq!((holes(Role::Plate), holes(Role::Door)), (vec![[100.0, 500.0]], vec![[65.0, 465.0]]));

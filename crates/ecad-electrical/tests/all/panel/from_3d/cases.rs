@@ -425,3 +425,39 @@ fn a_door_taken_off_in_ecad_stays_off() {
     ecad.update(&design.send(), &[]);
     assert_eq!((ecad.enclosure().door, ecad.at(K03)), (None, Some([250.0, 600.0])));
 }
+
+/// A picture that comes with a change of its thing is in that line; one with a question comes in whatever is answered.
+#[test]
+fn what_is_drawn_otherwise_and_named_by_no_change_is_a_picture() {
+    let mut ecad = Ecad::new(project());
+    let mut design = Design::import(ecad.doc());
+    let pictures = |p: &Plan| p.pictures.iter().map(|l| l.said.english()).collect::<Vec<_>>();
+    let first = design.send();
+    assert_eq!(
+        pictures(&ecad.plan(&first)),
+        ["the plate: new picture", "the door: new picture", "-K01: new picture", "-K02: new picture", "-K03: new picture"]
+    );
+    ecad.update(&first, &[]);
+    assert!(ecad.plan(&first).pictures.is_empty());
+    design.import_again(ecad.doc());
+
+    design.move_to(K01, 250.0, 596.5);
+    design.resize(K02, [45.0, 98.0, 75.0]);
+    for d in [K01, K02] {
+        design.device(d)["lines"] = json!([{"line": [0, 2000, 4500, 2000]}]);
+    }
+    let sent = design.send();
+    let p = ecad.plan(&sent);
+    assert_eq!((p.changes.len(), p.questions.len(), pictures(&p)), (1, 1, vec!["-K02: new picture".to_string()]));
+    let s = ecad.update(&sent, &[(Thing::Device(K02), What::Size, Answer::Ecad)]);
+    assert_eq!(s.said.english(), "-K01 moved, -K02: new picture");
+
+    // Taken off the page and put back by hand, it has no picture until the same drawing is taken again.
+    let bare = footprint_of(ecad.doc(), K01).unwrap();
+    let before = ecad.doc().representations()[&bare.rep].clone();
+    let place = PanelPlacement { in_3d: None, ..bare.place };
+    ecad.commit(vec![Op::ModifyRepresentation { id: bare.rep, after: Representation { form: Form::Footprint(place), ..before.clone() }, before }]);
+    let p = ecad.plan(&sent);
+    assert!(p.again && !p.is_nothing_new());
+    assert_eq!(pictures(&p), ["-K01: new picture"]);
+}

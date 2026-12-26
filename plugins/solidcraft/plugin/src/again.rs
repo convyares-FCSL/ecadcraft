@@ -9,6 +9,7 @@
 //!   now. A new device with no place in ECAD joins the row beside everything there is.
 //! - **Known** devices follow ECAD in what is ECAD's: the tag, where the component still has the old one for a name, the location, and
 //!   the part number, where the component still has the one exported before.
+//! - A run is called what ECAD calls it now, where the component still has a name the import gave one (`Rail 2`).
 //! - A box the import made takes ECAD's new size, about its own middle and with its back where it is, as long as nobody gave it a size
 //!   in 3D and no model stands in its place. A run's box does so from its own beginning.
 //! - A run a person made in 3D that ECAD took and exports is known by the id `send` gives it, so it is not made a second time.
@@ -19,7 +20,7 @@
 //!
 //! Excludes: making the parts (`entries::make`), where they go (`layout`) and what ECAD does with the places (`send` writes them).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
@@ -42,8 +43,8 @@ const SIDE_MM: f64 = 1e-6;
 const MOST_ALIKE: usize = 9;
 /// Most names in one part of the message.
 const NAMED: usize = 8;
-/// Most commands for one thing: a new part or run takes five, a known one six.
-const COMMANDS_EACH: usize = 6;
+/// Most commands for one thing: a new part or run takes five, a known one seven.
+const COMMANDS_EACH: usize = 7;
 /// What else a run asks for: the components that hold the runs, the door, and the design's own record.
 const OTHER_COMMANDS: usize = 32;
 
@@ -56,6 +57,8 @@ struct Done {
     placeholders: Vec<String>,
     placed: Vec<String>,
     retagged: Vec<String>,
+    /// Runs with ECAD's new numbers.
+    numbered: Vec<String>,
     relocated: Vec<String>,
     renumbered: Vec<String>,
     resized: Vec<String>,
@@ -183,6 +186,7 @@ pub(crate) fn update(host: &mut dyn Host, x: &Exchange, place: Option<&Place>, m
         "placeholders": done.placeholders,
         "placed_now": done.placed,
         "retagged": done.retagged,
+        "runs_numbered": done.numbered,
         "resized": done.resized,
         "renumbered": done.renumbered,
         "elsewhere_in_ecad": done.elsewhere,
@@ -243,10 +247,33 @@ impl Update<'_> {
     }
 
     fn runs(&mut self, host: &mut dyn Host, pieces: &[Piece]) -> Result<(), Error> {
-        let built = std::mem::take(&mut self.design.built);
-        let done = self.runs_among(host, pieces, &built);
+        let mut built = std::mem::take(&mut self.design.built);
+        let done = self.number_runs(host, pieces, &mut built).and_then(|()| self.runs_among(host, pieces, &built));
         self.design.built = built;
         done
+    }
+
+    /// Call each run what ECAD calls it now: a new rail above another moves its number on.
+    fn number_runs(&mut self, host: &mut dyn Host, pieces: &[Piece], built: &mut [Built]) -> Result<(), Error> {
+        let mut names: BTreeMap<i64, &str> = BTreeMap::new();
+        for run in send::runs_in(&self.x.enclosure.id, built) {
+            let piece = pieces.iter().find(|p| matches!(&p.role, Role::Run { id, .. } if *id == run.id));
+            let Some(piece) = piece.filter(|_| run.is_own && layout::is_run_name(&run.holder.name)) else { continue };
+            // A component placed more than once has one name: the first run's.
+            names.entry(run.holder.component).or_insert(&piece.name);
+        }
+        for c in built {
+            let Some(name) = names.get(&c.component).filter(|n| **n != c.name) else { continue };
+            host.run("component.rename", &json!({"component": c.component, "name": name}))?;
+            // Its box keeps the import's name for it, by which it is told from a model.
+            if let Some(made) = c.box_name(&c.name) {
+                rename_box(host, made, name)?;
+            }
+            self.done.numbered.push(format!("{} is {name}", c.name));
+            c.name = name.to_string();
+            names.remove(&c.component);
+        }
+        Ok(())
     }
 
     fn runs_among(&mut self, host: &mut dyn Host, pieces: &[Piece], built: &[Built]) -> Result<(), Error> {
@@ -648,6 +675,8 @@ impl Update<'_> {
     fn words(&self) -> String {
         let d = &self.done;
         let mut said: Vec<String> = Vec::new();
+        // Before what is new, which may have a number another run had.
+        said_now(&mut said, &d.numbered, "numbers");
         let mut say = |names: &[String], one: &str, many: &str| {
             if !names.is_empty() {
                 said.push(format!("{} {}", named(names), if names.len() == 1 { one } else { many }));
@@ -661,10 +690,7 @@ impl Update<'_> {
         );
         say(&d.placeholders, "is a 50 mm placeholder (no datasheet size)", "are 50 mm placeholders (no datasheet size)");
         say(&d.placed, "went from beside the enclosure to its place", "went from beside the enclosure to their places");
-        said.extend(d.retagged.iter().take(NAMED).map(|r| format!("{r} now")));
-        if d.retagged.len() > NAMED {
-            said.push(format!("{} more have new tags", d.retagged.len() - NAMED));
-        }
+        said_now(&mut said, &d.retagged, "tags");
         let mut say = |names: &[String], one: &str, many: &str| {
             if !names.is_empty() {
                 said.push(format!("{} {}", named(names), if names.len() == 1 { one } else { many }));
@@ -693,6 +719,14 @@ impl Update<'_> {
             return format!("Panel {at} is up to date: nothing in 3D had to change.");
         }
         format!("Brought panel {at} up to date, and moved nothing that is laid out: {}.", said.join("; "))
+    }
+}
+
+/// Say each of `all` (`-K1 is -K2`), or how many more have new `what`.
+fn said_now(said: &mut Vec<String>, all: &[String], what: &str) {
+    said.extend(all.iter().take(NAMED).map(|r| format!("{r} now")));
+    if all.len() > NAMED {
+        said.push(format!("{} more have new {what}", all.len() - NAMED));
     }
 }
 

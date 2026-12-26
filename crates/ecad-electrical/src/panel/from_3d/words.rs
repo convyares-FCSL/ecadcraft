@@ -131,6 +131,10 @@ pub(super) fn off_the_panel(who: &Fill, theirs: Sentence) -> Sentence {
     Sentence::new("{who}: off the panel in ECAD; in 3D {theirs}").with("who", who.clone()).with("theirs", theirs)
 }
 
+pub(super) fn pictured(what: Fill) -> Sentence {
+    Sentence::new("{what}: new picture").with("what", what)
+}
+
 pub(super) fn gone(who: &Fill) -> Sentence {
     Sentence::new("{who}: on the panel, and not on the plate or the door in 3D").with("who", who.clone())
 }
@@ -227,7 +231,7 @@ fn phrases(deed: Deed, kinds: &[Kind]) -> Vec<Sentence> {
                 Deed::Changed => Sentence::new("{what} changed"),
                 Deed::TakenOff => Sentence::new("{what} taken off the panel"),
                 Deed::Stays => Sentence::new("{what} left where ECAD has it"),
-                Deed::Pictured => Sentence::new("{what}: new picture"),
+                Deed::Pictured => return pictured(what),
             };
             said.with("what", what)
         })

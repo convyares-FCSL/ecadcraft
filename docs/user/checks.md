@@ -544,11 +544,11 @@ missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.
 | Check | Kind | Severity | Fix |
 | --- | --- | --- | --- |
 | Rail too full | `rail-full` | Warning | |
-| Devices overlap on a rail | `rail-overlap` | Warning | **Close up**: the devices on the rail butt from its start |
+| Devices overlap on a rail | `rail-overlap` | Warning, past 1 mm: devices that butt have sizes some tenths apart in a datasheet and in 3D | **Close up**: the devices on the rail butt from its start |
 | Trunking fill over its limit (estimated) | `trunking-fill` | Warning | **Use 60 × 100**: the smallest listed size under the limit |
 | Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
 | Off the plate or door | `off-face` | Warning, past 0.5 mm | |
-| Footprints overlap | `footprint-overlap` | Warning | |
+| Footprints overlap | `footprint-overlap` | Warning, past 1 mm | |
 | Placed in another location's panel | `footprint-location` | Warning: the device is not in the enclosure, which holds its location's devices and those of the locations under it | **Move to this panel** (the enclosure's location), **Remove from panel** |
 | Placed device with no size | `no-size` | Note | |
 | Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
@@ -612,7 +612,8 @@ size stands in for it.
 
 **The rule.** One row for each device whose width or height now is not that of its picture from 3D.
 
-**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm.
+**What it leaves out.** A change of depth alone, which the front does not show, and differences within 0.5 mm. A terminal strip that is
+wider in 3D by its end brackets has its picture until its positions or their pitch change.
 
 **Fine.** `-K01` with 45 × 90 mm and a picture of 45 × 90 mm. **Not fine.** `-K01` made 54 mm wide in ECAD.
 

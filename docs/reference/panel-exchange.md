@@ -26,9 +26,9 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | `enclosure` | `id`; `location` and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |
 | `drawing_taken` | The `fingerprint` of the [panel drawing file](panel-drawing.md) this enclosure last took, or `null` when it has taken none. A 3D program copies it into the next one it writes, which tells ECAD that the drawing was made after that update. It is not in this file's fingerprint: taking a drawing does not make one out of date. |
-| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `enclosure`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
+| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`), in the order of their numbers: the plate's before the door's, then top to bottom, then left to right. The nth rail is ECAD's `Rail n` and the nth trunking run its `Trunking n`. Of each: `id`, `enclosure`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
 | `cut_outs` | Holes drawn on a face: `id`, `enclosure`, `face`, `at` (the centre), `shape`, `note`. |
-| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
 | `enclosure`, on an entry | The `enc-…` id of the enclosure the run, cut-out or device is in: the file's `enclosure.id`, as a file holds one. |
 | `location` | `id` (`loc-…`) and `designation`, the full one (`+CP1+DOOR`). A device's is its own: the enclosure's or one under it. |
 | `part` | `manufacturer_part_no`, `manufacturer`, `supplier_part_no`. |
@@ -181,7 +181,7 @@ stays exact.
       250.0
     ]
   },
-  "fingerprint": "47d46c3c5eb08ac857ae3feaede283e12950656df01c82c4986532a273920711",
+  "fingerprint": "14f4049ed710f2d06ff0aed19b18191ecf502f6e8fb080cf6e7755754c391829",
   "format": "ecad.panel-exchange",
   "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
   "project": {
@@ -189,24 +189,6 @@ stays exact.
     "name": null
   },
   "runs": [
-    {
-      "axis": "horizontal",
-      "enclosure": "enc-00000000000000000000000000000020",
-      "face": "plate",
-      "from": [
-        40.0,
-        600.0
-      ],
-      "id": "pni-00000000000000000000000000000040",
-      "kind": "rail",
-      "length": 450.0,
-      "part": {
-        "manufacturer": null,
-        "manufacturer_part_no": null,
-        "supplier_part_no": null
-      },
-      "profile": "ts35x7.5"
-    },
     {
       "axis": "horizontal",
       "depth": 80.0,
@@ -226,6 +208,24 @@ stays exact.
       },
       "style": "slotted",
       "width": 60.0
+    },
+    {
+      "axis": "horizontal",
+      "enclosure": "enc-00000000000000000000000000000020",
+      "face": "plate",
+      "from": [
+        40.0,
+        600.0
+      ],
+      "id": "pni-00000000000000000000000000000040",
+      "kind": "rail",
+      "length": 450.0,
+      "part": {
+        "manufacturer": null,
+        "manufacturer_part_no": null,
+        "supplier_part_no": null
+      },
+      "profile": "ts35x7.5"
     }
   ],
   "version": 4

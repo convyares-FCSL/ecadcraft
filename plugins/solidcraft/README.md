@@ -163,6 +163,8 @@ In the design that holds the panel already, the three imports bring it up to dat
 - New devices, runs, cut-outs and a new door are made as in a first import, measured from the plate and the door as they stand now.
 - A device's new tag becomes the name of its component, unless you gave that a name of your own. Its location follows. So does its part number,
   unless the component has another one than was exported before.
+- Rails and trunking are called what ECAD calls them (`Rail 2`), in a first import too. A run whose number in ECAD is another now takes it,
+  unless you gave it a name of your own.
 - A box you gave no size and put no model beside takes ECAD's new size about its own middle, with its back where it is. A run does so from its beginning.
 - What you deleted in 3D is not made again. What ECAD no longer has is not deleted. Both are named, as are the places, sizes and cut-outs
   in which the two differ, and an enclosure, plate or door of another size, which stays.

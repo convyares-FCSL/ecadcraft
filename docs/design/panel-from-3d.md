@@ -43,7 +43,7 @@ PanelView       + device_detail: Automatic | On | Off
 - **`shape`** is what the model of the device is like. A device with no size is a box of a made-up size in 3D, a stand-in, and has none:
   the box says where the device stands, never how big it is, how far it reaches or what it looks like.
 - **`front`** is how far the part's foremost point stands from its face: it decides what covers what.
-- **`fits`** is ECAD's size of the device that the picture belongs to. When ECAD's size is no longer that, the picture is
+- **`fits`** is ECAD's size of the device that the picture belongs to, a strip's from the export its part was made from. When ECAD's size is no longer that, the picture is
   out of date. A picture is never stretched.
 - **`taken`** is the fingerprint of the drawing last taken, so the same one is not taken twice.
 - **`left_out`** names what is in 3D and not on the panel, and why: no device assigned, on a side, the top or the bottom, on no
@@ -111,7 +111,8 @@ Lengths within 0.5 mm are the same, and ECAD's own number stays.
 
 An accepted size goes into the device's datasheet values and an accepted length into the run, so both reach the BOM. An accepted part
 number clears the order number, datasheet, link and pack size of the old one. A strip's width is its positions times its pitch, so 3D
-cannot change it; a difference of a pitch or more is a note.
+cannot change it; a difference of a pitch or more is a note. End brackets and covers stand beside the positions, so while the strip's positions
+are those its picture is of, the room it takes on the page and in the checks is as wide as its model.
 
 | Particular case | What happens |
 | --- | --- |
@@ -159,7 +160,7 @@ part missing is refused by its number, and parts whose fingerprint does not come
 
 | Command | Does |
 | --- | --- |
-| `panelfrom3dinfo` | The plan, with the drawing's fingerprint. Records nothing |
+| `panelfrom3dinfo` | The plan, with the drawing's fingerprint: changes, new `pictures` of what no change names, questions, what stays and what is left out. Records nothing |
 | `panelfrom3d` | The step. With something to ask and no answers it records nothing and returns the questions |
 | `paneldetach`, `panelfollow` | The link, below |
 
@@ -199,7 +200,8 @@ drawing has no link, and both are refused.
 The rows for a whole enclosure have the button **Update from 3D** while the panel follows 3D. They follow from the records, not from the file in
 the folder: a drawing sent and not taken yet has no row. The first, second and last are one row
 for each enclosure ([the rules](../user/checks.md#panel-layout)). `footprint-overlap` leaves out two devices that both came from 3D and do not
-meet in depth: `front` and the depth say how far from the face each one reaches. An enclosure that took a drawing has none of the underlay's rows.
+meet in depth: `front` and the depth say how far from the face each one reaches. Devices butted in 3D are as wide as their models there and as
+their datasheets say here, so an overlap of up to 1 mm is none; a deeper one is a row. An enclosure that took a drawing has none of the underlay's rows.
 
 ## On the page
 

@@ -353,9 +353,18 @@ pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
     }
 }
 
+/// The front that device `d` takes up at `place`, before its turn: [`footprint_size`], but a terminal strip is as wide as its model in 3D
+/// while its picture is of the strip as it is. Its end brackets and covers stand beside its positions, and no width typed in ECAD holds them.
+pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
+    let own = footprint_size(doc, d).size;
+    let is_strip = doc.devices().get(&d).is_some_and(|x| matches!(x.device_type, DeviceType::TerminalStrip(_)));
+    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && from_3d::same_front(&s.picture.fits, &own));
+    in_3d.map_or(own, |s| Size2 { width: s.size.width, ..own })
+}
+
 /// The rectangle footprint `f` covers on its face.
 pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
-    footprint_rect(footprint_size(doc, f.device).size, &f.place)
+    footprint_rect(room_size(doc, f.device, &f.place), &f.place)
 }
 
 /// How much of a rail its footprints use.

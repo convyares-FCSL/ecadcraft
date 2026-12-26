@@ -144,6 +144,7 @@ impl Questions {
             }
             let left_out = self.plan.left_out.iter().map(left_out_words).collect();
             told(ui, "taken", tr!("panels.update_3d.taken", n = self.plan.changes.len() as u64), said(&self.plan.changes));
+            told(ui, "pictures", tr!("panels.update_3d.pictures", n = self.plan.pictures.len() as u64), said(&self.plan.pictures));
             told(ui, "stays", tr!("panels.update_3d.stays", n = self.plan.stays.len() as u64), said(&self.plan.stays));
             told(ui, "left_out", tr!("panels.update_3d.left_out", n = self.plan.left_out.len() as u64), left_out);
             told(ui, "notes", tr!("checks.count.notes", n = self.plan.notes.len() as u64), said(&self.plan.notes));

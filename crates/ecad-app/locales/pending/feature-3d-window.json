@@ -34,6 +34,10 @@
     "panels.update_3d.never_updated": "This panel has not been updated from 3D yet.",
     "panels.update_3d.nothing_sent": "No drawing of {code} came from 3D yet. In SolidCraft, run Send to ECADCraft, then update again.",
     "panels.update_3d.nothing_to_ask": "Nothing is left to decide. Update takes the rest.",
+    "panels.update_3d.pictures": {
+      "one": "{n} new picture",
+      "other": "{n} new pictures"
+    },
     "panels.update_3d.project_changed": "The project changed: the list was made again.",
     "panels.update_3d.section": "3D design",
     "panels.update_3d.sent_again": "A newer drawing came from 3D: the list was made again.",
@@ -97,6 +101,10 @@
     "panels.update_3d.never_updated": "Cette armoire n'a pas encore été mise à jour depuis la 3D.",
     "panels.update_3d.nothing_sent": "Aucun dessin de {code} n'est encore venu de la 3D. Dans SolidCraft, lancez Send to ECADCraft, puis mettez à jour.",
     "panels.update_3d.nothing_to_ask": "Il n'y a plus rien à décider. Mettre à jour prend le reste.",
+    "panels.update_3d.pictures": {
+      "one": "{n} nouvelle image",
+      "other": "{n} nouvelles images"
+    },
     "panels.update_3d.project_changed": "Le projet a changé : la liste a été refaite.",
     "panels.update_3d.section": "Conception 3D",
     "panels.update_3d.sent_again": "Un dessin plus récent est venu de la 3D : la liste a été refaite.",
@@ -160,6 +168,10 @@
     "panels.update_3d.never_updated": "Dieser Schaltschrank wurde noch nicht aus 3D aktualisiert.",
     "panels.update_3d.nothing_sent": "Von {code} ist noch keine Zeichnung aus 3D gekommen. Führen Sie in SolidCraft Send to ECADCraft aus und aktualisieren Sie dann.",
     "panels.update_3d.nothing_to_ask": "Es ist nichts mehr zu entscheiden. Aktualisieren übernimmt den Rest.",
+    "panels.update_3d.pictures": {
+      "one": "{n} neues Bild",
+      "other": "{n} neue Bilder"
+    },
     "panels.update_3d.project_changed": "Das Projekt hat sich geändert: die Liste wurde neu erstellt.",
     "panels.update_3d.section": "3D-Aufbau",
     "panels.update_3d.sent_again": "Aus 3D kam eine neuere Zeichnung: die Liste wurde neu erstellt.",

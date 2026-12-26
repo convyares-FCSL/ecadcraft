@@ -42,8 +42,8 @@ size out, as for a device with none.
 The file holds the enclosure, its plate and door, its rails, trunking and cut-outs, and every device of `+CP1`
 and the locations under it (`+CP1+DOOR`) except those mounted elsewhere, each with its id, its own location, tag, part,
 datasheet values and footprint. A device not in
-panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing
-changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
+panel yet, or with no size, is exported all the same; the message counts them. Rails and trunking runs have the same
+names in both programs (`Rail 2`). Exporting again with nothing changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
 
 A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
@@ -270,6 +270,7 @@ Import a panel into the design that holds it already whenever ECAD has changed. 
 | --- | --- |
 | A new device, rail, trunking run or cut-out | Made at its place, or beside the enclosure when it has none |
 | A new tag or location | The part takes it, with its model. A component you named yourself keeps that name |
+| A rail or trunking run with another number | It is called that (`Rail 1 is Rail 2 now`), with its place as it was. One you named yourself keeps that name |
 | A place moved | The part stays. Only a box still waiting beside the enclosure goes to its place |
 | A new size | A plain box takes it, about its middle. A model stays, and is named |
 | Another part number | Written on the part, and named so that you check its model. One you typed in 3D stays |
@@ -298,7 +299,8 @@ The button is on the card and in the ribbon of **Panels ▸ 3D**, in Properties 
 | **Moved on both sides** | You moved it here and in 3D: choose the place that is right |
 | **No longer on the panel in 3D** | **Take off** removes it from the page. A device stays in the project and on the BOM. **Keep** leaves it where it is |
 
-Below the questions, folded, is what is taken without asking, what you changed only here and so stays, and what is left out, with the reason.
+Below the questions, folded, is what is taken without asking, what else is drawn otherwise than before (new pictures, which come in whatever you
+answer), what you changed only here and so stays, and what is left out, with the reason.
 What was left out stays listed on the card and in Properties until the next update.
 
 If the project changes, or 3D sends again, while the dialog is open, it says so and makes the list again. Your answers stay where the question is
@@ -331,7 +333,7 @@ An agent, or you on the command line, does the same:
 
 | Command | Does |
 | --- | --- |
-| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask. Changes nothing |
+| `panelfrom3dinfo {"location":"+CP1"}` | Says what an update would do and what it would ask (`+CP1: 0 changes, 14 new pictures, 0 questions`). Changes nothing |
 | `panelfrom3d {"location":"+CP1"}` | Updates the panel, in one undo step. When something needs an answer it changes nothing and returns the questions |
 | `paneldetach {"location":"+CP1"}` | The panel stays as it is, and updates are refused |
 | `panelfollow {"location":"+CP1"}` | Updates are taken again. The next one shows every difference |

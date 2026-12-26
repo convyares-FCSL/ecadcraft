@@ -143,3 +143,37 @@ fn a_rail_and_a_cut_out_are_compared_the_same_way() {
     let s = ecad.update(&design.send(), &[]);
     assert_eq!((hole(&ecad), s.said.english().as_str()), (120.0, "a cut-out moved, a trunking run left where ECAD has it"));
 }
+
+/// Breakers of 18 mm by their datasheet and 17.7 mm in 3D, butted there: a row that said so on every rail would be read by nobody.
+/// One that stands 2 mm in another is said.
+#[test]
+fn devices_butted_in_3d_do_not_overlap_and_a_real_overlap_is_found() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        for d in [K01, K02, K03] {
+            p.devices.get_mut(&d).unwrap().datasheet.size = Some(ecad_model::objects::panel::DeviceSize::new(18.0, 85.0, Some(75.0)));
+        }
+    });
+    for rail in [true, false] {
+        let mut ecad = Ecad::new(doc.clone());
+        let mut design = Design::import(ecad.doc());
+        for (n, d) in [K01, K02, K03].into_iter().enumerate() {
+            design.resize(d, [17.7, 85.0, 75.0]);
+            design.move_to(d, 100.0 + 17.7 * n as f64, 600.0);
+            if !rail {
+                design.device(d)["placement"]["rail"] = Value::Null;
+            }
+        }
+        ecad.update(&design.send(), &[]);
+        let overlaps = |e: &Ecad| {
+            let rows = ecad_electrical::panel::checks::checks(e.doc());
+            rows.iter().map(|c| c.said.english()).filter(|s| s.contains(" overlap") && s.matches("-K").count() == 2).collect::<Vec<_>>()
+        };
+        assert_eq!(ecad.at(K02), Some([117.7, 600.0]));
+        assert!(overlaps(&ecad).is_empty(), "{:?}", overlaps(&ecad));
+        design.move_to(K03, 100.0 + 2.0 * 17.7 - 2.0, 600.0);
+        ecad.update(&design.send(), &[]);
+        assert_eq!(overlaps(&ecad).len(), 1, "{:?}", overlaps(&ecad));
+        assert!(overlaps(&ecad)[0].contains("-K02") && overlaps(&ecad)[0].contains("-K03"));
+    }
+}

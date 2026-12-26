@@ -297,3 +297,39 @@ fn deleting_the_enclosure_unties_its_underlay() {
     assert_eq!(doc.underlays()[&u].enclosure, None);
     assert!(doc.enclosures().is_empty());
 }
+
+/// A 3D program names them by their place in the list, so that is the order ECAD numbers them in.
+#[test]
+fn the_runs_are_in_the_order_of_their_numbers() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        let rail = p.panel_items[&RAIL].clone();
+        let at = |face, y: f64| {
+            let mut it = PanelItem { face, ..rail.clone() };
+            let PanelItemKind::Rail { from, .. } = &mut it.kind else { panic!("a rail") };
+            *from = FacePt::new(40.0, y);
+            it
+        };
+        // Later ids: one above the first rail, one below, and one on the door that is higher than all.
+        p.panel_items.insert(PanelItemId(0x47), at(Face::Door, 700.0));
+        p.panel_items.insert(PanelItemId(0x48), at(Face::Plate, 200.0));
+        p.panel_items.insert(PanelItemId(0x49), at(Face::Plate, 720.0));
+    });
+    let (mut rails, mut trunking) = (0, 0);
+    let listed: Vec<(String, String)> = export(&doc)
+        .runs
+        .iter()
+        .map(|r| {
+            let (id, word, n) = match r {
+                exchange::ExchangeRun::Rail { id, .. } => (id, "Rail", &mut rails),
+                exchange::ExchangeRun::Trunking { id, .. } => (id, "Trunking", &mut trunking),
+            };
+            *n += 1;
+            (id.clone(), format!("{word} {n}"))
+        })
+        .collect();
+    let ours: Vec<(String, String)> =
+        (ecad_electrical::panel::checks::run_numbers(&doc, ENC).into_iter()).map(|(id, name)| (exchange::id_text("pni", &id.hex()), name)).collect();
+    assert_eq!(listed, ours);
+    assert_eq!(ours.len(), 5);
+}
