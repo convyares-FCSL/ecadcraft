@@ -121,9 +121,9 @@ fn the_file_gets_the_last_change_though_no_other_call_comes() {
     let copy = dir.file("copy.ecad");
     let start = std::time::Instant::now();
     loop {
-        // The file alone, without its journal.
-        std::fs::copy(&path, &copy).unwrap();
-        if EcadMcp::open(&copy, Options::default()).is_ok() && wires(&copy) == 1 {
+        // The file alone, without its journal. On Windows it cannot be copied while it is written: the next round does.
+        let copied = std::fs::copy(&path, &copy).is_ok();
+        if copied && EcadMcp::open(&copy, Options::default()).is_ok() && wires(&copy) == 1 {
             break;
         }
         assert!(start.elapsed() < std::time::Duration::from_secs(60), "never written");
