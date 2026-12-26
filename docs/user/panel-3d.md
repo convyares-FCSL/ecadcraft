@@ -66,6 +66,7 @@ Joint:
 | **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
 | **Auto assign** | Assigns every device whose name a part has |
 | **Make box** | Makes a box for a device with no part |
+| **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
 | **Panels** | Asks what to show: the panel **Devices**, with the list, the panel **Messages**, with what the last button said, and [**Tags in 3D**](#see-the-tags-in-3d). Tick, then press Run |
 
 ### Install the plugin
@@ -118,7 +119,7 @@ the tag, and **Part** the part number. Both are always equally wide, so make the
 | ● | Assigned | All assigned |
 
 **Rails** is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`). **Part** has
-profile and length, `35 × 7.5, 440`. Click one [to see it](#say-which-part-is-what). They are no devices: they do not count, have no circle, and **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
+profile and length, `35 × 7.5, 440`. Click one [to see it](#say-which-part-is-what). [**Put on rail**](#put-a-device-on-a-rail) seats devices on them. They are no devices: they do not count, have no circle, and **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
 
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
 
@@ -149,6 +150,42 @@ or a part of its own.
 **Make box** is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
 in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
 export and import again.
+
+### Put a device on a rail
+
+**Put on rail** seats a device on a DIN rail with a joint: from then on you drag it along the rail with the mouse, and it stops at the rail's ends. Its
+form has five fields. Click a field, then pick in 3D.
+
+| Field | What to give |
+| --- | --- |
+| **Seat** | The face of the device that lies against the front of the rail |
+| **Notch, if any** | The face just above the rail and the one just below it: they set the height. Left empty, the middle of the device is level with the rail |
+| **Rail** | Any face of the rail. Left empty, it is the rail the device stands at |
+| **Height offset** | Plus is up. On an upright rail, plus is to the right |
+| **Depth offset** | Plus is off the rail, towards the front: for a device whose clip holds it some millimetres off |
+
+**The first device of a type:**
+
+1. The seat is hidden behind the device. Hold the left button still on the device, about where the rail is: SolidCraft lists all that lies under the pointer. Choose the back face.
+2. Press **Put on rail**. The face is in **Seat** already.
+3. For a height by the notch, click **Notch** and pick the two faces in the same way. If the device stands at another rail than it should, or at none, click **Rail** and pick the rail.
+4. Press Run: `-F1 on Rail 1: 2.6 down.`
+
+**The next one with the same part number:** click any face of it that you can see, press **Put on rail**, and Run; pick **Rail** if it does not stand at its rail yet. Seat, notch and offsets are remembered for the part number,
+in every design. A seat picked anew takes the place of all that was remembered; a notch or an offset given, of that one only. To set an offset back to 0, pick the seat again.
+
+- **Any part will do**, assigned or not. One with no part number works too and is not remembered. With no face picked it is the device whose row you clicked last.
+- **It stays where it is along the rail.** One beside the rail goes to the nearest place on it. Other devices are not moved; one that it overlaps is named.
+- **The rails are held in place** the first time, or a drag could take them along. To move them, right-click them in the Browser and choose **Unground**. The rails on the door are left free, so that they swing with it.
+- **To take a device off the rail**, delete its joint in SolidCraft, `-F1 on Rail 1`. While it has one, **Move** does not move it off the rail. **Put on rail** with another **Rail** moves it there.
+- It is one step to undo. What was remembered stays remembered.
+
+| It says | What to do |
+| --- | --- |
+| `would move 16 mm in depth … A wrong face, most likely` | A device at a rail is not moved by more than 10 mm in height or depth. Pick the right face, or give an offset of about that size if it is meant so |
+| `the face picked is not flat or does not look at the rail` | Pick the back. A device that stands turned has to be turned first: it is only moved, not turned |
+| `the faces remembered for … are not on -F2 as they were` | It is another model with that part number, or stands turned. Pick **Seat** again, and **Notch** |
+| `is held by the joint …` | That joint is your own and is left alone. Delete it, then press **Put on rail** again |
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
 hidden, and **Last message** says `Door hidden`; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no

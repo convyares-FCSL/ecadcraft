@@ -43,6 +43,18 @@ pub(crate) struct Body {
     pub(crate) counted: Counted,
 }
 
+/// One body of the design, of the panel or not.
+#[derive(Debug, Clone)]
+pub(crate) struct Placed {
+    pub(crate) block: Block,
+    pub(crate) counted: Counted,
+    pub(crate) path: Vec<Value>,
+    /// The component of the panel it belongs to, by its place in the list of them.
+    pub(crate) owner: Option<usize>,
+    /// Without one, the outermost component it lies in that holds nothing of the panel: its placement, its id and its name.
+    pub(crate) top: Option<(Vec<Value>, i64, String)>,
+}
+
 /// One placed component of the panel.
 #[derive(Debug, Clone)]
 pub(crate) struct Built {
@@ -114,6 +126,10 @@ pub(crate) struct Design {
     /// The names of the parts that belong to nothing ECAD knows and have a body: each the outermost component that holds nothing of the
     /// panel, or the body when it is in none.
     pub(crate) loose: Vec<String>,
+    /// Every body there is, in the design's order.
+    pub(crate) bodies: Vec<Placed>,
+    /// The occurrences that are grounded.
+    pub(crate) grounded: BTreeSet<i64>,
 }
 
 impl Built {
@@ -275,6 +291,8 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
     let by_id: BTreeMap<i64, &Value> = comps.iter().copied().collect();
     let mut built: Vec<Built> = Vec::new();
     let mut loose: Vec<(Vec<Value>, String)> = Vec::new();
+    let mut bodies: Vec<Placed> = Vec::new();
+    let grounded = placed_in.values().flatten().filter(|(o, ..)| o["grounded"] == true).filter_map(|(o, ..)| o["id"].as_i64()).collect();
     let mut first_placement: BTreeSet<&str> = BTreeSet::new();
     let mut steps = vec![Step { component: 0, path: Vec::new(), names: Vec::new(), within: Vec::new(), owner: None, rotation: NOT_TURNED }];
     let mut walked = 0usize;
@@ -306,6 +324,7 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
             // One placement of each body goes by its plain name.
             let found = world.get(further.as_str()).or_else(|| if first_placement.insert(name) { world.get(name) } else { None });
             let Some(found) = found else { continue };
+            let mut body = Placed { block: found.block.clone(), counted: found.counted.clone(), path: step.path.clone(), owner, top: None };
             if let Some(holder) = owner.and_then(|i| built.get_mut(i)) {
                 holder.bodies.push(Body {
                     name: name.to_string(),
@@ -320,10 +339,12 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
                 let id = top.and_then(|i| step.within.get(i));
                 let named = id.and_then(|id| by_id.get(id)).and_then(|c| c["name"].as_str()).unwrap_or(name);
                 let way: Vec<Value> = top.map(|i| step.path.iter().take(i + 1).cloned().collect()).unwrap_or_default();
+                body.top = id.map(|id| (way.clone(), *id, named.to_string()));
                 if way.is_empty() || !loose.iter().any(|(w, _)| *w == way) {
                     loose.push((way, named.to_string()));
                 }
             }
+            bodies.push(body);
         }
         // Last in, first out: pushed in reverse to walk them in the design's order.
         for (placed, name, inner) in placed_in.get(&step.component).into_iter().flatten().rev() {
@@ -336,5 +357,12 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
             steps.push(Step { component: *inner, path, names, within, owner, rotation });
         }
     }
-    Ok(Design { built, all, active: list["active"].as_i64().unwrap_or(0), loose: loose.into_iter().map(|(_, name)| name).collect() })
+    Ok(Design {
+        built,
+        all,
+        active: list["active"].as_i64().unwrap_or(0),
+        loose: loose.into_iter().map(|(_, name)| name).collect(),
+        bodies,
+        grounded,
+    })
 }

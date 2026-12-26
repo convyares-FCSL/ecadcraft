@@ -53,6 +53,8 @@ pub(crate) struct Run {
     pub(crate) bodies: Vec<String>,
     /// The placement of the folder it is in.
     pub(crate) folder: Vec<Value>,
+    /// The placement that holds it: the folder's, or that of the model it is.
+    pub(crate) holder: Vec<Value>,
 }
 
 /// Whether what is turned by `r` stands square to the design.
@@ -117,6 +119,7 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
                 word,
                 bodies: of.iter().map(|b| b.counted.name.clone()).collect(),
                 folder: c.path.clone(),
+                holder: of.first().map(|b| b.path.iter().take(c.path.len() + 1).cloned().collect()).unwrap_or_default(),
             });
         }
     }

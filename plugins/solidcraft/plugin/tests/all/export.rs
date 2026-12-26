@@ -365,6 +365,12 @@ impl Host for Cabinet {
     fn remembered(&mut self) -> Result<Option<Value>, Error> {
         self.stand.remembered()
     }
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
+        self.stand.keep_seats(seats)
+    }
+    fn seats(&mut self) -> Result<Option<Value>, Error> {
+        self.stand.seats()
+    }
     fn note(&mut self, cause: &str) {
         self.stand.note(cause);
     }

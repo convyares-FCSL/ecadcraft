@@ -271,6 +271,11 @@ impl Links {
         self.wanted.iter().find(|w| Some(w.id.as_str()) == id).map(Wanted::name)
     }
 
+    /// The part number ECAD has for the device with the ECAD id `id`.
+    pub(crate) fn part_number_of(&self, id: Option<&str>) -> Option<&str> {
+        self.wanted.iter().find(|w| Some(w.id.as_str()) == id).map(|w| w.part_number.trim()).filter(|p| !p.is_empty())
+    }
+
     /// What `p` is, if it is anything of this panel.
     fn wanted_of(&self, p: &Part) -> Option<&Wanted> {
         self.wanted.iter().find(|w| self.is(p, w))

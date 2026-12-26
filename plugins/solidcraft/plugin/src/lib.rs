@@ -10,6 +10,7 @@
 //!   ribbon's button, which does the one that fits what is selected.
 //! - The list also has the rails, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
+//! - `put-on-rail` seats a device on a rail with a sliding joint (`put_on_rail`), by the faces it remembers for its part number (`seats`).
 //! - `export` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`export`,
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
@@ -46,10 +47,12 @@ pub mod panels;
 pub mod part_view;
 mod pick;
 pub mod picture;
+mod put_on_rail;
 mod rails;
 mod record;
 mod role;
 pub mod scan;
+mod seats;
 pub mod shape;
 pub mod silhouette;
 pub mod standing;
@@ -143,6 +146,10 @@ pub trait Host {
     fn remember(&mut self, value: &Value) -> Result<(), Error>;
     /// What [`Host::remember`] kept last, when it was for the design that is open.
     fn remembered(&mut self) -> Result<Option<Value>, Error>;
+    /// Keep the faces by which each part number sits on a rail, in whatever design.
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error>;
+    /// What [`Host::keep_seats`] kept last.
+    fn seats(&mut self) -> Result<Option<Value>, Error>;
     /// Note a cause that SolidCraft adds to the error when it stops the run itself.
     fn note(&mut self, cause: &str);
     /// Open the form of `entry` in SolidCraft's window, filled in with `values`.
@@ -198,9 +205,9 @@ pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
     Ok(patches.to_string())
 }
 
-/// The entries after which the tags in 3D are put right, when they are on: those that read the list again or change what is assigned.
-const RIGHTS_TAGS: [&str; 9] =
-    ["import", "import-text", "import-refresh", "refresh", "assign", "unassign", "assign-unassign", "auto-assign", "make-box"];
+/// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned or move a part.
+const RIGHTS_TAGS: [&str; 10] =
+    ["import", "import-text", "import-refresh", "refresh", "assign", "unassign", "assign-unassign", "auto-assign", "make-box", "put-on-rail"];
 
 /// Run entry `entry` with its JSON parameters.
 ///
@@ -223,6 +230,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "assign-unassign" => links::assign_or_unassign(host)?,
         "auto-assign" => links::auto_assign(host)?,
         "make-box" => boxes::make_box(host)?,
+        "put-on-rail" => put_on_rail::put_on_rail(host, &params)?,
         "export" | "export-with" => export::export(host, &params)?,
         "detail-outline" => links::swap_detail(host)?,
         "draw-as" => links::draw_as(host, &params)?,
@@ -230,7 +238,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, make-box, goto, draw-as, export and export-with"
+                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, make-box, put-on-rail, goto, draw-as, export and export-with"
                 ),
             ));
         }

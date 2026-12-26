@@ -86,6 +86,15 @@ pub(crate) struct Stand {
     pub(crate) most_notes: Option<usize>,
     /// What the plugin keeps in its own settings of the user.
     pub(crate) kept: Option<Value>,
+    pub(crate) seats: Option<Value>,
+    /// Flat faces that bodies have besides the six of their boxes: the body, the middle from the box's lower corner and where it looks. They are numbered from 6.
+    pub(crate) faces: Vec<(String, [f64; 3], [f64; 3])>,
+    /// The joints, by their ids, each as `joint.list` gives it.
+    pub(crate) joints: BTreeMap<i64, Value>,
+    /// The occurrences that are grounded.
+    pub(crate) grounded: BTreeSet<i64>,
+    /// What `joint.create` reports as a conflict.
+    pub(crate) conflict: Option<Value>,
 }
 
 /// No cell wraps. In SolidCraft's narrowest panel the line under the list has room for 26 characters, and a cell of the list for half as
@@ -310,7 +319,7 @@ impl Host for Stand {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
                 list.extend(self.components.iter().map(|c| {
                     let occurrences: Vec<Value> = (c.placements.iter().enumerate())
-                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1)}))
+                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id)}))
                         .collect();
                     let bodies = if args["compact"] == true { json!(c.bodies.len()) } else { json!(c.bodies) };
                     json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": bodies, "link": c.link, "occurrences": occurrences})
@@ -329,6 +338,53 @@ impl Host for Stand {
                     })
                     .collect();
                 json!({"bodies": bodies})
+            }
+            "model.faces" => {
+                let name = args["body"].as_str().unwrap();
+                let (lo, hi) = self.bodies[name];
+                let mut faces = Vec::new();
+                for k in 0..3 {
+                    for (at, way) in [(lo[k], -1.0), (hi[k], 1.0)] {
+                        let (mut middle, mut looks) = ([0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0), [0.0; 3]);
+                        (middle[k], looks[k]) = (at, way);
+                        faces.push((middle, looks));
+                    }
+                }
+                faces.extend(self.faces.iter().filter(|(b, ..)| b == name).map(|(_, at, looks)| ([0, 1, 2].map(|k| lo[k] + at[k]), *looks)));
+                let faces = faces.iter().enumerate().map(|(i, (middle, looks))| json!({"index": i, "centroid": middle, "plane_normal": looks}));
+                json!({"body": name, "faces": faces.collect::<Vec<_>>()})
+            }
+            "joint.list" => {
+                let of = args["occurrences"].as_array().unwrap();
+                let listed: Vec<&Value> = self.joints.values().filter(|j| of.contains(&j["a"]) || of.contains(&j["b"])).collect();
+                let dof = |o: &Value| json!({"occurrence": o, "dof": if self.grounded.contains(&o.as_i64().unwrap()) { 0 } else { 6 }});
+                json!({"joints": listed, "dof": of.iter().map(dof).collect::<Vec<_>>(), "conflicts": [], "errors": []})
+            }
+            "joint.delete" => {
+                assert!(self.joints.remove(&args["joint"].as_i64().unwrap()).is_some());
+                json!({"conflicts": [], "errors": []})
+            }
+            "occurrence.ground" => {
+                self.grounded.insert(args["occurrence"].as_i64().unwrap());
+                json!({"conflicts": [], "errors": []})
+            }
+            "joint.create" => {
+                if let Some(why) = &self.conflict {
+                    return Ok(json!({"conflicts": [why], "errors": [], "joint": 1}));
+                }
+                let three = |v: &Value| [0, 1, 2].map(|k| v[k].as_f64().unwrap());
+                let (a, b, z, x) = (three(&args["a"]["point"]), three(&args["b"]["point"]), three(&args["a"]["z"]), three(&args["a"]["x"]));
+                assert_eq!((&args["a"]["z"], &args["a"]["x"], &args["flip"]), (&args["b"]["z"], &args["b"]["x"], &json!(true)));
+                let y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+                let [value, up, out] = [&args["values"][0], &args["offset_x"], &args["offset_y"]].map(|v| v.as_f64().unwrap());
+                let by = [0, 1, 2].map(|k| a[k] + z[k] * value + x[k] * up + y[k] * out - b[k]);
+                let occurrence = args["b"]["occurrence"].as_i64().unwrap();
+                let name = self.components.iter().find(|c| c.placements.iter().any(|(o, _)| *o == occurrence)).unwrap().name.clone();
+                self.shift(&name, by);
+                let id = self.fresh();
+                let joint = json!({"id": id, "name": args["name"], "type": args["type"], "a": args["a"]["occurrence"], "b": occurrence, "suppressed": false, "limits": args["limits"]});
+                self.joints.insert(id, joint);
+                json!({"conflicts": [], "errors": [], "joint": id, "name": args["name"]})
             }
             "selection.get" => json!({"count": self.selection.len(), "items": self.selection}),
             "select.set" => {
@@ -445,6 +501,13 @@ impl Host for Stand {
     }
     fn remembered(&mut self) -> Result<Option<Value>, Error> {
         Ok(self.kept.clone())
+    }
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
+        self.seats = Some(seats.clone());
+        Ok(())
+    }
+    fn seats(&mut self) -> Result<Option<Value>, Error> {
+        Ok(self.seats.clone())
     }
     fn note(&mut self, cause: &str) {
         self.noted.push(cause.into());
@@ -629,9 +692,9 @@ fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
 
 /// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
 #[test]
-fn every_button_but_panels_runs_on_the_click() {
+fn every_button_but_panels_and_put_on_rail_runs_on_the_click() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| l != "Panels") {
+    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| !["Panels", "Put on rail"].contains(&l.as_str())) {
         let schema = &e["input_schema"];
         assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
         assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
@@ -669,6 +732,12 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     for entry in ["unassign", "make-box", "detail-outline", "refresh"] {
         press(&mut h, entry, "-K1").unwrap();
     }
+    let rail = run(&mut h, "refresh", json!({})).unwrap()["rails"][0]["bodies"][0].clone();
+    // Twice, so that the first joint is replaced.
+    for _ in 0..2 {
+        let seat = json!([{"type": "face", "body": h.components[h.at("-K1")].bodies[0], "index": 3}]);
+        run(&mut h, "put-on-rail", json!({"seat": seat, "rail": [{"type": "body", "name": rail}]})).unwrap();
+    }
     let at = h.at("-K1");
     h.selection = vec![json!({"kind": "body", "component": {"id": h.components[at].id}})];
     press(&mut h, "assign", "-K1").unwrap();
@@ -690,7 +759,7 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
-    let wanted = ["Import/Refresh", "Export", "Assign/Unassign", "Detail/Outline", "Auto assign", "Make box", "Panels"];
+    let wanted = ["Import/Refresh", "Export", "Assign/Unassign", "Detail/Outline", "Auto assign", "Make box", "Put on rail", "Panels"];
     assert_eq!(labels, wanted);
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());

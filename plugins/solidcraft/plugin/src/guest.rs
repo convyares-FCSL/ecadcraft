@@ -20,9 +20,10 @@ struct Guest;
 const ROWS: &str = "/rows";
 /// Where the panel reads the one row of the table under its list.
 const STATUS: &str = "/status/0";
-/// The keys of what is kept in the plugin's settings: for the design that is open, and for the window.
+/// The keys of what is kept in the plugin's settings: for the design that is open, for the window, and for every design.
 const KEPT: &str = "pick";
 const SHOWN: &str = "panels";
+const SEATS: &str = "seats";
 
 /// SolidCraft's own id of the design that is open.
 fn open_design() -> Result<Value, Error> {
@@ -158,6 +159,14 @@ impl Host for Guest {
         let kept = user_storage::get(KEPT).map_err(from_host)?.and_then(|text| serde_json::from_str::<Value>(&text).ok());
         let design = open_design()?;
         Ok(kept.filter(|k| k["design"] == design).map(|mut k| k["value"].take()))
+    }
+
+    fn keep_seats(&mut self, seats: &Value) -> Result<(), Error> {
+        user_storage::set(SEATS, &seats.to_string()).map_err(from_host)
+    }
+
+    fn seats(&mut self) -> Result<Option<Value>, Error> {
+        Ok(user_storage::get(SEATS).map_err(from_host)?.and_then(|text| serde_json::from_str(&text).ok()))
     }
 
     fn note(&mut self, cause: &str) {

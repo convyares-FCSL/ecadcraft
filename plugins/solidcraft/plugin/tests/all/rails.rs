@@ -13,7 +13,7 @@ const SIZE: Option<[f64; 3]> = Some([40.0, 80.0, 60.0]);
 
 /// A cabinet with `-K1` at 100, 300 and `-K2` through the door, and in place of its rail and trunking those in `runs`: each the folder, the
 /// name and the corners.
-fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
+pub(crate) fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], SIZE, 0, false), door_device(2, [300.0, 500.0], SIZE)]));
     h.shift("-K2", [0.0, -20.0, 0.0]);
     h.delete_component("Rails and trunking");
@@ -30,18 +30,18 @@ fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
 }
 
 /// A rail lying across the plate from `x`, its middle at the height `z`.
-fn across(x: f64, z: f64, length: f64) -> Corners {
+pub(crate) fn across(x: f64, z: f64, length: f64) -> Corners {
     ([x, -7.5, z - 17.5], [x + length, 0.0, z + 17.5])
 }
 
 /// A rail as [`across`], on the door's inside.
-fn on_door(h: &Stand, x: f64, z: f64) -> Corners {
+pub(crate) fn on_door(h: &Stand, x: f64, z: f64) -> Corners {
     let back = h.corners("Door").1[1];
     ([x, back, z - 17.5], [x + 200.0, back + 7.5, z + 17.5])
 }
 
-const PLATE: &str = "Rails and trunking";
-const DOOR: &str = "Door rails and trunking";
+pub(crate) const PLATE: &str = "Rails and trunking";
+pub(crate) const DOOR: &str = "Door rails and trunking";
 
 fn go(h: &mut Stand, row: &str) -> String {
     let r: Value =
