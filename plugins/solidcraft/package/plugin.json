@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -141,6 +141,31 @@
         }
       },
       {
+        "name": "put-on-rail",
+        "title": "Put on rail: seat a device on a DIN rail, to slide along it",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Put on rail"}],
+        "description": "Seats a device on a rail with a sliding joint, by the face that sits against the rail. What is picked is remembered for its part number: for the next one, any face of it and of the rail will do.",
+        "effect": "edit",
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: put on rail",
+          "x-solidcraft-submit-label": "OK",
+          "x-solidcraft-icon": "icons/put-on-rail.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "seat": {"type": "array", "title": "Seat", "description": "The face of the device that sits against the rail. For a face that is hidden, hold the left button still on the device and choose it from the list. For a part number that was put on a rail before, any face of the device. Empty: the device clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "top": {"type": "array", "title": "Top, if any", "description": "The flat face of the device that looks down and rests on the rail's top edge; on an upright rail, the one that rests on its right edge. One of Top and Bottom is enough: leave one that slopes empty. Both empty: the middle of the device is level with the rail, or as it was remembered", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "bottom": {"type": "array", "title": "Bottom, if any", "description": "The flat face of the device that looks up and rests on the rail's bottom edge; on an upright rail, the one that rests on its left edge. With Top and Bottom, the middle of the two is level with the rail", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
+            "rail": {"type": "array", "title": "Rail", "description": "Any face of the rail. Empty: the rail the device stands at now, or else the rail clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face", "body"]}},
+            "height": {"type": "number", "title": "Height offset, mm", "description": "Plus is up; on an upright rail, to the right. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "depth": {"type": "number", "title": "Depth offset, mm", "description": "Plus is off the rail, towards the front. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
+            "keep_open": {"type": "boolean", "title": "Keep open", "description": "Open this form again after OK, with the same values, to try others. Its button is Apply then, and its Preview starts off: tick it to see the device move. For an agent: leave it out", "default": false}
+          }
+        }
+      },
+      {
         "name": "auto-assign",
         "title": "Auto assign: link every device to the part that has its name",
         "model_group": false,
@@ -173,47 +198,6 @@
         }
       },
       {
-        "name": "make-box",
-        "title": "Make box: make a plain box for the device picked in the list",
-        "model_group": false,
-        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Make box"}],
-        "description": "Makes a box of the device's size, at its place in the cabinet or beside it, and links the two. Click a device that has no part in the list first. An agent runs goto with the device first.",
-        "effect": "edit",
-        "job": true,
-        "input_schema": {
-          "type": "object",
-          "title": "Make box",
-          "x-solidcraft-icon": "icons/make-box.svg",
-          "properties": {},
-          "x-solidcraft-dialog": false
-        }
-      },
-      {
-        "name": "put-on-rail",
-        "title": "Put on rail: seat a device on a DIN rail, to slide along it",
-        "model_group": false,
-        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Put on rail"}],
-        "description": "Seats a device on a rail with a sliding joint, by the face that sits against the rail. What is picked is remembered for its part number: for the next one, any face of it and of the rail will do.",
-        "effect": "edit",
-        "dialog_hook": true,
-        "input_schema": {
-          "type": "object",
-          "title": "ECAD: put on rail",
-          "x-solidcraft-submit-label": "OK",
-          "x-solidcraft-icon": "icons/put-on-rail.svg",
-          "x-solidcraft-field-order": "declared",
-          "properties": {
-            "seat": {"type": "array", "title": "Seat", "description": "The face of the device that sits against the rail. For a face that is hidden, hold the left button still on the device and choose it from the list. For a part number that was put on a rail before, any face of the device. Empty: the device clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
-            "top": {"type": "array", "title": "Top, if any", "description": "The flat face of the device that looks down and rests on the rail's top edge; on an upright rail, the one that rests on its right edge. One of Top and Bottom is enough: leave one that slopes empty. Both empty: the middle of the device is level with the rail, or as it was remembered", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
-            "bottom": {"type": "array", "title": "Bottom, if any", "description": "The flat face of the device that looks up and rests on the rail's bottom edge; on an upright rail, the one that rests on its left edge. With Top and Bottom, the middle of the two is level with the rail", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face"]}},
-            "rail": {"type": "array", "title": "Rail", "description": "Any face of the rail. Empty: the rail the device stands at now, or else the rail clicked last in the list", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["face", "body"]}},
-            "height": {"type": "number", "title": "Height offset, mm", "description": "Plus is up; on an upright rail, to the right. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
-            "depth": {"type": "number", "title": "Depth offset, mm", "description": "Plus is off the rail, towards the front. For a device on a rail it shows what it has now. Empty: as it was remembered, or none", "minimum": -100, "maximum": 100},
-            "keep_open": {"type": "boolean", "title": "Keep open", "description": "Open this form again after OK, with the same values, to try others. Its button is Apply then, and its Preview starts off: tick it to see the device move. For an agent: leave it out", "default": false}
-          }
-        }
-      },
-      {
         "name": "show-inside-outside",
         "title": "Show inside/outside: change over between the two",
         "model_group": false,
@@ -233,7 +217,7 @@
         "name": "panels",
         "title": "Panels: show or hide the list, the messages and the tags",
         "model_group": false,
-        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Panels"}],
+        "slots": [{"kind": "ribbon", "name": "View", "label": "Panels"}],
         "description": "Shows or hides the list of devices, which you assign from, the messages of the last button, and in the 3D view the tag of each device at its part. Tick the ones you want, then press Run. For an agent: one left out stays as it is.",
         "effect": "edit",
         "job": true,
@@ -248,6 +232,22 @@
             "messages": {"type": "boolean", "title": "Messages", "default": false},
             "tags": {"type": "boolean", "title": "Tags in 3D", "default": true}
           }
+        }
+      },
+      {
+        "name": "make-box",
+        "title": "Make box: make a plain box for the device picked in the list",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Insert", "label": "Make box"}],
+        "description": "Makes a box of the device's size, at its place in the cabinet or beside it, and links the two. Click a device that has no part in the list first. An agent runs goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Make box",
+          "x-solidcraft-icon": "icons/make-box.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
         }
       },
       {

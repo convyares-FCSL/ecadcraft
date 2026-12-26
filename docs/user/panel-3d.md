@@ -55,22 +55,27 @@ list.`, `Cannot write C:/…: <reason>.`
 ## In SolidCraft
 
 ECAD ships a SolidCraft plugin, **ECAD**. It brings the tags and data of your devices into the design of the cabinet, keeps which part is which
-device, and exports the panel back as it stands. It draws nothing by itself. Its buttons are the group **ECAD** of SolidCraft's tab **Assemble**, beside Move and
-Joint:
+device, and exports the panel back as it stands. It draws nothing by itself. Its buttons are a group **ECAD** in three of SolidCraft's tabs.
 
-| Button | What it does |
+| In the tab **Assemble** | What it does |
 | --- | --- |
 | **Import/Refresh** | [Brings the devices in](#import-the-panel), or what is newer in ECAD, and reads the design again |
 | **Export** | [Writes the panel for ECADCraft](#export-back-to-ecadcraft) as it stands in 3D |
 | **Assign/Unassign** | [Gives the row clicked its part](#say-which-part-is-what), or takes it off |
 | **Location** | [Says where the device of the row clicked is](#where-a-device-is-located): inside, on the door or on a side |
 | **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
+| **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
 | **Auto assign** | Assigns every device whose name a part has |
 | **Auto locate** | [Measures where every device stands](#where-a-device-is-located) and sets its location |
-| **Make box** | Makes a box for a device with no part |
-| **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
-| **Show inside/outside**, in the tab **View** | [Changes over](#say-which-part-is-what) between the inside of the cabinet and the outside |
+
+| In the tab **View** | What it does |
+| --- | --- |
+| **Show inside/outside** | [Changes over](#say-which-part-is-what) between the inside of the cabinet and the outside |
 | **Panels** | Asks what to show: the panel **Devices**, with the list, the panel **Messages**, with what the last button said, and [**Tags in 3D**](#see-the-tags-in-3d). Tick, then press Run |
+
+| In the tab **Insert** | What it does |
+| --- | --- |
+| **Make box** | Makes a box for a device with no part |
 
 ### Install the plugin
 
@@ -83,7 +88,7 @@ keeps the folder approved before. Your designs keep what is assigned in them.
 
 ### Import the panel
 
-Open the design of the cabinet, with its parts in place, and the tab **Assemble**. Press **Panels**, tick **Devices** and press Run. Then press **Import/Refresh**. The devices come into the design as
+Open the design of the cabinet, with its parts in place. In the tab **View** press **Panels**, tick **Devices** and press Run. Then press **Import/Refresh** in the tab **Assemble**. The devices come into the design as
 data: tag, description, part number, size, location and place. Nothing is drawn, moved or renamed, and it is one step to undo.
 
 `Imported panel +CP1 of project Pump station with 12 devices. Nothing was drawn. For each part: select it in 3D, click what it is in the list, press Assign/Unassign.`
@@ -161,8 +166,8 @@ Rails and trunking get no tag, and any number of parts can be either. Select the
 - **A loose body** is refused, as SolidCraft keeps what is assigned on a component: right-click it, choose **Create Components from Bodies**, and assign that. So are rails and trunking in one component:
   they need one each.
 
-**Make box** is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
-in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. For a device with no size it says so and makes none: give it a size in ECAD,
+**Make box**, in the tab **Insert**, is for a device with no part: click its row and press it. It makes a box of the size ECAD has, at the device's place there, and assigns it. With no place
+in ECAD at the last import, or no mounting plate assigned, the box stands beside the cabinet. Move it to its place before you export, or ECAD has the device beside the plate too. For a device with no size it says so and makes none: give it a size in ECAD,
 export and import again.
 
 ### Put a device on a rail

@@ -2,6 +2,7 @@
 
 mod common;
 mod export;
+mod locations;
 mod rails;
 mod tags;
 mod trip;

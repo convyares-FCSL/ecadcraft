@@ -87,6 +87,7 @@ fn devices_are_put_on_rails_slide_along_them_and_are_exported_there() {
     shift(&mut sc, &t3, [0.0, 8.5, 0.0]);
     import_and_assign(&mut sc, &panel);
     assign_runs(&mut sc, "rails", &["Door rail"]);
+    ok(sc.plugin("auto-locate", json!({})));
 
     let rails = ok(sc.plugin("refresh", json!({})))["rails"].clone();
     let bodies: Vec<String> = rails.as_array().unwrap().iter().map(|r| r["bodies"][0].as_str().unwrap().to_string()).collect();

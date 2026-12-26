@@ -39,7 +39,7 @@ pub(crate) fn ecad_in(dir: &Path, program: &Path) -> Mcp {
 }
 
 /// What ECAD's reader says of the file, which is not in parts.
-fn read_by_ecad(reader: &Path, file: &Path) -> String {
+pub(crate) fn read_by_ecad(reader: &Path, file: &Path) -> String {
     let out = Command::new(reader).arg(file).output().unwrap();
     assert!(out.status.success(), "ECAD refuses the file: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap().trim().to_string()
@@ -128,7 +128,7 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     let sent = ok(sc.plugin("export", json!({})));
     let path = dir.join(sub).join("+CP1.panel-drawing.json");
     let first = std::fs::read(&path).unwrap();
-    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 4 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 1 left out, 5 views");
+    assert_eq!(read_by_ecad(&reader, &path), "5 devices of which 5 stand in 3D, 0 without a size, 1 runs, 1 cut-outs, 0 left out, 6 views");
     // The contactor, the button and the door with its hole; a plain box needs no drawing of its own.
     assert_eq!((&sent["views_drawn_now"], steps(&mut sc)), (&json!(3), before + 1), "{sent}");
     let file: Value = serde_json::from_slice(&first).unwrap();
@@ -145,7 +145,9 @@ fn ecad_reads_what_export_writes_and_an_unchanged_part_keeps_its_view() {
     // A circle, or as many arcs as SolidCraft has it in: nothing of it past the cap's 30 mm.
     let outer = view(button)["outline"][0]["outer"].clone();
     assert_eq!(outer, json!({"circle": [3000, 3000, 1500]}), "only the cap");
-    assert_eq!(device(&file, &unplaced)["placement"], Value::Null);
+    // The part beside the cabinet is exported on the face of its location all the same, and named.
+    assert_eq!(device(&file, &unplaced)["placement"]["face"], json!("plate"));
+    assert!(sent["message"].as_str().unwrap().contains(&format!("stands well off that: {}", tag(&unplaced))), "{sent}");
     let bare = device(&file, &bare);
     assert_eq!((&bare["placement"]["at"], &bare["size"]), (&json!([300.0, 300.0]), &json!([50.0, 50.0, 50.0])));
     assert!(bare["view"].is_string());

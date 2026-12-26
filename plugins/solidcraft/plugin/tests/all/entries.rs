@@ -782,23 +782,14 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 fn the_buttons_are_in_these_tabs_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels = |tab: &str| buttons(&manifest, tab).into_iter().map(|(_, l)| l).collect::<Vec<_>>();
-    let wanted = [
-        "Import/Refresh",
-        "Export",
-        "Assign/Unassign",
-        "Location",
-        "Detail/Outline",
-        "Auto assign",
-        "Auto locate",
-        "Make box",
-        "Put on rail",
-        "Panels",
-    ];
-    assert_eq!(labels("Assemble"), wanted);
-    let view = ["Show inside/outside"];
-    assert_eq!(labels("View"), view);
+    let assemble = ["Import/Refresh", "Export", "Assign/Unassign", "Location", "Detail/Outline", "Put on rail", "Auto assign", "Auto locate"];
+    let (view, insert) = (["Show inside/outside", "Panels"], ["Make box"]);
+    assert_eq!(
+        (labels("Assemble"), labels("View"), labels("Insert")),
+        (assemble.map(String::from).to_vec(), view.map(String::from).to_vec(), insert.map(String::from).to_vec())
+    );
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
-    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len() + view.len());
+    assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), assemble.len() + view.len() + insert.len());
     // SolidCraft refuses a slot on an entry kept for agents.
     assert!(entries.iter().all(|e| if e["slots"].is_array() { e["host_ui"].is_null() } else { true }));
     assert!(entries.iter().all(|e| e["host_ui"] == false || e["model_group"] == false));
@@ -819,7 +810,7 @@ fn every_entry_a_person_sees_has_an_icon_in_the_package_and_each_button_its_own(
         assert!(svg.contains(r#"viewBox="0 0 64 64""#), "{icon} is on SolidCraft's grid");
         named.insert(icon.to_string());
     }
-    let buttons = buttons(&manifest, "Assemble");
+    let buttons: Vec<_> = ["Assemble", "View", "Insert"].iter().flat_map(|tab| buttons(&manifest, tab)).collect();
     let on_buttons: std::collections::BTreeSet<&str> = buttons.iter().filter_map(|(e, _)| e["input_schema"]["x-solidcraft-icon"].as_str()).collect();
     assert_eq!(on_buttons.len(), buttons.len(), "each button has an icon of its own");
     // And no file is shipped that nothing shows.

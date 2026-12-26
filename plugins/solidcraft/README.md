@@ -292,10 +292,15 @@ plugin's reply is at most 1 MiB; `export` returns the names of the files it wrot
 
 ## Run
 
-In the design of the finished cabinet, in SolidCraft's tab **Assemble**, where Move and Joint are: press **Panels**, tick **Devices** and press Run; press **Import/Refresh**, assign the
+In the design of the finished cabinet, in SolidCraft: press **Panels** in the tab **View**, tick **Devices** and press Run; press **Import/Refresh** in the tab **Assemble**, assign the
 parts, press **Export**, and press **Update from 3D** in ECAD.
-The buttons are a group in each tab, named for the plugin, **ECAD**: Import/Refresh, Export, Assign/Unassign, Location, Detail/Outline, Auto assign, Auto locate, Make box, Put on rail and Panels, and **Show inside/outside** in the tab **View**, in the order of the manifest's entries, each by a `slots` entry of
-the manifest. SolidCraft lets a plugin add a group to one of its tabs and no tab of its own. The Plugins menu has them too, with **Import a panel from ECAD** and
+The buttons are a group in each of three tabs, named for the plugin, **ECAD**, in the order of the manifest's entries, each by a `slots` entry of the manifest:
+
+- **Assemble**: Import/Refresh, Export, Assign/Unassign, Location, Detail/Outline, Put on rail, Auto assign and Auto locate.
+- **View**: Show inside/outside and Panels.
+- **Insert**: Make box.
+
+SolidCraft lets a plugin add a group to its tabs and no tab of its own. The Plugins menu has them too, with **Import a panel from ECAD** and
 **Export to ECADCraft with options**. None is in the Model tab (`model_group`). SolidCraft writes the plugin's name before each panel's title. The manifest declares the panels, and the plugin
 returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, so that no run has to read the manifest for it.
 
@@ -370,11 +375,13 @@ folder, so `export` refuses it: import it from the file to export it back.
 - **Tags in 3D**, end to end, in the same set: the drawing file is the same with and without them, each button makes one undo step when a tag changes and none otherwise, and a note of the person's own stays.
 - **Rails**, end to end, in the same set: the rails are named and gone to; a device is put on one by its back, that is undone in one step, and a second of its part number follows by any face; it is dragged to
   the rail's end; one on the door's rail is exported at the same place with the door shut and open; and one goes on an upright rail.
+- **Locations**, end to end, in the same set: a cabinet with its rails in two components, its trunking in two, a device through the door and one on a wall. Both of a kind are assigned in one press; all are located and one is set by hand;
+  the inside and the outside are shown in turn; and ECAD's own reader takes the export, with each device on its face.
 - **Export**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is exported and read
   by ECAD's own reader, exported again with the same bytes, and exported with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, exports it, moves it and exports it again. Another exports 150 devices of 40 sizes with 48 holes each
   and holds the run to half of what SolidCraft allows.
 - All of these skip, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
-  `cargo build -p ecad-mcp`, debug or release) is missing, and the last two without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
+  `cargo build -p ecad-mcp`, debug or release) is missing, and **Locations** and two of **Export** without ECAD's reader (`ECAD_PANEL_DRAWING_READER`, or
   `cargo build -p ecad-electrical --example check_panel_drawing`). **A skipped run still shows as `ok`**: run
   it with `-- --ignored --nocapture` to see the `skipped:` line. They write only in
   `C:\dev\ecad-try\plugin-e2e` (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder they grant the plugin, with SolidCraft's settings in it too.
