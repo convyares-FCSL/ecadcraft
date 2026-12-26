@@ -26,7 +26,7 @@ use ecad_electrical::commands::input::Point;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::pages::commands::sheets as page_rules;
 use ecad_electrical::panel::underlay as rules;
-use ecad_electrical::panel::{drawing_map, exchange};
+use ecad_electrical::panel::{drawing_map, exchange, exchange_names};
 use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA, DrawingMap, SourcePath};
 use ecad_model::{Document, EnclosureId, Op, PageId, Pt, Underlay, UnderlayId};
 use schemars::JsonSchema;
@@ -36,7 +36,7 @@ use crate::commands::input::Command;
 use crate::commands::{in_any_page, in_project};
 use crate::import::dxf::{Caps, Read, read};
 use crate::project::Project;
-use crate::underlay::exchange_folder;
+use crate::underlay::exchange_folder::Folder;
 
 /// A DXF read for an underlay: its bytes' hash, the bytes and what they hold.
 struct Dxf {
@@ -65,7 +65,7 @@ pub(crate) fn resolve(p: &Project, path: &str) -> PathBuf {
         Some(folder) if given.is_relative() => folder.join(given),
         _ => given,
     };
-    exchange_folder::found_again(at, p.id)
+    Folder::of_file(&at, p.id).and_then(|f| f.found_again(&at, p.id)).unwrap_or(at)
 }
 
 fn read_file(p: &Project, path: &str, cap: usize) -> Result<Vec<u8>, CmdError> {
@@ -87,7 +87,7 @@ fn map_beside(dxf: &str) -> String {
 fn source(p: &Project, path: &str) -> Result<SourcePath, CmdError> {
     let given = Path::new(path.trim());
     let too_long = |_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character.");
-    if let Some(kept) = exchange_folder::from_home(given, p.id, crate::file::home().as_deref()) {
+    if let Some(kept) = exchange_names::from_home(given, p.id, crate::file::home().as_deref()) {
         return kept.parse().map_err(too_long);
     }
     let folder = p.path.as_deref().map(Path::new).and_then(Path::parent);
@@ -145,7 +145,7 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
                     check_pair(p, (path, &bytes), m, &file.dxf)?;
                     Some(file.map)
                 }
-                None if exchange_folder::holds(&resolve(p, path), p.id) => {
+                None if exchange_names::holds(&resolve(p, path), p.id) => {
                     return Err(CmdError::refused(format!(
                         "The drawing {} has no map beside it: the 3D program is still writing it, or stopped before the map. Send the \
                          drawing again from the 3D program, then try again.",

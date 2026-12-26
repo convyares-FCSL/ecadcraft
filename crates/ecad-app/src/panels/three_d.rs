@@ -22,6 +22,7 @@ use eframe::egui::{self, Rect};
 use serde_json::json;
 
 use crate::commands::ribbon::PanelsRun;
+use crate::error::AppError;
 use crate::shell::app::App;
 use crate::shell::ribbon::Greyed;
 use crate::shell::{Tab, Workspace};
@@ -170,29 +171,29 @@ impl App {
     }
 
     /// The exchange folder, and what the project shown is called in it: its id and its title.
-    fn exchange(&mut self) -> Result<(Folder, ProjectId, String), String> {
-        let folder = self.files.exchange.clone().ok_or_else(|| tr!("panels.three_d.no_home_folder").to_string())?;
-        let p = self.project.clone().ok_or_else(|| tr!("shell.ribbon.open_a_project").to_string())?;
+    fn exchange(&mut self) -> Result<(Folder, ProjectId, String), AppError> {
+        let folder = self.files.exchange.clone().ok_or_else(|| AppError::refused(tr!("panels.three_d.no_home_folder").to_string()))?;
+        let p = self.project.clone().ok_or_else(|| AppError::refused(tr!("shell.ribbon.open_a_project").to_string()))?;
         let (id, title) = p
             .read(&mut self.cad.session, |p, _| {
                 let title = p.ledger.document().project().info.title.as_ref().map(ToString::to_string);
                 (p.id, title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| p.name.clone()))
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(AppError::from)?;
         Ok((folder, id, title))
     }
 
     /// Export for 3D: the enclosure's file in the project's subfolder, then the list the 3D program's plugin shows.
-    fn export_for_3d(&mut self, cur: &Current) -> Result<(), String> {
+    fn export_for_3d(&mut self, cur: &Current) -> Result<(), AppError> {
         let Some(enclosure) = cur.enclosure else { return Ok(()) };
         let (folder, id, title) = self.exchange()?;
         let path = folder.export_path(id, &title, enclosure, &cur.code);
         crate::inspector::underlay_page::run(self, Some(("panelexport", json!({"location": cur.code, "path": path.to_string_lossy()}))));
-        folder.write_index().map(drop).map_err(|e| tr!("panels.three_d.folder_cannot_be_written", why = e).to_string())
+        folder.write_index().map(drop).map_err(|e| AppError::refused(tr!("panels.three_d.folder_cannot_be_written", why = e).to_string()))
     }
 
     /// Place drawing: the drawing that came back for the enclosure, or the words of the command for one that has not.
-    fn place_from_3d(&mut self, cur: &Current) -> Result<(), String> {
+    fn place_from_3d(&mut self, cur: &Current) -> Result<(), AppError> {
         let Some(enclosure) = cur.enclosure else { return Ok(()) };
         let (folder, id, title) = self.exchange()?;
         let path = folder.drawing(id, enclosure).unwrap_or_else(|| folder.expected_drawing(id, &title, enclosure, &cur.code));
@@ -283,7 +284,7 @@ impl App {
             PanelsRun::Export | PanelsRun::Place => {
                 let done = if run == PanelsRun::Export { self.export_for_3d(&cur) } else { self.place_from_3d(&cur) };
                 if let Err(e) = done {
-                    self.settings.underlay_tab.error = Some(e);
+                    self.settings.underlay_tab.error = Some(e.to_string());
                 }
                 None
             }

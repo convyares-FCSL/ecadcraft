@@ -5,7 +5,8 @@
 use super::mark;
 use crate::common::{H, id, place};
 
-use ecad_engine::underlay::exchange_folder::{Folder, INDEX, Index, from_home};
+use ecad_electrical::panel::exchange_names::from_home;
+use ecad_engine::underlay::exchange_folder::{Folder, INDEX, Index};
 use ecad_model::{EnclosureId, PageId, ProjectId};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};

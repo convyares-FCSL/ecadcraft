@@ -8,7 +8,8 @@
 //!   projects of one title have two, and a renamed project keeps the one it had. A copy of a project made with Save As is the
 //!   same project here.
 //! - A subfolder holds, per enclosure, `<code>.panel.json` (written here), and `<code>.dxf` and `<code>.map.json` (written
-//!   by the 3D program). A title or code that cannot be a file name on Windows is changed so that it can on every system.
+//!   by the 3D program). Their names are
+//!   [`ecad_electrical::panel::exchange_names`]'s.
 //! - `index.json` in the root lists the panels waiting, because the 3D program's plugin cannot list a folder. It is built
 //!   from the files that are there each time: a file that is damaged or belongs to another project is not in it.
 //! - Every file is written beside its place and renamed into it, so a reader never sees part of one.
@@ -21,6 +22,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ecad_electrical::panel::exchange_names::{holds, is_of, stem_of, subfolder_name};
 use ecad_electrical::panel::{drawing_map, exchange};
 use ecad_model::{EnclosureId, ProjectId};
 use ecad_store::disk;
@@ -36,15 +38,8 @@ pub const INDEX_VERSION: u32 = 1;
 /// Most panels the list holds, the newest: the plugin reads it in a run with a limit.
 pub const MAX_LISTED: usize = 200;
 
-/// How many digits of the project's id its subfolder's name ends with.
-const ID_DIGITS: usize = 12;
-/// Most characters of a title or a code in a name.
-const MAX_NAME: usize = 60;
 const EXPORT: &str = ".panel.json";
 const MAP: &str = ".map.json";
-/// Names Windows keeps for devices, whatever follows the first dot.
-const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
-
 /// The exchange folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
@@ -85,72 +80,27 @@ pub struct IndexProject {
     pub title: Option<String>,
 }
 
-fn digits(project: ProjectId) -> String {
-    project.hex().chars().take(ID_DIGITS).collect()
-}
-
-/// Whether a folder of name `name` is `project`'s.
-fn is_of(name: &str, project: ProjectId) -> bool {
-    name.strip_suffix(digits(project).as_str()).is_some_and(|title| title.ends_with(' '))
-}
-
-/// `text` as a name every system takes: what Windows refuses becomes `-`, blanks become one space, nothing hidden, no dot or
-/// space at an end, no device's name. Empty when nothing is left.
-fn name_of(text: &str) -> String {
-    let hidden = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
-    let shown: String = text
-        .chars()
-        .filter(|c| !hidden(*c))
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '-' } else { c })
-        .collect();
-    let short: String = shown.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect();
-    let name = short.trim_matches(['.', ' ']);
-    let device = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
-    let port = device.strip_prefix("COM").or_else(|| device.strip_prefix("LPT")).is_some_and(|n| n.chars().count() == 1);
-    if DEVICES.contains(&device.as_str()) || port { format!("_{name}") } else { name.to_string() }
-}
-
-/// The name an enclosure's files share: its code, with part of its id when the code alone cannot be one (two such codes could
-/// come out the same).
-fn stem_of(enclosure: EnclosureId, code: &str) -> String {
-    let name = name_of(code);
-    if name == code { name } else { format!("{name} {}", enclosure.hex().chars().take(ID_DIGITS).collect::<String>()).trim_start().to_string() }
-}
-
-/// The subfolder of `project` in `root`, when there is one.
-fn subfolder_in(root: &Path, project: ProjectId) -> Option<PathBuf> {
-    let of_project = |f: &PathBuf| f.file_name().is_some_and(|n| is_of(&n.to_string_lossy(), project));
-    disk::folders_in(root).ok()?.into_iter().find(of_project)
-}
-
-/// Whether `file` lies in `project`'s subfolder of an exchange folder: only there does a drawing without its map mean that
-/// the 3D program has not finished writing.
-pub(crate) fn holds(file: &Path, project: ProjectId) -> bool {
-    file.parent().and_then(Path::file_name).is_some_and(|n| is_of(&n.to_string_lossy(), project))
-}
-
-/// Where `file`, once in `project`'s subfolder, is now: the subfolder may have been deleted and made again under the
-/// project's new title.
-pub(crate) fn found_again(file: PathBuf, project: ProjectId) -> PathBuf {
-    if !holds(&file, project) || disk::is_file(&file) {
-        return file;
-    }
-    let now = || Some(subfolder_in(file.parent()?.parent()?, project)?.join(file.file_name()?));
-    now().unwrap_or(file)
-}
-
-/// `file` of `project`'s subfolder as the project keeps it: from the home folder (`~/ECADCraft/3D link/…`, with `/`), so that
-/// it names no person and holds on another computer. `None` when it does not lie there.
-pub fn from_home(file: &Path, project: ProjectId, home: Option<&Path>) -> Option<String> {
-    if !holds(file, project) {
-        return None;
-    }
-    let below = file.strip_prefix(home?).ok()?;
-    Some(below.components().fold("~".to_string(), |path, c| format!("{path}/{}", c.as_os_str().to_string_lossy())))
-}
-
 impl Folder {
+    /// The exchange folder `file` lies in, when it is in `project`'s subfolder.
+    pub(crate) fn of_file(file: &Path, project: ProjectId) -> Option<Folder> {
+        holds(file, project).then(|| file.parent()?.parent().map(Folder::at))?
+    }
+
+    /// The subfolder `project` has, when there is one.
+    fn subfolder(&self, project: ProjectId) -> Option<PathBuf> {
+        let of_project = |f: &PathBuf| f.file_name().is_some_and(|n| is_of(&n.to_string_lossy(), project));
+        disk::folders_in(&self.root).ok()?.into_iter().find(of_project)
+    }
+
+    /// Where `file`, once in `project`'s subfolder, is now: the subfolder may have been deleted and made again under the
+    /// project's new title. `None` when `file` is still there, or the project has no subfolder.
+    pub(crate) fn found_again(&self, file: &Path, project: ProjectId) -> Option<PathBuf> {
+        if disk::is_file(file) {
+            return None;
+        }
+        Some(self.subfolder(project)?.join(file.file_name()?))
+    }
+
     /// The exchange folder at `root`.
     pub fn at(root: impl Into<PathBuf>) -> Folder {
         Folder { root: root.into() }
@@ -176,18 +126,14 @@ impl Folder {
 
     /// Where the panel exchange file of `enclosure` goes: in the subfolder the project has, else in one named for `title`.
     pub fn export_path(&self, project: ProjectId, title: &str, enclosure: EnclosureId, code: &str) -> PathBuf {
-        let folder = subfolder_in(&self.root, project).unwrap_or_else(|| {
-            let title = name_of(title);
-            let title = if title.is_empty() { "Project" } else { title.as_str() };
-            self.root.join(format!("{title} {}", digits(project)))
-        });
+        let folder = self.subfolder(project).unwrap_or_else(|| self.root.join(subfolder_name(project, title)));
         folder.join(format!("{}{EXPORT}", stem_of(enclosure, code)))
     }
 
     /// The drawing that came back for `enclosure`: the DXF whose map names it, the newest if there are two (its location was
     /// renamed between them). `None` when none did.
     pub fn drawing(&self, project: ProjectId, enclosure: EnclosureId) -> Option<PathBuf> {
-        let maps = disk::files_newest_first(&subfolder_in(&self.root, project)?, MAP).ok()?;
+        let maps = disk::files_newest_first(&self.subfolder(project)?, MAP).ok()?;
         maps.into_iter().find_map(|map| {
             let bytes = disk::read_all(&map, drawing_map::MAX_BYTES as u64).ok()?;
             if drawing_map::read(&bytes).ok()?.map.enclosure != enclosure {
