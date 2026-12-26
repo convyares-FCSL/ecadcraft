@@ -87,6 +87,8 @@ pub(crate) struct Index {
     pub(crate) plc_parts: Multi<String, (crate::StyleLayer, crate::StyleRef)>,
     /// Network and address → the connections there: the device and its place in the device's list.
     pub(crate) network_places: Multi<crate::objects::network::NetworkPlace, (DeviceId, usize)>,
+    /// A device's network port ([`crate::objects::network::port_key`]) → the cables with an end at it.
+    pub(crate) port_cables: Multi<(DeviceId, String), CableId>,
     /// Device → its sub-parts.
     pub(crate) sub_parts: Multi<DeviceId, DeviceId>,
     /// Device → the links naming it.
@@ -365,6 +367,9 @@ impl Index {
         // A cable's type is a style user, though no registry level chooses one.
         if let Some(t) = &c.cable_type {
             bump(&mut self.style_users, (t.text(), crate::document::doc::cable::CABLE_TYPE_KEY.to_string()), ObjectRef::Cable(id), delta);
+        }
+        for p in [&c.ends.from.port, &c.ends.to.port].into_iter().flatten() {
+            bump(&mut self.port_cables, (p.device, p.key()), id, delta);
         }
         // So are the gland types picked on its ends.
         for t in c.ends.picked_glands() {

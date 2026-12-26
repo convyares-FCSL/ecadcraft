@@ -91,6 +91,7 @@ fn page_kinds_and_their_words_round_trip() {
             "plcnodes",
             "iolist",
             "iotest",
+            "network",
             "cable-types",
             "fuses",
             "wires",

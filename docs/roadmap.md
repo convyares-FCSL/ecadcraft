@@ -418,7 +418,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-10 ✓ | Addresses given to a whole node in one go, and the slot's address style in its panel | Built | Design |
 | PLC-11 ✓ | A node drawn with your own symbol placed in one step, with its terminals numbered right from the start | Built | Use |
 | PLC-12 ✓ | Slot tags printed under the slots | Built | Use |
-| PLC-13 | The network page: the ports, the cables between them and the topology drawn from them, with address checks | Greyed | Owner |
+| PLC-13 W | The network page: the ports, the cables between them and the topology drawn from them, with address checks | Built | Owner |
 | PLC-34 ✓ | A slot's channel count set in its Properties: today it is set when the slot is added by command, or by `setprop` on `plc.channels` | Built | Owner |
 
 **Project and tests**

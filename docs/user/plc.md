@@ -338,7 +338,8 @@ node leaves its slots on no node. It has no key here: with a channel picked, Del
 The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
 table of the connections (device, type, location, network, address, ports, slots of its node). A device on two networks is
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
-The cables between the ports are not there yet.
+Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
+ports, in a device's [Network connections](devices.md#network-connections).
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
 or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the
@@ -417,6 +418,7 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
     leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
+- **Network** (generated, `newpage {"generated": "network"}`): see [The network page](#the-network-page).
 - **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from
   and sign.
   - Per channel, in address order, a slot's inputs before its outputs: **Address** (both of a channel that goes both ways),
@@ -464,6 +466,25 @@ channels with no address · Wire runs through a PLC slot · PLC texts wider than
 given twice in one PLC · PLC variable an export leaves out. Most offer a fix (**Move to slot n**, **Raise to
 n channels**, **Clear the typed address**, …).
 
+## The network page
+
+**Add page ▸ Network** (`newpage {"generated": "network"}`) draws each network of the project from its
+[network connections](devices.md#network-connections) and the cables between their ports. Nothing is typed on it.
+
+- A network's heading says its name, what its cables make of it (**line**, **ring**, **star**, **tree**, or **mesh** when a
+  tree has a cable too many), and how many devices and cables it has.
+- Each device is a box with its tag, description, address on that network and the ports that are **free**. A click on it in the
+  PDF goes to its symbol. A device on two networks is on both.
+- Each cable is a line between two boxes with its tag, cable type and length, and the port at each end inside the box.
+- A line of devices runs along the row and back on the next. A ring is two rows. A star or a tree starts at the device with most
+  cables, whose box is as high as all it feeds; it goes on to the next sheet with `(continued)`.
+- A cable that would cross the drawing is a line of text under its network: a second way between two devices, one to another
+  network, one with an end at no port. So is one whose device is too far right for the sheet.
+- Devices with no cable stand last. Cables whose ports are on no network are under **No network**.
+
+The page prints with the book, on as many sheets as it needs. Two devices are joined only by a cable: nothing is guessed from
+names or addresses.
+
 ## Command window
 
 ```
@@ -492,6 +513,7 @@ plcpage {"slot": "-N01"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
 networkconnection {"device": "-N01S00", "network": "profinet", "address": "192.168.0.10", "ports": ["X1 P1", "X1 P2"]}
+networkcable {"from": {"device": "-N01S00", "port": "X1 P2"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}
 setprop {"device": "-N01", "key": "plc.slots", "value": "12"}
 ```
 

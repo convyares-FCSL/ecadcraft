@@ -286,6 +286,14 @@ connection for each network it is on. A PLC node has none of its own: they are i
 - **Name**: which one it is, where the project has several of a type (`Line 1`), or what a custom one is.
 - **Address**: an IP address (`192.168.0.10`) or a number (`4`).
 - **Ports**: the names printed on the device, with a comma between them (`X1 P1, X1 P2`).
+- **The cable at each port**: a line for each port, with the port at the cable's other end. Picking one adds a cable between the
+  two, with the next free tag; picking another moves its far end, and **No cable** takes it off this port.
+
+A network cable is a cable of the project like any other: its cable type, length and tag are set in
+[Cables](cables.md), it is in the cable schedule, and it is on the BOM by its part, premade ones only
+unless [the BOM's **Cables** choice](reports.md) says **All**. It needs no wires on a schematic. The cables
+between the ports are what the [network page](plc.md#the-network-page) is drawn from. A port given another name keeps its
+cable. Two cables at one port is [a row in Checks](checks.md#network-port-with-two-cables).
 
 **Add a connection** adds one and **Remove** takes it away. Every field may stay blank. Checks says when an address is
 [given twice on one network](checks.md#network-address-given-twice) or is [one that network does not
@@ -296,6 +304,9 @@ The project's connections are listed in [Project ▸ PLC ▸ Network](plc.md#the
 networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"]}
 networkconnection {"device": "-T01", "connection": 1, "address": "192.168.0.21"}
 networkconnection {"device": "-T01", "connection": 1, "remove": true}
+networkcable {"from": {"device": "-N01S00", "port": "X1 P1"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}
+networkcable {"cable": "-W12", "to": {"device": "-T02", "port": "X1 P1"}}
+networkcable {"cable": "-W12", "to": null}
 ```
 
 ### Datasheet and Link

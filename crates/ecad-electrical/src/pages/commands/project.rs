@@ -90,6 +90,8 @@ pub enum ProjectPageKind {
     /// The I/O test sheet.
     #[serde(rename = "iotest")]
     IoTest,
+    /// The network page.
+    Network,
     /// The cable types used.
     #[serde(rename = "cable-types")]
     CableTypes,
@@ -122,6 +124,7 @@ impl ProjectPageKind {
                 GenKind::PlcNodes => ProjectPageKind::PlcNodes,
                 GenKind::IoList => ProjectPageKind::IoList,
                 GenKind::IoTest => ProjectPageKind::IoTest,
+                GenKind::Network => ProjectPageKind::Network,
                 GenKind::CableTypes => ProjectPageKind::CableTypes,
                 GenKind::Fuses => ProjectPageKind::Fuses,
                 GenKind::Wires => ProjectPageKind::Wires,

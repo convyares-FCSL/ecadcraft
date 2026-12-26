@@ -308,6 +308,9 @@ fn duplicate_cable(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, i
         protected_by: None,
         ..cable.clone()
     };
+    // Nor is it at a network port.
+    copy.ends.from.port = None;
+    copy.ends.to.port = None;
     copy.properties.retain(|k, _| !crate::devices::text_place::is_symbol_key(k));
     crate::styles::cable::sync_offered_cores(doc, &Cable::default(), &mut copy);
     let new: CableId = ids.fresh();

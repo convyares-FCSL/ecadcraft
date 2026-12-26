@@ -1,8 +1,10 @@
 //! What a device's network connections say in lists and headings, and their checks: an address its network does not take,
-//! and one address given twice on one network. The data is [`ecad_model::objects::network`].
+//! one address given twice on one network, and a port with two cables. The data is [`ecad_model::objects::network`].
 
 use ecad_model::naming::numbering::Places;
-use ecad_model::objects::network::{AddressForm, NetworkConnection, NetworkType};
+use std::collections::BTreeSet;
+
+use ecad_model::objects::network::{AddressForm, NetworkConnection, NetworkType, port_key};
 use ecad_model::{DeviceId, Document};
 
 use crate::checks::{About, Check, Fill, Kind, Object, Sentence};
@@ -37,7 +39,7 @@ pub fn address_words(x: &NetworkConnection) -> String {
 pub(crate) fn checks(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>) {
     let doc = places.doc();
     let own = connections(doc, c);
-    if own.iter().all(|x| x.address.is_none()) {
+    if own.iter().all(|x| x.address.is_none() && x.ports.is_empty()) {
         return;
     }
     let mut rows: Vec<(Kind, Sentence)> = Vec::new();
@@ -76,6 +78,21 @@ pub(crate) fn checks(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>)
                 .with("others", Fill::Saids(others));
             rows.push((Kind::NetworkAddressTwice, said));
         }
+    }
+    let mut said: BTreeSet<String> = BTreeSet::new();
+    for port in own.iter().flat_map(|x| &x.ports) {
+        let key = port_key(port);
+        let cables = doc.cables_at_port(c, &key);
+        if cables.len() < 2 || !said.insert(key) {
+            continue;
+        }
+        let tags = cables.iter().map(|k| Sentence::new("{subject}").with("subject", Fill::own(crate::cables::cable_title(doc, *k)))).collect();
+        let row = Sentence::new("{who} {port} has {n} cables: {cables}")
+            .with("who", name(c))
+            .with("port", Fill::own(port.to_string()))
+            .with("n", cables.len())
+            .with("cables", Fill::Saids(tags));
+        rows.push((Kind::NetworkPortTwice, row));
     }
     if rows.is_empty() {
         return;

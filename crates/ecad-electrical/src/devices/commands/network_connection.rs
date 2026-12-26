@@ -1,9 +1,11 @@
 //! `networkconnection`: add, change or remove a network connection of a device.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use ecad_model::objects::network::{
-    AddressForm, MAX_ADDRESS_NUMBER, MAX_CONNECTIONS, MAX_PORTS, NetAddress, NetworkConnection, NetworkText, NetworkType,
+    AddressForm, MAX_ADDRESS_NUMBER, MAX_CONNECTIONS, MAX_PORTS, NetAddress, NetworkConnection, NetworkText, NetworkType, port_key,
 };
-use ecad_model::{Device, Op, Word};
+use ecad_model::{CableId, Device, DeviceId, Document, Op, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -164,12 +166,41 @@ impl Generic for Networkconnection {
         let reply =
             NetworkconnectionReply { changed: list != before.network_connections, connections: list.iter().map(ConnectionRow::from).collect() };
         let ops: Vec<Op> = if reply.changed {
-            vec![Op::ModifyDevice { id: c, after: Device { network_connections: list, ..before.clone() }, before }]
+            let mut ops = cables_follow(cx.doc, c, &before.network_connections, &list);
+            ops.push(Op::ModifyDevice { id: c, after: Device { network_connections: list, ..before.clone() }, before });
+            ops
         } else {
             Vec::new()
         };
         Ok(Outcome::edit_if_any(label, ops, reply))
     }
+}
+
+/// The cables at a port of device `c` that has another name now, moved to that name. A port is renamed when its connection has
+/// as many as before and only the text at its place changed.
+fn cables_follow(doc: &Document, c: DeviceId, was: &[NetworkConnection], now: &[NetworkConnection]) -> Vec<Op> {
+    let mut to: BTreeMap<String, NetworkText> = BTreeMap::new();
+    if was.len() == now.len() {
+        for (a, b) in was.iter().zip(now).filter(|(a, b)| a.ports.len() == b.ports.len()) {
+            let kept = |p: &NetworkText| a.ports.iter().any(|x| port_key(x) == port_key(p));
+            to.extend(a.ports.iter().zip(&b.ports).filter(|(_, b)| !kept(b)).map(|(a, b)| (port_key(a), b.clone())));
+        }
+    }
+    let cables: BTreeSet<CableId> = to.keys().flat_map(|k| doc.cables_at_port(c, k)).collect();
+    cables
+        .into_iter()
+        .filter_map(|k| {
+            let cable = doc.cables().get(&k)?;
+            let mut after = cable.clone();
+            let ends = &mut *after.ends;
+            for p in [&mut ends.from.port, &mut ends.to.port].into_iter().flatten().filter(|p| p.device == c) {
+                if let Some(name) = to.get(&p.key()) {
+                    p.port = name.clone();
+                }
+            }
+            Op::modify_cable(k, cable, after)
+        })
+        .collect()
 }
 
 /// What to type for an address on a network of type `n`, shown while nothing is typed.

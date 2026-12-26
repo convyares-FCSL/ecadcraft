@@ -462,6 +462,8 @@ check_kinds! {
     CableDrainUnshielded = "cable-drain-unshielded", Cables, Warning, "Drain core on a cable with no shield";
     /// Two network connections have one address on one network.
     NetworkAddressTwice = "network-address-twice", Devices, Error, "Network address given twice";
+    /// A network port with the end of more than one cable.
+    NetworkPortTwice = "network-port-twice", Devices, Error, "Network port with two cables";
     /// An address that no device on a network of its type has.
     NetworkAddressWrong = "network-address-wrong", Devices, Warning, "Address its network does not have";
     /// Two channels of one PLC share a tag (without case).

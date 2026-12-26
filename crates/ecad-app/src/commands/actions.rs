@@ -1342,6 +1342,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("showonpage", "Draw \u{25b8} Check \u{25b8} Show: Potential, Open ends and Representations run it"),
     ("plcterminals", "a slot's Properties set its terminals"),
     ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
+    ("networkcable", "a port's Cable to list in Properties' Network connections section joins two ports"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),

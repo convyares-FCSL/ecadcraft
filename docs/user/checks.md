@@ -313,6 +313,7 @@ standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is n
 | Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways. |
 | Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
 | Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
+| Network port with two cables | `network-port-twice` | Error | [Below](#network-port-with-two-cables). |
 | Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
 
 #### Network address given twice
@@ -330,6 +331,26 @@ networks is right: `Line 1` and `Line 2` each have their own.
 PROFINET Line 1: `-T01: 192.168.0.10 on PROFINET Line 1 is also the address of -N01S00`, and the same the other way round.
 
 **To put it right.** Type another address on one of them, or name the networks if they are two.
+
+**Settings.** None of its own.
+
+#### Network port with two cables
+
+**What it means.** A network port is one socket and takes one plug. With two cables drawn to it, one of them cannot be plugged
+in, and nobody on site can tell where it should go.
+
+**The rule.** The ends of the project's cables at each port of a device's [network
+connections](devices.md#network-connections) are counted. More than one is a row, which names the port and the cables. A port's
+name is compared without capital letters.
+
+**What it leaves out.** A port with no cable: it may be free. A bus joined by wires on a schematic, which are not at a port. A
+device with no ports named.
+
+**Fine.** `-W01` goes from `-N01S00 X1 P2` to `-T01 X1 P1`, and `-W02` from `-T01 X1 P2` to `-T02 X1 P1`: 1 cable at each port.
+**Not fine.** `-W02` from `-T01 X1 P1` too: `-T01 X1 P1 has 2 cables: -W01, -W02`.
+
+**To put it right.** Move one cable to the port it is plugged into, in **Network connections** in the device's Properties. Where
+one plug does take two cables (a PROFIBUS connector), name the port twice, as `X2 in` and `X2 out`.
 
 **Settings.** None of its own.
 

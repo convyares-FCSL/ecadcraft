@@ -317,6 +317,9 @@ pub struct EndPlan {
     pub location: Option<crate::naming::id::LocationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function: Option<crate::naming::id::FunctionId>,
+    /// The network port it plugs into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<crate::objects::network::CablePort>,
 }
 
 impl EndPlan {
