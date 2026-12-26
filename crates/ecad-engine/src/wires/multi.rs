@@ -213,6 +213,9 @@ fn along(draft: &Draft<'_>, params: &MultiwireParams) -> Drawn {
 
 // ---------------------------------------------------------------- the tool
 
+/// The keyword that turns the corners from here on the other way.
+pub const TURN: &str = "Turn";
+
 /// `multiwire`: click the first wire's way; a click on a connection point, a double-click or Enter draws the set.
 pub(crate) fn multiwire(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
@@ -407,7 +410,7 @@ impl Multi {
                 }
                 self.click(s, p)
             }
-            Input::Keyword(k) if k == "Turn" => {
+            Input::Keyword(k) if k == TURN => {
                 on_project(s, |p, _, _| {
                     p.defaults.multi.turn = p.defaults.multi.turn.other();
                     Ok(())
@@ -503,14 +506,14 @@ impl Interactive for Multi {
             return Prompt::new(asks(part), Accept::TEXT).kw(&keys);
         }
         match self.points.last() {
-            None => Prompt::new("Specify first point of the first wire", Accept::POINT).kw(&["Turn"]),
+            None => Prompt::new("Specify first point of the first wire", Accept::POINT).kw(&[TURN]),
             Some(last) => {
                 let text = if self.points.len() < 2 {
                     "Specify next point"
                 } else {
                     "Specify next point (double-click or Enter: end the wires here; Esc: drop them)"
                 };
-                Prompt::new(text, Accept::POINT).kw(&["Turn", "Undo"]).base(v2(*last))
+                Prompt::new(text, Accept::POINT).kw(&[TURN, "Undo"]).base(v2(*last))
             }
         }
     }

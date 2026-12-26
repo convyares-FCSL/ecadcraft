@@ -38,7 +38,7 @@ impl Session {
             to = self.tracker.cursor(&d, &aim);
         }
         self.cursor = to.point;
-        self.pointed = Some((raw, to.point)).filter(|_| to.snap.is_none() && to.track.is_none());
+        self.pointed = (to.snap.is_none() && to.track.is_none()).then_some((raw, to.point));
         self.cursor_deferred = to.snap.and_then(|h| h.deferred);
         to
     }

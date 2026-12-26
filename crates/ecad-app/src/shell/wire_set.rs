@@ -56,7 +56,7 @@ impl App {
 
     /// The other way to turn, for the corners from here on.
     pub(crate) fn wire_set_turns(&mut self) {
-        let _ = self.cad.session.input(Input::Keyword("Turn".into()));
+        let _ = self.cad.session.input(Input::Keyword(ecad_engine::wires::multi::TURN.into()));
         self.after_logic();
     }
 

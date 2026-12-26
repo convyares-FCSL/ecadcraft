@@ -141,7 +141,7 @@ impl App {
         let wire_set = self.wire_set_running();
         if wire_set {
             // The turn is a switch on the row below.
-            keywords.retain(|k| k != "Turn");
+            keywords.retain(|k| k != ecad_engine::wires::multi::TURN);
         }
         if parts.is_empty() && self.shell.tools.intent.refusal.is_none() && self.shell.tools.intent.note.is_none() {
             self.shell.tools.intent_text.clear();
@@ -385,7 +385,7 @@ impl App {
                 why,
                 // What the tool just drew is under the pointer: there is no place to show.
                 page: self.panel.active.filter(|_| change == i.log_change),
-                at: Some([self.cad.session.cursor.x, self.cad.session.cursor.y]).filter(|_| change == i.log_change),
+                at: (change == i.log_change).then_some([self.cad.session.cursor.x, self.cad.session.cursor.y]),
                 refused: false,
             });
         }
