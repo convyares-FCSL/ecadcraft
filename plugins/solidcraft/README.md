@@ -14,8 +14,8 @@ for every project. The steps a person follows are in the user guide
 - A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin` with the interface `dialog-provider`),
   checked against SolidCraft 0.72.1. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
-  plugin guide says to; its copyright and licence notice is `wit/NOTICE`. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
-  plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces, and `dialog-provider`, by which the form of `panels` opens with the last ticks.
+  plugin guide says to; its copyright and licence notice is `wit/NOTICE`, which goes along in the package. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
+  plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces, and `dialog-provider`, by which the forms of `location` and `put-on-rail` open filled in.
 - The only `unsafe` is the Component Model glue wit-bindgen generates from that file, alone in
   `plugin/src/bindings.rs`, which allows `unsafe_code` for itself; the workspace denies it, so the hand-written
   code (`guest.rs`, the host over SolidCraft's imports, included) cannot use it. ECAD's `cargo xtask layers`
@@ -260,11 +260,12 @@ cargo run -p ecad-solidcraft-pack -- <target-dir>/wasm32-unknown-unknown/release
 ```
 
 `ecad-solidcraft-pack` wraps the module as a WebAssembly component (the `wit-component` crate, so no separate
-tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm` and `icons/`, with the icons
-the manifest names) and `<out-dir>/ecad-panel.zip`. It stops when an icon is missing. Check it:
+tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`, `NOTICE`, copied from `wit/NOTICE`, and `icons/`, with the icons
+the manifest names) and `<out-dir>/ecad-panel.zip`. It checks the zip and stops when any of these is missing. Check a package by SolidCraft's rules, and a zip made before by ours:
 
 ```sh
 solidcraft-cli plugin check <out-dir>/ecad-panel
+cargo run -p ecad-solidcraft-pack -- --check <zip>
 ```
 
 ## Install and approve
@@ -383,7 +384,7 @@ folder, so `export` refuses it: import it from the file to export it back.
 ## Tests
 
 - Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, where things are located, the panels waiting, the three lists, their order and heights, assigning by hand and by name, boxes, going to a part, the tags in 3D, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
-  host): `cargo test -p ecad-solidcraft-plugin`.
+  host): `cargo test -p ecad-solidcraft-plugin`. What a package has to hold: `cargo test -p ecad-solidcraft-pack`.
 - **There and back**, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package and drives ECAD's `ecad-mcp` (as an agent) and
   `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer exports it, with moves,
   new devices and new tags on either side, and both programs closed and opened between.
