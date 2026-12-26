@@ -34,8 +34,8 @@ use crate::ProjectError;
 
 /// Points per millimetre.
 const PT: f64 = 72.0 / 25.4;
-/// Longest chord error of a curve on paper, in millimetres.
-const CHORD_MM: f64 = 0.05;
+/// Longest chord error of a curve on paper, in millimetres: a button's edge shows no corners, close up either.
+const CHORD_MM: f64 = 0.005;
 /// How far outside its sheet a shape may start and still be drawn, in points: a round line end stays whole.
 const MARGIN_PT: f64 = 2.0;
 /// The smallest dot drawn, in points.

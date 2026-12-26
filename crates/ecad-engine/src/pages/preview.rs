@@ -210,7 +210,7 @@ pub fn rasterise(
     let scale = view.scale(height);
     let rv = raster::View { center: Vec2::new(view.center.x, view.center.y), scale, width, height };
     let opts = pipeline::Options {
-        tolerance: 0.5 / scale,
+        tolerance: pipeline::Options::CURVE / scale,
         min_dash: 2.0 / scale,
         lineweights: px_per_mm > 0.0,
         view: Some(rv.world_bounds()),

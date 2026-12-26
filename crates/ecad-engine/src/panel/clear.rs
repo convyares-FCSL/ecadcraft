@@ -3,7 +3,7 @@
 //! not cut: the device has a blank area ([`super::draw`]).
 
 use ecad_canvas::doc::{Corner, EntityKind, HAlign, Outline, VAlign, Wipeout};
-use ecad_canvas::geom::{Polyline, Vec2};
+use ecad_canvas::geom::{Arc, Polyline, Vec2};
 use ecad_electrical::cables::layout::clip_outside;
 use ecad_electrical::panel::labels::{apart, around};
 use ecad_model::{Primitive, Pt};
@@ -50,7 +50,7 @@ impl Area {
             VAlign::Middle => -h / 2.0,
             VAlign::Top => -h,
         };
-        let below = if t.value.contains(BELOW_THE_LINE) { h / 4.0 } else { 0.0 };
+        let below = below(&t.value, h);
         let at = t.align_pt.unwrap_or(t.insert);
         let room = ROOM * h;
         Some(Area {
@@ -142,6 +142,27 @@ fn round(part: &PanelPart) -> Option<(Pt, f64, f64, f64)> {
     }
 }
 
+/// The lines `part` draws, as straight pieces that follow its curves to within [`CURVE`]; none for a text or a blank area.
+pub(super) fn pieces(part: &PanelPart) -> Vec<(Pt, Pt)> {
+    let points = path_of(part).or_else(|| {
+        let (c, radius, start, end) = round(part)?;
+        let mut points = Vec::new();
+        Arc { center: Vec2::new(c.x, c.y), radius, start, end }.tessellate(CURVE, &mut points);
+        Some(points.into_iter().map(|p| Pt::new(p.x, p.y)).collect())
+    });
+    points.unwrap_or_default().windows(2).map(|w| (w[0], w[1])).collect()
+}
+
+/// The outline and the holes of a blank area, as straight pieces; none for anything else.
+pub(super) fn rims(part: &PanelPart) -> Vec<(Pt, Pt)> {
+    let EntityKind::Wipeout(w) = &part.kind else { return Vec::new() };
+    let round = |o: &Outline| {
+        let points = o.points(CURVE);
+        points.iter().zip(points.iter().cycle().skip(1)).map(|(a, b)| (Pt::new(a.x, a.y), Pt::new(b.x, b.y))).collect::<Vec<_>>()
+    };
+    w.outlines().flat_map(round).collect()
+}
+
 /// The path a line or outline draws, its arcs followed to within [`CURVE`].
 fn path_of(part: &PanelPart) -> Option<Vec<Pt>> {
     match &part.kind {
@@ -159,6 +180,16 @@ fn path_of(part: &PanelPart) -> Option<Vec<Pt>> {
         }
         _ => None,
     }
+}
+
+/// How far letters of `value`, `h` high, reach below the line it stands on.
+pub(super) fn below(value: &str, h: f64) -> f64 {
+    if value.contains(BELOW_THE_LINE) { h / 4.0 } else { 0.0 }
+}
+
+/// The upright box round what `part` draws, a text with its clear space; `None` for a blank area, which draws no line.
+pub(super) fn box_of(part: &PanelPart, draw: &DrawStyles) -> Option<(Pt, Pt)> {
+    Area::of_text(part, draw).map(|a| a.around()).or_else(|| extent(part))
 }
 
 /// The upright box round what `part` draws; `None` for a text, and for a blank area, which draws no line.
