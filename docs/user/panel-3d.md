@@ -96,13 +96,21 @@ moved, made or renamed. The message names what is new, what is gone and what has
 
 `Panel +CP1 is brought up to date, with 13 devices. Nothing in 3D was changed. New in ECADCraft: -K6. No longer in ECADCraft: -F4. Another tag: -K2 is -K12.`
 
-A part whose device is gone from ECAD has the row `(not in the export)`: unassign it, assign it to another device or delete it.
+A part whose device is gone from ECAD is in the group **Not in the export**: unassign it, assign it to another device or delete it.
 
 ### Say which part is what
 
-The list has the **Mounting plate**, the **Door** and the **Enclosure** first, then every device, each with its part number and its **3D part**. What has
-no part yet stands on top, and under the list are the count, `3 of 15 assigned`, and what to do next. SolidCraft's notice, top right, says in full what a button did.
-Drag the panel to the size you like: SolidCraft keeps it.
+Above the list is the count, `3 of 15 assigned`. The list has a group **Cabinet**, for the mounting plate, the door and the enclosure, and one for each letter
+code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each group says how many are assigned, `1 of 3`.
+
+| Circle | On a device | On a group |
+| --- | --- | --- |
+| ○ | Not assigned | None assigned |
+| ◐ | Needs a look: click the row to read why | Some assigned, or one needs a look |
+| ● | Assigned | All assigned |
+
+SolidCraft's notice, top right, says in full what a button or a click did. **Messages** in the ribbon opens a panel that keeps the last one. Drag a panel to the
+size you like: SolidCraft keeps it.
 
 1. Select the part in 3D or in the Browser.
 2. Click its row.
@@ -129,18 +137,17 @@ in ECAD, or no mounting plate assigned, the box stands beside the cabinet. For a
 export and import again.
 
 **Go to a part:** click its row. The part is selected and seen from the front. For a part inside the cabinet, the door, what is on it and the enclosure are
-hidden, and the line under the list says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
+hidden, and the line above the list says so; click **Door** in the list to show them again. That is a step to undo, as SolidCraft gives a plugin no
 other way to look inside. While a part that is no device is selected, a click keeps it selected for **Assign**; a double-click goes.
 
 **Press Refresh after an undo, in a design you have just opened, and after you add, copy or delete a part.** SolidCraft does not give the
 plugin enough time to follow those by itself.
 
-| The list says | What to do |
+| It says | What to do |
 | --- | --- |
-| `not assigned` | It has no part: assign one |
-| `on 2 parts: …` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
-| `…, placed 2 times` | One component is in the design twice: delete one, or make it independent |
-| `(not in the export)`, `(of another cabinet)` | The part carries a device that is not in this panel's export. Assign it to a device, or unassign it |
+| `-K1 is on 2 parts` | A copy pasted as a new component (**Paste New**) keeps the tag. Click the row, select the right part and press Assign: the other loses it |
+| `-K1 is placed 2 times` | One component is in the design twice: delete one, or make it independent |
+| `Not in the export` | A part in this group carries a device that is not in this panel's export. Assign it to a device, or unassign it |
 | `nothing is selected in 3D`, `2 parts are selected` | Select one part, then press Assign |
 | `-K1 was assigned just now` | You pressed Assign for the next part without clicking its row |
 | `the body selected is in no component` | SolidCraft keeps a tag on a component: make one of the body first |

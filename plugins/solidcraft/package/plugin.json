@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD Panel",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and sends the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -213,6 +213,18 @@
         }
       },
       {
+        "name": "messages",
+        "description": "Opens the panel ECAD Messages, which holds all that the last run said. Changes nothing.",
+        "effect": "read",
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "Messages",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
         "name": "goto",
         "description": "Picks a row for the ribbon's buttons, selects its part in 3D and shows it from the front. It hides the door, what is on it and the enclosure when they are in the way, which is one undo step, and shows them again for a part of the door.",
         "effect": "edit",
@@ -237,30 +249,39 @@
           "id": "devices",
           "title": "ECAD Devices",
           "zones": ["right", "left"],
-          "default_height": 900,
+          "default_height": 1200,
+          "initially_visible": true,
           "layout": {
             "root": 0,
             "nodes": [
-              {"widget": {"group": [2, 1, 3]}},
-              {"widget": {"table": {
-                "bind": "/said",
-                "row_id": "id",
-                "columns": [{"key": "line", "label": "Last result", "unit": null}],
-                "select": "none",
-                "on_select": null,
-                "on_edit": null
-              }}},
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
-                "columns": [
-                  {"key": "tag", "label": "Tag", "unit": null},
-                  {"key": "part_number", "label": "Part number", "unit": null},
-                  {"key": "part", "label": "3D part", "unit": null}
-                ],
+                "columns": [{"key": "text", "label": "Device", "unit": null}],
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"
+              }}}
+            ]
+          }
+        },
+        {
+          "id": "messages",
+          "title": "ECAD Messages",
+          "zones": ["bottom", "right", "left"],
+          "default_height": 160,
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              {"widget": {"group": [1, 2]}},
+              {"widget": {"table": {
+                "bind": "/rows",
+                "row_id": "id",
+                "columns": [{"key": "text", "label": "Last result", "unit": null}],
+                "select": "none",
+                "on_select": null,
+                "on_edit": null
               }}},
               {"widget": {"text": "After an undo, or a part added or deleted, press Refresh."}}
             ]
@@ -274,11 +295,11 @@
           "icon": "ws_design",
           "applies_to": ["part", "assembly", "drawing"],
           "ribbon": [{"name": "ECAD", "groups": [
-            {"name": "Panel", "entries": ["import-picked", "refresh", "send"]},
+            {"name": "Panel", "entries": ["import-picked", "refresh", "send", "messages"]},
             {"name": "Tag", "entries": ["assign", "unassign", "assign-by-name", "make-box"]},
             {"name": "Drawing", "entries": ["detailed", "outline"]}
           ]}],
-          "panels": [["right", ["devices"]]],
+          "panels": [["right", ["devices"]], ["bottom", ["messages"]]],
           "builtin_panels": ["browser"],
           "on_enter": "open",
           "on_exit": null

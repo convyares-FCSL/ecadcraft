@@ -12,8 +12,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::entries::{GRANT, count, granted};
-use crate::links::Row;
+use crate::entries::{GRANT, granted};
+use crate::list::{PANEL_ROW, Row};
 use crate::{Error, Host};
 
 /// The list, in the root of the exchange folder.
@@ -26,8 +26,6 @@ pub const VERSION: u64 = 1;
 pub const MAX_ON_OPENING: usize = 4608;
 /// What an exchange file's name ends with; what is before it names the panel's files.
 const EXPORT: &str = ".panel.json";
-/// What the id of a panel's row starts with; its file follows.
-const PANEL_ROW: &str = "panel:";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -126,21 +124,20 @@ pub(crate) fn approved_folder(host: &mut dyn Host) -> String {
 pub(crate) struct NoList {
     /// In whole sentences but for the last full stop.
     pub(crate) why: String,
-    /// The lines of the panel.
-    brief: [&'static str; 2],
+    /// The line above the list.
+    brief: &'static str,
 }
 
 impl NoList {
-    fn new(why: impl Into<String>, brief: [&'static str; 2]) -> NoList {
+    fn new(why: impl Into<String>, brief: &'static str) -> NoList {
         NoList { why: why.into(), brief }
     }
 }
 
 /// That no panel is waiting, and where that was looked up. SolidCraft does not say it to the run on opening the workspace, which may only read.
 fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
-    const NONE: &str = "No panel is waiting";
     if opening {
-        return NoList::new("No panel is waiting: press Refresh to see which folder was looked in", [NONE, "Press Refresh to see why"]);
+        return NoList::new("No panel is waiting: press Refresh to see which folder was looked in", "None waiting: press Refresh");
     }
     // Asking for the folder ends the run when the `file` commands are not approved, and then this is what says why.
     host.note("no panel is waiting in the approved folder");
@@ -148,7 +145,7 @@ fn none_waiting(host: &mut dyn Host, opening: bool) -> NoList {
     let why = format!(
         "No panel is waiting in {folder}. That must be the folder ECADCraft shows under Panels > 3D. If it is, press Export for 3D there. If it is not: {REINSTALL}"
     );
-    NoList::new(why, [NONE, "Press Export for 3D in ECAD"])
+    NoList::new(why, "No panel is waiting")
 }
 
 /// What the list holds: `Ok(Err(_))` when there is no list to be had. `opening` is the run on opening the
@@ -162,30 +159,25 @@ fn listed(host: &mut dyn Host, opening: bool) -> Result<Result<Vec<Waiting>, NoL
         read => granted(read, Some("give the exchange file's content to the entry `import-text` as `exchange`"))?,
     };
     if opening && bytes.len() > MAX_ON_OPENING {
-        return Ok(Err(NoList::new(
-            "Many panels are waiting: press Refresh to list them",
-            ["Many panels are waiting", "Press Refresh to list them"],
-        )));
+        return Ok(Err(NoList::new("Many panels are waiting: press Refresh to list them", "Many waiting: press Refresh")));
     }
     Ok(match serde_json::from_slice::<Index>(&bytes) {
         Ok(x) if x.format == FORMAT && x.version == VERSION && x.panels.is_empty() => Err(none_waiting(host, opening)),
         Ok(x) if x.format == FORMAT && x.version == VERSION => Ok(x.panels),
-        _ if opening => Err(NoList::new("The list of panels waiting cannot be read: press Refresh to see why", [UNREAD, "Press Refresh to see why"])),
+        _ if opening => Err(NoList::new("The list of panels waiting cannot be read: press Refresh to see why", "List not read: press Refresh")),
         _ => Err(unread(&bytes)),
     })
 }
-
-const UNREAD: &str = "The list cannot be read";
 
 /// Why a list is not one the plugin reads.
 fn unread(bytes: &[u8]) -> NoList {
     let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
     if v["format"] == FORMAT && v["version"].is_u64() && v["version"] != VERSION {
         let why = "The list of panels waiting was written for another version of ECAD Panel: install the one that belongs to your ECADCraft";
-        NoList::new(why, [UNREAD, "Another ECAD Panel is needed"])
+        NoList::new(why, "Another ECAD Panel is needed")
     } else {
         let why = "The list of panels waiting is damaged: press Export for 3D in ECADCraft, which writes it again";
-        NoList::new(why, [UNREAD, "Press Export for 3D in ECAD"])
+        NoList::new(why, "Press Export for 3D in ECAD")
     }
 }
 
@@ -207,31 +199,23 @@ pub(crate) fn file_of(row: &str) -> Option<&str> {
 /// # Errors
 /// As [`listed`].
 pub(crate) fn show(host: &mut dyn Host, opening: bool) -> Result<Value, Error> {
-    let (panels, said, brief) = match listed(host, opening)? {
+    let (panels, said, top) = match listed(host, opening)? {
         Ok(panels) => {
-            let (said, brief) = match panels.len() {
-                1 => (
-                    "1 panel is waiting. Press Import to bring its devices into this design.".to_string(),
-                    ["1 panel is waiting", "Press Import"].map(String::from),
-                ),
-                n => (
-                    format!("{n} panels are waiting. Click one, then press Import."),
-                    [format!("{n} panels are waiting"), "Click one, press Import".into()],
-                ),
+            let (said, top) = match panels.len() {
+                1 => ("1 panel is waiting. Press Import to bring its devices into this design.".to_string(), "1 waiting: press Import".to_string()),
+                n => (format!("{n} panels are waiting. Click one, then press Import."), format!("{n} waiting: click one, Import")),
             };
-            (panels, said, brief)
+            (panels, said, top)
         }
-        Err(none) => (Vec::new(), format!("{}.", none.why), none.brief.map(String::from)),
+        Err(none) => (Vec::new(), format!("{}.", none.why), none.brief.to_string()),
     };
-    let rows: Vec<Row> = (panels.iter())
-        .map(|p| Row {
-            id: format!("{PANEL_ROW}{}", p.file),
-            tag: p.designation.clone(),
-            part_number: project_word(p.project.title.as_deref()).to_string(),
-            part: count(usize::try_from(p.devices).unwrap_or(usize::MAX), "device", "devices"),
-        })
-        .collect();
-    host.show(&crate::panel_lines(&brief.each_ref().map(String::as_str)), &rows);
+    let waiting = panels.iter().map(|p| Row::Waiting {
+        file: p.file.clone(),
+        panel: p.designation.clone(),
+        project: project_word(p.project.title.as_deref()).to_string(),
+        devices: usize::try_from(p.devices).unwrap_or(usize::MAX),
+    });
+    host.show(&std::iter::once(Row::Top(top)).chain(waiting).collect::<Vec<_>>());
     if opening {
         // Nobody reads that run's reply.
         return Ok(json!({}));

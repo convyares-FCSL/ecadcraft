@@ -46,7 +46,7 @@ fn a_box_stands_at_its_place_in_ecad_on_the_plate_and_on_the_rail_turned_as_ther
         );
         let c = &h.components[h.at("-K1")];
         assert_eq!((&c.manufacturer_part_no, &c.properties["ecad.role"]), (&json!("LC1D09"), &json!("device")));
-        assert!(h.shown.last().unwrap().1.iter().any(|r| r.tag == "-K1" && r.part == "-K1"));
+        assert_eq!(h.shown.last().unwrap()[0].text(), "4 of 4 assigned");
         let mut c = Cabinet::holding(h);
         c.send();
         let k1 = c.file()["devices"][0].clone();

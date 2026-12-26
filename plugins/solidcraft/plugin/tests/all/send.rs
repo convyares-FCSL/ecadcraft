@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_solidcraft_plugin::links::Row;
+use ecad_solidcraft_plugin::list::Row;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
@@ -343,8 +343,14 @@ impl Host for Cabinet {
     fn say(&mut self, message: &str) {
         self.stand.say(message);
     }
-    fn show(&mut self, lines: &[String], rows: &[Row]) {
-        self.stand.show(lines, rows);
+    fn show(&mut self, rows: &[Row]) {
+        self.stand.show(rows);
+    }
+    fn show_top(&mut self, line: &str) {
+        self.stand.show_top(line);
+    }
+    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
+        self.stand.open_messages(message)
     }
     fn remember(&mut self, value: &Value) -> Result<(), Error> {
         self.stand.remember(value)

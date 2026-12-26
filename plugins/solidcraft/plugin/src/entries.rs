@@ -100,7 +100,7 @@ pub(crate) fn import_picked(host: &mut dyn Host) -> Result<Value, Error> {
         Held::Nothing => None,
     };
     let clicked = match own {
-        None => pick::kept(host)?.and_then(|p| waiting::file_of(&p.row).map(str::to_string)),
+        None => pick::kept(host)?.pick.and_then(|p| waiting::file_of(&p.row).map(str::to_string)),
         own => own,
     };
     let file = match clicked {

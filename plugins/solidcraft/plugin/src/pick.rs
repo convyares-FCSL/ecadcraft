@@ -1,12 +1,18 @@
-//! The row last clicked in the list, kept for the buttons in the ribbon, to which SolidCraft gives no row.
+//! What the plugin keeps of what the person did in its panel: the row last clicked, for the buttons in the ribbon, to which SolidCraft
+//! gives no row; the groups that are open; and what the last run said, for the panel ECAD Messages.
 //!
 //! # Semantics
 //! - It is kept in the plugin's own settings of this user and never in a design, so a click is no edit and no undo step.
-//! - It holds for the design it was clicked in, until SolidCraft opens that design again ([`Host::remember`]).
+//! - It holds for the design it was done in, until SolidCraft opens that design again ([`Host::remember`]).
 
-use serde_json::json;
+use std::collections::BTreeSet;
+
+use serde_json::{Value, json};
 
 use crate::{Error, Host};
+
+/// Most characters kept of what a run said: SolidCraft gives all settings of a plugin 64 KiB.
+const MOST_SAID: usize = 10_000;
 
 /// A row clicked, and whether it has had its part since.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,19 +21,46 @@ pub(crate) struct Pick {
     pub(crate) is_done: bool,
 }
 
-/// Keep `pick`.
-///
-/// # Errors
-/// Whatever SolidCraft refuses.
-pub(crate) fn keep(host: &mut dyn Host, pick: &Pick) -> Result<(), Error> {
-    host.remember(&json!({"row": pick.row, "is_done": pick.is_done}))
+/// All that is kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Kept {
+    pub(crate) pick: Option<Pick>,
+    /// The groups that are open, by their names.
+    pub(crate) open: BTreeSet<String>,
+    pub(crate) said: String,
 }
 
-/// The row kept for the design that is open.
+/// What is kept for the design that is open.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
-pub(crate) fn kept(host: &mut dyn Host) -> Result<Option<Pick>, Error> {
-    let kept = host.remembered()?;
-    Ok(kept.and_then(|k| Some(Pick { row: k["row"].as_str()?.to_string(), is_done: k["is_done"].as_bool()? })))
+pub(crate) fn kept(host: &mut dyn Host) -> Result<Kept, Error> {
+    let k = host.remembered()?.unwrap_or_default();
+    let pick = k["row"].as_str().map(|row| Pick { row: row.to_string(), is_done: k["is_done"] == true });
+    let open = k["open"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    Ok(Kept { pick, open, said: k["said"].as_str().unwrap_or_default().to_string() })
+}
+
+/// Keep what `change` makes of what is kept.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn change(host: &mut dyn Host, change: impl FnOnce(&mut Kept)) -> Result<(), Error> {
+    let before = kept(host)?;
+    let mut now = before.clone();
+    change(&mut now);
+    if now == before {
+        return Ok(());
+    }
+    let row = now.pick.as_ref().map(|p| p.row.as_str());
+    let said: String = now.said.chars().take(MOST_SAID).collect();
+    host.remember(&json!({"row": row, "is_done": now.pick.as_ref().is_some_and(|p| p.is_done), "open": now.open, "said": said}))
+}
+
+/// Keep `pick` in place of the row clicked before.
+///
+/// # Errors
+/// Whatever SolidCraft refuses.
+pub(crate) fn keep(host: &mut dyn Host, pick: Pick) -> Result<(), Error> {
+    change(host, |k| k.pick = Some(pick))
 }

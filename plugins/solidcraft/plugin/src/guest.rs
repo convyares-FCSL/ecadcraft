@@ -10,8 +10,8 @@ use crate::bindings::craft::plugin::ui::{
 };
 use crate::bindings::craft::plugin::{commands, control, design_state, files, folders, forms, log, storage, user_storage};
 use crate::bindings::exports::craft::plugin::{entry, ui_provider};
-use crate::links::Row;
-use crate::panels::{self, Kind, PANEL, UI, Zone};
+use crate::list::Row;
+use crate::panels::{self, Kind, MESSAGES, PANEL, UI, Zone};
 use crate::{Error, Host};
 
 /// The component's export: `bindings` exports it.
@@ -19,8 +19,7 @@ pub(crate) struct Plugin;
 
 struct Guest;
 
-/// Where the tables of the plugin's panel read their rows.
-const SAID: &str = "/said";
+/// Where the table of each panel reads its rows.
 const ROWS: &str = "/rows";
 /// The key of the one thing kept in the plugin's settings.
 const KEPT: &str = "pick";
@@ -30,6 +29,35 @@ fn open_design() -> Result<Value, Error> {
     let token = design_state::get_token().map_err(from_host)?;
     let token: Value = serde_json::from_str(&token).map_err(|e| Error::Other(format!("the design's id is not JSON ({e})")))?;
     Ok(token["document_id"].clone())
+}
+
+/// Put `cells` in the panel `id` in place of what it shows.
+fn fill(id: &str, cells: &[Datum]) {
+    // The run is done: a panel that cannot show it does not undo it.
+    let _ = ui::clear_data(id).and_then(|()| ui::set_data(id, cells));
+}
+
+fn cell(path: String, text: &str) -> Datum {
+    Datum { path, value: Cell::Text(text.to_string()) }
+}
+
+fn cells_of(rows: &[Row]) -> Vec<Datum> {
+    let cells = rows.iter().enumerate();
+    cells
+        .flat_map(|(i, r)| {
+            let indent = Datum { path: format!("{ROWS}/{i}/indent"), value: Cell::Integer(r.indent()) };
+            [cell(format!("{ROWS}/{i}/id"), &r.id()), cell(format!("{ROWS}/{i}/text"), &r.text()), indent]
+        })
+        .collect()
+}
+
+fn fill_messages(message: &str) {
+    let lines = crate::message_lines(message);
+    let cells = lines.iter().enumerate();
+    fill(
+        MESSAGES,
+        &cells.flat_map(|(i, l)| [cell(format!("{ROWS}/{i}/id"), &i.to_string()), cell(format!("{ROWS}/{i}/text"), l)]).collect::<Vec<_>>(),
+    );
 }
 
 fn from_host(e: PluginError) -> Error {
@@ -94,21 +122,21 @@ impl Host for Guest {
     fn say(&mut self, message: &str) {
         // The finish message shows the last line logged as a warning, and none of a lower level.
         log::log(log::Level::Warn, message);
+        fill_messages(message);
     }
 
-    fn show(&mut self, lines: &[String], rows: &[Row]) {
-        let cell = |path: String, text: &str| Datum { path, value: Cell::Text(text.to_string()) };
-        let mut cells = Vec::with_capacity(2 * lines.len() + 4 * rows.len());
-        for (i, line) in lines.iter().enumerate() {
-            cells.push(cell(format!("{SAID}/{i}/id"), &i.to_string()));
-            cells.push(cell(format!("{SAID}/{i}/line"), line));
-        }
-        for (i, r) in rows.iter().enumerate() {
-            let of = [("id", &r.id), ("tag", &r.tag), ("part_number", &r.part_number), ("part", &r.part)];
-            cells.extend(of.map(|(key, text)| cell(format!("{ROWS}/{i}/{key}"), text)));
-        }
-        // The run is done: a panel that cannot show it does not undo it.
-        let _ = ui::clear_data(PANEL).and_then(|()| ui::set_data(PANEL, &cells));
+    fn show(&mut self, rows: &[Row]) {
+        fill(PANEL, &cells_of(rows));
+    }
+
+    fn show_top(&mut self, line: &str) {
+        // As in `fill`; the rows below are not cleared.
+        let _ = ui::set_data(PANEL, &cells_of(&[Row::Top(line.into())]));
+    }
+
+    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
+        fill_messages(message);
+        ui::show_panel(MESSAGES, true).map_err(from_host)
     }
 
     fn remember(&mut self, value: &Value) -> Result<(), Error> {

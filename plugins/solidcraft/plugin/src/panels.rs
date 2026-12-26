@@ -8,8 +8,10 @@
 
 use serde::Serialize;
 
-/// The panel: the list of what a part can be, with the last result under it.
+/// The list of what a part can be.
 pub const PANEL: &str = "devices";
+/// What the last run said, closed until the person opens it.
+pub const MESSAGES: &str = "messages";
 
 #[derive(Debug, Serialize)]
 pub struct Ui {
@@ -25,6 +27,8 @@ pub struct Panel {
     pub zones: &'static [Zone],
     /// The height it opens at, in points. The manifest alone tells SolidCraft: its records of a panel have no height.
     pub default_height: u32,
+    /// Whether it is open before the plugin opens it; told by the manifest alone as well.
+    pub initially_visible: bool,
     pub layout: Layout,
 }
 
@@ -125,35 +129,48 @@ const fn column(key: &'static str, label: &'static str) -> Column {
 /// What the plugin declares.
 pub const UI: Ui = Ui {
     ui_version: 1,
-    panels: &[Panel {
-        id: PANEL,
-        title: "ECAD Devices",
-        zones: &[Zone::Right, Zone::Left],
-        default_height: 900,
-        layout: Layout {
-            root: 0,
-            nodes: &[
-                node(Widget::Group(&[2, 1, 3])),
-                node(Widget::Table(Table {
-                    bind: "/said",
-                    row_id: "id",
-                    columns: &[column("line", "Last result")],
-                    select: Pick::None,
-                    on_select: None,
-                    on_edit: None,
-                })),
-                node(Widget::Table(Table {
+    panels: &[
+        Panel {
+            id: PANEL,
+            title: "ECAD Devices",
+            zones: &[Zone::Right, Zone::Left],
+            default_height: 1200,
+            initially_visible: true,
+            layout: Layout {
+                root: 0,
+                nodes: &[node(Widget::Table(Table {
                     bind: "/rows",
                     row_id: "id",
-                    columns: &[column("tag", "Tag"), column("part_number", "Part number"), column("part", "3D part")],
+                    columns: &[column("text", "Device")],
                     select: Pick::Single,
                     on_select: Some("goto"),
                     on_edit: Some("goto"),
-                })),
-                node(Widget::Text("After an undo, or a part added or deleted, press Refresh.")),
-            ],
+                }))],
+            },
         },
-    }],
+        Panel {
+            id: MESSAGES,
+            title: "ECAD Messages",
+            zones: &[Zone::Bottom, Zone::Right, Zone::Left],
+            default_height: 160,
+            initially_visible: false,
+            layout: Layout {
+                root: 0,
+                nodes: &[
+                    node(Widget::Group(&[1, 2])),
+                    node(Widget::Table(Table {
+                        bind: "/rows",
+                        row_id: "id",
+                        columns: &[column("text", "Last result")],
+                        select: Pick::None,
+                        on_select: None,
+                        on_edit: None,
+                    })),
+                    node(Widget::Text("After an undo, or a part added or deleted, press Refresh.")),
+                ],
+            },
+        },
+    ],
     workspaces: &[Workspace {
         id: "ecad",
         name: "ECAD",
@@ -162,12 +179,12 @@ pub const UI: Ui = Ui {
         ribbon: &[Tab {
             name: "ECAD",
             groups: &[
-                Group { name: "Panel", entries: &["import-picked", "refresh", "send"] },
+                Group { name: "Panel", entries: &["import-picked", "refresh", "send", "messages"] },
                 Group { name: "Tag", entries: &["assign", "unassign", "assign-by-name", "make-box"] },
                 Group { name: "Drawing", entries: &["detailed", "outline"] },
             ],
         }],
-        panels: &[(Zone::Right, &[PANEL])],
+        panels: &[(Zone::Right, &[PANEL]), (Zone::Bottom, &[MESSAGES])],
         builtin_panels: &["browser"],
         on_enter: Some("open"),
         on_exit: None,

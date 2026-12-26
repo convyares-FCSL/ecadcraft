@@ -11,8 +11,8 @@
 //!   `panel_drawing`). `send-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
-//! What an entry says when it is done is shown to the person whole in SolidCraft's notice ([`Host::say`]) as well as returned; the panel has the
-//! count and what to do next.
+//! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel ECAD Messages ([`Host::say`]) as
+//! well as returned. That panel is closed until `messages` opens it, and the line above the list (`list`) has what must be seen at once.
 //!
 //! SolidCraft runs an entry straight from a ribbon button only when it has no parameters, so those take the row clicked last and what is
 //! selected in 3D (`pick`). An agent does the same: `goto`, `select.set` and the button's entry.
@@ -33,6 +33,7 @@ pub mod facing;
 mod go;
 mod kept;
 pub mod links;
+pub mod list;
 pub mod panel_drawing;
 pub mod panels;
 pub mod part_view;
@@ -118,10 +119,14 @@ pub trait Host {
     fn get_blob(&mut self, name: &str, offset: u64, len: u32) -> Result<Vec<u8>, Error>;
     /// Report progress, 0 to 1.
     fn progress(&mut self, fraction: f32, message: &str);
-    /// Show the person what a run did, in its finish message.
+    /// Show the person what a run did, in its finish message and in the panel ECAD Messages, open or not.
     fn say(&mut self, message: &str);
-    /// Fill the plugin's panel: `lines` under Last result, and the rows of the list.
-    fn show(&mut self, lines: &[String], rows: &[links::Row]);
+    /// Fill the plugin's list.
+    fn show(&mut self, rows: &[list::Row]);
+    /// Put `line` above the list and leave the list as it is.
+    fn show_top(&mut self, line: &str);
+    /// Open the panel ECAD Messages with `message` in it.
+    fn open_messages(&mut self, message: &str) -> Result<(), Error>;
     /// Keep `value` in the plugin's own settings of this user, for the design that is open.
     fn remember(&mut self, value: &Value) -> Result<(), Error>;
     /// What [`Host::remember`] kept last, when it was for the design that is open.
@@ -137,35 +142,46 @@ pub trait Host {
 /// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// Most characters on one line of the panel: what fits in it at the width SolidCraft gives its Browser, as a table does not wrap.
-pub const PANEL_LINE_CHARS: usize = 30;
+/// Most characters on one line of the panel ECAD Messages, which lies along the bottom of the window, as a table does not wrap.
+pub const LINE_CHARS: usize = 100;
 
-/// `parts` as lines for the panel, each part beginning a new one, broken between words.
-pub(crate) fn panel_lines(parts: &[&str]) -> Vec<String> {
+/// `message` as lines for the panel ECAD Messages, broken between words.
+pub fn message_lines(message: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for part in parts {
-        let mut line = String::new();
-        for word in part.split_whitespace() {
-            let mut rest = word;
-            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > PANEL_LINE_CHARS {
-                lines.push(std::mem::take(&mut line));
-            }
-            // A path has no spaces to break at.
-            while let Some((at, _)) = rest.char_indices().nth(PANEL_LINE_CHARS).filter(|_| line.is_empty()) {
-                let (first, after) = rest.split_at(at);
-                lines.push(first.to_string());
-                rest = after;
-            }
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            line.push_str(rest);
+    let mut line = String::new();
+    for word in message.split_whitespace() {
+        let mut rest = word;
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > LINE_CHARS {
+            lines.push(std::mem::take(&mut line));
+        }
+        // A path has no spaces to break at.
+        while let Some((at, _)) = rest.char_indices().nth(LINE_CHARS).filter(|_| line.is_empty()) {
+            let (first, after) = rest.split_at(at);
+            lines.push(first.to_string());
+            rest = after;
         }
         if !line.is_empty() {
-            lines.push(line);
+            line.push(' ');
         }
+        line.push_str(rest);
+    }
+    if !line.is_empty() {
+        lines.push(line);
     }
     lines
+}
+
+/// Say `message` to the person and keep it for the panel ECAD Messages.
+fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
+    host.say(message);
+    pick::change(host, |k| k.said = message.to_string())
+}
+
+/// `messages`: open the panel ECAD Messages with what the last run said.
+fn messages(host: &mut dyn Host) -> Result<Value, Error> {
+    let said = pick::kept(host)?.said;
+    host.open_messages(&said)?;
+    Ok(serde_json::json!({"last": said}))
 }
 
 /// Run entry `entry` with its JSON parameters.
@@ -182,7 +198,8 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "import" | "import-text" => entries::import(host, &params)?,
         "import-picked" => entries::import_picked(host)?,
         "open" => links::open(host)?,
-        "refresh" => links::show(host, None)?,
+        "refresh" => links::show(host)?,
+        "messages" => messages(host)?,
         "goto" => go::goto(host, &params)?,
         "assign" => links::assign(host)?,
         "unassign" => links::unassign(host)?,
@@ -194,16 +211,16 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; the entries are import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, detailed, outline, send and send-with"
+                    "there is no entry `{entry}`; the entries are import, import-text, refresh, assign, unassign, assign-by-name, make-box, goto, detailed, outline, messages, send and send-with"
                 ),
             ));
         }
     };
     if let Some(message) = reply["message"].as_str() {
-        let list = links::show(host, reply["next"].as_str())?;
-        host.say(format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end());
+        let list = links::show(host)?;
+        say(host, format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end())?;
     } else if let Some(said) = reply["said"].as_str() {
-        host.say(said);
+        say(host, said)?;
     }
     Ok(reply.to_string())
 }

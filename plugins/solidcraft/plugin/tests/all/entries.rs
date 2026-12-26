@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use ecad_solidcraft_plugin::entries::MAX_REPLY_BYTES;
-use ecad_solidcraft_plugin::links;
+use ecad_solidcraft_plugin::list::Row;
 use ecad_solidcraft_plugin::panels::UI;
-use ecad_solidcraft_plugin::{Error, Host, MANIFEST, PANEL_LINE_CHARS, execute};
+use ecad_solidcraft_plugin::{Error, Host, LINE_CHARS, MANIFEST, execute, message_lines};
 use serde_json::{Value, json};
 
 use crate::built::{assigned, build};
@@ -65,7 +65,9 @@ pub(crate) struct Stand {
     no_file_commands: bool,
     /// What the person was shown, in the finish message and in the plugin's panel, and the causes noted for SolidCraft.
     pub(crate) said: Vec<String>,
-    pub(crate) shown: Vec<(Vec<String>, Vec<links::Row>)>,
+    pub(crate) shown: Vec<Vec<Row>>,
+    /// What the panel ECAD Messages was opened with.
+    pub(crate) messages: Vec<String>,
     noted: Vec<String>,
     /// The forms opened, and what the last was filled in with.
     pub(crate) opened: Vec<String>,
@@ -350,8 +352,15 @@ impl Host for Stand {
     fn say(&mut self, message: &str) {
         self.said.push(message.into());
     }
-    fn show(&mut self, lines: &[String], rows: &[links::Row]) {
-        self.shown.push((lines.to_vec(), rows.to_vec()));
+    fn show(&mut self, rows: &[Row]) {
+        self.shown.push(rows.to_vec());
+    }
+    fn show_top(&mut self, line: &str) {
+        self.shown.last_mut().unwrap()[0] = Row::Top(line.into());
+    }
+    fn open_messages(&mut self, message: &str) -> Result<(), Error> {
+        self.messages.push(message.into());
+        Ok(())
     }
     fn remember(&mut self, value: &Value) -> Result<(), Error> {
         self.kept = Some(value.clone());
@@ -503,30 +512,29 @@ fn a_file_that_is_not_there_is_refused_naming_it_and_the_folder_looked_in() {
     assert!(h.noted.iter().any(|n| n.contains("+CP7.panel.json")), "{:?}", h.noted);
 }
 
-/// What a run returns as its message is what the notice says, whole. The panel has the count and what to do next, a line each.
+/// What a run returns as its message is what the notice says, whole, and what ECAD Messages has when it is opened. Above the list is the count alone.
 #[test]
 fn each_run_shows_the_person_its_message() {
     let mut h = Stand::default();
     let imported = h.import(&example_text())["message"].clone();
     let again = h.import(&example_text())["message"].clone();
     assert_eq!((h.said.len(), h.shown.len()), (2, 2));
-    for ((message, (lines, _)), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
+    for ((message, list), returned) in h.said.iter().zip(&h.shown).zip([imported, again]) {
         assert_eq!(*message, returned);
-        assert_eq!(lines, &["0 of 6 assigned.", "Select a part, its row, Assign"]);
+        assert_eq!(list[0].text(), "0 of 6 assigned");
     }
+    run(&mut h, "messages", json!({})).unwrap();
+    assert_eq!((h.messages.last(), h.said.len()), (h.said.last(), 2));
 }
 
 /// A tag may be longer than a line, with no spaces to break it at, and none of it may be cut off.
 #[test]
 fn a_word_longer_than_a_line_goes_on_in_the_next() {
     let tag = "=PUMPING-STATION-NORTH+CONTROL-ROOM-K1";
-    let mut device = plate_device(1, [100.0, 300.0], None, 0, false);
-    device["tag"] = json!(tag);
-    let mut h = Stand::default();
-    h.import(&with_devices(vec![device]));
-    run(&mut h, "goto", json!({"device": tag})).unwrap();
-    let lines = &h.shown.last().unwrap().0;
-    assert!(lines.iter().all(|l| l.chars().count() <= PANEL_LINE_CHARS) && lines.concat().contains(tag), "{lines:?}");
+    let long = [tag; 4].concat();
+    let lines = message_lines(&format!("Select the part of {long} and press Assign."));
+    assert!(lines.iter().all(|l| l.chars().count() <= LINE_CHARS) && lines.concat().contains(&long), "{lines:?}");
+    assert_eq!(message_lines(""), Vec::<String>::new());
 }
 
 /// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
@@ -600,9 +608,12 @@ fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entrie
     let ui = &manifest["runtime"]["ui"];
     assert_eq!(serde_json::to_value(&UI).unwrap(), *ui);
     let entry = |name: &Value| manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == *name).cloned().unwrap();
-    let nodes = ui["panels"][0]["layout"]["nodes"].as_array().unwrap();
-    let rows: Vec<&Value> = nodes.iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
+    let nodes = |panel: usize| ui["panels"][panel]["layout"]["nodes"].as_array().unwrap();
+    let rows: Vec<&Value> =
+        nodes(0).iter().flat_map(|n| ["on_select", "on_edit"].map(|k| &n["widget"]["table"][k])).filter(|v| !v.is_null()).collect();
     assert_eq!(rows, ["goto", "goto"]);
+    let open = |panel: usize| (&ui["panels"][panel]["id"], &ui["panels"][panel]["initially_visible"]);
+    assert_eq!([open(0), open(1)], [(&json!("devices"), &json!(true)), (&json!("messages"), &json!(false))]);
     let workspace = &ui["workspaces"][0];
     // SolidCraft writes a button with its entry's title.
     let groups: Vec<(String, Vec<String>)> = (workspace["ribbon"][0]["groups"].as_array().unwrap().iter())
@@ -618,7 +629,7 @@ fn the_plugin_declares_the_manifests_panel_and_ribbon_and_all_of_it_names_entrie
     assert_eq!(
         groups,
         [
-            given("Panel", &["Import", "Refresh", "Send to ECADCraft"]),
+            given("Panel", &["Import", "Refresh", "Send to ECADCraft", "Messages"]),
             given("Tag", &["Assign", "Unassign", "Assign by name", "Make box"]),
             given("Drawing", &["Detailed", "Outline"])
         ]
@@ -663,7 +674,9 @@ fn an_agent_imports_the_content_without_a_file() {
 
 /// Press the ribbon's button `entry` with the row `row` clicked last, a row's id or a device's tag. What the click itself does is tested apart.
 pub(crate) fn press(h: &mut dyn Host, entry: &str, row: &str) -> Result<Value, Error> {
-    h.remember(&json!({"row": row, "is_done": false})).unwrap();
+    let mut kept = h.remembered().unwrap().unwrap_or_else(|| json!({}));
+    (kept["row"], kept["is_done"]) = (json!(row), json!(false));
+    h.remember(&kept).unwrap();
     execute(h, entry, "{}").map(|r| serde_json::from_str(&r).unwrap())
 }
 
@@ -694,8 +707,9 @@ fn the_import_button_takes_the_one_waiting_or_the_one_clicked_or_the_designs_own
     let r = run(&mut h, "import-picked", json!({}));
     assert!(matches!(&r, Err(Error::Invalid { reason, .. }) if reason.contains("2 panels are waiting: click one")), "{r:?}");
     run(&mut h, "refresh", json!({})).unwrap();
-    let row = h.shown.last().unwrap().1[1].id.clone();
-    run(&mut h, "goto", json!({"event": "select", "row": row})).unwrap();
+    let row = h.shown.last().unwrap()[2].id();
+    let clicked = run(&mut h, "goto", json!({"event": "select", "row": row})).unwrap();
+    assert!(clicked["said"].as_str().unwrap().contains("Press Import"));
     assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);
     // The list is of devices now, and the other panel being newer changes nothing.
     assert_eq!(run(&mut h, "import-picked", json!({})).unwrap()["file"], TWO.0);

@@ -3,7 +3,8 @@
 //! # Semantics
 //! - A click on a row while a part is selected in 3D that is nothing of the panel, or is one of several the row has, is the click before
 //!   Assign: the part stays selected. A double-click always goes.
-//! - An agent names a `device` instead, which is kept as a row clicked is.
+//! - An agent names a `device` instead, which is kept as a row clicked is, and its group is opened.
+//! - A click on a group's row opens or closes it. That is no pick for the buttons, which then have none, and changes nothing in 3D.
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
@@ -17,10 +18,11 @@ use crate::block::Block;
 use crate::design::{self, Built};
 use crate::exchange::Face;
 use crate::links::{self, Links, Selected, Subject};
+use crate::list::Click;
 use crate::pick::{self, Pick};
 use crate::role::Role;
 use crate::standing::{self, Sheet};
-use crate::{Error, Host, send, waiting};
+use crate::{Error, Host, list, send, waiting};
 
 /// How much more than the part the view takes in, so that one sees where it is.
 const ROOM: f64 = 3.0;
@@ -36,13 +38,20 @@ const LEAST_MM: f64 = 20.0;
 pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let word = |key: &str| params[key].as_str().map(str::trim).filter(|s| !s.is_empty());
     let named = word("device").or(word("row")).ok_or_else(|| Error::invalid("device", "name the device to go to: its tag or its id"))?;
+    if let Some(click) = list::click(named) {
+        return group(host, &click, params["event"] == "edit");
+    }
     // Kept first: after a click on a row that is gone, a button must not take the row before it.
-    pick::keep(host, &Pick { row: named.to_string(), is_done: false })?;
+    pick::keep(host, Pick { row: named.to_string(), is_done: false })?;
     if waiting::file_of(named).is_some() {
-        return Ok(json!({}));
+        return Ok(json!({"said": "Press Import to bring the devices of that panel into this design."}));
     }
     let l = links::links(host)?;
     let subject = links::named_by(&l, named)?;
+    let group = subject.group();
+    pick::change(host, |k| {
+        k.open.insert(group);
+    })?;
     let (name, about) = (subject.name(), subject.about(&l));
     let parts = subject.parts(&l);
     let say = |words: String| format!("{about} {words}").trim().to_string();
@@ -53,12 +62,12 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     {
         let or = if parts.is_empty() { String::new() } else { format!(", or double-click {name} to go to the part it has") };
         let words = say(format!("`{}` is selected: press Assign to make it {name}{or}.", p.name));
-        links::fill(host, &l, Some(&format!("Press Assign: it is {name}")));
+        links::fill(host, &l, Some(format!("Press Assign: it is {name}")))?;
         return Ok(json!({"selected": [], "said": words}));
     }
     if parts.is_empty() {
         let words = say(format!("{name} has no part yet. Select the part in 3D, click {name} and press Assign."));
-        links::fill(host, &l, Some(&format!("{name}: select its part in 3D")));
+        links::fill(host, &l, Some(format!("{name}: select its part in 3D")))?;
         return Ok(json!({"selected": [], "said": words}));
     }
     let paths: Vec<Vec<i64>> = parts.iter().flat_map(|p| l.placements(p)).collect();
@@ -67,9 +76,28 @@ pub(crate) fn goto(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     host.run("drawing.close", &json!({}))?;
     host.run("select.set", &json!({"items": items}))?;
     let (seen, next) = look(host, &l, &subject, &paths)?;
-    let words = say(seen);
-    links::fill(host, &l, next.as_deref());
+    let trouble = subject.trouble(&l);
+    let words = say([seen, trouble.as_ref().map(|t| t.words.clone()).unwrap_or_default()].join(" "));
+    links::fill(host, &l, trouble.map(|t| t.brief).or(next))?;
     Ok(json!({"selected": parts.iter().map(|p| p.id).collect::<Vec<_>>(), "said": words}))
+}
+
+/// Open or close the group clicked. A click on the line above the list only forgets the row. The second click of a double-click comes as an event of its own, `is_second`, and does nothing.
+fn group(host: &mut dyn Host, click: &Click, is_second: bool) -> Result<Value, Error> {
+    if is_second {
+        return Ok(json!({}));
+    }
+    pick::change(host, |k| {
+        k.pick = None;
+        match click {
+            Click::Open(name) => drop(k.open.insert((*name).to_string())),
+            Click::Close(name) => drop(k.open.remove(*name)),
+            Click::Nothing => {}
+        }
+    })?;
+    let l = links::links(host)?;
+    links::fill(host, &l, None)?;
+    Ok(json!({}))
 }
 
 /// Show or hide the placements `paths`.
