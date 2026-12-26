@@ -50,8 +50,9 @@ fn a_cabinet_with_rails_and_trunking_in_parts_is_located_shown_by_halves_and_exp
     let (t1, ts, tw) = (tag(&k1), tag(&s1), tag(&on_wall));
 
     let mut sc = ok(SolidCraft::start(&solidcraft, &dir, &zip, &["file"]));
-    let notice = std::fs::read(dir.join("plugins/ecad-panel/NOTICE")).unwrap();
-    assert!(notice == include_bytes!("../../../wit/NOTICE"), "SolidCraft installs the notice with the plugin");
+    for name in ["NOTICE", "LICENSE-MIT", "LICENSE-APACHE"] {
+        assert!(dir.join("plugins/ecad-panel").join(name).is_file(), "SolidCraft installs {name} with the plugin");
+    }
     draw_cabinet(&mut sc, &x);
     draw(&mut sc, &json!(0), "Lower rail", [[40.0, -7.5, 282.5], [490.0, 0.0, 317.5]]);
     draw(&mut sc, &json!(0), "Lower duct", [[40.0, -60.0, 180.0], [490.0, 0.0, 220.0]]);

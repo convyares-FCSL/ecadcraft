@@ -14,7 +14,7 @@ for every project. The steps a person follows are in the user guide
 - A SolidCraft **command plugin** for the plugin interface `craft:plugin@0.2.0` (world `panel-plugin` with the interface `dialog-provider`),
   checked against SolidCraft 0.72.1. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
-  plugin guide says to; its copyright and licence notice is `wit/NOTICE`, which goes along in the package. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
+  plugin guide says to; its copyright and licence notice is `wit/NOTICE`, which goes along in the package with the texts of both licences. Nothing else of SolidCraft is copied. `wit/ecad-panel.wit` is this
   plugin's own: its world with the interface `folders`, by which it reads a file of more than 1 MiB in pieces, and `dialog-provider`, by which the forms of `location` and `put-on-rail` open filled in.
 - The only `unsafe` is the Component Model glue wit-bindgen generates from that file, alone in
   `plugin/src/bindings.rs`, which allows `unsafe_code` for itself; the workspace denies it, so the hand-written
@@ -260,7 +260,7 @@ cargo run -p ecad-solidcraft-pack -- <target-dir>/wasm32-unknown-unknown/release
 ```
 
 `ecad-solidcraft-pack` wraps the module as a WebAssembly component (the `wit-component` crate, so no separate
-tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`, `NOTICE`, copied from `wit/NOTICE`, and `icons/`, with the icons
+tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`, `NOTICE`, copied from `wit/NOTICE`, `LICENSE-MIT` and `LICENSE-APACHE`, copied from the repository's root, and `icons/`, with the icons
 the manifest names) and `<out-dir>/ecad-panel.zip`. It checks the zip and stops when any of these is missing. Check a package by SolidCraft's rules, and a zip made before by ours:
 
 ```sh

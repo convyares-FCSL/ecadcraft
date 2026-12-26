@@ -2,13 +2,14 @@
 //! SolidCraft links none), and lays out the package folder SolidCraft installs, named after the plugin's id,
 //! with its `.zip` beside it.
 //!
-//! - `ecad-solidcraft-pack <module.wasm> <out-dir>` writes `<out-dir>/<id>/plugin.json`, `<out-dir>/<id>/<id>.wasm`, `<out-dir>/<id>/NOTICE`,
-//!   the icons under `<out-dir>/<id>/icons/`, and `<out-dir>/<id>.zip`, which it then checks.
-//! - `ecad-solidcraft-pack --check <zip>` checks a package made before: it has the module and the icons its manifest names, and the notice as it
-//!   is here. SolidCraft's own check asks for no notice.
+//! - `ecad-solidcraft-pack <module.wasm> <out-dir>` writes `<out-dir>/<id>/plugin.json`, `<out-dir>/<id>/<id>.wasm`, the notice and the two licence texts
+//!   beside them, the icons under `<out-dir>/<id>/icons/`, and `<out-dir>/<id>.zip`, which it then checks.
+//! - `ecad-solidcraft-pack --check <zip>` checks a package made before: it has the module and the icons its manifest names, and the notice and the
+//!   licence texts as they are here. SolidCraft's own check asks for none of these three.
 //! - The manifest is `package/plugin.json`, and the icons are those it names, from the same folder: one that is not there ends the packing, as
 //!   SolidCraft would show its plug instead.
-//! - The notice is `wit/NOTICE`, that of SolidCraft's plugin interface, which the module is built from: its licence asks that it goes along.
+//! - The notice is `wit/NOTICE`, that of SolidCraft's plugin interface, which the module is built from: its licence asks that it goes along, with
+//!   the licence's text. The texts are those at the repository's root.
 
 use std::collections::BTreeSet;
 use std::io::{Read, Seek, Write};
@@ -17,9 +18,12 @@ use std::process::ExitCode;
 
 const MANIFEST: &str = include_str!("../../package/plugin.json");
 
-/// The notice of SolidCraft's plugin interface, and its name in the package.
-const NOTICE: &[u8] = include_bytes!("../../wit/NOTICE");
-const NOTICE_NAME: &str = "NOTICE";
+/// The notice of SolidCraft's plugin interface and the licence texts it names: the name of each in the package, and what it says.
+const LEGAL: [(&str, &[u8]); 3] = [
+    ("NOTICE", include_bytes!("../../wit/NOTICE")),
+    ("LICENSE-MIT", include_bytes!("../../../../LICENSE-MIT")),
+    ("LICENSE-APACHE", include_bytes!("../../../../LICENSE-APACHE")),
+];
 
 /// The folder of the manifest, which the icons it names lie under.
 const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../package");
@@ -65,10 +69,17 @@ fn check(package: impl Read + Seek) -> Result<(), String> {
     for icon in icon_names(&manifest)? {
         read(icon)?;
     }
-    if read(NOTICE_NAME)? != NOTICE {
-        return Err(format!("the package's {NOTICE_NAME} is not wit/NOTICE as it is here"));
+    for (name, text) in LEGAL {
+        if read(name)? != text {
+            return Err(format!("the package's {name} is not the repository's"));
+        }
     }
     Ok(())
+}
+
+/// The notice and the licence texts as files of the package.
+fn legal() -> impl Iterator<Item = (String, Vec<u8>)> {
+    LEGAL.into_iter().map(|(name, text)| (name.to_string(), text.to_vec()))
 }
 
 /// Check the package in the file `path`.
@@ -94,11 +105,8 @@ fn run() -> Result<PathBuf, String> {
         .validate(true)
         .encode()
         .map_err(|e| format!("making the component: {e}"))?;
-    let mut files = vec![
-        ("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()),
-        (wasm_name.to_string(), component),
-        (NOTICE_NAME.to_string(), NOTICE.to_vec()),
-    ];
+    let mut files = vec![("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()), (wasm_name.to_string(), component)];
+    files.extend(legal());
     files.extend(icons(&manifest)?);
     let dir = Path::new(out).join(id);
     for (name, bytes) in &files {
@@ -133,10 +141,11 @@ mod tests {
     }
 
     #[test]
-    fn a_package_without_the_notice_or_anything_else_it_needs_is_refused() {
+    fn a_package_without_the_notice_the_licences_or_anything_else_it_needs_is_refused() {
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
         let module = manifest["runtime"]["module"].as_str().unwrap().to_string();
-        let mut files = vec![("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()), (module, vec![0]), (NOTICE_NAME.into(), NOTICE.to_vec())];
+        let mut files: Vec<(String, Vec<u8>)> = legal().collect();
+        files.extend([("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()), (module, vec![0])]);
         files.extend(icons(&manifest).unwrap());
         assert_eq!(checked(&files), Ok(()));
         for n in 0..files.len() {
@@ -144,7 +153,10 @@ mod tests {
             let (name, _) = fewer.remove(n);
             assert!(checked(&fewer).unwrap_err().contains(&format!("has no {name}")), "{name}");
         }
-        files[2].1.pop();
-        assert!(checked(&files).unwrap_err().contains("is not wit/NOTICE"));
+        for n in 0..LEGAL.len() {
+            let mut other = files.clone();
+            other[n].1.pop();
+            assert!(checked(&other).unwrap_err().contains(&format!("{} is not the repository's", files[n].0)));
+        }
     }
 }
