@@ -136,7 +136,7 @@ B1  supply in   1    B
   in the supply and the volt drop. A potential typed on the wire wins. A relay output's common feeds its channels, so it is
   no return: what they switch counts in the [current](power.md#current) of what feeds that common.
 - A common with no wire while a channel of it is used is a row in
-  [Checks](checks.md#plc-common-with-no-wire).
+  [Checks](checks/plc.md#plc-common-with-no-wire).
 - By command: `plcterminals {"slot": "-N01S04", "rows": "1;signal;0\n2;supply out;0", "for_part": true}`; `rows` null takes
   them away, and the slot alone answers what they are and which are not drawn. `plcterminals {"slot": "-N01S04", "draw": ["9"], "at": [200, 180]}`
   draws terminals; an empty `draw` takes every one that is left.

@@ -199,128 +199,44 @@ right**: each topic says what it does not see.
 
 ### Devices, tags, locations and functions
 
-| Shown as | Name | Severity | Means |
-| --- | --- | --- | --- |
-| Two cables share a tag | `duplicate-tag` | Error | Two cables, or a cable and a device, share a tag. |
-| Provisional tag | `provisional-tag` | Warning | |
-| Sub-part without its device | `subpart-orphan` | Error | A sub-part's device no longer exists, or the two belong to each other (left by a merge or an import). |
-| Sub-part name used twice on one device | `subpart-twice` | Error | Two sub-parts of one device have one name. |
-| Location used by none of its symbols | `location-unused` | Warning | |
-| Function used by none of its symbols | `function-unused` | Warning | |
-| Symbol tied to multiple locations | `symbol-tied-locations` | Error | A device whose location was set by hand has a symbol in a location box of another location. |
-| Symbol tied to multiple functions | `symbol-tied-functions` | Error | The same for functions. |
-| Function or location no longer in the list | `designation-missing` | Warning | A device, a box, a page, a cable's end, an enclosure, a loose part or the project names an entry that is gone. |
-| A device with two heads | `two-heads` | Warning | Only a merge makes these. |
-| Additional main symbol without a main symbol | `additional-alone` | Warning | Its main symbol was deleted; fix: **Make main symbol** ([Devices](devices.md#additional-main-symbols)). |
-| Busbar not drawn | `busbar-not-drawn` | Note | A busbar none of whose runs is drawn: it is in the BOM but on no page ([Wires](wires.md#busbars)). |
-| Location box outline crosses itself | `box-crosses` | Warning | |
-| Location boxes overlap without nesting | `boxes-overlap` | Note | |
-| Location box inside a box of another branch | `box-other-branch` | Note | The box round it is of a location that is neither above nor under its own (`+R2+CP4` in `+R1`). One row a box. Not said between locations that have none above or under them. |
-| More contacts than the part offers | `too-many-contacts` | Warning | |
-| Data differs from its symbol | `symbol-mismatch` | Warning | For example a fuse bank's ways, or a channel drawn past the **Channels** of an electronic circuit protector. |
-| Contact table over the title block | `table-over-title` | Warning | A table placed by hand overlaps the title block. |
-| Network address given twice | `network-address-twice` | Error | [Below](#network-address-given-twice). |
-| Network port with two cables | `network-port-twice` | Error | [Below](#network-port-with-two-cables). |
-| Cable at a network port that is gone | `network-port-gone` | Error | [Below](#cable-at-a-network-port-that-is-gone). |
-| Address its network does not have | `network-address-wrong` | Warning | [Below](#address-its-network-does-not-have). |
-
-#### Network address given twice
-
-**What it means.** Two [network connections](devices.md#network-connections) have one address on one network. On site only one
-of the two devices answers, or neither does.
-
-**The rule.** Two connections are on one network when their network and its name are the same, capital letters aside. Each
-address is given once there.
-
-**What it leaves out.** A connection with no address, and one with neither a network nor a name. The same address on two
-networks is right: `Line 1` and `Line 2` each have their own.
-
-**Fine.** `-N01S00` at `192.168.0.10` on PROFINET Line 1 and `-T01` at `192.168.0.10` on PROFINET Line 2. **Not fine.** Both on
-PROFINET Line 1: `-T01: 192.168.0.10 on PROFINET Line 1 is also the address of -N01S00`, and the same the other way round.
-
-**To put it right.** Type another address on one of them, or name the networks if they are two.
-
-**Settings.** None of its own.
-
-#### Network port with two cables
-
-**What it means.** A network port is one socket and takes one plug. With two cables drawn to it, one of them cannot be plugged
-in, and nobody on site can tell where it should go.
-
-**The rule.** The ends of the project's cables at each port of a device's [network
-connections](devices.md#network-connections) are counted. More than one is a row, which names the port and the cables. A port's
-name is compared without capital letters.
-
-**What it leaves out.** A port with no cable: it may be free. A bus joined by wires on a schematic, which are not at a port. A
-device with no ports named.
-
-**Fine.** `-W01` goes from `-N01S00 X1 P2` to `-T01 X1 P1`, and `-W02` from `-T01 X1 P2` to `-T02 X1 P1`: 1 cable at each port.
-**Not fine.** `-W02` from `-T01 X1 P1` too: `-T01 X1 P1 has 2 cables: -W01, -W02`.
-
-**To put it right.** Move one cable to the port it is plugged into, in **Network connections** in the device's Properties. Where
-one plug does take two cables (a PROFIBUS connector), name the port twice, as `X2 in` and `X2 out`.
-
-**Settings.** None of its own.
-
-#### Cable at a network port that is gone
-
-**What it means.** A cable says it plugs into a port that its device does not have. The network page and the cable schedule then
-send somebody to a socket that is not there.
-
-**The rule.** Each end of a cable that is at a network port is looked up in the ports of that device's [network
-connections](devices.md#network-connections). A port none of them has is a row, and so is a port of a device that was deleted. A
-port's name is compared without capital letters.
-
-**What it leaves out.** An end at no port: it may not be decided yet. A port given another name, as its cable goes with it. A
-cable drawn by its cores only.
-
-**Fine.** `-T01` has the ports `X1 P1` and `X1 P2`, and `-W01` ends at `X1 P2`. **Not fine.** The ports of `-T01` are typed again as
-`X1 P1` alone: `-W01 is at port X1 P2 of -T01, which has no such port`.
-
-**To put it right.** Type the port again in the device's **Network connections**. Or, in those of the device at the cable's other
-end, pick the port the cable goes to now, or **No cable**.
-
-**Settings.** None of its own.
-
-#### Address its network does not have
-
-**What it means.** The address typed cannot be a device's on a network of that type.
-
-**The rule.** PROFINET, EtherNet/IP and Modbus TCP have IP addresses. The others have whole numbers:
-
-| Network | From | To |
+| Shown as | Name | Severity |
 | --- | --- | --- |
-| EtherCAT | 1 | 65535 |
-| PROFIBUS | 0 | 125 |
-| Modbus RTU | 1 | 247 |
-| CANopen | 1 | 127 |
-| DeviceNet | 0 | 63 |
-| CC-Link | 1 | 64 |
-| POWERLINK | 1 | 240 |
-| AS-Interface | 1 | 31 |
-
-An IP address starting with 0, 127, or 224 and above is no device's.
-
-**What it leaves out.** IO-Link, serial and custom networks, a connection with no network, and one with no address.
-
-**Fine.** `125` on PROFIBUS. **Not fine.** `126`: `-T01: 126 is not an address on PROFIBUS, which has numbers from 0 to 125`.
-
-**To put it right.** Type the right address, or choose the right network.
-
-**Settings.** None of its own.
+| [Two cables share a tag](checks/devices.md#two-cables-share-a-tag) | `duplicate-tag` | Error |
+| [Provisional tag](checks/devices.md#provisional-tag) | `provisional-tag` | Warning |
+| [Sub-part without its device](checks/devices.md#sub-part-without-its-device) | `subpart-orphan` | Error |
+| [Sub-part name used twice on one device](checks/devices.md#sub-part-name-used-twice-on-one-device) | `subpart-twice` | Error |
+| [Location used by none of its symbols](checks/devices.md#location-used-by-none-of-its-symbols) | `location-unused` | Warning |
+| [Function used by none of its symbols](checks/devices.md#function-used-by-none-of-its-symbols) | `function-unused` | Warning |
+| [Symbol tied to multiple locations](checks/devices.md#symbol-tied-to-multiple-locations) | `symbol-tied-locations` | Error |
+| [Symbol tied to multiple functions](checks/devices.md#symbol-tied-to-multiple-functions) | `symbol-tied-functions` | Error |
+| [Function or location no longer in the list](checks/devices.md#function-or-location-no-longer-in-the-list) | `designation-missing` | Warning |
+| [A device with two heads](checks/devices.md#a-device-with-two-heads) | `two-heads` | Warning |
+| [Additional main symbol without a main symbol](checks/devices.md#additional-main-symbol-without-a-main-symbol) | `additional-alone` | Warning |
+| [Busbar not drawn](checks/devices.md#busbar-not-drawn) | `busbar-not-drawn` | Note |
+| [Location box outline crosses itself](checks/devices.md#location-box-outline-crosses-itself) | `box-crosses` | Warning |
+| [Location boxes overlap without nesting](checks/devices.md#location-boxes-overlap-without-nesting) | `boxes-overlap` | Note |
+| [Location box inside a box of another branch](checks/devices.md#location-box-inside-a-box-of-another-branch) | `box-other-branch` | Note |
+| [More contacts than the part offers](checks/devices.md#more-contacts-than-the-part-offers) | `too-many-contacts` | Warning |
+| [Data differs from its symbol](checks/devices.md#data-differs-from-its-symbol) | `symbol-mismatch` | Warning |
+| [Contact table over the title block](checks/devices.md#contact-table-over-the-title-block) | `table-over-title` | Warning |
+| [Network address given twice](checks/devices.md#network-address-given-twice) | `network-address-twice` | Error |
+| [Network port with two cables](checks/devices.md#network-port-with-two-cables) | `network-port-twice` | Error |
+| [Cable at a network port that is gone](checks/devices.md#cable-at-a-network-port-that-is-gone) | `network-port-gone` | Error |
+| [Address its network does not have](checks/devices.md#address-its-network-does-not-have) | `network-address-wrong` | Warning |
 
 ### Parts and the BOM
 
-| Shown as | Name | Severity | Means |
-| --- | --- | --- | --- |
-| Fuses without an insert | `fuse-no-insert` | Note, count | Fuses that no part line serves. |
-| One part, two Supplier Part Nos | `article-conflict` | Warning | Fix: **Use … for all**. |
-| Part line names a fuse or position the device lacks | `part-for-missing` | Warning | |
-| Same part listed twice on one device | `part-twice` | Warning | One manufacturer and manufacturer part number on two or more lines of a device, its main part included. Two of a part is quantity 2 on one line. Fixes: **Merge, Qty …** (one line with the quantities added up) and **Remove the repeat** (one line with its own quantity). The main part is the line kept when it is one of them, else the first; its blank fields are filled from the others. Lines that give a different supplier, article number, description or pack size offer no fix: the row says what differs. Lines for another fuse, position, connector half or kit are not repeats, nor are lengths. |
-| Part on a whole connector and on its halves | `connector-part-twice` | Warning | A connector has a part of its own and a half of it has one too. The BOM lists them all: a housing beside its inserts is right, a complete connector beside its halves is bought twice. |
-| No part chosen | `no-part` | Note | A device, connector half, enclosure, rail, trunking run or busbar whose part names nothing to buy, or the gland at a cable's end whose gland type has no part: it has no BOM row. A PLC node is only its slots and is never one. A connector with a part of its own needs none on its halves. Fix: **Choose part…** (the device with Parts (BOM) open; an enclosure or run selected on its panel page); **Go to Standards** for a gland. |
-| Cut longer than its stock length | `cut-too-long` | Warning | A rail, trunking run, busbar, part line or item in metres that is longer than the piece it is cut from: it cannot be made in one piece. The BOM buys the pieces that cover it, used for nothing else. |
-| Order qty typed for another Qty | `order-qty-changed` | Note | The BOM row's Qty is not the one its [Order qty](reports.md#how-it-is-bought) was typed for, or the row is gone. Type the order again to keep it, or clear it. |
+| Shown as | Name | Severity |
+| --- | --- | --- |
+| [Required fields left blank](checks/parts.md#required-fields-left-blank) | `required-blank` | Note, count |
+| [Fuses without an insert](checks/parts.md#fuses-without-an-insert) | `fuse-no-insert` | Note, count |
+| [One part, two Supplier Part Nos](checks/parts.md#one-part-two-supplier-part-nos) | `article-conflict` | Warning |
+| [Part line names a fuse or position the device lacks](checks/parts.md#part-line-names-a-fuse-or-position-the-device-lacks) | `part-for-missing` | Warning |
+| [Same part listed twice on one device](checks/parts.md#same-part-listed-twice-on-one-device) | `part-twice` | Warning |
+| [Part on a whole connector and on its halves](checks/parts.md#part-on-a-whole-connector-and-on-its-halves) | `connector-part-twice` | Warning |
+| [No part chosen](checks/parts.md#no-part-chosen) | `no-part` | Note (one row per object) |
+| [Cut longer than its stock length](checks/parts.md#cut-longer-than-its-stock-length) | `cut-too-long` | Warning |
+| [Order qty typed for another Qty](checks/parts.md#order-qty-typed-for-another-qty) | `order-qty-changed` | Note |
 
 ### Ratings
 
@@ -399,60 +315,23 @@ calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Slot number given twice in one node | `slot-twice` | Error |
-| Slot names a node that is not in the project | `node-missing` | Warning |
-| Slot number its node does not have | `slot-range` | Warning |
-| PLC slots in no node | `no-node` | Note, count |
-| Channel drawn twice | `channel-twice` | Error |
-| Channel beyond the slot's count | `channel-over` | Warning |
-| Channel drawn as another PLC type | `channel-type` | Warning |
-| Channel range with the same minimum and maximum | `channel-range` | Warning |
-| PLC common with no wire | `common-unwired` | Warning |
-| Address blocks overlap | `address-overlap` | Warning |
-| Address given twice | `address-twice` | Warning |
-| Address block past byte 65535 | `address-overflow` | Warning |
-| Used channels with no address | `no-address` | Note |
-| Wire runs through a PLC slot | `wire-through-slot` | Warning |
-| PLC texts wider than their cells | `plc-text-wide` | Note |
-| PLC variable given twice in one PLC | `plc-variable-twice` | Error |
-| PLC variable an export leaves out | `plc-variable-chars` | Warning |
-
-The buttons of these rows:
-
-| Row | Button |
-| --- | --- |
-| Slot number given twice in one node | **Move to free slot**, while its node has one |
-| Slot names a node that is not in the project | **Put in node…**, **Take out of node** |
-| Slot number its node does not have | **Raise slots**, where more slots reach it, and **Move to free slot**, where there is one |
-| PLC slots in no node | **Put in node…** |
-| Channel drawn twice | **Move to free channel** |
-| Channel beyond the slot's count | **Raise channels** |
-| Address blocks overlap | **Move after the others**, **Unpin** |
-| Address block past byte 65535 | **Unpin** |
-| Address given twice | **Clear the typed address** |
-| Used channels with no address | **Set address style** |
-| PLC variable given twice in one PLC, or an export leaves out | **Go to its cell**: opens the channel's PLC variable cell in Project ▸ PLC, ready to type |
-
-#### PLC common with no wire
-
-**What it means.** A channel's signal needs a way back. When nothing is wired to the common of a used input, the circuit is
-never closed: the sensor switches and the input stays off. A relay output's common is where its supply comes in, so without
-it the output switches nothing.
-
-**The rule.** A slot's [terminals](plc.md#terminals-of-a-slot) say which channels each common serves. When at least one of
-them is used (a wire joins it to something else) and the common has no wire that joins it to something else, it is a row,
-whether the common is drawn or not.
-
-**What it leaves out.** A slot with no terminals given: ECADCraft does not guess that it has a common. A common whose channels
-are all spare, reserved or marked not used. A return the slot gives at the channel itself, drawn as a point of its cell.
-
-**Fine.** Common `9` serves channels 0-3, channel 0 has a sensor, and `9` is wired to 0V. **Not fine.** The same with nothing
-on `9`: `-N01S01 common 9 has no wire; its channel 0 is used`.
-
-**To put it right.** Draw the common if it is not drawn yet (**Draw them on this page** in the slot's Properties) and wire it.
-Where the part joins the common inside to another terminal, take it out of the slot's terminals, or ignore the row.
-
-**Settings.** None of its own.
+| [Slot number given twice in one node](checks/plc.md#slot-number-given-twice-in-one-node) | `slot-twice` | Error |
+| [Slot names a node that is not in the project](checks/plc.md#slot-names-a-node-that-is-not-in-the-project) | `node-missing` | Warning |
+| [Slot number its node does not have](checks/plc.md#slot-number-its-node-does-not-have) | `slot-range` | Warning |
+| [PLC slots in no node](checks/plc.md#plc-slots-in-no-node) | `no-node` | Note, count |
+| [Channel drawn twice](checks/plc.md#channel-drawn-twice) | `channel-twice` | Error |
+| [Channel beyond the slot's count](checks/plc.md#channel-beyond-the-slots-count) | `channel-over` | Warning |
+| [Channel drawn as another PLC type](checks/plc.md#channel-drawn-as-another-plc-type) | `channel-type` | Warning |
+| [Channel range with the same minimum and maximum](checks/plc.md#channel-range-with-the-same-minimum-and-maximum) | `channel-range` | Warning |
+| [PLC common with no wire](checks/plc.md#plc-common-with-no-wire) | `common-unwired` | Warning |
+| [Address blocks overlap](checks/plc.md#address-blocks-overlap) | `address-overlap` | Warning |
+| [Address given twice](checks/plc.md#address-given-twice) | `address-twice` | Warning |
+| [Address block past byte 65535](checks/plc.md#address-block-past-byte-65535) | `address-overflow` | Warning |
+| [Used channels with no address](checks/plc.md#used-channels-with-no-address) | `no-address` | Note |
+| [Wire runs through a PLC slot](checks/plc.md#wire-runs-through-a-plc-slot) | `wire-through-slot` | Warning |
+| [PLC texts wider than their cells](checks/plc.md#plc-texts-wider-than-their-cells) | `plc-text-wide` | Note |
+| [PLC variable given twice in one PLC](checks/plc.md#plc-variable-given-twice-in-one-plc) | `plc-variable-twice` | Error |
+| [PLC variable an export leaves out](checks/plc.md#plc-variable-an-export-leaves-out) | `plc-variable-chars` | Warning |
 
 ### Connectors
 
@@ -469,56 +348,43 @@ Where the part joins the common inside to another terminal, take it out of the s
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Built-in symbols older than the library | `starter-out-of-date` | Note, count ([Library](library.md#updating-built-in-symbols)) |
-| Report pages run into another page's number | `continuation-clash` | Warning |
-| Page type not found; drawn as its usual type | `page-type-unknown` | Warning |
-| Folder start number not read | `folder-start-unknown` | Note |
-| A folder's page numbers run into another folder's | `folder-runs-overlap` | Warning |
-| The cover's symbol legend does not show every symbol | `cover-legend-cut` | Note |
-| The cover's notes are past 40 notes of 400 characters; the rest are not shown | `cover-notes-cut` | Warning |
-| A value is cut in the title block | `title-value-cut` | Note |
-| Title block fields this build cannot fill | `title-binding-unknown` | Note |
-| Page sheet differs from its frame's; the frame wins | `frame-sheet-differs` | Warning |
-| Style not found; drawn without it | `style-unknown` | Note |
-| Style records past the limits are ignored | `style-limits` | Note |
-| Stored value ECAD cannot use | `value-unread` | Warning |
-| Built-in defaults damaged: safe values used | `defaults-damaged` | Warning |
-
-`value-unread` names the object, the field and the stored value, and says what is used instead: a separator that is too
-long, a list of revision columns that does not read, a sheet past its limits, or a potential or a busbar that is no longer in the
-project. The app refuses such a value when it is typed, so these come from a merge of branches or from another program. A blank
-field is never a row.
+| [Built-in symbols older than the library](checks/pages.md#built-in-symbols-older-than-the-library) | `starter-out-of-date` | Note, count |
+| [Report pages run into another page's number](checks/pages.md#report-pages-run-into-another-pages-number) | `continuation-clash` | Warning |
+| [Page type not found; drawn as its usual type](checks/pages.md#page-type-not-found-drawn-as-its-usual-type) | `page-type-unknown` | Warning |
+| [Folder start number not read](checks/pages.md#folder-start-number-not-read) | `folder-start-unknown` | Note |
+| [A folder's page numbers run into another folder's](checks/pages.md#a-folders-page-numbers-run-into-another-folders) | `folder-runs-overlap` | Warning |
+| [The cover's symbol legend does not show every symbol](checks/pages.md#the-covers-symbol-legend-does-not-show-every-symbol) | `cover-legend-cut` | Note |
+| [The cover's notes are past 40 notes of 400 characters; the rest are not shown](checks/pages.md#the-covers-notes-are-past-40-notes-of-400-characters-the-rest-are-not-shown) | `cover-notes-cut` | Warning |
+| [A value is cut in the title block](checks/pages.md#a-value-is-cut-in-the-title-block) | `title-value-cut` | Note |
+| [Title block fields this build cannot fill](checks/pages.md#title-block-fields-this-build-cannot-fill) | `title-binding-unknown` | Note |
+| [Page sheet differs from its frame's; the frame wins](checks/pages.md#page-sheet-differs-from-its-frames-the-frame-wins) | `frame-sheet-differs` | Warning |
+| [Style not found; drawn without it](checks/pages.md#style-not-found-drawn-without-it) | `style-unknown` | Note |
+| [Style records past the limits are ignored](checks/pages.md#style-records-past-the-limits-are-ignored) | `style-limits` | Note |
+| [Stored value ECAD cannot use](checks/pages.md#stored-value-ecad-cannot-use) | `value-unread` | Warning |
+| [Built-in defaults damaged: safe values used](checks/pages.md#built-in-defaults-damaged-safe-values-used) | `defaults-damaged` | Warning |
+| [Picture missing or damaged](checks/pages.md#picture-missing-or-damaged) | `image-lost` | Warning |
 
 ### Panel layout
 
-The panel rows are worked out again for every enclosure after each change that can reach them. Fill is an
-estimate: a wire counts for a trunking run when a device at either end is placed within the reach
-(`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
-a drawn rail, trunking run or enclosure also carries, since the BOM then counts both. A drawing from 3D is out of
-date when the panel changed since the 3D program read it (`underlayinfo` lists what, by tag), and the same row says when
-devices were moved, resized or given another part in 3D (`+CP1's drawing from 3D: 2 devices changed in 3D`); a changed or
-missing DXF file is its page's status, not a row ([Panel layout in 3D](panel-3d.md)).
-
-| Check | Kind | Severity | Fix |
-| --- | --- | --- | --- |
-| Rail too full | `rail-full` | Warning | |
-| Devices overlap on a rail | `rail-overlap` | Warning | **Close up**: the devices on the rail butt from its start |
-| Trunking fill over its limit (estimated) | `trunking-fill` | Warning | **Use 60 × 100**: the smallest listed size under the limit |
-| Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
-| Off the plate or door | `off-face` | Warning | |
-| Footprints overlap | `footprint-overlap` | Warning | |
-| Placed in another location's panel | `footprint-location` | Warning: the device is not in the enclosure, which holds its location's devices and those of the locations under it | **Move to this panel** (the enclosure's location), **Remove from panel** |
-| Placed device with no size | `no-size` | Note | |
-| Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
-| Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
-| Mounting plate bigger than its enclosure | `plate-too-big` | Warning | |
-| A dimension lost its end | `dimension-orphan` | Note | **Delete** |
-| Busbar not drawn: a device left its rail | `busbar-off-rail` | Warning | **Delete** |
-| Panel note does not fit its page | `panel-note-not-shown` | Warning | |
-| Loose part also drawn on a panel | `loose-and-drawn` | Note | |
-| Drawing from 3D out of date | `underlay-out-of-date` | Warning | The panel changed since the export, or a device has another size or part in 3D. A device only moved in 3D is listed in **Changes**, not here. |
-| Drawing from 3D names a device not in the project | `underlay-unknown-device` | Note | |
-| Picture missing or damaged | `image-lost` | Warning | The file does not hold the picture of an [image](images.md), or holds other bytes. **Replace** in Library ▸ Images gives it its picture again. |
+| Shown as | Name | Severity |
+| --- | --- | --- |
+| [Rail too full](checks/panel.md#rail-too-full) | `rail-full` | Warning |
+| [Devices overlap on a rail](checks/panel.md#devices-overlap-on-a-rail) | `rail-overlap` | Warning |
+| [Trunking fill over its limit (estimated)](checks/panel.md#trunking-fill-over-its-limit-estimated) | `trunking-fill` | Warning |
+| [Trunking fill not known: type outer diameters in Standards ▸ Panel](checks/panel.md#trunking-fill-not-known-type-outer-diameters-in-standards--panel) | `trunking-fill-no-data` | Note |
+| [Off the plate or door](checks/panel.md#off-the-plate-or-door) | `off-face` | Warning |
+| [Footprints overlap](checks/panel.md#footprints-overlap) | `footprint-overlap` | Warning |
+| [Placed in another location's panel](checks/panel.md#placed-in-another-locations-panel) | `footprint-location` | Warning |
+| [Placed device with no size](checks/panel.md#placed-device-with-no-size) | `no-size` | Note |
+| [Devices not in the panel yet](checks/panel.md#devices-not-in-the-panel-yet) | `not-in-panel` | Note (a warning in the release check) |
+| [Panel does not fit the sheet at its scale](checks/panel.md#panel-does-not-fit-the-sheet-at-its-scale) | `panel-too-big` | Warning |
+| [Mounting plate bigger than its enclosure](checks/panel.md#mounting-plate-bigger-than-its-enclosure) | `plate-too-big` | Warning |
+| [A dimension lost its end](checks/panel.md#a-dimension-lost-its-end) | `dimension-orphan` | Note |
+| [Busbar not drawn: a device left its rail](checks/panel.md#busbar-not-drawn-a-device-left-its-rail) | `busbar-off-rail` | Warning |
+| [Panel note does not fit its page](checks/panel.md#panel-note-does-not-fit-its-page) | `panel-note-not-shown` | Warning |
+| [Loose part also drawn on a panel](checks/panel.md#loose-part-also-drawn-on-a-panel) | `loose-and-drawn` | Note |
+| [Drawing from 3D out of date](checks/panel.md#drawing-from-3d-out-of-date) | `underlay-out-of-date` | Warning |
+| [Drawing from 3D names a device not in the project](checks/panel.md#drawing-from-3d-names-a-device-not-in-the-project) | `underlay-unknown-device` | Note |
 
 ### Power and heat
 
