@@ -2,6 +2,7 @@
 
 use crate::ProjectError;
 use crate::project::*;
+use ecad_model::objects::panel::{Face, FacePt};
 
 impl DocumentOwner for Project {
     fn refuse_start(&self, _s: &Session, uid: u64, start: Start<'_>) -> Option<String> {
@@ -321,6 +322,24 @@ impl DocumentOwner for Project {
             ecad_model::LengthUnit::Inch => "in",
         };
         ecad_canvas::ReadIn { unit, scale }
+    }
+
+    /// The panel tools take a typed point as millimetres on the plate, or on the door while the pointer is over it.
+    fn typed_from(&self, uid: u64, command: &str, prompt: &ecad_canvas::Prompt, cursor: ecad_canvas::geom::Vec2) -> Option<ecad_canvas::TypedFrom> {
+        // A dimension's ends are picked on the drawing, and only its line is placed on the plate.
+        let on_the_plate = match command {
+            "rail" | "trunking" | "cutout" | "placefootprint" | "panelmove" | "panelrotate" | "removefootprint" | "deletepanelitem" => true,
+            "dimension" => prompt.message == "Dimension line position",
+            _ => false,
+        };
+        let doc = self.ledger.document();
+        let page = self.page_of(uid).filter(|_| on_the_plate)?;
+        let ecad_model::PageKind::PanelLayout { enclosure, .. } = doc.pages().get(&page)?.kind else { return None };
+        let enclosure = doc.enclosures().get(&enclosure)?;
+        let layout = ecad_electrical::panel::layout::layout(doc, page, enclosure)?;
+        let face = layout.from_page(enclosure, crate::pointer::pick::pt(cursor)).map_or(Face::Plate, |(face, _)| face);
+        let zero = layout.to_page(face, FacePt::new(0.0, 0.0)).or_else(|| layout.to_page(Face::Door, FacePt::new(0.0, 0.0)))?;
+        Some(ecad_canvas::TypedFrom { zero: ecad_canvas::geom::Vec2::new(zero.x, zero.y), scale: 1.0 / layout.face(1.0) })
     }
 
     fn recover(&mut self, s: &mut Session) {

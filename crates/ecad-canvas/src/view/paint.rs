@@ -58,7 +58,7 @@ pub(super) fn page(app: &mut CadApp, ui: &egui::Ui, xf: &Xf, at: &At) {
             notes.push(Note::new(i18n::t(hit.name)));
         }
         let far = xf.world_bounds().height() * 4.0;
-        notes.extend(draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), far).map(Note::new));
+        notes.extend(draw_tracking(p, xf, &app.session.tracker.taken, app.canvas.track.as_ref(), (far, app.session.read_in().scale)).map(Note::new));
     }
     if app.session.prompting() || app.cmd.options.is_some() {
         typing::keyboard(app, ui.ctx());

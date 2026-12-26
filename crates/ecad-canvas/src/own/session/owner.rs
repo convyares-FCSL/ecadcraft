@@ -19,7 +19,7 @@ use std::sync::{Arc as Shared, Mutex, MutexGuard, TryLockError};
 
 use serde_json::Value;
 
-use super::prompt::{Drag, ReadIn};
+use super::prompt::{Drag, Prompt, ReadIn, TypedFrom};
 use super::{EngineError, Result, Session};
 use crate::own::doc::color::Rgb;
 use crate::own::doc::{Drawing, EntityKind, Handle};
@@ -140,6 +140,11 @@ pub trait DocumentOwner: Send {
     /// What lengths measured on drawing `uid` are read in.
     fn read_in(&self, _uid: u64) -> ReadIn {
         ReadIn::default()
+    }
+    /// How `command` takes typed points while it asks `prompt`, when it wants them as typed and not as points of drawing
+    /// `uid`; `cursor` is where the pointer is. `None`: points of the drawing, as from a click.
+    fn typed_from(&self, _uid: u64, _command: &str, _prompt: &Prompt, _cursor: Vec2) -> Option<TypedFrom> {
+        None
     }
     /// The owner panicked: it puts its drawings back in order.
     fn recover(&mut self, s: &mut Session);
@@ -345,8 +350,27 @@ impl Session {
     }
 
     /// What lengths measured on the drawing in front are read in.
-    pub(in crate::own) fn read_in(&self) -> ReadIn {
+    pub(crate) fn read_in(&self) -> ReadIn {
         self.owner().and_then(|(uid, owner)| look(&owner, |o| o.read_in(uid))).unwrap_or_default()
+    }
+
+    /// How X and Y are typed and shown now: from the drawing's own origin, unless the owner says otherwise.
+    pub(crate) fn typed_from(&self) -> TypedFrom {
+        self.owner_typed_from().unwrap_or(TypedFrom { zero: Vec2::ZERO, scale: self.read_in().scale })
+    }
+
+    /// What the owner says of points typed for the running command.
+    pub(super) fn owner_typed_from(&self) -> Option<TypedFrom> {
+        let command = self.running.as_ref()?.id.as_str();
+        let (uid, owner) = self.owner()?;
+        let prompt = self.command_prompt()?;
+        look(&owner, |o| o.typed_from(uid, command, &prompt, self.cursor)).flatten()
+    }
+
+    /// The same for a length that is typed; an error when the owner can't say, as the length would come out wrong.
+    pub(super) fn read_typed_in(&self) -> Result<ReadIn> {
+        let Some((uid, owner)) = self.owner() else { return Ok(ReadIn::default()) };
+        look(&owner, |o| o.read_in(uid)).ok_or_else(|| EngineError::Other(BUSY.into()))
     }
 
     /// The marks over the drawing in front, without any that can't be drawn.

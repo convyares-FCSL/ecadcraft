@@ -43,6 +43,15 @@ pub struct Says {
     pub refused: bool,
 }
 
+/// What a number asked for is a measure of. The command has it in the drawing's unit; the person sees and types it in the
+/// unit the drawing is read in ([`ReadIn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sized {
+    Length,
+    Area,
+}
+
 /// What a measuring command reads off the drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Measured {
@@ -63,9 +72,36 @@ pub struct ReadIn {
     pub scale: f64,
 }
 
+/// How X and Y are typed and shown: counted from `zero`, a point of the drawing, with `scale` of the unit typed to each of the
+/// drawing's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TypedFrom {
+    pub zero: Vec2,
+    pub scale: f64,
+}
+
+impl TypedFrom {
+    pub(crate) fn to_typed(self, p: Vec2) -> Vec2 {
+        (p - self.zero) * self.scale
+    }
+    pub(crate) fn to_drawing(self, typed: Vec2) -> Vec2 {
+        self.zero + typed / self.scale
+    }
+}
+
 impl Default for ReadIn {
     fn default() -> Self {
         ReadIn { unit: "mm", scale: 1.0 }
+    }
+}
+
+impl ReadIn {
+    /// How many of the unit read are in one of the drawing's.
+    pub(super) fn each(self, sized: Sized) -> f64 {
+        match sized {
+            Sized::Length => self.scale,
+            Sized::Area => self.scale * self.scale,
+        }
     }
 }
 
@@ -107,6 +143,10 @@ pub struct Prompt {
     /// An angle round the base is asked for.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub angle: bool,
+    /// The number asked for is a length or an area of what is drawn; `None` for a count, a factor or an angle, and for a size on
+    /// the paper such as a text's height.
+    #[serde(skip)]
+    pub sized: Option<Sized>,
     /// The grip that is stretched to the point, by its shape and number: the window offers its lengths as fields.
     #[serde(skip)]
     pub grip: Option<(Handle, usize)>,
@@ -136,6 +176,16 @@ impl Prompt {
     /// Asks for a distance from the base (`distance`).
     pub fn distance(mut self) -> Self {
         self.distance = true;
+        self.length()
+    }
+    /// The number asked for is a length (`sized`).
+    pub fn length(mut self) -> Self {
+        self.sized = Some(Sized::Length);
+        self
+    }
+    /// The number asked for is an area (`sized`).
+    pub fn area(mut self) -> Self {
+        self.sized = Some(Sized::Area);
         self
     }
     /// Asks for an angle round the base (`angle`).

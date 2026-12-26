@@ -195,7 +195,8 @@ impl Interactive for CornerM {
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
         s.set_selection(Vec::new());
         let mode = if trims(s) { "TRIM" } else { "NOTRIM" };
-        let text = match self.cut(s)? {
+        let real = s.read_in().scale;
+        let text = match self.cut(s)?.times(real) {
             Cut::Round(r) => format!("Current settings: Mode = {mode}, Radius = {r:.4}"),
             Cut::Straight(a, b) => format!("({mode} mode) Current chamfer Dist1 = {a:.4}, Dist2 = {b:.4}"),
             Cut::Angled(a, angle) => format!("({mode} mode) Current chamfer Length = {a:.4}, Angle = {:.0}", to_degrees(angle)),
@@ -224,7 +225,7 @@ impl Interactive for CornerM {
                 };
                 // The second distance is the first one unless another is given.
                 let now = kept(if name == SECOND { FIRST } else { name });
-                Prompt::new(words, Accept::NUMBER).default(format!("{now:.4}"))
+                Prompt::new(words, Accept::NUMBER).length().default(format!("{now:.4}"))
             }
             (Ask::Trim, _) => {
                 let now = if trims(s) { "Trim" } else { "No trim" };

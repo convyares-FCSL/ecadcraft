@@ -181,7 +181,7 @@ impl Turn {
         let ask = |m| Prompt::new(m, Accept::POINT_OR_NUMBER);
         match (r.known, r.points, r.first, self.by) {
             (None, _, None, By::Angle) => ask("Specify the reference angle").default("0"),
-            (None, _, None, By::Length) => ask("Specify reference length").kw(&["Copy"]).default("1"),
+            (None, _, None, By::Length) => ask("Specify reference length").length().kw(&["Copy"]).default("1"),
             (_, _, Some(p), _) => Prompt::new("Specify second point", Accept::POINT).base(p),
             (Some(_), false, None, By::Angle) => ask("Specify the new angle").kw(&["Points"]).default("0").base(base),
             (Some(_), false, None, By::Length) => ask("Specify new length").kw(&["Points", "Copy"]).base(base).distance(),

@@ -20,6 +20,17 @@ pub(super) enum Cut {
     Angled(f64, f64),
 }
 
+impl Cut {
+    /// The same cut with its lengths `n` times as long.
+    pub(super) fn times(self, n: f64) -> Self {
+        match self {
+            Cut::Round(r) => Cut::Round(r * n),
+            Cut::Straight(a, b) => Cut::Straight(a * n, b * n),
+            Cut::Angled(a, angle) => Cut::Angled(a * n, angle),
+        }
+    }
+}
+
 /// Why a corner can't be made, in words.
 type Refused = &'static str;
 

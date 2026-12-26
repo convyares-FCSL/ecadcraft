@@ -160,12 +160,12 @@ Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotte
 wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
 trunking run, cut-out or dimension has Move, Rotate and Delete.
 
-Typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
-`dimension`, `placefootprint`, `panelmove`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its
-click-based form. A click is read on the face under it, in face millimetres, snapped to the standard's step
-(5 mm) while Snap is on. A typed point (`120,300`) is face millimetres on the plate, or on the door after the
-keyword **Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and
-the door.` Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
+Typing a command's name with no parameters (`rail`, `trunking`, `cutout`, `dimension`, `placefootprint`, `panelmove`,
+`panelrotate`, `removefootprint`, `deletepanelitem`) starts its click-based form. A click is read on the face under
+it, in face millimetres, snapped to the standard's step (5 mm) while Snap is on. The X and Y beside the pointer are
+face millimetres too. A typed point (`120,300`) is face millimetres on the plate, or on the door after the keyword
+**Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and the door.`
+Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
 On another page the forms refuse to start: `Panel items go on a panel layout page.`
 
 - **Rail:** `Rail TS35 × 7.5: first end (on the plate or door)`, then `Second end, or type a length`: click the

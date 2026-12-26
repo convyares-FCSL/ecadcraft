@@ -200,6 +200,10 @@ The value shows beside the pointer and in the bottom bar as you go: `Distance 45
 after the last click, until you begin the next measure or press Esc. On a panel layout it is the true size, whatever the
 page's scale. Nothing is drawn and nothing is recorded, so it works in a project open read-only too.
 
+A length you type is read the same way. On a panel layout, at any scale, `500` typed for a line, a move, a circle's radius or an
+offset is 500 mm on the plate, and the values beside the pointer are the plate's own. On every other page a length is the
+paper's. The height of a text and the thickness of a line are always the printed size.
+
 ## Other keys
 
 | Key | Does |

@@ -211,6 +211,7 @@ impl Interactive for OffsetM {
         let point = |m: &str| Prompt::new(m, Accept::POINT);
         match self.ask {
             Ask::Distance(None) => Prompt::new("Specify offset distance", Accept::POINT_OR_NUMBER)
+                .length()
                 .kw(&["Through", "Erase", "Layer"])
                 .default(last_distance(s).map_or("Through".into(), |d| format!("{d:.4}"))),
             Ask::Distance(Some(a)) => point("Specify second point").base(a),
