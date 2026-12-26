@@ -96,9 +96,11 @@ pub(crate) struct Stand {
     no_sheet_size: bool,
     /// The last id given out, and the component new bodies go into.
     made: i64,
-    active: i64,
+    pub(crate) active: i64,
     /// The body each box feature made.
     features: BTreeMap<i64, String>,
+    /// The box each of them makes, before its component was moved.
+    drawn_as: BTreeMap<i64, Corners>,
     rows: Vec<Row>,
     active_row: i64,
     /// The values the design has now, and whether it has changes its row does not hold.
@@ -309,6 +311,14 @@ impl Stand {
         self.shaped.push(name.into());
     }
 
+    /// Draw a part of one's own, a component with one body that is not a plain box.
+    pub(crate) fn insert_at_top(&mut self, name: &str, body: Corners) {
+        self.add(0, name);
+        self.components.last_mut().unwrap().bodies.push(name.into());
+        self.bodies.insert(name.into(), body);
+        self.shaped.push(name.into());
+    }
+
     pub(crate) fn delete_bodies(&mut self, name: &str) {
         let at = self.at(name);
         for b in std::mem::take(&mut self.components[at].bodies) {
@@ -388,14 +398,41 @@ impl Host for Stand {
                 let active = json!(self.active);
                 self.component(&active).bodies.push(name.clone());
                 self.features.insert(feature, name);
+                self.drawn_as.insert(feature, corners_of(args));
                 json!({"feature": feature})
+            }
+            "component.rename" => {
+                self.component(&args["component"]).name = args["name"].as_str().unwrap().into();
+                json!({})
+            }
+            "body.rename" => {
+                let (from, to) = (args["body"].as_str().unwrap(), args["name"].as_str().unwrap());
+                if self.bodies.contains_key(to) {
+                    return Err(Error::Command { command: command.into(), reason: format!("another body is called `{to}`") });
+                }
+                let to = to.to_string();
+                let block = self.bodies.remove(from).unwrap();
+                self.bodies.insert(to.clone(), block);
+                let named = self.components.iter_mut().flat_map(|c| &mut c.bodies).chain(self.features.values_mut());
+                named.filter(|b| *b == from).for_each(|b| b.clone_from(&to));
+                json!({})
+            }
+            "timeline.inspect" => {
+                let id = args["feature"].as_i64().unwrap();
+                let gone = || Error::Command { command: command.into(), reason: "there is no such feature".into() };
+                let (lo, hi) = self.features.get(&id).and_then(|_| self.drawn_as.get(&id)).ok_or_else(gone)?;
+                json!({"definition": {"corner": lo, "length": hi[0] - lo[0], "width": hi[1] - lo[1], "height": hi[2] - lo[2]}})
             }
             "timeline.edit" | "timeline.delete" => {
                 let id = args["feature"].as_i64().unwrap();
                 let gone = || Error::Command { command: command.into(), reason: "there is no such feature".into() };
                 let body = self.features.get(&id).cloned().ok_or_else(gone)?;
                 if command == "timeline.edit" {
-                    self.bodies.insert(body, corners_of(&args["set"]));
+                    let (is, was) = (corners_of(&args["set"]), self.drawn_as[&id]);
+                    let by = [0, 1, 2].map(|k| self.bodies[&body].0[k] - was.0[k]);
+                    let moved = |p: [f64; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
+                    self.bodies.insert(body, (moved(is.0), moved(is.1)));
+                    self.drawn_as.insert(id, is);
                 } else {
                     self.features.remove(&id);
                     self.bodies.remove(&body);
@@ -721,11 +758,12 @@ fn import_names_every_device_by_tag_and_carries_its_ecad_id() {
 }
 
 #[test]
-fn import_from_the_approved_folder_and_a_second_import_is_refused() {
-    let mut h = Stand::with_files(&[("+CP1.panel.json", &example_text())]);
+fn import_from_the_approved_folder_and_another_panel_is_refused_in_the_same_design() {
+    let other = of_project("prj-00000000000000000000000000000099", Some("Other"));
+    let mut h = Stand::with_files(&[("+CP1.panel.json", &example_text()), ("other.panel.json", &other)]);
     execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string()).unwrap();
-    let again = execute(&mut h, "import", &json!({"file": "+CP1.panel.json"}).to_string());
-    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
+    let again = execute(&mut h, "import", &json!({"file": "other.panel.json"}).to_string());
+    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1") && s.contains("new design")));
 }
 
 /// The person is told which file was asked for and which folder was looked in, as it may not be the one ECAD writes to.
@@ -758,7 +796,10 @@ fn a_successful_import_ends_by_fitting_the_view_and_a_refused_one_leaves_it() {
     let reads = ["storage.get", "component.list", "component.metadata"];
     assert_eq!(h.calls.iter().map(|(c, _)| c.as_str()).rfind(|c| !reads.contains(c)), Some("view.fit"));
     let before = h.calls.len();
-    execute(&mut h, "import", &json!({"exchange": example_text()}).to_string()).unwrap_err();
+    let other = of_project("prj-00000000000000000000000000000099", None);
+    execute(&mut h, "import", &json!({"exchange": other}).to_string()).unwrap_err();
+    // Nor does bringing the panel up to date: the person is looking at something.
+    h.import(&example_text());
     assert!(h.calls[before..].iter().all(|(c, _)| c != "view.fit"));
 }
 
@@ -1193,6 +1234,16 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     }
     h.delete_component("ECAD outline");
     h.drawing(json!({})).unwrap();
+    // The panel again with a device retagged and another resized.
+    let mut newer = example_value();
+    for d in newer["devices"].as_array_mut().unwrap() {
+        if d["tag"] == "-K01" {
+            (d["tag"], d["size"]) = (json!("-K09"), json!([50.0, 90.0, 75.0]));
+        }
+    }
+    h.import(&sealed(newer));
+    assert!(h.calls.iter().any(|(c, _)| c == "component.rename"));
+    h.import(&example_text());
     for entry in ["devices", "goto", "unassign", "assign"] {
         h.selection = vec![json!({"kind": "body", "component": {"id": h.components[h.at("-K01")].id}})];
         execute(&mut h, entry, &json!({"device": "-K01"}).to_string()).unwrap();
@@ -1474,8 +1525,10 @@ fn the_outlines_boxes_are_never_taken_for_the_panel() {
     assert_eq!(devices(&h.drawing(json!({"detail": "full"})).unwrap()).0, before.0);
     h.components[at].parent = 0;
     assert!(!h.suppressed(&[own]), "and it stays their choice");
-    let again = execute(&mut h, "import", &json!({"exchange": example_text()}).to_string());
-    assert!(matches!(again, Err(Error::Unsupported(s)) if s.contains("+CP1")));
+    let boxes = h.bodies.clone();
+    let again = h.import(&with_devices(vec![plate_device(1, [150.0, 300.0], SMALL, 0, false), door_device(2, [300.0, 500.0], SMALL)]));
+    assert_eq!((&again["new"], &again["gone_from_ecad"], &again["missing_in_3d"]), (&json!([]), &json!([]), &json!([])));
+    assert_eq!(h.bodies, boxes);
 }
 
 #[test]

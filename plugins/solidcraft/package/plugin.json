@@ -12,10 +12,12 @@
       "component.create",
       "component.activate",
       "component.list",
+      "component.rename",
       "component.metadata",
       "component.metadata.set",
       "selection.get",
       "select.set",
+      "body.rename",
       "solid.box",
       "solid.cylinder",
       "inspect.measure",
@@ -28,6 +30,7 @@
       "storage.get",
       "storage.set",
       "storage.delete_blob",
+      "timeline.inspect",
       "timeline.edit",
       "timeline.delete",
       "config.table",
@@ -53,7 +56,7 @@
     "entries": [
       {
         "name": "import",
-        "description": "Builds the enclosure and one box per device from the panel exchange file ECAD exported. Use a new design.",
+        "description": "Builds the enclosure and one box per device from the panel exchange file ECAD exported. In the design that holds the panel already it brings in what ECAD changed and moves nothing that is laid out.",
         "effect": "edit",
         "job": true,
         "slots": [{"kind": "ribbon", "name": "Model", "label": "Import panel"}],
@@ -107,7 +110,7 @@
       },
       {
         "name": "send",
-        "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD does not take this file yet.",
+        "description": "Writes how the panel stands in 3D now for ECAD: every place, rail, trunking and cut-out, and a view of each part. A part whose shape is unchanged keeps its view. ECAD's panelfrom3d takes it.",
         "effect": "edit",
         "job": true,
         "slots": [{"kind": "ribbon", "name": "Model", "label": "Send to ECADCraft"}],
@@ -313,9 +316,9 @@
               }}},
               {"widget": {"text": "Last result"}},
               {"widget": {"item-list": {"bind": "/last_run", "on_select": null}}},
-              {"widget": {"text": "Import into a new design. A double-click on a panel imports it too."}},
-              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. ECADCraft does not take that file yet."}},
-              {"widget": {"text": "Send drawing: the way back until then. It draws the plate and the door on a sheet, where your views, dimensions and notes stay."}}
+              {"widget": {"text": "Import into a new design, or again into the panel's own: what is new comes in and nothing you laid out moves. A double-click imports too."}},
+              {"widget": {"text": "Send to ECADCraft: writes where every part stands now and a view of each. In ECADCraft the command panelfrom3d takes it."}},
+              {"widget": {"text": "Send drawing: draws the plate and the door on a sheet, where your views, dimensions and notes stay, for Place drawing and Update drawing in ECADCraft."}}
             ]
           }
         },

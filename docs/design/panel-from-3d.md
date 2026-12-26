@@ -85,7 +85,7 @@ is taken without asking, the questions with their presets, what stays as ECAD ha
 
 | Case | The point of agreement |
 | --- | --- |
-| 3D imported an export made after ECAD's last update, and took this place from it | That place: the file's `agreed` |
+| 3D imported an export made after ECAD's last update, and took this place from it or from an earlier export made after the same update | That place: the file's `agreed` |
 | Anything else: no such export, 3D kept its own place, or the update was undone | `in_3d` in the project |
 
 "After the last update" is when the file's `drawing_taken`, which 3D hands back from the export, is the enclosure's `taken`. That

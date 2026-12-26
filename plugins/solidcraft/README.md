@@ -139,7 +139,8 @@ ECAD makes the locations; the plugin keeps them on the components and writes the
 | `ecad.location`, `ecad.location_id` | a device | Its own location: the full designation (`+CP1+DOOR`) and its ECAD id (`loc-…`) |
 | `ecad.face` | a device | Where the import put it: `plate`, `door` or `not in panel` |
 | `ecad.placeholder` | a device with no size | Why it is a 50 mm cube. While it is one and holds no model, `send` gives its place and no size |
-| `ecad.turn` | a device the import made | The turn its box was made at |
+| `ecad.turn` | a device | The turn its box was made at, or, linked by hand, the one ECAD had it at then |
+| `ecad.box` | a device or a run the import made | The feature that makes its box, and the sides it was given, by which a box nobody changed is known |
 | `ecad.base` | a device linked by hand | How it stood when it was linked, from which its turn is counted |
 | `ecad.run`, `ecad.run_of` | a rail or trunking run | Its ECAD id (`pni-…`), and the component it was made for, so a copy is known by being another |
 | `ecad.run_type` | a rail or trunking run | The rail's profile or the trunking's style |
@@ -152,6 +153,20 @@ ECAD makes the locations; the plugin keeps them on the components and writes the
 - A location is not read for its parts: a cabinet may be at `+CP1` or at `+CP1+A`, and cabinets are never taken to belong together
   because their names start alike.
 - A design imported from an older export has none of this: its drawing is refused, asking for a new export and a new design.
+
+### Importing again
+
+In the design that holds the panel already, the three imports bring it up to date with the newer export, as one undo step (`again.rs`):
+
+- **What stands in 3D stays where it stands.** Only a box still in the row beside the enclosure, exactly where the import put it, goes to the
+  place ECAD has given its device since.
+- New devices, runs, cut-outs and a new door are made as in a first import, measured from the plate and the door as they stand now.
+- A device's new tag becomes the name of its component, unless you gave that a name of your own. Its location follows. So does its part number,
+  unless the component has another one than was exported before.
+- A box you gave no size and put no model beside takes ECAD's new size about its own middle, with its back where it is. A run does so from its beginning.
+- What you deleted in 3D is not made again. What ECAD no longer has is not deleted. Both are named, as are the places, sizes and cut-outs
+  in which the two differ, and an enclosure, plate or door of another size, which stays.
+- An export of another panel is refused.
 
 ### Linking a device by hand
 
@@ -259,7 +274,7 @@ the run's commands, SolidCraft's own sheet shows none and the message says so; E
 ## Run
 
 In a new design: open the workspace **ECAD**, pick a panel in the list, **Import selected**, lay the panel out, then **Send the
-drawing to ECAD** (or **Send to ECADCraft**, once ECAD takes its file). **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
+drawing to ECAD** (or **Send to ECADCraft**, for the command `panelfrom3d`). **Import a panel from ECAD** does without the list. Both are in the Plugins menu, in the Model tab's Plugins group (**Import panel** and **Send drawing**) and in the workspace
 **ECAD**, beside Design and Render in the workspace switcher. A plugin cannot add a tab of its own to Design. The workspace holds the two
 commands, SolidCraft's browser, the panel **ECAD Panel** with the list of panels waiting and the last result, and along the bottom the panel **ECAD Devices**. The manifest declares
 them, and the plugin returns the same declaration, as SolidCraft compares the two; it is written out in `panels.rs`, as reading it from the manifest on every run

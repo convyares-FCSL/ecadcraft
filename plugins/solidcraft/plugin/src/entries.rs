@@ -2,13 +2,15 @@
 //!
 //! # Semantics
 //! - **import** reads one panel exchange file from the approved folder: the one named, or with no name the newest in the list
-//!   ECADCraft keeps there (`waiting`); `import-selected` takes the row picked in the table of them. It refuses a design that already holds an imported panel, makes
+//!   ECADCraft keeps there (`waiting`); `import-selected` takes the row picked in the table of them. In a design that holds the panel already it
+//!   brings that up to date (`again`). In any other it makes
 //!   every component of [`layout::plan`] (a component per part, its boxes, its properties) and keeps a summary
 //!   of the export in the design's plugin data: the exchange file's version, the fingerprint, the enclosure, the plate and door
 //!   and each device's id, enclosure, location, tag, description, place, size and part, the runs and cut-outs, and the place in the folder it was read from. Every component carries `ecad.role` and
 //!   `ecad.enclosure` (the cabinet's ECAD id); a device's also `ecad.device` (its ECAD id), `ecad.location` and
 //!   `ecad.location_id` (its own location's full designation and ECAD id), `ecad.face` (where the import put it; the drawing
-//!   does not read it), `ecad.turn` (the turn its box was made at) and, for a 50 mm placeholder, `ecad.placeholder`. A rail's or trunking run's has `ecad.run` (its ECAD id),
+//!   does not read it), `ecad.turn` (the turn its box was made at) and, for a 50 mm placeholder, `ecad.placeholder`. A device's and a run's has `ecad.box`, the
+//!   feature that makes its box and the sides it was given. A rail's or trunking run's has `ecad.run` (its ECAD id),
 //!   `ecad.run_of` (the component itself, so that a copy is known by being another) and `ecad.run_type`. Cut-outs are holes in the plate and the door.
 //!   One run is one undo step. It ends by fitting the view, as the panel is far larger than what a new design shows.
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines follow the 3D
@@ -44,6 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::again;
 use crate::design::{self, Built, Design};
 use crate::drawing_map::{BuiltDevice, DxfMark, Home, LooksAt, Map, MapDevice, MapView, State};
 use crate::dxf_tags::{self, Tag};
@@ -119,7 +122,7 @@ fn role_word(r: &Role) -> &'static str {
     }
 }
 
-fn face_word(f: Option<Face>) -> &'static str {
+pub(crate) fn face_word(f: Option<Face>) -> &'static str {
     f.map_or("not in panel", Face::word)
 }
 
@@ -171,7 +174,7 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<(Exchange, Option<Place
 }
 
 /// Device `d` as the export gives it.
-fn exported(d: &exchange::Device) -> State {
+pub(crate) fn exported(d: &exchange::Device) -> State {
     State {
         placement: d.placement.as_ref().map(|p| (p.face, p.at, p.rail.clone())),
         size: d.size,
@@ -180,15 +183,21 @@ fn exported(d: &exchange::Device) -> State {
     }
 }
 
-/// What the design keeps of the export it was built from and of where its files are.
-fn summary(x: &Exchange, place: Option<&Place>) -> Value {
+/// What the design keeps of the export it was built from and of where its files are. Each `agreed` is the place in this export, as a
+/// first import takes them all.
+pub(crate) fn summary(x: &Exchange, place: Option<&Place>) -> Value {
     let devices: Vec<Value> = (x.devices.iter())
-        .map(|d| json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "description": d.description, "exported": exported(d).to_json(), "turn": d.placement.as_ref().map(|p| p.turn)}))
+        .map(|d| {
+            let agreed = d.placement.as_ref().map(|p| json!({"face": p.face.word(), "at": p.at, "turn": p.turn}));
+            let turn = d.placement.as_ref().map(|p| p.turn);
+            json!({"id": d.id, "enclosure": d.enclosure, "location": d.location, "tag": d.tag, "description": d.description, "exported": exported(d).to_json(), "turn": turn, "agreed": agreed})
+        })
         .collect();
     let part = |p: &exchange::Part| json!({"manufacturer": p.manufacturer, "manufacturer_part_no": p.manufacturer_part_no});
     let runs = x.runs.iter().map(|r| match r {
         Run::Rail { id, face, from, axis, part: p, .. } | Run::Trunking { id, face, from, axis, part: p, .. } => {
-            json!({"id": id, "agreed": {"face": face.word(), "from": from, "axis": axis.word()}, "part": part(p)})
+            let at = json!({"face": face.word(), "from": from, "axis": axis.word()});
+            json!({"id": id, "exported": at, "agreed": at, "part": part(p)})
         }
     });
     let cut_outs = x.cut_outs.iter().map(|c| json!({"id": c.id, "agreed": {"face": c.face.word(), "at": c.at}, "shape": c.shape.to_json()}));
@@ -210,11 +219,6 @@ fn summary(x: &Exchange, place: Option<&Place>) -> Value {
     })
 }
 
-/// The summary of the panel this design holds, if it holds one.
-fn stored(host: &mut dyn Host) -> Result<Option<Value>, Error> {
-    Ok(Some(document(host)?["panel"].take()).filter(Value::is_object))
-}
-
 /// Everything the plugin keeps in the design: `panel` (the export it was built from), `drawings` (one per detail) and
 /// `outline` (its component).
 pub(crate) fn document(host: &mut dyn Host) -> Result<Value, Error> {
@@ -233,16 +237,78 @@ pub fn import_selected(host: &mut dyn Host, params: &Value) -> Result<Value, Err
     }
 }
 
-/// `import`: build the panel of one exchange file.
+/// A component made for one piece of the panel.
+pub(crate) struct Made {
+    pub(crate) component: Value,
+    /// How many of its holes could not be cut.
+    pub(crate) uncut: usize,
+}
+
+/// Make `piece` in the component `parent`, with what it is in its properties. It is the active component afterwards.
 ///
 /// # Errors
-/// `invalid-input` for a missing or broken file; `unsupported` for a design that already holds an imported
+/// Whatever a command refuses, but a hole that cuts nothing.
+pub(crate) fn make(host: &mut dyn Host, piece: &layout::Piece, enclosure: &str, parent: &Value) -> Result<Made, Error> {
+    let made = host.run("component.create", &json!({"name": piece.name, "parent": parent, "activate": true}))?;
+    let component = made.get("component").cloned().ok_or_else(|| Error::command("component.create", "its reply names no component"))?;
+    let mut feature = None;
+    for b in &piece.blocks {
+        let s = sides(b);
+        let made =
+            host.run("solid.box", &json!({"length": s[0], "width": s[1], "height": s[2], "corner": b.min, "name": b.name, "body_name": b.name}))?;
+        feature = feature.or(made["feature"].as_i64().map(|f| (f, s)));
+    }
+    let mut uncut = 0;
+    if let Some(b) = piece.blocks.first() {
+        for hole in &piece.holes {
+            uncut += usize::from(!cut(host, b, hole)?);
+        }
+    }
+    let mut props = json!({"ecad.role": role_word(&piece.role), "ecad.enclosure": enclosure});
+    match &piece.role {
+        Role::Run { id, run_type, .. } => {
+            props["ecad.run"] = json!(id);
+            props["ecad.run_of"] = json!(component.to_string());
+            props["ecad.run_type"] = json!(run_type);
+        }
+        Role::Device { id, location, face, turn, placeholder } => {
+            props["ecad.device"] = json!(id);
+            props["ecad.location"] = json!(location.designation);
+            props["ecad.location_id"] = json!(location.id);
+            props["ecad.face"] = json!(face_word(*face));
+            props["ecad.turn"] = json!(turn.to_string());
+            if *placeholder {
+                props["ecad.placeholder"] = json!(format!("no datasheet size: a {} mm placeholder", layout::PLACEHOLDER_MM));
+            }
+        }
+        _ => feature = None,
+    }
+    if let Some((feature, size)) = feature {
+        props["ecad.box"] = json!(design::box_text(feature, size));
+    }
+    let mut meta = json!({"component": component, "properties": props});
+    if let Some(pn) = &piece.manufacturer_part_no {
+        meta["part_number"] = json!(pn);
+    }
+    host.run("component.metadata.set", &meta)?;
+    Ok(Made { component, uncut })
+}
+
+/// The sides `b` is made with.
+pub(crate) fn sides(b: &Block) -> [f64; 3] {
+    b.size().map(|v| v.max(MIN_SIDE_MM))
+}
+
+/// `import`: build the panel of one exchange file, or bring the design that holds it up to date (`again`).
+///
+/// # Errors
+/// `invalid-input` for a missing or broken file; `unsupported` for a design that holds another
 /// panel or a panel too large for one run; whatever a command refuses.
 pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let (x, place) = source(host, params)?;
-    if let Some(p) = stored(host)? {
-        let loc = p["location"].as_str().unwrap_or("?");
-        return Err(Error::Unsupported(format!("this design already holds panel {loc} imported from ECAD: import into a new design")));
+    let document = document(host)?;
+    if document["panel"].is_object() {
+        return again::update(host, &x, place.as_ref(), document);
     }
     let plan = layout::plan(&x);
     let needed = 4 + REPORTS + plan.pieces.iter().map(|p| 2 + p.blocks.len() + p.holes.len()).sum::<usize>();
@@ -267,39 +333,13 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             host.progress(i as f32 / total as f32, &piece.name);
         }
         let parent = if matches!(piece.role, Role::Run { .. }) { runs_in.clone() } else { json!(0) };
-        let made = host.run("component.create", &json!({"name": piece.name, "parent": parent, "activate": true}))?;
-        let component = made.get("component").cloned().ok_or_else(|| Error::command("component.create", "its reply names no component"))?;
-        for b in &piece.blocks {
-            let s = b.size().map(|v| v.max(MIN_SIDE_MM));
-            host.run("solid.box", &json!({"length": s[0], "width": s[1], "height": s[2], "corner": b.min, "name": b.name, "body_name": b.name}))?;
-        }
-        if let Some(b) = piece.blocks.first() {
-            for hole in &piece.holes {
-                match cut(host, b, hole) {
-                    Ok(()) => {}
-                    // One past the edge of the plate cuts nothing.
-                    Err(Error::Command { .. }) => no_hole += 1,
-                    Err(e) => return Err(e),
-                }
-            }
-        }
-        let mut props = json!({"ecad.role": role_word(&piece.role), "ecad.enclosure": x.enclosure.id});
+        let made = make(host, piece, &x.enclosure.id, &parent)?;
+        no_hole += made.uncut;
         if matches!(piece.role, Role::Runs(_)) {
-            runs_in = component.clone();
+            runs_in = made.component;
         }
-        if let Role::Run { id, run_type, .. } = &piece.role {
-            props["ecad.run"] = json!(id);
-            props["ecad.run_of"] = json!(component.to_string());
-            props["ecad.run_type"] = json!(run_type);
-        }
-        if let Role::Device { id, location, face, turn, placeholder } = &piece.role {
-            props["ecad.device"] = json!(id);
-            props["ecad.location"] = json!(location.designation);
-            props["ecad.location_id"] = json!(location.id);
-            props["ecad.face"] = json!(face_word(*face));
-            props["ecad.turn"] = json!(turn.to_string());
+        if let Role::Device { face, placeholder, .. } = &piece.role {
             if *placeholder {
-                props["ecad.placeholder"] = json!(format!("no datasheet size: a {} mm placeholder", layout::PLACEHOLDER_MM));
                 placeholders.push(piece.name.clone());
             }
             match face {
@@ -307,11 +347,6 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
                 None => unplaced.push(piece.name.clone()),
             }
         }
-        let mut meta = json!({"component": component, "properties": props});
-        if let Some(pn) = &piece.manufacturer_part_no {
-            meta["part_number"] = json!(pn);
-        }
-        host.run("component.metadata.set", &meta)?;
     }
     host.run("component.activate", &json!({"component": 0}))?;
     host.run("storage.set", &json!({"document": {"panel": summary(&x, place.as_ref())}}))?;
@@ -349,8 +384,11 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     }))
 }
 
-/// Cut `hole` through `face`, the box of the plate or the door.
-fn cut(host: &mut dyn Host, face: &Block, hole: &Hole) -> Result<(), Error> {
+/// Cut `hole` through `face`, the box of the plate or the door. Whether it cut anything: one past the edge does not.
+///
+/// # Errors
+/// What stops the run.
+pub(crate) fn cut(host: &mut dyn Host, face: &Block, hole: &Hole) -> Result<bool, Error> {
     let ([x, z], start, depth) = (hole.at, face.min[1] - 1.0, face.size()[1] + 2.0);
     let made = json!({"operation": "cut", "targets": [face.name], "name": "ECAD cut-out"});
     let (command, shape) = match hole.shape {
@@ -361,7 +399,11 @@ fn cut(host: &mut dyn Host, face: &Block, hole: &Hole) -> Result<(), Error> {
     if let (Value::Object(args), Value::Object(shape)) = (&mut args, shape) {
         args.extend(shape);
     }
-    host.run(command, &args).map(|_| ())
+    match host.run(command, &args) {
+        Ok(_) => Ok(true),
+        Err(Error::Command { .. }) => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /// Every device of the export kept in `panel` ([`summary`]), with its state in 3D now: its box on the face it stands

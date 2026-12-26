@@ -78,10 +78,11 @@ Below the design, the panel **ECAD Devices** lists [every device and the part it
    A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
    on the enclosure's floor line, 20 mm right of it. Each rail and trunking run is a part of its own. The cut-outs you drew on the plate and the
    door are holes in them. A device's own cut-out, from its datasheet, is not made, as the hole would stay behind when you move the
-   device; the message counts those. A design that already holds an
-   imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
+   device; the message counts those. A file whose ids, rails or sizes are not as ECAD writes
    them is refused in words. So is a file from an older ECAD, and a drawing of a panel imported from one: export the panel
    again and import it into a new design. The view is fitted to the panel when it is built.
+
+   **When ECAD changes**, run Export for 3D again and import the panel into the same design. [What you laid out stays](#import-again).
 
    **Import a panel from ECAD** in the menus does the same without the list: with its one field empty it takes the panel exported last, and
    says which project and panel that was. The field takes another panel's file from the folder (`Pump station 0a1b2c3d4e5f/+CP1.panel.json`).
@@ -261,6 +262,24 @@ is refused and nothing is written: put its model back in `Mounting plate` or `Do
 Then place the drawing in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's `import-text`, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the
 reply's `dxf` and `map` to `underlay`.
+
+## Import again
+
+Import a panel into the design that holds it already whenever ECAD has changed. It is one step to undo, and the message says what it did:
+
+`Brought panel +CP1 up to date, and moved nothing that is laid out: -K06, -K07 are new; -K07 has no place in ECADCraft yet and stands beside the enclosure; -K02 is -K12 now; -K03 was moved in ECADCraft and stays where it is here.`
+
+| In ECAD | In the 3D design |
+| --- | --- |
+| A new device, rail, trunking run or cut-out | Made at its place, or beside the enclosure when it has none |
+| A new tag or location | The part takes it, with its model. A component you named yourself keeps that name |
+| A place moved | The part stays. Only a box still waiting beside the enclosure goes to its place |
+| A new size | A plain box takes it, about its middle. A model stays, and is named |
+| Another part number | Written on the part, and named so that you check its model. One you typed in 3D stays |
+| Deleted | The part stays and is named: delete it if it should go |
+| The enclosure, plate or door with another size | Stays, and is named |
+
+A part you deleted in 3D is not made again; it is named. Another panel's export is refused: one design holds one cabinet.
 
 ## Update a panel by command
 
