@@ -50,6 +50,7 @@ fn line_fill(doc: &Document, line: &str) -> Fill {
 fn upstream_fill(d: &Device) -> Fill {
     match d.of {
         Upstream::Incoming => Fill::Word(super::upstream::INCOMING),
+        _ if !d.together.is_empty() => Fill::names(d.together.iter().map(|p| About::Device(p.device)), d.tag.clone()),
         of => Fill::names(of.device().map(About::Device), d.tag.clone()),
     }
 }
@@ -63,12 +64,14 @@ fn under(d: &Device, limit: &Limit) -> Sentence {
             Some(b) => Sentence::new("{who} carries {iz} A; the breakers it feeds from {device} are {amps} A together: {breakers}")
                 .with("breakers", breakers(b)),
             None if d.of.device().is_none() => Sentence::new("{who} carries {iz} A; {device} is protected at {amps} A"),
+            None if !d.together.is_empty() => Sentence::new("{who} carries {iz} A; {device} feed it at once, {amps} A together"),
             None => Sentence::new("{who} carries {iz} A; {device} is {amps} A"),
         }
         .with("device", upstream_fill(d));
     };
     let of = match &limit.breakers {
         Some(b) => Sentence::new("the {whole} A of the breakers it feeds ({breakers})").with("breakers", breakers(b)),
+        None if !d.together.is_empty() => Sentence::new("the {whole} A of {device} together").with("device", upstream_fill(d)),
         None => Sentence::new("{device}'s {whole} A").with("device", upstream_fill(d)),
     };
     if share.taken_as_equal {
@@ -137,10 +140,15 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let (Some(l), Some(d), Some(a)) = (r.load.as_ref(), dev, i_n) else { continue };
                 row(
                     CheckKind::RatingLoadOver,
-                    if l.whole {
-                        Sentence::new("{who} load {load} A is above {device}'s {amps} A")
-                    } else {
-                        Sentence::new("{who} load is at least {load} A, the loads whose current is known; above {device}'s {amps} A")
+                    match (l.whole, d.together.is_empty()) {
+                        (true, true) => Sentence::new("{who} load {load} A is above {device}'s {amps} A"),
+                        (true, false) => Sentence::new("{who} load {load} A is above the {amps} A of {device} together"),
+                        (false, true) => {
+                            Sentence::new("{who} load is at least {load} A, the loads whose current is known; above {device}'s {amps} A")
+                        }
+                        (false, false) => Sentence::new(
+                            "{who} load is at least {load} A, the loads whose current is known; above the {amps} A of {device} together",
+                        ),
                     }
                     .also(if l.whole { "" } else { KNOWN_LOADS_ONLY })
                     .with("who", who.clone())
@@ -154,7 +162,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let Ok(v) = &r.voltdrop else { continue };
                 use super::circuit::{Larger, RestsOn};
                 // The device whose rating it rests on is the one that protects it.
-                let protects = |tag: &String| Fill::names(dev.and_then(|d| d.of.device()).map(About::Device), tag.clone());
+                let protects = |tag: &String| dev.map_or_else(|| Fill::own(tag.clone()), upstream_fill);
                 let said = match (&v.rests_on, v.larger) {
                     (RestsOn::KnownLoads, _) => Sentence::new(
                         "{who} drops at least {percent} % at {amps} A, the loads whose current is known; limit {limit} %",
@@ -219,6 +227,19 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 .with("a", Fill::name(About::Device(a.0), a.1.clone()))
                 .with("b", Fill::name(About::Device(b.0), b.1.clone()));
                 row(CheckKind::RatingTwoDevices, said, None);
+            }
+            Issue::AtOnce => {
+                let Some(d) = dev else { continue };
+                let said = match d.amps {
+                    Some(x) if d.together.iter().all(|p| p.amps.is_some()) => {
+                        Sentence::new("{who} is fed by {devices} at once; sized for {amps} A, all of them together")
+                            .with("amps", crate::devices::ratings::dataset::fmt_num(x))
+                    }
+                    Some(x) => Sentence::new("{who} is fed by {devices} at once; sized for {amps} A, the ratings that are known together")
+                        .with("amps", crate::devices::ratings::dataset::fmt_num(x)),
+                    None => Sentence::new("{who} is fed by {devices} at once"),
+                };
+                row(CheckKind::RatingTwoDevices, said.with("who", who.clone()).with("devices", upstream_fill(d)), None);
             }
             // The bound, said in words.
             Issue::NoDevice(true) => row(

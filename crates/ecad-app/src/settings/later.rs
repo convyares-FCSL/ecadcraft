@@ -60,6 +60,8 @@ impl Entry {
             "forward" => tr!("keys.name.forward"),
             "fit" => tr!("settings.later.fit_the_sheet"),
             "zoom_selection" => tr!("shell.ribbon.zoom_to_selection"),
+            "check.next" => tr!("keys.name.next_check"),
+            "check.previous" => tr!("keys.name.previous_check"),
             "saving" => tr!("settings.later.how_your_work_is_kept"),
             "zoom_ui" => tr!("settings.later.interface_larger_or_smaller"),
             "escape" => tr!("settings.later.cancel_or_leave_settings"),

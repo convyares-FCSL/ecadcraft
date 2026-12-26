@@ -5,8 +5,9 @@
 //! - Which point is + and which is − is each point's stored polarity, never its label. A point with none is not judged.
 //! - What a point is on is the potential its net names, else the one it comes to through terminals, plugs, fuses and
 //!   breakers. A contact is not crossed: what it switches may be reversed on purpose (a DC motor's reversing contacts).
-//! - The + is wrong on a return and the − on a line, by the kind the potentials table gives them. A potential with no kind,
-//!   an earth, one with an AC supply, one left out of the checks and a net that comes to both kinds say nothing.
+//! - The + is wrong on a return and the − on a line, by the kind the potentials table gives them. A line whose supply is
+//!   below zero (`-15 V DC`) is the other way round: the − belongs on it, with the + on the return. A potential with no
+//!   kind, an earth, one with an AC supply, one left out of the checks and a net that comes to both kinds say nothing.
 //! - A − on one line with the + on another is a supply on top of another or a load between two lines, not a fault.
 //! - One row per device, with both points in it when both are wrong: it is one mistake.
 //! - Points joined to each other are the short's row ([`super::miswired`]), not one here.
@@ -18,14 +19,12 @@ use ecad_model::{DeviceType, Polarity};
 use super::miswired::{device_shorts, net_of};
 use super::places::connection_point_place;
 use super::*;
-use crate::circuits::trace::{MAX_TRACE_NETS, Step, pair, step};
+use crate::circuits::trace::{MAX_TRACE_NETS, Step, across_pole, step};
 use crate::devices::traits::Protects;
 
 /// The points on the other side of `t` in what always conducts: a terminal, a plug, a fuse or a breaker.
 fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
-    let labelled = |l: &str| doc.connection_points_of(c).filter(|(_, y)| y.label.as_deref() == Some(l)).map(|(id, _)| id).collect();
-    let label = x.label.as_deref().unwrap_or("");
+    let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Vec::new() };
     match doc.devices().get(&c).map(|d| &d.device_type) {
         Some(DeviceType::TerminalStrip(_)) => crate::terminal_strips::terminal_blocks::positions(doc, c)
             .into_iter()
@@ -39,23 +38,33 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
             if p.kind().by_output() {
                 // Every output is fed from its one + point.
                 let feeds = |y: &ecad_model::ConnectionPoint| y.polarity == Some(Polarity::Plus);
-                let way = p.load_side(label);
+                let way = doc.load_side(t);
                 doc.connection_points_of(c).filter(|(_, y)| way && feeds(y)).map(|(id, _)| id).collect()
             } else {
-                pair(label).map(|o| labelled(&o)).unwrap_or_default()
+                across_pole(doc, c, t)
             }
         }
         _ => Vec::new(),
     }
 }
 
-/// The potential point `t` is on, as its name and whether it is a line; none when that can't be told. The nets read are
-/// added to `nets`.
-fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) -> Option<(String, bool)> {
+/// Where a potential is against the return.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Level {
+    /// A line with a negative supply.
+    Below,
+    Return,
+    /// Any other line.
+    Above,
+}
+
+/// The potential point `t` is on, as its name and its level; none when that can't be told. The nets read are added to
+/// `nets`.
+fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) -> Option<(String, Level)> {
     let table = &doc.settings().wiring;
     let mut next = vec![net_of(doc, t)?.0];
     let mut seen = BTreeSet::new();
-    let mut found: Option<(String, bool)> = None;
+    let mut found: Option<(String, Level)> = None;
     while let Some(id) = next.pop() {
         if !seen.insert(id) {
             continue;
@@ -74,15 +83,16 @@ fn pole_of(doc: &Document, t: ConnectionPointId, nets: &mut BTreeSet<NetKey>) ->
         if on.mixed || !row.checked || matches!(row.supply, Some(Supply::Ac1 { .. } | Supply::Ac3 { .. })) {
             return None;
         }
-        let line = match row.kind? {
-            PotentialKind::Line => true,
-            PotentialKind::Return => false,
+        let level = match row.kind? {
+            PotentialKind::Line if row.supply.is_some_and(|s| s.is_negative()) => Level::Below,
+            PotentialKind::Line => Level::Above,
+            PotentialKind::Return => Level::Return,
             PotentialKind::Earth => return None,
         };
-        if found.as_ref().is_some_and(|f| f.1 != line) {
+        if found.as_ref().is_some_and(|f| f.1 != level) {
             return None;
         }
-        found.get_or_insert((name, line));
+        found.get_or_insert((name, level));
     }
     found
 }
@@ -93,17 +103,25 @@ pub(super) fn reversed(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<Net
     if !crate::devices::polarity::has_polarity(doc, c) {
         return (Vec::new(), nets);
     }
-    let mut on: Vec<(ConnectionPointId, Polarity, String, bool)> = Vec::new();
+    let mut on: Vec<(ConnectionPointId, Polarity, String, Level)> = Vec::new();
     for (t, x) in doc.connection_points_of(c) {
         if let Some(polarity) = x.polarity
-            && let Some((name, line)) = pole_of(doc, t, &mut nets)
+            && let Some((name, level)) = pole_of(doc, t, &mut nets)
         {
-            on.push((t, polarity, name, line));
+            on.push((t, polarity, name, level));
         }
     }
-    let plus = on.iter().find(|(_, p, _, line)| *p == Polarity::Plus && !line);
-    let minus = on.iter().find(|(_, p, name, line)| {
-        *p == Polarity::Minus && *line && !on.iter().any(|(_, q, other, line)| *q == Polarity::Plus && *line && other != name)
+    let any = |polarity: Polarity, at: &dyn Fn(&str, Level) -> bool| on.iter().any(|(_, p, name, level)| *p == polarity && at(name, *level));
+    let plus = on.iter().find(|(_, p, _, level)| {
+        *p == Polarity::Plus
+            && match level {
+                Level::Return => !any(Polarity::Minus, &|_, l| l == Level::Below),
+                Level::Below => any(Polarity::Minus, &|_, l| l != Level::Below),
+                Level::Above => false,
+            }
+    });
+    let minus = on.iter().find(|(_, p, name, level)| {
+        *p == Polarity::Minus && *level == Level::Above && !any(Polarity::Plus, &|other, l| l == Level::Above && other != name)
     });
     let Some(first) = plus.or(minus) else { return (Vec::new(), nets) };
     if device_shorts(doc, c).iter().any(|r| matches!(r.kind, Kind::LoadShorted | Kind::SupplyShorted)) {

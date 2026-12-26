@@ -1377,6 +1377,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("networkconnection", "Properties' Network connections section adds, changes and removes them"),
     ("networkcable", "a port's Cable to list in Properties' Network connections section joins two ports"),
     ("pointrole", "the Symbol panel's Connection points rows set it"),
+    ("poles", "the Checks screen: the buttons on a protective device with no poles marked"),
     ("pointwires", "the Symbol panel's Connection points rows set it"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),

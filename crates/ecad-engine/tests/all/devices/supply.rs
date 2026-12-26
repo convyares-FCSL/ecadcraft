@@ -170,7 +170,7 @@ fn a_single_phase_motor_on_a_supply_without_neutral_voltage_is_a_row() {
     let doc = h.doc();
     let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
         .into_iter()
-        .find(|(t, _, _)| doc.connection_points().get(t).and_then(|x| x.device()) == Some(m))
+        .find(|(t, _, _)| doc.connection_points().get(t).is_some_and(|x| x.device() == Some(m) && !x.protective_earth))
         .map(|(_, _, p)| p)
         .unwrap();
     let w: ecad_model::WireId = id(&h.wire_pp(&[(at.x, at.y), (at.x, at.y + 40.0)]).unwrap(), "wire");

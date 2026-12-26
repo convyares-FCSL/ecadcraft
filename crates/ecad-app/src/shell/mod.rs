@@ -32,6 +32,7 @@ pub(crate) mod clicks;
 pub mod compare;
 pub(crate) mod conflicts;
 pub mod connector;
+pub mod copies;
 pub(crate) mod dialogs;
 pub(crate) mod drawer;
 pub(crate) mod empty;
@@ -266,6 +267,8 @@ pub struct Shell {
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,
+    /// The field PLC ▸ Network's buttons go to in Properties, until it is drawn.
+    pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
     /// Compare revisions, while it is open.
@@ -329,6 +332,7 @@ impl Shell {
             panels: crate::panels::PanelsView::default(),
             lib_parts: crate::library::parts::PartsView::default(),
             lib_images: crate::library::images::ImagesView::default(),
+            network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
             compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
@@ -694,7 +698,6 @@ impl App {
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
             Workspace::Panels if tab == Tab::ThreeD && self.shell.no_drawing && self.project_open() => self.three_d_card(ui, slots.main),
-            w if !w.shows_page(tab) => crate::shell::empty::not_built(ui, slots.main, w, tab),
             Workspace::Panels if self.shell.no_panel_page => crate::shell::empty::no_panel_page(ui, slots.main),
             _ => {}
         }
@@ -717,6 +720,15 @@ impl App {
 
     /// Open the Checks screen: every check in the project (the bottom bar's counter, Home's Fix checks).
     pub fn show_checks(&mut self) {
+        self.panel.checks.set_page(None);
+        self.show_project_tab(ListsView::Checks);
+    }
+
+    /// Open the Checks screen on the checks of the page shown.
+    pub(crate) fn show_page_checks(&mut self) {
+        let page = self.panel.active;
+        let named = page.and_then(|p| self.read_doc(|doc| (p, crate::checks::panel::page_name(doc, p))));
+        self.panel.checks.set_page(named);
         self.show_project_tab(ListsView::Checks);
     }
 

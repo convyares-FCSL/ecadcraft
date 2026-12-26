@@ -8,7 +8,7 @@ Open the project again as usual. What was not yet in the file is put back, chang
 with its undo history. The command line says how many changes there were. If you do not want them, undo them.
 
 **A project that had no file yet** opens again by itself at the next start of `ecad-desktop` (with no project
-named). It gets a file in the default projects folder, `Untitled.ecad` or the next free name, and a message says where.
+named). It gets a file in the folder for new projects, `Untitled.ecad` or the next free name, and a message says where.
 
 ## What you can expect
 
@@ -36,6 +36,25 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
   in the settings folder is found only on the computer that made it.
 - **After Save As** the changes you make are in the new file's journal, never in the old one's.
 
+## Daily copies
+
+ECAD keeps a copy of a project for each of the last seven days you opened it, in a folder of its own on this computer.
+
+- **The copy is made after the project is open**, once a day, and nothing waits for it. It holds what the file held then. It
+  is checked before the oldest copy goes.
+- **When a file cannot be read**, because it is damaged, empty or gone, ECAD shows the days it has copies of. The one you
+  choose opens as a new file beside the old one, `Panel A (copy of 2026-12-25).ecad`, or in the folder for new projects when
+  that folder cannot be written. The old file is never changed.
+- **When only part of a file is lost**, the rest opens read-only as before, and the copies are offered too.
+- **Settings ▸ Projects and copies** sets how many days are kept, 3, 7, 14 or 30, and the folder. Copies already made stay in the
+  folder they are in.
+- ECAD deletes only copies that it made there itself. In your own folders it deletes nothing.
+- A copy that cannot be made, for example on a full disk, is said once at the command line. The project is not affected.
+
+Limits: a project opened read-only is not copied, and neither is one that has no file yet. The copies belong to the file's
+place: after you move or rename a project, new copies are made for the new place and the earlier ones are not offered there. A copy
+is on this computer only, so it does not replace a backup of your disk.
+
 ## The files
 
 | File | What it is |
@@ -43,6 +62,7 @@ named). It gets a file in the default projects folder, `Untitled.ecad` or the ne
 | `<name>.ecad.journal` | Changes on their way into the file; gone when the file has them |
 | `<name>.ecad.journal.refused` | A journal, or a part of one, that could not be used, kept for inspection |
 | `recovery/<project ID>.journal` in the settings folder | The same for a project with no file yet, or whose folder cannot be written or whose drive is away |
+| `copies/<name>-<number>/<date>.ecad` in the settings folder | The [daily copies](#daily-copies) of one project, with `copies.json`, the list of them |
 
 Leave them where they are while ECAD runs. A `.refused` file can be deleted at any time.
 

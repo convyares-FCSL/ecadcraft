@@ -5,7 +5,7 @@
 //! from the load tree it keeps in another ([`PowerView`]).
 
 use super::cables::{cable_checks_in, reference_checks};
-use super::devices::component_checks_in;
+use super::devices::{component_checks_in, motor_supply, no_poles};
 use super::grid::{Cell, Grid};
 use super::miswired::{connectors_on, dead_ends, device_shorts, on_twice, strip_links, strips_on};
 use super::nets::{aid_checks, conductor_checks, connection_point_checks, net_checks, page_checks, route_checks};
@@ -128,6 +128,8 @@ impl Checks {
             ch.set_shorts(doc, *c);
             ch.set_traced(Key::DeadEnd(*c), dead_ends(doc, *c));
             ch.set_traced(Key::Reversed(*c), reversed(doc, *c));
+            ch.set(Key::Poles(*c), no_poles(doc, *c));
+            ch.set_traced(Key::MotorSupply(*c), motor_supply(doc, *c));
             ch.set_traced(Key::StripLinks(*c), strip_links(doc, *c));
         }
         for a in doc.aids().keys() {
@@ -508,17 +510,6 @@ impl Checks {
         for t in &points {
             self.set(Key::ConnectionPoint(*t), connection_point_checks(doc, *t));
         }
-        // A motor's supply follows the potentials of its nets: the motors on the nets checked again.
-        let mut devices = scope.devices.clone();
-        for id in &nets {
-            for t in conn.net(*id).into_iter().flat_map(|n| n.connection_points.iter()) {
-                if let Some(c) = doc.connection_points().get(t).and_then(|x| x.device())
-                    && crate::devices::supply::motor_of(doc, c).is_some()
-                {
-                    devices.insert(c);
-                }
-            }
-        }
         // Wiring across a device follows its points' nets: a device with two points on a net checked again, a connector
         // with one, a device touched itself or at a point, and one that had a row, traced below (the wire that made it may be gone).
         let mut miswired: BTreeSet<DeviceId> = scope.devices.clone();
@@ -528,13 +519,22 @@ impl Checks {
         for c in &miswired {
             self.set_shorts(doc, *c);
         }
-        // A device's half-wired poles and its + and - follow what lands on its own points; where that goes, the nets traced.
+        // A device's half-wired poles, its + and - and a motor's supply follow what lands on its own points; where that
+        // goes, the nets traced.
         let changed: BTreeSet<NetKey> = scope.old_nets.union(&nets).copied().collect();
         let own_points = scope.connection_points.iter().filter_map(|t| doc.connection_points().get(t)?.device());
-        let mut traced: BTreeSet<Key> = scope.devices.iter().copied().chain(own_points).flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c)]).collect();
+        let mut traced: BTreeSet<Key> = scope
+            .devices
+            .iter()
+            .copied()
+            .chain(own_points)
+            .flat_map(|c| [Key::DeadEnd(c), Key::Reversed(c), Key::Poles(c), Key::MotorSupply(c)])
+            .collect();
         traced.extend(changed.iter().filter_map(|n| self.traced_by.get(n)).flatten().copied());
         traced.extend(nets.iter().filter_map(|id| conn.net(*id)).flat_map(|n| strips_on(doc, n)).map(Key::StripLinks));
-        traced.extend(naming.iter().filter(|k| matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::StripLinks(_))));
+        traced.extend(naming.iter().filter(|k| {
+            matches!(k, Key::Miswired(_) | Key::DeadEnd(_) | Key::Reversed(_) | Key::Poles(_) | Key::MotorSupply(_) | Key::StripLinks(_))
+        }));
         for key in traced {
             match key {
                 Key::Net(id) => {
@@ -545,12 +545,14 @@ impl Checks {
                 Key::Miswired(c) => self.set_shorts(doc, c),
                 Key::DeadEnd(c) => self.set_traced(key, dead_ends(doc, c)),
                 Key::Reversed(c) => self.set_traced(key, reversed(doc, c)),
+                Key::Poles(c) => self.set(key, no_poles(doc, c)),
+                Key::MotorSupply(c) => self.set_traced(key, motor_supply(doc, c)),
                 Key::StripLinks(c) => self.set_traced(key, strip_links(doc, c)),
                 _ => {}
             }
         }
         let mut places = Places::new(doc);
-        for c in &devices {
+        for c in &scope.devices {
             self.set(Key::Device(*c), component_checks_in(&mut places, *c, m));
         }
         // An arrow's tail and tip are two places for one wire: a wire landed or lifted at one re-checks the arrow.

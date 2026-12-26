@@ -1,15 +1,11 @@
 //! `ecad-demo [<path.ecad>] [--force]`: write the demo project (`cargo xtask demo`), built from
-//! `examples/demo/commands.jsonl` through the MCP `execute` tool. The default path is
-//! `C:\dev\ecad-projects\demo.ecad` on Windows and `~/ecad-projects/demo.ecad` elsewhere. An
-//! existing file is never overwritten without `--force`.
+//! `examples/demo/commands.jsonl` through the MCP `execute` tool. The default path is `demo.ecad` in the
+//! folder for new projects ([`ecad_engine::file::projects_folder`]). An existing file is never overwritten without `--force`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use ecad_mcp::{EcadMcp, Options, demo};
 
-#[cfg(windows)]
-const DEFAULT: &str = r"C:\dev\ecad-projects\demo.ecad";
-#[cfg(not(windows))]
-const DEFAULT: &str = "~/ecad-projects/demo.ecad";
+const DEFAULT: &str = "demo.ecad in ECADCraft in your Documents folder";
 
 fn main() {
     if let Err(e) = run() {
@@ -33,7 +29,10 @@ fn run() -> Result<(), String> {
             other => return Err(format!("only one path ({other:?})")),
         }
     }
-    let typed = path.unwrap_or_else(|| DEFAULT.to_string());
+    let typed = match path {
+        Some(p) => p,
+        None => ecad_engine::file::projects_folder().ok_or("the home folder is not known; give a path")?.join("demo.ecad").display().to_string(),
+    };
     let path = ecad_file::binding::normalize_with(&typed, ecad_engine::home().as_deref()).map_err(|e| e.to_string())?;
     if std::path::Path::new(&path).exists() {
         if !force {

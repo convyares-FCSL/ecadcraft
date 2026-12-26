@@ -44,6 +44,7 @@
 //!
 //! This module reads the document; it changes nothing.
 
+mod at_once;
 pub mod budget;
 pub mod circuit;
 pub mod commands;
@@ -312,6 +313,8 @@ pub enum Issue {
     /// No device found (`true`: the trace stopped at its bound).
     NoDevice(bool),
     TwoDevices((DeviceId, String), (DeviceId, String)),
+    /// Several devices feed it at once: it is sized for all of them ([`protection::Device::together`]).
+    AtOnce,
     /// A device whose rating does not read.
     DeviceUnread(DeviceId, String),
     NamedDevice(DeviceId, String),

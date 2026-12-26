@@ -252,6 +252,8 @@ check_kinds! {
     TooManyContacts = "too-many-contacts", Devices, Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none
     /// set (a rating note does not count).
+    /// A protective device with no point on its load side.
+    NoPoles = "no-poles", Ratings, Error, "Protective device with no poles marked";
     NoRating = "no-rating", Ratings, Warning, "Device with no rating";
     /// A motor whose rated voltage or frequency differs from the supply typed on its potentials.
     SupplyMismatch = "supply-mismatch", Ratings, Warning, "Rating differs from its supply";
@@ -301,8 +303,8 @@ check_kinds! {
     StarterOutOfDate = "starter-out-of-date", Pages, Note, "Built-in symbols older than the library", count;
     /// Fuse positions with no rating (one count row).
     NoFuseRating = "no-fuse-rating", TerminalStrips, Note, "Fuse positions without a rating";
-    /// A wire or core colour code the app does not know (drawn in ink).
-    UnknownColour = "unknown-colour", Wires, Note, "Colour code not defined (drawn in ink); define it in Standards";
+    /// A wire whose line has a colour of more than two colours (drawn in ink).
+    UnknownColour = "unknown-colour", Wires, Note, "Wire colour of more than two colours (drawn in ink)";
     /// A page with more two-colour dashes than it draws (one row per page).
     DashesLeftOut = "dashes-left-out", Wires, Warning, "Two-colour wires drawn in one colour (too many dashes on the page)";
     /// Two slots with one number in a node.

@@ -105,6 +105,9 @@ pub struct NetRow {
     pub at: NetAt,
     /// It is a connection, not a node with none.
     pub connection: bool,
+    /// The device or slot whose connection it is, and which of its connections (from 0). A node with none has its CPU or bus
+    /// coupler here, which a connection is added to.
+    pub on: Option<(DeviceId, Option<usize>)>,
 }
 
 /// What a pick in the Network view goes to.
@@ -961,6 +964,43 @@ impl IoView {
         })
     }
 
+    /// The Network view's row picked: the table's, else the first of the node shown.
+    pub(crate) fn net_picked(&self) -> Option<&NetRow> {
+        let here = |r: &&NetRow| !matches!(r.at, NetAt::Chip(i) if i != self.chip);
+        let row = self.net_table.selection.cursor().and_then(|i| self.net.rows.get(i)).filter(here);
+        row.or_else(|| self.net.rows.iter().find(|r| r.at == NetAt::Chip(self.chip)))
+    }
+
+    /// Show slot `c` of the node shown in Properties; `false` when it is none of its slots.
+    pub(crate) fn show_slot(&mut self, c: DeviceId) -> bool {
+        let Some(i) = self.tile_of(c) else { return false };
+        self.select(i);
+        self.focus = Focus::Slot;
+        true
+    }
+
+    /// The row of the channel picked in the table shown.
+    pub(crate) fn picked_channel(&self) -> Option<&Row> {
+        self.picked_key().and_then(|k| self.source.row(k))
+    }
+
+    fn picked_key(&self) -> Option<IoKey> {
+        let s = &self.table.selection;
+        s.cursor().or_else(|| s.keys().iter().next().copied()).filter(|k| self.source.contains(*k))
+    }
+
+    /// State the picked channels not used, or used again when the one last picked is not used.
+    pub(crate) fn toggle_not_used(&mut self) -> Option<ListAction> {
+        let key = self.picked_key()?;
+        let line = self.not_used_line(key)?;
+        self.pending = Some((key, NOT_USED));
+        Some(ListAction::Run(line))
+    }
+
+    fn not_used_line(&self, key: IoKey) -> Option<String> {
+        self.line_of(key, NOT_USED, if self.source.row(key)?.not_used { "no" } else { "yes" })
+    }
+
     /// The tile of device `c`.
     pub(crate) fn tile_of(&self, c: DeviceId) -> Option<usize> {
         self.tiles.iter().position(|t| t.slot() == Some(c))
@@ -1226,19 +1266,26 @@ impl IoView {
                     NetAt::Chip,
                 ),
                 connection: true,
+                on: Some((d, Some(n))),
             });
         }
-        rows.extend(self.chips.iter().zip(&self.picks).enumerate().filter_map(|(i, (c, pick))| match c {
-            Chip::Node(r, _) if !connected.contains(r) => Some(NetRow {
-                tag: pick.title.clone(),
-                kind: pick.kind.clone(),
-                place: place(*r),
-                page: page(*r).unwrap_or_default(),
-                slots: of_slots(r),
-                at: NetAt::Chip(i),
-                ..NetRow::default()
-            }),
-            _ => None,
+        rows.extend(self.chips.iter().zip(&self.picks).enumerate().filter_map(|(i, (c, pick))| {
+            match c {
+                Chip::Node(r, _) if !connected.contains(r) => Some(NetRow {
+                    tag: pick.title.clone(),
+                    kind: pick.kind.clone(),
+                    place: place(*r),
+                    page: page(*r).unwrap_or_default(),
+                    slots: of_slots(r),
+                    at: NetAt::Chip(i),
+                    on: doc
+                        .plc_slots(*r)
+                        .find(|c| ecad_electrical::plc::slot_kind_of(doc, *c).is_some_and(ecad_electrical::plc::node::SlotKind::starts_node))
+                        .map(|c| (c, None)),
+                    ..NetRow::default()
+                }),
+                _ => None,
+            }
         }));
         self.net_cables = ecad_electrical::devices::network_page::listed(doc);
         if self.net.set(rows) {
@@ -1959,8 +2006,7 @@ impl IoView {
                 }
                 TableEvent::Export(what) => crate::workspace::export(ui, what),
                 TableEvent::Button { key, col: NOT_USED, .. } if self.source.writable => {
-                    let line = self.source.row(key).and_then(|r| self.line_of(key, NOT_USED, if r.not_used { "no" } else { "yes" }));
-                    if let Some(line) = line {
+                    if let Some(line) = self.not_used_line(key) {
                         self.pending = Some((key, NOT_USED));
                         out.push(ListAction::Run(line));
                     }

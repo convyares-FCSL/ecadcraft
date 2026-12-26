@@ -1,5 +1,5 @@
-//! The program's command line: [`parse_args`] and [`USAGE`], and its on/off environment variables ([`switch`]). The default projects folder it names is
-//! [`crate::folder::DEFAULT_FOLDER`].
+//! The program's command line: [`parse_args`] and [`USAGE`], and its on/off environment variables ([`switch`]). The folder for new projects it names is
+//! [`crate::default_folder!`].
 
 use std::ffi::OsString;
 use std::path::PathBuf;

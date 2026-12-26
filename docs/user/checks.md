@@ -13,7 +13,8 @@ on the drawing, never a block on your work. Every check is worked out from the p
   table, with what was found, on what, where (a click goes there) and its fix buttons. Group the rows by
   severity, message, object or page; show only **Errors**, **Warnings** or **Notes** with the chips, or the **Ignored** rows; filter
   by words with the search field; and choose which kinds are listed with **Show** (**All kinds** or **Some
-  kinds**).
+  kinds**). **Draw ▸ Check ▸ This page** opens it with the checks of the page shown alone, and says which page over the
+  table; **Whole project** there, or **Draw ▸ Check ▸ Project**, lists them all again.
 - **Help on this check**, the **?** at the end of a row or a right-click on it, opens Help at what that check means. In Help the
   checks are listed by their groups, and the search finds one by its words or its name (`voltdrop-over`).
 - **Properties** shows only the checks about what is selected, each once, at the end of its level: the
@@ -22,12 +23,12 @@ on the drawing, never a block on your work. Every check is worked out from the p
 Selecting a check marks it on the page; going to one shows its page with the place ringed. On a
 report page of several sheets the right sheet is shown.
 
-**Draw ▸ Check ▸ Next** and **Previous** go from one check to the next without the list: each shows its place as a
+**Draw ▸ Check ▸ Next** (F4) and **Previous** (F3) go from one check to the next without the list: each shows its place as a
 click on its row does, picks the row in the Checks screen and is said on the command line (`Check 3 of 12: …`). They
-follow the order, the search and the chips of the Checks screen, pass over rows that are on no page and ignored rows,
+follow the order, the search, the chips and the page of the Checks screen, pass over rows that are on no page and ignored rows,
 and go round at the ends. When the Checks screen shows no row with a place, they go through all the checks that have
 one. When you have put a check right, **Next** is the one that came after it. A check on a panel's page changes to
-Panels; go back to Draw to go on.
+Panels. The keys work in every workspace, so they go on from there.
 
 A list longer than its room has pages, with a page bar under it (PgUp and PgDn turn a page); Settings ▸ Appearance ▸ **Long
 lists** makes it one scrolling column.
@@ -157,150 +158,45 @@ reply. "Count" rows show one line with a number rather than one line per place.
 ### Wiring that can't work
 
 These read the circuit: which points share a net, and what each device is. **No row here does not mean the wiring is
-right.** What each one does not see is listed under the table.
+right**: each topic says what it does not see.
 
-| Shown as | Name | Severity | Means |
-| --- | --- | --- | --- |
-| Load with both sides on one net | `load-shorted` | Error | Both points of a coil, a lamp or another two-point load are joined, so it can never work, or two winding points of a three-lead motor are. With more points: both ends of one coil or winding (`A1` and `A2` of a valve with two), two line ends of a six-lead motor (`U1` and `V1`), or every point. The earth point does not count. |
-| Contact with both sides on one net | `contact-bypassed` | Warning | Both sides of one pole of a contact, breaker, fuse or overload relay are joined, so opening it changes nothing. Poles in series or in parallel are not this. |
-| Supply that goes nowhere | `supply-dead-end` | Warning | A pole has a wire on one side and nothing on the other, while another pole of the same device is wired through, and the line into it comes to no load. The row names the point with no wire. |
-| Supply with its outputs joined | `supply-shorted` | Error | The two outputs of a power supply, battery or transformer (such as + and -) are on one net, whether or not the wires name a potential. With more outputs: a + and a -, or all of them. Joined on a terminal strip with its potentials named, the bar has the row instead. |
-| DC device connected the wrong way round | `reversed` | Error | On a device that [has a polarity](wires.md#which-points-are--and--), a + point is on a return potential (such as 0V), or a - point is on a line (such as 24V). The row names the device, the point and the potential. Terminals, plugs, fuses and breakers in between are followed. A coil or a lamp is judged only when **Has polarity** is on for it, as a plain one works either way round. |
-| Terminals of one potential not joined | `strip-not-joined` | Warning | Two groups of terminals on one strip carry the same potential and no jumper bar or wire joins them; one is fed and nothing feeds the other, which goes to loads. The row names the terminals nothing feeds. An earth is left out, and so are groups with a fuse of their own or with different wire numbers fixed by hand. |
-
-What they do not see:
-
-- Two points of a load with more than two that may belong together, such as two colours of a lamp that share a feed. ECAD
-  knows a coil or a winding by its marking, a letter with 1 and 2.
-- Two taps of one transformer winding joined, or two of the outputs of a supply with more than two, unless one is marked
-  + and the other -, all of them are joined, or their wires carry a line and a return potential (then **Net joins two
-  potentials** says it).
-- A pole bypassed through another device, such as a second contact or a fuse across it: that is how a start button is held
-  in or a drive bypassed, so the check can't tell it from a mistake.
-- A supply that goes nowhere at a device none of whose poles is wired through: it looks like a device still being drawn.
-  Its open points are listed as **Connection point not connected**.
-- A supply that goes nowhere at an auxiliary contact when the same line also feeds something else: spare contacts are often
-  commoned. A main pole is reported, since a contactor or breaker with one main pole left open loses a phase.
-- A supply that goes nowhere when the line ends in a free line, an arrow with no partner
-  or a plug with no mate, or comes to a sensor, a PLC slot or a general device: the check can't tell what those
-  need, so it stays quiet. A line that also goes on to a breaker is still reported.
-- Terminals not joined that go to a breaker, a general device, or a signal of a sensor or a PLC slot (their + and - count as
-  loads), and terminals with no wire or no
-  potential.
-
-- A device connected the wrong way round when it has no polarity, when a contact or a switch is between it
-  and its supply, or when its potential has no kind in the potentials table or an AC supply typed.
-
-A supply that gives a negative voltage (its + on 0V, its - on -24V) is reported as reversed, because the potentials table
-does not say that a line is negative: ignore the row, or switch **Has polarity** off on that supply. A supply standing on another one (its - on 24V, its + on a higher
-line) is not reported.
-
-Terminals not joined can also be a false alarm: a second supply of the same potential that comes in from outside and is
-drawn straight to the terminals. Give the two supplies different potential names.
+| Shown as | Name | Severity |
+| --- | --- | --- |
+| [Load with both sides on one net](checks/wiring.md#load-with-both-sides-on-one-net) | `load-shorted` | Error |
+| [Contact with both sides on one net](checks/wiring.md#contact-with-both-sides-on-one-net) | `contact-bypassed` | Warning |
+| [Supply that goes nowhere](checks/wiring.md#supply-that-goes-nowhere) | `supply-dead-end` | Warning |
+| [Supply with its outputs joined](checks/wiring.md#supply-with-its-outputs-joined) | `supply-shorted` | Error |
+| [DC device connected the wrong way round](checks/wiring.md#dc-device-connected-the-wrong-way-round) | `reversed` | Error |
+| [Terminals of one potential not joined](checks/wiring.md#terminals-of-one-potential-not-joined) | `strip-not-joined` | Warning |
 
 ### Wires, nets and numbers
 
-| Shown as | Name | Severity | Means |
-| --- | --- | --- | --- |
-| Net joins two potentials | `joins-potentials` | Error | A terminal strip joins two potentials that make a short circuit ([below](#two-potentials-joined)) or wires alone join two lines (L1 to L3), one net carries two potential names from its arrows (two returns, or a return and an earth, are a note), or its wires carry a line and a return or an earth (24V and 0V, L1 and PE), by the kinds given in the potentials table. |
-| Potentials joined that may be one supply | `potentials-to-check` | Warning | A terminal strip, or a wire between two lines, joins two potentials that may be one supply ([below](#two-potentials-joined)). |
-| Two nets share a number | `shared-number` | Error | Two separate nets have the same wire number. |
-| One net, two fixed numbers | `two-fixed` | Error | Two wire numbers were fixed by hand on one net. |
-| Open end | `open-end` | Warning | A wire ends on nothing. A supply's line (one end free, the other on a connection point whose wires carry a potential) is where the supply goes on: no open end and no "no wire yet". |
-| Loose wire | `loose-wire` | Warning | A wire is connected at neither end. |
-| Line not connected at both ends: no wire yet | `no-wire-yet` | Note | A drawn line carries no wire until both ends land on connection points. |
-| Looks connected | `looks-connected` | Warning | Two ends meet on the page but are not joined (fix: **Join**). |
-| End drawn away from its connection point | `drawn-away` | Warning | A wire's drawn end no longer sits on its connection point. |
-| Net with a single connection point | `single-point` | Warning | A net reaches only one connection point. |
-| Connection point not connected | `unconnected` | Note | A device's connection point has no wire and is not [marked not used](wires.md#nets-and-potentials). |
-| Connection point has more wires than it accepts | `over-count` | Error | More wires land than the point allows; the row names each ([below](#too-many-wires-on-a-connection-point)). |
-| Continuation without partner | `lonely-continuation` | Note | A continuation has no other end with its name. |
-| Arrow with wires on both its tail and its tip | `arrow-landed-twice` | Warning | A wire lands on one place of an arrow, never both. |
-| Mixed potentials in one net | `mixed-potentials` | Note | Any other mix: two returns, a return at earth, or by wires alone a potential with no kind and no supply in the potentials table. |
-| Unnumbered nets | `unnumbered` | Note, count | Nets with no wire number (fix: **Number them**). |
-| Continuation name not a potential | `unknown-name` | Warning | |
-| Wire numbers provisional | `provisional-wires` | Warning, count | Nets without a number while provisional tags are on. |
-| Colour code not defined (drawn in ink); define it in Standards | `unknown-colour` | Note | |
-| Two-colour wires drawn in one colour (too many dashes on the page) | `dashes-left-out` | Warning | One row per page. |
-| Wire type not found; drawn without one | `wire-type-unknown` | Note | A wire's own wire type names none. |
-| Two wire types are the default for one potential | `wire-type-potential-twice` | Warning | The first by ID is used. |
-| Wire smaller than the minimum size of its potential | `wire-under-minimum` | Warning | The size typed on a panel wire is below the **Minimum size** of the potential that feeds it ([below](#wire-smaller-than-the-minimum-size-of-its-potential)). |
-| Wire length not set (set an allowance in Standards) | `wire-allowance` | Note | A wire type the BOM lists has a manufacturer part number and no allowance: its wires with no length typed are not in the BOM's metres. |
-
-#### Too many wires on a connection point
-
-A terminal clamps a set number of wires. One more is a loose wire waiting to happen, or needs a twin ferrule nobody ordered, so
-Checks says so: `-K03:A1 takes 2 conductors; 3 are connected: 24V → -K01:A1, 24V → -K02:A1, 24V → -K04:A1`. Each wire
-has its number, when it has one, and the point at its other end.
-
-**The rule.** The wires that end on the point are counted, on every page, and compared with the number it takes. That is 2
-unless its symbol or [the point itself](properties.md) says another number, 1 to 64.
-
-**Left out.** Jumper bars, a device's own links and a line that ends on nothing are no wires here. A point on a plain
-[T](wires.md#draw-a-wire) counts only the wires that ECAD ends on it: the order a net is wired in follows its lines, and
-goes round a point that is full where the lines leave another way.
-
-**Fine:** four coils hung from one 24V line. They are wired `-K01` to `-K02` to `-K03` to `-K04`, so the middle two have 2 wires
-each and the outer two have 1.
-
-**Not fine:** three lines drawn from `-K01:A1` straight to `-K02:A1`, `-K03:A1` and `-K04:A1`. Each line is a wire, so
-`-K01:A1` has 3 and takes 2.
-
-**To put it right,** draw one of the lines from another point of the net, or let it end on another line (a T) instead of on
-the point. Where the point really takes more, select it and set how many wires it takes in Properties.
-
-**Settings:** how many wires the point takes, for each point; and the check itself,
-[on or off](#turning-a-check-off).
-
-#### Two potentials joined
-
-A jumper bar (between terminals or between levels of one) or a wire bridge that joins two potentials is placed, never refused, and Checks says
-so at the place: `-X1: a jumper bar joins 1 (L1) to 3 (L3): a short circuit`. **Go to** shows the terminal. There is one
-row per bar (bars that meet count as one) or per bridge. A terminal type that joins its own levels has its own row too.
-
-What the potentials are comes from **Kind** and **Supply** in the potentials table, not from their names:
-
-| Joined | Row |
-| --- | --- |
-| A line and a return or an earth (24V and 0V, L1 and PE) | Error: a short circuit |
-| Two lines (L1 and L3, 24V and 230V) | Error: a short circuit |
-| Two lines that are both DC of one voltage in the table | Warning: two supplies in parallel, or two parts of one |
-| Two lines that come from one line through fuses, breakers or contacts | Warning: the bar goes round the fuse |
-| Two lines, each behind a relay or contactor of its own (the motor side of a reversing starter) | Warning: a short circuit only if both close together |
-| A potential with no kind and no supply in the table | Warning: ECAD can't tell |
-| Two returns (two supplies' 0V), or a return and an earth | Note, **Mixed potentials in one net**: often meant |
-| One potential, or a potential and a net with none | None |
-
-Two lines that a plain wire joins, with no strip between them, are judged the same way: `L1, L3 are joined by a wire: a short
-circuit`. **Go to** shows a wire of the potential that does not belong there.
-
-A bar straight across a fuse, breaker or contact is said once, as **Contact with both sides on one net**. While a bar joins
-a line to a return, the supply and the loads on that net have no row of their own.
-
-Two DC supplies of one voltage are an error until both have their supply typed in the potentials table.
-
-#### Wire smaller than the minimum size of its potential
-
-**What it means.** You or your company set the smallest wire a potential takes, and a wire has a smaller size typed on it. A
-minimum is often set for strength or by a customer's specification, so a thinner wire can be refused even where it carries
-the current.
-
-**The rule.** The size typed on a panel wire, or among its **Custom** values, is compared with the **Minimum size** of its
-potential. A wire with no potential of its own, such as the one between a contact and a coil, goes by the potential that
-feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than one, the
-largest minimum counts.
-
-**What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum. A wire
-that takes its size from its wire type never has this row: its size is raised to the minimum instead.
-
-**Fine.** 24V has a minimum of 0.75 mm² and the wire is 0.75 mm² or 1 mm². **Not fine.** The wire is typed 0.5 mm²:
-`24V-01 is 0.5 mm²; 24V takes 0.75 mm² or more`. The wire past a relay contact fed from 24V, typed 0.5 mm², has the same row.
-
-**To put it right.** **Use the larger size** sets the minimum on the wire. Or clear its size, and it takes its wire type's, no
-smaller than the minimum. Ignore the row when the smaller wire is meant.
-
-**Settings.** **Minimum size** in **Wiring ▸ Potentials**, and **Minimum wire sizes** in the project's defaults or the company's
-standard ([Wires](wires.md#the-smallest-size-of-a-potentials-wires)). Blank is no minimum.
+| Shown as | Name | Severity |
+| --- | --- | --- |
+| [Net joins two potentials](checks/nets.md#net-joins-two-potentials) | `joins-potentials` | Error |
+| [Potentials joined that may be one supply](checks/nets.md#potentials-joined-that-may-be-one-supply) | `potentials-to-check` | Warning |
+| [Two nets share a number](checks/nets.md#two-nets-share-a-number) | `shared-number` | Error |
+| [One net, two fixed numbers](checks/nets.md#one-net-two-fixed-numbers) | `two-fixed` | Error |
+| [Open end](checks/nets.md#open-end) | `open-end` | Warning |
+| [Loose wire](checks/nets.md#loose-wire) | `loose-wire` | Warning |
+| [Line not connected at both ends: no wire yet](checks/nets.md#line-not-connected-at-both-ends-no-wire-yet) | `no-wire-yet` | Note |
+| [Looks connected](checks/nets.md#looks-connected) | `looks-connected` | Warning |
+| [End drawn away from its connection point](checks/nets.md#end-drawn-away-from-its-connection-point) | `drawn-away` | Warning |
+| [Net with a single connection point](checks/nets.md#net-with-a-single-connection-point) | `single-point` | Warning |
+| [Connection point not connected](checks/nets.md#connection-point-not-connected) | `unconnected` | Note |
+| [Connection point has more wires than it accepts](checks/nets.md#connection-point-has-more-wires-than-it-accepts) | `over-count` | Error |
+| [Continuation without partner](checks/nets.md#continuation-without-partner) | `lonely-continuation` | Note |
+| [Arrow with wires on both its tail and its tip](checks/nets.md#arrow-with-wires-on-both-its-tail-and-its-tip) | `arrow-landed-twice` | Warning |
+| [Mixed potentials in one net](checks/nets.md#mixed-potentials-in-one-net) | `mixed-potentials` | Note |
+| [Unnumbered nets](checks/nets.md#unnumbered-nets) | `unnumbered` | Note, count |
+| [Continuation name not a potential](checks/nets.md#continuation-name-not-a-potential) | `unknown-name` | Warning |
+| [Wire numbers provisional](checks/nets.md#wire-numbers-provisional) | `provisional-wires` | Warning, count |
+| [Wire colour of more than two colours (drawn in ink)](checks/nets.md#wire-colour-of-more-than-two-colours-drawn-in-ink) | `unknown-colour` | Note |
+| [Two-colour wires drawn in one colour (too many dashes on the page)](checks/nets.md#two-colour-wires-drawn-in-one-colour-too-many-dashes-on-the-page) | `dashes-left-out` | Warning |
+| [Wire type not found; drawn without one](checks/nets.md#wire-type-not-found-drawn-without-one) | `wire-type-unknown` | Note |
+| [Two wire types are the default for one potential](checks/nets.md#two-wire-types-are-the-default-for-one-potential) | `wire-type-potential-twice` | Warning |
+| [Wire smaller than the minimum size of its potential](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) | `wire-under-minimum` | Warning |
+| [Wire length not set (set an allowance in Standards)](checks/nets.md#wire-length-not-set-set-an-allowance-in-standards) | `wire-allowance` | Note |
 
 ### Devices, tags, locations and functions
 
@@ -431,6 +327,7 @@ An IP address starting with 0, 127, or 224 and above is no device's.
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
+| [Protective device with no poles marked](checks/ratings.md#protective-device-with-no-poles-marked) | `no-poles` | Error |
 | [Device with no rating](checks/ratings.md#device-with-no-rating) | `no-rating` | Warning |
 | [Rating differs from its supply](checks/ratings.md#rating-differs-from-its-supply) | `supply-mismatch` | Warning |
 | [Wire or cable rated below its protective device](checks/ratings.md#wire-or-cable-rated-below-its-protective-device) | `rating-under` | Error |
@@ -464,39 +361,39 @@ calculate is in [circuits.md](circuits.md).
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| More terminals than the strip offers | `too-many-terminal-blocks` | Warning |
-| Terminal strip with one terminal | `strip-one-position` | Warning |
-| Terminal drawn twice | `terminal-block-twice` | Error |
-| Terminal level drawn twice | `level-twice` | Error |
-| Terminal level with one clamp | `level-one-clamp` | Error |
-| Position mixes terminal types | `position-mixed` | Warning |
-| Jumper bar names a level the position lacks | `level-missing` | Warning |
-| Strip names a terminal type no library has | `terminal-type-unknown` | Warning |
-| Strip without the accessories its rule places | `strip-rule-not-followed` | Warning |
-| Jumper bar crosses a partition | `jumper-bar-across-partition` | Warning |
-| Jumper bar names positions the strip lacks | `jumper-bar-orphan` | Warning |
-| Fuse terminals that are devices of their own | `fuse-device` | Note |
-| Fuse positions without a rating | `no-fuse-rating` | Note |
+| [More terminals than the strip offers](checks/terminals.md#more-terminals-than-the-strip-offers) | `too-many-terminal-blocks` | Warning |
+| [Terminal strip with one terminal](checks/terminals.md#terminal-strip-with-one-terminal) | `strip-one-position` | Warning |
+| [Terminal drawn twice](checks/terminals.md#terminal-drawn-twice) | `terminal-block-twice` | Error |
+| [Terminal level drawn twice](checks/terminals.md#terminal-level-drawn-twice) | `level-twice` | Error |
+| [Terminal level with one clamp](checks/terminals.md#terminal-level-with-one-clamp) | `level-one-clamp` | Error |
+| [Position mixes terminal types](checks/terminals.md#position-mixes-terminal-types) | `position-mixed` | Warning |
+| [Jumper bar names a level the position lacks](checks/terminals.md#jumper-bar-names-a-level-the-position-lacks) | `level-missing` | Warning |
+| [Strip names a terminal type no library has](checks/terminals.md#strip-names-a-terminal-type-no-library-has) | `terminal-type-unknown` | Warning |
+| [Strip without the accessories its rule places](checks/terminals.md#strip-without-the-accessories-its-rule-places) | `strip-rule-not-followed` | Warning |
+| [Jumper bar crosses a partition](checks/terminals.md#jumper-bar-crosses-a-partition) | `jumper-bar-across-partition` | Warning |
+| [Jumper bar names positions the strip lacks](checks/terminals.md#jumper-bar-names-positions-the-strip-lacks) | `jumper-bar-orphan` | Warning |
+| [Fuse terminals that are devices of their own](checks/terminals.md#fuse-terminals-that-are-devices-of-their-own) | `fuse-device` | Note |
+| [Fuse positions without a rating](checks/terminals.md#fuse-positions-without-a-rating) | `no-fuse-rating` | Note |
 
 ### Cables
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| More cores used than the cable offers | `too-many-cores` | Warning |
-| Core used by two wires | `core-twice` | Warning |
-| Cable reference with no other end | `orphan-reference` | Warning |
-| Cable core not assigned (slash or add a wire, or mark it spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
-| Core landed at one end only | `core-one-end` | Warning |
-| Core's stored place disagrees with the drawing | `core-place-stale` | Error |
-| Cable slash does not meet a core it shows | `slash-misses-core` | Warning |
-| Cable not in the drawing yet | `cable-not-drawn` | Note (a warning in the release check) |
-| Cable with no length | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
-| Cable end drawn away from its plan | `cable-end-off-plan` | Warning |
-| Cable cores do not run between the same two places | `cable-end-places` | Warning |
-| Cable end no gland type suits | `no-gland` | Note |
-| Gland that does not suit its cable | `gland-unsuited` | Warning |
-| Cable value ECAD does not read | `cable-bad-value` | Warning |
-| Drain core on a cable with no shield | `cable-drain-unshielded` | Warning |
+| [More cores used than the cable offers](checks/cables.md#more-cores-used-than-the-cable-offers) | `too-many-cores` | Warning |
+| [Core used by two wires](checks/cables.md#core-used-by-two-wires) | `core-twice` | Warning |
+| [Cable reference with no other end](checks/cables.md#cable-reference-with-no-other-end) | `orphan-reference` | Warning |
+| [Cable core not assigned (slash or add a wire, or mark it spare)](checks/cables.md#cable-core-not-assigned-slash-or-add-a-wire-or-mark-it-spare) | `core-open` | Warning (a spare core is normal; it does not stop a release) |
+| [Core landed at one end only](checks/cables.md#core-landed-at-one-end-only) | `core-one-end` | Warning |
+| [Core's stored place disagrees with the drawing](checks/cables.md#cores-stored-place-disagrees-with-the-drawing) | `core-place-stale` | Error |
+| [Cable slash does not meet a core it shows](checks/cables.md#cable-slash-does-not-meet-a-core-it-shows) | `slash-misses-core` | Warning |
+| [Cable not in the drawing yet](checks/cables.md#cable-not-in-the-drawing-yet) | `cable-not-drawn` | Note (a warning in the release check) |
+| [Cable with no length](checks/cables.md#cable-with-no-length) | `cable-no-length` | Note (its cable type's used length leaves it out; one row per cable, while the project requires `cable.length`) |
+| [Cable end drawn away from its plan](checks/cables.md#cable-end-drawn-away-from-its-plan) | `cable-end-off-plan` | Warning |
+| [Cable cores do not run between the same two places](checks/cables.md#cable-cores-do-not-run-between-the-same-two-places) | `cable-end-places` | Warning |
+| [Cable end no gland type suits](checks/cables.md#cable-end-no-gland-type-suits) | `no-gland` | Note |
+| [Gland that does not suit its cable](checks/cables.md#gland-that-does-not-suit-its-cable) | `gland-unsuited` | Warning |
+| [Cable value ECAD does not read](checks/cables.md#cable-value-ecad-does-not-read) | `cable-bad-value` | Warning |
+| [Drain core on a cable with no shield](checks/cables.md#drain-core-on-a-cable-with-no-shield) | `cable-drain-unshielded` | Warning |
 
 ### PLC
 
@@ -561,12 +458,12 @@ Where the part joins the common inside to another terminal, take it out of the s
 
 | Shown as | Name | Severity |
 | --- | --- | --- |
-| Connector pin drawn twice on one half | `connector-pin-twice` | Error |
-| Connector pin drawn on two pages with different wires | `connector-pin-two-wires` | Error |
-| Connector halves of two families | `connector-family` | Warning |
-| Connector halves of two sizes | `connector-size` | Warning |
-| Connector pins without a mate | `connector-lone-pin` | Note |
-| Connector pin beyond its pin count | `connector-over` | Note |
+| [Connector pin drawn twice on one half](checks/connectors.md#connector-pin-drawn-twice-on-one-half) | `connector-pin-twice` | Error |
+| [Connector pin drawn on two pages with different wires](checks/connectors.md#connector-pin-drawn-on-two-pages-with-different-wires) | `connector-pin-two-wires` | Error |
+| [Connector halves of two families](checks/connectors.md#connector-halves-of-two-families) | `connector-family` | Warning |
+| [Connector halves of two sizes](checks/connectors.md#connector-halves-of-two-sizes) | `connector-size` | Warning |
+| [Connector pins without a mate](checks/connectors.md#connector-pins-without-a-mate) | `connector-lone-pin` | Note |
+| [Connector pin beyond its pin count](checks/connectors.md#connector-pin-beyond-its-pin-count) | `connector-over` | Note |
 
 ### Pages, styles and title blocks
 

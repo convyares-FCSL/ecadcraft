@@ -237,6 +237,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "networkconnection",
     "networkcable",
     "pointrole",
+    "poles",
     "pointwires",
     // Sub-parts.
     "subpart",

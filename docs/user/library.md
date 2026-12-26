@@ -75,9 +75,10 @@ its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip 
 3. **Connection point** (C): click where a wire lands, usually a lead's end. A point goes on the
    5 mm grid; a click off it is refused at the cursor. Type a label (`L+`, `PE`) or press Enter
    for none. In Details, each point's row also says how many wires it takes (two unless you change it) and
-   whether it is the + or the - of a DC device, and, for a power supply or a transformer, whether it is on the supply
+   whether it is the + or the - of a DC device, and, for a power supply, a transformer or a protective device, whether it is on the supply
    side or is an output: every copy you place starts with that side (left as **not set**, the point's marking says it,
-   as for the built-in symbols). Switch **Has polarity** on when a device of the symbol works one way round
+   as for the built-in symbols). For a breaker or fuse whose points say neither, the builder asks which are its poles and
+   offers the usual pairs as two buttons, one each way round. Switch **Has polarity** on when a device of the symbol works one way round
    only ([Which points are + and -](wires.md#which-points-are--and--)).
 4. **Text slot** (S): where a device text goes on each placed copy (tag, description, rating,
    manufacturer part number, manufacturer, function, location…). With a slot selected, **R** turns it 90° and **H**
@@ -161,5 +162,3 @@ given one; a symbol with no type is listed under Other in the Symbol library.
   made it.
 - There is no part catalogue yet: Parts only lists what the project uses, and **Part** is greyed.
 - Snippets and Makers are not built and are not shown.
-- The builder cannot set which side of a power supply or a transformer a point is on: each copy takes it from the point's
-  marking ([power.md](power.md)), and Properties changes it on the device.

@@ -1,8 +1,8 @@
-//! A DC device connected the wrong way round (docs/user/checks.md, "Wiring that can't work"), drawn on a new page of the
+//! A DC device connected the wrong way round (docs/user/checks/wiring.md), drawn on a new page of the
 //! demo: which point is + and which is - is the symbol's, and whether the device minds is its **Has polarity**.
 
 use ecad_electrical::checks::Kind;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::miswired::Drawn;
 
@@ -110,6 +110,33 @@ fn a_supply_on_top_of_another_is_not_reversed() {
     assert!(d.rows(Kind::Reversed).is_empty());
 }
 
+/// A line with a negative supply is below 0V: a - point belongs on it, and a + point does not.
+#[test]
+fn a_negative_line_takes_the_minus() {
+    let mut d = Drawn::new("reversed-negative");
+    let supply = |d: &mut Drawn, supply: &str| {
+        let mut rows = d.run("wiresettings", json!({}))["potentials"].clone();
+        let table = rows.as_array_mut().unwrap();
+        table.retain(|r| r["name"] != json!("NEG"));
+        for r in table.iter_mut().filter_map(Value::as_object_mut) {
+            r.retain(|_, v| !v.is_null());
+            r.entry("prefix").or_insert(json!(""));
+        }
+        table.push(json!({"name": "NEG", "prefix": "NEG-", "kind": "line", "supply": supply}));
+        d.run("wiresettings", json!({"potentials": rows}));
+    };
+    supply(&mut d, "-15 V DC");
+    sensor(&mut d, "B91", 100.0, "0V", "NEG");
+    assert_eq!(d.rows(Kind::Reversed), [""; 0], "a supply of -15 V");
+    sensor(&mut d, "B92", 150.0, "NEG", "0V");
+    let rows = d.rows(Kind::Reversed);
+    assert!(rows.len() == 1 && rows[0].contains("-B92: 1 is a + point, but it is on NEG"), "{rows:?}");
+    // The same line above 0V: the other one is wrong.
+    supply(&mut d, "15 V DC");
+    let rows = d.rows(Kind::Reversed);
+    assert!(rows.len() == 1 && rows[0].contains("-B91 is reversed"), "{rows:?}");
+}
+
 #[test]
 fn a_reversed_device_is_ignored_or_the_check_turned_off() {
     let mut d = Drawn::new("reversed-ignored");
@@ -117,7 +144,7 @@ fn a_reversed_device_is_ignored_or_the_check_turned_off() {
     let answer = |d: &mut Drawn| d.run("checks", json!({"kinds": ["reversed"]}));
     let open = answer(&mut d)["checks"].clone();
     assert_eq!(open.as_array().map(Vec::len), Some(1), "{open}");
-    d.run("ignorecheck", json!({"finding": open[0]["finding"], "reason": "A negative supply"}));
+    d.run("ignorecheck", json!({"finding": open[0]["finding"], "reason": "Wired this way on purpose"}));
     assert!(d.rows(Kind::Reversed).is_empty());
     d.run("u", json!({}));
     assert_eq!(d.rows(Kind::Reversed).len(), 1);

@@ -1,20 +1,20 @@
-//! The default projects folder, the banner that names it, and the usage text: platform-neutral words
+//! The folder for new projects, the banner that names it, and the usage text: platform-neutral words
 //! and one product name.
 
-use ecad_desktop::folder::{BANNER, DEFAULT_FOLDER};
+use ecad_desktop::folder::{BANNER, default_folder};
 use ecad_desktop::{Invocation, USAGE, parse_args};
 
 #[test]
-fn the_default_folder_is_the_platforms_and_the_words_are_neutral() {
-    let want = if cfg!(windows) { r"C:\dev\ecad-projects" } else { "~/ecad-projects" };
-    assert_eq!(DEFAULT_FOLDER, want);
-    assert!(BANNER.contains(DEFAULT_FOLDER));
+fn new_projects_go_in_an_ecadcraft_folder_and_the_words_are_neutral() {
+    let folder = default_folder();
+    assert_eq!(std::path::Path::new(&folder).file_name().unwrap(), "ECADCraft", "{folder}");
+    assert!(BANNER.contains("ECADCraft"));
     assert!(!BANNER.contains("Linux"), "platform-neutral: {BANNER}");
     assert!(!USAGE.contains("Linux"), "platform-neutral: {USAGE}");
     for text in [BANNER, USAGE] {
         assert!(text.contains("ECAD") && !text.to_lowercase().contains("experiment"), "one product name: {text}");
     }
-    assert_eq!(ecad_desktop::host::host().default_folder, DEFAULT_FOLDER);
+    assert_eq!(ecad_desktop::host::host().default_folder, folder);
 }
 
 #[test]

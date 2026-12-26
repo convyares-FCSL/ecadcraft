@@ -678,14 +678,15 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     let label = if term.label == td.label && r.connection_points.is_empty() { &nd.label } else { &term.label };
                     let accepts = if term.accepts == td.accepts { nd.accepts } else { term.accepts };
                     let polarity = nd.polarity;
-                    let side = |d: &ConnectionPointDef| {
+                    let side = |def: &Definition, d: &ConnectionPointDef| {
                         crate::symbols::starts_on(
                             Some(&comp.device_type),
+                            def,
                             d,
                             &d.label.as_ref().map_or_else(|| d.key.to_string(), ToString::to_string),
                         )
                     };
-                    let role = if nd.role != td.role && term.role == side(td) { side(nd) } else { term.role };
+                    let role = if nd.role != td.role && term.role == side(old, td) { side(new, nd) } else { term.role };
                     if (*label != term.label || accepts != term.accepts || polarity != term.polarity || role != term.role) && rewritten.insert(t) {
                         let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, ..term.clone() };
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
@@ -727,6 +728,7 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
                     not_used: false,
                     role: crate::symbols::starts_on(
                         doc.devices().get(&c).map(|d| &d.device_type),
+                        new,
                         nd,
                         &nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
                     ),
@@ -1383,7 +1385,7 @@ pub fn plan_place(
                         polarity: td.polarity,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                         not_used: false,
-                        role: crate::symbols::starts_on(device_type, td, &label),
+                        role: crate::symbols::starts_on(device_type, def, td, &label),
                     },
                 });
                 cps.insert(t, td.at);
@@ -1455,6 +1457,7 @@ pub fn plan_place(
                         not_used: false,
                         role: crate::symbols::starts_on(
                             Some(&device_type),
+                            def,
                             td,
                             &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
                         ),

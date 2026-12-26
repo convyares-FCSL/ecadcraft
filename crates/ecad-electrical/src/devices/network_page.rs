@@ -94,6 +94,7 @@ pub struct Network {
 
 /// The networks of the project, by type and name, and last the cables whose ports are on none.
 pub fn networks(doc: &Document) -> Vec<Network> {
+    let lang = Language::of(doc);
     let mut out: Vec<Network> = Vec::new();
     let mut place = None;
     let mut node_of: BTreeMap<(usize, DeviceId), usize> = BTreeMap::new();
@@ -109,7 +110,9 @@ pub fn networks(doc: &Document) -> Vec<Network> {
         let n = out.len() - 1;
         let Some(net) = out.last_mut() else { continue };
         let k = *node_of.entry((n, d)).or_insert_with(|| {
-            let what = crate::devices::tags::description(doc, d);
+            // As a person typed it, else the name of its symbol in the language of the drawings.
+            let typed = doc.devices().get(&d).and_then(|x| x.description.as_ref()).map(ToString::to_string);
+            let what = typed.or_else(|| crate::devices::tags::symbol_words(doc, d).map(|w| lang.said(&w))).unwrap_or_default();
             net.nodes.push(Node { device: d, tag: crate::devices::tags::tag_words(doc, d), what, address: String::new(), ports: Vec::new() });
             net.nodes.len() - 1
         });

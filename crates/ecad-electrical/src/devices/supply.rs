@@ -1,9 +1,13 @@
 //! What feeds a device, whether a motor's rating agrees with it, and reading a typed supply.
 //!
 //! # Semantics
-//! - A device is fed by the supply typed on the potentials of the nets its connection points are
-//!   on ([`ecad_model::connectivity::supply`]). Potentials with no supply, and earths, are left out; when the
-//!   supplied ones disagree, the device's supply is not known and nothing is compared.
+//! - A motor is fed by the supply typed on the potentials its connection points come from
+//!   ([`ecad_model::connectivity::supply`]): those of their own nets, else the nearest back through terminals, plugs,
+//!   cables, contacts, overload relays, breakers and fuses, by every way. Potentials with no supply, and earths, are left
+//!   out; when the supplied ones disagree, its supply is not known and nothing is compared.
+//! - What a drive, a soft starter, a transformer or a power supply gives out is not the supply before it. When one of the
+//!   ways back comes to its output the supply is not known, though a contactor round it leads on to the lines. A device
+//!   ECAD does not know the inside of counts as one, but for a point where it takes its supply.
 //! - A three-phase motor's rated voltage is compared with the supply's line-to-line voltage, a
 //!   single-phase motor's with its line-to-neutral voltage, or the one between two lines when it is connected
 //!   to two, within the project's tolerance
@@ -15,10 +19,9 @@
 //!   is taken only by the person, never written by itself.
 //! - [`read`] reads the typed form: `400/230 V 3~ 50 Hz` fills both voltages of a three-phase
 //!   supply, `230 V 1~` a single-phase one, `120/240 V 1~` a split-phase one
-//!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one.
+//!   (either voltage first: the lower is line-to-neutral), `24 V DC` a DC one, `-15 V DC` a negative one.
 //!
-//! This module excludes tracing through a transformer or a power supply: a supply is the one typed
-//! on the potential.
+//! This module excludes how a way back is found ([`crate::circuits::supply`]).
 
 use std::collections::BTreeSet;
 
@@ -29,6 +32,7 @@ use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType, Document};
 
 use crate::checks::{Fill, Sentence};
+use crate::circuits::supply;
 use crate::error::CmdError;
 use ecad_model::objects::devices::reading::{decimal, pieces};
 
@@ -38,7 +42,7 @@ const FREQUENCY_TOLERANCE: f64 = 0.5;
 /// A device's supply and the potential it is typed on.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Fed {
-    /// The first potential (by name) carrying it.
+    /// The first potential carrying it, in the table's order.
     pub(crate) potential: String,
     pub(crate) supply: Supply,
     /// The device is single-phase between two of its lines, not from a line to the neutral.
@@ -46,45 +50,57 @@ pub(crate) struct Fed {
 }
 
 impl Fed {
+    /// `supply` alone, on no potential.
+    pub(crate) fn by(supply: Supply) -> Fed {
+        Fed { potential: String::new(), supply, between_lines: false }
+    }
+
     /// Where an offer comes from: `From L1: 400/230 V 3~ 50 Hz`.
     pub(crate) fn source_words(&self) -> String {
         format!("From {}: {}", self.potential, self.supply)
     }
 }
 
-/// Whether device `c` is on a potential left out of the checks.
-pub(crate) fn on_left_out(doc: &Document, c: DeviceId) -> bool {
-    let conn = doc.connectivity();
-    let mut nets = doc.connection_points_of(c).filter_map(|(t, _)| conn.net_of_connection_point(t)).filter_map(|n| conn.net(n));
-    nets.any(|n| crate::checks::choice::carries_left_out(doc, n))
+/// What feeds a motor, by the way back from its connection points.
+#[derive(Debug, Default)]
+pub(crate) struct Traced {
+    /// The supply, when all that feeds it agrees on one and nothing on the way makes one of its own.
+    pub(crate) fed: Option<Fed>,
+    /// It comes from a potential left out of the checks.
+    pub(crate) left_out: bool,
+    /// Nothing drawn says what feeds it: no named potential on the way back, and nothing that makes a supply.
+    pub(crate) nowhere: bool,
+    /// The nets read to tell.
+    pub(crate) nets: BTreeSet<ecad_model::NetKey>,
 }
 
-/// The supply feeding device `c`, when its nets' supplied potentials agree on one. O(its
-/// connection points and their nets' potentials).
-pub(crate) fn fed(doc: &Document, c: DeviceId) -> Option<Fed> {
+/// What feeds motor `c`: the supply typed on the potentials its points come from ([`supply::ways_back`]).
+pub(crate) fn traced(doc: &Document, c: DeviceId) -> Traced {
     let conn = doc.connectivity();
     let wiring = &doc.settings().wiring;
-    let names: BTreeSet<ecad_model::PotentialId> = doc
-        .connection_points_of(c)
-        .filter_map(|(t, _)| conn.net_of_connection_point(t))
-        .filter_map(|n| conn.net(n))
-        .flat_map(|n| n.potentials.keys().copied())
-        .collect();
-    let mut found: Option<Fed> = None;
-    for id in names {
-        // The earth is the building's, whatever feeds the device.
-        let row = wiring.by_id(id).filter(|p| p.kind != Some(PotentialKind::Earth));
-        let Some(supply) = row.and_then(|p| p.supply) else { continue };
-        match &found {
-            None => found = Some(Fed { potential: wiring.potential_name(id), supply, between_lines: false }),
-            Some(f) if f.supply == supply => {}
-            Some(_) => return None,
+    // The earth is the building's, whatever feeds the device.
+    let points = doc.connection_points_of(c).filter(|(_, x)| !x.protective_earth);
+    let back = supply::ways_back(doc, points.filter_map(|(t, _)| conn.net_of_connection_point(t)));
+    let named = || back.named.iter().filter_map(|n| conn.net(*n));
+    let left_out = named().any(|n| crate::checks::choice::carries_left_out(doc, n));
+    let ids: BTreeSet<ecad_model::PotentialId> =
+        named().flat_map(|n| n.potentials.keys().copied().chain(ecad_model::connectivity::wiring::net_potential(doc, n).id)).collect();
+    // In the table's order.
+    let supplied = wiring.potentials.iter().filter(|p| p.kind != Some(PotentialKind::Earth) && ids.contains(&p.id));
+    let supplied = supplied.filter_map(|p| Some((p.name.to_string(), p.supply?)));
+    let mut fed: Option<Fed> = None;
+    let mut one = !back.made;
+    for (potential, supply) in supplied {
+        match &fed {
+            None => fed = Some(Fed { potential, supply, between_lines: false }),
+            Some(f) => one &= f.supply == supply,
         }
     }
-    if let Some(f) = &mut found {
-        f.between_lines = crate::circuits::supply::between_lines(doc, c).is_some();
+    let mut fed = fed.filter(|_| one);
+    if let Some(f) = &mut fed {
+        f.between_lines = supply::between_lines(doc, c).is_some();
     }
-    found
+    Traced { fed, left_out, nowhere: back.named.is_empty() && !back.made, nets: back.passed }
 }
 
 /// Why a motor's voltage on a supply is not known or the motor cannot run there.
@@ -108,11 +124,16 @@ fn seen(phases: Phases, Fed { supply, between_lines, .. }: &Fed) -> Result<Volts
     }
 }
 
+/// The voltage a motor of `phases` sees on `fed`, when it is known and the motor can run there.
+pub(crate) fn voltage(phases: Phases, fed: &Fed) -> Option<Volts> {
+    seen(phases, fed).ok()
+}
+
 /// The rated voltage to offer a motor that has none: the voltage it sees on its supply, when known.
 pub(crate) fn suggested_voltage(motor: &Motor, fed: &Fed) -> Option<Volts> {
     match motor.rated_voltage {
         Some(_) => None,
-        None => seen(motor.phases, fed).ok(),
+        None => voltage(motor.phases, fed),
     }
 }
 
@@ -166,7 +187,7 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
     }
 }
 
-/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC` (`3ph`, `1ph`,
+/// Read a typed supply: `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~`, `120/240 V 1~`, `24 V DC`, `-15 V DC` (`3ph`, `1ph`,
 /// `AC` and a decimal comma also read). Phases and system are said, never guessed.
 ///
 /// # Errors
@@ -308,6 +329,7 @@ mod tests {
             ("240/120 V 1ph 60 Hz", "120/240 V 1~ 60 Hz"),
             ("24 V DC", "24 V DC"),
             ("24VDC", "24 V DC"),
+            ("-15VDC", "-15 V DC"),
             ("12,5 V DC", "12.5 V DC"),
         ] {
             let got = read(text).ok().map(|s| s.to_string());
@@ -315,6 +337,7 @@ mod tests {
             assert_eq!(read(want).ok().map(|s| s.to_string()).as_deref(), Some(want), "{want} reads back");
         }
         for (text, start) in [
+            ("-230 V 1~", "A supply's voltage is more than 0"),
             ("400 V", "say the phases"),
             ("50 Hz 3~", "a supply needs its voltage"),
             ("230/400 V 3~", "A supply's line-to-neutral voltage is below"),

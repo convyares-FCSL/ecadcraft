@@ -3,7 +3,8 @@
 //!
 //! # Semantics
 //! - **Upstream** ([`Upstream`]) is the protective device the trace found; with none between, the power supply or the
-//!   transformer on the page, or what the incoming supply is protected at.
+//!   transformer on the page, or what the incoming supply is protected at. Where several feed the conductor at once
+//!   ([`super::at_once`]) their currents count together.
 //! - **The one exception** ([`SupplyWalk`]): a panel wire on the + of a DC power supply is sized for the In added up of the
 //!   protective devices it feeds, never more than the supply's output current, when all of these hold: all that is past it,
 //!   through terminal blocks and branches, is the line side of protective devices with a known In; and every place on its
@@ -388,7 +389,7 @@ impl SupplyWalk {
 
 /// A worked-out current to a microampere: what is left of adding and dividing must not make a conductor that just carries
 /// it fail.
-fn exact(amps: f64) -> f64 {
+pub(super) fn exact(amps: f64) -> f64 {
     (amps * 1e6).round() / 1e6
 }
 
@@ -405,18 +406,15 @@ fn fed_at(doc: &Document, supply: DeviceId, c: DeviceId, t: ConnectionPointId, s
             None => Feeds::Nothing,
         };
     }
-    let Some(point) = doc.connection_points().get(&t) else { return Feeds::Other };
-    let label = point.label.as_deref().unwrap_or_default();
     match trace::overcurrent(doc, c) {
-        Some(p) if p.load_side(label) || point.protective_earth => Feeds::Other,
-        Some(p) if p.kind().by_output() && !p.fed_at(point) => Feeds::Other,
+        Some(_) if doc.point_role(t) != Some(ecad_model::PointRole::Supply) => Feeds::Other,
         Some(p) if p.kind().by_output() => {
             let mut amps = 0.0;
             for (out, x) in doc.connection_points_of(c) {
-                let label = x.label.as_deref().unwrap_or_default();
-                if !p.load_side(label) {
+                if !doc.load_side(out) {
                     continue;
                 }
+                let label = x.label.as_deref().unwrap_or_default();
                 match trace::amps_of(doc, c, Some(label)) {
                     Some(a) => amps += a,
                     None if !doc.ends_at(out).is_empty() => return Feeds::Other,

@@ -46,6 +46,7 @@ pub const SAVE_AS: &str = "library.details.saveas";
 pub const CANCEL: &str = "library.details.cancel";
 pub const DISCARD: &str = "library.details.discard";
 pub(crate) const KEEP: &str = "library.details.keep";
+pub const POLES: &str = "library.details.poles";
 pub const ACCEPT_ALL: &str = "library.details.offers.accept";
 pub const REPLACE: &str = "library.details.replace";
 pub const REFUSAL: &str = "library.details.refusal";
@@ -60,6 +61,8 @@ pub struct Info {
     pub missing: Vec<Missing>,
     /// The Missing list once every offer is accepted ("Accept all and save to project").
     pub missing_after_offers: Vec<Missing>,
+    /// The usual poles, for a protective device whose points do not say which they are.
+    pub poles: Option<ecad_electrical::symbols::poles::Poles>,
     /// Per default (`prefix`, `description`, `rating`): the project's own value that overrides
     /// the symbol's for its placements.
     pub overrides: Vec<(&'static str, String)>,
@@ -260,6 +263,20 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 b.draft.set_role(i, side);
             }
         });
+    }
+
+    // Asked, not required: a protective device whose poles are not known protects nothing.
+    if let Some(p) = info.poles.as_ref().filter(|_| !fixed) {
+        ui.label(RichText::new(tr!("library.details.which_points_are_its_poles")).small().color(c32(s.text_2)));
+        let ways = [p.clone(), ecad_electrical::symbols::poles::Poles { fed_at: p.feeds.clone(), feeds: p.fed_at.clone() }];
+        for (i, way) in ways.iter().enumerate() {
+            let words = tr!("library.details.fed_at_with_to_the_load", points = way.fed_at.join(", "), load = way.feeds.join(", "));
+            let r = ui.add(ecad_widgets::prim::Button::new(&words).small());
+            ecad_widgets::prim::author_id(&r, &format!("{POLES}.{i}"));
+            if r.clicked() {
+                b.draft.set_poles(way);
+            }
+        }
     }
 
     section(ui, tr!("library.browser.text_slots"));

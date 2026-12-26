@@ -81,6 +81,7 @@ impl Project {
             storage: super::parts::Storage {
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
@@ -192,6 +193,7 @@ impl Project {
             storage: super::parts::Storage {
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
@@ -380,6 +382,7 @@ impl Project {
             storage: super::parts::Storage {
                 autosave: Default::default(),
                 history_check: Default::default(),
+                daily_copy: Default::default(),
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),

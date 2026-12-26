@@ -219,7 +219,7 @@ The project keeps one table of potentials. Each row has a name, a wire-number pr
 nets are numbered, and, when typed:
 
 - **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`, or `120/240 V 1~` for split phase). A
-  volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
+  negative line has its minus: `-15 V DC`. A volt drop uses the supply of the potentials of the wire or the cable's cores ([Circuits](circuits.md), "Volt drop").
 - **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
   **earth** (`PE`). **Add potential** asks for it. Left blank it counts as a line, and its row says `line (not set)`.
   [Power](power.md) walks only line potentials and those with no kind, so a `0V`
@@ -278,7 +278,7 @@ by** is fed by that device, not by the incoming supply.
   0.75 mm² on the page, in the lists and in the ratings, and Properties says `0.75 (minimum size of 24V)`. This goes for the
   wires already drawn too, and they go back when the minimum is cleared.
 - A size you type on a wire stays as typed. A smaller one has a row in
-  [Checks](checks.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
+  [Checks](checks/nets.md#wire-smaller-than-the-minimum-size-of-its-potential) that offers the minimum.
 - A wire past a contact, a fuse or a breaker, with no potential of its own, goes by the potential that feeds it. With more
   than one, the largest minimum counts.
 - Cable cores and busbar runs are left out. A size in AWG is not compared. A wire with no size stays without one.
@@ -399,7 +399,7 @@ colour are off shows no label. The Wires table and the lists show them all the s
 
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,
 `GN/YE`) draws the first colour with dashes of the second. An unknown code draws in ink and adds
-the Checks row **Colour code not defined**. Prints are black by default, with the colour in the
+the Checks row **Wire colour of more than two colours**. Prints are black by default, with the colour in the
 label; Print Book can print in colour ([Publish](publish.md)).
 
 ## Busbars

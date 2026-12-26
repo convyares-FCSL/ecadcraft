@@ -157,6 +157,11 @@ checks are Release ▸ Checks; a row's "1 check" opens it, filtered to that item
 Settings is a place you visit, opened from the project menu. It is described in
 [Projects](projects.md#project-info-and-project-settings).
 
+## Zoom
+
+**Fit** shows the whole sheet. **Zoom to selection** (**View ▸ Navigate**) fits what is selected on the page, with some of the
+drawing round a small thing; it is greyed while nothing is.
+
 ## What is remembered
 
 Where each panel sits, its pin, the pins of the sections in it, Auto-collapse and each project's page zooms are

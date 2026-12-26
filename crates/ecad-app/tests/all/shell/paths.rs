@@ -223,18 +223,17 @@ fn no_folder_named_tilde_is_ever_made() {
     assert_eq!(cwd.join("~").exists(), before, "no `~` folder in the working folder");
 }
 
-/// On Linux the default folder is `~/ecad-projects`; the first save into it creates it. (On
-/// Windows it is `C:\dev\ecad-projects`, which a test must not create.)
+/// New projects go in ECADCraft in Documents; the first save into it creates it.
 #[cfg(not(windows))]
 #[test]
 fn the_default_folder_is_created_under_the_home_folder() {
     let home = TempDir::new("default");
     let mut t = app_with_home(Some(&home.0));
     t.request_save_as();
-    assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/ecad-projects/untitled.ecad"));
+    assert_eq!(t.dialog().map(|d| d.1.to_string()).as_deref(), Some("~/Documents/ECADCraft/untitled.ecad"));
     t.confirm_dialog();
     assert!(t.dialog().is_none(), "{:?}", t.dialog());
-    assert!(home.0.join("ecad-projects").join("untitled.ecad").is_file());
+    assert!(home.0.join("Documents").join("ECADCraft").join("untitled.ecad").is_file());
     assert!(!home.0.join("~").exists());
     // Another missing folder is not created.
     let e = save_as(&mut t, "~/elsewhere/demo").unwrap_or_default();

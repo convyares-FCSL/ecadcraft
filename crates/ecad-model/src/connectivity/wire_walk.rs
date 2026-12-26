@@ -206,6 +206,8 @@ impl Graph {
                 let i = same.new_node();
                 match doc.named_points(t) {
                     Some(group) => names.extend(group.into_iter().chain([t]).map(|g| (g, i))),
+                    // An end at a point that is gone is free, as it is for the net.
+                    None if !doc.connection_points.contains_key(&t) => {}
                     None => {
                         points.insert(t, i);
                     }

@@ -111,7 +111,7 @@ const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("terminal-type-unknown", "Strip names a terminal type no library has", Severity::Warning),
     ("fuse-device", "Fuse terminals that are devices of their own", Severity::Note),
     ("no-fuse-rating", "Fuse positions without a rating", Severity::Note),
-    ("unknown-colour", "Colour code not defined (drawn in ink); define it in Standards", Severity::Note),
+    ("unknown-colour", "Wire colour of more than two colours (drawn in ink)", Severity::Note),
     ("dashes-left-out", "Two-colour wires drawn in one colour (too many dashes on the page)", Severity::Warning),
     ("slot-twice", "Slot number given twice in one node", Severity::Error),
     ("node-missing", "Slot names a node that is not in the project", Severity::Warning),

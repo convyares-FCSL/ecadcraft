@@ -48,10 +48,7 @@ impl App {
     /// The Save as Excel dialog per frame: opened on what a table asked for, and its Save.
     pub(crate) fn excel_window(&mut self, ctx: &egui::Context) {
         if let Some(g) = ctx.data_mut(|d| d.remove_temp::<Grid>(egui::Id::unique(ASKED))) {
-            let (folder, stem) = self.exports();
-            let sheet = sheet_of(g);
-            let path = folder.join(format!("{stem} {}.xlsx", sheet.name)).to_string_lossy().into_owned();
-            self.dialogs.excel = Some(ExcelDialog { sheet, path, note: None });
+            self.open_excel(sheet_of(g));
         }
         let Some(d) = &mut self.dialogs.excel else { return };
         let greyed = d.path.trim().is_empty().then(|| tr!("lists.excel.choose_a_file"));
@@ -86,6 +83,13 @@ impl App {
         } else if close || shown.closed {
             self.dialogs.excel = None;
         }
+    }
+
+    /// Open the dialog on `sheet`, with a file in the project's export folder.
+    pub(crate) fn open_excel(&mut self, sheet: xlsx::Sheet) {
+        let (folder, stem) = self.exports();
+        let path = folder.join(format!("{stem} {}.xlsx", sheet.name)).to_string_lossy().into_owned();
+        self.dialogs.excel = Some(ExcelDialog { sheet, path, note: None });
     }
 
     /// Write the dialog's list to its file; the file's path.

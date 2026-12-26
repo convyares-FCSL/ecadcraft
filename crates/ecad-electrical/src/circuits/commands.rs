@@ -492,12 +492,15 @@ pub struct ProtectingDevice {
     pub amps: Option<f64>,
     /// Named by `protected_by` or found by the trace.
     pub how: circuits::trace::How,
+    /// The devices that feed it at once, when it is more than one: `in` is theirs added up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub together: Vec<String>,
 }
 
 /// The current a wire or cable is sized for.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct SizedFor {
-    /// In (A) of the device upstream, but where the two below say why it is less.
+    /// In (A) of the device upstream, or of those that feed it at once added up, but where the two below say why it is less.
     pub amps: f64,
     /// The protective devices it feeds, and nothing else, from a DC power supply: their In added up counts, not all the
     /// supply can give. The first few, when there are many.
@@ -697,7 +700,12 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
         iz: r.iz,
         iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))),
         summary: r.summary(),
-        device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
+        device: r.device.as_ref().map(|d| ProtectingDevice {
+            tag: d.tag.clone(),
+            amps: d.amps,
+            how: d.how,
+            together: d.together.iter().map(|p| p.tag.clone()).collect(),
+        }),
         sized_for: r.limit.as_ref().map(SizedFor::of),
         load: r.load.map(|l| {
             let on = circuits::circuit::RestsOn::of_loads(l.from, l.whole);

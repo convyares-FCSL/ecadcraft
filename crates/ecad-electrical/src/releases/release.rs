@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::naming::numbering::Places;
-use ecad_model::{Document, Op, Transaction};
+use ecad_model::{Document, GenKind, Op, PageId, Transaction};
 
 use crate::checks::{Check, Kind, Listed, Sentence, Severity};
 use crate::reports::{Cell, Table};
@@ -306,7 +306,7 @@ fn cables(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table>
 }
 /// Terminal plan, when the project has strips.
 fn terminal_block_plan(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
-    (!o.strips.is_empty()).then(|| o.terminal_block_plan_csv())
+    (!o.strips.is_empty()).then(|| o.terminal_block_plan_csv(None))
 }
 /// Cable schedule, when the project has cables.
 fn cable_schedule(_: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {
@@ -337,6 +337,69 @@ pub const LISTS: [Slot; 9] = [
     Slot { id: "io-list", suffix: " IO list.csv", build: io_list, missing_why: crate::plc::iolist::NO_SLOTS },
     Slot { id: "io-test", suffix: " IO test sheet.csv", build: io_test, missing_why: crate::plc::iolist::NO_SLOTS },
 ];
+
+/// Whether a report page of `kind` has rows a file can hold: the cover and the network page are drawings.
+pub fn page_has_rows(kind: GenKind) -> bool {
+    !matches!(kind, GenKind::Cover | GenKind::Network)
+}
+
+/// The rows of report page `page` as a table for a file, with the list's name: the list of [`LISTS`] it shows, else the
+/// rows as the page lists them. A page of one strip gives that strip's.
+///
+/// # Errors
+/// Why there is no table: the project has nothing to list, or the page has no rows.
+pub fn page_table(doc: &Document, page: PageId, o: &crate::reports::kept::ReportModels) -> Result<(&'static str, Table), &'static str> {
+    use crate::pages::generated::{Laid, kind_of, strip_of};
+    const NO_ROWS: &str = "This page has no rows to export.";
+    let kind = kind_of(doc, page).ok_or(NO_ROWS)?;
+    let slot = match kind {
+        GenKind::Cover | GenKind::Network => return Err(NO_ROWS),
+        GenKind::BomLocation => "bom",
+        GenKind::TerminalBlocks => "terminal-block-plan",
+        GenKind::Cables => "cable-schedule",
+        GenKind::PlcNodes => "plc-nodes",
+        GenKind::IoList => "io-list",
+        GenKind::IoTest => "io-test",
+        GenKind::Wires => "wires",
+        GenKind::WireTypes => "wire-types",
+        GenKind::Contents => return Ok(("Contents", laid_table(Laid::of(doc, page, kind, Some(o))))),
+        GenKind::Revisions => return Ok(("Revisions", laid_table(Laid::of(doc, page, kind, Some(o))))),
+        GenKind::CableTypes => return Ok(("Cable types", laid_table(Laid::of(doc, page, kind, Some(o))))),
+        GenKind::Fuses => return Ok(("Fuses", laid_table(Laid::of(doc, page, kind, Some(o))))),
+    };
+    let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;
+    let table = match strip_of(doc, page) {
+        Some(strip) => Some(o.terminal_block_plan_csv(Some(strip))),
+        None => (slot.build)(doc, o),
+    };
+    table.map(|t| (slot.name(), t)).ok_or(slot.missing_why)
+}
+
+/// A page's laid rows as a table: a row that goes on over several lines is one row again.
+fn laid_table(l: crate::pages::generated::Laid) -> Table {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut goes_on = false;
+    for r in l.rows.into_iter().filter(|r| !r.marks.header) {
+        match rows.last_mut().filter(|_| goes_on) {
+            Some(last) => {
+                for (whole, more) in last.iter_mut().zip(r.cells).filter(|(_, more)| !more.is_empty()) {
+                    if !whole.is_empty() {
+                        whole.push(' ');
+                    }
+                    whole.push_str(&more);
+                }
+            }
+            None => rows.push(r.cells),
+        }
+        goes_on = r.marks.continues;
+    }
+    Table {
+        headers: vec![""; l.cols.len()],
+        names: l.cols.into_iter().map(|(name, _)| Some(name)).collect(),
+        rows: rows.into_iter().map(|r| r.into_iter().map(Cell::ok).collect()).collect(),
+        units: Vec::new(),
+    }
+}
 
 /// PLC nodes list, when the project has a node or a slot.
 fn plc_nodes(doc: &Document, o: &crate::reports::kept::ReportModels) -> Option<Table> {

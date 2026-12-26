@@ -261,5 +261,5 @@ ecad-app/locales/
 ## Programs
 
 `apps/ecad-desktop/src`: `main.rs`, `lib.rs`, `args.rs`, `startup.rs`, `window.rs`, `host.rs`, `folder.rs` (the
-default projects folder). `apps/ecad-mcp/src`: `main.rs`, `lib.rs`, `args.rs`, `bridge.rs`, `launch.rs`, `demo.rs`,
+folder for new projects). `apps/ecad-mcp/src`: `main.rs`, `lib.rs`, `args.rs`, `bridge.rs`, `launch.rs`, `demo.rs`,
 `bin/`.

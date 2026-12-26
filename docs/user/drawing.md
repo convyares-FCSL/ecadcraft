@@ -191,6 +191,7 @@ next, as drawing the lines there would.
 | Ctrl+/ | Open or close the command window (the Text panel) |
 | PgUp, PgDn | The previous or next page (a report's sheets in turn) |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations or functions they [move the entry](locations.md#move-an-entry)) |
+| F3, F4 | The [previous or next check](checks.md), in every workspace |
 | F | Fit the whole sheet, frame and title block, in the part the open cards leave clear, as View ▸ Fit does (wherever the pointer is) |
 | Shift+F | Fit what is selected, as View ▸ Zoom to selection does |
 | ] | Fold or open the inspector |

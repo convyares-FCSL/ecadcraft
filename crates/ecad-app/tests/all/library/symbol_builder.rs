@@ -629,3 +629,47 @@ fn a_points_side_is_set_in_the_builder_and_every_copy_starts_with_it() {
     assert_eq!(comps.iter().map(side).collect::<Vec<_>>(), [Some(PointRole::Output), Some(PointRole::Output), Some(PointRole::Supply)]);
     assert_eq!(side(&later), Some(PointRole::Output));
 }
+
+/// The builder asks which points of a protective device's symbol are its poles, with the usual pairs to choose from; an answer
+/// goes to the copies placed and to one placed later.
+#[test]
+fn the_builder_asks_for_the_poles_of_a_breaker_and_every_copy_has_them() {
+    use ecad_model::PointRole::{Output, Supply};
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = shell(Some(deltas.clone()));
+    let mcb = ecad_electrical::symbols::catalogue::by_key("mcb1").unwrap().id;
+    let v = run(
+        &mut h,
+        "symbolnew",
+        json!({
+            "name": "Own breaker", "key": "ownmcb", "from": mcb.hex(),
+            "graphics": [{"kind": "line", "a": [0, 10], "b": [0, -10]}],
+            "points": [{"key": "A", "label": "A", "at": [0, 10]}, {"key": "B", "label": "B", "at": [0, -10]}],
+            "slots": [{"text": "tag", "at": [-8, 0]}],
+            "defaults": {"prefix": "Q"},
+        }),
+    );
+    assert!(v["definition"].is_string(), "{v}");
+    let id = |v: &Value| DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap());
+    let first = id(&run(&mut h, "place", json!({"symbol": "ownmcb", "at": [150.0, 100.0]})));
+    let rep = doc(&mut h).representations_of(ecad_model::Subject::Device(first)).next().unwrap().0;
+    h.state_mut().edit_placed(rep).unwrap();
+    h.run_steps(3);
+    if let Some(out) = crate::pages::project_panel::shots() {
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("builder-poles.png"));
+    }
+    h.get_by_label("Fed at B, with A to the load");
+    h.get_by_label("Fed at A, with B to the load").click();
+    h.run_steps(3);
+    assert!(h.query_by_id("library.details.poles.0").is_none(), "answered");
+    press_save(&mut h);
+    h.run_steps(4);
+    h.get_by_id(review::SAVE).click();
+    h.run_steps(4);
+    let later = id(&run(&mut h, "place", json!({"symbol": "ownmcb", "at": [250.0, 100.0]})));
+    let d = doc(&mut h);
+    for c in [first, later] {
+        let side = |l: &str| d.connection_points_of(c).find(|(_, x)| x.label.as_deref() == Some(l)).unwrap().1.role;
+        assert_eq!((side("A"), side("B")), (Some(Supply), Some(Output)));
+    }
+}

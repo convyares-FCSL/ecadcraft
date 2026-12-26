@@ -20,7 +20,8 @@ The **Panels** workspace's first tab lists every location, in three panels:
 - **Contents:** its rails, trunking, cut-outs and devices, each with its type or size, face, length, fill, what
   it holds and its state (`Placed`, `To place`, `Placed, no size`).
 
-The ribbon acts on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
+**Location** in the ribbon goes to Devices ▸ Structure to type a new location; it is a row here once it is added. The other
+buttons act on the picked row: **Enclosure** gives a location with none an enclosure at the standard's size,
 **Panel page** makes its layout page, **On its page** opens it, **Drawing from 3D** goes to the 3D tab.
 **Properties** shows the enclosure. Rails, trunking and devices are drawn on the layout page.
 

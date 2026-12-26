@@ -319,6 +319,7 @@ impl Project {
             }),
             Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
                 self.storage.history_check.stop();
+                self.storage.daily_copy.stop();
                 self.storage.autosave.forget_check();
                 let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
                 Ok((

@@ -106,6 +106,7 @@ pub fn fix_names(f: Fix) -> Vec<String> {
             // Named by `cp::plc_buttons` above.
             Fix::Plc(..) => "",
             Fix::ConnectorNextPin(_) => crate::text::label(cp::MOVE_NEXT_FREE),
+            Fix::MarkPoles(_) => crate::text::label(cp::MARK_POLES),
             Fix::SetPins(..) => crate::text::label(cp::SET_PINS),
             Fix::PlaceMates(..) => crate::text::label(cp::PLACE_MATES),
             Fix::UseArticle(..) => crate::text::label(cp::USE_FOR_ALL),
@@ -147,6 +148,8 @@ pub struct ChecksSource {
     places: HashMap<CheckKey, usize, BuildHasherDefault<KeyHasher>>,
     /// How many of the rows are open: they come first, the ignored ones after them.
     open: usize,
+    /// The one page whose checks are listed, and the keys of its rows; `None` lists every row.
+    page: Option<(PageId, Vec<CheckKey>)>,
     /// Row identities worked out by the last copy (tests: only the rows that changed).
     pub identified: usize,
     /// Fix buttons are offered (the project can be written).
@@ -155,7 +158,7 @@ pub struct ChecksSource {
 
 impl Default for ChecksSource {
     fn default() -> Self {
-        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, identified: 0, fixes: true }
+        Self { cols: columns(false), rows: Vec::new(), keys: Vec::new(), places: HashMap::default(), open: 0, page: None, identified: 0, fixes: true }
     }
 }
 
@@ -212,6 +215,24 @@ impl ChecksSource {
         changed
     }
 
+    /// List only the checks on `page`, or every check. The table then takes the rows whole.
+    pub(crate) fn set_page(&mut self, page: Option<PageId>) {
+        self.page = page.map(|p| (p, Vec::new()));
+        self.list_page();
+    }
+
+    /// Read the listed page's rows again from the rows.
+    fn list_page(&mut self) {
+        if let Some((page, keys)) = &mut self.page {
+            *keys = self.rows.iter().zip(&self.keys).filter(|(r, _)| r.check.page == Some(*page)).map(|(_, k)| *k).collect();
+        }
+    }
+
+    /// The keys of every row, in book order, whichever page is listed.
+    pub(crate) fn all_keys(&self) -> &[CheckKey] {
+        &self.keys
+    }
+
     /// The open rows, in book order.
     pub fn open_rows(&self) -> &[Row] {
         self.rows.get(..self.open).unwrap_or_default()
@@ -229,6 +250,7 @@ impl ChecksSource {
             self.places.insert(k, i);
         }
         self.rows = rows;
+        self.list_page();
     }
 
     /// The key of a new row of identity `id`: the first of those that say the same not taken.
@@ -301,6 +323,7 @@ impl ChecksSource {
         }
         touched.sort_unstable();
         touched.dedup();
+        self.list_page();
         Some(Changed::Keys(touched))
     }
 }
@@ -313,7 +336,7 @@ impl TableSource for ChecksSource {
     }
 
     fn keys(&self) -> &[CheckKey] {
-        &self.keys
+        self.page.as_ref().map_or(&self.keys, |(_, keys)| keys)
     }
 
     fn rows_stay(&self) -> bool {
@@ -321,7 +344,10 @@ impl TableSource for ChecksSource {
     }
 
     fn contains(&self, key: CheckKey) -> bool {
-        self.places.contains_key(&key)
+        match &self.page {
+            None => self.places.contains_key(&key),
+            Some((page, _)) => self.row(key).is_some_and(|r| r.check.page == Some(*page)),
+        }
     }
 
     fn cell(&self, key: CheckKey, col: ColumnId) -> Cell {

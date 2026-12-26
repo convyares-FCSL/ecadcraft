@@ -25,6 +25,7 @@ pub(crate) mod later;
 pub mod pages;
 pub mod potentials;
 pub(crate) mod project;
+pub mod projects;
 pub mod rev_scheme;
 pub mod sheets;
 pub(crate) mod sheets_window;
@@ -97,6 +98,8 @@ pub enum Section {
     Display,
     /// Appearance, at its developer switch.
     Developer,
+    /// Projects and copies.
+    Projects,
     Shortcuts,
 }
 
@@ -144,14 +147,14 @@ impl Group {
             Group::Drawing => &[Section::Sheet, Section::PageTypes, Section::TextStyles, Section::Tags, Section::References],
             Group::Content => &[Section::Wires, Section::Terminals, Section::PartsList, Section::Plc, Section::Panel],
             Group::Release => &[Section::Revisions, Section::Checks],
-            Group::Computer => &[Section::Display, Section::Shortcuts],
+            Group::Computer => &[Section::Display, Section::Projects, Section::Shortcuts],
         }
     }
 }
 
 impl Section {
     /// The list, in display order: every group's pages.
-    pub const ALL: [Section; 18] = [
+    pub const ALL: [Section; 19] = [
         Section::Project,
         Section::Standards,
         Section::UserFields,
@@ -169,6 +172,7 @@ impl Section {
         Section::Revisions,
         Section::Checks,
         Section::Display,
+        Section::Projects,
         Section::Shortcuts,
     ];
 
@@ -206,6 +210,7 @@ impl Section {
             Section::Checks => tr!("cables.list.checks"),
             Section::UserFields => tr!("settings.user_fields.user_fields"),
             Section::Display | Section::Developer => tr!("settings.display.appearance"),
+            Section::Projects => tr!("settings.projects.title"),
             Section::Shortcuts => tr!("settings.shortcuts"),
         }
     }
@@ -230,6 +235,7 @@ impl Section {
             Section::Checks => tr!("settings.checks.about"),
             Section::UserFields => tr!("settings.user_fields.about"),
             Section::Display | Section::Developer => tr!("settings.how_ecadcraft_looks_on_this_computer"),
+            Section::Projects => tr!("settings.projects.about"),
             Section::Shortcuts => tr!("settings.the_keys_on_this_computer"),
         }
     }
@@ -255,6 +261,7 @@ impl Section {
             Section::UserFields => "settings.user_fields",
             Section::Display => "settings.display",
             Section::Developer => "settings.developer",
+            Section::Projects => "settings.projects",
             Section::Shortcuts => "settings.shortcuts",
         }
     }
@@ -493,6 +500,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::UserFields => user_fields::show(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Display | Section::Developer => display::show(t, ui),
+            Section::Projects => projects::show(t, ui),
             Section::Shortcuts => later::shortcuts(ui),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {

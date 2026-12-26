@@ -29,6 +29,7 @@ pub(crate) mod cells;
 pub mod commands;
 pub mod graphics;
 pub mod offers;
+pub mod poles;
 pub(crate) mod printed;
 pub mod project;
 pub mod proposals;
@@ -684,16 +685,18 @@ pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> boo
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its
 /// terminal marking: a power supply's `L`, `L1`–`L3`, `N` and `PE` are its supply side, its other
 /// points its outputs; a transformer's primary (`1…`) is its supply side, its other points its
-/// outputs. Any other device's points start with none. Read once, when the point is made;
+/// outputs; a protective device's poles have their line side as supply and their load side as output
+/// ([`marked_side`](ecad_model::objects::devices::Protection::marked_side)). Any
+/// other device's points start with none. Read once, when the point is made;
 /// afterwards the point's own `role` is the data.
-pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ecad_model::PointRole> {
+pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Option<ecad_model::Polarity>) -> Option<ecad_model::PointRole> {
     use ecad_model::objects::devices::PowerSupply;
     use ecad_model::{DeviceType, PointRole};
     let supply = match ty? {
         DeviceType::PowerSupply(PowerSupply::Transformer(_)) => label.starts_with('1'),
         DeviceType::PowerSupply(PowerSupply::Psu(_)) => matches!(label.to_ascii_uppercase().as_str(), "L" | "L1" | "L2" | "L3" | "N" | "PE"),
-        DeviceType::Protection(_)
-        | DeviceType::Switching(_)
+        DeviceType::Protection(p) => return p.marked_side(label, polarity),
+        DeviceType::Switching(_)
         | DeviceType::Sensor(_)
         | DeviceType::Motor(_)
         | DeviceType::Load(_)
@@ -708,10 +711,16 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str) -> Option<ec
     Some(if supply { PointRole::Supply } else { PointRole::Output })
 }
 
-/// The side a point made from `td`, labelled `label`, starts on: the symbol's own, else what its marking says
-/// ([`seeds_role`]).
-pub(crate) fn starts_on(ty: Option<&ecad_model::DeviceType>, td: &ecad_model::ConnectionPointDef, label: &str) -> Option<ecad_model::PointRole> {
-    td.role.or_else(|| seeds_role(ty, label))
+/// The side a point made from `td` of symbol `def`, labelled `label`, starts on: the symbol's own, else what its marking
+/// says ([`seeds_role`]). A protective device's earth is on neither side, nor are the points of its auxiliary contact.
+pub(crate) fn starts_on(
+    ty: Option<&ecad_model::DeviceType>, def: &ecad_model::Definition, td: &ecad_model::ConnectionPointDef, label: &str,
+) -> Option<ecad_model::PointRole> {
+    let protects = matches!(ty, Some(ecad_model::DeviceType::Protection(_)));
+    if td.role.is_none() && protects && (def.part_role == PartRole::Contact || seeds_pe(def, &td.key)) {
+        return None;
+    }
+    td.role.or_else(|| seeds_role(ty, label, td.polarity))
 }
 
 /// One starter symbol in the catalogue.

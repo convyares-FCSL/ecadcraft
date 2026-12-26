@@ -356,6 +356,7 @@ The lists you work in all day do the whole job: nothing in them is greyed or sho
 | WIR-78 W | Finding which cable screens touch a line takes one look for each line, not one for each screen on the net; and a device's texts on a page are worked out once for a redraw | Built: one wire on a page of 200 terminals, a fifth of them screens, with wire numbers shown takes 12 ms, 15 ms before; of 400, 38 ms, 44 before | Found building WIR-72 |
 | WIR-79 W | A wire of another size than its wire type's, typed or raised to a minimum, is bought by the wire type of its size, colour and insulation; with none, or several, it is listed by size, colour and length with no part. Its ferrules go by the same type | Built | Found building WIR-77 |
 | WIR-80 W | A wire of another size or colour than its wire type's is not bought by the type's part: it takes the part of the type with its size, colour and insulation, else none. Types that name the same part count as one. Its ferrules go by its size, and are counted with no part when no type has one | Built | Found building WIR-79 |
+| WIR-81 | A copy of a wire's number at another place is one click from the wire (its wheel, and a button on the Draw ribbon) and is told from the number itself by its colour: blue unless Settings says another | A wire's number can be shown at any number of places and always follows the number; it is found only by searching the commands, and looks the same as the first | Owner |
 | CHK-14 W | The supply a load gets is traced back through a fuse bank's way to the bank's own feed, and through a fuse terminal to its own other side | Built | Review |
 
 **Checks**
@@ -493,7 +494,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
 | PAN-9 | Side walls, roof and gland plates as faces to lay out | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
-| PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Greyed; to check | Use |
+| PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
@@ -502,17 +503,18 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | CHK-22 W | Two lines joined on a strip, each from a fuse bank of its own, are a short circuit when only the banks' minus is common | Built | Found building CHK-14 |
 | CHK-23 W | A wire is sized for what is upstream of it, whatever feeds it: a transformer on the page by its rated secondary current, a DC power supply by its output current. One exception, always said in a note: short wires inside the panel from a DC power supply to breakers or electronic circuit protectors and nothing else are judged by those added up. Wires in parallel share the current | Built. | Owner |
 | CHK-24 W | The incoming supply says what it is protected at (`32 A`), and every wire and cable from it up to the first protective device drawn is sized for that, in full | Built | Owner |
-| CHK-25 | Every check has a topic in Help: what it means and why it matters, the rule it goes by, its exceptions and what it leaves out, an example that is fine and one that is not with the figures worked, how to put it right, and the settings that change it. A **?** on a row in Checks opens it, and a check with no topic fails the build | Built: the **?** on a row and in its menu, the checks in Help's list and search, and the topics of Ratings and of Power and heat. Missing: a page of topics for each of the other ten groups (five subjects there have one, in the Checks guide), and the build failing for a check with no topic, which holds for the two groups that have a page | Owner |
+| CHK-25 | Every check has a topic in Help: what it means and why it matters, the rule it goes by, its exceptions and what it leaves out, an example that is fine and one that is not with the figures worked, how to put it right, and the settings that change it. A **?** on a row in Checks opens it, and a check with no topic fails the build | Built: the **?** on a row and in its menu, the checks in Help's list and search, and the topics of Wiring that can't work, of Wires, nets and numbers, of Ratings, of Terminal strips, of Cables, of Connectors and of Power and heat. Missing: a page of topics for each of the other five groups (some subjects there have one, in the Checks guide), and the build failing for a check with no topic, which holds for the seven groups that have a page | Owner |
 | CHK-26 W | An electronic circuit protector is a device of its own: a tag, its channels, and a rated current for each that can be set | Built: one tag, a feed and 2, 4, 8 or any number of channels, whole or each where its load is; each channel is set to a current, which sizes what follows it and limits it in Power | Found building CHK-23 |
 | CHK-27 W | Power uses the current and phases typed on a transformer, and a wire from a transformer or the incoming supply that has no rating is counted with the unrated ones | Built: Power, the ratings and the device list go by one rated secondary current; a transformer typed as three-phase is held by its lines | Found building CHK-23 |
-| CHK-28 | A wire on a breaker's auxiliary contact is not sized for the breaker | An even point counts as the breaker's load side, so `14` of its contact 13/14 does too, and the wire there is held against its In. Every contact of a fuse bank, a fuse or a motor circuit breaker likewise | Found building CHK-26 |
+| CHK-28 W | A wire on a breaker's auxiliary contact is not sized for the breaker | Built: what a breaker, fuse, fuse bank or motor circuit breaker protects is what is on its poles' output side, a side each point has of its own; a contact of one is a contact, and the trace and Power go on through it. A device with no side on its points takes them from its symbol, else Checks reports it and offers the usual pairs | Found building CHK-26 |
 | CHK-29 | The volt drop from the supply to the load, all wires and cables on the way added up, is held against a limit of its own | Shown as **From the supply**; only each wire and cable by itself is checked | Found writing the Help topics |
-| CHK-30 | A wire that two protective devices feed at once is sized for both added up | The larger counts | Found writing the Help topics |
-| CHK-31 | A motor past a contactor, an overload relay or terminals is compared with the supply that feeds it | Compared only with the potential at its own terminals | Found writing the Help topics |
+| CHK-30 W | A wire that two protective devices feed at once is sized for both added up | Built: what breakers, fuses or supplies feed together, in parallel or joined at a terminal, is sized for the sum, and the row names them all. Devices on different potentials are not added up. Ways that are never closed together count as if they were | Found writing the Help topics |
+| CHK-31 W | A motor past a contactor, an overload relay or terminals is compared with the supply that feeds it | Built: its supply is traced back through terminals, plugs, cables, contacts, overload relays, breakers and fuses. A drive, a soft starter with or without a bypass, and an inverter end the way back and nothing is compared | Found writing the Help topics |
 | CHK-32 | The return (0 V, N) of a supply is sized as its line is | Not sized | Found writing the Help topics |
 | CHK-33 | Panel wires are rated at the temperature the heat calculation gives, where that is higher than the one typed | The typed temperature counts | Found writing the Help topics |
 | CHK-34 | A DC motor is a type of its own | Any motor on DC gets a warning | Found writing the Help topics |
-| CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply; a negative line is reported as reversed | Owner |
+| CHK-35 W | Three checks say what is right: two DC lines of one voltage are a warning whether a bar, a wire or an arrow joins them; a - point belongs on a line whose supply is typed as negative; the row for a colour that can't be drawn says why. A motor's figures take no voltage from before a soft starter | Built | Found writing the Help topics |
+| CHK-15 | A potential says what it is: DC with a signed voltage (`+24`, `0`, `-10`), AC (L1, L2, L3 or N) or earth, filled in from its name and free to change. A + point belongs on a higher voltage than its - point; two different voltages joined are a short circuit, one voltage from two supplies a warning; a blank voltage is not checked | Line, return or earth with a supply, whose DC voltage may be negative (`-15 V DC`); two lines of one DC voltage joined are a warning, of two an error | Owner |
 
 ## Release 0.2.13: reports, issue and share
 
@@ -542,7 +544,7 @@ What a small team does with a finished drawing.
 | REP-28 W | A book of any size prints in one go, as one PDF; the project can set how many sheets a file holds | Built | Found building REP-8 |
 | REP-29 W | The Rev box shows its star with the first change after an issue, also when that change is a move | Built | Found building REP-1 |
 | FIL-43 | A merge of branches keeps a device's part and accessories, and a cable's part and length, when both branches changed that device or cable | Lost: one branch sets a description, the other a supplier, and after the merge the device has no part. The merge gives these fields no value of its own (`#[merge(skip)]` in `device.rs` and `cable.rs`) | Found building REP-1 |
-| FIL-44 | A save gets its turn however busy the file is read: whoever starts reading while a save waits goes after it | On a very busy computer a save can wait 10 seconds and be refused, though it is kept and tried again; GitHub's check met it once | Found in a check |
+| FIL-44 W | A save gets its turn however busy the file is read: whoever starts reading while a save waits goes after it | Built: whoever holds a view of the file may open another meanwhile, and nobody waits longer than a quarter of a second for a save that is waiting itself | Found in a check |
 
 ## Release 0.2.14: the window, settings and first impression
 
@@ -555,14 +557,15 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
-| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 60 greyed ribbon entries | Review |
+| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 40 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
 | UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
 | UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
 | UI-11 ✓ | Panel sections stay pinned after a restart | Built | Use |
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
-| UI-22 | **Draw ▸ Check ▸ This page** lists the checks of the page shown | It opens the whole project's list, as **Project** beside it does | Found building UI-3 |
+| UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
+| UI-26 | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. Now by search only: **Show hidden text**, **Make busbar**, **Link symbols**, **Make component**, **Rename pin**, **Make strip position**, **Make main symbol**, and a wire's number at another place (WIR-81). A guard fails on a new one | Ctrl+Space finds them; nothing on screen says they exist | Owner |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
@@ -578,7 +581,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | SET-11 ✓ | User fields: up to five for each type of object (device, cable, enclosure, loose item, page), named in Settings for the company or the project, and filled in on each object | Built. Wires and locations have none | Owner |
 | SET-6 | Which fields are required, set in Settings, Checks | Commands only | Design |
 | SET-7 | Every built-in look editable as a default: title block rows, cover sizes, strip look, line weights | Partly | Owner |
-| FIL-36 | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Not built: a file with nothing readable in it depends on a backup or OneDrive. A copy is checked before it takes the place of an older one, and the days kept and the folder are settings | Owner |
+| FIL-36 W | ECAD keeps a copy of each project, one a day, for the last seven days it was opened, in its own folder on this computer; a file that cannot be read offers them, with their dates, and opens one as a new file | Built | Owner |
 
 **Agents**
 
@@ -593,7 +596,7 @@ The app looks and feels finished to someone who opens it for the first time.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-39 | New projects go in an ECADCraft folder in your Documents, on Windows, Linux and macOS alike; a setting changes it | Asks each time | Owner |
+| FIL-39 W | New projects go in an ECADCraft folder in your Documents, on Windows, Linux and macOS alike; a setting changes it | Built | Owner |
 | FIL-40 | Project files end in `.ecadproj`; libraries stay `.ecadlib` | `.ecad`, which PTC Creo Schematics uses for wire lists | Owner |
 
 ## In parallel: leaving CADCraft
@@ -645,6 +648,8 @@ A real job from the first page to an issued book and a tested panel, with no hal
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
+| TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Greyed: **Terminals ▸ Import** | Owner |
 | TOOL-3 ✓ | ECAD stands on its own: the branch that leaves CADCraft merged, and the repository reorganised once ([brief](briefs/leaving-cadcraft.md)) | Built | Owner |
 | TOOL-4 | Every README read and brought up to date, with new screenshots and diagrams | Partly | Owner |
 | TOOL-5 | Code follow-ups: typed errors in every crate, the crates kept apart ([brief](briefs/code-follow-ups.md)), the agent server's window tests free their window, the wheel's screenshot helper runs again | Partly | Design |
@@ -700,7 +705,7 @@ manufacturer's data comes from, and whether it may be shipped, is settled first.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | SYM-4 | Symbols and terminal types come from library files (`.ecadlib`) to open, share and update from, with a notice when one has a newer version; the program ships none of its own. A project lists the terminal types it offers, and an edited terminal symbol keeps its type on the strip | In the code | Owner |
-| SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings | IEC only | Owner |
+| SYM-5 | Layered standards: a neutral base, then IEC or US, then a company's own, picked by name in Settings. The standard brings the rest with it, not a setting for each: IEC is mm, A sizes and IEC symbols; US is inches, US paper sizes and US symbols; a company's is what it chooses | IEC only | Owner |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-9 | US style: symbols and tag letters, a grid right in both inch and millimetres, and ladder pages (two rails, numbered rungs, references by line number) | Not built | Owner |
 | SYM-10 | The parts catalogue: choose a part, cables included, and its data fills in; filtered by poles, contact, standard and manufacturer | Work-in-progress screen | Owner |
@@ -721,7 +726,8 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-14 | Tag tables exchanged with TIA Portal and TwinCAT in their own formats | CSV only | Owner |
+| PLC-42 W | The network page prints in the drawing's language | Built | Found building FIL-36 |
+| PLC-14 | Tag tables exchanged with TIA Portal and TwinCAT in their own formats, and the drawing compared with the PLC project: what differs is listed, and each change is taken or left | CSV only; nothing of an imported table is kept, so nothing is compared | Owner |
 | PLC-16 | Nodes and slots built from a PLC hardware configuration; AutomationML, which TIA Portal and TwinCAT both write, is the format to read first | Not built | Design |
 
 **Libraries and symbols**
@@ -738,6 +744,8 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | UI-16 | French and German checked by people who speak them, guides included, with no English left on the screens | Drafts | Owner |
 | TOOL-17 | Three outside people draw a page before the first public release | Not done | Owner |
 | TOOL-20 | After the first public release, plugins: others can add to the app without its code being changed. A design agreed with the owner comes before any building: what a plugin may reach (only the app's own commands, the folders a person approves, no network), what the person is shown when it is installed, forms and panels drawn by the app, one undo for each run, limits on memory and time | Not designed. The lessons of building one for SolidCraft are the start | Owner |
+| UI-25 | A ribbon tab of one's own, with the buttons a person picks; looked into with the plugins (TOOL-20), after the first public release | Not built; the greyed **+** at the end of the tabs goes with UI-2 | Owner |
+| FIL-45 | A review of import and export with other CAD systems: which formats, what each brings over and what is lost. First to try: an agent given a PDF of the old drawings draws them again in ECADCraft, so that no format need be read | A title block is read from a DXF, and lists from CSV or Excel; pages go out as PDF and DXF | Owner |
 
 **Files, history and format**
 
@@ -751,6 +759,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
+| REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish | Not built. The watermark says only that a page is not released | Owner |
 
 **Checks**
 
@@ -784,7 +793,6 @@ Agreed ideas for after 0.5.0. The owner places them; none is dropped.
 | PAN-30 ✓ | Labels on a panel layout from the ribbon: **Tag**, **BOM ref** (the number of the device's row on the BOM, which gets an **Item** column) and **Auto place** for all devices; each inline, with a leader or in a balloon, dragged by hand and then left where it is. No part number on the panel page. Stores where a label was put ([design](design/panel-labels.md)) | Built | Owner |
 | PAN-25 ✓ | Power counts a breaker's loads by its poles: the most loaded line against its rating | Built | Use |
 | PAN-26 ✓ | Heat says when it rests on the known loads only | Built | Use |
-| PAN-14 | Calculations views: supply, feeds and by panel, every load listed under its supply | Greyed; needs its meaning agreed | Design |
 
 **Checks**
 
@@ -827,7 +835,6 @@ SolidCraft, through the panel exchange file.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | DRW-16 | A drawn table that stays a table, from a button | Command only, drawn as plain lines | Owner |
-| DRW-24 | Single-line page as a second picture of the same devices, with its tools | Greyed | Owner |
 
 **The window**
 
@@ -839,7 +846,6 @@ SolidCraft, through the panel exchange file.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| PLC-15 | The drawing compared with the PLC project | Greyed | Design |
 
 ## Waiting for the owner
 
@@ -857,10 +863,10 @@ project (FIL-16). Branches and their merge stay.
 
 Dropped in the review of 25 December 2026: end plates and brackets on a node as something special (PLC-30: they are accessories, which a node and a
 slot take already); a supply's boost time (PAN-15) and cable tray fill (PAN-17); publishing only the changed pages (REP-7), a revision for
-each page (REP-15) and more units for a part (REP-22); filters in History (FIL-18); ready-made window layouts (UI-5) and a ribbon tab of
-your own (UI-6); a timed comparison with another CAD (TOOL-10); DWG (FIL-20: DXF only); a check on nets saved with two numbers (CHK-13: a join keeps
+each page (REP-15) and more units for a part (REP-22); filters in History (FIL-18); ready-made window layouts (UI-5); a timed comparison with another CAD (TOOL-10); DWG (FIL-20: DXF only); a check on nets saved with two numbers (CHK-13: a join keeps
 one and says so); several release lines (FIL-22); references into another book (REP-19); texts in several languages (SET-9); finding a symbol by a
-sketch (SYM-21); a report of continuation arrows (WIR-16); a change-over contact drawn in two places (DEV-63); the Share button (UI-17). VLANs and
+sketch (SYM-21); a report of continuation arrows (WIR-16); a change-over contact drawn in two places (DEV-63); the Share button (UI-17). Power by enclosure, and buttons for what feeds a
+source and what it feeds (PAN-14: the list's tree and Properties show those), wait for users to ask. VLANs and
 zones, rails and trunking at an angle, extend, offset and break, a separate wire style, and an agent's work on a branch of
 its own went from the rows that held them.
 
@@ -872,6 +878,7 @@ Items now built as part of another, so their numbers are not used again.
 | --- | --- |
 | PLC-2 | PLC-1 |
 | PLC-29 | PLC-1 |
+| PLC-15 | PLC-14 |
 | DRW-15 | DRW-7 |
 | DRW-32 | DRW-14 |
 | DRW-10 | DRW-5 |
