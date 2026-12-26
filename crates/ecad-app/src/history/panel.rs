@@ -897,9 +897,10 @@ impl HistoryPanel {
             });
         }
         if nodes.is_empty() {
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 ui.add_space(INDENT);
-                ui.label(RichText::new(tr!("history.panel.mark_a_checkpoint_to_come_back")).small().color(c(s.text_3)));
+                let words = RichText::new(tr!("history.panel.mark_a_checkpoint_to_come_back")).small().color(c(s.text_3));
+                ui.add(egui::Label::new(words).wrap());
             });
         }
         drawn

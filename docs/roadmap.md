@@ -574,7 +574,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-22 W | **Draw ▸ Check ▸ This page** lists the checks of the page shown | Built | Found building UI-3 |
 | UI-24 W | **View ▸ Panels** lists every side panel with a tick: off, it is gone from the screen; on, it is back as it was. `[` folds the panels that stand on the left and `]` those on the right | Built | Owner |
 | UI-26 W | Everything a person can do has a place to click: a ribbon button or its object's wheel, never the search alone. A guard fails on a new one | Built: **Copy number**, **Make busbar**, **Link symbols**, **Symbol from drawing**, **Make strip position** and **Show hidden text** on the ribbon; **Rename pin** and **Make main symbol** on the wheel. The guard's list names where each other action is clicked | Owner |
-| UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
+| UI-12 W | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | Built: a picture of every tab and dialog looked at. A folded ribbon group opens again where the room allows, and a short panel's buttons never lie on its rows. What is a matter of taste is with the owner | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |
 | UI-21 ✓ | Checks shows its **Show** filter once, and its Page column is wide enough for a reference | Built | Use |

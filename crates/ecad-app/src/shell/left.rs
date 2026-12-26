@@ -279,6 +279,8 @@ pub(crate) fn card_layer(
             // The body draws in a child that does not grow the card's area: a page click just beside the
             // card (in its shadow) reaches the page.
             let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(b));
+            // A short card cuts what it has no room for at its foot, never over the card under it.
+            inner.set_clip_rect(b.intersect(ui.clip_rect()));
             content(t, &mut inner, b);
             // Beside a table the card is full height: nothing to drag.
             if t.shell.state.workspace.shows_page(t.shell.state.tab()) {

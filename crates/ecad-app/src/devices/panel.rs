@@ -456,7 +456,9 @@ impl DevicesPanel {
             ui.add(egui::Label::new(RichText::new(n).small().color(c(s.text_2))).wrap());
         }
         self.relayout();
-        let footer_h = 44.0;
+        // A card too short for its list, the page bar and the words under them keeps the list.
+        let footer_h =
+            if ui.available_height() >= crate::pages::project_panel::least_list(ui, self.lines.len(), DEVICE_ROW_H, 44.0) { 44.0 } else { 0.0 };
         let list_h = (ui.available_height() - footer_h).max(DEVICE_ROW_H);
         let lines = std::mem::take(&mut self.lines);
         let mut toggle: Option<String> = None;
@@ -668,7 +670,9 @@ impl DevicesPanel {
                 out.push(Action::GotoSymbols(reps));
             }
         }
-        // The footer.
+        if footer_h == 0.0 {
+            return out;
+        }
         let foot = Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
         ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c(s.line)));
         let inner = foot.shrink2(vec2(ecad_widgets::tokens::space::M, ecad_widgets::tokens::space::S));

@@ -233,6 +233,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // What the floating bars leave: a panel's and a table's bottom, and the top under the ribbon.
     let bottom = if bar_place == BarPlace::Bottom { (status.top() - inset).max(y) } else { (window.bottom() - inset).max(y) };
     let top0 = if bar_place == BarPlace::Top { status.bottom() + inset } else { y + inset };
+    // Where a view that is no card starts: right under the ribbon, or clear of the bar docked there.
+    let own_top = if bar_place == BarPlace::Top { top0 } else { y };
     // The inspector's tabs float at the top right under the ribbon, Properties under them.
     let rail = if own_right {
         Rect::from_min_size(pos2(window.right(), y), vec2(0.0, 0.0))
@@ -241,7 +243,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         Rect::from_min_max(pos2(left, top0), pos2(left + right_w.min(window.width() - 2.0 * inset), (top0 + size::PANEL_HEADER).min(bottom)))
     };
     // Library and Publish draw their own right column.
-    let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), y), pos2(window.right(), bottom));
+    let own_column = Rect::from_min_max(pos2((window.right() - right_w).max(window.left()), own_top), pos2(window.right(), bottom.max(own_top)));
     // A table sits as a card in from the edges; Properties beside it, at the right, or at the left
     // when the table was dragged to the right.
     let view_right = if own_right {
@@ -251,7 +253,8 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         window.right() - column
     };
-    let tool_strip = builder.then(|| Rect::from_min_max(pos2(window.left(), y), pos2((window.left() + strip_w).min(view_right), bottom)));
+    let tool_strip =
+        builder.then(|| Rect::from_min_max(pos2(window.left(), own_top), pos2((window.left() + strip_w).min(view_right), bottom.max(own_top))));
     let x = tool_strip.map_or(window.left(), |s| s.right());
     let x = if swapped && beside {
         window.left() + column
@@ -409,7 +412,7 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else if table {
         top0
     } else {
-        y
+        own_top
     };
     let mut view = Rect::from_min_max(pos2(x, view_top), pos2(view_right.max(x), drawer_top));
     let compare = (draw && state.compare).then(|| {

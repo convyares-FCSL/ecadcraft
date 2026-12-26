@@ -66,7 +66,7 @@ remembered. See [The panels](panels.md).
   ([History](history.md)).
 
 An open card takes the height its content needs, up to the room there is; its "…" menu and its resize bar set
-another. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
+another. One too short for its list and the buttons at its foot keeps the list: New page is on the ribbon too. The **?** menu at the top right ([above](#top-bar)) names the build: the version and the commit it is built
 at (`v0.2.7 · build 1a2b3c4d5`), as Home ▸ About ECAD does.
 
 ## Properties
