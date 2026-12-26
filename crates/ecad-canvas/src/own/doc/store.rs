@@ -7,6 +7,8 @@
 //! only the chunk and shard pointers; an edit copies one chunk and one shard.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -30,7 +32,7 @@ struct Chunk {
 #[derive(Clone, Debug)]
 pub struct EntityStore {
     chunks: Vec<Arc<Chunk>>,
-    shards: Vec<Arc<HashMap<Handle, u32>>>,
+    shards: Vec<Arc<Shard>>,
     len: usize,
     next_chunk: u32,
     /// This state of the entities ([`EntityStore::content_token`]). Not part of [`PartialEq`].
@@ -41,7 +43,7 @@ impl Default for EntityStore {
     fn default() -> Self {
         EntityStore {
             chunks: Vec::new(),
-            shards: (0..SHARDS).map(|_| Arc::new(HashMap::new())).collect(),
+            shards: (0..SHARDS).map(|_| Arc::new(Shard::default())).collect(),
             len: 0,
             next_chunk: 0,
             token: next_token(),
@@ -51,7 +53,28 @@ impl Default for EntityStore {
 
 impl PartialEq for EntityStore {
     fn eq(&self, other: &Self) -> bool {
-        self.len == other.len && self.iter().zip(other.iter()).all(|(a, b)| a == b)
+        self.len == other.len && self.iter().zip(other.iter()).all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
+    }
+}
+
+/// Which chunk holds each handle.
+type Shard = HashMap<Handle, u32, BuildHasherDefault<HandleHasher>>;
+
+/// Spreads handles, which mostly count up, over a shard: a large page is filed again on every edit.
+#[derive(Clone, Default)]
+struct HandleHasher(u64);
+
+impl Hasher for HandleHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u64(u64::from(*b)));
+    }
+    fn write_u64(&mut self, n: u64) {
+        // Another multiplier than `shard_of`'s, whose upper bits are the same for all of one shard.
+        let n = (self.0 ^ n).wrapping_mul(0xD6E8_FEB8_6659_FD93);
+        self.0 = n ^ (n >> 32);
     }
 }
 
@@ -89,6 +112,11 @@ impl EntityStore {
     pub fn iter_rev(&self) -> impl Iterator<Item = &Arc<Entity>> + '_ {
         self.chunks.iter().rev().flat_map(|c| c.items.iter().rev())
     }
+    /// Iterate in draw order from the entity `h` on; nothing when it is absent.
+    pub fn iter_from(&self, h: Handle) -> impl Iterator<Item = &Arc<Entity>> + '_ {
+        let pos = self.chunk_id(h).and_then(|id| self.chunk_pos(id)).unwrap_or(self.chunks.len());
+        self.chunks.iter().skip(pos).flat_map(|c| c.items.iter()).skip_while(move |e| e.handle != h)
+    }
     pub fn handles(&self) -> Vec<Handle> {
         self.iter().map(|e| e.handle).collect()
     }
@@ -123,24 +151,29 @@ impl EntityStore {
         self.next_chunk = self.next_chunk.wrapping_add(1);
         Arc::new(Chunk { id, items: Vec::with_capacity(64) })
     }
-    /// Append on top of the draw order. Replaces an entity with the same handle in place.
-    pub fn push(&mut self, e: Entity) {
-        if self.contains(e.handle) {
-            self.replace(e);
-            return;
+    /// Append on top of the draw order. Replaces an entity with the same handle in place. One that another store holds is
+    /// shared with it.
+    pub fn push(&mut self, e: impl Into<Arc<Entity>>) {
+        let e = e.into();
+        let needs_new = self.chunks.last().is_none_or(|c| c.items.len() >= CHUNK_MAX);
+        let next = if needs_new { self.next_chunk } else { self.chunks.last().map_or(0, |c| c.id) };
+        let Some(shard) = self.shards.get_mut(shard_of(e.handle)) else { return };
+        match Arc::make_mut(shard).entry(e.handle) {
+            Entry::Occupied(_) => {
+                self.replace(Arc::unwrap_or_clone(e));
+                return;
+            }
+            Entry::Vacant(v) => {
+                v.insert(next);
+            }
         }
         self.edited();
-        let needs_new = self.chunks.last().is_none_or(|c| c.items.len() >= CHUNK_MAX);
         if needs_new {
             let c = self.new_chunk();
             self.chunks.push(c);
         }
-        let h = e.handle;
         let Some(last) = self.chunks.last_mut() else { return };
-        let chunk = Arc::make_mut(last);
-        chunk.items.push(Arc::new(e));
-        let id = chunk.id;
-        self.set_index(h, Some(id));
+        Arc::make_mut(last).items.push(e);
         self.len += 1;
     }
     /// Replace the entity with the same handle, keeping its draw position. Returns false if absent.
@@ -210,13 +243,13 @@ impl EntityStore {
         let at = self.chunk_id(anchor).and_then(|id| Some((id, self.chunk_pos(id)?)));
         let Some((id, pos)) = at else {
             // Unreachable in practice (the anchor was present); keep the object on top.
-            self.push(Arc::unwrap_or_clone(e));
+            self.push(e);
             return false;
         };
         self.edited();
         let Some(c) = self.chunks.get_mut(pos) else {
             // Unreachable in practice too; never lose the object.
-            self.push(Arc::unwrap_or_clone(e));
+            self.push(e);
             return false;
         };
         let chunk = Arc::make_mut(c);
@@ -354,6 +387,17 @@ mod tests {
         assert_eq!(order(&s), [5, 2, 3, 1, 4]);
         assert_eq!(s.len(), 5);
         assert!(s.get(Handle(3)).is_some());
+    }
+
+    #[test]
+    fn a_store_shares_what_another_holds_and_reads_on_from_any_entity() {
+        let mut a = EntityStore::new();
+        (1..=3000).for_each(|h| a.push(ent(h)));
+        let mut b = EntityStore::new();
+        a.iter().for_each(|e| b.push(e.clone()));
+        assert!(a == b && a.iter().zip(b.iter()).all(|(x, y)| Arc::ptr_eq(x, y)));
+        assert_eq!(a.iter_from(Handle(2999)).map(|e| e.handle.0).collect::<Vec<_>>(), [2999, 3000]);
+        assert_eq!(a.iter_from(Handle(9000)).count(), 0);
     }
 
     #[test]

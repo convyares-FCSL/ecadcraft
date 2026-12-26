@@ -26,6 +26,16 @@ pub struct Block {
     pub step: f64,
 }
 
+impl Block {
+    /// Whether it, with `room` round it, is no larger than `wide` × `high`.
+    fn fits(&self, room: f64, wide: f64, high: f64) -> bool {
+        wide >= 2.0 * (self.half + room) - ROUNDING && high >= self.up + self.down + 2.0 * room - ROUNDING
+    }
+}
+
+/// How much a sum of page units may be off by rounding.
+const ROUNDING: f64 = 1e-6;
+
 /// What is seen of a device, page units.
 #[derive(Debug, Clone, Default)]
 pub struct Front {
@@ -46,6 +56,14 @@ impl Front {
             lines: turn(&self.lines),
             taken: self.taken.iter().map(|(a, b)| around(&[clockwise(*a), clockwise(*b)])).collect(),
         }
+    }
+
+    /// Whether its outline is large enough for `block`, read level or, when `turned`, upwards.
+    pub fn large_enough(&self, block: &Block, turned: bool) -> bool {
+        let ends: Vec<Pt> = self.outline.iter().flat_map(|(a, b)| [*a, *b]).collect();
+        let (lo, hi) = around(&ends);
+        let (wide, high) = (hi.x - lo.x, hi.y - lo.y);
+        block.rooms.iter().any(|room| block.fits(*room, wide, high) || (turned && block.fits(*room, high, wide)))
     }
 
     /// Where the upright line through `x` meets the outline nearest to `y`.
@@ -74,11 +92,16 @@ impl Front {
         if !reach.is_finite() || block.step <= 0.0 {
             return None;
         }
+        // The block and its room lie inside the outline: it stands no nearer to the upper and lower end.
+        if !block.fits(room, hi.x - lo.x, hi.y - lo.y) {
+            return None;
+        }
+        let heights = lo.y + block.down + room - ROUNDING..=hi.y - block.up - room + ROUNDING;
         let mut best: Option<(f64, Pt)> = None;
         let mut off = 0.0;
         while off <= reach && best.is_none_or(|(far, _)| off < far) {
-            for y in [middle.y - off, middle.y + off] {
-                if let Some(x) = self.along(block, room, Pt::new(middle.x, y)) {
+            for y in [middle.y - off, middle.y + off].into_iter().filter(|y| heights.contains(y)) {
+                if let Some(x) = self.along(block, room, Pt::new(middle.x, y), (lo.x, hi.x)) {
                     let p = Pt::new(x, y);
                     let far = p.dist(middle);
                     if best.is_none_or(|(b, _)| far < b) {
@@ -91,16 +114,26 @@ impl Front {
         best.map(|b| b.1)
     }
 
-    /// The nearest to `at` from side to side that `block` stands clear at that height.
-    fn along(&self, block: &Block, room: f64, at: Pt) -> Option<f64> {
+    /// The nearest to `at` from side to side that `block` stands clear at that height; `ends`, the left and right end of the outline.
+    fn along(&self, block: &Block, room: f64, at: Pt, ends: (f64, f64)) -> Option<f64> {
         let (lo, hi) = (at.y - block.down - room, at.y + block.up + room);
         let side = block.half + room;
         // Where its middle may not be.
         let lines = self.outline.iter().chain(&self.lines).filter_map(|(a, b)| level_span(*a, *b, lo, hi));
         let taken = self.taken.iter().filter(|(a, b)| a.y < hi && b.y > lo).map(|(a, b)| (a.x, b.x));
         let mut shut: Vec<(f64, f64)> = lines.chain(taken).map(|(a, b)| (a - side, b + side)).collect();
-        shut.sort_by(|a, b| a.0.total_cmp(&b.0));
         let height = at.y + (block.up - block.down) / 2.0;
+        // The first place out from the middle to either side that nothing shuts: with the nearer one on the device, that is it, and
+        // with neither inside its box there is none.
+        let (left, right) = (out_of(&shut, at.x, false), out_of(&shut, at.x, true));
+        if left < ends.0 + side - ROUNDING && right > ends.1 - side + ROUNDING {
+            return None;
+        }
+        let near = if at.x - left <= right - at.x { left } else { right };
+        if self.holds(Pt::new(near, height)) {
+            return Some(near);
+        }
+        shut.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut from = f64::NEG_INFINITY;
         let mut best: Option<f64> = None;
         for (a, b) in shut.into_iter().chain([(f64::INFINITY, f64::INFINITY)]) {
@@ -113,6 +146,17 @@ impl Front {
             from = from.max(b);
         }
         best
+    }
+}
+
+/// The first number from `x` on, upwards or downwards, that is inside none of the ranges `shut`.
+fn out_of(shut: &[(f64, f64)], mut x: f64, up: bool) -> f64 {
+    loop {
+        let next = shut.iter().fold(x, |x, (a, b)| if *a < x && x < *b { if up { *b } else { *a } } else { x });
+        if next == x {
+            return x;
+        }
+        x = next;
     }
 }
 

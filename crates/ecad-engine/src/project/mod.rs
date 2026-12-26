@@ -517,22 +517,21 @@ pub(crate) fn project_page_kept(
     hidden.extend(ecad_electrical::releases::clouds::hidden(doc, page, &frame.iter().filter_map(|p| p.cloud).collect()));
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
-    let mut map = HandleMap::default();
+    let mut map = HandleMap::sized_as(prev);
     let mut ents: Vec<Entity> = Vec::new();
     // What lies under everything drafted on the page, in drawing order whatever the handles: a device's blank area hides
     // only what is behind the device.
-    let mut under: Vec<Entity> = Vec::new();
+    let mut under: Vec<Arc<Entity>> = Vec::new();
     // A background drawing: from its read copy, under everything else on the page.
     let underlay = crate::underlay::draw::parts_on_page(doc, page);
     if !underlay.is_empty() {
         crate::underlay::draw::add_linetype(&mut d);
     }
-    for (i, part) in underlay.iter().enumerate() {
+    for part in &underlay {
         let of = crate::panel::draw::PanelObject::Underlay(part.of);
-        let index = u32::try_from(i).map_err(|_| "a background drawing has too many shapes").map_err(ProjectError::refused)?;
-        let h = prev.panel(of, index).unwrap_or_else(|| d.new_handle());
-        under.push(crate::underlay::draw::entity(part, h, colours));
-        map.insert_panel(of, index, h);
+        let h = prev.panel(of, map.panel_parts(of).len()).unwrap_or_else(|| d.new_handle());
+        under.push(Arc::new(crate::underlay::draw::entity(part, h, colours)));
+        map.add_panel(of, &[h]);
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
@@ -698,29 +697,28 @@ pub(crate) fn project_page_kept(
     // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
     // (`translate`). So is every device and panel item, with the blank area under it: a click takes the whole of it.
     let views = crate::panel::views::Views::of(doc, page, &d.picture_files);
-    let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
-    let mut labels: BTreeMap<ecad_model::objects::panel_labels::LabelKey, Vec<Handle>> = BTreeMap::new();
-    let mut covering: BTreeMap<String, Vec<Handle>> = BTreeMap::new();
-    for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, kept) {
-        let i = seen.entry(part.of).or_default();
-        let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
-        under.push(crate::panel::draw::entity(&draw, &part, h, colours));
-        map.insert_panel(part.of, *i, h);
-        *i += 1;
-        match part.of {
-            crate::panel::draw::PanelObject::Label(k) => labels.entry(k).or_default().push(h),
-            of => {
-                if let Some(name) = crate::panel::draw::group_name(doc, of) {
-                    covering.entry(name).or_default().push(h);
-                }
-            }
-        }
+    let drawn = crate::panel::draw::drawn_on_page(doc, page, &draw, &views, kept);
+    let parts: Vec<&crate::panel::draw::PanelPart> = drawn.iter().collect();
+    under.reserve(parts.len());
+    // One object's parts follow each other, so its handles are looked up once for them all.
+    for run in parts.chunk_by(|a, b| a.of == b.of) {
+        let Some(of) = run.first().map(|p| p.of) else { continue };
+        let first = map.panel_parts(of).len();
+        let before = prev.panel_parts(of).get(first..).unwrap_or(&[]);
+        let handles: Vec<Handle> = (0..run.len()).map(|i| before.get(i).copied().unwrap_or_else(|| d.new_handle())).collect();
+        crate::panel::draw::entities(&draw, run, &handles, &base.model, colours, &mut under);
+        map.add_panel(of, &handles);
     }
-    for (name, members) in covering.into_iter().filter(|(_, m)| m.len() > 1) {
-        groups.push(Group { name: format!("{ECAD_PREFIX}{name}"), description: String::new(), selectable: true, members });
+    let (labels, others): (Vec<_>, Vec<_>) =
+        map.panel_objects().filter(|(_, m)| m.len() > 1).partition(|(of, _)| matches!(of, crate::panel::draw::PanelObject::Label(_)));
+    let mut covering: Vec<(String, &[Handle])> =
+        others.into_iter().filter_map(|(of, m)| Some((crate::panel::draw::group_name(doc, of)?, m))).collect();
+    covering.sort();
+    for (name, members) in covering {
+        groups.push(Group { name: format!("{ECAD_PREFIX}{name}"), description: String::new(), selectable: true, members: members.to_vec() });
     }
-    for (n, members) in (0..).zip(labels.into_values()).filter(|(_, m): &(u32, _)| m.len() > 1) {
-        groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members });
+    for (n, (_, members)) in labels.into_iter().enumerate() {
+        groups.push(Group { name: format!("{ECAD_PREFIX}label{n}"), description: String::new(), selectable: true, members: members.to_vec() });
     }
     // T's: where a route ends on another route, derived on every draw of the page, never stored; in the T route's own
     // colour, layer and weight. A route hidden by a fan view draws none. A T is a dot, or in a project that draws angles
@@ -846,7 +844,13 @@ pub(crate) fn project_page_kept(
     }
     // What a person drafted stays as they wrote it: an edit of it on the page is stored.
     let drafted: BTreeSet<Handle> = doc.items_on(page).filter_map(|(id, _)| map.item(id)).collect();
-    for mut e in under.into_iter().chain(ents) {
+    for mut e in under {
+        if matches!(e.kind, EntityKind::Text(_)) {
+            crate::styles::draw::printable(&d, Arc::make_mut(&mut e));
+        }
+        store.push(e);
+    }
+    for mut e in ents {
         if !drafted.contains(&e.handle) {
             crate::styles::draw::printable(&d, &mut e);
         }

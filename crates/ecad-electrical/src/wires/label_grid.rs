@@ -1,8 +1,9 @@
-//! Cells for laying out a page's wire labels: the page's line segments and the labels placed so
+//! Cells for laying out a page's labels: the page's lines, its devices and the labels placed so
 //! far, each kept under the cells its box covers, so trying a place for a label looks only at
-//! what lies near it ([`crate::wires::labels`]). Built for one layout and dropped after it.
+//! what lies near it ([`crate::wires::labels`], [`crate::panel::labels`]). Built for one layout and dropped after it.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use ecad_model::Pt;
 
@@ -13,20 +14,40 @@ const CELL_MM: f64 = 10.0;
 const MAX_CELLS: i64 = 1_024;
 
 /// An axis-aligned box `(lo, hi)`.
-pub(crate) type Bbox = (Pt, Pt);
+pub type Bbox = (Pt, Pt);
+
+/// Spreads the two numbers of a cell over a table: a page asks for cells far more often than it files under them. The numbers come
+/// from positions on a page, so they need no guard against chosen ones.
+#[derive(Debug, Clone, Default)]
+struct CellHasher(u64);
+
+impl Hasher for CellHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u64(u64::from(*b)));
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(23) ^ n).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    fn write_i64(&mut self, n: i64) {
+        self.write_u64(n.cast_unsigned());
+    }
+}
 
 /// Items of type `T`, each filed under the cells its box covers.
 #[derive(Debug, Clone)]
-pub(crate) struct Grid<T> {
+pub struct Grid<T> {
     items: Vec<T>,
-    cells: HashMap<(i64, i64), Vec<usize>>,
+    cells: HashMap<(i64, i64), Vec<usize>, BuildHasherDefault<CellHasher>>,
     /// Items whose box covers more than [`MAX_CELLS`] cells or is not finite: in every answer.
     everywhere: Vec<usize>,
 }
 
 impl<T> Default for Grid<T> {
     fn default() -> Self {
-        Grid { items: Vec::new(), cells: HashMap::new(), everywhere: Vec::new() }
+        Grid { items: Vec::new(), cells: HashMap::default(), everywhere: Vec::new() }
     }
 }
 
@@ -46,7 +67,7 @@ fn range(b: &Bbox) -> Option<(i64, i64, i64, i64)> {
 
 impl<T> Grid<T> {
     /// File `item` under the cells box `b` covers.
-    pub(crate) fn insert(&mut self, b: Bbox, item: T) {
+    pub fn insert(&mut self, b: Bbox, item: T) {
         let i = self.items.len();
         self.items.push(item);
         match range(&b) {
@@ -61,10 +82,10 @@ impl<T> Grid<T> {
         }
     }
 
-    /// The items filed under any cell box `b` covers, each once: every item whose box meets `b`,
-    /// and possibly a few more from the same cells. A box `b` too large to look up cell by cell
+    /// The items filed under any cell box `b` covers, each once and in the order they were filed: every item whose box
+    /// meets `b`, and possibly a few more from the same cells. A box `b` too large to look up cell by cell
     /// gets every item.
-    pub(crate) fn near(&self, b: &Bbox) -> Vec<&T> {
+    pub fn near(&self, b: &Bbox) -> Vec<&T> {
         let mut ix: Vec<usize> = match range(b) {
             Some((x0, y0, x1, y1)) => {
                 let mut v = self.everywhere.clone();
@@ -81,10 +102,35 @@ impl<T> Grid<T> {
         ix.dedup();
         ix.into_iter().filter_map(|i| self.items.get(i)).collect()
     }
+
+    /// Whether `is` says yes to one of the items [`Grid::near`] box `b`, asked until one does; an item may be asked more than once.
+    pub fn any_near(&self, b: &Bbox, mut is: impl FnMut(&T) -> bool) -> bool {
+        let mut ask = |ix: &[usize]| ix.iter().filter_map(|i| self.items.get(*i)).any(&mut is);
+        match range(b) {
+            Some((x0, y0, x1, y1)) => {
+                ask(&self.everywhere) || (x0..=x1).any(|x| (y0..=y1).any(|y| self.cells.get(&(x, y)).is_some_and(|ix| ask(ix))))
+            }
+            None => self.items.iter().any(is),
+        }
+    }
+
+    /// Whether `is` says yes to one of the items near the line from `from` to `to`, asked from `from` on until one does;
+    /// an item may be asked more than once.
+    pub fn any_along(&self, from: Pt, to: Pt, mut is: impl FnMut(&T) -> bool) -> bool {
+        let pieces = (from.dist(to) / CELL_MM).ceil().max(1.0);
+        if pieces > MAX_CELLS as f64 {
+            return self.items.iter().any(is);
+        }
+        let at = |i: f64| Pt::new(from.x + (to.x - from.x) * (i / pieces), from.y + (to.y - from.y) * (i / pieces));
+        (0..pieces as u32).map(f64::from).any(|i| {
+            let (a, b) = (at(i), at(i + 1.0));
+            self.any_near(&(Pt::new(a.x.min(b.x), a.y.min(b.y)), Pt::new(a.x.max(b.x), a.y.max(b.y))), &mut is)
+        })
+    }
 }
 
 /// Box `b` grown by `by` on every side.
-pub(crate) fn grown(b: &Bbox, by: f64) -> Bbox {
+pub fn grown(b: &Bbox, by: f64) -> Bbox {
     (Pt::new(b.0.x - by, b.0.y - by), Pt::new(b.1.x + by, b.1.y + by))
 }
 
@@ -131,6 +177,18 @@ mod tests {
             }
         }
         assert!(near.len() < boxes.len() / 2, "a query looks at a part of the page: {}", near.len());
+        let mut asked = 0;
+        for (i, b) in boxes.iter().enumerate().filter(|(_, b)| meets(b)) {
+            assert!(g.any_near(&q, |x| *x == i), "box {i} is asked about");
+            // A line through its middle.
+            let c = Pt::new((b.0.x + b.1.x) / 2.0, (b.0.y + b.1.y) / 2.0);
+            assert!(g.any_along(Pt::new(c.x - 40.0, c.y - 25.0), Pt::new(c.x + 40.0, c.y + 25.0), |x| *x == i), "box {i} is on the line");
+        }
+        assert!(!g.any_along(Pt::new(0.0, 0.0), Pt::new(90.0, 0.0), |_| {
+            asked += 1;
+            false
+        }));
+        assert!(asked < boxes.len(), "a line looks at what is along it: {asked}");
     }
 
     /// A huge or broken box never fills a page of cells: it is in every answer instead.

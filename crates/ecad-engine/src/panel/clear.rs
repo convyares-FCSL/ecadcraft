@@ -2,10 +2,14 @@
 //! cropped view shows nothing past its window. Nothing moves; lines are cut where they would cross. What a device covers is
 //! not cut: the device has a blank area ([`super::draw`]).
 
+use std::collections::BTreeMap;
+
 use ecad_canvas::doc::{Corner, EntityKind, HAlign, Outline, VAlign, Wipeout};
 use ecad_canvas::geom::{Arc, Polyline, Vec2};
 use ecad_electrical::cables::layout::clip_outside;
-use ecad_electrical::panel::labels::{apart, around};
+use ecad_electrical::panel::labels::{Box2, apart, around};
+use ecad_electrical::panel::patch::Front;
+use ecad_electrical::wires::label_grid::{Grid, grown};
 use ecad_model::{Primitive, Pt};
 
 use super::draw::{PanelObject, PanelPart};
@@ -144,13 +148,24 @@ fn round(part: &PanelPart) -> Option<(Pt, f64, f64, f64)> {
 
 /// The lines `part` draws, as straight pieces that follow its curves to within [`CURVE`]; none for a text or a blank area.
 pub(super) fn pieces(part: &PanelPart) -> Vec<(Pt, Pt)> {
+    let mut out = Vec::new();
+    add_pieces(part, &mut out);
+    out
+}
+
+/// [`pieces`], put in `out`.
+pub(super) fn add_pieces(part: &PanelPart, out: &mut Vec<(Pt, Pt)>) {
+    if let EntityKind::Line(l) = &part.kind {
+        out.push((Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y)));
+        return;
+    }
     let points = path_of(part).or_else(|| {
         let (c, radius, start, end) = round(part)?;
         let mut points = Vec::new();
         Arc { center: Vec2::new(c.x, c.y), radius, start, end }.tessellate(CURVE, &mut points);
         Some(points.into_iter().map(|p| Pt::new(p.x, p.y)).collect())
     });
-    points.unwrap_or_default().windows(2).map(|w| (w[0], w[1])).collect()
+    out.extend(points.unwrap_or_default().windows(2).map(|w| (w[0], w[1])));
 }
 
 /// The outline and the holes of a blank area, as straight pieces; none for anything else.
@@ -194,6 +209,10 @@ pub(super) fn box_of(part: &PanelPart, draw: &DrawStyles) -> Option<(Pt, Pt)> {
 
 /// The upright box round what `part` draws; `None` for a text, and for a blank area, which draws no line.
 pub(super) fn extent(part: &PanelPart) -> Option<(Pt, Pt)> {
+    // Most of a page: the lines of the pictures.
+    if let EntityKind::Line(l) = &part.kind {
+        return Some(around(&[Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y)]));
+    }
     if let Some(points) = path_of(part) {
         return Some(around(&points));
     }
@@ -201,52 +220,217 @@ pub(super) fn extent(part: &PanelPart) -> Option<(Pt, Pt)> {
     Some((Pt::new(c.x - r, c.y - r), Pt::new(c.x + r, c.y + r)))
 }
 
-/// `parts`, each that `hides` says yes to cut where it enters one of `areas`.
-fn keep_out(parts: Vec<PanelPart>, areas: &[Area], hides: &dyn Fn(&PanelPart) -> bool) -> Vec<PanelPart> {
-    let boxes: Vec<(Area, (Pt, Pt))> = areas.iter().map(|a| (*a, a.around())).collect();
-    let mut out = Vec::with_capacity(parts.len());
-    for part in parts {
-        let Some(e) = extent(&part).filter(|_| hides(&part)) else {
-            out.push(part);
-            continue;
-        };
-        let mut left = vec![part];
-        for (area, _) in boxes.iter().filter(|(_, b)| !apart(*b, e)) {
-            left = left.into_iter().flat_map(|p| area.cut(&p).unwrap_or_else(|| vec![p])).collect();
+/// The box round all of `boxes`; `None` with none.
+fn round_all(boxes: impl Iterator<Item = Box2>) -> Option<Box2> {
+    boxes.reduce(|a, b| around(&[a.0, a.1, b.0, b.1]))
+}
+
+/// What is seen of a device by itself.
+pub(super) struct Seen {
+    /// How many parts it is drawn with.
+    parts: usize,
+    pub(super) front: Front,
+    /// The box round its lines and texts.
+    pub(super) around: Option<Box2>,
+}
+
+impl Seen {
+    /// What `parts`, those of one device, show.
+    pub(super) fn on(parts: &[PanelPart], draw: &DrawStyles) -> Seen {
+        let mut front = Front::default();
+        for p in parts {
+            match &p.kind {
+                EntityKind::Wipeout(_) => front.outline.extend(rims(p)),
+                EntityKind::Text(_) => front.taken.extend(box_of(p, draw)),
+                _ => add_pieces(p, &mut front.lines),
+            }
         }
-        out.append(&mut left);
+        Seen { parts: parts.len(), around: round_all(parts.iter().filter_map(|p| box_of(p, draw))), front }
     }
+
+    /// Whether one of its lines may enter the box `b`.
+    fn enters(&self, b: Box2) -> bool {
+        // Its curves are read as straight pieces.
+        let b = grown(&b, 2.0 * CURVE);
+        self.front.lines.iter().any(|(p, q)| !apart(around(&[*p, *q]), b))
+    }
+}
+
+/// Where the devices are in `parts`, a page's in drawing order: they follow each other. Only the parts beside them are read.
+fn devices_in(parts: &[PanelPart]) -> std::ops::Range<usize> {
+    let device = |p: &PanelPart| matches!(p.of, PanelObject::Footprint(_));
+    let first = parts.iter().position(device).unwrap_or(parts.len());
+    first..parts.iter().rposition(device).map_or(first, |i| i + 1)
+}
+
+/// The parts of `parts`, a page's in drawing order, among which its texts are. `devices` as in [`runs`]: a device has a text on it
+/// only on a cropped view.
+pub(super) fn lettered<'a>(parts: &'a [PanelPart], devices: &[Seen]) -> impl Iterator<Item = &'a PanelPart> + use<'a> {
+    let skip = if devices.is_empty() { 0..0 } else { devices_in(parts) };
+    parts.get(..skip.start).unwrap_or(&[]).iter().chain(parts.get(skip.end..).unwrap_or(&[]))
+}
+
+/// The parts of one object, which follow each other.
+struct Run<'a> {
+    /// Where the first one is.
+    first: usize,
+    parts: &'a [PanelPart],
+    /// The box round their lines and texts.
+    around: Option<Box2>,
+    /// What is seen of a device, where that was read.
+    seen: Option<&'a Seen>,
+}
+
+/// The parts of `parts`, a page's in drawing order, object by object. `devices` is what is seen of each device, in the same order; with
+/// none, they are read as the others are.
+fn runs<'a>(parts: &'a [PanelPart], devices: &'a [Seen], draw: &DrawStyles) -> Vec<Run<'a>> {
+    let others = |from: usize, to: usize| {
+        let mut first = from;
+        let runs = parts.get(from..to).unwrap_or(&[]).chunk_by(|a, b| a.of == b.of);
+        let read = runs.map(move |run| {
+            let at = first;
+            first += run.len();
+            Run { first: at, parts: run, around: round_all(run.iter().filter_map(|p| box_of(p, draw))), seen: None }
+        });
+        read.collect::<Vec<_>>()
+    };
+    if devices.is_empty() {
+        return others(0, parts.len());
+    }
+    let within = devices_in(parts);
+    let mut out = others(0, within.start);
+    let mut first = within.start;
+    for d in devices {
+        out.push(Run { first, parts: parts.get(first..first + d.parts).unwrap_or(&[]), around: d.around, seen: Some(d) });
+        first += d.parts;
+    }
+    out.extend(others(within.end, parts.len()));
     out
 }
 
-/// `parts` with trunking run `of`'s hatch kept off its own text by half the text's height, or by `edge`, the page units
+/// What is left of each of `parts` that enters one of `areas`, by its place, in order; an area comes with the only object it cuts,
+/// or `None` for all of them.
+fn cuts(parts: &[PanelPart], areas: &[(Area, Option<PanelObject>)], devices: &[Seen], draw: &DrawStyles) -> Vec<(usize, Vec<PanelPart>)> {
+    let mut near = Grid::default();
+    for (area, of) in areas {
+        let b = area.around();
+        near.insert(b, (*area, b, *of));
+    }
+    let mut cut: Vec<(usize, Vec<PanelPart>)> = Vec::new();
+    // What the parts of one object may enter is looked up once for them all.
+    for Run { first, parts: run, around, seen } in runs(parts, devices, draw) {
+        let (Some(of), Some(around)) = (run.first().map(|p| p.of), around) else { continue };
+        let enters = |b: Box2| !apart(b, around) && seen.is_none_or(|s| s.enters(b));
+        let here: Vec<_> = near.near(&around).into_iter().filter(|a| a.2.is_none_or(|o| o == of) && enters(a.1)).collect();
+        if here.is_empty() {
+            continue;
+        }
+        for (i, part) in run.iter().enumerate() {
+            let Some(e) = extent(part) else { continue };
+            let mut left: Option<Vec<PanelPart>> = None;
+            for (area, ..) in here.iter().filter(|a| !apart(a.1, e)) {
+                left = match left {
+                    None => area.cut(part),
+                    Some(v) => Some(v.into_iter().flat_map(|p| area.cut(&p).unwrap_or_else(|| vec![p])).collect()),
+                };
+            }
+            cut.extend(left.map(|v| (first + i, v)));
+        }
+    }
+    cut
+}
+
+/// The parts of a page, with what is left of those that are cut: most are whole, and none of those is moved.
+#[derive(Default)]
+pub(crate) struct Drawn {
+    parts: Vec<PanelPart>,
+    cut: Vec<(usize, Vec<PanelPart>)>,
+}
+
+impl Drawn {
+    /// Its parts, in drawing order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &PanelPart> {
+        let ends = self.cut.iter().map(|c| c.0).chain([self.parts.len()]);
+        let starts = std::iter::once(0).chain(self.cut.iter().map(|c| c.0 + 1));
+        let left = self.cut.iter().map(|c| c.1.as_slice()).chain([[].as_slice()]);
+        starts.zip(ends).zip(left).flat_map(|((a, b), left)| self.parts.get(a..b).unwrap_or(&[]).iter().chain(left))
+    }
+
+    pub(super) fn into_parts(self) -> Vec<PanelPart> {
+        if self.cut.is_empty() { self.parts } else { self.iter().cloned().collect() }
+    }
+}
+
+/// Keeps the hatch of the trunking runs in `edges` off their own texts by half a text's height, or by a run's edge, the page units
 /// from the text to the run's edges, where that is less: the outline stays whole.
-pub(super) fn hatch_off(parts: Vec<PanelPart>, of: PanelObject, edge: f64, draw: &DrawStyles) -> Vec<PanelPart> {
+pub(super) fn hatch_off(parts: &mut Vec<PanelPart>, edges: &BTreeMap<PanelObject, f64>, draw: &DrawStyles) {
     let ground = |p: &PanelPart| {
-        let (a, EntityKind::Text(t)) = (Area::of_text(p, draw)?, &p.kind) else { return None };
+        let EntityKind::Text(t) = &p.kind else { return None };
+        let edge = edges.get(&p.of)?;
+        let a = Area::of_text(p, draw)?;
         let along = 0.5 * t.height;
         let across = along.min(edge - 1e-6) - ROOM * t.height;
-        Some(Area { lo: Pt::new(a.lo.x - along, a.lo.y - across.max(0.0)), hi: Pt::new(a.hi.x + along, a.hi.y + across.max(0.0)), ..a })
+        let area = Area { lo: Pt::new(a.lo.x - along, a.lo.y - across.max(0.0)), hi: Pt::new(a.hi.x + along, a.hi.y + across.max(0.0)), ..a };
+        Some((area, Some(p.of)))
     };
-    let areas: Vec<Area> = parts.iter().filter(|p| p.of == of).filter_map(ground).collect();
-    keep_out(parts, &areas, &|p| p.of == of)
+    let areas: Vec<(Area, Option<PanelObject>)> = parts.iter().filter_map(ground).collect();
+    if areas.is_empty() {
+        return;
+    }
+    // The runs are drawn before the first device.
+    let runs = parts.iter().position(|p| matches!(p.of, PanelObject::Footprint(_))).unwrap_or(parts.len());
+    let under = parts.get(..runs).unwrap_or(&[]).to_vec();
+    let cut = cuts(&under, &areas, &[], draw);
+    if !cut.is_empty() {
+        parts.splice(..runs, Drawn { parts: under, cut }.into_parts());
+    }
 }
 
 /// `parts` with no line running through a text.
-pub(super) fn off_texts(parts: Vec<PanelPart>, draw: &DrawStyles) -> Vec<PanelPart> {
-    let texts: Vec<Area> = parts.iter().filter_map(|p| Area::of_text(p, draw)).collect();
-    keep_out(parts, &texts, &|_| true)
+pub(super) fn off_texts(parts: Vec<PanelPart>, devices: &[Seen], draw: &DrawStyles) -> Drawn {
+    let texts: Vec<(Area, Option<PanelObject>)> = lettered(&parts, devices).filter_map(|p| Some((Area::of_text(p, draw)?, None))).collect();
+    let cut = cuts(&parts, &texts, devices, draw);
+    Drawn { parts, cut }
 }
 
-/// Whether the text `part` stands clear of every device in `devices` and of every line and text of `parts`.
-pub(super) fn stands_clear(part: &PanelPart, parts: &[PanelPart], devices: &[(Pt, Pt)], draw: &DrawStyles) -> bool {
-    let Some(area) = Area::of_text(part, draw) else { return true };
-    let own = area.around();
-    devices.iter().all(|d| apart(own, *d))
-        && parts.iter().all(|p| match Area::of_text(p, draw) {
-            Some(other) => apart(own, other.around()),
-            None => extent(p).is_none_or(|e| apart(own, e)) || area.cut(p).is_none(),
-        })
+/// Whether the text `part` stands clear of every one of `devices`.
+pub(super) fn off_devices(part: &PanelPart, devices: &Grid<Box2>, draw: &DrawStyles) -> bool {
+    Area::of_text(part, draw).is_none_or(|area| {
+        let own = area.around();
+        !devices.any_near(&own, |d| !apart(own, *d))
+    })
+}
+
+/// The lines and texts of a page, each object's found by where it is.
+pub(super) struct Shown(Grid<std::ops::Range<usize>>);
+
+impl Shown {
+    pub(super) fn new(parts: &[PanelPart], devices: &[Seen], draw: &DrawStyles) -> Shown {
+        let mut shown = Shown(Grid::default());
+        shown.add(runs(parts, devices, draw), 0);
+        shown
+    }
+
+    /// Those the page has from the one at `from` on, by themselves in `more`.
+    pub(super) fn more(&mut self, more: &[PanelPart], from: usize, draw: &DrawStyles) {
+        self.add(runs(more, &[], draw), from);
+    }
+
+    fn add(&mut self, runs: Vec<Run<'_>>, from: usize) {
+        for run in runs {
+            if let Some(b) = run.around {
+                self.0.insert(b, from + run.first..from + run.first + run.parts.len());
+            }
+        }
+    }
+
+    /// Whether the text `part` stands clear of every line and text of `parts`, the page these are of.
+    pub(super) fn clear_of(&self, part: &PanelPart, parts: &[PanelPart], draw: &DrawStyles) -> bool {
+        let Some(area) = Area::of_text(part, draw) else { return true };
+        let own = area.around();
+        let meets = |p: &PanelPart| box_of(p, draw).is_some_and(|b| !apart(own, b)) && (p.text.is_some() || area.cut(p).is_some());
+        !self.0.any_near(&own, |run| parts.get(run.clone()).unwrap_or(&[]).iter().any(meets))
+    }
 }
 
 /// `part` cut to the page rectangle `lo`–`hi`: a line, curve or blank area to its parts inside, a text kept when its anchor is
