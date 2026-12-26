@@ -249,8 +249,8 @@ impl ReportModels {
 
     /// The terminal plan as the release writes it (the `terminal-block-plan` slot): one line per
     /// position and conductor of every strip in tag order, each clamp with the cable and core that land on it; an
-    /// absent value is an empty cell.
-    pub fn terminal_block_plan_csv(&self) -> Table {
+    /// absent value is an empty cell. With `only`, that strip's lines alone.
+    pub fn terminal_block_plan_csv(&self, only: Option<DeviceId>) -> Table {
         let style = self.style;
         let mut t = Table {
             names: Vec::new(),
@@ -283,7 +283,7 @@ impl ReportModels {
             rows: Vec::new(),
         };
         let opt = |v: Option<&String>| Cell::ok(v.cloned().unwrap_or_default());
-        for s in self.strips.sorted() {
+        for s in self.strips.sorted().into_iter().filter(|s| only.is_none_or(|c| s.component == c)) {
             for item in s.plan(true) {
                 let (ri, r) = match item {
                     crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),

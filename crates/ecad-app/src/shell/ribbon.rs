@@ -76,6 +76,8 @@ pub struct RibbonState {
     pub accessory_name: String,
     /// Terminals' Paste was pressed: the window asks the system for the clipboard's text.
     pub paste: bool,
+    /// Rows a button made, as CSV with how many there are: they go on the clipboard at the next frame.
+    pub copy: Option<(String, usize)>,
     /// What a button did or why it could not, for the bottom bar to say at the next frame.
     pub said: Option<String>,
 }
@@ -84,6 +86,9 @@ pub struct RibbonState {
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     if let Some(words) = t.ribbon.said.take() {
         crate::shell::status_bar::say(ui.ctx(), &words);
+    }
+    if let Some((csv, rows)) = t.ribbon.copy.take() {
+        crate::workspace::copy_csv(ui.ctx(), csv, rows);
     }
     if std::mem::take(&mut t.ribbon.paste) {
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
@@ -506,8 +511,13 @@ fn lit(t: &mut App, b: &Button) -> bool {
             crate::commands::ribbon::CalcRun::Peak => r.power.peak,
             crate::commands::ribbon::CalcRun::Diversity => r.power.diversity,
             crate::commands::ribbon::CalcRun::AboveWarn => r.power.current.above_only,
-            crate::commands::ribbon::CalcRun::GoPage | crate::commands::ribbon::CalcRun::GoPanel => false,
+            crate::commands::ribbon::CalcRun::GoPage
+            | crate::commands::ribbon::CalcRun::GoPanel
+            | crate::commands::ribbon::CalcRun::SourceOnPanel => false,
         }),
+        Run::Shell(ShellRun::Plc(crate::commands::ribbon::PlcRun::NotUsed)) => {
+            t.dialogs.reports.as_ref().and_then(|r| r.io.picked_channel()).is_some_and(|r| r.not_used)
+        }
         _ => false,
     }
 }
@@ -742,6 +752,10 @@ impl App {
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
             }),
+            ShellRun::FitSelection => need(open).and_then(|()| {
+                if self.selection_bounds().is_some() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.select_something_first"))) }
+            }),
+            ShellRun::ReportPage(r) => need(open).and_then(|()| self.report_page_enabled(r)),
             ShellRun::Fit
             | ShellRun::Show(_)
             | ShellRun::SheetSettings
@@ -764,6 +778,11 @@ impl App {
                 } else {
                     Err(Greyed::from(tr!("shell.ribbon.pick_a_source_first").to_string()))
                 }
+            }),
+            ShellRun::Calc(crate::commands::ribbon::CalcRun::SourceOnPanel) => need(open).and_then(|()| {
+                let source = self.dialogs.reports.as_ref().and_then(|r| r.power.selected()).map(|l| l.key.device);
+                let source = source.ok_or_else(|| Greyed::from(tr!("shell.ribbon.pick_a_source_first")))?;
+                if self.is_on_panel(source) { Ok(()) } else { Err(Greyed::from(tr!("workspace.rows.not_on_a_panel"))) }
             }),
             ShellRun::Calc(crate::commands::ribbon::CalcRun::GoPanel) => need(open).and_then(|()| {
                 match self.dialogs.reports.as_ref().map(|r| (r.power.selected_card().is_some(), r.power.picked_page().is_some())) {
@@ -810,6 +829,8 @@ impl App {
             ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => need(open).and_then(|()| {
                 if self.publish.excluded.is_empty() { Err(Greyed::from(tr!("shell.ribbon.every_page_is_ticked").to_string())) } else { Ok(()) }
             }),
+            ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => need(open)
+                .and_then(|()| if self.issued_revisions().is_empty() { Err(Greyed::from(tr!("shell.compare.nothing_issued"))) } else { Ok(()) }),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => need(open),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => need(open).and_then(|()| self.publish_can_export(false)),
             ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => need(open).and_then(|()| self.publish_can_export(true)),
@@ -817,7 +838,22 @@ impl App {
                 crate::commands::ribbon::PlcRun::ExportVariables => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage if self.dialogs.reports.as_ref().is_some_and(|r| r.io.selected_slot().is_some()) => Ok(()),
                 crate::commands::ribbon::PlcRun::GoPage => Err(Greyed::from(tr!("shell.ribbon.pick_a_slot_first").to_string())),
+                crate::commands::ribbon::PlcRun::Connect | crate::commands::ribbon::PlcRun::NetworkAddress => {
+                    match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
+                        None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
+                        Some(Some((_, Some(_)))) => Ok(()),
+                        Some(_) => Err(Greyed::from(tr!("plc.list.add_its_network_first"))),
+                    }
+                }
                 _ if !self.writable() => Err(Greyed::from(crate::text::label(actions::READ_ONLY))),
+                crate::commands::ribbon::PlcRun::NotUsed if self.dialogs.reports.as_ref().is_none_or(|r| r.io.picked_channel().is_none()) => {
+                    Err(Greyed::from(tr!("plc.list.pick_a_channel_first")))
+                }
+                crate::commands::ribbon::PlcRun::AddNetwork => match self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).map(|r| r.on) {
+                    None => Err(Greyed::from(tr!("plc.addresses.pick_a_node_first"))),
+                    Some(Some(_)) => Ok(()),
+                    Some(None) => Err(Greyed::from(tr!("plc.list.no_cpu_or_coupler"))),
+                },
                 crate::commands::ribbon::PlcRun::Addresses if self.dialogs.reports.as_ref().is_none_or(|r| r.io.node().is_none()) => {
                     Err(Greyed::from(tr!("plc.addresses.pick_a_node_first").to_string()))
                 }
@@ -889,6 +925,10 @@ impl App {
                 ShellRun::Fit => {
                     self.fit_sheet();
                 }
+                ShellRun::FitSelection => {
+                    self.fit_selection();
+                }
+                ShellRun::ReportPage(r) => self.report_page_run(r),
                 ShellRun::Split => {
                     self.shell.state.companion = match self.shell.state.companion {
                         Some(_) => None,
@@ -948,6 +988,7 @@ impl App {
                     d.table.view.set_group(&d.source, next);
                 }
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::TickAll) => self.publish.select_all(),
+                ShellRun::Publish(crate::commands::ribbon::PublishRun::ChangedOnly) => self.publish_tick_changed(),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::Release) => self.open_release(None),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportPdf) => self.publish_export(false),
                 ShellRun::Publish(crate::commands::ribbon::PublishRun::ExportDxf) => self.publish_export(true),
@@ -990,7 +1031,7 @@ impl App {
                             CalcRun::Peak => r.power.peak = !r.power.peak,
                             CalcRun::Diversity => r.power.diversity = !r.power.diversity,
                             CalcRun::AboveWarn => r.power.current.above_only = !r.power.current.above_only,
-                            CalcRun::GoPage | CalcRun::GoPanel => {}
+                            CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => {}
                         }
                         r.power.invalidate();
                     }
@@ -998,6 +1039,11 @@ impl App {
                         && let Some(page) = self.dialogs.reports.as_ref().and_then(|r| r.power.picked_page())
                     {
                         let _ = self.show_page(page);
+                    }
+                    if c == CalcRun::SourceOnPanel
+                        && let Some(d) = device
+                    {
+                        self.show_on_panel(d);
                     }
                     if c == CalcRun::GoPage {
                         let reps: Vec<_> = device
@@ -1024,6 +1070,12 @@ impl App {
                         PlcRun::ImportIo => ListAction::ImportVariables,
                         PlcRun::ExportVariables => ListAction::ExportVariables,
                         PlcRun::MakeVariables => ListAction::MakeVariables,
+                        PlcRun::NotUsed => {
+                            let a = self.dialogs.reports.as_mut().and_then(|r| r.io.toggle_not_used());
+                            self.list_actions(a.into_iter().collect());
+                            return;
+                        }
+                        PlcRun::AddNetwork | PlcRun::Connect | PlcRun::NetworkAddress => return self.network_run(p),
                     };
                     self.plc_ribbon(a);
                 }

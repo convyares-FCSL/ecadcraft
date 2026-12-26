@@ -78,6 +78,9 @@ pub use state::{LeftTab, RightTab, ShellState, Tab, Views, Workspace, WorkspaceG
 /// The margin round the sheet when it fits the canvas, px.
 pub const FIT_MARGIN: f32 = 24.0;
 
+/// The least of the drawing **Zoom to selection** shows each way, mm: a symbol or a line keeps what is round it.
+const NEAR_MM: f64 = 60.0;
+
 /// Accessible labels of the shell's own elements (tests find them by label).
 pub const SETTINGS: &str = "Settings";
 /// The Agent panel's shell command (`on`, `off`, alone to flip, or `{"show": seq}`).
@@ -259,6 +262,8 @@ pub struct Shell {
     pub panels: crate::panels::PanelsView,
     /// Devices ▸ Structure's two lists.
     pub structure: crate::devices::structure::StructureView,
+    /// The field PLC ▸ Network's buttons go to in Properties, until it is drawn.
+    pub(crate) network_wanted: Option<crate::devices::network::Wanted>,
     /// Release ▸ Revisions' table.
     pub revisions: crate::publish::revisions::RevisionsView,
     /// Compare revisions, while it is open.
@@ -319,6 +324,7 @@ impl Shell {
             panels: crate::panels::PanelsView::default(),
             lib_parts: crate::library::parts::PartsView::default(),
             lib_images: crate::library::images::ImagesView::default(),
+            network_wanted: None,
             revisions: crate::publish::revisions::RevisionsView::default(),
             compare: compare::CompareView::default(),
             structure: crate::devices::structure::StructureView::default(),
@@ -683,7 +689,6 @@ impl App {
             Workspace::Panels if tab == Tab::PanelsManager && self.project_open() => self.panels_view(ui, slots.main),
             Workspace::Devices if tab == Tab::Structure && self.project_open() => self.structure_view(ui, slots.main),
             Workspace::Panels if tab == Tab::ThreeD && self.shell.no_drawing && self.project_open() => self.three_d_card(ui, slots.main),
-            w if !w.shows_page(tab) => crate::shell::empty::not_built(ui, slots.main, w, tab),
             Workspace::Panels if self.shell.no_panel_page => crate::shell::empty::no_panel_page(ui, slots.main),
             _ => {}
         }
@@ -730,6 +735,31 @@ impl App {
         }
         if b.is_empty() {
             return self.zoom_to_drawing();
+        }
+        self.fit_bounds(b, rect)
+    }
+
+    /// The bounds of what is selected on the page shown; `None` with nothing selected, or no page shown.
+    pub(crate) fn selection_bounds(&self) -> Option<ecad_canvas::geom::Bounds2> {
+        self.shell.page_rect?;
+        let d = self.cad.session.doc().ok()?;
+        let mut b = ecad_canvas::geom::Bounds2::default();
+        for e in self.cad.session.selection().iter().filter_map(|h| d.entity(*h)) {
+            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
+        }
+        (!b.is_empty()).then_some(b)
+    }
+
+    /// Fit what is selected in the part of the page left clear. One symbol, or a line with no height, keeps some of the
+    /// drawing round it: at least [`NEAR_MM`] each way.
+    pub fn fit_selection(&mut self) -> bool {
+        let (Some(mut b), Some(rect)) = (self.selection_bounds(), self.shell.slots.map(|s| s.clear())) else { return false };
+        let unit = self.read_doc(|doc| ecad_model::document::sheet::unit_scale(doc.settings().length_unit));
+        let least = NEAR_MM * unit.unwrap_or(1.0);
+        for (lo, hi) in [(&mut b.min.x, &mut b.max.x), (&mut b.min.y, &mut b.max.y)] {
+            let more = ((least - (*hi - *lo)) / 2.0).max(0.0);
+            *lo -= more;
+            *hi += more;
         }
         self.fit_bounds(b, rect)
     }

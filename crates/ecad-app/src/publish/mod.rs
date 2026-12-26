@@ -655,6 +655,29 @@ impl App {
         self.publish.excluded_rev += 1;
     }
 
+    /// Tick only the pages changed since the last issued revision, every sheet of each; with none changed the ticks stay.
+    pub(crate) fn publish_tick_changed(&mut self) {
+        let Some(p) = self.project.clone() else { return };
+        let said = match p.read(&mut self.cad.session, |p, _| p.pages_changed_since_issue()) {
+            Err(e) => e.to_string(),
+            Ok(Err(e)) => e.to_string(),
+            Ok(Ok(None)) => tr!("shell.compare.nothing_issued").to_string(),
+            Ok(Ok(Some((rev, changed)))) => {
+                self.publish_sync();
+                let order = &self.publish.book.order;
+                let n = order.iter().filter(|l| changed.contains(&l.0)).count();
+                if n == 0 {
+                    tr!("publish.no_page_changed_since", rev = rev)
+                } else {
+                    self.publish.excluded = order.iter().copied().filter(|l| !changed.contains(&l.0)).collect();
+                    self.publish.excluded_rev += 1;
+                    tr!("publish.n_pages_changed_since", n = n as u64, rev = rev)
+                }
+            }
+        };
+        self.ribbon.said = Some(said);
+    }
+
     /// Export the ticked pages as DXF into the folder typed in Publish, through the command path
     /// (`exportdxf`), with Print Book's pages and colour.
     ///

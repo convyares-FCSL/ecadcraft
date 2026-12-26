@@ -48,6 +48,10 @@ pub enum ShellRun {
     StepCheck(bool),
     /// Fit the page.
     Fit,
+    /// Fit what is selected on the page.
+    FitSelection,
+    /// One of a report page's own actions.
+    ReportPage(ReportPageRun),
     /// Pick out the selected wire's potential, the open ends or the selected device's symbols over the page, or stop.
     Show(ecad_engine::pointer::shown::What),
     /// Open or close the companion half beside the page (Reports in Draw).
@@ -238,6 +242,15 @@ pub enum TableExport {
     Excel,
 }
 
+/// What a report page's ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportPageRun {
+    /// Open the list the page is made from.
+    List,
+    /// The page's rows, as CSV or Excel.
+    Export(TableExport),
+}
+
 /// What a Publish \u{25b8} Revisions ribbon button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevisionRun {
@@ -300,6 +313,8 @@ pub enum ImagesRun {
 pub enum PanelsRun {
     /// Go to Panels ▸ Panels.
     Manager,
+    /// Type a new location in Devices ▸ Structure.
+    Location,
     /// Give the picked location an enclosure at the standard's size.
     Enclosure,
     /// Make the picked enclosure's layout page.
@@ -365,6 +380,8 @@ pub enum TerminalsRun {
 pub enum PublishRun {
     /// Tick every page of the set.
     TickAll,
+    /// Tick only the pages changed since the last issued revision.
+    ChangedOnly,
     /// Open Release for the pending revision.
     Release,
     /// Export the ticked pages as PDF, or as DXF, as the right side's Export does.
@@ -385,6 +402,8 @@ pub enum CalcRun {
     GoPage,
     /// Go to the picked enclosure's panel layout page.
     GoPanel,
+    /// Go to the picked source on its panel page.
+    SourceOnPanel,
 }
 
 /// What a PLC ribbon button does.
@@ -405,6 +424,14 @@ pub enum PlcRun {
     ExportVariables,
     /// Make PLC variables for the picked slot's channels.
     MakeVariables,
+    /// State the picked channels not used, or used again.
+    NotUsed,
+    /// Add a network connection to the picked node or device.
+    AddNetwork,
+    /// The cable at the picked connection's port, in Properties.
+    Connect,
+    /// The picked connection's address, in Properties.
+    NetworkAddress,
 }
 
 /// One button.
@@ -467,17 +494,12 @@ const fn g(caption: &'static str, fold: u8, buttons: &'static [Button], tools: &
 /// Why the tools the design shows and ECAD cannot do yet are greyed.
 pub const WHY_GRAB: &str = "Grab, moving with the wires attached, comes later.";
 pub const WHY_FILTERS: &str = "Selection filters come later.";
-pub const WHY_ZOOM_SELECTION: &str = "Zoom to the selection comes later.";
 pub const WHY_WINDOWS: &str = "Editors in their own window come later.";
 pub const WHY_PRESETS: &str = "Layout presets come later.";
 pub const WHY_SINGLE_LINE: &str = "Single-line as a second picture of the devices comes later.";
 pub const WHY_GENERATED: &str = "Generated pages in the book come later.";
-pub const WHY_LIST: &str = "This list's own tools come later; the table's head has its actions.";
-pub const WHY_PANELS: &str = "The Panels manager comes later.";
+pub const WHY_REPORT_LINE: &str = "Picking a line of a report page comes later; Its manager opens the list.";
 pub const WHY_SOLIDCRAFT: &str = "The SolidCraft link's update and compare come later.";
-pub const WHY_RAILS: &str = "Rails and trunking as devices come later.";
-pub const WHY_STRUCTURE: &str = "The structure tree comes later.";
-pub const WHY_NETWORK: &str = "Networks, their connections and addresses come with the network step of this release.";
 pub const WHY_LIBRARY: &str = "Library tools on the ribbon come later; the Library's own panel has them.";
 
 const SPLIT: Button = b("Split", Icon::Table, None, Run::Shell(ShellRun::Split));
@@ -590,15 +612,31 @@ const SINGLE_LINE: &[Group] = &[
 
 /// Draw ▸ Report: a generated page; nothing draws.
 const REPORT: &[Group] = &[
-    g("Manager", 2, &[off("Its manager", Icon::Table, WHY_GENERATED), off("Row of this line", Icon::GoTo, WHY_GENERATED)], &[]),
+    g(
+        "Manager",
+        2,
+        &[
+            b("Its manager", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::List))),
+            off("Row of this line", Icon::GoTo, WHY_REPORT_LINE),
+        ],
+        &[],
+    ),
     g(
         "Show",
-        1,
+        0,
         &[off("Columns", Icon::Table, WHY_GENERATED), off("Group", Icon::Number, WHY_GENERATED), off("Filter", Icon::Filter, WHY_GENERATED)],
         &[],
     ),
     g("Sheet", 3, &[b("Title block", Icon::NewPage, None, Run::Shell(ShellRun::TitleBlocks)), off("Insert in book", Icon::Plus, WHY_GENERATED)], &[]),
-    g("Data", 0, &[off("Export CSV", Icon::Share, WHY_GENERATED), off("Export Excel", Icon::Share, WHY_GENERATED)], &[]),
+    g(
+        "Data",
+        1,
+        &[
+            b("Export CSV", Icon::Share, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Copy)))),
+            b("Export Excel", Icon::Share, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Export(TableExport::Excel)))),
+        ],
+        &[],
+    ),
 ];
 
 /// Panels ▸ Layout (and a panel layout page's tools): mount, place, annotate, modify.
@@ -768,7 +806,15 @@ const VIEW: &[Group] = &[
         ],
         &[],
     ),
-    g("Navigate", 2, &[off("Zoom to selection", Icon::Search, WHY_ZOOM_SELECTION), b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit))], &[]),
+    g(
+        "Navigate",
+        2,
+        &[
+            b("Zoom to selection", Icon::Search, None, Run::Shell(ShellRun::FitSelection)),
+            b("Fit", Icon::Fit, Some("fit"), Run::Shell(ShellRun::Fit)),
+        ],
+        &[],
+    ),
     EDITORS,
     g(
         "Layout",
@@ -909,8 +955,6 @@ const TERMINALS: &[Group] = &[
 
 /// Why comparing with the PLC project is greyed.
 pub const WHY_PLC_SYNC: &str = "Nothing is kept of the PLC project yet, so there is nothing to compare with.";
-/// Why a channel's not used is greyed.
-const WHY_PLC_SOON: &str = "This comes with the next PLC step of this release.";
 
 /// Devices ▸ Parts list: put it in the book, then the tables' own.
 const PARTS_LIST: &[Group] = &[
@@ -994,7 +1038,10 @@ const POWER: &[Group] = &[
     g(
         "Go",
         3,
-        &[b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))), off("In Panels", Icon::Rectangle, WHY_CALC_SOON)],
+        &[
+            b("On its page", Icon::GoTo, None, Run::Shell(ShellRun::Calc(CalcRun::GoPage))),
+            b("In Panels", Icon::Rectangle, None, Run::Shell(ShellRun::Calc(CalcRun::SourceOnPanel))),
+        ],
         &[],
     ),
     g("Data", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)), EXPORT], &[]),
@@ -1043,7 +1090,10 @@ const PLC: &[Group] = &[
     g(
         "Channels",
         4,
-        &[off("Not used", Icon::Delete, WHY_PLC_SOON), b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeVariables)))],
+        &[
+            b("Not used", Icon::Delete, None, Run::Shell(ShellRun::Plc(PlcRun::NotUsed))),
+            b("Make PLC variables", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::MakeVariables))),
+        ],
         &[],
     ),
     g(
@@ -1062,8 +1112,6 @@ const PLC: &[Group] = &[
     EDITORS,
 ];
 
-/// Why a location is not added here.
-const WHY_LOCATION: &str = "A location is made when a device is given one; adding one here comes with Devices \u{25b8} Structure.";
 /// Why a drawing from 3D takes no dimension yet.
 const WHY_DIMENSION_3D: &str = "A dimension measures an enclosure's face, a run or a placed device; measuring a drawing from 3D comes later.";
 /// Why the tags of a drawing from 3D have no switch.
@@ -1075,7 +1123,10 @@ const PANELS_MANAGER: &[Group] = &[
     g(
         "Locations",
         3,
-        &[off("Location", Icon::Plus, WHY_LOCATION), b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure)))],
+        &[
+            b("Location", Icon::Plus, None, Run::Shell(ShellRun::Panels(PanelsRun::Location))),
+            b("Enclosure", Icon::Rectangle, None, Run::Shell(ShellRun::Panels(PanelsRun::Enclosure))),
+        ],
         &[],
     ),
     g(
@@ -1169,8 +1220,12 @@ const NETWORK: &[Group] = &[
     g("Node", 4, &[b("Add node", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNode)))], &[]),
     g(
         "Network",
-        0,
-        &[off("Add network", Icon::Plus, WHY_NETWORK), off("Connect", Icon::Connect, WHY_NETWORK), off("Addresses", Icon::Number, WHY_NETWORK)],
+        3,
+        &[
+            b("Add network", Icon::Plus, None, Run::Shell(ShellRun::Plc(PlcRun::AddNetwork))),
+            b("Connect", Icon::Connect, None, Run::Shell(ShellRun::Plc(PlcRun::Connect))),
+            b("Addresses", Icon::Number, None, Run::Shell(ShellRun::Plc(PlcRun::NetworkAddress))),
+        ],
         &[],
     ),
     g("Show", 2, &[b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))], &[]),
@@ -1178,7 +1233,7 @@ const NETWORK: &[Group] = &[
     EDITORS,
 ];
 
-/// Why Publish's set and changed-pages buttons are greyed.
+/// Why Publish's set buttons are greyed.
 const WHY_SETS: &str = "Output sets come later: each remembers its pages and settings.";
 /// Why Print is greyed.
 const WHY_PRINTER: &str = "Printing to a printer comes later.";
@@ -1188,7 +1243,10 @@ const OUTPUT: &[Group] = &[
     g(
         "Pages",
         3,
-        &[b("Tick all", Icon::Checks, None, Run::Shell(ShellRun::Publish(PublishRun::TickAll))), off("Changed only", Icon::Filter, WHY_SETS)],
+        &[
+            b("Tick all", Icon::Checks, None, Run::Shell(ShellRun::Publish(PublishRun::TickAll))),
+            b("Changed only", Icon::Filter, None, Run::Shell(ShellRun::Publish(PublishRun::ChangedOnly))),
+        ],
         &[],
     ),
     g(

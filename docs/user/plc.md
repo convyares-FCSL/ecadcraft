@@ -189,7 +189,8 @@ Properties, in place of **Each kind from bit 0** (`setprop {"device": "-N01S01",
 bit 4 whichever it is.
 
 **Not used.** Tick **Not used** on a channel nothing will be wired to (`plcchannel {"slot": "-N01S01", "channel": 7,
-"not_used": true}`). It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
+"not_used": true}`), or pick the channel, or several of one slot, and press **Channels ▸ Not used** in the ribbon; the same
+button takes the mark off. It then reads `Not used` where a spare one reads `Spare` (Settings ▸ Content ▸ PLC, **Text under a
 channel marked not used**), and none of the checks on a channel is raised for it. With a wire, a
 description or a PLC variable on it it still counts as used or reserved; with nothing it is counted by itself,
 `0 used, 4 reserved, 3 spare, 1 not used`.
@@ -340,6 +341,10 @@ table of the connections (device, type, location, network, address, ports, cable
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
 Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
 ports, in a device's [Network connections](devices.md#network-connections).
+
+The ribbon's **Network** group acts on the row picked in the table, or on the node shown. **Add network** adds a
+connection, for a node to its CPU or bus coupler, and goes to its **Network** in Properties; **Connect** goes to the first
+of its ports with no cable, or to **Ports** while none is named; **Addresses** goes to its address.
 
 A channel with a wire on any of its terminals, its sensor supply included, is **used**; with no wire but a description
 or a PLC variable, **reserved**; with none of them, **not used** when it is marked so, else **spare**. The workspace, the PLC nodes and I/O list pages and the

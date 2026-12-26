@@ -490,7 +490,7 @@ A panel laid out, checked for power and heat, and cut from its drawing.
 | PAN-8 | Copy or array devices, rails and cut-outs | Not built | Design |
 | PAN-9 | Side walls, roof and gland plates as faces to lay out | Not built | Design |
 | PAN-10 | Real device shapes from typed sizes, and pins in their printed order | A box with its tag | Use |
-| PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Greyed; to check | Use |
+| PAN-12 | A location added from the Panels ribbon, and conflicts shown when a merge puts two panels in one place | Adding one is built: **Location** goes to Devices ▸ Structure to type it. The conflicts are to check | Use |
 | PAN-13 | Heat and temperature typed in one place, the enclosure's Properties: ambient, maximum inside, and other loads. The inside temperature worked out from them and the devices is used by the wire ratings, and said. Power groups, on at once, the warning level and heaters set in the app ([brief](briefs/power-design.md)) | Mostly commands | Owner |
 | PAN-16 | Fans, heaters, air conditioners and heat exchangers as devices that count in the heat, the diversity group kept on the device, and strip heat position by position | Not built | Design |
 | PAN-21 | Power words that mean one thing: Capacity, Current drawn, Load (%), Heat loss, Inrush and Boost | Rating, Load, Loss and Peak each have two or more meanings | Review |
@@ -551,7 +551,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
 | UI-1 | Three themes done properly, every colour from the theme, each checked in light, dark and full dark | One look, light and dark | Owner |
-| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 60 greyed ribbon entries | Review |
+| UI-2 | No dead buttons: every greyed control is built. One that should go instead is put to the owner first, with what it does | About 40 greyed ribbon entries: those that wait for a row of their own, those put to the owner, and **Row of this line** on a report page, which needs a line of the page to be picked first | Review |
 | UI-3 W | Step to the next or previous check from the ribbon, and pages in a long Checks table | Built | Design |
 | UI-7 | Home: templates, recoverable work, favourites, pictures of the real page, counts and what is left to do | Partly | Owner |
 | UI-10 W | Ctrl+N, Ctrl+O and Ctrl+, for New, Open and Settings; Ctrl+Space alone for search, in the app and the guides; a project file dropped on the window opens | Built | Design |
@@ -559,6 +559,7 @@ The app looks and feels finished to someone who opens it for the first time.
 | UI-19 ✓ | The right panel starts closed, as the left ones do, showing only its rail; it starts open only when one of its panels is pinned, and a pin is kept after a restart | Built | Owner |
 | UI-20 W | Picking a row in a list leaves Draw's Device panel as it was | Built | Review |
 | UI-22 | **Draw ▸ Check ▸ This page** lists the checks of the page shown | It opens the whole project's list, as **Project** beside it does | Found building UI-3 |
+| UI-23 | Compare's words in French and German, and the names of its two commands | `cmd.comparerevisions` and `cmd.closecompare` have no message, and "Changed", "Moved" and "Page" read in English: two tests of `settings::catalogs` fail | Found building UI-2 |
 | UI-12 | Reads clearly at 1920 x 1080, the smallest size it is made for, with nothing overlapping | To check | Review |
 | UI-13 | Report a problem that goes somewhere | Greyed | Review |
 | UI-14 | Guides with pictures and links between them | Text and search | Design |

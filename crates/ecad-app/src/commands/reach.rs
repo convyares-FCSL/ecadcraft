@@ -33,7 +33,8 @@
 
 use crate::commands::actions::{Action, App, Params};
 use crate::commands::ribbon::{
-    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, RevisionRun, RowRun, Run, ShellRun, StructureRun, TerminalsRun,
+    CableRun, CalcRun, ImagesRun, LibraryRun, PanelsRun, PartsRun, PlcRun, PublishRun, ReportPageRun, RevisionRun, RowRun, Run, ShellRun,
+    StructureRun, TerminalsRun,
 };
 use crate::shell::Tab;
 
@@ -190,7 +191,13 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Properties => Command("deviceprops"),
         ShellRun::Checks => Command("checks"),
         ShellRun::StepCheck(_) => Window("shows the place of the next check; an agent reads them all with checks"),
-        ShellRun::Fit => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::Fit | ShellRun::FitSelection => Window("the zoom; an agent renders a page with ui.render"),
+        ShellRun::ReportPage(r) => match r {
+            ReportPageRun::List => Window(GO_TO),
+            ReportPageRun::Export(_) => {
+                Window("copies the page's rows to the clipboard, or saves them as Excel; the list's own command answers them")
+            }
+        },
         ShellRun::Split => Window(VIEW),
         ShellRun::Show(_) => Command("showonpage"),
         ShellRun::NewPage => Command("newpage"),
@@ -222,14 +229,17 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             PlcRun::ImportIo => Command("plcimport"),
             PlcRun::ExportVariables => Command("plcexport"),
             PlcRun::MakeVariables => Command("plcmakevariables"),
+            PlcRun::NotUsed => Command("plcchannel"),
+            PlcRun::AddNetwork | PlcRun::NetworkAddress => Command("networkconnection"),
+            PlcRun::Connect => Command("networkcable"),
         },
         ShellRun::Calc(c) => match c {
             CalcRun::Peak | CalcRun::Diversity => Command("power"),
             CalcRun::AboveWarn => Window("a filter of the shown rows; power answers every row with its level"),
-            CalcRun::GoPage | CalcRun::GoPanel => Window(GO_TO),
+            CalcRun::GoPage | CalcRun::GoPanel | CalcRun::SourceOnPanel => Window(GO_TO),
         },
         ShellRun::Publish(p) => match p {
-            PublishRun::TickAll => Window("ticks the pages to print; printbook and exportdxf take the pages"),
+            PublishRun::TickAll | PublishRun::ChangedOnly => Window("ticks the pages to print; printbook and exportdxf take the pages"),
             PublishRun::Release => Command("release"),
             PublishRun::ExportPdf => Command("printbook"),
             PublishRun::ExportDxf => Command("exportdxf"),
@@ -267,6 +277,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
         ShellRun::Panels(p) => match p {
             PanelsRun::Manager | PanelsRun::Drawing | PanelsRun::Layout => Window(VIEW),
             PanelsRun::OnItsPage => Window(GO_TO),
+            PanelsRun::Location => Command("designationadd"),
             PanelsRun::Enclosure => Command("enclosure"),
             PanelsRun::Page => Command("newpage"),
             PanelsRun::Export => Command("panelexport"),

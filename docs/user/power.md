@@ -7,8 +7,8 @@ on this page is made up to show the arithmetic.
 
 The **Calculations** workspace has two tabs in the ribbon, **Power** and **Heat**: they choose what the
 table shows. Power's ribbon has **Peak**, **Diversity** and **Above warn** (only the sources above the warn
-level) in **Show**, **On its page** (the page the picked source is drawn on) in **Go**, and **Columns** and
-**Export** (the rows shown, as CSV or Excel) in **Data**. **Supply**, **Feeds**, **By panel** and **In Panels** are
+level) in **Show**, **On its page** (the page the picked source is drawn on) and **In Panels** (the source on its panel page) in **Go**, and **Columns** and
+**Export** (the rows shown, as CSV or Excel) in **Data**. **Supply**, **Feeds** and **By panel** are
 greyed: not built yet. The table's head has the filter and the counts.
 
 ## What Power reads
