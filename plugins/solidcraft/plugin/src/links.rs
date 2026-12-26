@@ -37,14 +37,16 @@ use serde_json::{Value, json};
 
 use crate::design::{placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
-use crate::facing::{self, NOT_TURNED, Rotation};
+use crate::facing::{self, NOT_TURNED, Rotation, Side};
 use crate::list::{self, Drawn, Mark, PART_ROW, RAIL_ROW, Row};
-use crate::pick::{self, Pick};
+use crate::location::{self, Location, Locations};
+use crate::pick::{self, Located, Pick};
 use crate::rails::{self, Rail};
 use crate::record::{self, Held};
 use crate::role::{Role, placed};
+use crate::sheet::Sheets;
 use crate::waiting;
-use crate::{Error, Host, design, export, kept};
+use crate::{Error, Host, design, kept};
 
 /// Most components one run looks at.
 const MAX_COMPONENTS: usize = MAX_COMMANDS - 100;
@@ -54,11 +56,11 @@ const MAX_DEPTH: usize = 64;
 /// Most names one sentence lists.
 const MAX_NAMED: usize = 5;
 /// Most names of each kind that assigning by name reports.
-const MAX_REPORTED: usize = 30;
+pub(crate) const MAX_REPORTED: usize = 30;
 /// How the part is drawn for ECAD.
 const DRAWN: &str = "ecad.drawn";
 /// The properties that make a component what it is to the panel.
-const LINK_PROPERTIES: [&str; 6] = ["ecad.role", "ecad.enclosure", "ecad.device", "ecad.turn", "ecad.base", DRAWN];
+const LINK_PROPERTIES: [&str; 8] = ["ecad.role", "ecad.enclosure", "ecad.device", "ecad.turn", "ecad.base", DRAWN, location::AT, location::BY];
 
 /// One component of the design.
 #[derive(Debug, Clone)]
@@ -75,6 +77,8 @@ pub(crate) struct Part {
     device: Option<String>,
     enclosure: Option<String>,
     drawn: Option<String>,
+    /// Where it is located, for rails and trunking.
+    pub(crate) location: Location,
 }
 
 /// One thing of the panel that a part can be.
@@ -117,6 +121,8 @@ impl Wanted {
 #[derive(Debug, Clone)]
 pub(crate) struct Links {
     pub(crate) enclosure: String,
+    /// Where each device is located.
+    pub(crate) locations: Locations,
     /// The cabinet's own parts, then the devices.
     wanted: Vec<Wanted>,
     parts: BTreeMap<i64, Part>,
@@ -167,6 +173,7 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
             device: None,
             enclosure: None,
             drawn: None,
+            location: Location::INSIDE,
         };
         parts.insert(id, part);
     }
@@ -181,6 +188,7 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
         let of = |key: &str| text(&meta["properties"][key]);
         p.role = Role::of(of("ecad.role").as_deref());
         (p.device, p.enclosure, p.drawn) = (of("ecad.device"), of("ecad.enclosure"), of(DRAWN));
+        p.location = Location::of_properties(&meta["properties"]);
     }
     // A body counts for every component it is placed in.
     let with_body: Vec<i64> = parts.values().filter(|p| p.has_body).map(|p| p.id).collect();
@@ -206,17 +214,17 @@ fn read(host: &mut dyn Host, document: &Value, panel: &Value) -> Result<Links, E
     });
     let wanted = Role::CABINET.into_iter().map(Wanted::cabinet).chain(devices).collect();
     let enclosure = text(&panel["enclosure"]).unwrap_or_default();
+    let locations = Locations::of(document);
     let (mut rails, mut pieces) = (Vec::new(), [0; 2]);
     // Nothing else of the list is measured.
     if parts.values().any(|p| p.role.is_some_and(Role::is_runs)) {
-        let built = design::read(host, &enclosure)?.built;
-        let (plate, door) = export::sheets(&built);
-        let runs = rails::runs_in(&enclosure, &built, &plate, &door);
+        let built = design::read(host, &enclosure, &locations)?.built;
+        let runs = rails::runs_in(&enclosure, &built);
         let of_rails = runs.iter().filter(|r| r.is_rail).count();
         pieces = [of_rails, runs.len() - of_rails];
-        rails = rails::rails(runs, &plate, &door);
+        rails = rails::rails(runs, &Sheets::of(&built));
     }
-    Ok(Links { enclosure, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails, pieces })
+    Ok(Links { enclosure, locations, wanted, parts, turns, too_many_lines: kept::too_many_lines(document), rails, pieces })
 }
 
 /// The panel this design holds, with its devices and the parts they are now.
@@ -229,7 +237,7 @@ pub(crate) fn links(host: &mut dyn Host) -> Result<Links, Error> {
 }
 
 /// `names`, at most `most` of them.
-fn some_of<'a>(names: impl Iterator<Item = &'a str>, most: usize) -> String {
+pub(crate) fn some_of<'a>(names: impl Iterator<Item = &'a str>, most: usize) -> String {
     let names: Vec<&str> = names.collect();
     let shown = names.iter().take(most).copied().collect::<Vec<_>>().join(", ");
     if names.len() > most { format!("{shown} and {} more", names.len() - most) } else { shown }
@@ -240,7 +248,7 @@ fn named<'a>(names: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// The names of `parts` as a message gives a component's, in backquotes: a part may be called as a device is.
-fn quoted(parts: &[&Part]) -> String {
+pub(crate) fn quoted(parts: &[&Part]) -> String {
     let names: Vec<String> = parts.iter().map(|p| format!("`{}`", p.name)).collect();
     named(names.iter().map(String::as_str))
 }
@@ -284,13 +292,29 @@ impl Links {
         self.wanted.iter().find(|w| Some(w.id.as_str()) == id).map(|w| w.part_number.trim()).filter(|p| !p.is_empty())
     }
 
+    /// Where the device `w` is located, or `None` for a part of the cabinet.
+    pub(crate) fn location_of(&self, w: &Wanted) -> Option<Location> {
+        (w.role == Role::Device).then(|| self.locations.of_device(&w.id))
+    }
+
+    /// The component that the last occurrence of `path` places.
+    pub(crate) fn placed_at(&self, path: &[Value]) -> Option<&Part> {
+        let occurrence = path.last()?.as_i64()?;
+        self.parts.values().find(|p| p.occurrences.iter().any(|(o, _)| *o == occurrence))
+    }
+
+    /// Which of the plate, the door and the enclosure have no part.
+    pub(crate) fn missing(&self) -> impl Iterator<Item = Role> {
+        Role::CABINET.into_iter().filter(|role| self.wanted.iter().any(|w| w.role == *role && self.parts_of(w).is_empty()))
+    }
+
     /// What `p` is, if it is anything of this panel.
     fn wanted_of(&self, p: &Part) -> Option<&Wanted> {
         self.wanted.iter().find(|w| self.is(p, w))
     }
 
     /// The components of this cabinet assigned as `role`, one that several can have.
-    fn runs_of(&self, role: Role) -> Vec<&Part> {
+    pub(crate) fn runs_of(&self, role: Role) -> Vec<&Part> {
         self.parts.values().filter(|p| p.role == Some(role) && self.is_run(p)).collect()
     }
 
@@ -400,6 +424,7 @@ impl Links {
                     mark,
                     drawn: self.exported_as(w),
                     name: w.name().into(),
+                    location: self.location_of(w).map(|l| l.side),
                     part_number: w.part_number.clone(),
                 };
                 rows.extend(of.iter().zip(marks).map(item));
@@ -454,7 +479,7 @@ impl Links {
 
 fn rail_row(r: &Rail) -> Row {
     let size = format!("{}, {}", r.profile(), r.length());
-    Row::Rail { id: r.run.id.clone(), name: r.name.clone(), is_on_door: r.is_on_door(), size }
+    Row::Rail { id: r.run.id.clone(), name: r.name.clone(), side: r.run.side, size }
 }
 
 /// How it stands with one thing of the panel.
@@ -512,6 +537,10 @@ pub(crate) fn fill(host: &mut dyn Host, l: &Links, status: Option<String>) -> Re
     if let Some(status) = status {
         pick::change(host, |k| k.status = status)?;
     }
+    let row = pick::kept(host)?.pick.and_then(|p| named_by(l, &p.row).ok());
+    let located = row.and_then(|s| Some(Located { name: s.name().to_string(), side: s.side(l)? }));
+    let missing = l.missing().map(|r| r.word().to_string()).collect();
+    pick::change(host, |k| (k.located, k.missing) = (located, missing))?;
     let kept = pick::kept(host)?;
     host.show(if kept.status.is_empty() { "Click a device" } else { &kept.status }, &list::filled(l.rows(&kept.open)));
     Ok(())
@@ -550,7 +579,9 @@ impl Links {
         let row = |w: &Wanted| {
             let parts = self.parts_of(w);
             let of: Vec<Value> = parts.iter().map(|p| json!({"component": p.id, "name": p.name, "placements": self.placements(p).len()})).collect();
+            let located = self.location_of(w);
             json!({
+                "located": located.map(|l| location::word(l.side)), "located_by_hand": located.map(|l| l.is_by_hand),
                 "id": w.id, "tag": w.tag, "description": w.description, "part_number": w.part_number, "location": w.location,
                 "assigned": self.standing(&parts).is_assigned(), "drawn": self.exported_as(w).map(Drawn::word), "too_many_lines": self.too_many_lines.contains(&w.id), "parts": of
             })
@@ -559,7 +590,7 @@ impl Links {
         let strays: Vec<Value> = self.strays().iter().map(|p| json!({"component": p.id, "name": p.name, "device": p.device})).collect();
         let rail = |r: &Rail| json!({"id": r.run.id, "name": r.name, "face": r.run.side.word(), "profile": r.run.word, "length": r.length(), "bodies": r.run.bodies});
         let runs = |role: Role| {
-            let of: Vec<Value> = self.runs_of(role).iter().map(|p| json!({"component": p.id, "name": p.name})).collect();
+            let of: Vec<Value> = self.runs_of(role).iter().map(|p| json!({"component": p.id, "name": p.name, "located": location::word(p.location.side), "located_by_hand": p.location.is_by_hand})).collect();
             json!({"id": role.word(), "parts": of})
         };
         let State { count, wrong } = self.state();
@@ -608,6 +639,16 @@ impl<'a> Subject<'a> {
         }
     }
 
+    /// Where it is located, for a device and a rail.
+    fn side(&self, l: &Links) -> Option<Side> {
+        match self {
+            Subject::Wanted(w) => l.location_of(w).map(|at| at.side),
+            Subject::Rail(r) => Some(r.run.side),
+            Subject::Runs(role) => l.runs_of(*role).first().map(|p| p.location.side),
+            Subject::Stray(_) => None,
+        }
+    }
+
     /// What is wrong with how it is assigned.
     pub(crate) fn trouble(&self, l: &Links) -> Option<Trouble> {
         let Subject::Wanted(w) = self else { return None };
@@ -634,12 +675,13 @@ impl<'a> Subject<'a> {
             Subject::Stray(_) => return String::new(),
             Subject::Runs(role) => {
                 let of = l.runs_of(*role);
-                let what = if of.is_empty() { "nothing is assigned yet".into() } else { quoted(&of) };
+                let each: Vec<String> = of.iter().map(|p| format!("`{}` {}", p.name, location::on(p.location.side))).collect();
+                let what = if of.is_empty() { "nothing is assigned yet".into() } else { named(each.iter().map(String::as_str)) };
                 return format!("{}: {what}.", role.name());
             }
             Subject::Rail(r) => {
-                let face = if r.is_on_door() { "the door" } else { "the mounting plate" };
-                return format!("{}: {} mm, {} mm long, on {face}.", r.name, r.profile(), r.length());
+                let by = l.placed_at(&r.run.assigned).map_or("", |p| p.location.by());
+                return format!("{}: {} mm, {} mm long, located {}{by}.", r.name, r.profile(), r.length(), location::on(r.run.side));
             }
         };
         let drawn = l.exported_as(w).map(|drawn| match drawn {
@@ -653,7 +695,8 @@ impl<'a> Subject<'a> {
             [p] => format!("Its part is `{}`.", p.name),
             _ => String::new(),
         };
-        let said = [w.about(), part, drawn.unwrap_or_default()];
+        let located = l.location_of(w).map(|at| format!("Located {}{}.", location::on(at.side), at.by()));
+        let said = [w.about(), part, drawn.unwrap_or_default(), located.unwrap_or_default()];
         said.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
     }
 
@@ -748,6 +791,22 @@ fn holder<'a>(l: &'a Links, part: &'a Part) -> (&'a Part, Option<&'a Part>) {
 /// Components, each with the one at the top of what it lies in when only a piece of that was selected.
 pub(crate) type Chosen<'a> = Vec<(&'a Part, Option<&'a Part>)>;
 
+/// The component that something selected in `part` stands for, `is_whole` when that is `part` itself and not a body of it; or in words why there
+/// is none.
+pub(crate) fn stands_for<'a>(l: &'a Links, part: &'a Part, is_whole: bool) -> Result<(&'a Part, Option<&'a Part>), &'static str> {
+    if part.id == 0 || !is_whole && part.role.is_none() && l.holds_assigned(part) {
+        return Err(
+            "the body selected is in no component of its own: right-click it, make a component of it (Create Components from Bodies), and select that",
+        );
+    }
+    // A piece of a linked design cannot carry anything of its own.
+    Ok(match part.link.and_then(|id| l.parts.get(&id)) {
+        Some(whole) => (whole, None),
+        None if is_whole => (part, None),
+        None => holder(l, part),
+    })
+}
+
 /// All that is selected in 3D, as the components it stands for, or in words why it stands for none.
 ///
 /// # Errors
@@ -759,18 +818,9 @@ pub(crate) fn selected_all<'a>(host: &mut dyn Host, l: &'a Links) -> Result<Resu
         let Some(part) = item["component"]["id"].as_i64().and_then(|id| l.parts.get(&id)) else {
             return Ok(Err("what is selected is not a part: select a component, or a body or face of one".into()));
         };
-        if part.id == 0 || item["kind"] != "occurrence" && part.role.is_none() && l.holds_assigned(part) {
-            return Ok(Err(
-                "the body selected is in no component of its own: right-click it, make a component of it (Create Components from Bodies), and select that"
-                    .into(),
-            ));
-        }
-        // A piece of a linked design cannot carry anything of its own.
-        let whole = part.link.and_then(|id| l.parts.get(&id));
-        let one = match whole {
-            Some(whole) => (whole, None),
-            None if item["kind"] == "occurrence" => (part, None),
-            None => holder(l, part),
+        let one = match stands_for(l, part, item["kind"] == "occurrence") {
+            Ok(one) => one,
+            Err(why) => return Ok(Err(why.into())),
         };
         if !found.iter().any(|(p, _)| p.id == one.0.id) {
             found.push(one);
@@ -945,6 +995,22 @@ fn check_chosen(subject: &Subject, pick: &Pick, chosen: &Selected) -> Result<(),
 
 /// Why a rail has no part.
 const NOT_ASSIGNED: &str = "nothing is assigned to it: click the device in the list";
+
+/// Make `part` the one that is `role`, a part of the cabinet itself. The row picked stays picked. What was done, in words.
+///
+/// # Errors
+/// `unsupported` for a component that is something of the panel already, or is placed more than once; whatever a command refuses.
+pub(crate) fn assign_cabinet(host: &mut dyn Host, l: &Links, role: Role, (part, top): (&Part, Option<&Part>)) -> Result<String, Error> {
+    let name = role.name();
+    if !l.is_free(part) {
+        let is = l.wanted_of(part).map_or("rails or trunking", Wanted::name);
+        return Err(Error::Unsupported(format!("`{}` is {is} already: pick the part that is the {}", part.name, name.to_lowercase())));
+    }
+    let before = pick::kept(host)?.pick;
+    let done = assign_to(host, l, &named_by(l, role.word())?, Selected::One(part, top))?;
+    pick::change(host, |k| k.pick = before)?;
+    Ok(done["message"].as_str().unwrap_or_default().to_string())
+}
 
 /// `assign`: make the component selected in 3D the part of the row picked.
 ///

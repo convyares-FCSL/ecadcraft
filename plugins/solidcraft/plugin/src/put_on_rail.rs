@@ -14,6 +14,8 @@
 //!   at no rail may come from anywhere.
 //! - The joint is SolidCraft's slider with the rail as its first side, which stays. Its limits keep the device on the rail. The joint an earlier run made for the
 //!   device is replaced. Any other joint on it is the person's: the run refuses and names it.
+//! - Only a rail inside or on the door takes a device: one on a wall is refused. Where the device is located is not changed, and is said when the
+//!   rail is located elsewhere.
 //! - The rails of the plate are grounded when they can move, else a drag could take them along. Those of the door are not: they
 //!   could not swing with it.
 //! - What moved is measured afterwards. A run that moved the device elsewhere than worked out, or moved anything of the cabinet, fails, and
@@ -30,7 +32,8 @@ use crate::links::{self, Links, Subject};
 use crate::rails::Rail;
 use crate::role::Role;
 use crate::seats::{self, Flat, Seat, Seated};
-use crate::{Error, Host, export, pick};
+use crate::sheet::Sheets;
+use crate::{Error, Host, location, pick};
 
 /// How far a device at a rail may be moved in height and depth.
 const MOST_MM: f64 = 10.0;
@@ -48,6 +51,8 @@ struct Device<'a> {
     /// Its placement, from the design down.
     path: Vec<Value>,
     part_number: Option<String>,
+    /// Where it is located, for a device of the panel.
+    side: Option<Side>,
     bodies: Vec<&'a Placed>,
     block: Block,
 }
@@ -115,7 +120,7 @@ fn device_with<'a>(host: &mut dyn Host, l: &Links, design: &'a Design, body: &st
     let meta = host.run("component.metadata", &json!({"component": component}))?;
     let part_number = meta["part_number"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     let block = Block::around(&name, bodies.iter().map(|b| &b.block)).unwrap_or_else(|| found.block.clone());
-    Ok(Device { name, path, part_number, bodies, block })
+    Ok(Device { name, path, part_number, side: None, bodies, block })
 }
 
 /// The device that the component `at` of the panel is.
@@ -125,6 +130,7 @@ fn device_at<'a>(l: &Links, design: &'a Design, at: usize, c: &design::Built) ->
     Device {
         name: l.name_of(c.device.as_deref()).unwrap_or(&c.name).to_string(),
         path: c.path.clone(),
+        side: Some(c.location.side),
         part_number: known.or_else(|| c.manufacturer_part_no.as_deref().map(str::trim).map(str::to_string)),
         block: Block::around(&c.name, bodies.iter().map(|b| &b.block)).unwrap_or(Block { name: c.name.clone(), min: [0.0; 3], max: [0.0; 3] }),
         bodies,
@@ -150,10 +156,15 @@ fn device_clicked<'a>(l: &Links, design: &'a Design, row: Option<&Subject>) -> R
     }
 }
 
-/// The rail that `d` stands at now: of several the nearest.
+/// Whether `rail` lies across the front, as those inside and on the door do.
+fn is_level_with_front(rail: &Rail) -> bool {
+    matches!(rail.run.side, Side::Plate | Side::Door)
+}
+
+/// The rail across the front that `d` stands at now: of several the nearest.
 fn rail_at<'a>(l: &'a Links, d: &Device) -> Option<&'a Rail> {
     let of = |r: &'a Rail| Some((r, r.run.carries(&r.run.side.flat_box(&d.block))?));
-    l.rails.iter().filter_map(of).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(r, _)| r)
+    l.rails.iter().filter(|r| is_level_with_front(r)).filter_map(of).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(r, _)| r)
 }
 
 /// How `d` sits on `track`, from what is picked and what is remembered: the seat and the height of its middle now, all to remember, and whether
@@ -282,7 +293,7 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
             "no rail is assigned: select the component that holds the rails, click Rails in the list and press Assign/Unassign".into(),
         ));
     }
-    let design = design::read(host, &l.enclosure)?;
+    let design = design::read(host, &l.enclosure, &l.locations)?;
     let (seat, notch, rail) = (picks(params, "seat"), picks(params, "notch"), picks(params, "rail"));
     let (mut seat, mut rail) = (seat.first(), rail.first());
     if rail.is_none() && seat.is_some_and(|p| rail_with(&l, &p.body).is_some()) {
@@ -308,7 +319,13 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
         )));
     }
 
-    let door = export::sheets(&design.built).1;
+    if !is_level_with_front(to) {
+        return Err(Error::invalid(
+            "rail",
+            format!("{} is {}: a device is put on a rail inside or on the door only", to.name, location::on(to.run.side)),
+        ));
+    }
+    let door = Sheets::of(&design.built).door;
     let track = Track::of(to, door.block());
     let (face, level, how, is_known) = how_it_sits(host, params, &d, &track, seat, &notch)?;
     let (from, size) = (track.block.min[track.along], d.block.size()[track.along]);
@@ -402,6 +419,13 @@ pub(crate) fn put_on_rail(host: &mut dyn Host, params: &Value) -> Result<Value, 
     }
     for (other, by) in overlaps(&l, &design, &d, &world, &track) {
         words.push_str(&format!(" It overlaps {other} by {} mm: slide one of them along the rail.", tenth(by)));
+    }
+    if let Some(side) = d.side.filter(|s| *s != to.run.side) {
+        words.push_str(&format!(
+            " It is located {} and the rail {}: press Location to have it exported there.",
+            location::on(side),
+            location::on(to.run.side)
+        ));
     }
     if is_grounded_now {
         words.push_str(

@@ -18,7 +18,7 @@ use crate::design;
 use crate::links::{self, Subject};
 use crate::record;
 use crate::role::Role;
-use crate::standing::Sheet;
+use crate::sheet::{Sheet, Sheets};
 use crate::{Error, Host, export, kept};
 
 /// The room between a box with no place and all there is.
@@ -59,10 +59,10 @@ pub(crate) fn make_box(host: &mut dyn Host) -> Result<Value, Error> {
     let on_face = if turn % 180 == 90 { [height, width] } else { [width, height] };
     let size = [on_face[0], depth, on_face[1]].map(|v| v.max(MIN_SIDE_MM));
 
-    let design = design::read(host, &l.enclosure)?;
-    let (plate, door) = export::sheets(&design.built);
+    let design = design::read(host, &l.enclosure, &l.locations)?;
+    let sheets = Sheets::of(&design.built);
     let is_on_door = place["face"] == "door";
-    let sheet = if is_on_door { &door } else { &plate };
+    let sheet = if is_on_door { &sheets.door } else { &sheets.plate };
     let at = export::sizes::<2>(&place["at"]);
     let (corner, why) = match (at, sheet) {
         (Some(at), Sheet::At(face)) => {

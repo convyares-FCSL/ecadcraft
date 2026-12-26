@@ -112,9 +112,9 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         "○ _ Rails",
         "○ _ Trunking",
         "▾ ○ -K  0 of 3",
-        "○ _ -K1  LC1D09",
-        "○ _ -K2",
-        "○ _ -K10",
+        "○ _ -K1  Inside, LC1D09",
+        "○ _ -K2  Inside",
+        "○ _ -K10  Inside",
     ];
     assert_eq!(table(&h), rows, "-K2 comes before -K10");
     let first = &h.rows()[8];
@@ -134,9 +134,9 @@ fn the_pass_over_a_finished_cabinet_assigns_each_part_with_one_click_and_one_but
         "○ _ Rails",
         "○ _ Trunking",
         "▾ ◐ -K  1 of 3",
-        "○ _ -K1  LC1D09",
-        "● ⬢ -K2",
-        "○ _ -K10",
+        "○ _ -K1  Inside, LC1D09",
+        "● ⬢ -K2  Inside",
+        "○ _ -K10  Inside",
     ];
     assert_eq!(table(&h), rows, "each stays where it was, and the groups stay open");
 }
@@ -312,7 +312,7 @@ fn the_reply_says_the_same_as_the_list() {
     // A part with nothing in it is still the device's, and said to be empty.
     h.delete_bodies("-K2");
     click_group(&mut h, "-K");
-    assert!(table(&h).contains(&"◐ ⬢ -K2".to_string()) && h.count() == "5 of 6", "{:?}", table(&h));
+    assert!(table(&h).contains(&"◐ ⬢ -K2  Inside".to_string()) && h.count() == "5 of 6", "{:?}", table(&h));
     assert!(click(&mut h, &id(2)).contains("has no body yet") && words(&h) == "No body yet");
 }
 
@@ -398,7 +398,7 @@ fn unassigning_takes_the_link_off_and_changes_no_shape() {
     click(&mut h, &id(1));
     assert_eq!(said(&mut h, "unassign", None), "-K1 unassigned. `-K1` stays as it was in 3D.");
     assert_eq!((h.corners("-K1"), &h.components[at].properties), (before, &json!({})));
-    assert!(table(&h).contains(&"○ _ -K1  LC1D09".to_string()), "a click opens the group: {:?}", table(&h));
+    assert!(table(&h).contains(&"○ _ -K1  Inside, LC1D09".to_string()), "a click opens the group: {:?}", table(&h));
     assert!(said(&mut h, "unassign", Some("-K1")).contains("nothing to unassign"));
 }
 
@@ -427,7 +427,7 @@ fn a_device_on_two_parts_is_named_and_assigning_the_right_one_settles_it() {
     assert!(h.said.last().unwrap().starts_with("5 of 6 assigned. -K1 is in 3D more than once"), "{}", words(&h));
     let said_of = click(&mut h, &id(1));
     assert!(said_of.contains("It is on 2 parts, `-K1`, `-K1 (2)`: select the right one and press Assign/Unassign."), "{said_of}");
-    assert_eq!((words(&h).as_str(), table(&h)[3].as_str()), ("On 2 parts", "◐ _ -K1  LC1D09"));
+    assert_eq!((words(&h).as_str(), table(&h)[3].as_str()), ("On 2 parts", "◐ _ -K1  Inside, LC1D09"));
     assert_eq!(h.selection.len(), 2, "both are shown");
     // Selecting one of them and clicking the row again keeps that one selected.
     pick(&mut h, &["-K1 (2)"]);
@@ -543,7 +543,7 @@ fn a_device_with_no_tag_is_found_by_its_id() {
     untagged["tag"] = Value::Null;
     let mut h = assigned(&with_devices(vec![untagged]));
     click_group(&mut h, "Other");
-    assert!(table(&h).contains(&format!("● ⬢ {}", id(5))), "{:?}", table(&h));
+    assert!(table(&h).contains(&format!("● ⬢ {}  Door", id(5))), "{:?}", table(&h));
     assert!(said(&mut h, "unassign", Some(&id(5))).starts_with(&format!("{} unassigned.", id(5))));
 }
 
@@ -560,7 +560,7 @@ fn the_way_each_part_is_drawn_is_chosen_for_the_row_clicked_and_goes_with_the_de
     click(&mut h, &id(1));
     assert!(said(&mut h, "detail-outline", None).contains("draws -K1 as an outline"));
     assert_eq!(words(&h), "As an outline");
-    assert!(table(&h).contains(&"● ⬡ -K1  LC1D09".to_string()), "{:?}", table(&h));
+    assert!(table(&h).contains(&"● ⬡ -K1  Inside, LC1D09".to_string()), "{:?}", table(&h));
     assert!(click(&mut h, &id(1)).contains("Exported as an outline."));
     click(&mut h, "plate");
     said(&mut h, "detail-outline", None);

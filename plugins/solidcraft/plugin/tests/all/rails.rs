@@ -22,6 +22,10 @@ pub(crate) fn cabinet(runs: &[(&str, &str, Corners)]) -> Stand {
         if !h.components.iter().any(|c| c.name == *folder) {
             h.add(0, folder);
             hold(&mut h, folder, if *folder == DUCT { "trunking" } else { "rails" });
+            if *folder == DOOR {
+                let at = h.at(DOOR);
+                h.components[at].properties["ecad.location"] = json!("door");
+            }
         }
         let at = h.at(folder);
         h.components[at].bodies.push(name.to_string());
@@ -95,15 +99,26 @@ fn rails_are_numbered_from_top_to_bottom_then_left_to_right_and_the_doors_last()
     assert_eq!((heading, h.count().as_str()), (["▾ Rails".to_string(), "5".to_string()], "5 of 5"), "they are no devices");
 }
 
-/// ECADCraft names the runs of the file, and leaves out what stands on neither face as the file does.
+/// ECADCraft names the runs of the file, and leaves out what stands at an angle as the file does. One that stands off the face it is located at
+/// is exported there and named.
 #[test]
-fn the_rails_have_their_ids_in_the_file_and_one_off_the_plate_has_no_name() {
+fn the_rails_have_their_ids_in_the_file_and_one_at_an_angle_has_no_name() {
     let mut off = across(20.0, 500.0, 200.0);
-    (off.0[1], off.1[1]) = (-207.5, -200.0);
-    let mut h = cabinet(&[(PLATE, "off", off), (PLATE, "one", across(20.0, 415.0, 440.0)), (PLATE, "two", across(20.0, 160.0, 440.0))]);
-    assert_eq!(bodies(&mut h), ["one", "two"]);
+    (off.0[1], off.1[1]) = (-107.5, -100.0);
+    let mut h = cabinet(&[
+        (PLATE, "off", off),
+        (PLATE, "one", across(20.0, 415.0, 440.0)),
+        (PLATE, "two", across(20.0, 160.0, 440.0)),
+        ("tilted rails", "tilted", across(20.0, 300.0, 200.0)),
+    ]);
+    let tilted = h.components[h.at("tilted rails")].placements[0].0;
+    h.tilted.insert(tilted);
+    assert_eq!(bodies(&mut h), ["off", "one", "two"]);
     let mut c = Cabinet::holding(h);
-    let written = c.export()["files"][0].as_str().unwrap().to_string();
+    let sent = c.export();
+    let words = sent["message"].as_str().unwrap();
+    assert!(words.contains("well off that: `off` (Inside)") && words.contains("tilted (does not stand square)"), "{words}");
+    let written = sent["files"][0].as_str().unwrap().to_string();
     let file: Value = serde_json::from_slice(&c.stand.disk[&written]).unwrap();
     let mut h = c.stand;
     let mut runs: Vec<(f64, &str)> =
@@ -130,7 +145,7 @@ fn a_click_on_a_rail_selects_its_body_and_shows_all_of_it_with_what_is_on_it() {
     let one = row(&h, 0);
     let words = go(&mut h, &one);
     assert!(
-        words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, on the mounting plate. On it: -K1. Hidden, so that Rail 1 can be seen: the door"),
+        words.starts_with("Rail 1: 35 × 7.5 mm, 440 mm long, located inside. On it: -K1. Hidden, so that Rail 1 can be seen: the door"),
         "{words}"
     );
     assert_eq!(h.calls.iter().rfind(|(c, _)| c == "select.set").unwrap().1, json!({"items": [{"type": "body", "name": "one"}]}));
@@ -164,6 +179,28 @@ fn a_click_on_a_rail_of_the_door_shows_the_door() {
         h.said.last().unwrap().clone()
     };
     assert!(h.hidden.is_empty() && words.contains("on the door"), "{words}");
+}
+
+/// ECADCraft numbers no rail of a wall, so they take no number from one it has.
+#[test]
+fn the_rails_of_a_wall_are_numbered_after_the_doors_and_say_where_they_are() {
+    let door = on_door(&cabinet(&[]), 60.0, 600.0);
+    let wall = |h: &Stand| {
+        let (lo, _) = h.corners("Enclosure");
+        ([lo[0] - 7.5, -140.0, 300.0], [lo[0], -40.0, 335.0])
+    };
+    let on_wall = wall(&cabinet(&[]));
+    let mut h = cabinet(&[("side rails", "on the side", on_wall), (DOOR, "door", door), (PLATE, "one", across(20.0, 415.0, 440.0))]);
+    let at = h.at("side rails");
+    h.components[at].properties["ecad.location"] = json!("left");
+    assert_eq!(bodies(&mut h), ["one", "door", "on the side"]);
+    assert_eq!(listed(&mut h)[2], ["Rail 3, left".to_string(), "35 × 7.5, 100".to_string()]);
+    let mut c = Cabinet::holding(h);
+    let sent = c.export();
+    assert!(!sent["message"].as_str().unwrap().contains("well off"), "{sent}");
+    let file: Value = serde_json::from_slice(&c.stand.disk[sent["files"][0].as_str().unwrap()]).unwrap();
+    let left = file["runs"].as_array().unwrap().iter().find(|r| r["face"] == "left").unwrap();
+    assert_eq!((&left["axis"], &left["length"], &left["profile"]), (&json!("horizontal"), &json!(100.0), &json!("ts35x7.5")));
 }
 
 #[test]

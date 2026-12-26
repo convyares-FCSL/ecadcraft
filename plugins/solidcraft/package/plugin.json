@@ -94,6 +94,36 @@
         }
       },
       {
+        "name": "location",
+        "title": "Location: say where a device is, inside or on a side",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Location"}],
+        "description": "Sets where the device clicked last in the list is located: inside, or on the door or a side of the enclosure. Export writes that as its face, and Auto locate leaves it. For rails and trunking too. An agent runs goto with the device first.",
+        "effect": "edit",
+        "job": true,
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: location",
+          "x-solidcraft-icon": "icons/location.svg",
+          "properties": {
+            "location": {
+              "type": "string",
+              "title": "Location",
+              "oneOf": [
+                {"const": "inside", "title": "Inside"},
+                {"const": "door", "title": "Door"},
+                {"const": "left", "title": "Left"},
+                {"const": "right", "title": "Right"},
+                {"const": "top", "title": "Top"},
+                {"const": "bottom", "title": "Bottom"}
+              ],
+              "default": "inside"
+            }
+          }
+        }
+      },
+      {
         "name": "detail-outline",
         "title": "Detail/Outline: export the part in detail, or as an outline",
         "model_group": false,
@@ -121,6 +151,22 @@
           "type": "object",
           "title": "Auto assign",
           "x-solidcraft-icon": "icons/auto-assign.svg",
+          "properties": {},
+          "x-solidcraft-dialog": false
+        }
+      },
+      {
+        "name": "auto-locate",
+        "title": "Auto locate: measure where every assigned part stands",
+        "model_group": false,
+        "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Auto locate"}],
+        "description": "Measures where each assigned device, and the rails and trunking, stand and sets their locations. One set by hand is left. With the plate, the door or the enclosure not assigned, a form asks for them first.",
+        "effect": "edit",
+        "job": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Auto locate",
+          "x-solidcraft-icon": "icons/auto-locate.svg",
           "properties": {},
           "x-solidcraft-dialog": false
         }
@@ -295,6 +341,25 @@
         }
       },
       {
+        "name": "auto-locate-with",
+        "model_group": false,
+        "description": "As auto-locate, with the mounting plate, the door and the enclosure picked first, which it assigns. Opens by itself when one of them is not assigned.",
+        "effect": "edit",
+        "job": true,
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "ECAD: auto locate, with what is not assigned",
+          "x-solidcraft-icon": "icons/auto-locate.svg",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "plate": {"type": "array", "title": "Mounting plate", "description": "Any face or body of it. Empty: nothing is found on it", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
+            "door": {"type": "array", "title": "Door", "description": "Any face or body of it. Empty: the cabinet has none", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}},
+            "enclosure": {"type": "array", "title": "Enclosure", "description": "Any face or body of it. Empty: nothing is found on its walls", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["body", "face"]}}
+          }
+        }
+      },
+      {
         "name": "goto",
         "description": "Picks a row for the ribbon's buttons, selects its part in 3D and shows it from the front. It hides the door, what is on it and the enclosure when they are in the way, which is one undo step, and shows them again for a part of the door.",
         "effect": "edit",
@@ -328,7 +393,7 @@
               {"widget": {"table": {
                 "bind": "/rows",
                 "row_id": "id",
-                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Part", "unit": null}],
+                "columns": [{"key": "device", "label": "Device", "unit": null}, {"key": "part", "label": "Location, part", "unit": null}],
                 "select": "single",
                 "on_select": "goto",
                 "on_edit": "goto"

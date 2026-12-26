@@ -13,6 +13,7 @@
 //!   [`CABINET`], and parts of nothing in this export the group [`STRAYS`].
 //! - Under the cabinet's own parts are the rows of what is assigned as rails and as trunking, any number of components each ([`Row::Runs`]).
 //!   They say how many and are not counted as assigned, as no number of them is the right one.
+//! - A device's second cell starts with where it is located, and a rail that is not inside has it behind its name.
 //! - The rails are the group [`RAILS`]. They are no devices: their rows have neither sign, and the number in the heading is how many there
 //!   are.
 //! - A group's row has another id when it is open than when it is closed. SolidCraft may tell of no second click on a row that is picked
@@ -24,6 +25,8 @@
 //! Excludes: which part is which device (`links`) and what a click does (`go`).
 
 use crate::entries::count;
+use crate::facing::Side;
+use crate::location;
 use crate::role::Role;
 
 /// The groups that are no letter code.
@@ -122,14 +125,14 @@ pub enum Row {
     Total { mark: Mark, done: usize, all: usize },
     /// The heading of a group, whose rows follow it when it is open.
     Group { name: String, is_open: bool, mark: Mark, done: usize, all: usize },
-    /// A device or a part of the cabinet, by its id in ECAD or its role's word.
-    Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, part_number: String },
+    /// A device or a part of the cabinet, by its id in ECAD or its role's word, and where a device is located.
+    Item { id: String, mark: Mark, drawn: Option<Drawn>, name: String, location: Option<Side>, part_number: String },
     /// The components assigned as rails or as trunking, by the role's word: how many, and how many rails or pieces are in them.
     Runs { id: &'static str, name: &'static str, parts: usize, pieces: usize },
     /// The heading of the rails, whose rows follow it when it is open.
     Rails { is_open: bool, all: usize },
     /// A rail, by its id in the drawing file.
-    Rail { id: String, name: String, is_on_door: bool, size: String },
+    Rail { id: String, name: String, side: Side, size: String },
     /// A part of nothing in this export.
     Stray { component: i64, name: String },
     /// A panel waiting in the exchange folder.
@@ -172,12 +175,15 @@ impl Row {
                 [format!("{} {NO_HEXAGON} {name}", mark.sign()), how_many]
             }
             Row::Rails { is_open, all } => [format!("{} {RAILS}", arrow(*is_open)), all.to_string()],
-            Row::Rail { name, is_on_door, size, .. } => [if *is_on_door { format!("{name}, door") } else { name.clone() }, size.clone()],
-            Row::Item { id, mark, drawn, name, part_number } => {
+            Row::Rail { name, side: Side::Plate, size, .. } => [name.clone(), size.clone()],
+            Row::Rail { name, side, size, .. } => [format!("{name}, {}", location::word(*side)), size.clone()],
+            Row::Item { id, mark, drawn, name, location, part_number } => {
                 let sign = drawn.map_or(NO_HEXAGON.to_string(), |d| d.sign().to_string());
                 let is_plate = id == Role::Plate.word();
                 let (short, more) = if is_plate { (PLATE, name) } else { (name.as_str(), part_number) };
-                [format!("{} {sign} {short}", mark.sign()), more.clone()]
+                // The location first, as a narrow panel cuts off the end.
+                let said = [location.map(location::name).unwrap_or_default(), more].into_iter().filter(|s| !s.is_empty());
+                [format!("{} {sign} {short}", mark.sign()), said.collect::<Vec<_>>().join(", ")]
             }
             Row::Stray { name, .. } => [format!("{} {name}", Mark::Half.sign()), String::new()],
             Row::Waiting { panel, project, devices, .. } => [panel.clone(), format!("{project}, {}", count(*devices, "device", "devices"))],

@@ -708,16 +708,17 @@ fn an_export_with_no_rails_assigned_says_how_to_assign_them() {
 }
 
 #[test]
-fn what_is_no_device_or_stands_nowhere_or_twice_is_left_out_by_name() {
+fn what_is_no_device_or_has_no_face_or_is_there_twice_is_left_out_by_name() {
     let mut c = cabinet();
     let (lo, hi) = c.stand.corners("-K3");
     c.stand.insert_model("Mounting plate", "Earth bar", ([lo[0], lo[1], lo[2] - 100.0], [hi[0], hi[1], lo[2] - 80.0]));
     let at = c.stand.at("Earth bar");
     c.stand.components[at].parent = 0;
     c.copy("-K3", [60.0, 0.0, 0.0]);
-    c.stand.bodies.get_mut("-K2 model").unwrap().0[0] += 5000.0;
-    c.stand.bodies.get_mut("-K2 model").unwrap().1[0] += 5000.0;
-    c.export();
+    c.stand.delete_bodies("Enclosure");
+    locate(&mut c.stand, "-K2", "top");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(words.contains("-K2 (is located on a wall and no enclosure is assigned)"), "{words}");
     let f = c.file();
     let mut left: Vec<[String; 2]> =
         f["left_out"].as_array().unwrap().iter().map(|l| ["name", "why"].map(|k| l[k].as_str().unwrap().into())).collect();
@@ -779,18 +780,21 @@ fn a_cut_out_is_followed_where_it_is_moved_and_one_that_is_gone_is_said() {
     assert!(message.contains("1 cut-out of the door cannot be found in 3D"), "{message}");
 }
 
-/// A part beside the enclosure is on no wall there, and on one once it is put against it.
+/// Have the device `tag` located at `side` by hand.
+pub(crate) fn locate(h: &mut Stand, tag: &str, side: &str) {
+    execute(h, "goto", &json!({"device": tag}).to_string()).unwrap();
+    execute(h, "location", &json!({"location": side}).to_string()).unwrap();
+}
+
+/// A part beside the enclosure is on the wall it is located at when it is put against it.
 #[test]
-fn a_device_is_on_a_wall_of_the_enclosure_only_when_it_touches_it() {
-    let mut waiting = plate_device(1, [100.0, 600.0], SIZE, 0, false);
-    waiting["placement"] = Value::Null;
-    let mut c = Cabinet::of(with_devices(vec![waiting]));
-    c.export();
-    let f = c.file();
-    assert_eq!((&device(&f, "-K1")["placement"], &f["left_out"][0]["why"]), (&Value::Null, &json!("off_face")));
+fn a_device_located_on_a_wall_is_exported_as_seen_from_outside() {
+    let mut c = Cabinet::of(with_devices(vec![unplaced(plate_device(1, [100.0, 600.0], SIZE, 0, false))]));
+    locate(&mut c.stand, "-K1", "right");
     // The side is 250 mm deep and the device's height is up it: 60 mm from front to back, 40 mm out of the wall.
     c.stand.shift("-K1", [-20.0, 0.0, 300.0]);
-    c.export();
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    assert!(!words.contains("well off"), "{words}");
     let f = c.file();
     let k1 = device(&f, "-K1");
     assert_eq!((&k1["placement"]["face"], &k1["front"], &k1["size"]), (&json!("right"), &json!(40.0), &json!([60.0, 80.0, 40.0])));
@@ -821,27 +825,34 @@ fn left_out(file: &Value) -> Vec<[&str; 2]> {
     file["left_out"].as_array().unwrap().iter().map(|l| ["name", "why"].map(|k| l[k].as_str().unwrap())).collect()
 }
 
-/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure.
+/// Three devices ECAD never placed: moved onto the plate, moved through the door and left beside the enclosure. The face in the file is the
+/// location kept, and what stands well off it is named.
 #[test]
-fn a_device_laid_out_only_in_3d_is_on_the_face_it_stands_on() {
+fn the_face_of_a_device_is_its_location_and_one_that_stands_well_off_it_is_named() {
     let mut c = Cabinet::of(with_devices((1..=3).map(|n| unplaced(plate_device(n, [0.0, 0.0], SIZE, 0, false))).collect()));
-    c.export();
-    assert_eq!(left_out(&c.file()), ["-K1", "-K2", "-K3"].map(|k| [k, "off_face"]));
     // A little into the plate, as real models are, and half in front of the door.
     let (front, door) = (c.stand.corners("Mounting plate").0[1], c.stand.corners("Door").1[1]);
     c.stand.stand_at("-K1", 100.0, 300.0, front + 1.5);
     c.stand.stand_at("-K2", 300.0, 400.0, door + 30.0);
-    c.export();
+    let words = c.export()["message"].as_str().unwrap().to_string();
     let f = c.file();
-    let face = |tag: &str| device(&f, tag)["placement"]["face"].clone();
-    assert_eq!((face("-K1"), face("-K2"), left_out(&f)), (json!("plate"), json!("door"), vec![["-K3", "off_face"]]));
+    let face = |f: &Value, tag: &str| device(f, tag)["placement"]["face"].clone();
+    assert!(["-K1", "-K2", "-K3"].iter().all(|k| face(&f, k) == "plate") && left_out(&f).is_empty(), "{}", f["left_out"]);
+    assert!(words.contains("stands well off that: -K2 (Inside), -K3 (Inside). Move it, or set its Location"), "{words}");
+    locate(&mut c.stand, "-K2", "door");
+    let words = c.export()["message"].as_str().unwrap().to_string();
+    let f = c.file();
+    assert_eq!((face(&f, "-K1"), face(&f, "-K2")), (json!("plate"), json!("door")));
+    assert!(words.contains("well off that: -K3 (Inside)."), "{words}");
 }
 
+/// ECAD's rail is no rail of the door.
 #[test]
-fn a_device_moved_from_the_plate_to_the_door_is_exported_on_the_door() {
+fn a_device_moved_from_the_plate_to_the_door_is_exported_on_the_door_once_it_is_located_there() {
     let mut c = Cabinet::of(with_devices(vec![plate_device(1, [200.0, 300.0], SIZE, 0, true)]));
     let door = c.stand.corners("Door").1[1];
     c.stand.stand_at("-K1", 200.0, 300.0, door + 30.0);
+    locate(&mut c.stand, "-K1", "door");
     c.export();
     let k1 = device(&c.file(), "-K1").clone();
     assert_eq!((&k1["placement"]["face"], &k1["placement"]["rail"]), (&json!("door"), &Value::Null));

@@ -63,8 +63,10 @@ Joint:
 | **Import/Refresh** | [Brings the devices in](#import-the-panel), or what is newer in ECAD, and reads the design again |
 | **Export** | [Writes the panel for ECADCraft](#export-back-to-ecadcraft) as it stands in 3D |
 | **Assign/Unassign** | [Gives the row clicked its part](#say-which-part-is-what), or takes it off |
+| **Location** | [Says where the device of the row clicked is](#where-a-device-is-located): inside, on the door or on a side |
 | **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
 | **Auto assign** | Assigns every device whose name a part has |
+| **Auto locate** | [Measures where every device stands](#where-a-device-is-located) and sets its location |
 | **Make box** | Makes a box for a device with no part |
 | **Put on rail** | [Seats a device on a rail](#put-a-device-on-a-rail), along which it then slides |
 | **Panels** | Asks what to show: the panel **Devices**, with the list, the panel **Messages**, with what the last button said, and [**Tags in 3D**](#see-the-tags-in-3d). Tick, then press Run |
@@ -110,7 +112,7 @@ A part whose device is gone from ECAD is in the group **Not in export**: unassig
 
 The first row of the list, **All devices**, always says how many are assigned: `3 of 15`. Below it is a group **Cabinet**, for the mounting plate (**Plate**), the door and the enclosure, and one
 for each letter code: **-F**, **-K**, **-Q**. Click a group to open or close it; it stays so until you click it again. Each says how many of it are assigned, `1 of 3`. The column **Device** has
-the tag, and **Part** the part number. Both are always equally wide, so make the panel wider for long ones. **Last message**, at the foot of the panel, says in a few words what was done last or what to do next. The empty rows above it are for nothing: a click on one changes nothing.
+the tag, and **Location, part** where the device is and its part number: `Inside, LC1D09`. Both are always equally wide, so make the panel wider for long ones. **Last message**, at the foot of the panel, says in a few words what was done last or what to do next. The empty rows above it are for nothing: a click on one changes nothing.
 
 | Circle | On a device | On a group |
 | --- | --- | --- |
@@ -120,7 +122,7 @@ the tag, and **Part** the part number. Both are always equally wide, so make the
 
 Under the cabinet's own parts stand **Rails** and **Trunking**, for the [rails and trunking](#rails-and-trunking): the circle is full when any are assigned, and beside it stands how many, `2 parts, 5 rails`.
 
-**Rails** with an arrow is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`). **Part** has
+**Rails** with an arrow is the group of the rails, `Rail 1`, `Rail 2`, named as ECAD names them: from top to bottom, then from left to right, and after the plate's those of the door (`Rail 3, door`) and of the sides. Beside each stand
 profile and length, `35 × 7.5, 440`. Click one [to see it](#say-which-part-is-what). [**Put on rail**](#put-a-device-on-a-rail) seats devices on them. They are no devices: they do not count, have no circle, and **Assign/Unassign**, **Detail/Outline** and **Make box** refuse them.
 
 The hexagon beside the circle, like a cube seen from its corner, says how **Export** draws the part: ⬢ in detail, ⬡ as an outline. A row without one is not drawn.
@@ -137,7 +139,7 @@ Then the next one: the list is up to date after each.
 - **Any part will do**: a maker's model, one from your own library or one drawn by hand, however it is turned. Its shape, its name and its part number
   stay as they are.
 - **The mounting plate comes first in importance.** Every place is measured from it, so **Export** needs it. A cabinet may have no door;
-  without the enclosure, nothing on its sides is found.
+  without the enclosure, nothing on its sides is found or exported.
 - **Auto assign** assigns at once all that is still open and whose name a component has: `-F1`, or `-F1:1` as the Browser shows a placement, and
   `Mounting plate`, `Door` and `Enclosure`. Where two components fit, or none, it leaves the device alone and names it. It is one step to undo, and
   never happens by itself.
@@ -231,12 +233,20 @@ what you chose: they stay off there until you tick it again.
 - They are SolidCraft notes. Your own notes are left alone. A tag you edit or delete comes back at the next **Import/Refresh**; to be rid of them, untick **Tags in 3D**.
 - They are not in what goes to ECAD.
 
-### Which face a device is on
+### Where a device is located
 
-A device is on the plate or the door when it is in front of that face and touches it, or is within 20 mm of it (it may
-stand on a rail, or go through the door). One on a raised rail, up to 60 mm off the plate and well clear of the door, is
-on the plate. One that reaches both is on the face ECAD has it on. One that stands clear of both, and of the walls, is not guessed: move it and
-export again. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#which-face-a-device-is-on).
+Each device is **Inside**, on the **Door**, or on the **Left**, **Right**, **Top** or **Bottom** of the enclosure. The list shows it, and **Export** writes the device on that face. A device starts where ECAD has it; one with
+no place in ECAD starts inside.
+
+- **To set one:** click its row, press **Location**, choose, and press Run. What you set by hand stays, whatever ECAD or **Auto locate** says.
+- **To set all of them:** press **Auto locate**. It measures where each device stands and names those it could not place, which keep the location they have.
+  When the plate, the door or the enclosure is not assigned, a form asks for it: pick any face of each and press Run. It assigns them in the same step. Leave empty what the cabinet has not got.
+- **Rails and trunking** have one location for all that is in a component, so those on the door need a component of their own. Click **Rails**, **Trunking** or one rail, then press **Location**. With several components, select the
+  one you mean after the click on its row; else all of them are set.
+- **After you move a device to another face**, press **Auto locate** or set its location. **Export** does not guess: it names what `stands well off` the face it is located at, and exports it there.
+
+Auto locate takes a device to be inside when it stands in front of the plate and touches it or is within 20 mm of it, as on a rail, or up to 60 mm on a raised one; on the door when it is as near to that or goes through it; and on a side when it touches it
+from outside. One that reaches both the plate and the door stays where it is located. The full rule is in the plugin's [README](../../plugins/solidcraft/README.md#measuring-the-locations).
 
 ### Export back to ECADCraft
 
@@ -252,8 +262,8 @@ commands.
   let the plugin read. A form asks: draw it again, or export the last drawing. It asks each time you export.
 - **On the door** you get what you see with the door shut: what stands in front of it. You may leave the door open on its hinges. Behind it,
   a wider body does not show, and a device with nothing in front is named as left out.
-- **On a side, the top or the bottom** of the enclosure a device is exported too, when it touches the wall. One that stands beside the cabinet
-  is named as not placed, and so is a device with no part.
+- **Each device is exported on the face it is [located](#where-a-device-is-located) at**, also on a side, the top or the bottom. One that stands well off that face is named: move it, or set its location. A device with no part is
+  named as not placed.
 - **A device's size is its part's.** Where ECAD has another, or none, **Update from 3D** asks. A part that lies on its side is the device turned, when
   that is nearer its size in ECAD.
 - **A cut-out of ECAD** is found by its shape among the holes in the plate and the door. When two holes could be it, or none, the message says so and it

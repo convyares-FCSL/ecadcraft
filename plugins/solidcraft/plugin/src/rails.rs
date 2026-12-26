@@ -4,11 +4,11 @@
 //! - They are what the components assigned as rails and as trunking hold: each body in one is a rail or a piece of trunking, and so is each
 //!   component placed in one, whatever that is made of. A body inside another, as the lid of a trunking, is a piece of that.
 //! - What a component is assigned as says which of the two its bodies are. The section of a rail only says which profile it is.
+//! - They are at the face their component is located at (`location`), wherever they stand.
 //! - **Rails are named as ECADCraft names them**, so that `Rail 1` is the same rail in both: those of the plate before those of the
 //!   door, then from top to bottom by their upper edge, then from left to right by their left edge, and by id where two are at one place.
-//!   The places compared are those `export` writes, rounded as it rounds them.
-//! - A rail on neither face is not exported and has no name. While the plate is not assigned, or cannot be measured from, a rail that is not on
-//!   the door is taken to be on the plate.
+//!   The places compared are those `export` writes, rounded as it rounds them. Those of the walls come last.
+//! - One that does not stand square to the design is not exported and has no name. Nor is one exported whose face is not in 3D to measure from.
 //!
 //! Excludes: the devices (`links`) and what the file says of a run (`export`).
 
@@ -19,12 +19,13 @@ use sha2::{Digest, Sha256};
 
 use crate::block::Block;
 use crate::design::{Body, Built};
-use crate::exchange::Face;
 use crate::facing::{Flat, Rotation, Side};
 use crate::panel_drawing::rounded;
 use crate::role::Role;
-use crate::standing::{self, REACH_MM, Sheet};
+use crate::sheet::Sheets;
 
+/// How far a device may be clear of a rail it stands on: a clip that holds it off the rail, and a little play.
+const CLEAR_MM: f64 = 20.0;
 /// How far a rail's section may be from its profile's.
 const SECTION_MM: f64 = 1.0;
 
@@ -38,9 +39,7 @@ pub(crate) struct Run {
     /// The name of its first body, as a person sees it.
     pub(crate) called: String,
     pub(crate) side: Side,
-    /// Whether it stands square at that face; else it is not exported.
-    pub(crate) is_on_face: bool,
-    is_square: bool,
+    pub(crate) is_square: bool,
     /// Its box in the design, and on its face.
     pub(crate) block: Block,
     pub(crate) flat: Flat,
@@ -61,15 +60,8 @@ pub(crate) fn is_square(r: &Rotation) -> bool {
     r.iter().flatten().all(|v| v.abs() < 1e-6 || (v.abs() - 1.0).abs() < 1e-6)
 }
 
-pub(crate) fn side_of(face: Face) -> Side {
-    match face {
-        Face::Plate => Side::Plate,
-        Face::Door => Side::Door,
-    }
-}
-
 /// The rails and trunking of the enclosure `enclosure`.
-pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sheet) -> Vec<Run> {
+pub(crate) fn runs_in(enclosure: &str, built: &[Built]) -> Vec<Run> {
     let mut runs = Vec::new();
     let id_from = |of: [&str; 2]| {
         let hash = Sha256::digest([enclosure, of[0], of[1]].join("\n").as_bytes());
@@ -98,9 +90,7 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
             if boxes.iter().enumerate().any(|(j, (_, _, o))| i != j && within(b, o) && (j < i || !within(o, b))) {
                 continue;
             }
-            let face = standing::faces_of(b, plate, door).first();
-            let is_square = is_square(&c.rotation);
-            let side = side_of(*face.unwrap_or(&Face::Plate));
+            let side = c.location.side;
             let flat = side.flat_box(b);
             let [w, h, depth] = flat.size();
             let (width, horizontal) = if w >= h { (h, true) } else { (w, false) };
@@ -111,8 +101,7 @@ pub(crate) fn runs_in(enclosure: &str, built: &[Built], plate: &Sheet, door: &Sh
                 id: id_from([&json!(c.path).to_string(), key]),
                 called: b.name.clone(),
                 side,
-                is_on_face: face.is_some() && is_square,
-                is_square,
+                is_square: is_square(&c.rotation),
                 block: b.clone(),
                 flat,
                 horizontal,
@@ -135,7 +124,7 @@ impl Run {
     }
 
     /// Whether a part at `flat`, on the same face, stands on this rail: it is under the part's middle, and the part's back is no further from it
-    /// than the reach of a face. How far the part's middle is off the rail's then.
+    /// than [`CLEAR_MM`]. How far the part's middle is off the rail's then.
     pub(crate) fn carries(&self, flat: &Flat) -> Option<f64> {
         let (along, across) = if self.horizontal { (0, 1) } else { (1, 0) };
         let (centre, line) = (flat.centre(), self.flat.centre()[across]);
@@ -143,7 +132,7 @@ impl Run {
         let covers = line >= flat.min[across] && line <= flat.max[across];
         // On the door's inside a part stands out backwards.
         let clear = (flat.min[2] - self.flat.max[2]).max(self.flat.min[2] - flat.max[2]);
-        (self.is_rail && is_along && covers && clear <= REACH_MM).then_some((line - centre[across]).abs())
+        (self.is_rail && is_along && covers && clear <= CLEAR_MM).then_some((line - centre[across]).abs())
     }
 
     /// Its upper edge, downwards, and its left edge on a face whose corner is at `corner`, as ECADCraft has them from the file.
@@ -191,13 +180,15 @@ fn tenth(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
+/// The faces in the order their rails are numbered.
+const ORDER: [Side; 6] = [Side::Plate, Side::Door, Side::Left, Side::Right, Side::Top, Side::Bottom];
+
 /// The rails among `runs`, by their numbers.
-pub(crate) fn rails(runs: Vec<Run>, plate: &Sheet, door: &Sheet) -> Vec<Rail> {
-    let sheet = |side: Side| if side == Side::Door { door } else { plate };
+pub(crate) fn rails(runs: Vec<Run>, sheets: &Sheets) -> Vec<Rail> {
     let mut found: Vec<([f64; 2], Run)> = (runs.into_iter())
-        .filter(|r| r.is_rail && (r.is_on_face || r.is_square && sheet(r.side).block().is_none()))
+        .filter(|r| r.is_rail && r.is_square)
         .map(|r| {
-            let corner = sheet(r.side).block().map_or([0.0; 2], |b| {
+            let corner = sheets.face(r.side).map_or([0.0; 2], |b| {
                 let [x, y, _] = r.side.flat_box(b).min;
                 [x, y]
             });
@@ -205,8 +196,8 @@ pub(crate) fn rails(runs: Vec<Run>, plate: &Sheet, door: &Sheet) -> Vec<Rail> {
         })
         .collect();
     found.sort_by(|(a, r), (b, q)| {
-        let on_door = |r: &Run| r.side == Side::Door;
-        (on_door(r).cmp(&on_door(q))).then(a[0].total_cmp(&b[0])).then(a[1].total_cmp(&b[1])).then_with(|| r.id.cmp(&q.id))
+        let nth = |r: &Run| ORDER.iter().position(|s| *s == r.side);
+        nth(r).cmp(&nth(q)).then(a[0].total_cmp(&b[0])).then(a[1].total_cmp(&b[1])).then_with(|| r.id.cmp(&q.id))
     });
     found.into_iter().enumerate().map(|(i, (_, run))| Rail { name: format!("Rail {}", i + 1), run }).collect()
 }

@@ -1,64 +1,32 @@
-//! Which face, or faces, a device stands on, read from where it is in 3D now.
+//! Which face of the cabinet something is at, measured from where it is in 3D now: what `auto-locate` fills in, and the check of `export`
+//! that names what stands well off the location it has.
 //!
 //! # Semantics
-//! - A face is known by its own component (`Mounting plate`, `Door`) as it is now, whoever made its bodies: the box
-//!   round its large parts, so its screws, hinges and lock do not move it. It must lie flat across the front; a
-//!   door left open is not a face to measure from.
-//! - A device is **in front of** a face when the middle of its box lies within the face's width and height.
-//! - It is **at** a face when it is in front of it and its box overlaps the face or is at most [`REACH_MM`] clear
+//! - A device is **in front of** the plate or the door when the middle of its box lies within the face's width and height.
+//! - It is **at** that face when it is in front of it and its box overlaps the face or is at most [`REACH_MM`] clear
 //!   of it: room for a rail under it, and for models that overlap or miss by a little. The door has two sides, and a
 //!   push button that goes through it overlaps it. The plate has one: a device wholly behind the plate's front is not
 //!   on it.
-//! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it is on
-//!   both, and `export` takes the one ECAD has it on. At neither, but at most [`RAISED_MM`] off the
-//!   plate and at least twice as far from the door: on the plate (a rail on brackets). Anything else is on no face.
+//! - At one face only: it is on that face. At both (an isolator on the plate with its handle through the door): it could be on
+//!   either, and the location it has decides. At neither, but at most [`RAISED_MM`] off the
+//!   plate and at least twice as far from the door: on the plate (a rail on brackets).
+//! - One at neither that touches a wall of the enclosure ([`WALL_MM`]), with its middle within the wall, is on the nearest such wall.
 //! - What is not decided is no face, never a guess.
 //!
-//! Excludes: the enclosure's walls, which may be replaced or deleted without a device changing face, and which
-//! bodies make up a device (`design`).
+//! Excludes: the faces themselves (`sheet`), which bodies make up a device (`design`), and what is kept (`location`).
 
 use crate::block::Block;
-use crate::exchange::Face;
+use crate::facing::Side;
+use crate::sheet::{Sheet, Sheets};
 
 /// How far clear of a face a device may be and still be at it, in millimetres: the deepest rail (15 mm) and a little
 /// play.
 pub const REACH_MM: f64 = 20.0;
 /// How far off the plate a device on a raised rail may stand, in millimetres.
 pub const RAISED_MM: f64 = 60.0;
-
-/// One face of the panel as it is in 3D now.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Sheet {
-    /// The box round its large parts.
-    At(Block),
-    /// It cannot be measured from; the words say why.
-    Unknown(String),
-    /// The panel has no such face.
-    Absent,
-}
-
-impl Sheet {
-    /// The face made of `parts`, the boxes of its component's bodies; `name` is what a person calls it.
-    pub fn of(name: &str, parts: &[Block]) -> Sheet {
-        let area = |b: &Block| {
-            let [x, y, z] = b.size();
-            (x * z).max(x * y).max(y * z)
-        };
-        let largest = parts.iter().map(area).fold(0.0, f64::max);
-        let Some(b) = Block::around(name, parts.iter().filter(|p| area(p) >= largest / 2.0)) else {
-            return Sheet::Unknown(format!("the {name} has no body in 3D"));
-        };
-        let [x, y, z] = b.size();
-        if y * 2.0 < x.min(z) { Sheet::At(b) } else { Sheet::Unknown(format!("the {name} does not lie flat across the front")) }
-    }
-
-    pub(crate) fn block(&self) -> Option<&Block> {
-        match self {
-            Sheet::At(b) => Some(b),
-            Sheet::Unknown(_) | Sheet::Absent => None,
-        }
-    }
-}
+/// How far a part may stand clear of the outside of a wall it is on: far less than the room a box with no place in ECAD is given beside
+/// the cabinet.
+const WALL_MM: f64 = 3.0;
 
 /// Whether the middle of `b`, seen from the front, lies within `sheet`.
 fn in_front(b: &Block, sheet: &Block) -> bool {
@@ -68,13 +36,8 @@ fn in_front(b: &Block, sheet: &Block) -> bool {
     })
 }
 
-/// Whether the device whose box is `b` stands on the door, and so in view while the door is shut.
-pub(crate) fn is_on_door(b: &Block, plate: &Sheet, door: &Sheet) -> bool {
-    faces_of(b, plate, door).contains(&Face::Door)
-}
-
-/// The faces the device whose box is `b` stands on: one, the plate and the door when it reaches both, or none.
-pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Face] {
+/// The faces the device whose box is `b` stands at: one, the plate and the door when it reaches both, or none.
+pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Side] {
     // The front is towards negative world Y, so a box's back is its largest Y.
     let plate_front = plate.block().filter(|p| in_front(b, p));
     let behind = plate_front.is_some_and(|p| b.min[1] >= p.min[1]);
@@ -82,12 +45,41 @@ pub fn faces_of(b: &Block, plate: &Sheet, door: &Sheet) -> &'static [Face] {
     let off_door = door.block().filter(|d| in_front(b, d)).map(|d| (b.min[1] - d.max[1]).max(d.min[1] - b.max[1]).max(0.0));
     let at = |off: Option<f64>| off.is_some_and(|v| v <= REACH_MM);
     match (at(off_plate), at(off_door)) {
-        (true, false) => return &[Face::Plate],
-        (false, true) => return &[Face::Door],
-        (true, true) => return &[Face::Plate, Face::Door],
+        (true, false) => return &[Side::Plate],
+        (false, true) => return &[Side::Door],
+        (true, true) => return &[Side::Plate, Side::Door],
         (false, false) => {}
     }
     // With the plate or the door not found, a device between the two could be on either.
     let is_known = ![plate, door].into_iter().any(|s| matches!(s, Sheet::Unknown(_)));
-    if is_known && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) { &[Face::Plate] } else { &[] }
+    if is_known && off_plate.is_some_and(|p| p <= RAISED_MM && off_door.is_none_or(|d| d >= 2.0 * p)) { &[Side::Plate] } else { &[] }
+}
+
+/// How far `b` is from the outer face of the wall `side`, or `None` when its middle is not within that wall.
+fn off_wall(b: &Block, side: Side, enclosure: &Block) -> Option<f64> {
+    let (part, wall) = (side.flat_box(b), side.flat_box(enclosure));
+    let middle = part.centre();
+    let is_within = (0..2).all(|k| middle[k] >= wall.min[k] && middle[k] <= wall.max[k]);
+    is_within.then_some((part.min[2] - wall.max[2]).max(wall.max[2] - part.max[2]).max(0.0))
+}
+
+/// Where the part whose box is `b` stands now; at both the plate and the door it is `now` when that is one of them, else the plate.
+pub fn side_of(b: &Block, now: Side, sheets: &Sheets) -> Option<Side> {
+    let sides = faces_of(b, &sheets.plate, &sheets.door);
+    if let Some(side) = sides.iter().find(|s| **s == now).or(sides.first()) {
+        return Some(*side);
+    }
+    let enclosure = sheets.enclosure.as_ref()?;
+    let walls = [Side::Left, Side::Right, Side::Top, Side::Bottom].into_iter();
+    let near = walls.filter_map(|side| Some((side, off_wall(b, side, enclosure)?))).filter(|(_, off)| *off <= WALL_MM);
+    near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(side, _)| side)
+}
+
+/// Whether the part whose box is `b` stands well off `side`, which can be measured from.
+pub fn is_well_off(b: &Block, side: Side, sheets: &Sheets) -> bool {
+    let is_at = match side {
+        Side::Plate | Side::Door => faces_of(b, &sheets.plate, &sheets.door).contains(&side),
+        wall => sheets.enclosure.as_ref().and_then(|e| off_wall(b, wall, e)).is_some_and(|off| off <= REACH_MM),
+    };
+    !is_at
 }

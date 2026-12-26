@@ -8,6 +8,8 @@
 //! - `assign`, `unassign` and `auto-assign` say which part the mounting plate, the door, the enclosure and each device is;
 //!   `detail-outline` and `draw-as` choose how `export` draws one (`links`). `goto` shows it (`go`). `assign-unassign` is the
 //!   ribbon's button, which does the one that fits what is selected.
+//! - `location` sets where a device, rails or trunking are located (`locate`, `location`), which `export` writes as their face.
+//!   `auto-locate` measures them, and `auto-locate-with` is the same with the plate, the door and the enclosure picked first.
 //! - The list also has the rails, by the names ECADCraft gives them (`rails`), to go to.
 //! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
 //! - `put-on-rail` seats a device on a rail with a sliding joint (`put_on_rail`), by the faces it remembers for its part number (`seats`).
@@ -42,6 +44,8 @@ mod go;
 mod kept;
 pub mod links;
 pub mod list;
+mod locate;
+mod location;
 pub mod panel_drawing;
 pub mod panels;
 pub mod part_view;
@@ -54,6 +58,7 @@ mod role;
 pub mod scan;
 mod seats;
 pub mod shape;
+pub mod sheet;
 pub mod silhouette;
 pub mod standing;
 mod stood;
@@ -201,13 +206,31 @@ fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
 /// # Errors
 /// Whatever SolidCraft refuses.
 pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
-    let patches = if entry == "panels" { panels::ticks(host)? } else { serde_json::json!({}) };
+    let patches = match entry {
+        "panels" => panels::ticks(host)?,
+        "location" => locate::now(host)?,
+        "auto-locate-with" => locate::asked(host)?,
+        _ => serde_json::json!({}),
+    };
     Ok(patches.to_string())
 }
 
 /// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned or move a part.
-const RIGHTS_TAGS: [&str; 10] =
-    ["import", "import-text", "import-refresh", "refresh", "assign", "unassign", "assign-unassign", "auto-assign", "make-box", "put-on-rail"];
+const RIGHTS_TAGS: [&str; 13] = [
+    "import",
+    "import-text",
+    "import-refresh",
+    "refresh",
+    "assign",
+    "unassign",
+    "assign-unassign",
+    "auto-assign",
+    "location",
+    "auto-locate",
+    "auto-locate-with",
+    "make-box",
+    "put-on-rail",
+];
 
 /// Run entry `entry` with its JSON parameters.
 ///
@@ -229,6 +252,9 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
         "unassign" => links::unassign(host)?,
         "assign-unassign" => links::assign_or_unassign(host)?,
         "auto-assign" => links::auto_assign(host)?,
+        "location" => locate::set(host, &params)?,
+        "auto-locate" => locate::auto_locate(host)?,
+        "auto-locate-with" => locate::auto_locate_with(host, &params)?,
         "make-box" => boxes::make_box(host)?,
         "put-on-rail" => put_on_rail::put_on_rail(host, &params)?,
         "export" | "export-with" => export::export(host, &params)?,
@@ -238,7 +264,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             return Err(Error::invalid(
                 "entry",
                 format!(
-                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, make-box, put-on-rail, goto, draw-as, export and export-with"
+                    "there is no entry `{entry}`; for agents these are panels, import, import-text, refresh, assign, unassign, auto-assign, location, auto-locate, auto-locate-with, make-box, put-on-rail, goto, draw-as, export and export-with"
                 ),
             ));
         }

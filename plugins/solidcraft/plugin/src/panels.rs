@@ -119,7 +119,7 @@ pub const UI: Ui = Ui {
                     node(Widget::Table(Table {
                         bind: "/rows",
                         row_id: "id",
-                        columns: &[column("device", "Device"), column("part", "Part")],
+                        columns: &[column("device", "Device"), column("part", "Location, part")],
                         select: Pick::Single,
                         on_select: Some("goto"),
                         on_edit: Some("goto"),

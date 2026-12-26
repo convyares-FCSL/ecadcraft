@@ -16,7 +16,7 @@
 //! - A rail is gone to as a part of its face is, with its own bodies selected and all of it in view, with the devices on it.
 //! - What holds the part is never hidden. The tags in 3D (`tags`) follow what is hidden, in the same step.
 //!
-//! Excludes: which part it is (`links`) and which face a device is on (`standing`).
+//! Excludes: which part it is (`links`) and where a device is located (`location`).
 
 use std::collections::BTreeSet;
 
@@ -24,13 +24,12 @@ use serde_json::{Value, json};
 
 use crate::block::Block;
 use crate::design::{self, Built};
-use crate::exchange::Face;
 use crate::links::{self, Links, Selected, Subject};
 use crate::list::Click;
 use crate::pick::{self, Pick};
 use crate::role::Role;
-use crate::standing::{self, Sheet};
-use crate::{Error, Host, export, list, tags, waiting};
+use crate::sheet::{Sheet, Sheets};
+use crate::{Error, Host, list, tags, waiting};
 
 /// How much more than the part the view takes in, so that one sees where it is.
 const ROOM: f64 = 3.0;
@@ -146,19 +145,13 @@ fn set_visible(host: &mut dyn Host, visible: bool, paths: &[&Vec<Value>]) -> Res
 
 /// Look at the placements `paths` of `subject` from the front, with nothing of the cabinet before them. What to say of it, and in the panel.
 fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -> Result<(String, Option<String>), Error> {
-    let design = design::read(host, &l.enclosure)?;
+    let design = design::read(host, &l.enclosure, &l.locations)?;
     let mut paths: Vec<Vec<Value>> = paths.iter().map(|p| p.iter().map(|o| json!(o)).collect()).collect();
     let rail = if let Subject::Rail(r) = subject { Some(*r) } else { None };
     paths.extend(rail.map(|r| r.run.assigned.clone()));
     let is_asked = |c: &&Built| paths.contains(&c.path);
-    let (plate, door) = export::sheets(&design.built);
-    let is_before = |c: &&Built| match c.role {
-        Role::Door | Role::Enclosure => true,
-        Role::Device | Role::Rails | Role::Trunking => c.block().is_some_and(|b| standing::is_on_door(&b, &plate, &door)),
-        Role::Plate => false,
-    };
-    let before: Vec<&Built> = design.built.iter().filter(is_before).collect();
-    let is_outside = before.iter().any(is_asked) || matches!(door, Sheet::Unknown(_));
+    let before: Vec<&Built> = design.built.iter().filter(|c| c.is_outside()).collect();
+    let is_outside = before.iter().any(is_asked) || matches!(Sheets::of(&design.built).door, Sheet::Unknown(_));
     // Hiding a component hides all that is in it.
     let holds = |c: &Built| paths.iter().any(|p| p.starts_with(&c.path));
     let hidden: Vec<&Built> = if is_outside { Vec::new() } else { before.iter().filter(|c| !holds(c)).copied().collect() };
@@ -170,10 +163,9 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     let blocks: Vec<Block> = match rail {
         None => design.built.iter().filter(is_asked).filter_map(Built::block).collect(),
         Some(r) => {
-            let face = if r.is_on_door() { Face::Door } else { Face::Plate };
             let stands = |c: &&Built| {
-                let on = |b: &Block| standing::faces_of(b, &plate, &door).contains(&face) && r.run.carries(&r.run.side.flat_box(b)).is_some();
-                c.role == Role::Device && c.block().is_some_and(|b| on(&b))
+                let is_there = c.role == Role::Device && c.location.side == r.run.side;
+                is_there && c.block().is_some_and(|b| r.run.carries(&r.run.side.flat_box(&b)).is_some())
             };
             let on: Vec<&Built> = design.built.iter().filter(stands).collect();
             on_it = on.iter().map(|c| l.name_of(c.device.as_deref()).unwrap_or(&c.name).to_string()).collect();

@@ -9,7 +9,9 @@
 //!   bodies of a further placement the name `body (first:1/second:2)`, the placements from the design down.
 //! - Every other body is **loose** ([`Design::loose`]): it belongs to nothing ECAD knows.
 //!
-//! Excludes: which face a device is on (`standing`).
+//! - Each carries the location that is kept for it (`location`), the plate, the door and the enclosure their own.
+//!
+//! Excludes: where a device stands (`standing`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +19,8 @@ use serde_json::{Value, json};
 
 use crate::block::Block;
 use crate::entries::MAX_COMMANDS;
-use crate::facing::{self, NOT_TURNED, Rotation};
+use crate::facing::{self, NOT_TURNED, Rotation, Side};
+use crate::location::{Location, Locations};
 use crate::role::Role;
 use crate::shape::Counted;
 use crate::{Error, Host};
@@ -64,6 +67,8 @@ pub(crate) struct Built {
     pub(crate) device: Option<String>,
     pub(crate) manufacturer_part_no: Option<String>,
     pub(crate) says: Says,
+    /// Where it is located, as kept.
+    pub(crate) location: Location,
     /// How it stands turned in the design.
     pub(crate) rotation: Rotation,
     /// Its placement: the ids of the occurrences from the design down to it.
@@ -148,6 +153,15 @@ impl Built {
         }
     }
 
+    /// Whether it is seen from outside the cabinet: the door, the enclosure, and what is located on one of them.
+    pub(crate) fn is_outside(&self) -> bool {
+        match self.role {
+            Role::Door | Role::Enclosure => true,
+            Role::Plate => false,
+            Role::Device | Role::Rails | Role::Trunking => self.location.side != Side::Plate,
+        }
+    }
+
     /// Whether this component is placed inside `other`.
     pub(crate) fn is_inside(&self, other: &Built) -> bool {
         self.path.len() > other.path.len() && self.path.starts_with(&other.path)
@@ -160,6 +174,7 @@ struct Tagged {
     device: Option<String>,
     manufacturer_part_no: Option<String>,
     says: Says,
+    location: Location,
 }
 
 /// One placement still to be walked: its component, the way to it and the panel component that holds it.
@@ -223,12 +238,12 @@ fn box_of(name: &str, v: &Value) -> Option<Block> {
     Some(Block { name: name.to_string(), min: p(&v["min"])?, max: p(&v["max"])? })
 }
 
-/// The design's panel, of the enclosure `enclosure` in ECAD.
+/// The design's panel, of the enclosure `enclosure` in ECAD, whose devices are located as `locations` has them.
 ///
 /// # Errors
 /// `unsupported` for a design with more components than one run may ask about, or placed too often or too deep;
 /// `cancelled`; whatever a command refuses.
-pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error> {
+pub(crate) fn read(host: &mut dyn Host, enclosure: &str, locations: &Locations) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
     let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
@@ -262,13 +277,21 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
                 turn: props["ecad.turn"].as_str().and_then(|s| s.parse().ok()).filter(|t: &u16| *t < 360 && t.is_multiple_of(90)).unwrap_or(0),
                 base: props["ecad.base"].as_str().and_then(rotation_of),
             };
+            let device = props["ecad.device"].as_str().map(str::to_string);
+            let location = match role {
+                Role::Device => device.as_deref().map_or(Location::INSIDE, |id| locations.of_device(id)),
+                Role::Door => Location { side: Side::Door, ..Location::INSIDE },
+                Role::Rails | Role::Trunking => Location::of_properties(props),
+                Role::Plate | Role::Enclosure => Location::INSIDE,
+            };
             tagged.insert(
                 *id,
                 Tagged {
                     role,
-                    device: props["ecad.device"].as_str().map(str::to_string),
+                    device,
                     manufacturer_part_no: meta["part_number"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string),
                     says,
+                    location,
                 },
             );
         }
@@ -314,6 +337,7 @@ pub(crate) fn read(host: &mut dyn Host, enclosure: &str) -> Result<Design, Error
                 device: t.device.clone(),
                 manufacturer_part_no: t.manufacturer_part_no.clone(),
                 says: t.says.clone(),
+                location: t.location,
                 rotation: step.rotation,
                 path: step.path.clone(),
                 bodies: Vec::new(),

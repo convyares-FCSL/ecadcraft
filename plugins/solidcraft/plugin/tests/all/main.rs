@@ -8,6 +8,7 @@ mod exchange;
 mod export;
 mod go;
 mod links;
+mod location;
 mod panel_drawing;
 mod put_on_rail;
 mod rails;

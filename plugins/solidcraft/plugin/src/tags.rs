@@ -7,9 +7,8 @@
 //! - A note stands at the middle of the front of its part's box, as the part was when it was last put right: SolidCraft moves no note with a
 //!   part. [`put_right`] makes text, place and being hidden right again, whoever changed them. It writes only what differs, as SolidCraft makes
 //!   an undo step of an update that changes nothing.
-//! - A tag is hidden while its part is, and while the door is shown shut and its device is not on the door: SolidCraft draws a note over
-//!   everything, so it would show on the door. Which devices are on the door `standing` says, as for going to a part. A door that does
-//!   not lie flat across the front is open and hides nothing. [`follow`] does that alone, for a run that shows and hides parts.
+//! - A tag is hidden while its part is, and while the door is shown shut and its device is located inside (`location`): SolidCraft draws a
+//!   note over everything, so it would show on the door. A door that does not lie flat across the front is open and hides nothing. [`follow`] does that alone, for a run that shows and hides parts.
 //! - A note is the plugin's own by its id alone, and SolidCraft gives no id twice in a design. No other note is ever changed.
 //! - `export` draws bodies, and a note is none.
 //!
@@ -20,11 +19,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::design::{self, Built, Design};
+use crate::facing::Side;
+use crate::location::Locations;
 use crate::panel_drawing::rounded;
 use crate::record::{self, Held};
 use crate::role::Role;
-use crate::standing::{self, Sheet};
-use crate::{Error, Host, export};
+use crate::sheet::{Sheet, Sheets};
+use crate::{Error, Host};
 
 /// Where the plugin's document keeps the note of each device, by the device's id, or `false` when the person turned them off.
 const KEY: &str = "tags";
@@ -69,16 +70,15 @@ fn notes(host: &mut dyn Host) -> Result<BTreeMap<i64, Note>, Error> {
 struct Sight {
     /// The bodies that are not shown.
     unseen: BTreeSet<String>,
-    plate: Sheet,
-    door: Sheet,
-    is_door_shown: bool,
+    /// Whether the door is shown, shut.
+    is_shut: bool,
 }
 
 impl Sight {
     fn of(host: &mut dyn Host, design: &Design) -> Result<Sight, Error> {
-        let (plate, door) = export::sheets(&design.built);
-        let mut sight = Sight { unseen: unseen(host)?, plate, door, is_door_shown: false };
-        sight.is_door_shown = design.built.iter().any(|b| b.role == Role::Door && !b.bodies.is_empty() && !sight.is_unseen(b));
+        let mut sight = Sight { unseen: unseen(host)?, is_shut: false };
+        let is_door_shown = design.built.iter().any(|b| b.role == Role::Door && !b.bodies.is_empty() && !sight.is_unseen(b));
+        sight.is_shut = is_door_shown && matches!(Sheets::of(&design.built).door, Sheet::At(_));
         Ok(sight)
     }
 
@@ -88,8 +88,7 @@ impl Sight {
 
     /// Whether the tag at `part` is to be hidden.
     fn hides(&self, part: &Built) -> bool {
-        let is_shut = self.is_door_shown && matches!(self.door, Sheet::At(_));
-        self.is_unseen(part) || is_shut && !part.block().is_some_and(|b| standing::is_on_door(&b, &self.plate, &self.door))
+        self.is_unseen(part) || self.is_shut && part.location.side == Side::Plate
     }
 }
 
@@ -165,7 +164,7 @@ fn write(host: &mut dyn Host, document: Value) -> Result<Done, Error> {
     };
     let wanted = match panel["enclosure"].as_str() {
         Some(enclosure) => {
-            let design = design::read(host, enclosure)?;
+            let design = design::read(host, enclosure, &Locations::of(&document))?;
             let sight = Sight::of(host, &design)?;
             wanted(&panel, &design, &sight)
         }

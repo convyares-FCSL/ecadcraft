@@ -76,7 +76,7 @@ fn a_device_with_no_part_says_so_and_selects_nothing() {
     let mut h = cabinet();
     h.delete_component("-K1");
     let words = go(&mut h, json!({"device": "-K1"}));
-    assert!(words.starts_with("-K1: Main contactor, LC1D09. -K1 has no part yet."), "{words}");
+    assert!(words.starts_with("-K1: Main contactor, LC1D09. Located inside. -K1 has no part yet."), "{words}");
     assert!(h.selection.is_empty() && h.hidden.is_empty());
     assert!(h.said.last().unwrap().contains("-K1 has no part yet"));
     assert_eq!(h.status(), "Select its part");

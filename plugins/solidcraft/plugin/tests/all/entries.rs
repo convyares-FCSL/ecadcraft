@@ -93,6 +93,8 @@ pub(crate) struct Stand {
     pub(crate) joints: BTreeMap<i64, Value>,
     /// The occurrences that are grounded.
     pub(crate) grounded: BTreeSet<i64>,
+    /// The occurrences that stand turned a little about the way to the front.
+    pub(crate) tilted: BTreeSet<i64>,
     /// What `joint.create` reports as a conflict.
     pub(crate) conflict: Option<Value>,
 }
@@ -319,7 +321,7 @@ impl Host for Stand {
                 let mut list = vec![json!({"id": 0, "name": "Design", "bodies": [], "occurrences": []})];
                 list.extend(self.components.iter().map(|c| {
                     let occurrences: Vec<Value> = (c.placements.iter().enumerate())
-                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id)}))
+                        .map(|(n, (id, _))| json!({"id": id, "component": c.id, "parent": c.parent, "name": format!("{}:{}", c.name, n + 1), "grounded": self.grounded.contains(id), "transform": self.tilted.contains(id).then_some([[0.8, 0.0, 0.6], [0.0, 1.0, 0.0], [-0.6, 0.0, 0.8]])}))
                         .collect();
                     let bodies = if args["compact"] == true { json!(c.bodies.len()) } else { json!(c.bodies) };
                     json!({"id": c.id, "name": c.name, "parent": c.parent, "bodies": bodies, "link": c.link, "occurrences": occurrences})
@@ -351,8 +353,16 @@ impl Host for Stand {
                     }
                 }
                 faces.extend(self.faces.iter().filter(|(b, ..)| b == name).map(|(_, at, looks)| ([0, 1, 2].map(|k| lo[k] + at[k]), *looks)));
-                let faces = faces.iter().enumerate().map(|(i, (middle, looks))| json!({"index": i, "centroid": middle, "plane_normal": looks}));
+                // The area of a box's side; a further face is small.
+                let side = |looks: &[f64; 3]| (0..3).filter(|k| looks[*k] == 0.0).map(|k| hi[k] - lo[k]).product::<f64>();
+                let area = |i: usize, looks: &[f64; 3]| if i < 6 { side(looks) } else { 1.0 };
+                let faces = faces.iter().enumerate();
+                let faces = faces.map(|(i, (middle, looks))| json!({"index": i, "centroid": middle, "plane_normal": looks, "area": area(i, looks)}));
                 json!({"body": name, "faces": faces.collect::<Vec<_>>()})
+            }
+            "model.edges" => {
+                let (lo, hi) = self.bodies[args["body"].as_str().unwrap()];
+                json!({"edges": [{"start": lo, "end": [hi[0], lo[1], lo[2]]}, {"start": [lo[0], hi[1], hi[2]], "end": hi}]})
             }
             "joint.list" => {
                 let of = args["occurrences"].as_array().unwrap();
@@ -692,9 +702,9 @@ fn buttons(manifest: &Value, tab: &str) -> Vec<(Value, String)> {
 
 /// SolidCraft runs a button on the click only when its entry has no properties at all and says so; with one it opens a form.
 #[test]
-fn every_button_but_panels_and_put_on_rail_runs_on_the_click() {
+fn every_button_but_those_with_a_form_runs_on_the_click() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| !["Panels", "Put on rail"].contains(&l.as_str())) {
+    for (e, label) in buttons(&manifest, "Assemble").into_iter().filter(|(_, l)| !["Panels", "Put on rail", "Location"].contains(&l.as_str())) {
         let schema = &e["input_schema"];
         assert_eq!((&schema["properties"], &schema["x-solidcraft-dialog"]), (&json!({}), &json!(false)), "{label}");
         assert!(schema["required"].is_null() && e["dialog_hook"].is_null(), "{label}");
@@ -759,7 +769,18 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
 fn the_buttons_are_in_the_assemble_tab_alone_and_the_panels_closed_until_asked_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let labels: Vec<String> = buttons(&manifest, "Assemble").into_iter().map(|(_, l)| l).collect();
-    let wanted = ["Import/Refresh", "Export", "Assign/Unassign", "Detail/Outline", "Auto assign", "Make box", "Put on rail", "Panels"];
+    let wanted = [
+        "Import/Refresh",
+        "Export",
+        "Assign/Unassign",
+        "Location",
+        "Detail/Outline",
+        "Auto assign",
+        "Auto locate",
+        "Make box",
+        "Put on rail",
+        "Panels",
+    ];
     assert_eq!(labels, wanted);
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
     assert_eq!(entries.iter().filter(|e| e["slots"].is_array()).count(), wanted.len());
