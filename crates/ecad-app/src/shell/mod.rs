@@ -353,6 +353,11 @@ impl Shell {
         self.state.right_tab = RightTab::Device;
         self.state.card_open.start();
         self.state.text_panel = false;
+        // Settings stored by another release: ECAD was updated since. With none stored it is new here.
+        self.home.updated = shell.is_some() && self.state.news_seen != whats_new::release();
+        if !self.home.updated {
+            self.state.news_seen = whats_new::release().to_string();
+        }
         self.views = views;
         self.notes.extend(a.into_iter().chain(b));
         self.stored = (self.state.to_stored(), self.views.to_stored());

@@ -413,6 +413,8 @@ pub struct ShellState {
     /// The least width each side's headers need, in the same order. View state, set each frame, never stored.
     #[serde(skip)]
     pub side_least: [f32; 2],
+    /// The release whose What's new was read or closed here; empty: none yet.
+    pub news_seen: String,
     /// Which cards are on, open and pinned, and Auto-collapse.
     pub card_open: crate::shell::cards::Cards,
     /// Which of [`crate::shell::cards::Card::SELECTION`] were open on the pages when a table is shown, and beside the
@@ -485,6 +487,7 @@ impl Default for ShellState {
             card_size: [crate::shell::cards::CardSize::Auto; crate::shell::cards::Card::N],
             side_width: [None; 2],
             side_least: [0.0; 2],
+            news_seen: String::new(),
             card_open: crate::shell::cards::Cards::default(),
             other_side_open: None,
             pinned_sections: std::collections::BTreeSet::new(),

@@ -12,8 +12,10 @@ its cross, Esc or the house button again goes back.
 - **Search projects** (top right) narrows the recent projects by name or folder.
 - **Side list**: **New project** and **Open project…**; then the views
   **Recent**, **Templates** (greyed, not built yet), **Samples**, each with how many it holds, and **What's new** (this
-  release's changes, area by area; Recent shows the first three under the table, with a link to all). At the
+  release's changes, area by area). At the
   foot, the standard a new project starts on.
+- **After an update**, the first start of another release than the one last started on this computer, a banner at the top of
+  Home says which release ECADCraft is now, with a button **What's new** and a cross. Either takes it away for good.
 - **Recent**: **Pick up where you left** shows one project: the one picked in the table below, else the open
   one, else the newest. It has the page last shown (for a project that is not open, a sheet in outline),
   the page count, the file and the checks. **Carry on drawing** goes back to that page, or opens the file;

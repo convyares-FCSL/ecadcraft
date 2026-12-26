@@ -24,6 +24,8 @@
     "shell.cards.reset_layout_how": "Panels go back to where they stood and as wide and tall as they were at first; which are on and open stays.",
     "shell.cards.edge_left": "Width of the panels at the left",
     "shell.cards.edge_right": "Width of the panels at the right",
+    "shell.home.updated_to": "ECADCraft was updated to {release}",
+    "shell.home.close_updated": "Close: do not show this again",
     "title_blocks.picture.said": "{block}, {page} of {total}"
   },
   "fr": {
@@ -51,6 +53,8 @@
     "shell.cards.reset_layout_how": "Les panneaux reprennent leur place, leur largeur et leur hauteur d'origine ; ceux qui sont affichés et ouverts le restent.",
     "shell.cards.edge_left": "Largeur des panneaux de gauche",
     "shell.cards.edge_right": "Largeur des panneaux de droite",
+    "shell.home.updated_to": "ECADCraft a été mis à jour vers la version {release}",
+    "shell.home.close_updated": "Fermer : ne plus afficher",
     "title_blocks.picture.said": "{block}, {page} sur {total}"
   },
   "de": {
@@ -78,6 +82,8 @@
     "shell.cards.reset_layout_how": "Die Bedienfelder stehen wieder, so breit und hoch sie anfangs waren; welche eingeschaltet und offen sind, bleibt.",
     "shell.cards.edge_left": "Breite der Bedienfelder links",
     "shell.cards.edge_right": "Breite der Bedienfelder rechts",
+    "shell.home.updated_to": "ECADCraft wurde auf {release} aktualisiert",
+    "shell.home.close_updated": "Schließen: nicht mehr anzeigen",
     "title_blocks.picture.said": "{block}, {page} von {total}"
   }
 }

@@ -26,3 +26,4 @@
 - Enter in **New project**'s name creates the project.
 - After a crash ECAD says only how many of your last changes were put back, in a message that goes by itself. A project that another window has open says so in the same way.
 - After **New project** the bottom bar shows the new project's own pages.
+- After an update Home says so once, with a button to What's new. The list of changes under the recent projects is gone.

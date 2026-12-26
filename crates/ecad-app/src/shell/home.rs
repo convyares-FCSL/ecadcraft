@@ -83,6 +83,8 @@ pub struct Home {
     pub guide: usize,
     /// The check, or group of checks, picked in Help's list: the guide shown is the one it is in.
     pub topic: Option<crate::shell::help::Topic>,
+    /// ECAD was updated and its What's new has not been read or closed: Home says so.
+    pub updated: bool,
     /// Help was just opened, or a topic picked: the next frame brings it into view.
     pub(crate) go_to: bool,
 }
@@ -130,6 +132,8 @@ pub enum StartStandard {
 enum Do {
     Back,
     AskNew,
+    /// The banner after an update was read or closed.
+    NewsSeen,
     /// Create the project New project asked for.
     Create(NewDraft),
     CancelNew,
@@ -249,6 +253,10 @@ impl App {
             }
             Do::OpenFile(path) => self.open_in_place(path),
             Do::View(v) => self.shell.home.view = v,
+            Do::NewsSeen => {
+                self.shell.home.updated = false;
+                self.shell.state.news_seen = crate::shell::whats_new::release().to_string();
+            }
             Do::Select(path) => self.shell.home.selected = Some(path),
             Do::Settings => self.open_settings_where_chosen(),
             Do::CarryOn => {
@@ -521,6 +529,9 @@ fn recent_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     let w = ui.available_width();
     ui.spacing_mut().item_spacing.y = space::XS;
     ui.add_space(space::L);
+    if t.shell.home.updated {
+        updated_banner(ui, w, todo);
+    }
     // A project being read on the background pool: its name, until it opens.
     if let Some(path) = t.files.opening.clone() {
         let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -549,23 +560,44 @@ fn recent_view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
     ui.add_space(space::XS);
     recent_table(t, ui, w, picked.as_ref().and_then(|p| p.path.as_deref()), todo);
     ui.add_space(space::XL);
-    // The first changes of this release, and the way to the rest.
-    let changes: Vec<String> = crate::shell::whats_new::areas().into_iter().flat_map(|a| a.changes).collect();
-    if !changes.is_empty() {
-        words(ui, &tr!("shell.home.whats_new_in", release = crate::shell::whats_new::release().to_string()), ui_type::CAPTION, s.text_2);
-        ui.add_space(space::XS);
-        for c in changes.iter().take(WHATS_NEW_SHOWN) {
-            change(ui, c);
-        }
-        if changes.len() > WHATS_NEW_SHOWN && control::link(ui, &tr!("shell.home.all_n_changes", n = changes.len() as u64)).clicked() {
-            todo.push(Do::View(View::WhatsNew));
-        }
-        ui.add_space(space::XL);
-    }
 }
 
-/// How many changes the Recent view shows of this release.
-const WHATS_NEW_SHOWN: usize = 3;
+/// After an update, until it is pressed: the release ECAD is now, the way to its changes and a cross.
+fn updated_banner(ui: &mut egui::Ui, w: f32, todo: &mut Vec<Do>) {
+    let s = ecad_widgets::SHELL;
+    let col = ecad_widgets::color;
+    let text = tr!("shell.home.updated_to", release = crate::shell::whats_new::release().to_string());
+    let (rect, _) = ui.allocate_exact_size(vec2(w, size::CONTROL + 2.0 * space::M), Sense::hover());
+    ui.painter().rect(
+        rect,
+        ecad_widgets::style::corner(radius::TILE),
+        col(s.accent_soft),
+        Stroke::new(line::HAIRLINE_PX, col(s.accent)),
+        StrokeKind::Inside,
+    );
+    let inner = rect.shrink2(vec2(space::L, 0.0));
+    let mut row = ui.new_child(egui::UiBuilder::new().id_salt(UPDATED).max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    words(&mut row, &text, ui_type::BODY_EMPHASIS, s.text);
+    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let close = ui.add(prim::IconButton::new(Icon::Close, tr!("shell.home.close_updated")));
+        prim::author_id(&close, UPDATED_CLOSE);
+        if close.clicked() {
+            todo.push(Do::NewsSeen);
+        }
+        let read = ui.add(prim::Button::new(tr!("shell.home.whats_new")).kind(prim::Kind::Primary));
+        prim::author_id(&read, UPDATED_READ);
+        if read.clicked() {
+            todo.push(Do::NewsSeen);
+            todo.push(Do::View(View::WhatsNew));
+        }
+    });
+    ui.add_space(space::L);
+}
+
+/// The banner after an update, and the stable ids of its two buttons.
+const UPDATED: &str = "ecad.home.updated";
+pub const UPDATED_READ: &str = "ecad.home.updated.read";
+pub const UPDATED_CLOSE: &str = "ecad.home.updated.close";
 
 /// One change: a bullet and its sentence, wrapped.
 fn change(ui: &mut egui::Ui, text: &str) {

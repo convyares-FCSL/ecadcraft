@@ -229,3 +229,34 @@ fn each_next_step_row_goes_where_it_says() {
         }
     }
 }
+
+/// After an update Home says which release ECAD is now, until its What's new is read or the banner is closed; a first
+/// install and a second start of the same release say nothing.
+#[test]
+fn an_update_is_said_on_home_until_it_is_read_or_closed() {
+    use ecad_app::shell::ShellState;
+    use ecad_app::shell::home::{UPDATED_CLOSE, UPDATED_READ, View};
+    let mut h = crate::canvas::mouse::harness_with(None);
+    // What is stored after a start with `stored`, and whether that start says ECAD was updated.
+    let mut start = |stored: Option<&str>| {
+        let shell = &mut h.state_mut().shell;
+        shell.load(stored, None);
+        (shell.home.updated, shell.state.to_stored())
+    };
+    let (said, same) = start(None);
+    assert!(!said, "a first install");
+    assert!(!start(Some(&same)).0, "the same release again");
+    let old = ShellState { news_seen: "0.0.1".into(), ..ShellState::default() }.to_stored();
+    assert!(start(Some(&old)).0 && start(Some(&old)).0, "at each start until it is pressed");
+    for (button, view) in [(UPDATED_READ, View::WhatsNew), (UPDATED_CLOSE, View::Recent)] {
+        h.state_mut().shell.load(Some(&old), None);
+        h.state_mut().open_home_at(View::Recent);
+        h.run_steps(3);
+        crate::common::ById::get_by_id(&h, button).click();
+        h.run_steps(3);
+        assert_eq!((h.state().shell.home.updated, h.state().shell.home.view), (false, view));
+        let kept = h.state().shell.state.to_stored();
+        h.state_mut().shell.load(Some(&kept), None);
+        assert!(!h.state().shell.home.updated, "gone for good");
+    }
+}
