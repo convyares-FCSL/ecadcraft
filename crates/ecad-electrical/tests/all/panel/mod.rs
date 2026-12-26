@@ -7,6 +7,7 @@ mod drawing_file;
 mod drawing_map;
 mod exchange;
 mod from_3d;
+mod geometry;
 mod heat;
 mod part_view;
 mod rules;

@@ -241,3 +241,19 @@ fn a_view_over_a_limit_is_refused() {
     assert!(PartView::read(&padded(MAX_BYTES)).is_ok());
     assert_eq!(PartView::read(&padded(MAX_BYTES + 1)), Err(ViewError::TooLarge));
 }
+
+#[test]
+fn an_arc_through_three_points_bends_the_way_it_runs() {
+    let p = |(x, y)| Point { x, y };
+    let near = |from, via, to, want: f64| {
+        let got = Segment::Arc { from: p(from), via: p(via), to: p(to) }.bulge();
+        assert!((got - want).abs() < 1e-12, "{got} for {want}");
+    };
+    // Half circles, either way round.
+    near((0, 0), (10, -10), (20, 0), 1.0);
+    near((20, 0), (10, -10), (0, 0), -1.0);
+    // A quarter, and the three quarters left of it.
+    near((500, 0), (300, 400), (0, 500), (std::f64::consts::PI / 8.0).tan());
+    near((500, 0), (-300, -400), (0, 500), -(3.0 * std::f64::consts::PI / 8.0).tan());
+    assert_eq!(Segment::Line { from: p((0, 0)), to: p((3, 4)) }.bulge(), 0.0);
+}

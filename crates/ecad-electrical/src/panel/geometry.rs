@@ -6,6 +6,7 @@
 //! the run covers its width across the axis. A footprint's rectangle is centred on its placement, its
 //! width and height swapped when it is turned a quarter turn sideways.
 
+use ecad_model::Pt;
 use ecad_model::objects::panel::{Axis, FacePt, ItemPoint, PanelItemKind, PanelPlacement, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
@@ -19,6 +20,8 @@ pub struct Rect {
 
 /// How much two rectangles may touch without counting as overlapping: butted devices share an edge.
 const TOUCH: f64 = 1e-6;
+/// How far apart two ends of a cut path may be and still be one point.
+const JOINED: f64 = 1e-9;
 
 impl Rect {
     /// The rectangle of size `size` centred on `at`.
@@ -125,4 +128,42 @@ pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
         PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } | PanelItemKind::Busbar { .. } => None,
     };
     end.or_else(|| item_rect(kind).map(|r| r.point(p)))
+}
+
+/// The pieces of the path `points` inside the rectangle, each whole.
+pub fn paths_inside(points: &[Pt], lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
+    let mut out: Vec<Vec<Pt>> = Vec::new();
+    for w in points.windows(2) {
+        let [a, b] = w else { continue };
+        let Some((a, b)) = segment_inside(*a, *b, lo, hi) else { continue };
+        match out.last_mut().filter(|path| path.last().is_some_and(|end| end.dist(a) <= JOINED)) {
+            Some(path) => path.push(b),
+            None => out.push(vec![a, b]),
+        }
+    }
+    out
+}
+
+/// The part of the line from `a` to `b` inside the rectangle (Liang–Barsky).
+fn segment_inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(Pt, Pt)> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
+        if p.abs() < 1e-12 {
+            if q < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = q / p;
+        if p < 0.0 {
+            t0 = t0.max(t);
+        } else {
+            t1 = t1.min(t);
+        }
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some((Pt::new(a.x + t0 * dx, a.y + t0 * dy), Pt::new(a.x + t1 * dx, a.y + t1 * dy)))
 }
