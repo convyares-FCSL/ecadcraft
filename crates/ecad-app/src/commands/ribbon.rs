@@ -638,7 +638,7 @@ const LAYOUT: &[Group] = &[
     ),
     g(
         "Modify",
-        1,
+        0,
         &[
             b("Move", Icon::Move, Some("edit.move"), Run::Action("panel.move")),
             b("Rotate", Icon::Rotate, Some("action.rotate"), Run::Action("panel.rotate")),
@@ -650,7 +650,7 @@ const LAYOUT: &[Group] = &[
     ),
     g(
         "This panel",
-        0,
+        1,
         &[
             b("In Panels", Icon::Table, None, Run::Shell(ShellRun::Panels(PanelsRun::Manager))),
             b("Drawing from 3D", Icon::Cube, None, Run::Shell(ShellRun::Panels(PanelsRun::Drawing))),
