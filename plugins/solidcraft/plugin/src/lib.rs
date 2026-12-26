@@ -13,6 +13,9 @@
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
 //! - `open` is run by SolidCraft when the workspace opens.
 //!
+//! `panels` also puts the tag of each device at its part in the 3D view, or takes them away; the entries that change what is assigned, or read the
+//! list again, keep them right (`tags`).
+//!
 //! What an entry says when it is done is shown to the person whole in SolidCraft's notice and in the panel Messages ([`Host::say`]) as
 //! well as returned. That panel is closed until `panels` shows it, and the line under the list has it in a few words.
 //!
@@ -50,6 +53,7 @@ pub mod silhouette;
 pub mod standing;
 mod stood;
 mod studio;
+mod tags;
 pub mod waiting;
 
 // The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
@@ -192,6 +196,10 @@ pub fn fields(host: &mut dyn Host, entry: &str) -> Result<String, Error> {
     Ok(patches.to_string())
 }
 
+/// The entries after which the tags in 3D are put right, when they are on: those that read the list again or change what is assigned.
+const RIGHTS_TAGS: [&str; 9] =
+    ["import", "import-text", "import-refresh", "refresh", "assign", "unassign", "assign-unassign", "auto-assign", "make-box"];
+
 /// Run entry `entry` with its JSON parameters.
 ///
 /// # Errors
@@ -225,11 +233,17 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String,
             ));
         }
     };
+    let tags = if RIGHTS_TAGS.contains(&entry) { tags::put_right(host)? } else { tags::Done::default() };
+    // Else the person would not know what there is to undo.
+    let is_news = tags.is_changed && matches!(entry, "import-refresh" | "refresh");
+    let about_tags =
+        [is_news.then(|| "The tags in 3D were put right.".to_string()), tags.trouble].into_iter().flatten().collect::<Vec<_>>().join(" ");
     if let Some(message) = reply["message"].as_str() {
         let list = links::show(host, reply["status"].as_str().map(str::to_string))?;
-        say(host, format!("{message} {}", list["wrong"].as_str().unwrap_or_default()).trim_end())?;
+        let words = [message, list["wrong"].as_str().unwrap_or_default(), &about_tags];
+        say(host, &words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))?;
     } else if let Some(said) = reply["said"].as_str() {
-        say(host, said)?;
+        say(host, format!("{said} {about_tags}").trim_end())?;
     }
     Ok(reply.to_string())
 }

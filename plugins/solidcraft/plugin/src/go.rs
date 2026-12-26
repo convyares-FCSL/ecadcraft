@@ -10,7 +10,7 @@
 //! - The part is selected and seen from the front. For one inside the cabinet the door, what is assigned on it and the enclosure are
 //!   hidden, and for one on the door they are shown again. SolidCraft has no way for a plugin to look past a part without that, and
 //!   each change of what is hidden is an undo step; a click that changes nothing of it adds none.
-//! - What holds the part is never hidden.
+//! - What holds the part is never hidden. A tag in 3D is hidden and shown with its part, in the same step.
 //!
 //! Excludes: which part it is (`links`) and which face a device is on (`standing`).
 
@@ -24,7 +24,7 @@ use crate::list::Click;
 use crate::pick::{self, Pick};
 use crate::role::Role;
 use crate::standing::{self, Sheet};
-use crate::{Error, Host, export, list, waiting};
+use crate::{Error, Host, export, list, tags, waiting};
 
 /// How much more than the part the view takes in, so that one sees where it is.
 const ROOM: f64 = 3.0;
@@ -128,6 +128,7 @@ fn look(host: &mut dyn Host, l: &Links, subject: &Subject, paths: &[Vec<i64>]) -
     let shown: Vec<&Vec<Value>> = paths.iter().chain(before.iter().filter(|_| is_outside).map(|c| &c.path)).collect();
     set_visible(host, true, &shown)?;
     set_visible(host, false, &hidden.iter().map(|c| &c.path).collect::<Vec<_>>())?;
+    tags::follow(host, &design)?;
     let around = Block::around("part", design.built.iter().filter(is_asked).filter_map(Built::block).collect::<Vec<_>>().iter());
     let Some(around) = around else { return Ok((format!("{} has no body yet, so there is nothing to see.", subject.name()), None)) };
     let ([w, _, h], [x, _, z]) = (around.size(), around.centre());

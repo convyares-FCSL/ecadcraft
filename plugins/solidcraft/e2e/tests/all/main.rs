@@ -2,4 +2,5 @@
 
 mod common;
 mod export;
+mod tags;
 mod trip;

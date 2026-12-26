@@ -6,12 +6,14 @@
 //! - Both panels are closed until the person asks for them with the entry `panels` ([`Shown`]). SolidCraft does not tell a plugin that one was
 //!   closed with its ×, so what is kept is what was chosen last, for the ticks of the next form, and not what is open.
 //!
+//! - The form has a third tick for the tags in the 3D view, which are in the design and not in a panel: it stands as the design has them.
+//!
 //! Excludes: what fills the panel (`links`, `waiting`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Error, Host, links, pick};
+use crate::{Error, Host, links, pick, record, tags};
 
 /// The list of what a part can be.
 pub const PANEL: &str = "devices";
@@ -174,16 +176,18 @@ impl Default for Shown {
     }
 }
 
-/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last.
+/// What SolidCraft asks before it opens the form of `panels`, or runs it with a tick left out: the ticks as they were chosen last, and
+/// whether the design has the tags.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses.
 pub(crate) fn ticks(host: &mut dyn Host) -> Result<Value, Error> {
     let last = host.panels_shown()?;
-    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}}))
+    let has_tags = tags::is_on(&record::document(host)?);
+    Ok(json!({"devices": {"default": last.devices}, "messages": {"default": last.messages}, "tags": {"default": has_tags}}))
 }
 
-/// `panels`: show or hide each panel, filled as things are now.
+/// `panels`: show or hide each panel, filled as things are now, and the tags in the 3D view.
 ///
 /// # Errors
 /// Whatever SolidCraft refuses, or as [`links::show`].
@@ -191,6 +195,8 @@ pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     let last = host.panels_shown()?;
     let tick = |key: &str, last: bool| params[key].as_bool().unwrap_or(last);
     let now = Shown { devices: tick("devices", last.devices), messages: tick("messages", last.messages) };
+    // Left out, they stay as they are.
+    let tagged = params["tags"].as_bool().map(|on| tags::turn(host, on)).transpose()?.unwrap_or_default();
     if now.devices {
         links::show(host, None)?;
     }
@@ -201,5 +207,6 @@ pub(crate) fn show(host: &mut dyn Host, params: &Value) -> Result<Value, Error> 
     host.show_panel(PANEL, now.devices)?;
     host.show_panel(MESSAGES, now.messages)?;
     host.keep_panels_shown(now)?;
-    Ok(json!(now))
+    let has_tags = tags::is_on(&record::document(host)?);
+    Ok(json!({"devices": now.devices, "messages": now.messages, "tags": has_tags, "said": tagged.trouble}))
 }

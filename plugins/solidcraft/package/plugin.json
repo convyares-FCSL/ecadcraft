@@ -1,7 +1,7 @@
 {
   "id": "ecad-panel",
   "name": "ECAD",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Brings the devices of an ECAD panel into the design of its cabinet, links each to its part, and exports the panel back as it stands in 3D, with every place and view.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1", "design@0.1", "ui@0.1", "forms@0.1", "dialog@0.1", "folders@0.1"],
   "min_host_version": "0.72.0",
@@ -33,6 +33,11 @@
       "drawing.export",
       "view.apply",
       "browser.visibility",
+      "document.inspect",
+      "note.add",
+      "note.update",
+      "note.delete",
+      "note.list",
       "file.locks"
     ],
     "entries": [
@@ -134,10 +139,10 @@
       },
       {
         "name": "panels",
-        "title": "Panels: show or hide the list of devices and the messages",
+        "title": "Panels: show or hide the list, the messages and the tags",
         "model_group": false,
         "slots": [{"kind": "ribbon", "name": "Assemble", "label": "Panels"}],
-        "description": "Shows or hides the list of devices, which you assign from, and the messages of the last button. Tick the ones you want, then press Run. For an agent: one left out stays as chosen last.",
+        "description": "Shows or hides the list of devices, which you assign from, the messages of the last button, and in the 3D view the tag of each device at its part. Tick the ones you want, then press Run. For an agent: one left out stays as it is.",
         "effect": "edit",
         "job": true,
         "dialog_hook": true,
@@ -148,7 +153,8 @@
           "x-solidcraft-field-order": "declared",
           "properties": {
             "devices": {"type": "boolean", "title": "Devices", "default": true},
-            "messages": {"type": "boolean", "title": "Messages", "default": false}
+            "messages": {"type": "boolean", "title": "Messages", "default": false},
+            "tags": {"type": "boolean", "title": "Tags in 3D", "default": false}
           }
         }
       },

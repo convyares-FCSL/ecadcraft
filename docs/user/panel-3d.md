@@ -66,7 +66,7 @@ Joint:
 | **Detail/Outline** | Has the part of the row clicked exported in detail, or as an outline |
 | **Auto assign** | Assigns every device whose name a part has |
 | **Make box** | Makes a box for a device with no part |
-| **Panels** | Asks which of its two panels to show: **Devices**, with the list, and **Messages**, with what the last button said. Tick, then press Run |
+| **Panels** | Asks what to show: the panel **Devices**, with the list, the panel **Messages**, with what the last button said, and [**Tags in 3D**](#see-the-tags-in-3d). Tick, then press Run |
 
 ### Install the plugin
 
@@ -100,7 +100,7 @@ moved, made or renamed. The message names what is new, what is gone and what has
 
 `Panel +CP1 is brought up to date, with 13 devices. Nothing in 3D was changed. New in ECADCraft: -K6. No longer in ECADCraft: -F4. Another tag: -K2 is -K12.`
 
-With nothing newer in ECAD the button only reads the list again: nothing changes and there is nothing to undo. When it says `the export of panel +CP1 was not found`, the list is
+With nothing newer in ECAD the button only reads the list again: nothing changes and there is nothing to undo, unless [a tag in 3D](#see-the-tags-in-3d) had to be put right. When it says `the export of panel +CP1 was not found`, the list is
 still read again; press **Export for 3D** in ECAD.
 
 A part whose device is gone from ECAD is in the group **Not in export**: unassign it, assign it to another device or delete it.
@@ -167,6 +167,16 @@ plugin enough time to follow those by itself.
 
 A face or a body you click stands for its component. In a part that is a device already it stands for the whole device, and in a linked
 design for that design. Where it is one piece of a larger assembly, the message says which: to assign all of it, select the assembly in the Browser.
+
+### See the tags in 3D
+
+Press **Panels**, tick **Tags in 3D** and press Run: each assigned device has its tag at its part, `-F1`. Untick it and press Run to take them away. The design keeps them, so they are there when you open it again.
+
+- **After you move a part**, press **Import/Refresh**: its tag goes with it. The other buttons that change what is assigned do the same, and a device with a new tag in ECAD shows that one.
+- A tag is hidden with its part, so going to a device behind the door also hides the tags on the door. Hide a part yourself and its tag stays until the next **Import/Refresh**.
+- Tags lie over everything, also over a part in front. From far off those of narrow devices side by side cover each other: zoom in.
+- They are SolidCraft notes. Your own notes are left alone. A tag you edit or delete comes back at the next **Import/Refresh**; to be rid of them, untick **Tags in 3D**.
+- They are not in what goes to ECAD.
 
 ### Which face a device is on
 

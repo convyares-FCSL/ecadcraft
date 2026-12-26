@@ -81,6 +81,9 @@ pub(crate) struct Stand {
     pub(crate) selection: Vec<Value>,
     /// The occurrences hidden, each by the way to it.
     pub(crate) hidden: Vec<Value>,
+    /// The notes of the design, by their ids, and the most it takes.
+    pub(crate) notes: BTreeMap<i64, Value>,
+    pub(crate) most_notes: Option<usize>,
     /// What the plugin keeps in its own settings of the user.
     pub(crate) kept: Option<Value>,
 }
@@ -343,6 +346,34 @@ impl Host for Stand {
                     self.hidden.extend(paths.iter().cloned());
                 }
                 json!({"changed": paths.len()})
+            }
+            "document.inspect" => {
+                let is_hidden = |path: &[i64]| (1..=path.len()).any(|n| self.hidden.contains(&json!(path[..n])));
+                let bodies: Vec<Value> = self.world().iter().map(|(name, _, path, _)| json!({"name": name, "visible": !is_hidden(path)})).collect();
+                json!({"bodies": bodies})
+            }
+            "note.list" => {
+                let of = |(id, n): (&i64, &Value)| json!({"id": id, "text": n["text"], "anchor": n["anchor"], "hidden": n["hidden"], "component": 0});
+                json!({"notes": self.notes.iter().map(of).collect::<Vec<_>>()})
+            }
+            "note.add" => {
+                if self.most_notes.is_some_and(|most| self.notes.len() >= most) {
+                    return Err(Error::Command { command: command.into(), reason: "a design has no more notes".into() });
+                }
+                let id = self.fresh();
+                self.notes.insert(id, json!({"text": args["text"], "anchor": args["anchor"], "hidden": args["hidden"] == true}));
+                json!({"note": id})
+            }
+            "note.update" => {
+                let note = self.notes.get_mut(&args["note"].as_i64().unwrap()).unwrap();
+                for (key, value) in args.as_object().unwrap().iter().filter(|(k, _)| *k != "note") {
+                    note[key] = value.clone();
+                }
+                json!({"note": args["note"]})
+            }
+            "note.delete" => {
+                assert!(self.notes.remove(&args["note"].as_i64().unwrap()).is_some(), "SolidCraft refuses a note that is not there");
+                json!({"deleted": args["note"]})
             }
             "storage.get" => json!({"document": self.stored}),
             "storage.set" => {
@@ -624,6 +655,9 @@ fn the_manifest_allows_every_command_the_entries_use_and_the_run_budget_they_cou
     assert!(manifest["runtime"]["entries"].as_array().unwrap().iter().all(|e| e["job"] == true || e["effect"] == "read"));
     let allowed: Vec<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let mut h = assigned(&with_devices(vec![plate_device(1, [100.0, 300.0], Some([40.0, 80.0, 60.0]), 0, false)]));
+    run(&mut h, "panels", json!({"tags": true})).unwrap();
+    h.shift("-K1", [1.0, 0.0, 0.0]);
+    run(&mut h, "refresh", json!({})).unwrap();
     run(&mut h, "goto", json!({"device": "-K1"})).unwrap();
     run(&mut h, "goto", json!({"device": "door"})).unwrap();
     for entry in ["unassign", "make-box", "detail-outline", "refresh"] {

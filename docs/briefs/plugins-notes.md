@@ -49,6 +49,12 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 - A panel opens as soon as the plugin loads unless the manifest says not to.
 - The plugin is not told that a panel was closed, nor of an undo. The list is out of date until **Import/Refresh**.
 
+**Marks in the 3D view**
+
+- A note has a fixed place: it does not move with a part, nor is it hidden with one. We put ours right at each button, and hide them ourselves.
+- An update that changes nothing still makes an undo step, so we compare first.
+- What we add to the design looks like the person's own. We keep the id of each note, and never go by its text.
+
 **Limits**
 
 - A reply is at most 1 MiB. The drawing of a real cabinet is more, so the app writes each view to a file, which we read back.
@@ -69,9 +75,10 @@ From [our plugin for SolidCraft](../../plugins/solidcraft/README.md), against So
 3. A button says whether it runs or asks. Having a field does not decide it.
 4. A button's tip shows its label and its description.
 5. A tree, wrapped text, an optional heading and a right-click menu from the first version. We needed all four for one list.
-6. A plugin is told when its panel opens or closes, and after an undo, and can ask what is open.
-7. Panels are closed until asked for.
-8. A long reply comes in parts. Limits are on work, memory and time, not on the number of commands.
-9. A plugin may list its approved folder, and delete the files it made there.
+6. A mark can belong to a part: it moves, hides and goes with it, and the app knows whose it is.
+7. A plugin is told when its panel opens or closes, and after an undo, and can ask what is open.
+8. Panels are closed until asked for.
+9. A long reply comes in parts. Limits are on work, memory and time, not on the number of commands.
+10. A plugin may list its approved folder, and delete the files it made there.
 
 Open for the design: whether a plugin gets a tab of its own, or a group as here.

@@ -474,6 +474,17 @@ fn an_unchanged_design_exports_the_same_bytes_and_draws_nothing() {
 }
 
 #[test]
+fn the_tags_in_3d_are_not_in_what_goes_to_ecad() {
+    let mut c = cabinet();
+    c.export();
+    let first = c.text();
+    execute(&mut c.stand, "panels", &json!({"tags": true}).to_string()).unwrap();
+    assert!(!c.stand.notes.is_empty());
+    let sent = c.export();
+    assert_eq!((c.text(), &sent["views_drawn_now"]), (first, &json!(0)));
+}
+
+#[test]
 fn a_moved_part_keeps_its_view_and_one_that_changed_is_drawn_again() {
     let mut c = cabinet();
     c.export();

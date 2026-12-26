@@ -27,10 +27,10 @@ for every project. The steps a person follows are in the user guide
 | Entry | Effect | What it does |
 | --- | --- | --- |
 | `import` | edit | Reads a panel exchange file from the approved folder: `file`, its path there, or with none the newest in `index.json`. Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, an entry of another enclosure, a device on a rail the file does not hold, a size below zero, or anything on a face other than the plate and the door. Keeps the data [in the design](#what-the-design-keeps) and touches nothing in 3D. One undo step, or none when ECAD has nothing new. Returns `new`, `gone_from_ecad` and `retagged`. |
-| `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, and the list read again either way; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new. |
+| `import-refresh` | edit | The person's button **Import/Refresh**, which asks nothing. In a design that holds a panel: `import` of that panel's own file when it is there, the list read again either way, and [the tags in 3D](#tags-in-3d) put right; without the file the message says the export was not found. In one that holds none: `import` of the panel clicked in the list, or of the only one waiting, and with several the list of them. No undo step when ECAD has nothing new and every tag is right. |
 | `import-text` | edit | For agents and scripts, and in no menu: as `import`, from the file's content (`exchange`, as an object or as text). |
-| `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
-| `panels` | edit | The ribbon's **Panels**, a form with two ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, and **Messages**, with all that the last run said. One left out stays as chosen last. Returns both ticks. Nothing in the design changes. |
+| `refresh` | edit | For agents, and in no menu. Fills the list and returns it: `cabinet` (the plate, the door and the enclosure) and `devices`, each with `assigned`, `drawn` and `parts` (the components that are it), and the parts that are nothing of this export. In a design with no panel it lists the panels waiting. It changes nothing but [tags in 3D](#tags-in-3d) that are not right; it is an `edit` because only such an entry may ask for the folder's path and keep what it said for **Messages**. |
+| `panels` | edit | The ribbon's **Panels**, a form with three ticks: shows or hides the panel **Devices**, whose list it fills as `refresh` does, **Messages**, with all that the last run said, and [the tags in 3D](#tags-in-3d). One left out stays as it is. Returns all three. Only the tags change the design: one undo step when they do. |
 | `goto` | edit | A click on a row, or an agent's `device` (its tag, its id, or `plate`, `door`, `enclosure`). On a group's row it opens or closes the group and does nothing else. It keeps the row for the ribbon's buttons, selects the part and [shows it from the front](#going-to-a-part). |
 | `assign` | edit | For agents, and in no menu. Makes the component selected in 3D the part of the row clicked. Every other part that was the device loses it ([assigning](#assigning)). One undo step. |
 | `unassign` | edit | For agents, and in no menu. Takes the device of the row clicked off its part. One undo step. |
@@ -265,6 +265,20 @@ returns the same declaration, as SolidCraft compares the two; it is written out 
   description. So a title is the label and what the button does, and a description says what to pick first, with the words for agents last.
 - **No menu on a row.** SolidCraft gives a plugin's table a click and a double-click, and no right click.
 
+### Tags in 3D
+
+With **Tags in 3D** ticked in **Panels**, each assigned device has its tag at its part in the 3D view: a note of SolidCraft's own (`tags.rs`). They are off until asked for. The cabinet's own parts have none.
+
+- **Where.** At the middle of the front of the part's box. SolidCraft draws a note as a box of text with a line to its point. The box faces the screen and is never covered, not even by a part before it. Its text size cannot be set, so
+  zoomed out the boxes of narrow devices side by side cover each other in part.
+- **Kept right.** SolidCraft moves no note with a part. So each run that reads the list again or changes what is assigned (`import`, `refresh`, `assign`, `unassign`, `auto-assign`, `make-box` and the buttons over them) puts text and place right,
+  also of a tag the person changed or deleted. It writes only what differs, in the run's own undo step.
+- **Hidden with its part.** Going to a part hides the tags of what it hides, in the same step. What a person hides by hand, the next of those runs follows.
+- **On or off** is kept in the design, with the id of each device's note. An undo takes the notes and that record back together. Off deletes the notes.
+- **The person's own notes** are never touched: a tag is known by the id kept, not by its text, and SolidCraft gives no id twice.
+- **A design takes 1000 notes.** What finds no room is said in the message, and the rest of the run stands.
+- They are in neither the part views nor the panel drawing, which are drawn from bodies. An end-to-end test holds the file the same to the byte.
+
 Parts may be hidden or sorted into browser folders: `export` takes them all the same.
 
 An agent with SolidCraft's MCP server calls `plugin.inspect` on the package folder, then `plugin.run` with the
@@ -275,11 +289,12 @@ folder, so `export` refuses it: import it from the file to export it back.
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, the panels waiting, the list, assigning by hand and by name, boxes, going to a part, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, which face a device stands on, the panels waiting, the list, assigning by hand and by name, boxes, going to a part, the tags in 3D, the part views and whether a shape changed, the panel drawing file against the example of its page, and the entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - **There and back**, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package and drives ECAD's `ecad-mcp` (as an agent) and
   `solidcraft-cli mcp --headless`. A cabinet is drawn first; the panel is imported, assigned by hand and by name, and goes to ECAD and back as often as an engineer exports it, with moves,
   new devices and new tags on either side, and both programs closed and opened between.
+- **Tags in 3D**, end to end, in the same set: the drawing file is the same with and without them, each button makes one undo step when a tag changes and none otherwise, and a note of the person's own stays.
 - **Export**, end to end, in the same set: a panel with a recess in two contactors, a button through the door and a cut-out is exported and read
   by ECAD's own reader, exported again with the same bytes, and exported with one contactor moved. A second assigns a device to a part drawn by hand and lying on its side, exports it, moves it and exports it again. Another exports 150 devices of 40 sizes with 48 holes each
   and holds the run to half of what SolidCraft allows.

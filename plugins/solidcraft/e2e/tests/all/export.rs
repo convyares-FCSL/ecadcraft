@@ -23,7 +23,7 @@ pub(crate) fn ok<T>(r: Result<T, String>) -> T {
 }
 
 /// A folder of the test's own, with `sub` for the project, and the parts of a drawing left there taken away.
-fn folder(name: &str, sub: &str) -> PathBuf {
+pub(crate) fn folder(name: &str, sub: &str) -> PathBuf {
     let dir = e2e_dir().join(name);
     std::fs::create_dir_all(dir.join(sub)).unwrap();
     for f in ["panel.ecad".to_string(), "panel.ecad.lock".into(), format!("{sub}/+CP1.panel-drawing.json")] {
@@ -32,7 +32,7 @@ fn folder(name: &str, sub: &str) -> PathBuf {
     dir
 }
 
-fn ecad_in(dir: &Path, program: &Path) -> Mcp {
+pub(crate) fn ecad_in(dir: &Path, program: &Path) -> Mcp {
     let (project, root) = (dir.join("panel.ecad"), dir.to_str().unwrap());
     let args = ["--automation-read-root", root, "--automation-write-root", root, "--write", "--create", project.to_str().unwrap()];
     ok(Mcp::start("ecad-mcp", program, &args, &dir.join("ecad-mcp.log")))

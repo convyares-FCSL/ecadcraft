@@ -12,5 +12,6 @@ mod panel_drawing;
 mod scan;
 mod shapes;
 mod standing;
+mod tags;
 mod views;
 mod waiting;
