@@ -6,7 +6,7 @@
 //!   still readable.
 //! - An object that is not one of our shapes is named in words, for the caller to count or refuse.
 //! - [`read`] makes a whole drawing: its layers, line types, text styles, blocks, groups and model space. It
-//!   refuses a file with an object it cannot keep, by name.
+//!   refuses a file with an object it cannot keep, by name. A blank area is as it was before we wrote it ([`dxf_area`]).
 //!
 //! How an object's own plane, a mirrored text or a tilted line is placed follows CADCraft's DXF reader
 //! (`crates/io/src/dxf_read`, MIT or Apache-2.0).
@@ -22,7 +22,7 @@ use craft_dxf::{DxfError, Tag as DxfTag};
 use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{
     Arc as ArcShape, Block, Circle, Common, Drawing, Entity, EntityKind, Group, HAlign, HVal, Handle, Insert, Layer, Line, Linetype, Lineweight,
-    LwPolyline, Point, Solid, Text, TextStyle, Transparency, VAlign, Wipeout,
+    LwPolyline, Point, Solid, Text, TextStyle, Transparency, VAlign,
 };
 use ecad_canvas::geom::{PolyVertex, Vec2, Vec3};
 use ecad_model::geometry::units::{Degrees, Radians};
@@ -30,6 +30,7 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use super::curves::{Ellipse, Paragraph, Spline};
 use super::dxf::unreadable;
 use crate::ProjectError;
+use crate::export::dxf_area;
 
 use std::f64::consts::{PI, TAU};
 
@@ -188,12 +189,7 @@ pub fn shape(e: &m::Entity) -> Result<Shape, &'static str> {
         m::EntityKind::Hatch(_) => return Err("hatches"),
         m::EntityKind::Dimension(_) => return Err("dimensions"),
         m::EntityKind::Image(_) => return Err("images"),
-        // A picture without a file: its outline is in pixels from the middle of the top left one, y down.
-        m::EntityKind::Wipeout(i) => {
-            let (o, u, v) = (vec(i.insert).xy(), vec(i.u).xy(), vec(i.v).xy());
-            let at = |[x, y]: &[f64; 2]| o + u * (x + 0.5) + v * (0.5 - y);
-            EntityKind::Wipeout(Wipeout { boundary: i.clip.iter().map(at).collect() })
-        }
+        m::EntityKind::Wipeout(i) => EntityKind::Wipeout(dxf_area::area(i)),
         m::EntityKind::Leader(_) | m::EntityKind::MLeader(_) => return Err("leaders"),
         m::EntityKind::Table(_) => return Err("tables"),
         _ => return Err("other shapes"),
@@ -375,13 +371,20 @@ fn common(c: &m::Common) -> Common {
 /// The objects of a file, each with a handle no other has.
 struct Handles {
     taken: HashSet<u64>,
+    areas: dxf_area::Reader,
 }
 
 impl Handles {
-    fn entity(&mut self, d: &mut Drawing, e: &m::EntityRecord<'_>) -> Result<Entity, ProjectError> {
-        let e = m::Entity::read(e);
+    fn entities<'a>(&mut self, d: &mut Drawing, records: impl Iterator<Item = &'a m::EntityRecord<'a>>) -> Result<Vec<Entity>, ProjectError> {
+        let read = records.map(|e| self.entity(d, e)).collect::<Result<Vec<_>, _>>()?;
+        Ok(dxf_area::with_lines(read))
+    }
+
+    /// `e`, and whether the lines of a blank area should follow it.
+    fn entity(&mut self, d: &mut Drawing, record: &m::EntityRecord<'_>) -> Result<(Entity, bool), ProjectError> {
+        let e = m::Entity::read(record);
         let refused = |what: &str| unreadable(&format!("it holds {what}, which a page cannot keep"));
-        let kind = match shape(&e).map_err(refused)? {
+        let mut kind = match shape(&e).map_err(refused)? {
             Shape::Drawn(kind) => kind,
             other => return Err(refused(other.words())),
         };
@@ -391,7 +394,11 @@ impl Handles {
             self.taken.insert(h.0);
             h
         });
-        Ok(Entity { handle, common: common(&e.common), kind })
+        let mut lines_follow = false;
+        if let (EntityKind::Wipeout(w), m::EntityKind::Wipeout(i)) = (&mut kind, &e.kind) {
+            (*w, lines_follow) = self.areas.read(i, record.tags);
+        }
+        Ok((Entity { handle, common: common(&e.common), kind }, lines_follow))
     }
 }
 
@@ -408,17 +415,16 @@ pub fn read(bytes: &[u8]) -> Result<Drawing, ProjectError> {
     // New handles start above every handle of the file.
     let used = tags.iter().filter(|t| t.code == 5).filter_map(|t| m::parse_handle(&t.str())).max().unwrap_or(0);
     d.handseed = d.handseed.max(used.saturating_add(1));
-    let mut handles = Handles { taken: HashSet::new() };
-    for e in doc.entities.iter().filter(|e| !e.paper_space()) {
-        let e = handles.entity(&mut d, e)?;
+    let mut handles = Handles { taken: HashSet::new(), areas: dxf_area::Reader::of(&doc) };
+    for e in handles.entities(&mut d, doc.entities.iter().filter(|e| !e.paper_space()))? {
         d.model.push(e);
     }
     for b in doc.blocks.iter().filter(|b| !b.name.is_empty() && !is_space(b.name)) {
         let mut block = Block::new(b.name);
         block.base = vec(b.base());
         block.description = b.description().unwrap_or_default();
-        for e in &b.entities {
-            block.entities.push(handles.entity(&mut d, e)?);
+        for e in handles.entities(&mut d, b.entities.iter())? {
+            block.entities.push(e);
         }
         d.blocks.insert(b.name.to_string(), Arc::new(block));
     }

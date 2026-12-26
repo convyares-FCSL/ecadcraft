@@ -59,9 +59,9 @@ fn shapes() -> Vec<EntityKind> {
         polyline(&[(0.0, 0.0, 0.0, 1.0, 1.0), (20.0, 0.0, 0.6, 1.0, 3.0), (20.0, 15.0, 0.0, 3.0, 0.0), (1.0, 1.0, 0.0, 0.0, 0.0)], false, 0.0),
         polyline(&[(0.0, 0.0, 0.0, 0.0, 0.0), (20.0, 0.0, 0.0, 0.0, 0.0), (20.0, 0.0, 0.0, 0.0, 0.0), (0.5, 1.5, 0.0, 0.0, 0.0)], true, 1.5),
         polyline(&[(4.0, 4.0, 0.0, 0.0, 0.0)], false, 1.0),
-        EntityKind::Wipeout(Wipeout { boundary: square.to_vec() }),
-        EntityKind::Wipeout(Wipeout { boundary: bow.to_vec() }),
-        EntityKind::Wipeout(Wipeout { boundary: Vec::new() }),
+        EntityKind::Wipeout(Wipeout::new(square.to_vec())),
+        EntityKind::Wipeout(Wipeout::new(bow.to_vec())),
+        EntityKind::Wipeout(Wipeout::new(Vec::<Vec2>::new())),
         EntityKind::Solid(Solid { corners: [v(0.0, 0.0), v(6.0, 0.0), v(1.0, 3.0), v(5.0, 4.0)] }),
         EntityKind::Text(Text {
             insert: v(2.0, 2.0),
