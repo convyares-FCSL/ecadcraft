@@ -41,6 +41,7 @@
 pub mod derive;
 pub mod jumper_bars;
 pub mod number_pattern;
+pub mod potential_names;
 pub mod source;
 pub mod supply;
 pub mod wire_order;
@@ -506,6 +507,9 @@ impl Connectivity {
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }
             | Op::SetBomOrder { .. }
+            | Op::CreateReport { .. }
+            | Op::DeleteReport { .. }
+            | Op::ModifyReport { .. }
             | Op::CreateOutputSet { .. }
             | Op::DeleteOutputSet { .. }
             | Op::ModifyOutputSet { .. }

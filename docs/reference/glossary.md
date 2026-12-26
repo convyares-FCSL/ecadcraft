@@ -36,7 +36,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **device** | A real part with a tag (`-K01`), its properties (description, manufacturer, manufacturer part number, location `+`, function `=`), its type (`DeviceType`: power supply, protection, switching, …) and its connection points. A device without a tag (an outline converted with **Convert to Component**) is listed under "No tag". In code: `Device`. |
 | **symbol** | The drawing of a device, or part of one, on a page: a coil, a contact, a terminal block. One device can be drawn by several symbols on several pages (`-K01`'s coil on page 2, its contacts on pages 2 and 3). |
 | **representation** | The model's link between a subject (a device, a conductor, a cable) and what draws it on one page: a symbol, a drawn outline, a wire's route, a cable's slash or reference. |
-| **definition** | A symbol's shape and its connection points, embedded in the project (81 symbols come built in). |
+| **definition** | A symbol's shape and its connection points, embedded in the project (82 symbols come built in). |
 | **change-over contact** | A contact with a common, a normally-closed and a normally-open point: `-K01:11`/`12`/`14`. |
 | **switch-disconnector** | A switch worked by hand that also isolates: the main isolator (`-Q01`). Search finds it as "isolator" or "main switch". |
 | **motor circuit breaker** | A breaker set to a motor's current within its range, which also trips on overload (`-Q12`, `2.5–4 A, 50 kA`). "MPCB" is acceptable where space is tight. |
@@ -105,7 +105,7 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **level** (of a designation) | One location or function of the tree, named by its own code (`+CP1`). At most 8 levels deep. A terminal block's level is another thing (below). |
 | **revision cloud** | A closed outline of arcs round a change, with a triangle that names the revision it marks. |
 | **location box** | A dashed rectangle or closed polyline labelled `+…` (a function box: dash-dot, `=…`) on a page. It proposes its location or function for the symbols placed or moved into it; it never changes a device by itself. Innermost wins. |
-| **report** | A table derived from the project (BOM, wire report, cable report), shown and exported as CSV, never stored. |
+| **report** | A table derived from the project (BOM, wire list, cable schedule). Its rows are never stored. What a wire list shows (`Report`: columns, filter, sort, group and place) is stored once it is changed from the ready-made one. |
 | **Print Book** | One PDF of every page (or a folder, or a page list) in book order, generated pages included. |
 
 ## Terminal strips and cables
@@ -154,16 +154,16 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC node, a power supply's input, or any device with a typed current drawn. |
 | **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
 | **rating** | — | The figure the manufacturer gives for a device, as typed: its rated current, power or voltage. What it gives in its place is worked out from it. |
-| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a source can give, or an enclosure can lose, for as long as it is asked: a source's rated current, derated where typed; an enclosure's W/K together times (inside limit − ambient). |
+| **capacity** (A, W; a backplane's in mA) | `SourceBudget::capacity`, `EnclosureBudget::capacity` | What a conductor can carry, or a source can give, for as long as it is asked: a wire's or a cable's, as its rating works it out; a source's rated current, derated where typed. Of an enclosure, the heat it can lose: its W/K together times (inside limit − ambient). |
 | **current drawn** (A; from a backplane in mA) | `current_drawn` | What a load takes when running. Of a source, a wire or a cable: what the loads on it take together, after diversity, in the most loaded line. |
-| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity. |
+| **load** (%) | `load()` | The current drawn against the capacity; of an enclosure, its heat loss against its capacity: **heat load (%)** in the Panels list. |
 | **heat loss** (W) | `heat_loss` | The heat a device gives off: typed at its rated load, from its datasheet, and scaled to its load where that is known. Of an enclosure: its devices' together. |
 | **inrush** (A) | `inrush` | The short current at switch-on, the whole of it. Of a source: the current drawn while its largest load switches on, or all of them when the project says so. |
 | **boost** (A) | `PowerValues::boost` | What a source gives for a short time above its rating. |
 | **spare** (A) | — | Capacity minus current drawn. |
 | **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
 | **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
-| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). Power walks only line potentials and those with no kind. |
+| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). A DC line's voltage has its sign, and a return is at 0 V. The kind and the voltage are filled in from the name when a potential is made. Power walks only line potentials and those with no kind. |
 | **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
 | **power values** | `PowerValues` | The power part of a device's datasheet values: heat loss, current drawn, inrush, boost, derating, a fan's airflow or a heater's power, its diversity group. |
 

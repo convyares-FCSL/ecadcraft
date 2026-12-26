@@ -53,9 +53,10 @@ devices. Text that does not read as a rating is a note, not a rating: the row qu
 nearest ones back through terminals, plugs, cables, contactors and other contacts, overload relays, breakers and fuses. A row comes when:
 
 - its rated voltage is further from the supply's than the tolerance, in percent of the supply's voltage. A three-phase motor goes by
-  the voltage between lines; a single-phase one by the voltage to the neutral, or between lines when it is connected to two;
+  the voltage between lines; a single-phase one by the voltage to the neutral, or between lines when it is connected to two; a DC
+  one by the DC supply's voltage, `-24 V DC` counting as 24 V;
 - it is not rated for the supply's frequency, give or take 0.5 Hz. `50/60 Hz` is rated for both, `47–63 Hz` for all between;
-- it is a three-phase motor on a single-phase supply, or any motor on a DC one;
+- it is a three-phase motor on a single-phase supply, an AC motor on a DC one, or a DC motor on an AC one;
 - the supply does not say the voltage it needs, such as the one to the neutral.
 
 **What it leaves out.**
@@ -72,9 +73,9 @@ nearest ones back through terminals, plugs, cables, contactors and other contact
 
 **Fine.** 415 V on a 400 V supply: 15 V off, and 5 % of 400 V is 20 V. **Not fine.** 230 V on it: `-M1 is rated 230 V; its supply
 gives 400 V line-to-line, L1 (400/230 V 3~ 50 Hz)`. It says the same with a breaker, a contactor, an overload relay and a cable between
-the lines and the motor.
+the lines and the motor. A **Motor, DC** rated 24 V on `24V` is fine; a single-phase motor there is not: `-M2 is on a DC supply, 24V (24 V DC)`.
 
-**To put it right.** Correct the motor's rating or its connection (star or delta), or the supply in **Wiring ▸ Potentials**.
+**To put it right.** Correct the motor's rating or its connection (star or delta), draw a DC motor with **Motor, DC**, or the supply in **Wiring ▸ Potentials**.
 
 **Settings.** **Motor voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Rating**.
 

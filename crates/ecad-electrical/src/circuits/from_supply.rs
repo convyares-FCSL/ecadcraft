@@ -22,6 +22,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
+use super::paths::Paths;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, LocationId, NetKey, Node as On, WireId};
 
 use super::RatedSubject;
@@ -359,6 +360,7 @@ pub struct FromSupply {
 impl FromSupply {
     /// To every point on the way to the nets `to`, with the own figure of each wire and cable from `own`.
     pub fn new(doc: &Document, tree: &LoadTree, to: &BTreeSet<NetKey>, own: &mut dyn FnMut(RatedSubject) -> Own) -> FromSupply {
+        let doc = &Paths::new(doc);
         let mut fed: BTreeMap<&SourceKey, Vec<&SourceKey>> = BTreeMap::new();
         for (k, (_, walk)) in &tree.sources {
             walk.branches.iter().for_each(|b| fed.entry(b).or_default().push(k));
@@ -499,7 +501,7 @@ impl Known<'_> {
 type Entries = BTreeMap<ConnectionPointId, Way>;
 
 struct Summing<'a, 'o> {
-    doc: &'a Document,
+    doc: &'a Paths<'a>,
     directions: Directions<'a>,
     known: Known<'o>,
     out: FromSupply,

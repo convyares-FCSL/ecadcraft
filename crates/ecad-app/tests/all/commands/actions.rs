@@ -171,6 +171,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "bomitem",
     "bomorder",
     "bomsetup",
+    "report",
+    "reportremove",
     "outputset",
     "outputsetremove",
     "article",

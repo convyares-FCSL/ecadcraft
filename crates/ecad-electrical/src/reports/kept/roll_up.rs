@@ -12,7 +12,7 @@ impl ReportModels {
     /// The location the BOM lists what is at `location` under: the location itself, or the one above it at the level the BOM
     /// is rolled up to.
     pub(super) fn listed_at<'a>(&self, location: Option<&'a str>) -> Option<&'a str> {
-        location.map(|l| self.view.setup.roll_up.place(l))
+        location.map(|l| crate::defaults::bom::place(self.view.setup.roll_up, l))
     }
 
     fn is_rolled_up(&self) -> bool {

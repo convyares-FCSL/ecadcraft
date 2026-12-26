@@ -1,0 +1,267 @@
+//! `report` and `reportremove`: the project's reports ([`ecad_model::objects::report`]).
+//!
+//! # Semantics
+//! - A report is said by its id or its name, without case. No two reports have one name.
+//! - A ready-made report is changed like any other: the project then stores it, and one changed back to what is shipped, or
+//!   removed, is the ready-made one again.
+//! - Only what is given changes. Nothing is refused because pages show the report: they show it as it is now, and a page whose
+//!   report is gone says so.
+//!
+//! This module works no rows out: `wirelist`, the pages and `release` do ([`crate::reports::kept`]).
+
+use std::borrow::Cow;
+
+use ecad_model::objects::report::{
+    self, Choices, FilterLine, GroupLine, Lists, MAX_SORT, Place, READY_MADE, Report, ReportColumn, ReportName, RollUp, SortLine, WIRE_LIST,
+    WireColumn,
+};
+use ecad_model::{Document, LocationId, Op, ReportId, Word};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::CmdError;
+use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request};
+use crate::locations::designations::{self, Aspect};
+
+/// The reports there are: the ready-made ones, then the project's own by name.
+pub fn in_order(doc: &Document) -> Vec<(ReportId, Cow<'_, Report>)> {
+    let mut own: Vec<_> = doc.reports().iter().filter(|(id, _)| !READY_MADE.contains(id)).map(|(id, r)| (*id, Cow::Borrowed(r))).collect();
+    own.sort_by_cached_key(|(id, r)| (r.name.to_string().to_lowercase(), *id));
+    READY_MADE.into_iter().filter_map(|id| Some((id, report::report(doc, id)?))).chain(own).collect()
+}
+
+fn named<'a>(doc: &'a Document, name: &str) -> Option<(ReportId, Cow<'a, Report>)> {
+    in_order(doc).into_iter().find(|(_, r)| r.name.as_str().eq_ignore_ascii_case(name))
+}
+
+/// The report `said` names, by its id or its name.
+///
+/// # Errors
+/// No such report, with the names there are.
+pub fn find<'a>(doc: &'a Document, said: &str) -> Result<(ReportId, Cow<'a, Report>), CmdError> {
+    let said = said.trim();
+    let by_id = ReportId::parse(said).and_then(|id| Some((id, report::report(doc, id)?)));
+    by_id.or_else(|| named(doc, said)).ok_or_else(|| {
+        let names: Vec<String> = in_order(doc).iter().map(|(_, r)| r.name.to_string()).collect();
+        CmdError::refused(format!("There is no report {said:?}; there are {}.", names.join(", ")))
+    })
+}
+
+/// `name`, or with the first number that makes it no other report's.
+fn free_name(doc: &Document, name: &str) -> Result<ReportName, CmdError> {
+    let numbered = (2u32..).map(|n| format!("{name} {n}"));
+    let free = std::iter::once(name.to_string()).chain(numbered).find(|n| named(doc, n).is_none()).unwrap_or_default();
+    ReportName::new(&free).map_err(|e| CmdError::input(e.to_string()))
+}
+
+/// The place a report is of, said to `report`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaceParam {
+    /// The whole project.
+    Project,
+    /// This location and all in it: the wires with both ends in it. A code (`+CP1`) or a location's key.
+    Location(String),
+    /// The wires that run from one cabinet to another in no cable.
+    BetweenCabinets,
+}
+
+/// Makes a report, or changes one: its columns, which rows it lists, their order, their headings and the place it is of. The
+/// pages that show it and a release's files change with it; the lists on screen do not. Only what is given changes. One
+/// transaction.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReportParams {
+    /// The report to change, by its id or name (default: a new report). `Wire list` and `Wires between cabinets` are there in
+    /// every project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// For a new report: the report it starts as (default `Wire list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// Its name, at most 40 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its columns, the whole list in order, each once: `{"field": "wire_number"}`, with a `heading` to call it something else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Vec<ReportColumn<WireColumn>>>,
+    /// Which rows it lists: lines that must all hold, the whole list (`[]`: every row), such as
+    /// `{"field": "cross_section", "test": {"is": "0.75"}}`. The tests are `is`, `is_not`, `contains`, `is_blank` and
+    /// `is_not_blank`. A field need not be one of its columns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Vec<FilterLine<WireColumn>>>,
+    /// What its rows are sorted by, the first first, at most three, the whole list: `{"field": "from", "descending": true}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<Vec<SortLine<WireColumn>>>,
+    /// Put its rows under headings, one for each value of a field: `{"field": "from_device"}`, with `"new_sheet": true` for
+    /// each heading on a sheet of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupLine<WireColumn>>,
+    /// Take its headings off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_group: bool,
+    /// The place it is of: `"project"`, `{"location": "+CP1"}` or `"between_cabinets"`.
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub place: Option<PlaceParam>,
+    /// The level its locations are rolled up to: `all`, or `1` to `8`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roll_up: Option<RollUp>,
+}
+
+/// What `report` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReportChanged {
+    /// The report.
+    pub report: ReportId,
+    /// Its name now.
+    pub name: String,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for ReportChanged {}
+
+/// `report`: makes or changes a report.
+pub enum ReportCmd {}
+impl Request for ReportCmd {
+    const ID: &'static str = "report";
+    type Params = ReportParams;
+    type Reply = ReportChanged;
+}
+
+/// The choices `c` with what is given.
+fn choices(p: &ReportParams, c: Choices<WireColumn>) -> Result<Choices<WireColumn>, CmdError> {
+    if let Some(columns) = &p.columns {
+        if columns.is_empty() {
+            return Err(CmdError::input("A report has at least one column."));
+        }
+        let mut seen: Vec<WireColumn> = Vec::new();
+        for c in columns {
+            if seen.contains(&c.field) {
+                return Err(CmdError::input(format!("Column `{}` is there twice.", c.field.word())));
+            }
+            seen.push(c.field);
+        }
+    }
+    if p.sort.as_ref().is_some_and(|s| s.len() > MAX_SORT) {
+        return Err(CmdError::input(format!("A report is sorted by at most {MAX_SORT} columns.")));
+    }
+    if p.group.is_some() && p.no_group {
+        return Err(CmdError::input("Give `group` or `no_group`, not both."));
+    }
+    Ok(Choices {
+        columns: p.columns.clone().unwrap_or(c.columns),
+        filter: p.filter.clone().unwrap_or(c.filter),
+        sort: p.sort.clone().unwrap_or(c.sort),
+        group: if p.no_group { None } else { p.group.clone().or(c.group) },
+    })
+}
+
+impl ReportParams {
+    /// The report `was` with what is given here.
+    fn apply(&self, doc: &Document, own: Option<ReportId>, was: Report) -> Result<Report, CmdError> {
+        let name = match self.name.as_deref().map(str::trim) {
+            None => was.name,
+            Some(n) => {
+                let name = ReportName::new(n).map_err(|e| CmdError::input(format!("A report's name: {e}")))?;
+                if in_order(doc).iter().any(|(id, r)| Some(*id) != own && r.name.as_str().eq_ignore_ascii_case(n)) {
+                    return Err(CmdError::refused(format!("Another report is called {name}.")));
+                }
+                name
+            }
+        };
+        let place = match &self.place {
+            None => was.place,
+            Some(PlaceParam::Project) => Place::Project,
+            Some(PlaceParam::BetweenCabinets) => Place::BetweenCabinets,
+            Some(PlaceParam::Location(said)) => {
+                let entry = designations::lookup(doc, Aspect::Location, said)?;
+                let id = entry.and_then(|e| designations::raw(&e.key)).map(LocationId);
+                Place::Location(id.ok_or_else(|| CmdError::refused(format!("There is no location {said}.")))?)
+            }
+        };
+        let Lists::Wires(wires) = was.lists;
+        Ok(Report { name, lists: Lists::Wires(choices(self, wires)?), place, roll_up: self.roll_up.unwrap_or(was.roll_up) })
+    }
+}
+
+/// The ops that make report `id` be `after`.
+fn write(doc: &Document, id: ReportId, after: Report) -> Vec<Op> {
+    let shipped = report::ready_made(id);
+    match doc.reports().get(&id) {
+        Some(before) if *before == after => Vec::new(),
+        Some(before) if shipped.as_ref() == Some(&after) => vec![Op::DeleteReport { id, report: before.clone() }],
+        Some(before) => vec![Op::ModifyReport { id, before: before.clone(), after }],
+        None if shipped.as_ref() == Some(&after) => Vec::new(),
+        None => vec![Op::CreateReport { id, report: after }],
+    }
+}
+
+impl Generic for ReportCmd {
+    const TITLE: &'static str = "Report";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: ReportParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportChanged>, CmdError> {
+        let doc = cx.doc;
+        let Some(said) = &p.report else {
+            let from = p.copy.clone().unwrap_or_else(|| WIRE_LIST.hex());
+            let mut new = find(doc, &from)?.1.into_owned();
+            let room = ecad_model::naming::text::clip(new.name.as_str(), 30).to_string();
+            new.name = free_name(doc, &format!("{room} copy"))?;
+            let report = p.apply(doc, None, new)?;
+            let id: ReportId = cx.ids.fresh();
+            let name = report.name.to_string();
+            let reply = ReportChanged { report: id, message: format!("Made report {name}."), name, changed: true };
+            return Ok(Outcome::edit("New report", vec![Op::CreateReport { id, report }], reply).echo_message());
+        };
+        if p.copy.is_some() {
+            return Err(CmdError::refused("`copy` is for a new report: leave `report` out."));
+        }
+        let (id, was) = find(doc, said)?;
+        let after = p.apply(doc, Some(id), was.into_owned())?;
+        let name = after.name.to_string();
+        let ops = write(doc, id, after);
+        let changed = !ops.is_empty();
+        let message = if changed { format!("Changed report {name}.") } else { format!("Report {name} is so already.") };
+        Ok(Outcome::edit_if_any("Report", ops, ReportChanged { report: id, name, changed, message }).echo_message())
+    }
+}
+
+/// Removes a report. A ready-made one is as shipped again. The pages that showed it stay, and say that it is gone. One
+/// transaction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReportremoveParams {
+    /// The report, by its id or name.
+    pub report: String,
+}
+
+/// `reportremove`: removes a report.
+pub enum Reportremove {}
+impl Request for Reportremove {
+    const ID: &'static str = "reportremove";
+    type Params = ReportremoveParams;
+    type Reply = ReportChanged;
+}
+
+impl Generic for Reportremove {
+    const TITLE: &'static str = "Remove Report";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: ReportremoveParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportChanged>, CmdError> {
+        let doc = cx.doc;
+        let (id, was) = find(doc, &p.report)?;
+        let name = was.name.to_string();
+        let shipped = READY_MADE.contains(&id);
+        let ops: Vec<Op> = doc.reports().get(&id).map(|r| Op::DeleteReport { id, report: r.clone() }).into_iter().collect();
+        let message = match (shipped, ops.is_empty()) {
+            (true, true) => format!("Report {name} is as shipped already."),
+            (true, false) => format!("Report {name} is as shipped again."),
+            (false, _) => format!("Removed report {name}."),
+        };
+        let changed = !ops.is_empty();
+        Ok(Outcome::edit_if_any("Remove report", ops, ReportChanged { report: id, name, changed, message }).echo_message())
+    }
+}

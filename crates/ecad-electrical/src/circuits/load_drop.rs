@@ -17,6 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::paths::Paths;
 use ecad_model::{DeviceId, Document, NetKey};
 
 use super::from_supply::{Dropped, FromSupply, Own};
@@ -90,6 +91,7 @@ fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&Source
         out.rows.extend(on.into_keys().map(|d| (d, None)));
         return out;
     }
+    let paths = &Paths::new(doc);
     let to: BTreeSet<NetKey> = on.values().flatten().copied().collect();
     let sums = FromSupply::new(doc, tree, &to, &mut |s| Own::of(kept.results.get(&s)));
     let limit = super::circuit::project_number(doc, &crate::defaults::rating::LOAD_VD_LIMIT);
@@ -108,7 +110,7 @@ fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&Source
         if dropped.percent <= limit {
             return None;
         }
-        super::supply::are_checked(doc, nets.iter().copied()).then(|| over(doc, d, &dropped, limit))
+        super::supply::are_checked(paths, nets.iter().copied()).then(|| over(doc, d, &dropped, limit))
     };
     out.rows.extend(on.iter().map(|(d, nets)| (*d, row(*d, nets))));
     out

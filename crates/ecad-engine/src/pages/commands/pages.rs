@@ -51,6 +51,9 @@ pub struct NewpageParams {
     /// The page type's ID or name, such as "schematic".
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub ty: Option<String>,
+    /// The report the page shows, by its id or name, such as "Wire list": a page of that report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
     /// A generated page's kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generated: Option<ecad_model::GenKind>,
@@ -133,7 +136,14 @@ impl Command for Newpage {
         if let Some(location) = params.location.clone() {
             return panel_page(params, &location, s);
         }
-        let kind = rules::new_page_kind(params.generated, params.style, params.strip)?;
+        let report = match &params.report {
+            None => None,
+            Some(said) => Some(in_project(s, |p, _, _| {
+                let (id, r) = ecad_electrical::reports::commands::report::find(p.ledger.document(), said)?;
+                Ok((id, r.name.to_string()))
+            })?),
+        };
+        let kind = rules::new_page_kind(params.generated, params.style, params.strip, report.as_ref().map(|(id, _)| *id))?;
         let default_title = match (kind.generated, kind.style) {
             (Some(ecad_model::GenKind::TerminalBlocks), Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic)) => {
                 ecad_electrical::terminal_strips::pages::TITLE
@@ -148,7 +158,11 @@ impl Command for Newpage {
                 _ => ecad_electrical::terminal_strips::pages::Style::Table,
             };
             let of_strip = kind.strip.and_then(|c| ecad_electrical::terminal_strips::pages::title_of_strip(p.ledger.document(), c, style));
-            let title = params.title.or(type_title).or(of_strip);
+            let title = params
+                .title
+                .or(type_title)
+                .or(of_strip)
+                .or(report.map(|(_, name)| ecad_electrical::language::Language::of(p.ledger.document()).say(&name).to_string()));
             let title = title.unwrap_or_else(|| ecad_electrical::language::Language::of(p.ledger.document()).say(default_title).to_string());
             // A new folder for it: added first, in the same transaction.
             let (folder, before) = match &params.new_folder {
@@ -177,8 +191,8 @@ impl Command for Newpage {
 
 /// `newpage {location}`: the location's panel layout page, opened (made first when it has none).
 fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<NewpageReply, CmdError> {
-    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() {
-        return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `strip` and `style`"));
+    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() || params.report.is_some() {
+        return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `report`, `strip` and `style`"));
     }
     let detail = match (params.rail, params.rails.clone(), params.area) {
         (None, None, None) => None,

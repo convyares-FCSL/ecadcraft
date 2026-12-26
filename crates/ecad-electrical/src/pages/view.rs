@@ -375,6 +375,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
             *out = PageSet::All;
         }
         Effect::Standard { .. } | Effect::FieldRule { .. } | Effect::CheckChoice | Effect::BomOrder | Effect::OutputSet => {}
+        Effect::Report => extend(out, doc.pages().iter().filter(|(_, p)| p.kind.report().is_some()).map(|(id, _)| *id)),
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Device { .. }
@@ -421,6 +422,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }

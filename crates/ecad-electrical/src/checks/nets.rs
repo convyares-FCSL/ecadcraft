@@ -1,5 +1,6 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
+use crate::circuits::paths::Paths;
 use ecad_model::naming::id::PotentialId;
 
 use super::*;
@@ -166,7 +167,7 @@ fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTre
     if !minimums.any() {
         return Default::default();
     }
-    let (potentials, passed) = crate::circuits::supply::feeding(doc, id);
+    let (potentials, passed) = crate::circuits::supply::feeding(&Paths::new(doc), id);
     let Some(least) = minimums.largest(potentials) else { return (Vec::new(), passed) };
     let row = |(w, size): (WireId, f64)| {
         let (page, at) = conductor_place(doc, w, None);
@@ -314,7 +315,9 @@ pub(crate) fn route_checks(doc: &Document, r: RouteId, grid: &Grid, tol: f64) ->
 
 /// The checks of conductor `c`: a colour of more than two colours, which no line is drawn in. `draws`: the project's wire
 /// wire types, read once by the caller's loop over conductors.
-pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::WireDraws, c: WireId) -> Vec<Check> {
+pub(crate) fn conductor_checks(
+    doc: &Document, draws: &crate::styles::wire::WireDraws, enclosures: &super::between_enclosures::Enclosures, c: WireId,
+) -> Vec<Check> {
     let mut out = Vec::new();
     if !doc.wires().contains_key(&c) {
         return out;
@@ -332,6 +335,7 @@ pub(crate) fn conductor_checks(doc: &Document, draws: &crate::styles::wire::Wire
             fix: None,
         });
     }
+    out.extend(super::between_enclosures::wire_check(doc, enclosures, c));
     out
 }
 

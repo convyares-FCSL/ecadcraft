@@ -33,6 +33,7 @@
 //! | `RemovePage` | the cables with a reference end on it (orphan) |
 //! | `CreateImage` / `ModifyImage` / `DeleteImage` and the ops of a placed image | the rows of lost pictures |
 //! | any op on an object holding stored values, or on what they are read against | its stored values ([`stored`]) |
+//! | a device's location, an enclosure, the tree of locations | the wires at the devices that are in another enclosure for it ([`between_enclosures`]) |
 //! | pages, layers, versions | nothing (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -52,6 +53,7 @@ use crate::commands::input::Point;
 use crate::wires::{self, ON_WIRE};
 use ecad_model::look::Look;
 
+mod between_enclosures;
 pub(crate) mod bought;
 pub mod cables;
 pub mod choice;
@@ -316,6 +318,7 @@ impl Check {
             | Kind::FrameSheetDiffers
             | Kind::CableEndOffPlan
             | Kind::CableEndPlaces
+            | Kind::WireBetweenEnclosures
             | Kind::NoGland
             | Kind::GlandUnsuited
             | Kind::CableBadValue
@@ -668,6 +671,8 @@ pub struct Scope {
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
     pub(crate) images: bool,
+    /// An enclosure, or the tree of locations: a location may be in another enclosure than before.
+    enclosures: bool,
     /// The holders of stored values to check again.
     stored: stored::Touched,
     /// What the project buys, its strips, its cores and its PLC nodes and slots.
@@ -704,6 +709,7 @@ impl Scope {
         self.panel |= other.panel;
         self.power |= other.power;
         self.images |= other.images;
+        self.enclosures |= other.enclosures;
         self.stored.all |= other.stored.all;
         self.stored.holders.extend(other.stored.holders);
         self.bought.extend(other.bought);
@@ -764,6 +770,7 @@ impl Scope {
                 self.cables.extend(doc.routes_at(t).flat_map(|r| doc.cables_on_route(r)));
                 self.old_nets.extend(conn.net_of_connection_point(t));
                 self.nodes.insert(ecad_model::Node::ConnectionPoint(t));
+                self.wires.extend(doc.ends_at(t).into_iter().map(|(w, _)| w));
             }
         }
     }
@@ -813,6 +820,7 @@ impl Scope {
                 self.connection_points.insert(*id);
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
+                self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
             }
             // Another definition may bridge other points.
             Effect::DeviceDefinition { id, .. } => {
@@ -844,6 +852,11 @@ impl Scope {
                 // A device given another place: its sub-parts with none of their own go with it.
                 if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
                     self.devices.extend(doc.all_sub_parts_of(*id));
+                }
+                // Where it is says which enclosure its wires end in, and those of its sub-parts.
+                if before.map(|d| (&d.location, &d.part_locations, &d.part_of)) != after.map(|d| (&d.location, &d.part_locations, &d.part_of)) {
+                    let placed = std::iter::once(*id).chain(doc.all_sub_parts_of(*id));
+                    self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                 }
                 self.component(doc, *id);
                 for (t, _) in doc.connection_points_of(*id) {
@@ -881,6 +894,8 @@ impl Scope {
                 // A device's location or function is where the
                 // cables at its points are drawn (`cable-end-off-plan`).
                 if crate::locations::designations::Aspect::of_property(key).is_some() {
+                    let placed = std::iter::once(*c).chain(doc.all_sub_parts_of(*c));
+                    self.wires.extend(placed.flat_map(|c| between_enclosures::wires_at(doc, c)));
                     for (t, _) in doc.connection_points_of(*c) {
                         for (w, _) in doc.ends_at(t) {
                             self.cables.extend(doc.cables_of(w));
@@ -1068,7 +1083,8 @@ impl Scope {
             // What it buys (`bought` above).
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
-            Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
+            Effect::Enclosure { .. } => self.enclosures = true,
+            Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The rows of lost pictures say what the images are called and where they are.
             Effect::Image { .. } | Effect::PlacedImage { .. } => self.images = true,
             // The project's default context for every device (rare).
@@ -1082,6 +1098,7 @@ impl Scope {
             // The objects storing an entry that reads otherwise, with their boxes.
             Effect::Designation { before, after } => {
                 use crate::locations::designations::{Aspect, changed_entries};
+                self.enclosures = true;
                 if let Some(b) = before.filter(|b| !after.is_some_and(|a| b.reads_as(a))) {
                     self.renamed.insert(b.code().as_str().trim_start_matches(['+', '=']).to_string());
                 }
@@ -1129,7 +1146,8 @@ impl Scope {
             | Effect::FieldRule { .. }
             | Effect::CheckChoice
             | Effect::BomOrder
-            | Effect::OutputSet => {}
+            | Effect::OutputSet
+            | Effect::Report => {}
         }
     }
 

@@ -2,6 +2,7 @@
 //! properties.
 
 use super::*;
+use crate::circuits::paths::Paths;
 
 /// Whether device tag `t` matches a search `query`: `-k` and `k1` find `-K01`,
 /// `-K10`…
@@ -313,7 +314,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
         location_from: loc.source.word().to_string(),
         representations: reps.into_iter().map(|(_, _, x)| x).collect(),
         connection_points: doc.connection_points_of(c).map(|(t, _)| DevicePoint { connection_point: t, label: label_of(doc, t) }).collect(),
-        rating_fields: rating_fields(&comp.device_type, crate::circuits::motor_figures::of(doc, c)),
+        rating_fields: rating_fields(&comp.device_type, crate::circuits::motor_figures::of(&Paths::new(doc), c)),
         tag: comp.tag,
     }
 }

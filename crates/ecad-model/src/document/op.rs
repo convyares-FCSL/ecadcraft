@@ -420,6 +420,22 @@ pub enum Op {
         before: Option<crate::objects::output_set::LeftOut>,
         after: Option<crate::objects::output_set::LeftOut>,
     },
+    /// A report made, or a ready-made one changed for the first time (then its whole record).
+    CreateReport {
+        id: crate::ReportId,
+        report: crate::objects::report::Report,
+    },
+    /// A report removed; a ready-made one is as shipped again.
+    DeleteReport {
+        id: crate::ReportId,
+        report: crate::objects::report::Report,
+    },
+    /// The choices of a report changed.
+    ModifyReport {
+        id: crate::ReportId,
+        before: crate::objects::report::Report,
+        after: crate::objects::report::Report,
+    },
     /// Type the Order qty of a BOM row, change it, or clear it (`None`: worked out). (Boxed: it keeps every op small.)
     SetBomOrder {
         row: Box<crate::objects::bom::BomRowId>,
@@ -596,6 +612,9 @@ impl Op {
             Op::CreateOutputSet { id, set } => Op::DeleteOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => Op::CreateOutputSet { id, set },
             Op::ModifyOutputSet { id, before, after } => Op::ModifyOutputSet { id, before: after, after: before },
+            Op::CreateReport { id, report } => Op::DeleteReport { id, report },
+            Op::DeleteReport { id, report } => Op::CreateReport { id, report },
+            Op::ModifyReport { id, before, after } => Op::ModifyReport { id, before: after, after: before },
             Op::SetOutputPage { id, page, before, after } => Op::SetOutputPage { id, page, before: after, after: before },
             Op::AddDesignation(e) => Op::RemoveDesignation(e),
             Op::RemoveDesignation(e) => Op::AddDesignation(e),
@@ -1222,6 +1241,18 @@ impl Op {
                     None => set.left_out.remove(page),
                 };
             }
+            Op::CreateReport { id, report } => {
+                absent(&doc.reports, *id, "report")?;
+                doc.reports.insert(*id, report.clone());
+            }
+            Op::DeleteReport { id, report } => {
+                holds(&doc.reports, *id, report, "report", checked)?;
+                doc.reports.remove(id);
+            }
+            Op::ModifyReport { id, before, after } => {
+                holds(&doc.reports, *id, before, "report", checked)?;
+                doc.reports.insert(*id, after.clone());
+            }
             Op::SetIgnore { finding, before, after } => {
                 if checked && doc.ignored.get(finding) != before.as_ref() {
                     return Err(pre(format!("whether a finding of {} is ignored differs from the recorded value", finding.check.name())));
@@ -1327,6 +1358,9 @@ impl Op {
             Op::DeleteOutputSet { .. } => "DeleteOutputSet",
             Op::ModifyOutputSet { .. } => "ModifyOutputSet",
             Op::SetOutputPage { .. } => "SetOutputPage",
+            Op::CreateReport { .. } => "CreateReport",
+            Op::DeleteReport { .. } => "DeleteReport",
+            Op::ModifyReport { .. } => "ModifyReport",
             Op::AddDesignation(_) => "AddDesignation",
             Op::RemoveDesignation(_) => "RemoveDesignation",
             Op::ModifyDesignation { .. } => "ModifyDesignation",

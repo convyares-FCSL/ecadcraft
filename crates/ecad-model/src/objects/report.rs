@@ -1,0 +1,301 @@
+//! Reports: a list ECAD knows with the choices made on it kept: what it lists, its columns, which rows, their order, their
+//! headings and the place it is of.
+//!
+//! # Semantics
+//! - A [`Report`] holds the choices alone. Its rows, its count and its sheets are worked out from the project whenever it is
+//!   shown, printed or written, and never stored. The screen, the page in the book and the files all read the same report.
+//! - What a report lists says which columns there are ([`Lists`]): a wire list cannot name a column of another list.
+//! - **Ready-made reports** ([`ready_made`]) are the same record, shipped filled in, each under an id that is the same in every
+//!   project. The project stores one only once it is changed; without its record it is as shipped ([`report`]).
+//! - The reports are kept in `Document.reports`: `CreateReport` and `DeleteReport` record a whole report, `ModifyReport` its
+//!   choices before and after. Deleting the record of a ready-made one brings back what is shipped.
+//! - A report names a location by its id, so it follows a new code. One that is no longer in the project lists nothing.
+//!
+//! This module excludes working the rows out (`ecad-electrical`'s `reports`).
+
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::Document;
+use crate::naming::id::{LocationId, ReportId};
+use crate::naming::text::Text;
+use crate::objects::fields::FieldId;
+
+/// A report's name.
+pub type ReportName = Text<40>;
+/// A column heading of a person's own.
+pub type ReportHeading = Text<40>;
+/// A value a row is compared with.
+pub type FilterValue = Text<200>;
+
+/// Most columns a report is sorted by.
+pub const MAX_SORT: usize = 3;
+
+crate::word_enum! {
+    /// A column of the wire list, by what it shows. Its word is its key in an agent's rows.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum WireColumn {
+        WireNumber,
+        From,
+        /// The device its From end lands on.
+        FromDevice,
+        FromLocation,
+        To,
+        /// The device its To end lands on.
+        ToDevice,
+        ToLocation,
+        CrossSection,
+        Colour,
+        Potential,
+        WireType,
+        /// The run length, in metres.
+        Length,
+        /// The cable it is a core of, or the terminal strip it is a wire bridge of.
+        Cable,
+        Core,
+        /// The ferrule its wire type names.
+        Ferrule,
+        Page,
+    }
+}
+
+impl WireColumn {
+    /// The column's header.
+    pub fn header(self) -> &'static str {
+        match self {
+            WireColumn::WireNumber => "Wire number",
+            WireColumn::From => "From",
+            WireColumn::FromDevice => "From device",
+            WireColumn::FromLocation => "From location",
+            WireColumn::To => "To",
+            WireColumn::ToDevice => "To device",
+            WireColumn::ToLocation => "To location",
+            WireColumn::CrossSection => FieldId::WireSize.label(),
+            WireColumn::Colour => "Colour",
+            WireColumn::Potential => "Potential",
+            WireColumn::WireType => FieldId::WireType.label(),
+            WireColumn::Length => "Length (m)",
+            WireColumn::Cable => "Cable",
+            WireColumn::Core => "Core",
+            WireColumn::Ferrule => "Ferrules",
+            WireColumn::Page => "Page",
+        }
+    }
+}
+
+crate::word_enum! {
+    /// The level of locations a report, or the BOM by location, is rolled up to: every location its own, or the locations
+    /// under one of that level read as that one.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum RollUp {
+        #[default]
+        All,
+        #[strum(serialize = "1")]
+        One,
+        #[strum(serialize = "2")]
+        Two,
+        #[strum(serialize = "3")]
+        Three,
+        #[strum(serialize = "4")]
+        Four,
+        #[strum(serialize = "5")]
+        Five,
+        #[strum(serialize = "6")]
+        Six,
+        #[strum(serialize = "7")]
+        Seven,
+        #[strum(serialize = "8")]
+        Eight,
+    }
+}
+
+impl RollUp {
+    /// The level it stops at, from 1; `None`: every one.
+    pub fn level(self) -> Option<usize> {
+        <RollUp as crate::Word>::ALL.iter().position(|r| *r == self).filter(|n| *n > 0)
+    }
+
+    /// Whether it is every location its own.
+    pub fn is_all(&self) -> bool {
+        *self == RollUp::All
+    }
+}
+
+/// How a row's value is compared. Capitals make no difference. A value that is not known is blank.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Test {
+    Is(FilterValue),
+    IsNot(FilterValue),
+    Contains(FilterValue),
+    IsBlank,
+    IsNotBlank,
+}
+
+/// One column shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReportColumn<C> {
+    pub field: C,
+    /// Its heading, where a person changed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<ReportHeading>,
+}
+
+/// One line of the filter: rows whose `field` passes `test`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilterLine<C> {
+    pub field: C,
+    pub test: Test,
+}
+
+/// One column the rows are sorted by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SortLine<C> {
+    pub field: C,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub descending: bool,
+}
+
+/// The column the rows are put under headings by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupLine<C> {
+    pub field: C,
+    /// Each heading starts a new sheet of the page.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_sheet: bool,
+}
+
+/// The choices made on a list whose columns are `C`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choices<C> {
+    /// The columns, in order.
+    pub columns: Vec<ReportColumn<C>>,
+    /// Lines that must all hold; left out while there is none.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub filter: Vec<FilterLine<C>>,
+    /// The columns sorted by, the first first: at most [`MAX_SORT`]; left out while there is none.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub sort: Vec<SortLine<C>>,
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupLine<C>>,
+}
+
+fn none<T>() -> Option<T> {
+    None
+}
+
+/// What a report lists, with the choices made on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lists {
+    /// Every wire from end to end. A busbar's runs are no wires to connect and are on no wire list.
+    Wires(Choices<WireColumn>),
+}
+
+/// The place a report is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// The whole project.
+    #[default]
+    Project,
+    /// This location and all in it. A wire is in it when both its ends are.
+    Location(LocationId),
+    /// What runs from one cabinet to another in no cable.
+    BetweenCabinets,
+}
+
+impl Place {
+    fn is_project(&self) -> bool {
+        *self == Place::Project
+    }
+}
+
+/// One report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ecad_merge_derive::Merge3)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    pub name: ReportName,
+    #[merge(with = crate::merge::report::lists)]
+    pub lists: Lists,
+    /// Where; left out while it is the whole project.
+    #[serde(default, skip_serializing_if = "Place::is_project")]
+    #[merge(label = "where")]
+    pub place: Place,
+    /// The level its locations are rolled up to; left out while every location is its own.
+    #[serde(default, skip_serializing_if = "RollUp::is_all")]
+    #[merge(label = "roll up to level")]
+    pub roll_up: RollUp,
+}
+
+/// The project's reports: those a person made and the ready-made ones that were changed.
+pub type Reports = BTreeMap<ReportId, Report>;
+
+/// The ready-made wire list: every wire, in the order a panel is wired.
+pub const WIRE_LIST: ReportId = ReportId(1);
+/// The ready-made list of the wires between two cabinets that are in no cable.
+pub const BETWEEN_CABINETS: ReportId = ReportId(2);
+/// Every ready-made report, in the order they are offered.
+pub const READY_MADE: [ReportId; 2] = [WIRE_LIST, BETWEEN_CABINETS];
+
+/// The name the ready-made report `id` is shipped with.
+pub fn shipped_name(id: ReportId) -> Option<&'static str> {
+    match id {
+        WIRE_LIST => Some("Wire list"),
+        BETWEEN_CABINETS => Some("Wires between cabinets"),
+        _ => None,
+    }
+}
+
+/// The ready-made report `id` as it is shipped.
+pub fn ready_made(id: ReportId) -> Option<Report> {
+    use WireColumn as W;
+    let wires = |place: Place, columns: &[WireColumn]| {
+        let choices = Choices {
+            columns: columns.iter().map(|c| ReportColumn { field: *c, heading: None }).collect(),
+            filter: Vec::new(),
+            sort: [W::FromLocation, W::From, W::To].map(|field| SortLine { field, descending: false }).to_vec(),
+            group: None,
+        };
+        Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists: Lists::Wires(choices), place, roll_up: RollUp::All })
+    };
+    match id {
+        WIRE_LIST => wires(
+            Place::Project,
+            &[
+                W::WireNumber,
+                W::Potential,
+                W::FromLocation,
+                W::From,
+                W::ToLocation,
+                W::To,
+                W::CrossSection,
+                W::Colour,
+                W::WireType,
+                W::Length,
+                W::Cable,
+                W::Core,
+                W::Ferrule,
+                W::Page,
+            ],
+        ),
+        BETWEEN_CABINETS => wires(
+            Place::BetweenCabinets,
+            &[W::WireNumber, W::FromLocation, W::From, W::ToLocation, W::To, W::CrossSection, W::Colour, W::WireType, W::Page],
+        ),
+        _ => None,
+    }
+}
+
+/// Report `id` of `doc`: the project's own record, else the ready-made one.
+pub fn report(doc: &Document, id: ReportId) -> Option<Cow<'_, Report>> {
+    doc.reports().get(&id).map(Cow::Borrowed).or_else(|| ready_made(id).map(Cow::Owned))
+}

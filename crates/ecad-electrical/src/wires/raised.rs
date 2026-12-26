@@ -11,6 +11,7 @@
 //! A page is redrawn when a wire on it is shown with another size than it was. A wire's own size, type or route reaches its
 //! pages by itself ([`crate::pages::view`]).
 
+use crate::circuits::paths::Paths;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::wire::WireSize;
@@ -128,7 +129,7 @@ impl Raised {
             self.named.insert(n, least);
             least
         } else {
-            let (potentials, mut by) = feeding(doc, n);
+            let (potentials, mut by) = feeding(&Paths::new(doc), n);
             by.remove(&n);
             for x in &by {
                 self.feeds.entry(*x).or_default().insert(n);

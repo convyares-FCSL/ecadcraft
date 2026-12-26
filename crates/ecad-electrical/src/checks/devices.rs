@@ -1,6 +1,7 @@
 //! The device checks: a device's tag, parts, function and location.
 
 use super::*;
+use crate::circuits::paths::Paths;
 
 /// The checks of component `c`, reading the book and grids through `places`, shared across a Checks
 /// pass so the book is built at most once.
@@ -294,7 +295,7 @@ pub(super) fn no_poles(doc: &Document, c: DeviceId) -> Vec<Check> {
 pub(super) fn motor_supply(doc: &Document, c: DeviceId) -> (Vec<Check>, BTreeSet<NetKey>) {
     use crate::devices::supply;
     let Some(m) = supply::motor_of(doc, c) else { return Default::default() };
-    let traced = supply::traced(doc, c);
+    let traced = supply::traced(&Paths::new(doc), c);
     let fed = traced.fed.filter(|_| !traced.left_out);
     let said = fed.and_then(|fed| supply::motor_mismatch(&crate::devices::tags::tag_words(doc, c), m, &fed, supply::tolerance(doc)));
     let row = |said| {

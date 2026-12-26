@@ -197,3 +197,31 @@ fn a_potentials_name_is_drawn_at_the_open_ends_of_its_lines() {
     assert!(end_names(&mut h, page).is_empty(), "undone with the tick");
     h.check();
 }
+
+/// A potential typed on a wire that the table has no row for is made with the kind and the DC voltage its name says, and a
+/// supply of 0 V makes a row a return.
+#[test]
+fn a_potential_made_by_a_wire_is_what_its_name_says() {
+    use ecad_model::connectivity::wiring::PotentialKind;
+    let mut h = H::new(SEED + 7);
+    h.first_page();
+    h.wire_pp(&[(0.0, 50.0), (60.0, 50.0)]).unwrap();
+    let wire = *h.doc().wires().keys().next().unwrap();
+    let mut row = |name: &str| {
+        h.run("potential", json!({"wire": wire.hex(), "value": name})).unwrap();
+        let doc = h.doc();
+        let p = doc.settings().wiring.potential(name).unwrap();
+        (p.kind, p.supply.map(|s| s.to_string()))
+    };
+    assert_eq!(row("-10V"), (Some(PotentialKind::Line), Some("-10 V DC".into())));
+    assert_eq!(row("0V-2"), (Some(PotentialKind::Return), None));
+    assert_eq!(row("Aux"), (None, None));
+    let mut table = h.run("wiresettings", json!({})).unwrap()["potentials"].clone();
+    for r in table.as_array_mut().unwrap().iter_mut().filter(|r| r["name"] == json!("Aux")) {
+        r["supply"] = json!("0 V DC");
+    }
+    h.run("wiresettings", json!({"potentials": table})).unwrap();
+    let doc = h.doc();
+    let aux = doc.settings().wiring.potential("Aux").unwrap();
+    assert_eq!((aux.kind, aux.supply), (Some(PotentialKind::Return), None));
+}

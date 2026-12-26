@@ -13,73 +13,47 @@ use super::ReportModels;
 use crate::checks::Sentence;
 use crate::reports::{BomRow, BomView, CableRow, Cell, EndCell, Group, ReportColumn, WireRow, cuts, ends_text};
 
-ecad_model::word_enum! {
-    /// A column of the wire report, by what it shows. Its word is its key in the agent's rows.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum WireColumn {
-        WireNumber,
-        From,
-        FromLocation,
-        To,
-        ToLocation,
-        CrossSection,
-        Colour,
-        Potential,
-        WireType,
-        Cable,
-        Page,
-    }
-}
+pub use ecad_model::objects::report::WireColumn;
 
-impl WireColumn {
-    /// The column's header.
-    pub fn header(self) -> &'static str {
-        match self {
-            WireColumn::WireNumber => "Wire number",
-            WireColumn::From => "From",
-            WireColumn::FromLocation => "From location",
-            WireColumn::To => "To",
-            WireColumn::ToLocation => "To location",
-            WireColumn::CrossSection => FieldId::WireSize.label(),
-            WireColumn::Colour => "Colour",
-            WireColumn::Potential => "Potential",
-            WireColumn::WireType => FieldId::WireType.label(),
-            WireColumn::Cable => "Cable",
-            WireColumn::Page => "Page",
-        }
+/// The cell of column `c` for wire row `r`.
+pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
+    let style = m.style;
+    let end_loc = |e: &EndCell| match (&e.device, &e.location) {
+        (Some(_), None) => Cell::unknown(format!("{} has no location.", e.text(style).unwrap_or_default())),
+        (_, Some(l)) => Cell::ok(l.clone()),
+        (None, None) => Cell::default(),
+    };
+    let end_device = |e: &EndCell| Cell::ok(e.device.and_then(|d| m.devices.get(&d)).map(|d| d.tag.clone()).unwrap_or_default());
+    // A busbar run is not a wire to cut: no number, size or colour is asked of it.
+    if r.busbar.is_some() && matches!(c, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::WireType) {
+        return Cell::default();
     }
-
-    /// The cell of wire row `r`.
-    pub(crate) fn cell(self, m: &ReportModels, r: &WireRow) -> Cell {
-        let style = m.style;
-        let end_loc = |e: &EndCell| match (&e.device, &e.location) {
-            (Some(_), None) => Cell::unknown(format!("{} has no location.", e.text(style).unwrap_or_default())),
-            (_, Some(l)) => Cell::ok(l.clone()),
-            (None, None) => Cell::default(),
-        };
-        // A busbar run is not a wire to cut: no number, size or colour is asked of it.
-        if r.busbar.is_some() && matches!(self, WireColumn::WireNumber | WireColumn::CrossSection | WireColumn::Colour | WireColumn::WireType) {
-            return Cell::default();
+    match c {
+        // A core the project does not number has none to miss.
+        WireColumn::WireNumber if r.wire_number.is_none() && !r.takes_number => Cell::default(),
+        WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
+        WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
+        WireColumn::FromDevice => end_device(&r.from),
+        WireColumn::FromLocation => end_loc(&r.from),
+        WireColumn::To => Cell::opt(&r.to.text(style), || "Loose end.".into()),
+        WireColumn::ToDevice => end_device(&r.to),
+        WireColumn::ToLocation => end_loc(&r.to),
+        // The wire's own value or its wire type's; a core with neither has its cable's.
+        WireColumn::CrossSection => {
+            Cell::opt(&r.cross_section.clone().or_else(|| r.as_core.size.clone()), || "No cross-section, and its wire type gives none.".into())
         }
-        match self {
-            // A core the project does not number has none to miss.
-            WireColumn::WireNumber if r.wire_number.is_none() && !r.takes_number => Cell::default(),
-            WireColumn::WireNumber => Cell::opt(&r.wire_number, || "The wire has no number.".into()),
-            WireColumn::From => Cell::opt(&r.from.text(style), || "Loose end.".into()),
-            WireColumn::FromLocation => end_loc(&r.from),
-            WireColumn::To => Cell::opt(&r.to.text(style), || "Loose end.".into()),
-            WireColumn::ToLocation => end_loc(&r.to),
-            // The wire's own value or its wire type's.
-            WireColumn::CrossSection => Cell::opt(&r.cross_section, || "No cross-section, and its wire type gives none.".into()),
-            WireColumn::Colour => match &r.colour {
-                Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
-                None => Cell::unknown("No colour, and its wire type gives none.".into()),
-            },
-            WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),
-            WireColumn::WireType => r.wire_type.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
-            WireColumn::Cable => Cell::ok(r.cable.clone()),
-            WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
-        }
+        WireColumn::Colour => match r.colour.as_ref().or(r.as_core.colour.as_ref()) {
+            Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
+            None => Cell::unknown("No colour, and its wire type gives none.".into()),
+        },
+        WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),
+        WireColumn::WireType => r.wire_type.as_ref().map(|(id, name)| Cell::said(crate::language::wire_type(id, name))).unwrap_or_default(),
+        // Its own length, else its cable's.
+        WireColumn::Length => Cell::ok(r.length.map(|q| q.to_string()).or_else(|| r.as_core.length.clone()).unwrap_or_default()),
+        WireColumn::Cable => Cell::ok(r.cable.clone()),
+        WireColumn::Core => Cell::ok(r.as_core.core.clone()),
+        WireColumn::Ferrule => Cell::ok(r.ferrule.clone().unwrap_or_default()),
+        WireColumn::Page => Cell::opt(&r.page.as_ref().map(|p| p.text(style)), || "The wire has no route.".into()),
     }
 }
 

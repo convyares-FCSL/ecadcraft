@@ -134,7 +134,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
         let page = d.page_order()[0];
-        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest)) {
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest | GenKind::Report)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }

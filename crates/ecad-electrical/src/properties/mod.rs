@@ -17,6 +17,7 @@
 pub mod commands;
 pub(crate) mod view;
 use crate::checks::{Fill, Sentence};
+use crate::circuits::paths::Paths;
 use ecad_model::objects::fields::{FieldId, Object};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -256,8 +257,14 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         let mut r = match shown(own) {
             Some(v) => Row::rw(key, label, v),
             None => {
-                let inherited = shown(a.and_then(|a| crate::locations::designations::default_key(doc.project(), a)));
-                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} (project)")).unwrap_or_default());
+                let by_kind = a.and_then(|a| pg.and_then(|x| crate::locations::kind_key(doc, x, a)));
+                let from = match by_kind {
+                    None => "project",
+                    Some(_) if pg.is_some_and(|x| x.kind.report().is_some()) => "report",
+                    Some(_) => "enclosure",
+                };
+                let inherited = shown(a.and_then(|a| crate::locations::designations::inherited_key(doc, page, a)));
+                let mut r = Row::rw(key, label, inherited.as_ref().map(|v| format!("{v} ({from})")).unwrap_or_default());
                 r.inherited = inherited.is_some();
                 r
             }
@@ -692,7 +699,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
     let mut fields: Vec<_> = d.device_type.rating_fields().collect();
     fields.sort_by_key(|f| f.source == FieldSource::Datasheet);
     // What a motor lacks and the rest of its plate gives.
-    let figures = crate::circuits::motor_figures::of(doc, c);
+    let figures = crate::circuits::motor_figures::of(&Paths::new(doc), c);
     let filled = figures.as_ref().map(|f| ecad_model::DeviceType::Motor(f.motor.clone()));
     for f in fields {
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
@@ -716,7 +723,9 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c).and_then(|m| {
-                supply::traced(doc, c).fed.and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words())))
+                supply::traced(&Paths::new(doc), c)
+                    .fed
+                    .and_then(|fed| supply::suggested_voltage(m, &fed).map(|v| (v.to_string(), fed.source_words())))
             });
         }
         rows.push(r);

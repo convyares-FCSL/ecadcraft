@@ -315,6 +315,20 @@ fn a_column_off_until_ticked_shows_once_it_is_ticked() {
     assert_eq!(last(&h.state().2), "Tag,Description,Page,Kind");
 }
 
+/// A column hidden in the chooser is in neither the CSV nor the workbook: they hold what the table shows.
+#[test]
+fn a_column_hidden_on_screen_is_in_no_export() {
+    let mut h = widget(demo());
+    h.state_mut().0.columns_open = true;
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Description").click();
+    h.run();
+    let (t, src, _) = h.state();
+    let csv = t.csv(src);
+    assert_eq!(csv.lines().next(), Some("Tag,Page,Kind"));
+    assert_eq!(t.grid(src).headings, ["Tag", "Page", "Kind"]);
+}
+
 /// A synthetic source of `n` rows.
 fn big(n: u32) -> Demo {
     let rows: Vec<(u32, String, String, String, String)> = (0..n)

@@ -854,7 +854,9 @@ impl App {
             let doc = p.ledger.document();
             match doc.pages().get(&page).map(|x| &x.kind) {
                 Some(ecad_model::PageKind::PanelLayout { .. }) => PageType::Panel,
-                Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. }) => PageType::Report,
+                Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. } | ecad_model::PageKind::Report { .. }) => {
+                    PageType::Report
+                }
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
                     ecad_model::StyleRef::Builtin(w) if w == "singleline" => PageType::SingleLine,
                     ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,

@@ -54,7 +54,13 @@
     "wires.rating.return_of_circuits": "The return of {circuits}: {amps} A",
     "checks.which.tag_point_labels_too_high": "{tag}: point labels at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ connection point label)",
     "checks.which.tag_addresses_too_high": "{tag}: addresses at {height} mm are too high for their band (Settings ▸ Standards ▸ Text styles ▸ address)",
-    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "{code}'s mounting plate {pw} × {ph} is as large as the enclosure {ew} × {eh}"
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "{code}'s mounting plate {pw} × {ph} is as large as the enclosure {ew} × {eh}",
+    "checks.kind.wire_between_enclosures": "Wire between two enclosures in no cable",
+    "checks.which.wire_runs_between_two_enclosures": "{wire} runs from {a} in {from} to {b} in {to} and is in no cable: put it in a cable, or correct a location",
+    "symbols.name.motordc": "Motor, DC",
+    "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} is a DC motor on an AC supply, {from}",
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} is rated {rated}; its supply gives {volts}, {from}",
+    "panels.heat_load_percent": "Heat load (%)"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -111,7 +117,13 @@
     "wires.rating.return_of_circuits": "Le retour de {circuits} : {amps} A",
     "checks.which.tag_point_labels_too_high": "{tag} : les repères de point de {height} mm sont trop hauts pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ repère de point de connexion)",
     "checks.which.tag_addresses_too_high": "{tag} : les adresses de {height} mm sont trop hautes pour leur bande (Réglages ▸ Normes ▸ Styles de texte ▸ adresse)",
-    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "La platine de montage de {code}, {pw} × {ph}, est aussi grande que l'armoire, {ew} × {eh}"
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "La platine de montage de {code}, {pw} × {ph}, est aussi grande que l'armoire, {ew} × {eh}",
+    "checks.kind.wire_between_enclosures": "Fil entre deux armoires dans aucun câble",
+    "checks.which.wire_runs_between_two_enclosures": "{wire} va de {a} dans {from} à {b} dans {to} et n'est dans aucun câble : mettez-le dans un câble, ou corrigez une localisation",
+    "symbols.name.motordc": "Moteur à courant continu",
+    "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} est un moteur à courant continu sur une alimentation alternative, {from}",
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} est assigné à {rated} ; son alimentation donne {volts}, {from}",
+    "panels.heat_load_percent": "Charge thermique (%)"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -168,6 +180,12 @@
     "wires.rating.return_of_circuits": "Rückleiter von {circuits}: {amps} A",
     "checks.which.tag_point_labels_too_high": "{tag}: Anschlussbezeichnungen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Anschlussbezeichnung)",
     "checks.which.tag_addresses_too_high": "{tag}: Adressen mit {height} mm sind zu hoch für ihr Band (Einstellungen ▸ Standards ▸ Textstile ▸ Adresse)",
-    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "Die Montageplatte von {code}, {pw} × {ph}, ist so groß wie das Gehäuse, {ew} × {eh}"
+    "checks.which.code_s_mounting_plate_as_large_as_the_enclosure": "Die Montageplatte von {code}, {pw} × {ph}, ist so groß wie das Gehäuse, {ew} × {eh}",
+    "checks.kind.wire_between_enclosures": "Draht zwischen zwei Gehäusen in keinem Kabel",
+    "checks.which.wire_runs_between_two_enclosures": "{wire} führt von {a} in {from} zu {b} in {to} und ist in keinem Kabel: in ein Kabel legen oder einen Einbauort korrigieren",
+    "symbols.name.motordc": "Motor, Gleichstrom",
+    "checks.which.tag_is_a_dc_motor_on_an_ac_supply_from": "{tag} ist ein Gleichstrommotor an einer Wechselspannungsversorgung, {from}",
+    "checks.which.tag_is_rated_rated_its_supply_gives_volts_from": "{tag} ist für {rated} bemessen; seine Versorgung liefert {volts}, {from}",
+    "panels.heat_load_percent": "Wärmelast (%)"
   }
 }

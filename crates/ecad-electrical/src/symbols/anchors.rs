@@ -156,6 +156,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Lamp
         | K::Motor3
         | K::Motor1
+        | K::Motordc
         | K::Trafo
         | K::TerminalBlock
         | K::TerminalBlockPe

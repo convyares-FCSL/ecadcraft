@@ -144,30 +144,33 @@ its outputs + and - are joined`.
 
 ## DC device connected the wrong way round
 
-**What it means.** A device that works one way round only has its + on 0V or its - on 24V. It does not work, or it is
+**What it means.** A device that works one way round only has its + on 0V, its - on 24V, or its + on a lower voltage than its -. It does not work, or it is
 damaged when switched on.
 
 **The rule.** Only a device that [has a polarity](../wires.md#which-points-are--and--) is looked at, by the sign stored
 for each point, never by its marking. What a point is on is the potential its net names, else the one it comes to
 through terminals, plugs, fuses and breakers. A row comes when a + point is on a return, or a - point on a line, by
-**Kind** in the potentials table. One device has one row, with both points in it when both are wrong.
+**Kind** in the potentials table; and when the + point is on a lower DC voltage than the - point, by the **Supply** of the two
+lines. One device has one row, with both points in it when both are wrong.
 
 **Exceptions.**
 
 - On a line with a negative supply, such as `-15 V DC`, it is the other way round: a - point belongs there, with the + on
   0V. Type the **Supply** of that potential with its minus.
-- A - on one line with the + on another, such as a supply standing on another one, is no fault.
+- A - on one line with the + on another, such as a supply standing on another one, is no fault while the + is on the higher
+  voltage: + on 48V and - on 24V is right.
 - When the two points are joined to each other, that row stands alone ([Load with both sides on one
   net](#load-with-both-sides-on-one-net), [Supply with its outputs joined](#supply-with-its-outputs-joined)).
 
 **What it leaves out.** A device with no polarity: a plain coil or lamp works either way. A device with a contact or a
 switch between it and its supply, as what a contact switches may be reversed on purpose. A potential with no **Kind**,
-an earth, one with an AC supply typed, and a net that comes to both a line and a return.
+an earth, one with an AC supply typed, two lines of which one has no voltage typed, and a net that comes to both a line and a return.
 
 **Fine.** A proximity switch -B01 with its + on 24V and its - on 0V. **Not fine.** The two swapped: `-B01 is reversed: 1
-(+) is on 0V and 3 (-) is on 24V`. Only the first one wrong: `-B01: 1 is a + point, but it is on 0V`.
+(+) is on 0V and 3 (-) is on 24V`. Only the first one wrong: `-B01: 1 is a + point, but it is on 0V`. A
+device with its + on 24V and its - on 48V is reversed too, and so is one with its + on -10V and its - on 0V.
 
-**To put it right.** Swap the two wires, or correct the potential's **Kind**.
+**To put it right.** Swap the two wires, or correct the potential's **Kind** or **Supply**.
 
 **Settings.** **Has polarity** for a device, in **Properties ▸ Symbol ▸ Connection points**; the signs are the symbol's.
 **Kind** and **Supply** are in **Wiring ▸ Potentials**.

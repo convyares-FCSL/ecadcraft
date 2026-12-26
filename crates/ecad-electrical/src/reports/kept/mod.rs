@@ -5,7 +5,7 @@
 //!
 //! Split by job: this file holds the models' state and what an effect notes; `update` re-computes rows,
 //! `checks` answers the checks, `rows` reads the BOM, wire and cable rows, `columns` holds each report's column type, `tables`
-//! makes the report tables.
+//! makes the report tables and `report` the reports a page shows.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +15,7 @@ mod columns;
 mod gather;
 mod orders;
 pub(crate) mod read;
+mod report;
 mod roll_up;
 mod rows;
 mod supply;
@@ -23,6 +24,7 @@ mod tables;
 use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 use ecad_model::look::Look;
+pub use report::Listed;
 
 /// The kept report models (see the module docs).
 #[derive(Debug, Clone, Default)]
@@ -87,6 +89,8 @@ pub struct ReportModels {
     pub sorts: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Each connector's BOM rows, one per drawn half.
     connectors: BTreeMap<DeviceId, Vec<BomRow>>,
+    /// The reports read since these models were worked out ([`ReportModels::listed`]).
+    kept_reports: std::sync::Arc<report::Kept>,
     /// How many times the half rows were grouped (tests: an unrelated edit groups none).
     pub half_groupings: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }

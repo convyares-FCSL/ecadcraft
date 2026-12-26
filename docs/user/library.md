@@ -35,7 +35,7 @@ The built-in set covers a control panel without hand-drawn boxes: coils and cont
 change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector, 3-pole), MCBs (1-, 2- and
 3-pole), motor circuit breakers and overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
-motors, a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
+motors (3-phase, single-phase and DC), a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
 the continuation arrow. The **Built-in** filter shows how many there are.
 

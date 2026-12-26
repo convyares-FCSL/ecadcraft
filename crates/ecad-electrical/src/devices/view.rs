@@ -182,6 +182,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::CheckChoice
             | Effect::BomOrder
             | Effect::OutputSet
+            | Effect::Report
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }

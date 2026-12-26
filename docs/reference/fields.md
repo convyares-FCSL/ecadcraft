@@ -304,6 +304,24 @@ Each belongs to one revision, and an issued revision keeps its own. A title bloc
 | Drawn date, Checked date, Approved date | typed: a date | no |
 | ECR | typed: the change request | no |
 
+## Report
+
+What a list on a page and in a release shows. ECAD comes with **Wire list** and **Wires between cabinets**; the project stores
+one of them only once it is changed.
+
+| Field | Kind | Required by default |
+|---|---|---|
+| Name | typed | yes |
+| Where: the whole project, a location and all in it, or between cabinets | typed | yes |
+| Columns, each with a heading of its own if wanted | typed | yes |
+| Filter: lines of a field, a test (is, is not, contains, is blank, is not blank) and a value | typed | no |
+| Sort: up to three fields, each up or down | typed | no |
+| Group: a field, and whether each heading starts a sheet | typed | no |
+| Roll up: the level its locations are shown to | typed | no |
+
+A wire list's columns: Wire number, From, From device, From location, To, To device, To location, Size, Colour, Potential,
+Wire type, Length, Cable, Core, Ferrules, Page.
+
 ## Image
 
 | Field | Kind | Required |

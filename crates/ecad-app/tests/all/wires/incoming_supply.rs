@@ -337,7 +337,7 @@ fn a_new_project_starts_with_its_standards_supply() {
     let n = head(&mut h);
     run(&mut h, "standard", json!({"from": house}));
     assert_eq!(head(&mut h), n + 1, "one step");
-    assert_eq!((row(&mut h, "L1"), row(&mut h, "24V")), (on(US), (None, false)));
+    assert_eq!((row(&mut h, "L1"), row(&mut h, "24V")), (on(US), (Some("24 V DC".into()), false)));
     // The project's own wins.
     pick(&mut h, EUROPE);
     assert_eq!(row(&mut h, "L1"), on(EUROPE));

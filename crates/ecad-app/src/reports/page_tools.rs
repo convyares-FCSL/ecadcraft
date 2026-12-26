@@ -59,7 +59,7 @@ impl App {
                 self.shell.state.set_tab(Tab::Network);
             }
             GenKind::Fuses => self.show_list(ListsView::Devices),
-            GenKind::Wires | GenKind::WireTypes => self.show_list(ListsView::Wires),
+            GenKind::Report | GenKind::WireTypes => self.show_list(ListsView::Wires),
         }
     }
 
@@ -74,7 +74,7 @@ impl App {
         match table {
             Ok(Ok((name, t))) => match to {
                 TableExport::Copy => self.ribbon.copy = Some((ecad_electrical::reports::csv(&t, true), t.rows.len())),
-                TableExport::Excel => self.open_excel(t.sheet(name)),
+                TableExport::Excel => self.open_excel(t.sheet(&name)),
             },
             Ok(Err(why)) => self.ribbon.said = Some(crate::text::label(why).to_string()),
             Err(e) => self.ribbon.said = Some(e.to_string()),

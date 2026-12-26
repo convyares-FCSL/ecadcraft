@@ -258,6 +258,9 @@ needed: **Current drawn**, Power, and the loads of wires and cables.
   supply. Behind a transformer, a drive or a soft starter
   (with a bypass or not), name the potential after it and give it a supply, or type the voltage.
 - Figures that cannot go together (a power factor over 1) give nothing.
+- A **DC motor** (the symbol **Motor, DC**) has no power factor: power, voltage, current and efficiency belong together, and three of
+  them give the fourth: 250 W at 24 V and 80 % is 13 A. It has no frequency, efficiency class, winding connection or way of
+  starting to fill in either.
 
 ### A sensor's signal and range
 

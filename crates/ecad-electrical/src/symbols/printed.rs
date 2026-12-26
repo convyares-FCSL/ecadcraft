@@ -196,17 +196,24 @@ fn drawn_anew(key: StarterKey, c: &[ConnectionPointDef]) -> Option<(Vec<Primitiv
             vec![rect((-7.5, -5.0), (7.5, 10.0)), line((-7.5, -5.0), (7.5, 10.0)), text((-6.5, 6.0), 2.5, "~"), text((3.5, -4.0), 2.5, "=")],
             placed(c, &[("L", -5.0, 10.0), ("N", 0.0, 10.0), ("PE", 5.0, 10.0), ("+", 0.0, -5.0), ("-", 5.0, -5.0)]),
         )
-    } else if matches!(key, K::Motor3 | K::Motor1) {
+    } else if matches!(key, K::Motor3 | K::Motor1 | K::Motordc) {
         let r = 6.0;
         let three = key == K::Motor3;
-        let mut g = vec![circle(0.0, 0.0, r), text((-1.2, -0.3), 3.0, "M"), text((-1.5, -3.6), 1.8, if three { "3~" } else { "1~" })];
+        let (runs_on, [first, second]) = if three {
+            ("3~", ["U1", "V1"])
+        } else if key == K::Motordc {
+            ("=", ["A1", "A2"])
+        } else {
+            ("1~", ["U1", "U2"])
+        };
+        let mut g = vec![circle(0.0, 0.0, r), text((-1.2, -0.3), 3.0, "M"), text((-1.5, -3.6), 1.8, runs_on)];
         let xs: &[f64] = if three { &[-5.0, 0.0, 5.0] } else { &[0.0, 5.0] };
         g.extend(xs.iter().map(|x| line((*x, 10.0), meets(x * 0.6, r, 0.0, true))));
         g.push(poly(&[(10.0, 10.0), (10.0, 0.0), (r, 0.0)], false));
         let spots: &[(&str, f64, f64)] = if three {
-            &[("U1", -5.0, 10.0), ("V1", 0.0, 10.0), ("W1", 5.0, 10.0), ("PE", 10.0, 10.0)]
+            &[(first, -5.0, 10.0), (second, 0.0, 10.0), ("W1", 5.0, 10.0), ("PE", 10.0, 10.0)]
         } else {
-            &[("U1", 0.0, 10.0), ("U2", 5.0, 10.0), ("PE", 10.0, 10.0)]
+            &[(first, 0.0, 10.0), (second, 5.0, 10.0), ("PE", 10.0, 10.0)]
         };
         (g, placed(c, spots))
     } else if key == K::Trafo {

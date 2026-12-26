@@ -19,6 +19,7 @@
 "symbol.lamp.prefix" = "P"
 "symbol.motor3.prefix" = "M"
 "symbol.motor1.prefix" = "M"
+"symbol.motordc.prefix" = "M"
 "symbol.trafo.prefix" = "T"
 "symbol.terminal_block.prefix" = "X"
 "symbol.terminal_block_pe.prefix" = "X"

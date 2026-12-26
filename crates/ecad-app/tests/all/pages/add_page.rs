@@ -4,7 +4,7 @@
 //! free hundred), and the page is its first page.
 
 use crate::common::ById;
-use ecad_app::pages::add_page::{self, OFFERS};
+use ecad_app::pages::add_page;
 use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_app::workspace::frame;
@@ -55,7 +55,7 @@ fn the_first_node_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
     assert_eq!(doc(&mut h).page_order().len(), pages, "no page added by itself");
     open_plc(&mut h);
     let d = h.state().dialogs.add_page.clone().expect("Add to project is open");
-    assert_eq!(OFFERS[d.offer].kind, GenKind::PlcNodes, "Project ▸ PLC opens on the PLC nodes page");
+    assert_eq!(d.chosen().kind, GenKind::PlcNodes, "Project ▸ PLC opens on the PLC nodes page");
     assert_eq!(d.number, "2", "the number it will get is shown before adding");
     h.state_mut().dialogs.add_page.as_mut().unwrap().number = "900".into();
     h.run_steps(2);
@@ -68,7 +68,12 @@ fn the_first_node_adds_no_page_and_project_plc_adds_it_with_the_number_shown() {
 #[test]
 fn every_kind_is_added_with_the_number_chosen() {
     let mut h = harness();
-    for (i, o) in OFFERS.iter().enumerate() {
+    open_plc(&mut h);
+    let offers = h.state().dialogs.add_page.as_ref().unwrap().offers.clone();
+    h.get_by_id(add_page::CANCEL).click();
+    h.run_steps(3);
+    assert_eq!(offers.iter().filter(|o| o.kind == GenKind::Fuses).count(), 1, "the fuse list is offered");
+    for (i, o) in offers.iter().enumerate() {
         open_plc(&mut h);
         let n = format!("{}", 500 + i);
         {
@@ -130,7 +135,7 @@ fn a_terminal_plan_is_added_as_a_table_and_as_drawn_strips_for_all_or_one() {
             h.state_mut().open_add_page(ListsView::TerminalBlocks);
             h.run_steps(3);
             let d = h.state_mut().dialogs.add_page.as_mut().expect("open");
-            d.offer = OFFERS.iter().position(|o| o.kind == GenKind::TerminalBlocks && o.graphic == graphic).unwrap();
+            d.offer = d.offers.iter().position(|o| o.kind == GenKind::TerminalBlocks && o.graphic == graphic).unwrap();
             if one {
                 d.strip = 1 + d.book.strips.iter().position(|(c, _)| *c == x02).expect("the strip is offered");
             }

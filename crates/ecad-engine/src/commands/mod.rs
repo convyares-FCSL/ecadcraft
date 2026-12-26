@@ -154,6 +154,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::panel::commands::Panelautoplace>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
+    Entry::of::<ecad_electrical::reports::commands::report::ReportCmd>(),
+    Entry::of::<ecad_electrical::reports::commands::report::Reportremove>(),
     Entry::of::<lists::Bom>(),
     Entry::of::<lists::Wirelist>(),
     Entry::of::<lists::Wiretypes>(),

@@ -134,7 +134,6 @@ const CHECKS: &[&str] = &[
     "power-load-missing -Q11 has no load whose current is known; not checked against its capacity of 4 A",
     "power-no-capacity -Q03 has loads but no rated current",
     "power-no-load-data 5 loads under sources have no current and no power",
-    "power-no-supply 24V has no supply typed; power on its nets gives no current",
     "power-no-supply L1 has no supply typed; power on its nets gives no current",
     "power-no-supply L2 has no supply typed; power on its nets gives no current",
     "power-no-supply L3 has no supply typed; power on its nets gives no current",
@@ -203,7 +202,7 @@ fn the_strip_plan_wire_list_and_checks_read_the_demos_connections() {
         let e = by_number.entry(text(&r["wire_number"])).or_default();
         e.0.extend([text(&r["from"]), text(&r["to"])]);
         if !text(&r["cable"]).is_empty() {
-            e.1.insert(text(&r["cable"]));
+            e.1.insert(format!("{} core {}", text(&r["cable"]), text(&r["core"])));
         }
     }
     let wires: Vec<String> = by_number

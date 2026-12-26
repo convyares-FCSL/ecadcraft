@@ -57,7 +57,9 @@ fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     run(&mut h, "accessory", json!({"strip": strip, "at": "1", "on": true, "add": [Acc::Marker.to_string()]}));
     run(&mut h, "jumperbar", json!({"strip": strip, "positions": "1-2"}));
     for kind in GenKind::WORDS {
-        if !doc(&mut h).pages().values().any(|p| p.kind.generated_kind().is_some_and(|k| k.word() == *kind)) {
+        if *kind == "report" {
+            run(&mut h, "newpage", json!({"report": "Wire list"}));
+        } else if !doc(&mut h).pages().values().any(|p| p.kind.generated_kind().is_some_and(|k| k.word() == *kind)) {
             run(&mut h, "newpage", json!({"generated": kind}));
         }
     }
@@ -155,7 +157,7 @@ fn the_titles_ecad_gave_follow_the_language_and_a_typed_one_stays() {
     let (_tmp, mut h) = demo(Deltas::default());
     let title = |h: &mut H, p: PageId| doc(h).pages()[&p].title.to_string();
     let bom = page_of(&doc(&mut h), GenKind::BomLocation);
-    let wires = PageId::parse(run(&mut h, "newpage", json!({"generated": "wires"}))["page"].as_str().unwrap()).unwrap();
+    let wires = PageId::parse(run(&mut h, "newpage", json!({"report": "Wire list"}))["page"].as_str().unwrap()).unwrap();
     run(&mut h, "renamepage", json!({"page": wires.hex(), "title": "Loom 1"}));
     let was = title(&mut h, bom);
     draw_in(&mut h, "german");

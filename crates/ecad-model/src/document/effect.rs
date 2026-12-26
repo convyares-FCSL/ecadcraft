@@ -142,6 +142,9 @@ pub enum Effect<'a> {
     /// An output set made, removed or changed (`CreateOutputSet`, `DeleteOutputSet`, `ModifyOutputSet`, `SetOutputPage`).
     /// Nothing drawn or listed reads one.
     OutputSet,
+    /// A report made, removed or changed (`CreateReport`, `DeleteReport`, `ModifyReport`): the pages that show it read
+    /// differently, and nothing in them does.
+    Report,
     /// A location or function added, taken out or changed. What stands under it reads differently with it
     /// ([`DesignationEntry::reads_as`]).
     Designation {
@@ -227,6 +230,7 @@ pub enum EffectKind {
     CheckChoice,
     BomOrder,
     OutputSet,
+    Report,
     Designation,
     Project,
     DeviceLink,
@@ -241,7 +245,7 @@ pub enum EffectKind {
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 31] = [
+    pub const ALL: [EffectKind; 32] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -272,6 +276,7 @@ impl EffectKind {
         EffectKind::CheckChoice,
         EffectKind::BomOrder,
         EffectKind::OutputSet,
+        EffectKind::Report,
         EffectKind::Designation,
     ];
 
@@ -353,6 +358,7 @@ impl Effect<'_> {
             Effect::CheckChoice => EffectKind::CheckChoice,
             Effect::BomOrder => EffectKind::BomOrder,
             Effect::OutputSet => EffectKind::OutputSet,
+            Effect::Report => EffectKind::Report,
             Effect::Designation { .. } => EffectKind::Designation,
             Effect::Project { .. } => EffectKind::Project,
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
@@ -517,6 +523,7 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
         Op::SetBomOrder { .. } => Effect::BomOrder,
         Op::CreateOutputSet { .. } | Op::DeleteOutputSet { .. } | Op::ModifyOutputSet { .. } | Op::SetOutputPage { .. } => Effect::OutputSet,
+        Op::CreateReport { .. } | Op::DeleteReport { .. } | Op::ModifyReport { .. } => Effect::Report,
         Op::AddDesignation(e) => Effect::Designation { before: None, after: Some(e) },
         Op::RemoveDesignation(e) => Effect::Designation { before: Some(e), after: None },
         Op::ModifyDesignation { before, after } => Effect::Designation { before: Some(before), after: Some(after) },
@@ -577,6 +584,7 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::CheckChoice
         | Effect::BomOrder
         | Effect::OutputSet
+        | Effect::Report
         | Effect::Designation { .. }
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }

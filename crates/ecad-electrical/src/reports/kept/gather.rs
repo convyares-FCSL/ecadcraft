@@ -140,7 +140,9 @@ impl ReportModels {
         let part = if cut { crate::reports::supply::WirePart::of_wire(doc, &cx.draws, &draw) } else { None };
         let bought_as = if cut { cx.draws.bought_as(doc, &draw) } else { None };
         let cores = crate::reports::cores_of_wire(doc, w);
-        let cable = cores.iter().map(|(_, tag, core)| format!("{tag} core {core}")).collect::<Vec<_>>().join(", ");
+        let joined = |of: fn(&(ecad_model::CableId, String, String)) -> &str| cores.iter().map(of).collect::<Vec<_>>().join(", ");
+        let cable = joined(|c| c.1.as_str());
+        let as_core = crate::reports::core_cells(doc, w, &cores, joined(|c| c.2.as_str()));
         // A wire between two terminals of one strip is a bridge.
         let cable = match crate::terminal_strips::bridge_of(doc, w) {
             Some(strip) if cable.is_empty() => format!("Bridge {}", crate::devices::tags::tag_shown_of(doc, strip).unwrap_or_else(|| "?".into())),
@@ -174,6 +176,7 @@ impl ReportModels {
                 length: cond.length.map(|l| Qty(l.0)),
                 ferrule: None,
                 cable,
+                as_core,
                 busbar,
                 page,
                 go: mid,

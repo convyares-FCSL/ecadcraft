@@ -625,6 +625,7 @@ impl Scope {
             | Effect::CheckChoice
             | Effect::BomOrder
             | Effect::OutputSet
+            | Effect::Report
             | Effect::Underlay { .. }
             | Effect::Image { .. }
             | Effect::PlacedImage { .. }

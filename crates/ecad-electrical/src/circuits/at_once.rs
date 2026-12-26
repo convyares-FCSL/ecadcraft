@@ -17,8 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::paths::Paths;
 use ecad_model::connectivity::wiring;
-use ecad_model::{ConnectionPointId, DeviceType, Document, NetKey, Node as On, PotentialId, WireId};
+use ecad_model::{ConnectionPointId, DeviceType, NetKey, Node as On, PotentialId, WireId};
 
 use super::graph::Graph;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, To, Walk};
@@ -37,7 +38,7 @@ pub(super) struct Fed {
 pub(super) type AtOnce = BTreeMap<WireId, Arc<[Fed]>>;
 
 /// Of each wire where the ways of several sources of `tree` meet, those that feed it.
-pub(super) fn of(doc: &Document, tree: &LoadTree, directions: &mut Directions<'_>) -> AtOnce {
+pub(super) fn of(doc: &Paths<'_>, tree: &LoadTree, directions: &mut Directions<'_>) -> AtOnce {
     let sources = || tree.sources.iter().filter(|(_, (ty, _))| *ty != SourceType::PlcBackplane);
     let mut seen: BTreeSet<NetKey> = BTreeSet::new();
     let shared: BTreeSet<NetKey> = sources().flat_map(|(_, (_, w))| w.nets.iter().copied()).filter(|n| !seen.insert(*n)).collect();
@@ -74,7 +75,7 @@ pub(super) fn of(doc: &Document, tree: &LoadTree, directions: &mut Directions<'_
 }
 
 /// The wires on the nets `shared` that source `key` feeds something through, by its walk.
-fn fed_through(doc: &Document, key: &SourceKey, walk: &Walk, shared: &BTreeSet<NetKey>, directions: &mut Directions<'_>) -> Vec<WireId> {
+fn fed_through(doc: &Paths<'_>, key: &SourceKey, walk: &Walk, shared: &BTreeSet<NetKey>, directions: &mut Directions<'_>) -> Vec<WireId> {
     let conn = doc.connectivity();
     let mut g: Graph<Node> = Graph::default();
     let start = g.place(Node::Output);
@@ -124,7 +125,7 @@ fn fed_through(doc: &Document, key: &SourceKey, walk: &Walk, shared: &BTreeSet<N
 
 /// Whether point `t`, where a walk of source `key` ends, may lead on to something: not the output of another source, nor a
 /// terminal with nothing drawn past it.
-fn not_followed(doc: &Document, key: &SourceKey, t: ConnectionPointId) -> bool {
+fn not_followed(doc: &Paths<'_>, key: &SourceKey, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()).filter(|c| *c != key.device) else { return false };
     if ecad_model::connectivity::source::supply_output(doc, t).is_some() {
         return false;
@@ -150,7 +151,7 @@ fn fed_by<'a>(tree: &'a LoadTree, key: &'a SourceKey) -> BTreeSet<&'a SourceKey>
 }
 
 /// The potentials named on the line side of source `key`, when it is a protective device.
-fn line_side(doc: &Document, tree: &LoadTree, key: &SourceKey) -> BTreeSet<PotentialId> {
+fn line_side(doc: &Paths<'_>, tree: &LoadTree, key: &SourceKey) -> BTreeSet<PotentialId> {
     let Some((ty, _)) = tree.sources.get(key).filter(|(ty, _)| ty.passes_through()) else { return BTreeSet::new() };
     let conn = doc.connectivity();
     let nets = load_tree::supply_side(doc, key, *ty).into_iter().filter_map(|t| conn.net(conn.net_of(&On::ConnectionPoint(t))?));

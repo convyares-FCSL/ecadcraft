@@ -303,8 +303,8 @@ See [styles.md](styles.md) and [Wire list and wire types](#wire-list-and-wire-ty
 
 ## Wires and cables
 
-- **Wires** lists each wire with both ends (`-Q02:2`), their locations, size, colour, potential,
-  wire type and cable. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
+- **Wires** lists each wire with both ends (`-Q02:2`), their devices and locations, size, colour, potential,
+  wire type, length, ferrule, page, cable and core. Size and colour are the resolved ones (the wire's own, else its type's). A wire with no number yet
   shows `?`; a cable core leaves the number empty, as cores carry none, unless the project numbers them (**Number cable
   cores**). In the Reports window **Group** ▸ **By wire type** shows the wire types instead of each wire.
 - **Cables** lists each cable with its cable type, description, manufacturer and part number (its own, else its cable type's) and ends; a cable not drawn shows the ends it was planned with. **Include not-drawn cables** adds cables
@@ -326,7 +326,7 @@ each has a filter. A number is a number, with its unit in the heading (`Size (mm
 another unit (`18 AWG`) stays text. A tag such as `-K01` is text as you typed it, with no leading `'`, and nothing in the file
 is a formula. A cell marked `?` is written `?`.
 
-Every list has both, whatever it shows: **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
+Every list has both, with the rows and columns it shows (a column you hid is left out): **Copy as CSV** and **Save as Excel…** over a table, or **Export** on the
 ribbon, whose list has **CSV** and **Excel**, the one you used last first. CSV copies the rows shown to the clipboard; Excel asks for the
 file, which starts in the project's `export` folder. A release writes all its lists as one workbook too, a sheet for each
 ([Releases](releases.md)).
@@ -339,7 +339,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Wire list**, **Wires between cabinets**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list**, **I/O test sheet** and **Network**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another
@@ -394,19 +394,25 @@ its cable type's.
 
 ### Wire list and wire types
 
-**Wire list** (`newpage {"generated": "wires"}`) is the list a panel is wired from: one row per wire with its number, where
-it goes from and to (each end as its location, device and terminal: `+CP1 -K01:A1`), size, colour, wire type, length, and
-its cable and core when it is a core.
+**Wire list** (`newpage {"report": "Wire list"}`) is the list a panel is wired from: one row per wire with its number, the
+location it goes from and the device and terminal there (`+CP1`, `-K01:A1`), where it goes to, its size, colour, potential,
+wire type, length, ferrule and page, and its cable and core when it is a core.
 
 - **The order** is the order you wire in: location by location, then device by device, then terminal by terminal, by the
   **From** end. All the wires that start at one device stand together, so you connect that device and move to the next
   one beside it, and tick the rows off in turn. Wires whose From end has no location are last. The From and To ends are the
-  same way round as in **Wiring ▸ Wires**, which sorts by wire number.
-- **Size** and **Colour** of a core that has none of its own are its cable's.
-- **Length** is the run length typed on the wire, or for a core its cable's. Not typed, it is empty. So is any other value
-  not known yet. An end that lands nowhere reads `loose end`.
+  same way round as in **Wiring ▸ Wires**.
+- **Size**, **Colour** and **Length** of a core that has none of its own are its cable's.
+- A value that is not known is empty. An end that lands nowhere reads `loose end`.
+- A cable's cores are on the list with their cable and core, and on the cable lists too. To leave them out, filter on
+  **Cable** blank.
 - A wire bridge of a terminal strip is a wire, and says so under **Cable** (`Bridge -X01`). A busbar's runs are no wires to
   connect and are not listed.
+
+**Wires between cabinets** (`newpage {"report": "Wires between cabinets"}`) lists the wires that run from one cabinet to
+another in no cable: the ones to pull on site. A cabinet is a location with an enclosure, and holds the locations under it
+that have none of their own. A wire with an end in no cabinet is not on it. **Add to project** offers it once there is such a
+wire.
 
 **Wire types** (`newpage {"generated": "wire-types"}`, or as rows `wiretypes {}`) says what wire to buy: a row per wire
 type, size and colour, with its description, manufacturer, manufacturer part number, how many wires, and two lengths. The part
@@ -418,6 +424,34 @@ is the one [the BOM lists](#wires-and-cables-on-the-bom), blank when no wire typ
   same part it can be up to 0.5 m less than their rows together; and it lists only types with a part number.
 - A cable's cores are not loose wire: they are counted on **Cable types**, with their cable. Wires with no type are the last rows,
   `(no type)`.
+
+### Change what a report lists
+
+Each of these lists is a **report**: which columns, which wires, in what order, under which headings and of which place. Its
+page, that page's **Export** and the file a release writes all read it, so they always agree. The list in **Wiring ▸ Wires**
+is yours to search, filter, sort and group as you like: that changes no report, and its own **Export** writes the rows and
+columns you see.
+
+A report is changed by command for now:
+
+- `report {"report": "Wire list", "where": {"location": "+CP1"}}`: the wires with **both** ends in `+CP1` or in a location
+  under it. `"where": "project"` is the whole project again, and `"between_cabinets"` the wires between cabinets.
+- `"filter": [{"field": "cross_section", "test": {"is": "0.75"}}]`: only those rows. Several lines must all hold. The tests
+  are `is`, `is_not`, `contains`, `is_blank` and `is_not_blank`.
+- `"sort": [{"field": "wire_number"}]`: up to three, the first first; `"descending": true` turns one round. Blanks are last.
+- `"group": {"field": "from_device"}`: a heading for each device. A group that fits on one sheet is kept on one; `"new_sheet":
+  true` starts each on a sheet of its own. `"no_group": true` takes the headings off.
+- `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`: the columns in order, each with a heading
+  of its own if you like.
+- `"roll_up": "2"` shows its locations to that level.
+
+Leave `report` out to make a new one (`{"name": "Loom 1", "copy": "Wire list"}`), and `reportremove {"report": "Loom 1"}`
+removes it. The two that come with ECAD are there in every project; removed, they are as they came. `wirelist {"report":
+"Loom 1"}` gives a report's rows, and with a `path` writes them.
+
+Under its title a page says what it covers: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`. With more than one sheet,
+each says which it is: `Sheet 2 of 5`. A page whose report was removed says so. Its title block's
+**Location** is the place the report is of, and blank for the whole project or between cabinets, unless you set the page's own.
 
 ### Cable list columns
 
@@ -482,8 +516,6 @@ With a report page shown, Draw's first ribbon tab is about that page:
 ## Limits
 
 - **Row of this line** is greyed: a line of a report page cannot be picked yet.
-- The report generator is not built: each report has one built-in table layout; its layout, place
-  in the book and settings show a dash or are greyed in Project ▸ Reports.
-- No XLSX export.
+- Only the wire lists can be changed as [a report](#change-what-a-report-lists), and only by command. Every other report has one built-in table layout.
 - The parts catalogue comes later.
 - Import in the Project workspace is greyed: there is no importer yet.
