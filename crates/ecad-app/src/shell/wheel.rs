@@ -230,6 +230,12 @@ impl crate::shell::app::App {
                 "component.addpoint" => target.drawn,
                 "device.linksymbols" => rep.is_some_and(|r| r.form == ecad_model::Form::Symbol),
                 "connector.renamepin" => pin_of(doc, target).is_some(),
+                // Whichever its number is not.
+                "wire.fix" | "wire.free" => target.conductor.is_some_and(|w| {
+                    let n = ecad_electrical::wires::commands::wires::numbers(doc, Some(&[w].into()));
+                    if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
+                }),
+                "wire.copynumberhere" => target.kind == ObjectKind::Wire,
                 "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
                     target.component.is_some_and(|c| ecad_electrical::terminal_strips::fuse_terminal_block_of(doc, c).is_some())
@@ -531,6 +537,11 @@ impl crate::shell::app::App {
             }
             Params::StartAt => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                // The wire itself is given, as its number stands beside its line.
+                if a.command == "wirenumber" && t.conductor.is_some() {
+                    self.cad.session.set_selection(t.handles.clone());
+                    return self.start_command(a.command);
+                }
                 // Show or hide on a tag or label: the symbol it belongs to stays selected after it (the text may go).
                 let symbol = if a.command == "showtext" { self.symbol_of_text(t) } else { None };
                 self.start_command(a.command)?;
@@ -803,18 +814,11 @@ impl crate::shell::app::App {
             }
             App::EditText => {
                 let t = target.ok_or(AppError::refused("no text"))?;
-                let command = if t.component.is_some() {
-                    "deviceprops"
-                } else if t.conductor.is_some() {
-                    "wirenumber"
-                } else {
-                    "textedit"
-                };
-                if command == "textedit" {
+                if t.component.is_none() {
                     select(self);
-                    self.start_command(command)?;
+                    self.start_command(if t.conductor.is_some() { "wirenumber" } else { "textedit" })?;
                 } else {
-                    self.start_command(command)?;
+                    self.start_command("deviceprops")?;
                     self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
@@ -861,9 +865,9 @@ impl crate::shell::app::App {
             App::FindText => self.open_find_text(),
             App::Renumber => self.open_renumber(false, false, None),
             App::RenumberWires => self.open_renumber(false, true, None),
-            App::NumberWires(run) => {
-                let _ = self.run_line(&format!("renumberwires {}", run.params()));
-            }
+            App::NumberWires(run) => self.number_wires(run)?,
+            App::FixWires(fixed) => self.fix_wires(fixed, target)?,
+            App::TakeNumbersOff => self.ask_take_off()?,
             App::Finalise => self.open_renumber(true, false, None),
             // New symbol.
             App::NewSymbol => self.new_symbol(),

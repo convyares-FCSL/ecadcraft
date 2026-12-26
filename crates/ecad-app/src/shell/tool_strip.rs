@@ -223,8 +223,9 @@ impl App {
         // One that starts a tool or takes the selection itself needs no object named.
         let own = matches!(a.params, Params::Start | Params::StartWith(_) | Params::Selected);
         let target = if own { None } else { self.target_from_selection() };
-        // Nothing selected: a tool that acts on an object asks for it.
-        let r = if matches!(a.params, Params::StartAt) && target.is_none() && self.writable() {
+        // Nothing selected, or no wire where one is numbered: a tool that acts on an object asks for it.
+        let given = target.as_ref().is_some_and(|t| a.command != "wirenumber" || t.conductor.is_some());
+        let r = if matches!(a.params, Params::StartAt) && !given && self.writable() {
             self.shell.tools.intent.refusal = None;
             self.cad.session.cancel();
             self.start_command(a.command)

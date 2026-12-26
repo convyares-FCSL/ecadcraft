@@ -46,6 +46,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "potential",
     "wiresettings",
     "renumberwires",
+    "fixwirenumbers",
     "checks",
     "newpage",
     "openpage",
@@ -429,7 +430,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
 #[test]
 fn search_finds_actions_by_label_and_words_but_not_undo() {
     let ids = |q: &str| actions::search(q, 20).iter().map(|a| a.id).collect::<Vec<_>>();
-    assert!(ids("fix number").contains(&"wire.fixnumber"));
+    assert!(ids("edit number").contains(&"wire.editnumber"));
     assert!(ids("convert").contains(&"component.convert"));
     assert!(ids("undo").is_empty(), "undo is a key only");
     assert!(ids("").is_empty());

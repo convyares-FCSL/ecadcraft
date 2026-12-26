@@ -1,4 +1,4 @@
-//! The click-based forms: Draw a Potential, Join Wires, Fix Wire Number and Renumber Wires.
+//! The click-based forms: Draw a Potential, Join Wires, Edit Wire Number and Renumber Wires.
 //! Each resolves its values from clicks and typed text, then commits the command's JSON form.
 
 use crate::ProjectError;
@@ -22,8 +22,7 @@ fn wire_under(s: &Session, p: Vec2) -> R<(WireId, Pt, String)> {
             ecad_electrical::wires::placing::route_at(doc, page, pt(p), tol, None).ok_or(ProjectError::refused("Nothing there. Click a wire."))?;
         let w = ecad_electrical::wires::routes::wire_of_route(doc, on.route)
             .ok_or(ProjectError::refused("That line joins no connection points yet. Click a wire."))?;
-        let number = ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| "?".into());
-        Ok((w, on.at, number))
+        Ok((w, on.at, ecad_electrical::wires::words::number_or_none(doc, w)))
     })
     .map_err(other)
 }
@@ -227,15 +226,20 @@ impl Interactive for PotentialLine {
     }
 }
 
-// ---------------------------------------------------------------- Fix Wire Number
+// ---------------------------------------------------------------- Edit Wire Number
 
-/// `wirenumber`: click a wire, type its number; a number another net uses offers the choices.
+/// `wirenumber`: click a wire, or have one picked (its line or its number), and type its number; a number another net uses
+/// offers the choices.
 pub(crate) fn wirenumber(s: &Session) -> R<Box<dyn Interactive>> {
     can_start(s)?;
-    Ok(Box::new(Safe(WireNumber::default())))
+    let picked = read(s, |p, page| {
+        let wires = crate::properties::props::selected_wires(p, page, &s.selection());
+        let one = wires.first().copied().filter(|_| wires.len() == 1);
+        Ok(one.map(|w| (w, ecad_electrical::wires::words::number_or_none(p.ledger.document(), w))))
+    });
+    Ok(Box::new(Safe(WireNumber { picked: picked.map_err(other)?, conflict: None })))
 }
 
-#[derive(Default)]
 struct WireNumber {
     /// The wire and its net's number.
     picked: Option<(WireId, String)>,

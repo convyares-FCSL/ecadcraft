@@ -154,7 +154,60 @@
     "shell.wire_set.pick_again": "The potentials picked: click to pick again",
     "shell.wire_set.lanes_hover": "The wires turn inside each other",
     "shell.wire_set.first_stays_hover": "The first wire stays first, left or top; the wires cross at the turn",
-    "defaults.wires.set_spacing": "Spacing of several wires"
+    "defaults.wires.set_spacing": "Spacing of several wires",
+    "commands.actions.edit_number": "Edit number",
+    "commands.actions.free_number": "Free number",
+    "commands.actions.renumber_devices": "Renumber devices",
+    "commands.actions.renumber_all_wires": "Renumber all wires",
+    "commands.actions.number_wires": "Number wires",
+    "commands.actions.number_wires_on_this_page": "Number wires on this page",
+    "commands.actions.take_numbers_off": "Take numbers off",
+    "commands.ribbon.this_page_only": "This page only",
+    "commands.ribbon.renumber_all": "Renumber all",
+    "commands.ribbon.wire_numbers": "Wire numbers",
+    "commands.tools.edit_wire_number": "Edit Wire Number",
+    "wires.numbers.picked_wires": "Picked wires",
+    "wires.numbers.this_page": "This page",
+    "wires.numbers.whole_project": "Whole project",
+    "wires.numbers.n_automatic": {
+      "one": "{n} automatic number.",
+      "other": "{n} automatic numbers."
+    },
+    "wires.numbers.n_fixed": {
+      "one": "{n} fixed number.",
+      "other": "{n} fixed numbers."
+    },
+    "wires.numbers.no_automatic_number": "There is no automatic number to take off.",
+    "wires.numbers.take_n_off": "Take {n} off",
+    "wires.numbers.fixed_ones_too": "Fixed ones too ({n})",
+    "wires.numbers.open_a_page_first": "Open a page first.",
+    "wires.numbers.picked_have_theirs": "Nothing to number: the picked wires have their numbers.",
+    "wires.numbers.page_has_its": "Nothing to number: every wire on this page has its number.",
+    "wires.numbers.project_has_its": "Nothing to number: every wire has its number.",
+    "wires.numbers.numbered_n_wires": {
+      "one": "Numbered {n} wire.",
+      "other": "Numbered {n} wires."
+    },
+    "wires.numbers.n_fixed_kept": {
+      "one": "{n} fixed number kept.",
+      "other": "{n} fixed numbers kept."
+    },
+    "wires.numbers.pick_wires_first": "Pick the wires first.",
+    "wires.numbers.nothing_to_fix": "Nothing to fix: the picked wires have no number, or a fixed one.",
+    "wires.numbers.nothing_to_free": "Nothing to free: the picked wires have no fixed number.",
+    "wires.numbers.fixed_n": {
+      "one": "Fixed {n} number.",
+      "other": "Fixed {n} numbers."
+    },
+    "wires.numbers.freed_n": {
+      "one": "Freed {n} number.",
+      "other": "Freed {n} numbers."
+    },
+    "wires.numbers.taken_off_n_wires": {
+      "one": "Took the number off {n} wire.",
+      "other": "Took the numbers off {n} wires."
+    },
+    "wires.numbers.numbered_at_once": "This project numbers wires as they are drawn, so they would be numbered again at once. Turn off Number wires as they are drawn first: Settings ▸ Wires and cables."
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -311,7 +364,60 @@
     "shell.wire_set.pick_again": "Les potentiels choisis : cliquez pour choisir à nouveau",
     "shell.wire_set.lanes_hover": "Les fils tournent les uns à l'intérieur des autres",
     "shell.wire_set.first_stays_hover": "Le premier fil reste le premier, à gauche ou en haut ; les fils se croisent au virage",
-    "defaults.wires.set_spacing": "Écart entre plusieurs fils"
+    "defaults.wires.set_spacing": "Écart entre plusieurs fils",
+    "commands.actions.edit_number": "Modifier le numéro",
+    "commands.actions.free_number": "Libérer le numéro",
+    "commands.actions.renumber_devices": "Renuméroter les appareils",
+    "commands.actions.renumber_all_wires": "Renuméroter tous les fils",
+    "commands.actions.number_wires": "Numéroter les fils",
+    "commands.actions.number_wires_on_this_page": "Numéroter les fils de cette page",
+    "commands.actions.take_numbers_off": "Enlever les numéros",
+    "commands.ribbon.this_page_only": "Cette page seulement",
+    "commands.ribbon.renumber_all": "Tout renuméroter",
+    "commands.ribbon.wire_numbers": "Numéros de fil",
+    "commands.tools.edit_wire_number": "Modifier le numéro de fil",
+    "wires.numbers.picked_wires": "Fils choisis",
+    "wires.numbers.this_page": "Cette page",
+    "wires.numbers.whole_project": "Tout le projet",
+    "wires.numbers.n_automatic": {
+      "one": "{n} numéro automatique.",
+      "other": "{n} numéros automatiques."
+    },
+    "wires.numbers.n_fixed": {
+      "one": "{n} numéro figé.",
+      "other": "{n} numéros figés."
+    },
+    "wires.numbers.no_automatic_number": "Aucun numéro automatique à enlever.",
+    "wires.numbers.take_n_off": "En enlever {n}",
+    "wires.numbers.fixed_ones_too": "Les figés aussi ({n})",
+    "wires.numbers.open_a_page_first": "Ouvrez d'abord une page.",
+    "wires.numbers.picked_have_theirs": "Rien à numéroter : les fils choisis ont leurs numéros.",
+    "wires.numbers.page_has_its": "Rien à numéroter : chaque fil de cette page a son numéro.",
+    "wires.numbers.project_has_its": "Rien à numéroter : chaque fil a son numéro.",
+    "wires.numbers.numbered_n_wires": {
+      "one": "{n} fil numéroté.",
+      "other": "{n} fils numérotés."
+    },
+    "wires.numbers.n_fixed_kept": {
+      "one": "{n} numéro figé conservé.",
+      "other": "{n} numéros figés conservés."
+    },
+    "wires.numbers.pick_wires_first": "Choisissez d'abord les fils.",
+    "wires.numbers.nothing_to_fix": "Rien à figer : les fils choisis n'ont pas de numéro, ou il est déjà figé.",
+    "wires.numbers.nothing_to_free": "Rien à libérer : les fils choisis n'ont pas de numéro figé.",
+    "wires.numbers.fixed_n": {
+      "one": "{n} numéro figé.",
+      "other": "{n} numéros figés."
+    },
+    "wires.numbers.freed_n": {
+      "one": "{n} numéro libéré.",
+      "other": "{n} numéros libérés."
+    },
+    "wires.numbers.taken_off_n_wires": {
+      "one": "Numéro enlevé de {n} fil.",
+      "other": "Numéros enlevés de {n} fils."
+    },
+    "wires.numbers.numbered_at_once": "Ce projet numérote les fils au tracé : ils seraient renumérotés aussitôt. Désactivez d'abord la numérotation au tracé : Paramètres ▸ Fils et câbles."
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -468,6 +574,59 @@
     "shell.wire_set.pick_again": "Die gewählten Potentiale: Klicken, um neu zu wählen",
     "shell.wire_set.lanes_hover": "Die Drähte biegen ineinander ab",
     "shell.wire_set.first_stays_hover": "Der erste Draht bleibt der erste, links oder oben; die Drähte kreuzen sich an der Ecke",
-    "defaults.wires.set_spacing": "Abstand mehrerer Drähte"
+    "defaults.wires.set_spacing": "Abstand mehrerer Drähte",
+    "commands.actions.edit_number": "Nummer bearbeiten",
+    "commands.actions.free_number": "Nummer freigeben",
+    "commands.actions.renumber_devices": "Betriebsmittel neu nummerieren",
+    "commands.actions.renumber_all_wires": "Alle Drähte neu nummerieren",
+    "commands.actions.number_wires": "Drähte nummerieren",
+    "commands.actions.number_wires_on_this_page": "Drähte dieser Seite nummerieren",
+    "commands.actions.take_numbers_off": "Nummern entfernen",
+    "commands.ribbon.this_page_only": "Nur diese Seite",
+    "commands.ribbon.renumber_all": "Alle neu nummerieren",
+    "commands.ribbon.wire_numbers": "Drahtnummern",
+    "commands.tools.edit_wire_number": "Drahtnummer bearbeiten",
+    "wires.numbers.picked_wires": "Gewählte Drähte",
+    "wires.numbers.this_page": "Diese Seite",
+    "wires.numbers.whole_project": "Ganzes Projekt",
+    "wires.numbers.n_automatic": {
+      "one": "{n} automatische Nummer.",
+      "other": "{n} automatische Nummern."
+    },
+    "wires.numbers.n_fixed": {
+      "one": "{n} feste Nummer.",
+      "other": "{n} feste Nummern."
+    },
+    "wires.numbers.no_automatic_number": "Es gibt keine automatische Nummer zu entfernen.",
+    "wires.numbers.take_n_off": "{n} entfernen",
+    "wires.numbers.fixed_ones_too": "Auch die festen ({n})",
+    "wires.numbers.open_a_page_first": "Öffnen Sie zuerst eine Seite.",
+    "wires.numbers.picked_have_theirs": "Nichts zu nummerieren: Die gewählten Drähte haben ihre Nummern.",
+    "wires.numbers.page_has_its": "Nichts zu nummerieren: Jeder Draht dieser Seite hat seine Nummer.",
+    "wires.numbers.project_has_its": "Nichts zu nummerieren: Jeder Draht hat seine Nummer.",
+    "wires.numbers.numbered_n_wires": {
+      "one": "{n} Draht nummeriert.",
+      "other": "{n} Drähte nummeriert."
+    },
+    "wires.numbers.n_fixed_kept": {
+      "one": "{n} feste Nummer behalten.",
+      "other": "{n} feste Nummern behalten."
+    },
+    "wires.numbers.pick_wires_first": "Wählen Sie zuerst die Drähte.",
+    "wires.numbers.nothing_to_fix": "Nichts festzusetzen: Die gewählten Drähte haben keine Nummer oder schon eine feste.",
+    "wires.numbers.nothing_to_free": "Nichts freizugeben: Die gewählten Drähte haben keine feste Nummer.",
+    "wires.numbers.fixed_n": {
+      "one": "{n} Nummer festgesetzt.",
+      "other": "{n} Nummern festgesetzt."
+    },
+    "wires.numbers.freed_n": {
+      "one": "{n} Nummer freigegeben.",
+      "other": "{n} Nummern freigegeben."
+    },
+    "wires.numbers.taken_off_n_wires": {
+      "one": "Nummer von {n} Draht entfernt.",
+      "other": "Nummern von {n} Drähten entfernt."
+    },
+    "wires.numbers.numbered_at_once": "Dieses Projekt nummeriert Drähte beim Zeichnen; sie bekämen sofort wieder eine Nummer. Schalten Sie das zuerst aus: Einstellungen ▸ Drähte und Kabel."
   }
 }

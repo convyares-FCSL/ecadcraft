@@ -16,6 +16,7 @@ mod minimum_size;
 mod motor_supply;
 mod multi;
 mod number_places;
+mod number_run;
 pub(crate) mod on_the_demo;
 pub(crate) mod order;
 mod poles;

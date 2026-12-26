@@ -67,53 +67,83 @@ fn offered(h: &H, slot: &str) -> Vec<&'static str> {
     w.also[i].iter().map(|a| a.label).collect()
 }
 
+/// Where a person clicks for what they also find by asking for it by name.
+enum Place {
+    /// This button of the ribbon group with this caption.
+    Ribbon(&'static str, &'static str),
+    /// This slot of an object's wheel, or a row of the list beside the slot.
+    Wheel(Kind, &'static str),
+    /// Somewhere else on the window: neither a ribbon nor a wheel.
+    Else(&'static str),
+}
+use Place::{Else, Ribbon, Wheel};
+use ecad_app::commands::actions::{ALSO, Slot};
+use ecad_app::commands::reach::{of_action, of_run};
+use ecad_electrical::devices::kinds::ObjectKind as Kind;
+
 /// What a person finds only by asking for it by name, with where they click for the same instead.
-const CLICKED_ELSEWHERE: &[(&str, &str)] = &[
-    ("select", "Esc ends any tool, and so does V"),
-    ("agent.panel", "the title bar's agent button"),
-    ("page.folder", "Pages > Folder"),
-    ("symbol.update", "the Symbol panel, when its symbol has a newer version"),
-    ("symbol.updatestarters", "the Symbol library, when a built-in symbol is out of date"),
-    ("component.convert", "Library > Symbols > Symbol from drawing"),
-    ("device.mirrortable", "the Symbol panel's contact table"),
-    ("structure.moveup", "Devices > Structure"),
-    ("structure.moveunder", "Devices > Structure"),
-    ("device.deleteany", "Delete, and each wheel's own"),
-    ("object.setprop", "the Device panel's fields"),
-    ("wire.jointool", "a wire's wheel: Join"),
-    ("wire.connecttool", "a wire end's wheel: Connect"),
-    ("wire.disconnecttool", "a wire end's wheel: Disconnect"),
-    ("wire.numbertool", "a wire's wheel: Fix number"),
-    ("terminal_block.accessorytool", "a terminal's wheel: Accessory"),
-    ("cable.viewtool", "a cable's wheel: Cable view"),
-    ("cable.astext", "a cable's wheel: Cable view > Text"),
-    ("cable.asslash", "a cable's wheel: Cable view"),
-    ("cable.corestool", "a cable's wheel: Core labels"),
-    ("cable.jointool", "a cable's wheel: Join"),
-    ("cable.referencetool", "a cable's wheel: Add reference"),
-    ("cable.gototool", "a cable's wheel: Go to reference"),
-    ("cable.add", "a wire's wheel: Add to cable"),
-    ("wire.takeoffcable", "a wire's wheel, in a cable"),
-    ("text.showhidetool", "a text's wheel: Show or hide"),
-    ("text.movetool", "a text's wheel: Move text"),
-    ("text.hidden", "View > Display > Show hidden text"),
-    ("wire.order", "Draw > Wire order"),
-    ("device.propertiestool", "a device's wheel: Properties"),
-    ("device.deletetool", "a device's wheel: Delete device"),
-    ("numbering.renumber", "Draw > Number > Renumber"),
-    ("numbering.wires", "Wiring > Wires > Renumber"),
-    ("numbering.wires.unnumbered", "Wiring > Wires > Renumber: Unnumbered"),
-    ("numbering.wires.all", "Wiring > Wires > Renumber: All"),
-    ("numbering.wires.clear", "Wiring > Wires > Renumber: Clear fixed numbers"),
-    ("numbering.finalise", "the Renumber box, and Release"),
-    ("plc.flip", "a PLC slot's wheel: Flip"),
-    ("plc.channel", "PLC > a channel's row"),
-    ("plc.address", "PLC > Addresses"),
-    ("panel.export3d", "Panels > 3D"),
-    ("panel.update3d", "Panels > 3D"),
-    ("panel.detach3d", "Panels > 3D"),
-    ("panel.follow3d", "Panels > 3D"),
+const CLICKED_ELSEWHERE: &[(&str, Place)] = &[
+    ("select", Else("Esc ends any tool, and so does V")),
+    ("agent.panel", Else("the title bar's agent button")),
+    ("page.folder", Ribbon("New", "Folder")),
+    ("symbol.update", Else("the Symbol panel, when its symbol has a newer version")),
+    ("symbol.updatestarters", Else("the Symbol library, when a built-in symbol is out of date")),
+    ("component.convert", Ribbon("New", "Symbol from drawing")),
+    ("device.mirrortable", Else("the Symbol panel's contact table")),
+    ("structure.moveup", Else("the buttons over the Structure list")),
+    ("structure.moveunder", Else("the buttons over the Structure list")),
+    ("device.deleteany", Else("Delete, and each wheel's own")),
+    ("object.setprop", Else("the Device panel's fields")),
+    ("wire.jointool", Wheel(Kind::Wire, "Join")),
+    ("wire.connecttool", Wheel(Kind::WireEnd, "Connect")),
+    ("wire.disconnecttool", Wheel(Kind::WireEnd, "Disconnect")),
+    ("terminal_block.accessorytool", Wheel(Kind::TerminalBlock, "Accessory")),
+    ("cable.viewtool", Wheel(Kind::Cable, "Cable view")),
+    ("cable.astext", Wheel(Kind::Cable, "Cable view")),
+    ("cable.asslash", Wheel(Kind::Cable, "Cable view")),
+    ("cable.corestool", Wheel(Kind::Cable, "Core labels")),
+    ("cable.jointool", Wheel(Kind::Cable, "Join")),
+    ("cable.referencetool", Wheel(Kind::Cable, "Add reference")),
+    ("cable.gototool", Wheel(Kind::Cable, "Go to reference")),
+    ("cable.add", Wheel(Kind::Wire, "Add to cable")),
+    ("wire.takeoffcable", Else("the wheel of a wire in a cable, where another has Add to cable")),
+    ("text.showhidetool", Wheel(Kind::Text, "Show or hide")),
+    ("text.movetool", Wheel(Kind::Text, "Move text")),
+    ("text.hidden", Ribbon("Display", "Show hidden text")),
+    ("wire.order", Ribbon("Wire order", "Wire order")),
+    ("device.propertiestool", Wheel(Kind::Device, "Properties")),
+    ("device.deletetool", Wheel(Kind::Device, "Delete device")),
+    ("numbering.renumber", Ribbon("Number", "Renumber devices")),
+    ("numbering.finalise", Else("the Renumber box, and Release")),
+    ("plc.flip", Else("a PLC slot's wheel, where another device has Rotate")),
+    ("plc.channel", Else("the row of a channel in the PLC list")),
+    ("plc.address", Ribbon("Node", "Addresses")),
+    ("panel.export3d", Ribbon("SolidCraft", "Export for 3D")),
+    ("panel.update3d", Ribbon("SolidCraft", "Update from 3D")),
+    ("panel.detach3d", Ribbon("3D link", "Detach from 3D")),
+    ("panel.follow3d", Ribbon("3D link", "Follow 3D again")),
 ];
+
+/// Whether what action `id` does is done from `place` as it is named: the button or the slot is there, and runs the same command.
+fn is_there(id: &str, place: &Place) -> bool {
+    let Some(a) = actions::find(id) else { return false };
+    match place {
+        Ribbon(caption, label) => {
+            let buttons = ribbon::all().filter(|g| g.caption == *caption).flat_map(|g| g.buttons);
+            buttons.filter(|b| b.label == *label).any(|b| of_run(b.run).contains(&of_action(a)))
+        }
+        Wheel(kind, label) => {
+            let slots = ACTIONS.iter().filter(|x| Slot::ALL.iter().any(|s| x.wheel.contains(&(*kind, *s))));
+            let mut shown: Vec<&actions::Action> = Vec::new();
+            for x in slots {
+                shown.push(x);
+                shown.extend(ALSO.iter().filter(|(of, _)| *of == x.id).flat_map(|(_, ids)| ids.iter().filter_map(|i| actions::find(i))));
+            }
+            shown.iter().any(|x| x.label == *label && x.command == a.command)
+        }
+        Else(words) => !words.is_empty() && !words.contains('>') && !words.contains("ribbon"),
+    }
+}
 
 /// Every action the search lists is on a ribbon, on a wheel or on a key, or is named in the list with where the person
 /// clicks instead.
@@ -135,9 +165,11 @@ fn every_action_has_a_place_to_click() {
     clicked.extend(actions::ALSO.iter().flat_map(|(_, ids)| ids.iter().copied()));
     clicked.extend(ACTIONS.iter().filter(|a| !a.wheel.is_empty() || a.key.is_some()).map(|a| a.id));
     let hidden: Vec<(&str, &str)> = ACTIONS.iter().filter(|a| a.searchable && !clicked.contains(a.id)).map(|a| (a.id, a.label)).collect();
-    let named = |id: &str| CLICKED_ELSEWHERE.iter().any(|(x, place)| *x == id && !place.is_empty());
+    let named = |id: &str| CLICKED_ELSEWHERE.iter().any(|(x, _)| *x == id);
     let missing: Vec<_> = hidden.iter().filter(|(id, _)| !named(id)).collect();
     assert!(missing.is_empty(), "found by the search alone: put them on a ribbon or a wheel, or name where they are clicked: {missing:#?}");
+    let wrong: Vec<_> = CLICKED_ELSEWHERE.iter().filter(|(id, place)| !is_there(id, place)).map(|(id, _)| id).collect();
+    assert!(wrong.is_empty(), "the button or the slot named for these is not there, or does something else: {wrong:#?}");
     for (x, _) in CLICKED_ELSEWHERE {
         assert!(hidden.iter().any(|(id, _)| id == x), "{x} has a place of its own, or is no action: take it off the list");
     }
@@ -203,8 +235,8 @@ fn a_copied_number_is_blue_and_the_number_itself_is_not() {
     assert_eq!(own.len(), 1, "{own:?}");
     for x in [185.0, 115.0] {
         wheel_at(&mut h, x, 95.0);
-        assert_eq!(offered(&h, "Fix number"), ["Copy number"]);
-        choose(&mut h, "Fix number", "Copy number");
+        assert_eq!(offered(&h, "Edit number"), ["Free number", "Copy number"]);
+        choose(&mut h, "Edit number", "Copy number");
     }
     let is_blue = |c: Color| matches!(c.resolve(Color::Index(7), Color::Index(7)), ecad_canvas::doc::color::Rgb(r, _, b) if b > r);
     let now = texts(&h, "907");
@@ -422,7 +454,7 @@ fn a_button_used_now_and_then_never_folds_a_daily_one() {
         seen.extend(["Link symbols", "Make busbar", "Copy number"].into_iter().filter(|b| shown(&h, b)));
     }
     assert_eq!(seen.len(), 3, "all three are on a wide ribbon: {seen:?}");
-    assert!(shown(&h, "Renumber") && shown(&h, "Wire order"));
+    assert!(shown(&h, "Renumber devices") && shown(&h, "Wire order"));
     let _ = button(&h, "Copy number");
 }
 

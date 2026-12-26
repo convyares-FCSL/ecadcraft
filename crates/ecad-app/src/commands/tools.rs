@@ -151,7 +151,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         id: "ecad.wirenumber",
         group: "Wiring",
-        label: "Fix Wire Number",
+        label: "Edit Wire Number",
         tooltip: "Click a wire, type the number its whole net should carry (. releases a fixed one)",
         kind: Kind::Start("wirenumber"),
     },

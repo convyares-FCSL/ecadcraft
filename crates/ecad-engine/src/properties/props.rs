@@ -127,6 +127,11 @@ pub fn selected_objects(p: &Project, page: PageId, selection: &[Handle]) -> Vec<
     k.devices.iter().map(|c| c.hex()).chain(k.cables.iter().map(|c| c.hex())).chain(k.wires.iter().map(|w| w.hex())).collect()
 }
 
+/// The wires `selection` on `page` stands for: their lines and their numbers.
+pub fn selected_wires(p: &Project, page: PageId, selection: &[Handle]) -> std::collections::BTreeSet<ecad_model::WireId> {
+    pick(p, page, selection).wires.into_iter().collect()
+}
+
 /// The ECAD section for `selection` on the active page `page` of `p`.
 pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsView {
     let doc = p.ledger.document();

@@ -148,7 +148,8 @@ pub const fn of_app(app: App) -> Reach {
         App::FindSymbol => Command("symbols"),
         App::FindText => Command("replacetext"),
         App::Renumber => Command("renumber"),
-        App::RenumberWires | App::NumberWires(_) => Command("renumberwires"),
+        App::RenumberWires | App::NumberWires(_) | App::TakeNumbersOff => Command("renumberwires"),
+        App::FixWires(_) => Command("fixwirenumbers"),
         App::Finalise => Command("finalise"),
         App::Background => Command("underlay"),
         // The action names the command its template types: [`of_action`] reads it.
@@ -265,6 +266,7 @@ pub const fn of_shell(s: ShellRun) -> Reach {
             RowRun::Delete => Command("ecaddelete"),
             RowRun::ItsPage | RowRun::OnPanel => Window(GO_TO),
         },
+        ShellRun::NumberWires => Command("renumberwires"),
         ShellRun::RenumberWires => Command("renumber"),
         ShellRun::Cable(c) => match c {
             CableRun::Assign => Command("cableslash"),
