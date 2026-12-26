@@ -8,7 +8,7 @@ ECADCraft began on CADCraft, and its drawing canvas (crates/ecad-canvas) holds c
 CADCraft
 Copyright (c) 2026 ArtCraft Team and the CADCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
-(LICENSE-MIT, LICENSE-APACHE).
+(licenses/cadcraft/LICENSE-MIT; the Apache text is the same as ours, LICENSE-APACHE).
 
 Third-party material
 
