@@ -290,6 +290,11 @@ impl Binding {
         }
     }
 
+    /// The copying of the file ([`crate::project::FileCopy`]), if there is one.
+    pub fn file_copy(&self) -> Option<crate::project::FileCopy> {
+        Some(self.disk.as_ref()?.project().file_copy())
+    }
+
     /// The check of the history the project was opened past ([`crate::project::HistoryCheck`]), if there is any.
     pub fn history_check(&self) -> Option<crate::project::HistoryCheck> {
         self.disk.as_ref()?.project().history_check()

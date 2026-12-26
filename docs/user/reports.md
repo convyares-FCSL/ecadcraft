@@ -469,8 +469,19 @@ another way than the page, a row lists every number its part has there (`7, 19`)
 The BOM table and its CSV keep their own columns, with Supplier beside Supplier Part No ([Suppliers](#suppliers)). Typed:
 `setdefault {"key": "bom.page.form", "value": "ruled"}` (and `bom.page.columns`, `bom.page.group`, `bom.page.tags`).
 
+## A report page's own tools
+
+With a report page shown, Draw's first ribbon tab is about that page:
+
+- **Its manager** opens the list the page is made from: the parts list for a BOM, the strip for a terminal plan, Cables,
+  Wires, PLC or its **Network** tab, Devices for the fuses, Release ▸ Revisions, and the Pages panel for the contents.
+- **Export CSV** puts the page's rows on the clipboard, and **Export Excel** saves them as a workbook, under the names the
+  project gives its fields. They are the rows of the release's list of that kind; a page of one strip gives that strip's.
+  A cover and a network page have no rows.
+
 ## Limits
 
+- **Row of this line** is greyed: a line of a report page cannot be picked yet.
 - The report generator is not built: each report has one built-in table layout; its layout, place
   in the book and settings show a dash or are greyed in Project ▸ Reports.
 - No XLSX export.

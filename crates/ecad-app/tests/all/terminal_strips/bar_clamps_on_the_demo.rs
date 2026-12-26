@@ -248,7 +248,7 @@ pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec
         t.rows.iter().filter(|r| ["1", "2", "3", "4"].contains(&r[l].text.as_str())).map(|r| r[c].text.clone()).collect()
     };
     let mut out = vec![("the report", column(&kept.terminal_block_table(Some(s)).0, "Jumper bars, bridges", "Terminal"))];
-    let mut plan = kept.terminal_block_plan_csv();
+    let mut plan = kept.terminal_block_plan_csv(None);
     let tag = kept.strips.get(s).unwrap().tag.clone();
     plan.rows.retain(|r| r[0].text == tag);
     out.push(("the CSV", column(&plan, csv, "Terminal")));

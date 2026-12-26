@@ -9,11 +9,13 @@ nothing. To issue a revision with its PDF and lists, use a release ([releases.md
 
 Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish** tab. The workspace's other tabs are **Revisions** ([Releases](releases.md)) and **Checks** ([Checks](checks.md)).
 
-- **Ribbon ▸ Output**: **Tick all** ticks every page again; **Release** opens the Release dialog for the
+- **Ribbon ▸ Output**: **Tick all** ticks every page again; **Changed only** ticks the pages that are not as they were in the last
+  revision issued: those with a change on them, those added since, and each report whose content now differs (every
+  sheet of it). With nothing changed the ticks stay, and the bottom bar says so. **Release** opens the Release dialog for the
   pending revision (released revisions are in Draw ▸ History). **PDF** and **DXF** export the ticked pages, as
   **Export PDF…** and **Export DXF…** at the right do, and show that format and its result there; they are
-  greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**,
-  **Changed only**, **Compare** and **Print** are greyed for now.
+  greyed with the reason while no page is ticked or nowhere to write is typed. **New set**, **Duplicate**
+  and **Print** are greyed for now.
 - **Left: output sets.** **Full booklet** is the print you have today, with how many pages it
   includes. **Panel builder pack**, **Customer approval** and **Site wiring** are placeholders until
   output sets exist.
@@ -23,15 +25,15 @@ Choose **Release** in the workspace switcher (Ctrl+9); it opens on its **Publish
   ticks exactly the pages a range names. Click a page to preview it on the right. Pages print in book order.
 - **Right: PDF, DXF or Printer** as tabs (Printer is greyed for now). For PDF: **Paper** (**Colour**, colour
   or black, **Line weights** and **Text weight**; the paper is each sheet's own size), **On every page** (the pending
-  revision, and the project's **Watermark** and **Print date** switches, [below](#watermark-and-print-date); **Revision
-  clouds** is greyed for now) and **File** (the
+  revision, and the project's **Only this revision's clouds**, **Watermark** and **Print date** switches,
+  [below](#watermark-and-print-date)) and **File** (the
   **Folder** and the **Name** to write; **Choose…** picks them in the system's Save dialog). **Export PDF…** prints the
   ticked pages. For DXF: **Colour**, **Text weight**, the DXF **Version** and the **Folder** to write into (**Choose…** picks it); **Export DXF…**
   exports the ticked pages (below). **As it will print** shows the chosen page.
 
 The PDF is written to the file shown, chosen with **Choose…**. The file starts as
 `export\<project>.pdf` in the project's folder, where `<project>` is the drawing number, else the
-project file's name; the DXF folder starts as `export\DXF` there (in the default projects folder
+project file's name; the DXF folder starts as `export\DXF` there (in the folder for new projects
 while the project has no file). The folder is made if it is missing. After an export the name and
 folder stay as you left them. The result says how many sheets were printed (and how many were
 generated pages), where, and the file's size.

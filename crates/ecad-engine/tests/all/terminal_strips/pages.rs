@@ -443,7 +443,7 @@ fn a_wire_on_a_third_clamp_says_its_clamp_at_the_terminal() {
     let row = o.strips.get(x1).unwrap().rows[0].clone();
     assert_eq!(row.potentials[1].as_deref(), Some("L1"), "{row:#?}");
     let said = |cells: &[String]| cells.iter().any(|c| c.starts_with("clamp 3")) && cells.iter().any(|c| c == "-K03:A1");
-    for t in [o.terminal_block_table(Some(x1)).0, o.terminal_block_plan_csv()] {
+    for t in [o.terminal_block_table(Some(x1)).0, o.terminal_block_plan_csv(None)] {
         assert!(t.rows.iter().any(|r| said(&r.iter().map(|c| c.text.clone()).collect::<Vec<_>>())), "{t:#?}");
     }
     let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");

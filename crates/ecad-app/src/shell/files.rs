@@ -3,6 +3,7 @@
 
 use crate::AppError;
 use crate::shell::app::*;
+use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
@@ -126,8 +127,16 @@ impl App {
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
         let settings = crate::shell::host::host().settings.clone();
-        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
+        let opened = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings).inspect_err(|e| self.not_read(&path, e))?;
         Ok(self.opened(opened))
+    }
+
+    /// The file at `path` could not be opened: when there is nothing to read in it, its copies are looked for.
+    fn not_read(&mut self, path: &str, e: &ProjectFileError) {
+        use ProjectFileError as E;
+        if matches!(e, E::NotFound(_) | E::NotAProject(_) | E::Damaged(_) | E::Io(_) | E::Other(_)) {
+            self.files.unread = Some(Unread { path: path.into(), why: e.to_string(), shown: false });
+        }
     }
 
     /// Open the project file at `path` on the background pool: the file is read and checked there while the window
@@ -160,9 +169,9 @@ impl App {
         }
         let at = ecad_engine::background::At { project: ecad_model::ProjectId(0), head: self.files.open_serial };
         let Some(done) = self.files.open_job.take(at).pop() else { return };
-        self.files.opening = None;
+        let path = self.files.opening.take().unwrap_or_default();
         let opened = match done {
-            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).map_err(OpenProjectError::from),
+            Ok(read) => read.and_then(|o| o.attach(&mut self.cad.session)).inspect_err(|e| self.not_read(&path, e)).map_err(OpenProjectError::from),
             Err(e) => Err(OpenProjectError::from(ProjectFileError::Other(e.to_string()))),
         };
         match opened {
@@ -188,6 +197,13 @@ impl App {
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
+        self.files.copy_due = true;
+        let damage = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| p.storage.open_report.as_ref().is_some_and(|r| r.damage.is_some()).then(|| p.path.clone()).flatten())
+                .ok()
+                .flatten()
+        });
+        self.files.unread = damage.map(|path| Unread { path: path.into(), why: tr!("shell.copies.part_is_shown").to_string(), shown: true });
         let plain = self.project.clone().is_some_and(|p| p.read(&mut self.cad.session, |p, _| p.storage.open_plain).unwrap_or(false));
         if !plain {
             self.dialogs.notice = Some(summary.clone());
@@ -316,7 +332,8 @@ impl App {
     }
 
     /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
-    /// the home folder ([`App::files`])). The default folder is created if it does not exist yet; no other folder is.
+    /// the home folder ([`App::files`])). ECAD's own folder for new projects is
+    /// created if it does not exist yet; no other folder is.
     ///
     /// # Errors
     /// No project is open, the path is refused, or the save failed (also shown in a dialog).
@@ -737,9 +754,17 @@ impl App {
         .unwrap_or_else(|_| "project".into())
     }
 
-    /// `name` in the default folder, as typed (with the platform's separator; a trailing one when `name` is empty).
+    /// `name` in the folder for new projects, as typed (with the platform's separator; a trailing one when `name` is empty).
     pub(crate) fn in_default_folder(&self, name: &str) -> String {
-        format!("{}{}{name}", crate::shell::host::host().default_folder, std::path::MAIN_SEPARATOR)
+        let chosen = self.shell.state.projects_folder.trim().trim_end_matches(['/', '\\']);
+        let folder = if chosen.is_empty() { crate::shell::host::host().default_folder.as_str() } else { chosen };
+        format!("{folder}{}{name}", std::path::MAIN_SEPARATOR)
+    }
+
+    /// The folder chosen for new projects when it is not there now.
+    pub(crate) fn missing_projects_folder(&self) -> Option<String> {
+        let chosen = self.shell.state.projects_folder.trim();
+        (!chosen.is_empty() && !self.resolve(chosen).is_ok_and(|p| ecad_engine::file::is_folder(&p))).then(|| chosen.to_string())
     }
 
     /// A typed output path with `~` expanded.

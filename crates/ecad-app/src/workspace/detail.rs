@@ -212,6 +212,8 @@ pub(crate) struct Section {
     pub(crate) parts: Option<Parts>,
     /// The device's network connections (drawn by [`crate::devices::network`]).
     pub(crate) network: Option<crate::devices::network::Panel>,
+    /// Opened now, whatever it was folded to.
+    pub(crate) open_now: bool,
     /// Greyed buttons with their reason.
     pub(crate) later: Vec<(&'static str, &'static str)>,
     pub(crate) note: Option<&'static str>,
@@ -726,6 +728,9 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool, store: &mut Fi
     let s = ecad_widgets::SHELL;
     let mut out = Vec::new();
     let id = egui::Id::unique(("ecad.project.detail", sec.title));
+    if sec.open_now {
+        ui.data_mut(|d| d.insert_temp(id.with("open"), true));
+    }
     if fold_head(ui, id, sec.title, &sec.hint, !sec.folded) {
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
@@ -1762,6 +1767,7 @@ pub(crate) fn network_section(t: &App, c: DeviceId) -> Section {
     Section {
         title: tr!("devices.network.title"),
         folded: p.list.is_empty(),
+        open_now: p.focus.is_some(),
         hint: crate::devices::network::summary(&p.list),
         network: Some(p),
         ..Section::default()

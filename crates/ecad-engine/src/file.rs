@@ -10,6 +10,50 @@ pub fn home() -> Option<std::path::PathBuf> {
     std::env::home_dir().filter(|h| !h.as_os_str().is_empty())
 }
 
+/// The folder new projects go in, inside the person's Documents.
+pub const PROJECTS_FOLDER: &str = "ECADCraft";
+/// [`projects_folder`] as typed, where the system names no other Documents folder.
+pub const PROJECTS_TYPED: &str = "~/Documents/ECADCraft";
+
+/// Where new projects go unless the person chose another folder: [`PROJECTS_FOLDER`] in their Documents; `None` when the
+/// home folder is not known.
+#[must_use]
+pub fn projects_folder() -> Option<std::path::PathBuf> {
+    let home = home()?;
+    let config = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map_or_else(|| home.join(".config"), std::path::PathBuf::from);
+    let named = cfg!(target_os = "linux").then(|| ecad_store::disk::read_all(&config.join("user-dirs.dirs"), 64 * 1024).ok()).flatten();
+    let one_drive = std::env::var_os("OneDrive").filter(|v| cfg!(windows) && !v.is_empty()).map(std::path::PathBuf::from);
+    Some(documents(&home, named.as_deref(), one_drive.as_deref()).join(PROJECTS_FOLDER))
+}
+
+/// The Documents folder of the person whose home folder is `home`.
+///
+/// # Semantics
+/// - `named` is the desktop's list of the person's folders on Linux (`user-dirs.dirs`), which names Documents in the
+///   language of the desktop.
+/// - On Windows Documents can have been moved into `one_drive`; it is used when the home folder has none.
+fn documents(home: &std::path::Path, named: Option<&[u8]>, one_drive: Option<&std::path::Path>) -> std::path::PathBuf {
+    const NAME: &str = "Documents";
+    let listed = named.and_then(|b| std::str::from_utf8(b).ok()).and_then(|text| {
+        let value = text.lines().find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR=")?.trim().strip_prefix('"')?.strip_suffix('"'))?;
+        match value.strip_prefix("$HOME") {
+            Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
+            None => Some(std::path::PathBuf::from(value)).filter(|p| p.is_absolute()),
+        }
+    });
+    let own = home.join(NAME);
+    listed.unwrap_or_else(|| match one_drive.map(|d| d.join(NAME)) {
+        Some(moved) if !ecad_store::disk::is_folder(&own) && ecad_store::disk::is_folder(&moved) => moved,
+        _ => own,
+    })
+}
+
+/// Whether there is a folder at `path`.
+#[must_use]
+pub fn is_folder(path: &std::path::Path) -> bool {
+    ecad_store::disk::is_folder(path)
+}
+
 /// A `.ecad` path from what the user typed: surrounding spaces trimmed, a leading `~` expanded
 /// to the home folder ([`home`]), and `.ecad` added when there is no extension.
 ///
@@ -210,7 +254,7 @@ pub fn save_project_as(
     session.execute("saveas", &serde_json::json!({ "path": target.to_string_lossy() })).map_err(|e| SaveAsError::Failed(e.to_string()))
 }
 
-/// Make the default projects folder when `target`'s folder is it and it does not exist yet; no other folder
+/// Make the folder for new projects when `target`'s folder is it and it does not exist yet; no other folder
 /// is made. Both are resolved paths.
 ///
 /// # Errors
@@ -229,4 +273,26 @@ pub fn ensure_default_folder(target: &std::path::Path, default: &std::path::Path
 #[must_use]
 pub fn without_extension(path: &std::path::Path) -> String {
     path.with_extension("").to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::documents;
+    use std::path::Path;
+
+    #[test]
+    fn documents_is_the_folder_the_system_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (home, drive) = (tmp.path().join("home"), tmp.path().join("drive"));
+        let there = |named: &str| documents(&home, Some(named.as_bytes()), None);
+        assert_eq!(there("# folders\nXDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n"), home.join("Dokumente"));
+        assert_eq!(there("XDG_DOCUMENTS_DIR=\"/data/papers\"\n"), Path::new("/data/papers"));
+        assert_eq!(there("XDG_MUSIC_DIR=\"$HOME/Music\"\n"), home.join("Documents"));
+        assert_eq!(documents(&home, None, None), home.join("Documents"));
+        // Moved into OneDrive: used only when the home folder has no Documents.
+        std::fs::create_dir_all(drive.join("Documents")).unwrap();
+        assert_eq!(documents(&home, None, Some(&drive)), drive.join("Documents"));
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        assert_eq!(documents(&home, None, Some(&drive)), home.join("Documents"));
+    }
 }

@@ -16,6 +16,8 @@ pub struct Storage {
     pub(super) autosave: super::autosave::Autosave,
     /// The check of the file's history beside the open project; before the file for the same reason.
     pub(super) history_check: super::history_check::Running,
+    /// The day's copy of the file; before the file for the same reason.
+    pub(super) daily_copy: super::daily_copy::Copying,
     /// The test-only project file in memory (`Persistence::TestStore`).
     pub store: MemoryStore,
     /// The recovery journal's writer thread. Before the file: it writes what it was sent while the file's lock is held.

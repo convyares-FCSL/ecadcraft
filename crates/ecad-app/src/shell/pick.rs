@@ -16,7 +16,7 @@
 //! - Save As lets the system's dialog make folders and ask about replacing a file, so the chosen path is saved to
 //!   with no further question. A Save As that a close waits for continues the close once saved; Cancel keeps the
 //!   project open.
-//! - A pick starts in the folder of the path it replaces (or the default projects folder) and suggests its file name.
+//! - A pick starts in the folder of the path it replaces (or the folder for new projects) and suggests its file name.
 //! - A picker that cannot be shown says so; from then on paths are typed in this session.
 
 use std::path::{Path, PathBuf};
@@ -249,11 +249,12 @@ impl App {
                     .filter(tr!("shell.pick.ecad_project"), &["ecad"])
                     .suggested_extension("ecad")
                     .save_as(true);
-                // A first save starts in the default projects folder, made for it if missing (as a typed save does).
+                // A first save starts in the folder for new projects; ECAD's own is made for it if missing (as a typed
+                // save does), and a chosen one that is gone is not.
                 if current.is_none()
-                    && let Some(d) = &default
+                    && let (Some(d), Ok(own)) = (&default, self.resolve(&crate::shell::host::host().default_folder))
                 {
-                    let _ = ecad_engine::ensure_default_folder(&d.join(&name), d);
+                    let _ = ecad_engine::ensure_default_folder(&d.join(&name), &own);
                 }
                 let r = start(current.as_deref().and_then(Path::parent).map(Path::to_path_buf), r);
                 match current {

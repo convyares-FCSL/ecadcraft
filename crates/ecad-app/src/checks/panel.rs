@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 use eframe::egui::{self, RichText};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Severity};
 
+use ecad_model::PageId;
+
 use crate::checks::list::CheckKey;
 use crate::pages::project_panel::Action;
 
@@ -57,6 +59,8 @@ pub const PUT_BACK: &str = "Put back";
 pub const REASON: &str = "ecad.checks.ignore.reason";
 /// The button that ignores the row with the reason typed.
 pub const IGNORE_IT: &str = "ecad.checks.ignore.go";
+/// The button that lists the whole project's checks again.
+pub const WHOLE_PROJECT: &str = "ecad.checks.whole_project";
 /// The key that ignores the picked row, or puts it back.
 pub const IGNORE_KEY: egui::KeyboardShortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::I);
 pub(crate) const NEXT_FREE_CORE: &str = "Next free core";
@@ -136,6 +140,13 @@ pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
     }
 }
 
+/// Page `page` as the list says it: its number and title.
+pub(crate) fn page_name(doc: &ecad_model::Document, page: PageId) -> String {
+    let number = ecad_electrical::references::cables::page_number(doc, page);
+    let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
+    if title.is_empty() { number } else { format!("{number} {title}") }
+}
+
 /// One copied row, ready to draw.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
@@ -208,6 +219,8 @@ pub struct ChecksPanel {
     unshown: Option<ecad_widgets::table::Changed<CheckKey>>,
     /// Kinds unticked in Show (kept for the session).
     pub hidden: BTreeSet<Kind>,
+    /// The one page whose checks are listed, and its name.
+    page: Option<(PageId, String)>,
     /// The row gone to last (highlighted).
     pub selected: Option<usize>,
     /// The check gone to last, and its place among those [`ChecksPanel::step`] goes through. Its place is where the next
@@ -243,6 +256,7 @@ impl Default for ChecksPanel {
             seen: None,
             unshown: None,
             hidden: BTreeSet::new(),
+            page: None,
             selected: None,
             at: None,
             armed: false,
@@ -264,6 +278,20 @@ impl ChecksPanel {
     /// The open rows shown now.
     pub fn rows(&self) -> &[Row] {
         self.source.open_rows()
+    }
+
+    /// The page whose checks alone are listed.
+    pub fn page(&self) -> Option<PageId> {
+        self.page.as_ref().map(|p| p.0)
+    }
+
+    /// List the checks of one page, given with its name, or of the whole project.
+    pub(crate) fn set_page(&mut self, page: Option<(PageId, String)>) {
+        if self.page() != page.as_ref().map(|p| p.0) {
+            self.source.set_page(page.as_ref().map(|p| p.0));
+            self.unshown = Some(ecad_widgets::table::Changed::All);
+        }
+        self.page = page;
     }
 
     /// Errors and warnings among the rows shown (the shell's Checks pill).
@@ -308,6 +336,9 @@ impl ChecksPanel {
         }
         let p: &ecad_engine::Project = p;
         let doc = p.ledger.document();
+        // The page listed may have another number or title now, or be gone.
+        let page = self.page().filter(|id| doc.pages().contains_key(id));
+        self.set_page(page.map(|id| (id, page_name(doc, id))));
         let mut places = ecad_model::naming::numbering::Places::new(doc);
         let mut row = |(check, ignored): ecad_electrical::checks::kept::Shown| Row { locator: check.locator(&mut places), check, ignored };
         let shown = |(c, _): &ecad_electrical::checks::kept::Shown| !self.hidden.contains(&c.kind);
@@ -496,7 +527,7 @@ impl ChecksPanel {
     fn stops(&self) -> Vec<CheckKey> {
         let stop = |k: &CheckKey| self.source.row(*k).is_some_and(|r| r.ignored.is_none() && r.check.page.is_some());
         let shown: Vec<CheckKey> = self.table.view.visible_keys().into_iter().filter(stop).collect();
-        if shown.is_empty() { ecad_widgets::table::TableSource::keys(&self.source).iter().copied().filter(stop).collect() } else { shown }
+        if shown.is_empty() { self.source.all_keys().iter().copied().filter(stop).collect() } else { shown }
     }
 
     /// The table takes in the rows that changed.
@@ -541,6 +572,7 @@ impl ChecksPanel {
             return out;
         }
         let dim = ecad_widgets::color(ecad_widgets::SHELL.text_2);
+        let mut whole = false;
         ui.horizontal(|ui| {
             let label = if self.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
             ui.label(RichText::new(tr!("checks.panel.show")).small());
@@ -558,7 +590,16 @@ impl ChecksPanel {
             });
             let (e, w) = self.counts;
             ui.label(RichText::new(crate::inspector::check_card::count_words(e, w)).small().color(dim));
+            if let Some((_, name)) = &self.page {
+                ui.label(RichText::new(tr!("checks.panel.only_page", page = name)).small().strong());
+                let r = ui.add(ecad_widgets::prim::Button::new(tr!("reports.labels.whole_project")).small());
+                ecad_widgets::prim::author_id(&r, WHOLE_PROJECT);
+                whole = r.clicked();
+            }
         });
+        if whole {
+            self.set_page(None);
+        }
         self.follow();
         let fixes = writable && !self.read_only;
         if self.source.fixes != fixes {

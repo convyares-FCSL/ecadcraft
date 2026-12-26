@@ -259,6 +259,12 @@ pub struct Files {
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
+    /// A project was opened whose day's copy is still to be asked for.
+    pub(crate) copy_due: bool,
+    /// A file that could not be read whole: its copies are looked for.
+    pub(crate) unread: Option<crate::shell::copies::Unread>,
+    /// The copies offered in its place.
+    pub(crate) offer: Option<crate::shell::copies::Offer>,
 }
 
 /// What is done once the file has everything ([`App::leave`]).
@@ -521,6 +527,9 @@ impl App {
                 opening: None,
                 open_job: Default::default(),
                 open_serial: 0,
+                copy_due: false,
+                unread: None,
+                offer: None,
             },
             command: CommandField { text: String::new(), hint: None, focus: false, focus_drawing: false },
             hover: Hover { under: None, lines: None, delay: HOVER_DELAY, other: None },
@@ -703,6 +712,7 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.after_logic();
+        self.tend_copies();
         self.autosave(ctx);
         self.go_on_leaving(ctx);
         if std::mem::take(&mut self.cad.quit_requested) {

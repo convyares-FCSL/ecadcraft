@@ -56,7 +56,7 @@ pub const NEW_STANDARD: &str = "ecad.home.new.standard";
 pub const NEW_STANDARD_FROM: &str = "ecad.home.new.standard_from";
 /// A project file, as a path field holds it.
 const PROJECT_FILE: crate::shell::pick::PathSpec = crate::shell::pick::ECAD_FILE;
-/// The sample project's file name in the default projects folder.
+/// The sample project's file name in the folder for new projects.
 const DEMO_FILE: &str = "demo.ecad";
 
 /// Home's state.
@@ -106,8 +106,10 @@ pub enum View {
 #[derive(Debug, Clone, Default)]
 pub struct NewDraft {
     pub name: String,
-    /// Where its file is made; empty is the default folder.
+    /// Where its file is made; empty is the folder for new projects.
     pub folder: String,
+    /// The folder for new projects, when it is not there: another is asked for.
+    pub missing: Option<String>,
     /// The standard it starts on: the built-in IEC, or a copy of another project's.
     pub standard: StartStandard,
     /// The project file whose standard is copied (with [`StartStandard::FromProject`]).
@@ -184,9 +186,11 @@ impl App {
     }
 
     pub fn ask_new_project(&mut self) {
+        let missing = self.missing_projects_folder();
         self.shell.home.new = Some(NewDraft {
             name: crate::text::label(crate::shell::app::PROJECT_NAME).to_string(),
-            folder: self.in_default_folder(""),
+            folder: if missing.is_some() { String::new() } else { self.in_default_folder("") },
+            missing,
             standard: StartStandard::Iec,
             standard_from: String::new(),
             focused: false,
@@ -301,7 +305,7 @@ impl App {
         })
     }
 
-    /// Whether the sample project's file is in the default projects folder.
+    /// Whether the sample project's file is in the folder for new projects.
     fn sample_there(&mut self) -> bool {
         if let Some(there) = self.shell.home.sample {
             return there;
@@ -899,7 +903,8 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
     let language =
         crate::languages::Language::parse(crate::text::current()).and_then(crate::languages::Language::native_name).unwrap_or(crate::text::current());
     let Some(d) = &mut t.shell.home.new else { return };
-    let unnamed = d.name.trim().is_empty().then_some(tr!("history.panel.name"));
+    let no_folder = d.folder.trim().is_empty().then_some(tr!("shell.home.choose_a_folder"));
+    let not_yet = d.name.trim().is_empty().then_some(tr!("history.panel.name")).or(no_folder);
     let title = crate::text::label(title_bar::NEW);
     let shown = Dialog::new(egui::Id::unique("ecad.home.new"), title, "ecad.home.new").medium().show(
         ctx,
@@ -920,7 +925,10 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
                     None,
                 )
             });
-            prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral);
+            match &d.missing {
+                Some(folder) if d.folder.trim().is_empty() => prim::note(ui, &tr!("shell.home.folder_gone", folder = folder), Tone::Warning),
+                _ => prim::note(ui, tr!("shell.home.folder_hint"), Tone::Neutral),
+            };
             let fixed = tr!("shell.home.why_fixed");
             let mut which = usize::from(d.standard == StartStandard::FromProject);
             control::row(ui, tr!("library.browser.standard"), |ui| {
@@ -961,7 +969,7 @@ pub(crate) fn new_dialog(t: &mut App, ctx: &egui::Context) {
             });
         },
         |ui| {
-            let create = action(ui, tr!("shell.home.create"), Kind::Primary, tr!("shell.home.create"), unnamed).clicked();
+            let create = action(ui, tr!("shell.home.create"), Kind::Primary, tr!("shell.home.create"), not_yet).clicked();
             let cancel = action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, tr!("agent.undo_session.cancel"), None).clicked();
             (create, cancel)
         },

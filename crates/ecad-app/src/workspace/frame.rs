@@ -650,7 +650,7 @@ impl App {
     }
 
     /// What a list view asks for (Terminals and PLC).
-    fn list_actions(&mut self, acts: Vec<crate::workspace::ListAction>) {
+    pub(crate) fn list_actions(&mut self, acts: Vec<crate::workspace::ListAction>) {
         for a in acts {
             match a {
                 crate::workspace::ListAction::Panel(a) => self.panel_action(a),

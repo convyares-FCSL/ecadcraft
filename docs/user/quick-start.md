@@ -30,13 +30,13 @@ Build options, environments and graphics fall-backs are in [the build guide](../
 
 - `cargo run --release -p ecad-desktop` starts on Home: **New project** asks a name and a
   folder, and makes the project's file there.
-- `cargo run --release -p ecad-desktop -- C:\dev\ecad-projects\demo.ecad` opens an existing one.
+- `cargo run --release -p ecad-desktop -- <path to a .ecad file>` opens an existing one.
 - **Project menu ▸ Open project…** (click the project name at the far left of the top bar) shows the
   system's Open dialog; once you choose a file, the open project closes
   and the chosen one opens.
 
 To try a filled project first, `cargo xtask demo` writes a small motor control panel to
-`C:\dev\ecad-projects\demo.ecad` (`~/ecad-projects/demo.ecad` on Linux). An existing file is
+`demo.ecad` in **ECADCraft in your Documents folder**. An existing file is
 replaced only with `cargo xtask demo --force`.
 
 ## The window

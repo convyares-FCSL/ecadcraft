@@ -1,5 +1,6 @@
 pub(crate) mod app;
 pub(crate) mod bar_keys;
+pub(crate) mod daily_copies;
 pub(crate) mod dismiss_on_the_demo;
 pub(crate) mod fit_key;
 pub(crate) mod frame;
@@ -13,6 +14,7 @@ pub(crate) mod paging;
 pub(crate) mod panels;
 pub(crate) mod paths;
 pub(crate) mod recovery;
+pub(crate) mod ribbon_on_the_demo;
 pub(crate) mod right_panel_start;
 pub(crate) mod runtime_input;
 pub(crate) mod saving;

@@ -555,6 +555,14 @@ pub fn same_or_below(a: &Path, b: &Path) -> bool {
     x.len() >= y.len() && x.iter().zip(&y).all(|(p, q)| p == q)
 }
 
+/// What names the file at `path` whether or not it is there: its folder's canonical path and its name, with the case
+/// folded where the file system ignores it.
+pub fn path_key(path: &Path) -> String {
+    let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = std::fs::canonicalize(parent_dir(&whole)).unwrap_or_else(|_| lexical(&parent_dir(&whole)));
+    parts(&folder.join(whole.file_name().unwrap_or_default())).join("/")
+}
+
 /// `path` with `.` dropped and `..` taken back, without touching the disk.
 pub fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();

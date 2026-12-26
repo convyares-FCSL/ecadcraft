@@ -227,6 +227,8 @@ impl App {
             if ok {
                 self.dialogs.notice = None;
             }
+        } else if let Some(offer) = self.files.offer.clone() {
+            self.copies_dialog(ctx, &offer);
         }
     }
 

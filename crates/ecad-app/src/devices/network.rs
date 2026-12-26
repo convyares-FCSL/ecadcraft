@@ -16,6 +16,7 @@ use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
 
 use crate::AppError;
+use crate::commands::ribbon::PlcRun;
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
@@ -34,6 +35,15 @@ pub(crate) struct Panel {
     pub others: Vec<PortInput>,
     /// Those as the lists name them (`-T01 X1 P1`).
     pub names: Vec<String>,
+    /// The field that takes the keyboard as it is drawn, by its stable id.
+    pub focus: Option<String>,
+}
+
+/// A field asked for in Properties' Network connections of a device, until it is drawn.
+#[derive(Debug, Clone)]
+pub(crate) struct Wanted {
+    device: DeviceId,
+    field: String,
 }
 
 /// The cable at a port.
@@ -70,9 +80,55 @@ pub(crate) fn of_device(t: &mut App, d: DeviceId) -> Option<Panel> {
         }
         let names = others.iter().map(|(o, p)| format!("{} {p}", ecad_electrical::devices::tags::tag_words(doc, *o))).collect();
         let others = others.into_iter().map(|(o, port)| PortInput { device: o.hex(), port }).collect();
-        Some(Panel { device: d, list: x.network_connections.clone(), cables, others, names })
+        Some(Panel { device: d, list: x.network_connections.clone(), cables, others, names, focus: None })
     })
     .flatten()
+    .map(|p| Panel { focus: t.shell.network_wanted.take_if(|w| w.device == d).map(|w| w.field), ..p })
+}
+
+impl App {
+    /// PLC \u{25b8} Network's own buttons, on the row picked there: add a connection, or go to its cable or its address in
+    /// Properties.
+    pub(crate) fn network_run(&mut self, run: PlcRun) {
+        let Some((device, at)) = self.dialogs.reports.as_ref().and_then(|r| r.io.net_picked()).and_then(|r| r.on) else { return };
+        let count = |t: &mut App| t.read_doc(|doc| network::connections(doc, device).len()).unwrap_or(0);
+        let field = match (run, at) {
+            (PlcRun::AddNetwork, _) => {
+                let params = NetworkconnectionParams { device: device.hex(), ..Default::default() };
+                if let Err(why) = self.call::<Networkconnection>(params) {
+                    self.ribbon.said = Some(why.to_string());
+                    return;
+                }
+                format!("{ID}.{}.network", count(self))
+            }
+            (PlcRun::Connect, Some(i)) => {
+                // The first port with no cable, else the first; with no port named, where they are typed.
+                let port = self.read_doc(|doc| {
+                    let ports = &network::connections(doc, device).get(i)?.ports;
+                    let free = ports.iter().position(|p| doc.cables_at_port(device, &port_key(p)).is_empty());
+                    free.or_else(|| (!ports.is_empty()).then_some(0))
+                });
+                let field = port.flatten().map_or_else(|| "ports".to_string(), |m| format!("cable.{}", m + 1));
+                format!("{ID}.{}.{field}", i + 1)
+            }
+            (_, Some(i)) => format!("{ID}.{}.address", i + 1),
+            (_, None) => return,
+        };
+        self.shell.network_wanted = Some(Wanted { device, field });
+        // A slot is shown beside the Network view; any other device in the Devices list.
+        if !self.dialogs.reports.as_mut().is_some_and(|r| r.io.show_slot(device)) {
+            self.show_device_row(device);
+        }
+        self.open_inspector(crate::shell::RightTab::Device);
+    }
+}
+
+/// Give the keyboard to the field `id` when it is the one asked for.
+fn take_focus(p: &Panel, id: &str, r: &egui::Response) {
+    if p.focus.as_deref() == Some(id) {
+        r.request_focus();
+        r.scroll_to_me(None);
+    }
 }
 
 /// The connections as the section's summary says them (`PROFINET Line 1, PROFIBUS`).
@@ -82,10 +138,11 @@ pub(crate) fn summary(list: &[NetworkConnection]) -> String {
 
 /// A text field showing `stored`, named `label` with the stable id `id`: what was typed, once it is left with something else
 /// in it (Escape drops it).
-fn entry(ui: &mut egui::Ui, label: &str, (id, hint): (&str, &str), stored: &str, writable: bool) -> Option<String> {
+fn entry(ui: &mut egui::Ui, p: &Panel, label: &str, (id, hint): (&str, &str), stored: &str, writable: bool) -> Option<String> {
     let edit = ui.make_persistent_id(id);
     let mut text = ui.data(|d| d.get_temp::<String>(edit)).unwrap_or_else(|| stored.to_string());
     let r = w::row(ui, label, |ui| TextEntry::new(&mut text, label).author_id(id).id(edit).placeholder(hint).read_only(!writable).show(ui));
+    take_focus(p, id, &r);
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(edit, text));
         return None;
@@ -117,20 +174,21 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel, writable: bool) -> Option<Resul
             let mut at = was;
             let label = tr!("page_types.network");
             let picked = w::row(ui, label, |ui| Select::new(&mut at, &names, label).author_id(&id("network")).read_only(!writable).show(ui));
+            take_focus(p, &id("network"), &picked);
             if picked.changed() && at != was {
                 let to = at.checked_sub(1).and_then(|a| NetworkType::ALL.get(a)).copied();
                 out = Some(NetworkconnectionParams { network: Some(to.map(Said)), ..ask(Some(n)) });
             }
             let stored = x.name.as_ref().map(ToString::to_string).unwrap_or_default();
-            if let Some(t) = entry(ui, tr!("devices.network.name"), (&id("name"), tr!("devices.network.name_hint")), &stored, writable) {
+            if let Some(t) = entry(ui, p, tr!("devices.network.name"), (&id("name"), tr!("devices.network.name_hint")), &stored, writable) {
                 out = Some(NetworkconnectionParams { name: Some(Some(t)), ..ask(Some(n)) });
             }
             let stored = ecad_electrical::devices::network::address_words(x);
-            if let Some(t) = entry(ui, tr!("plc.detail.address"), (&id("address"), &address_example(x.network)), &stored, writable) {
+            if let Some(t) = entry(ui, p, tr!("plc.detail.address"), (&id("address"), &address_example(x.network)), &stored, writable) {
                 out = Some(NetworkconnectionParams { address: Some(Some(TextOrNumber::Text(t))), ..ask(Some(n)) });
             }
             let stored = x.ports.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-            if let Some(t) = entry(ui, tr!("devices.network.ports"), (&id("ports"), "X1 P1, X1 P2"), &stored, writable) {
+            if let Some(t) = entry(ui, p, tr!("devices.network.ports"), (&id("ports"), "X1 P1, X1 P2"), &stored, writable) {
                 let ports = t.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect();
                 out = Some(NetworkconnectionParams { ports: Some(Some(ports)), ..ask(Some(n)) });
             }
@@ -145,6 +203,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel, writable: bool) -> Option<Resul
                 };
                 let id = id(&format!("cable.{}", m + 1));
                 let picked = w::row(ui, &label, |ui| Select::new(&mut at, &far, &label).author_id(&id).read_only(!writable).show(ui));
+                take_focus(p, &id, &picked);
                 if picked.changed() && at != was {
                     cable = Some(cable_to(p, port.as_str(), at_port, at.checked_sub(1).and_then(|o| p.others.get(o))));
                 }

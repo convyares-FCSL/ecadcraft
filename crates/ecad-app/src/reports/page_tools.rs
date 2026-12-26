@@ -1,0 +1,83 @@
+//! What the ribbon does on a report page: opens the list the page is made from, and copies or saves its rows.
+
+use ecad_electrical::language::{Language, Prints};
+use ecad_electrical::pages::generated;
+use ecad_electrical::releases::release;
+use ecad_model::{DeviceId, GenKind};
+use ecad_text_macros::tr;
+
+use crate::commands::ribbon::{ReportPageRun, TableExport};
+use crate::shell::app::App;
+use crate::shell::ribbon::Greyed;
+use crate::shell::{LeftTab, ListsView, Tab, Workspace};
+
+impl App {
+    /// What the report page shown lists, and the strip of a page of one strip.
+    fn report_page(&mut self) -> Option<(GenKind, Option<DeviceId>)> {
+        let page = self.panel.active?;
+        self.read_doc(|doc| generated::kind_of(doc, page).map(|k| (k, generated::strip_of(doc, page)))).flatten()
+    }
+
+    /// Whether a report page's button can run now, and why not.
+    pub(crate) fn report_page_enabled(&mut self, run: ReportPageRun) -> Result<(), Greyed> {
+        let Some((kind, _)) = self.report_page() else { return Err(Greyed::from(tr!("reports.page.open_a_report_page_first"))) };
+        match run {
+            ReportPageRun::List if kind == GenKind::Cover => Err(Greyed::from(tr!("reports.page.the_cover_has_no_list"))),
+            ReportPageRun::Export(_) if !release::page_has_rows(kind) => Err(Greyed::from(tr!("reports.page.no_rows"))),
+            ReportPageRun::List | ReportPageRun::Export(_) => Ok(()),
+        }
+    }
+
+    /// Run a report page's button.
+    pub(crate) fn report_page_run(&mut self, run: ReportPageRun) {
+        let Some((kind, strip)) = self.report_page() else { return };
+        match run {
+            ReportPageRun::List => self.show_list_of(kind, strip),
+            ReportPageRun::Export(to) => self.export_page(to),
+        }
+    }
+
+    /// Open the list a page of `kind` is made from, on `strip` for a page of one strip.
+    fn show_list_of(&mut self, kind: GenKind, strip: Option<DeviceId>) {
+        match kind {
+            GenKind::Cover => {}
+            GenKind::Contents => {
+                if !self.card_is_open(crate::shell::cards::Card::of_left(LeftTab::Pages)) {
+                    self.toggle_panel(LeftTab::Pages);
+                }
+            }
+            GenKind::Revisions => {
+                self.set_workspace(Workspace::Release);
+                self.shell.state.set_tab(Tab::Revisions);
+            }
+            GenKind::BomLocation => self.show_list(ListsView::Reports),
+            GenKind::TerminalBlocks => self.show_plan(strip),
+            GenKind::Cables | GenKind::CableTypes => self.show_list(ListsView::Cables),
+            GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest => self.show_list(ListsView::Plc),
+            GenKind::Network => {
+                self.show_list(ListsView::Plc);
+                self.shell.state.set_tab(Tab::Network);
+            }
+            GenKind::Fuses => self.show_list(ListsView::Devices),
+            GenKind::Wires | GenKind::WireTypes => self.show_list(ListsView::Wires),
+        }
+    }
+
+    /// The rows of the report page shown, on the clipboard as CSV or in the Save as Excel dialog.
+    fn export_page(&mut self, to: TableExport) {
+        let (Some(page), Some(p)) = (self.panel.active, self.project.clone()) else { return };
+        let table = p.read(&mut self.cad.session, |p, _| {
+            let doc = p.ledger.document();
+            let o = p.derived().reports(doc);
+            release::page_table(doc, page, o).map(|(name, t)| (name, Language::of(doc).table(t)))
+        });
+        match table {
+            Ok(Ok((name, t))) => match to {
+                TableExport::Copy => self.ribbon.copy = Some((ecad_electrical::reports::csv(&t, true), t.rows.len())),
+                TableExport::Excel => self.open_excel(t.sheet(name)),
+            },
+            Ok(Err(why)) => self.ribbon.said = Some(crate::text::label(why).to_string()),
+            Err(e) => self.ribbon.said = Some(e.to_string()),
+        }
+    }
+}

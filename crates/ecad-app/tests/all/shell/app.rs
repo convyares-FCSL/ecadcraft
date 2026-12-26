@@ -535,13 +535,9 @@ fn the_quick_start_runs_headless() {
     );
     t.show_page(page).unwrap();
     // 7. Save, close and reopen: connectivity, IDs and history survive. The guide's `~/` path,
-    // under a temporary home folder (on Linux the default folder is created by this save; on
-    // Windows the guide's default is `C:\dev\ecad-projects`, so the folder is made first).
-    if cfg!(windows) {
-        std::fs::create_dir_all(home.0.join("ecad-projects")).unwrap();
-    }
-    save_via_dialog(&mut t, "~/ecad-projects/demo");
-    let path = home.0.join("ecad-projects").join("demo.ecad").display().to_string();
+    // under a temporary home folder; this save creates the folder for new projects.
+    save_via_dialog(&mut t, "~/Documents/ECADCraft/demo");
+    let path = home.0.join("Documents").join("ECADCraft").join("demo.ecad").display().to_string();
     assert_eq!(
         ecad_app::shell::app::status_line(&t.status().unwrap()),
         format!("Project \"demo\": 2 pages, file {path}."),

@@ -26,7 +26,7 @@ fn saved_twice(h: &mut H, path: &str) -> Vec<ecad_model::Transaction> {
 }
 
 /// The file `path` with one byte of the record of its step `seq` changed.
-fn damage_step(path: &str, seq: u64) {
+pub(crate) fn damage_step(path: &str, seq: u64) {
     let store = ecad_file::Store::open(path.as_ref(), false).unwrap();
     let r = store.reader().unwrap();
     let (main, _) = r.branches().unwrap().into_iter().find(|(_, b)| b.is_main()).unwrap();

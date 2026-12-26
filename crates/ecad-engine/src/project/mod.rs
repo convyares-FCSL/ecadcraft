@@ -33,6 +33,7 @@ use ecad_electrical::reports::kept::ReportModels;
 
 pub mod autosave;
 mod changes;
+mod daily_copy;
 mod handle_map;
 mod history_check;
 pub mod journal;

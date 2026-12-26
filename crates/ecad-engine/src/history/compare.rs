@@ -7,6 +7,7 @@
 //! - The changes are worked out when asked for ([`Project::compared_rows`]) and never stored
 //!   ([`ecad_electrical::releases::compare`]).
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use ecad_canvas::{CommandSpec, Session};
@@ -14,6 +15,7 @@ use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::releases::compare::{Kind, Row, rows};
 use ecad_electrical::releases::revisions;
+use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::{Document, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -61,6 +63,34 @@ impl Project {
     pub fn compared_rows(&self) -> Option<Vec<Row>> {
         let c = self.display.comparison.as_ref()?;
         Some(rows(&c.from.doc, c.to.as_ref().map_or(self.ledger.document(), |t| &t.doc)))
+    }
+}
+
+impl Project {
+    /// The pages that are not as they were in the newest issued revision, with that revision: those with a change on them,
+    /// those added since, and each report whose content now differs. `None` when none is issued.
+    ///
+    /// # Errors
+    /// The revision's state could not be read.
+    pub fn pages_changed_since_issue(&self) -> Result<Option<(String, BTreeSet<PageId>)>, CmdError> {
+        use ecad_electrical::pages::generated::{LAYER, kind_of};
+        let doc = self.ledger.document();
+        let Some(newest) = revisions::issued(doc).into_iter().next() else { return Ok(None) };
+        let from = issued(self, newest.rev())?;
+        let mut changed: BTreeSet<PageId> = rows(&from.doc, doc).into_iter().filter_map(|r| r.page).collect();
+        let was = self.derived().report_models(&from.doc);
+        let now = self.derived().page_reports(doc);
+        let content = |doc: &Document, page: PageId, reports: Option<&ReportModels>| -> Vec<_> {
+            let parts = crate::pages::generated::parts_of(doc, page, reports);
+            parts.into_iter().filter(|p| p.layer == LAYER).map(|p| p.kind).collect()
+        };
+        for page in doc.pages().keys().copied() {
+            let new = !from.doc.pages().contains_key(&page);
+            if new || kind_of(doc, page).is_some() && content(&from.doc, page, was.as_ref()) != content(doc, page, now) {
+                changed.insert(page);
+            }
+        }
+        Ok(Some((from.rev, changed)))
     }
 }
 
