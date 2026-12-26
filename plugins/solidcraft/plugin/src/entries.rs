@@ -564,7 +564,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         .ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
     if panel["version"] != exchange::VERSION {
         return Err(Error::Unsupported(
-            "this panel was imported from an older export, which does not say where each device belongs: export the panel again in ECAD and import it into a new design".into(),
+            "this panel was imported from a file of an older ECADCraft: export the panel again and import it into a new design".into(),
         ));
     }
     let location = panel["location"].as_str().unwrap_or("panel").to_string();
