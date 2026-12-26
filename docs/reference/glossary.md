@@ -207,6 +207,7 @@ The full definitions and their rules are in [PLC](../design/plc.md).
 | **address** | What the PLC program calls the channel: automatic by slot and channel (`I2.3`, `%IX2.3`, `I:3/03`), or typed. |
 | **used**, **reserved**, **spare** | A channel with a wire on any of its terminals; one with no wire but a description or a PLC variable; one with none of them. |
 | **I/O list** | One row per channel of every slot, under its node and slot: address, PLC variable, description, signal, safe state, terminal, what it goes to, page. |
+| **I/O test sheet** | One row per channel in address order, with a box to tick, room for initials and a date, and signatures at the end. |
 
 ## Connectors
 

@@ -402,7 +402,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 | PLC-27 ✓ | IO-Link and wide analogue addresses right: separate input and output starts, letter and data type by width, and a tag table that comes back the same | Built | Review |
 | PLC-28 ✓ | Required PLC fields count only real gaps, and fields nothing can set are removed | Built | Review |
 | PLC-35 ✓ | A slot that draws nothing from the backplane (a power feed) says 0 mA; today only more than 0 is taken, so its node's sum always reads `at least`; stores, so with the format | Built | Use |
-| PLC-40 | **Add PLC Slot** reads in the language chosen: its command was renamed and its message was not | English message still `Add PLC Node or Slot`; the test of command labels fails | Review |
+| PLC-40 W | **Add PLC Slot** reads in the language chosen: its command was renamed and its message was not | Built | Review |
 | PLC-36 ✓ | **None** for a slot's node in Properties works in German and French; the translated word is taken for a node's tag and refused | Built | Use |
 | PLC-37 ✓ | A slot with a supply current of its own, fed by a power supply, is not said to be fed by two sources: its node's backplane is counted as the second | Built | Use |
 | PLC-31 ✓ | A slot's signal changed by a command shows in the PLC workspace at once | Built | Use |
@@ -425,7 +425,7 @@ A PLC described as it is built, the network drawn from it, and the panel tested 
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| TOOL-2 | A printed test sheet for the I/O: each channel with its terminal and wire, a box to tick and a place to sign | Greyed | Owner |
+| TOOL-2 W | A printed test sheet for the I/O: each channel with its terminal and wire, a box to tick and a place to sign | Built | Owner |
 
 ## Release 0.2.11: drawing and pages
 

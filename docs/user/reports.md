@@ -337,7 +337,7 @@ the window.
 
 A report can be a page of the book, drawn by ECAD and kept up to date: in the Book panel, **New
 page ▾** lists the page kinds. Report pages are **BOM by location**, **Terminal plan**, **Cable
-schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes** and **I/O list**; front pages are **Cover**, **Contents** and **Revision
+schedule**, **Cable types**, **Wire list**, **Wire types**, **Fuses**, **PLC nodes**, **I/O list** and **I/O test sheet**; front pages are **Cover**, **Contents** and **Revision
 history** (see [pages.md](pages.md)).
 
 - Nothing can be drawn on a report page: `Page 5 is generated (BOM by location). Draw on another

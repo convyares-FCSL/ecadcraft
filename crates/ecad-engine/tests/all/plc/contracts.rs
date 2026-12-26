@@ -17,6 +17,7 @@ mod fixes;
 mod iolist;
 mod node;
 mod terminals;
+mod testsheet;
 
 use crate::common::pts;
 use crate::common::{H, id};

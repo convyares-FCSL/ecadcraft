@@ -103,6 +103,8 @@ pub struct Plc {
     no_address: BTreeMap<Group, usize>,
     /// How many lines each I/O row prints on, by slot: the I/O page's sheets are counted from these, with no row made.
     pub(crate) lines: BTreeMap<DeviceId, Vec<usize>>,
+    /// The I/O test sheet's slots and rows, made when first asked for.
+    tests: std::sync::OnceLock<Vec<testsheet::Group>>,
 }
 
 impl PartialEq for Plc {
@@ -740,6 +742,11 @@ impl Plc {
     /// made): the packing, [`sheets::io_pack`].
     pub fn iolist_sheets(&self, per: usize) -> usize {
         sheets::io_pack(self, per).len().max(1)
+    }
+
+    /// The I/O test sheet's slots and rows.
+    pub fn test_groups(&self, doc: &Document) -> &[testsheet::Group] {
+        self.tests.get_or_init(|| testsheet::groups(doc, self))
     }
 
     /// The Checks rows about device `c` (a slot or a node), from its own group, its node's (slot rows sit there) and its

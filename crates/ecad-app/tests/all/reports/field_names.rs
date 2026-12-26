@@ -122,7 +122,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         let d = doc(&mut h);
         let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
         let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
-        for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-nodes", "io-list"].contains(&s.id)) {
+        for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-nodes", "io-list", "io-test"].contains(&s.id)) {
             heads.push((slot.id.into(), of(&(slot.build)(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
         }
         for group in [Group::Location, Group::Part] {
@@ -134,7 +134,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
         heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
         let page = d.page_order()[0];
-        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList)) {
+        for kind in GenKind::ALL.iter().filter(|k| !matches!(k, GenKind::PlcNodes | GenKind::IoList | GenKind::IoTest)) {
             heads.push((format!("the {form} {} page", kind.title()), Laid::of(&d, page, *kind, Some(&o)).cols.into_iter().map(|(n, _)| n).collect()));
         }
     }

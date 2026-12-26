@@ -27,6 +27,7 @@ pub mod sheets;
 pub mod signals;
 pub mod tagtable;
 pub mod terminals;
+pub mod testsheet;
 pub mod types;
 
 use crate::CmdError;

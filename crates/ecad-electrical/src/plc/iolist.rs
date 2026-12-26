@@ -567,11 +567,15 @@ impl IoColumn {
         }
     }
 
+    /// The project's own name for the field it shows, when it has one.
+    pub(crate) fn named(self, doc: &Document) -> Option<String> {
+        self.field().and_then(|f| crate::required_fields::name_of(doc, f))
+    }
+
     /// Its heading as `doc` shows it: the project's own name for the field, else [`IoColumn::heading`] in the drawing
     /// language.
     pub fn shown(self, doc: &Document) -> String {
-        let named = self.field().and_then(|f| crate::required_fields::name_of(doc, f));
-        named.unwrap_or_else(|| Language::of(doc).say(self.heading()).to_string())
+        self.named(doc).unwrap_or_else(|| Language::of(doc).say(self.heading()).to_string())
     }
 
     /// Whether slot `slot` prints it: a column no channel of the slot has anything to say in is left out.
@@ -639,7 +643,7 @@ impl IoColumn {
     }
 
     /// Its text for channel `r` as printed: a typed address marked `*`, a channel spare or not used saying so.
-    fn text(self, r: &Row, lang: Language) -> String {
+    pub(crate) fn text(self, r: &Row, lang: Language) -> String {
         match self {
             IoColumn::Address => address_words(r),
             IoColumn::Description if r.text.is_none() => r.filler.clone().unwrap_or_default(),
@@ -733,7 +737,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
     ];
     let mut names: Vec<Option<String>> = vec![None; headers.len()];
     headers.extend(IoColumn::ALL.iter().map(|x| x.heading()));
-    names.extend(IoColumn::ALL.iter().map(|x| x.field().and_then(|f| crate::required_fields::name_of(doc, f))));
+    names.extend(IoColumn::ALL.iter().map(|x| x.named(doc)));
     // What a spreadsheet filters by, which the page says with a mark or not at all.
     headers.extend(["State", "Typed", "Drawn", "Channel type", "Marked not used", "Terminals"]);
     names.resize(headers.len(), None);

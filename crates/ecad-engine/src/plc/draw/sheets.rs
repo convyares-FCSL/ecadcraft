@@ -3,6 +3,7 @@
 //! sheet counts are [`ecad_electrical::plc::sheets`].
 
 use ecad_canvas::doc::HAlign;
+use ecad_model::look::TextDraw;
 use ecad_model::{Document, LengthUnit, PageId};
 
 use ecad_electrical::checks::Sentence;
@@ -15,6 +16,7 @@ use ecad_electrical::plc::iolist::{self, IoColumn};
 use ecad_electrical::plc::kept::Plc;
 use ecad_electrical::plc::overview::{self, Tile, TileKind};
 use ecad_electrical::plc::sheets::*;
+use ecad_electrical::plc::testsheet::{self, TestColumn};
 use {crate::pages::generated::Draw, ecad_electrical::pages::generated::row_mm};
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
@@ -88,6 +90,109 @@ pub(crate) fn io_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut 
             d.line((x, top), (x, y));
         }
     }
+}
+
+/// The side of a box to tick, mm.
+const TICK: f64 = 3.5;
+
+/// The lines of a ruled table from `top` down to `y`: its top and foot, and every column's.
+fn ruled(d: &mut Draw, l: f64, top: f64, y: f64, widths: impl Iterator<Item = f64>) {
+    let mut x = l;
+    d.line((x, top), (x, y));
+    for w in widths {
+        x += w;
+        d.line((x, top), (x, y));
+    }
+    d.line((l, top), (x, top));
+    d.line((l, y), (x, y));
+}
+
+/// Sheet `i` of the I/O test sheet page.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
+    let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
+    let lang = Language::of(doc);
+    let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
+    let line = row_mm();
+    let groups = plc.map(|p| p.test_groups(doc)).unwrap_or_default();
+    let Some(plc) = plc.filter(|_| !groups.is_empty()) else {
+        let words = if plc.is_none_or(|p| iolist::slots_in_order(p).is_empty()) { iolist::NO_SLOTS } else { testsheet::NO_CHANNELS };
+        d.text((a.l + 1.0, a.t - line / 2.0), cell, lang.say(words), HAlign::Left, None, Some(a.r - a.l - 2.0));
+        return;
+    };
+    let slots = testsheet::slots(plc, groups);
+    let sheets = testsheet::pack(plc, groups, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
+    let Some(segs) = sheets.get(i) else { return };
+    let room = Some(a.r - a.l);
+    let mut y = a.t;
+    for (k, seg) in segs.iter().enumerate() {
+        if k > 0 {
+            y -= line;
+        }
+        let (Some(group), Some(slot)) = (groups.get(seg.group), slots.get(seg.group)) else {
+            signatures(d, a, y, lang, (heading, header, cell));
+            continue;
+        };
+        let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
+        if heads_node(&slots, seg.group, k == 0) {
+            let again = seg.continued || !heads_node(&slots, seg.group, false);
+            d.text((a.l, y - line / 2.0), heading, &said(node_heading(lang, plc.node_of(slot)), again), HAlign::Left, None, room);
+            y -= line;
+        }
+        d.text((a.l, y - line / 2.0), heading, &said(slot_heading(lang, plc, slot), seg.continued), HAlign::Left, None, room);
+        y -= line;
+        let columns: Vec<(TestColumn, f64)> = group.columns.iter().map(|(c, w)| (*c, w * a.scale)).collect();
+        let total: f64 = columns.iter().map(|(_, w)| w).sum();
+        let top = y;
+        let mut x = a.l;
+        for (c, w) in &columns {
+            d.text((x + 1.0, y - line / 2.0), header, &c.shown(doc), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
+            x += w;
+        }
+        y -= line;
+        for at in seg.start..seg.end {
+            d.line((a.l, y), (a.l + total, y));
+            let high = line * group.height(at);
+            let mut x = a.l;
+            for ((c, w), lines) in columns.iter().zip(group.lines.get(at).into_iter().flatten()) {
+                for (i, v) in (0u32..).zip(lines).filter(|(_, v)| !v.is_empty()) {
+                    d.text((x + 1.0, y - line * (f64::from(i) * iolist::LINE_PITCH + 0.5)), cell, v, HAlign::Left, None, Some(w - 2.0));
+                }
+                if *c == TestColumn::Tested {
+                    let (cx, cy) = (x + w / 2.0, y - high / 2.0);
+                    d.rect((cx - TICK / 2.0, cy - TICK / 2.0), (cx + TICK / 2.0, cy + TICK / 2.0), THIN_WEIGHT, None);
+                }
+                x += w;
+            }
+            y -= high;
+        }
+        ruled(d, a.l, top, y, columns.iter().map(|(_, w)| *w));
+    }
+}
+
+/// The signatures at the end of the test sheet, from `y` down: who, their name, signature and date.
+fn signatures(d: &mut Draw, a: Area, mut y: f64, lang: Language, (heading, header, cell): (TextDraw, TextDraw, TextDraw)) {
+    let line = row_mm();
+    let widths: Vec<f64> = testsheet::SIGN_COLUMNS.iter().map(|(_, w)| w * a.scale).collect();
+    let total: f64 = widths.iter().sum();
+    d.text((a.l, y - line / 2.0), heading, lang.say(testsheet::SIGNATURES), HAlign::Left, None, Some(total));
+    y -= line;
+    let top = y;
+    let mut x = a.l;
+    for ((name, _), w) in testsheet::SIGN_COLUMNS.iter().zip(&widths) {
+        if !name.is_empty() {
+            d.text((x + 1.0, y - line / 2.0), header, lang.say(name), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0));
+        }
+        x += w;
+    }
+    y -= line;
+    for who in testsheet::SIGNED_BY {
+        d.line((a.l, y), (a.l + total, y));
+        let high = line * testsheet::SIGN_ROW;
+        d.text((a.l + 1.0, y - high / 2.0), cell, lang.say(who), HAlign::Left, None, widths.first().map(|w| w - 2.0));
+        y -= high;
+    }
+    ruled(d, a.l, top, y, widths.into_iter());
 }
 
 /// A dashed rectangle (drawn as dashes).

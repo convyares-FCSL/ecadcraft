@@ -19,6 +19,7 @@ pub(crate) mod slot_on_wires_on_the_demo;
 pub(crate) mod slot_pitch_on_the_demo;
 pub(crate) mod supplies_on_the_demo;
 pub(crate) mod terminals_on_the_demo;
+pub(crate) mod testsheet_on_the_demo;
 pub(crate) mod values_on_the_demo;
 pub(crate) mod visuals;
 pub(crate) mod words;

@@ -438,7 +438,19 @@
     "plc.terminal.supply_in": "supply in",
     "plc.part.plural": "PLC parts",
     "plc.part.one": "PLC part",
-    "plc.part.none": "No PLC parts in this standard yet."
+    "plc.part.none": "No PLC parts in this standard yet.",
+    "generated.io_test": "I/O test sheet",
+    "printed.test.none": "No channels to test.",
+    "printed.test.tested": "Tested",
+    "printed.test.initials": "Initials",
+    "printed.test.p0": "0 %",
+    "printed.test.p50": "50 %",
+    "printed.test.p100": "100 %",
+    "printed.test.signatures": "Signatures",
+    "printed.test.signature": "Signature",
+    "printed.test.tested_by": "Tested by",
+    "printed.test.accepted_by": "Accepted by",
+    "defaults.plc.test_spares": "Spare channels on the I/O test sheet"
   },
   "de": {
     "devices.network.title": "Netzwerkverbindungen",
@@ -879,7 +891,19 @@
     "plc.terminal.supply_in": "Einspeisung",
     "plc.part.plural": "SPS-Artikel",
     "plc.part.one": "SPS-Artikel",
-    "plc.part.none": "Noch keine SPS-Artikel in diesem Standard."
+    "plc.part.none": "Noch keine SPS-Artikel in diesem Standard.",
+    "generated.io_test": "E/A-Prüfblatt",
+    "printed.test.none": "Keine Kanäle zu prüfen.",
+    "printed.test.tested": "Geprüft",
+    "printed.test.initials": "Kürzel",
+    "printed.test.p0": "0 %",
+    "printed.test.p50": "50 %",
+    "printed.test.p100": "100 %",
+    "printed.test.signatures": "Unterschriften",
+    "printed.test.signature": "Unterschrift",
+    "printed.test.tested_by": "Geprüft von",
+    "printed.test.accepted_by": "Abgenommen von",
+    "defaults.plc.test_spares": "Reservekanäle auf dem E/A-Prüfblatt"
   },
   "fr": {
     "devices.network.title": "Connexions réseau",
@@ -1320,6 +1344,18 @@
     "plc.terminal.supply_in": "alim. entrée",
     "plc.part.plural": "Articles automate",
     "plc.part.one": "Article automate",
-    "plc.part.none": "Aucun article automate dans ce standard."
+    "plc.part.none": "Aucun article automate dans ce standard.",
+    "generated.io_test": "Fiche d’essai des E/S",
+    "printed.test.none": "Aucune voie à tester.",
+    "printed.test.tested": "Testé",
+    "printed.test.initials": "Initiales",
+    "printed.test.p0": "0 %",
+    "printed.test.p50": "50 %",
+    "printed.test.p100": "100 %",
+    "printed.test.signatures": "Signatures",
+    "printed.test.signature": "Signature",
+    "printed.test.tested_by": "Testé par",
+    "printed.test.accepted_by": "Accepté par",
+    "defaults.plc.test_spares": "Voies de réserve sur la fiche d’essai des E/S"
   }
 }

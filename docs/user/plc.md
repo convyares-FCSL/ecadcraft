@@ -401,6 +401,17 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
     each: the terminal, its wire and where that goes. A slot whose channels have no output address of their own
     leaves **Output address** out, and one where no channel says a **Range** or a **Safety** leaves that out. A long text goes on in the next line of its cell: nothing is cut on A3.
     **Terminal** and **Page** are blank until the channel is drawn.
+- **I/O test sheet** (generated, `newpage {"generated": "iotest"}`): the same slots under their nodes, to test the panel from
+  and sign.
+  - Per channel, in address order, a slot's inputs before its outputs: **Address** (both of a channel that goes both ways),
+    **PLC variable**, **Description**, **Device** (what its wire ends at), **Terminal**, **Wire**, **Signal** and **Safe state**, then a
+    box to tick under **Tested**, and room for **Initials** and **Date**.
+  - A slot with an analogue channel has **0 %**, **50 %** and **100 %** too, to write what was read at each.
+  - After the last slot, **Signatures**: tested by, checked by and accepted by, each with a name, a signature and a date.
+  - Spare channels, and those marked not used, are on it so that every address is tested; untick Settings ▸ Standards ▸ PLC ▸
+    **Spare channels on the I/O test sheet** (`setdefault {"key": "plc.test.spares", "value": "no"}`) to leave them out.
+  - It prints with the book, and a release has it as `IO test sheet.csv` and in the Excel workbook of its lists. What is
+    written on paper is not read back.
 - A release writes ` IO list.csv` and `PLC nodes.csv` beside the other lists, or leaves them out when the project has
   no PLC slots. `PLC nodes.csv` has a row for each slot, CPUs and couplers included: **Node**, **Slot**, **Tag**, **PLC type**
   (`DQ`), **Description** (its own, blank when it has none), its addresses, channel counts and place. ` IO list.csv`

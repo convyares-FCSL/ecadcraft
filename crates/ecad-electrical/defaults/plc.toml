@@ -28,6 +28,7 @@
 "plc.slot.tag" = "slot"
 "plc.slot.name" = "S{slot_number:02}"
 "plc.slot.first.show" = "yes"
+"plc.test.spares" = "yes"
 "plc.node.prefix" = "N"
 "plc.plcim.prefix" = "A"
 "plc.plcpm.prefix" = "A"

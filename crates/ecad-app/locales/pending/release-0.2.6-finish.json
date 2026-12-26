@@ -420,7 +420,7 @@
     "developer.debugger.last_reply": "Dernière réponse",
     "panels.three_d.export_path": "Exporter pour la 3D : fichier",
     "panels.three_d.drawing_path": "Placer le dessin : fichier",
-    "cmd.plcadd": "Ajouter un nœud ou un emplacement d'automate",
+    "cmd.plcadd": "Ajouter un emplacement d'automate",
     "publish.all_n_pages": {
       "one": "{n} page en tout",
       "other": "Les {n} pages"
@@ -981,7 +981,7 @@
     "developer.debugger.last_reply": "Letzte Antwort",
     "panels.three_d.export_path": "Export für 3D: Datei",
     "panels.three_d.drawing_path": "Zeichnung platzieren: Datei",
-    "cmd.plcadd": "SPS-Knoten oder -Steckplatz hinzufügen",
+    "cmd.plcadd": "SPS-Steckplatz hinzufügen",
     "publish.all_n_pages": {
       "one": "Die {n} Seite",
       "other": "Alle {n} Seiten"
