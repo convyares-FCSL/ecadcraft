@@ -718,6 +718,7 @@ It also holds what is wanted later and has no release yet: such a row says so, a
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
+| PLC-41 W | The network page prints in the drawing's language | Built | Found building FIL-36 |
 | PLC-14 | Tag tables exchanged with TIA Portal and TwinCAT in their own formats | CSV only | Owner |
 | PLC-16 | Nodes and slots built from a PLC hardware configuration; AutomationML, which TIA Portal and TwinCAT both write, is the format to read first | Not built | Design |
 
