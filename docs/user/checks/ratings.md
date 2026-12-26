@@ -123,8 +123,16 @@ wires are not judged.
   for every one, else equally, and the row then says so. The same two places are the same two points, the clamps of one
   terminal, or the + outputs of one supply. Terminals joined by a jumper bar are different places.
 
-**What it leaves out.** The way back (0V, N) of a supply or a transformer is not judged by it. Nor is a wire with no size or no
-rating table, or one whose upstream device has no rating: those have rows of their own. A transformer with more than two
+- *The way back, 0V or N.* It is sized for the circuits whose return it is, all those with a load past it seen from the supply:
+  - of one circuit, the In of its breaker or fuse. A load with none before it counts what the supply gives;
+  - of several, their In added up, and the row names them. It is never more than the supply can give: the output current of a power
+    supply or transformer, or what the incoming supply is **Protected at**. Where that is not known the sum counts, and the row says so;
+  - on several lines of an AC supply, the most on any one line. How far the lines balance is not looked at;
+  - a 0V that is also bonded to earth is a return as before. An earth never is;
+  - wires in a ring count all that hangs on the ring, and a cable the most in any of its return cores.
+
+**What it leaves out.** On the way back, a circuit whose rating is not known is left out of the sum. A wire with no size or no
+rating table is not judged, nor one whose upstream device has no rating: those have rows of their own. A transformer with more than two
 output points and no **Phases** typed gives no result. A load is not compared with what a supply is protected at, only the
 wires are.
 
@@ -137,8 +145,13 @@ in place of the breakers, with channels set to 4 A and 6 A, counts 4 + 6 = 10 A.
 2 A breaker follows: `24V-01 carries 8 A; -T01 is 10 A`. With the incoming supply protected at 32 A, a 24 A wire from it to
 a main breaker of 16 A is one too: `L1-01 carries 24 A; the incoming supply is protected at 32 A`. One that carries 36 A passes.
 
+**The way back, fine.** Four 6 A breakers on a 10 A supply feed a lamp each, and one 0V goes from lamp to lamp. The first wire of it is
+the return of all four, 4 × 6 = 24 A, but the supply gives 10 A: a wire that carries 12 A passes. The last one counts 6 A. **Not
+fine.** A 16 A breaker with 1.5 mm² that carries 17.5 A out, and 0.75 mm² that carries 12 A back: `0V-02 carries 12 A; it is the return
+of -F01, 16 A`.
+
 **To put it right.** Use a larger size (the row offers it when the table has one), or put a protective device with a smaller
-In nearer the supply. For a supply that feeds breakers, type the rating of each and set the locations.
+In nearer the supply. For a shared return, give a circuit a return of its own to the supply. For a supply that feeds breakers, type the rating of each and set the locations.
 
 **Settings.** The rating table, installation method and temperatures set what a wire carries ([circuits.md](../circuits.md)).
 **Protected by** on the wire names the device by hand; a supply named so counts its whole output current. **Protected at** is
@@ -231,12 +244,15 @@ checks has no row.
 the supply less all that drops before it.
 
 **The rule.** The volt drops of every wire and cable from the supply to the load, added up in percent, are above the limit. It is the
-figure the Rating section shows as **From the supply** ([how it is added up](../circuits.md#from-the-supply)). There is one row for each load, not
+figure the Rating section shows as **From the supply** ([how it is added up](../circuits.md#from-the-supply)), but for a way back with
+figures of its own (below). There is one row for each load, not
 one for each wire on the way: it names the load, the total, and the wire or cable that drops the most.
 
 **Exceptions.** The sum starts again at 0 after a power supply or a transformer, which gives a voltage of its own; the power supply
 itself is a load of what feeds it. Where contacts give several ways to the load, the worst counts. When a length or a load's current
-on the way is missing, the row says at least: what is missing only adds to it. When a cable is worked out at the rating of its
+on the way is missing, the row says at least: what is missing only adds to it. The way back counts as long as the way out and of its size. Where
+every wire of the load's own way back to the supply has a length and a size, those count in its place, each with all the current that
+comes back by it. That is not done with a diversity group in Power, or where the return is a ring or has two supplies. When a cable is worked out at the rating of its
 protective device, because a load is not known, the row says would be.
 
 **What it leaves out.** A total that is within the limit with something missing has no row. What drops before the drawing starts, in the
@@ -246,6 +262,9 @@ installation, is not known. A PLC slot fed by its node has no wire of its own. A
 3.45 V, 1.5 %, and the lamp is 4.5 % down. **Not fine.** The same with three cables of 160 m: each drops 2 × 14.36 × 2 × 160 / 1000 = 9.19 V,
 4.0 %, within the 5 % for one cable. The lamp is 12.0 % down, at 202 V: `-H91 is 12 % down from the supply; limit 5 %; -W91 drops the
 most, 4.0 %`.
+
+**The way back.** 2 A at 24 V DC over 20 m of 1.5 mm² at 14.36 Ω/km when warm loses 14.36 × 2 × 20 / 1000 = 0.57 V out and as much back:
+4.8 %, fine. Back by 20 m of 0.5 mm² at 47.86 Ω/km it loses 1.91 V, 2.49 V in all: `-H01 is 10.4 % down from the supply`.
 
 **To put it right.** Start with the wire or cable the row names: use a larger size, or shorten the run. Otherwise feed the load at a
 higher voltage, or from a supply nearer to it.

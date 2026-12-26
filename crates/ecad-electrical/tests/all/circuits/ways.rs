@@ -807,7 +807,7 @@ fn no_wire_reads_less_than_any_way_to_a_load_needs() {
 /// The drop from the supply to every point, when each wire drops 1 %.
 fn one_percent_each(doc: &Document, tree: &LoadTree) -> FromSupply {
     let all = tree.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
-    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, at_rating: false, there_and_back: true })
+    FromSupply::new(doc, tree, &all, &mut |_| Own::Drop { percent: 1.0, known_only: false, at_rating: false, there_and_back: true, volts: 230.0 })
 }
 
 /// Contacts one after the other, two side by side each time: twice as many are twice the work.

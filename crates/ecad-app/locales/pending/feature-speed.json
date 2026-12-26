@@ -46,7 +46,16 @@
     "checks.which.load_is_percent_down_from_the_supply": "{load} is {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
     "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} is at least {percent} % down from the supply; limit {limit} %; {part} drops the most, {most} %",
     "checks.which.load_would_be_percent_down_from_the_supply": "{load} would be {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} would be at least {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %"
+    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} would be at least {percent} % down from the supply, a load not known taken at its protective device's rating; limit {limit} %; {part} drops the most, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} carries {iz} A; it is the return of {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together",
+    "checks.which.who_carries_return_of_on_one_line": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together on one line",
+    "checks.which.who_carries_return_supply_gives": "{who} carries {iz} A; it is the return of {circuits}, whose supply gives {amps} A at most",
+    "checks.which.who_carries_return_supply_protected_at": "{who} carries {iz} A; it is the return of {circuits}, whose supply is protected at {amps} A",
+    "checks.which.who_carries_return_supply_not_known": "{who} carries {iz} A; it is the return of {circuits}, {amps} A together; what their supply can give is not known",
+    "checks.which.the_whole_a_of_the_return_of": "the {whole} A of the return of {circuits}",
+    "wires.rating.return_amps": "return, {amps} A",
+    "wires.rating.return_of_circuits": "The return of {circuits}: {amps} A"
   },
   "fr": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sont reliés par un renvoi : court-circuit",
@@ -95,7 +104,16 @@
     "checks.which.load_is_percent_down_from_the_supply": "{load} a une chute de {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
     "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} a une chute d'au moins {percent} % depuis l'alimentation ; limite {limit} % ; {part} en perd le plus, {most} %",
     "checks.which.load_would_be_percent_down_from_the_supply": "{load} aurait une chute de {percent} % depuis l'alimentation, une charge inconnue étant prise au calibre de son dispositif de protection ; limite {limit} % ; {part} en perd le plus, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} aurait une chute d'au moins {percent} % depuis l'alimentation, une charge inconnue étant prise au calibre de son dispositif de protection ; limite {limit} % ; {part} en perd le plus, {most} %"
+    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} aurait une chute d'au moins {percent} % depuis l'alimentation, une charge inconnue étant prise au calibre de son dispositif de protection ; limite {limit} % ; {part} en perd le plus, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total",
+    "checks.which.who_carries_return_of_on_one_line": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total sur une phase",
+    "checks.which.who_carries_return_supply_gives": "{who} supporte {iz} A ; c'est le retour de {circuits}, dont l'alimentation fournit {amps} A au plus",
+    "checks.which.who_carries_return_supply_protected_at": "{who} supporte {iz} A ; c'est le retour de {circuits}, dont l'alimentation est protégée à {amps} A",
+    "checks.which.who_carries_return_supply_not_known": "{who} supporte {iz} A ; c'est le retour de {circuits}, {amps} A au total ; ce que l'alimentation peut fournir n'est pas connu",
+    "checks.which.the_whole_a_of_the_return_of": "des {whole} A du retour de {circuits}",
+    "wires.rating.return_amps": "retour, {amps} A",
+    "wires.rating.return_of_circuits": "Le retour de {circuits} : {amps} A"
   },
   "de": {
     "checks.which.potentials_joined_by_an_arrow_short": "{potentials} sind durch einen Pfeil verbunden: Kurzschluss",
@@ -144,6 +162,15 @@
     "checks.which.load_is_percent_down_from_the_supply": "{load} liegt {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
     "checks.which.load_is_at_least_percent_down_from_the_supply": "{load} liegt mindestens {percent} % unter der Versorgung; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
     "checks.which.load_would_be_percent_down_from_the_supply": "{load} läge {percent} % unter der Versorgung, eine unbekannte Last mit dem Bemessungsstrom ihres Schutzgeräts angesetzt; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
-    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} läge mindestens {percent} % unter der Versorgung, eine unbekannte Last mit dem Bemessungsstrom ihres Schutzgeräts angesetzt; Grenze {limit} %; {part} hat den größten Anteil, {most} %"
+    "checks.which.load_would_be_at_least_percent_down_from_the_supply": "{load} läge mindestens {percent} % unter der Versorgung, eine unbekannte Last mit dem Bemessungsstrom ihres Schutzgeräts angesetzt; Grenze {limit} %; {part} hat den größten Anteil, {most} %",
+    "checks.which.who_carries_return_of_one": "{who} trägt {iz} A; Rückleiter von {circuits}, {amps} A",
+    "checks.which.who_carries_return_of_together": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A",
+    "checks.which.who_carries_return_of_on_one_line": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A auf einem Außenleiter",
+    "checks.which.who_carries_return_supply_gives": "{who} trägt {iz} A; Rückleiter von {circuits}, deren Versorgung höchstens {amps} A liefert",
+    "checks.which.who_carries_return_supply_protected_at": "{who} trägt {iz} A; Rückleiter von {circuits}, deren Versorgung mit {amps} A abgesichert ist",
+    "checks.which.who_carries_return_supply_not_known": "{who} trägt {iz} A; Rückleiter von {circuits}, zusammen {amps} A; was die Versorgung liefern kann, ist nicht bekannt",
+    "checks.which.the_whole_a_of_the_return_of": "von den {whole} A des Rückleiters von {circuits}",
+    "wires.rating.return_amps": "Rückleiter, {amps} A",
+    "wires.rating.return_of_circuits": "Rückleiter von {circuits}: {amps} A"
   }
 }

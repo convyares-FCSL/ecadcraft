@@ -6,12 +6,14 @@
 //!   by its supply side. A PLC slot fed by its node's backplane has no wire on the way.
 //! - A load has one row, at the worst of its points, when its drop is above the limit; it names the wire or cable that adds
 //!   the most. Where something on the way has no figure the row says at least, and a drop within the limit has no row.
+//! - The way back counts as long as the way out and of its size, or by its own wires where all of them to the supply have a
+//!   length and a size ([`super::returns`]).
 //! - A load on a line left out of the checks has none.
 //!
 //! # Update map
 //! Read after a commit, for the nets it touched and those of the wires and cables rated again: the loads of the sources that
 //! walk one of those nets, and of what those sources feed up to the next power supply or transformer, where the drop starts
-//! again. Every other load keeps its rows.
+//! again; and the loads that come back by a wire rated again. Every other load keeps its rows.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,6 +37,7 @@ pub(crate) fn all(doc: &Document, tree: &LoadTree, kept: &Kept) -> Reached {
 
 /// The rows of the loads the nets `changed` reach; `had` are the loads with a row.
 pub(crate) fn reached(doc: &Document, tree: &LoadTree, kept: &Kept, changed: &BTreeSet<NetKey>, had: &BTreeSet<DeviceId>) -> Reached {
+    let back = kept.power().returns().loads_by(&kept.wires_rated_again(doc));
     // The smaller of the two is gone through, so all the sources together cost no more than their nets.
     let touches = |nets: &BTreeSet<NetKey>| {
         let (few, many) = if nets.len() < changed.len() { (nets, changed) } else { (changed, nets) };
@@ -44,6 +47,9 @@ pub(crate) fn reached(doc: &Document, tree: &LoadTree, kept: &Kept, changed: &BT
     if !changed.is_empty() {
         left.extend(tree.sources.iter().filter(|(_, (_, w))| touches(&w.nets)).map(|(k, _)| k));
         left.extend(tree.incoming.iter().filter(|w| touches(&w.nets)).flat_map(|w| &w.branches));
+    }
+    if !back.is_empty() {
+        left.extend(tree.sources.iter().filter(|(_, (_, w))| loads_of(tree, w).any(|(d, _)| back.contains(&d))).map(|(k, _)| k));
     }
     let mut sources: BTreeSet<&SourceKey> = BTreeSet::new();
     while let Some(k) = left.pop() {
@@ -87,8 +93,21 @@ fn read(doc: &Document, tree: &LoadTree, kept: &Kept, sources: &BTreeSet<&Source
     let to: BTreeSet<NetKey> = on.values().flatten().copied().collect();
     let sums = FromSupply::new(doc, tree, &to, &mut |s| Own::of(kept.results.get(&s)));
     let limit = super::circuit::project_number(doc, &crate::defaults::rating::LOAD_VD_LIMIT);
+    let power = kept.power();
+    // Of a wire, or of the cable it is a core of.
+    let ohms = |w: ecad_model::WireId| {
+        let of = doc.cables_of(w).into_iter().next().map_or(super::RatedSubject::Wire(w), super::RatedSubject::Cable);
+        kept.results.get(&of)?.ohms
+    };
     let row = |d: DeviceId, nets: &BTreeSet<NetKey>| {
-        let dropped = sums.of_load(doc, d, nets).filter(|x| x.percent > limit)?;
+        let dropped = sums.of_load(doc, d, nets)?;
+        let dropped = match power.returns().drop_back(d, &ohms) {
+            Some(back) => dropped.with_own_back(doc, &back),
+            None => dropped,
+        };
+        if dropped.percent <= limit {
+            return None;
+        }
         super::supply::are_checked(doc, nets.iter().copied()).then(|| over(doc, d, &dropped, limit))
     };
     out.rows.extend(on.iter().map(|(d, nets)| (*d, row(*d, nets))));

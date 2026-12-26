@@ -30,9 +30,14 @@ pub fn volt_drop(r20: f64, theta_max: f64, three_phase: bool, amps: f64, metres:
     drop_through(r20, theta_max, if three_phase { 3f64.sqrt() } else { 2.0 } * amps, metres, volts)
 }
 
+/// The resistance of copper at `theta`, by its `r20` at 20 °C.
+fn warm(r20: f64, theta: f64) -> f64 {
+    r20 * (1.0 + 0.00393 * (theta - 20.0))
+}
+
 /// [`volt_drop`] of `through` amperes, the currents out and back together ([`super::worst_line::Way`]).
 fn drop_through(r20: f64, theta_max: f64, through: f64, metres: f64, volts: f64) -> Option<(f64, f64)> {
-    let r = r20 * (1.0 + 0.00393 * (theta_max - 20.0));
+    let r = warm(r20, theta_max);
     let du = r * through * metres / 1000.0;
     let pc = 100.0 * du / volts;
     (du.is_finite() && pc.is_finite()).then_some((du, pc))
@@ -295,6 +300,8 @@ pub struct Rating {
     pub custom: bool,
     /// The cross-section used.
     pub size: Option<f64>,
+    /// The resistance of one conductor over its length, at its maximum temperature (Ω).
+    pub ohms: Option<f64>,
     /// A wire's ends' locations as entry keys (the `at` index); the first is the one whose
     /// temperature was used, when one was.
     pub locations: Vec<String>,
@@ -418,6 +425,11 @@ impl Context {
         let mut c = Context::with_boxes(doc, &box_temps(doc));
         c.set_power(std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))));
         c
+    }
+
+    /// The current from Power.
+    pub(super) fn power(&self) -> std::sync::Arc<NetLoads> {
+        self.loads.power.0.clone()
     }
 
     /// Read the current from Power in `nets`.
@@ -665,7 +677,15 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     .is_some();
     // Device and In.
     let device = device_of(doc, s, found, &ctx.loads.power.0, &mut issues);
-    let limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
+    let mut limit = device.as_ref().and_then(|d| super::upstream::limit(doc, ctx, s, d));
+    // A return is sized for the circuits that come back by it; a cable for the most in any of its cores.
+    if device.as_ref().is_none_or(|d| d.how != How::Named)
+        && let Some(back) = super::upstream::limit_back(doc, ctx, s)
+        && (!is_cable || limit.as_ref().is_none_or(|l| back.amps > l.amps))
+    {
+        limit = Some(back);
+        issues.retain(|i| is_cable || !matches!(i, Issue::NoDevice(false)));
+    }
     // What limits the current; a transformer does not.
     let guard = device.as_ref().filter(|d| d.of.protects());
     // Load.
@@ -918,6 +938,10 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         let protected = guard.is_some();
         issues.retain(|i| protected && matches!(i, Issue::NoData));
     }
+    let ohms = size.filter(|x| *x <= WORKED_OUT_TO).and_then(|size| {
+        let r20 = ctx.table.as_ref()?.data.resistance(sh.class, size)?;
+        Some(warm(r20, sh.max) * circuit?.length()? / 1000.0)
+    });
     let said = issues.len();
     let voltdrop = volt_drop_of(doc, ctx, s, &inp, (&cores, supply), &sh, size, (load, guard), &mut issues);
     let drop_checked = super::supply::is_checked(doc, s);
@@ -934,7 +958,10 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         factors,
         iz,
         device,
-        fed_by: super::protection::fed_by(doc, s, &ctx.loads.power.0),
+        fed_by: super::protection::fed_by(doc, s, &ctx.loads.power.0)
+            .into_iter()
+            .chain(limit.iter().filter_map(|l| l.back.as_ref()).flat_map(|b| b.first.iter().map(|(c, _)| *c)))
+            .collect(),
         limit,
         load,
         all_of: load.and_then(|l| l.all_of).and_then(|n| net_words(doc, n)),
@@ -945,6 +972,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
         drop_checked,
         custom,
         size,
+        ohms,
         locations,
         issues,
     }

@@ -506,6 +506,10 @@ pub struct SizedFor {
     /// supply can give. The first few, when there are many.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub breakers: Vec<String>,
+    /// The circuits it is the return of, whose In added up counts, never more than their supply can give. The first few,
+    /// when there are many.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub return_of: Vec<String>,
     /// How many conductors between the same two places share the current, itself among them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_parallel: Option<usize>,
@@ -519,6 +523,7 @@ impl SizedFor {
         SizedFor {
             amps: l.amps,
             breakers: l.breakers.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
+            return_of: l.back.iter().flat_map(|b| b.first.iter().map(|(_, tag)| tag.clone())).collect(),
             in_parallel: l.share.map(|s| s.among),
             taken_as_equal: l.share.is_some_and(|s| s.taken_as_equal),
         }

@@ -44,8 +44,8 @@ pub struct PowerView {
     tree: LoadTree,
     /// The connection points of the nets above the first protective devices.
     above: BTreeSet<ConnectionPointId>,
-    /// The current through each net, for wire and cable ratings: worked out again when a commit reaches a net a source
-    /// or a load is on, or a value the sums read.
+    /// The current through each net, for wire and cable ratings, and the returns: worked out again when a commit reaches a net
+    /// a source or a load is on, one on the way back, or a value the sums read.
     loads: std::sync::Arc<NetLoads>,
     /// Sources walked again by the last update.
     rewalked: usize,
@@ -137,6 +137,7 @@ impl PowerView {
         let on_net = |t: &ConnectionPointId| {
             self.by_point.contains_key(t)
                 || self.above.contains(t)
+                || self.loads.returns().has(*t)
                 || doc.connection_points().get(t).and_then(|x| x.device()).is_some_and(|c| super::budget::draws(doc, c))
         };
         self.reached = scope.values || scope.all || !scope.devices.is_empty() || scope.points.iter().any(on_net);

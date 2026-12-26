@@ -233,7 +233,15 @@ fn carries(r: &Rating) -> Row {
     let iz = r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.sized_for()))).unwrap_or_else(|| "\u{2014}".into());
     let mut x = row(tr!("wires.rating.carries"), iz, tr!("wires.rating.no_protective_device"));
     x.strong = true;
-    if let Some(d) = &r.device {
+    let back = r.limit.as_ref().and_then(|l| Some((l, l.back.as_ref()?)));
+    if let Some((limit, back)) = back {
+        let amps = circuits::circuit::fmt_amps(limit.amps, None);
+        let ok = r.iz.map(|iz| iz >= limit.amps);
+        let mark = ok.map_or("", |ok| if ok { " \u{2713}" } else { " \u{d7}" });
+        x.note = format!("{}{mark}", tr!("wires.rating.return_amps", amps = amps));
+        x.tone = ok.map(|ok| if ok { Tone::Ok } else { Tone::Error });
+        x.tip = tr!("wires.rating.return_of_circuits", circuits = back.words(), amps = circuits::circuit::fmt_amps(limit.whole, None));
+    } else if let Some(d) = &r.device {
         // A device's tag, or the supply on no page in the language shown.
         let tag = if d.of == circuits::upstream::Upstream::Incoming { crate::text::label(&d.tag).to_string() } else { d.tag.to_string() };
         // What it is sized for, when that is less than all of the device upstream.
@@ -257,23 +265,19 @@ fn carries(r: &Rating) -> Row {
             (None, _) => x.note = tr!("wires.rating.tag_rating_has_no_current", tag = tag.clone()),
             (Some(a), None) => x.note = of(a),
         }
-        if let Some(l) = &r.limit {
-            let mut why = Vec::new();
-            if let Some(b) = &l.breakers {
-                why.push(tr!("wires.rating.sized_for_breakers", amps = circuits::circuit::fmt_amps(b.amps, None), breakers = b.words()));
-            }
-            if let Some(s) = &l.share {
-                let n = s.among.to_string();
-                why.push(if s.taken_as_equal {
-                    tr!("wires.rating.shared_equally", n = n)
-                } else {
-                    tr!("wires.rating.shared_by_size_and_length", n = n)
-                });
-            }
-            for w in why {
-                x.tip.push_str(if x.tip.is_empty() { "" } else { "\n" });
-                x.tip.push_str(&w);
-            }
+    }
+    if let Some(l) = &r.limit {
+        let mut why = Vec::new();
+        if let Some(b) = &l.breakers {
+            why.push(tr!("wires.rating.sized_for_breakers", amps = circuits::circuit::fmt_amps(b.amps, None), breakers = b.words()));
+        }
+        if let Some(s) = &l.share {
+            let n = s.among.to_string();
+            why.push(if s.taken_as_equal { tr!("wires.rating.shared_equally", n = n) } else { tr!("wires.rating.shared_by_size_and_length", n = n) });
+        }
+        for w in why {
+            x.tip.push_str(if x.tip.is_empty() { "" } else { "\n" });
+            x.tip.push_str(&w);
         }
     }
     x

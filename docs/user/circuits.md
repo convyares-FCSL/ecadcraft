@@ -167,7 +167,8 @@ single-phase and DC (out and back) and √3 × R × I × L / 1000 for three-phas
 
 Type a cable's **Length** in its properties and a wire's in the Rating section. A wire's figure counts the way back as
 a wire of the same length and size, and so does a cable's with no return core. What is on a return potential only (`N`,
-`0V`) has no figure of its own and reads `counted with its line wire`; an earth has none.
+`0V`) has no figure of its own and reads `counted with its line wire`; an earth has none. What the way back is sized for, and how a
+load's total counts it, is in [the checks](checks/ratings.md#wire-or-cable-rated-below-its-protective-device).
 
 With a value missing there is no figure: **Volt drop** shows a dash and what is missing, and Checks counts the wires
 and the cables for each missing value:

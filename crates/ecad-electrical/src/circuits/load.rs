@@ -23,6 +23,7 @@ use ecad_model::{DeviceId, Document, NetKey, WireId};
 use super::at_once::{self, AtOnce, Fed};
 use super::budget::{self, CurrentFrom, Drawn, Options};
 use super::load_tree::{self, LoadTree, SourceKey, SourceType};
+use super::returns::Returns;
 use super::supply::{self, Given};
 use super::ways::{Reached, Ways};
 use super::wire_loads::{Carried, Directions};
@@ -121,6 +122,8 @@ pub struct NetLoads {
     partial_sources: BTreeSet<SourceKey>,
     /// What each device that draws a current draws; the larger under two sources.
     drawn: BTreeMap<DeviceId, (f64, CurrentFrom)>,
+    /// What each wire on the way back to a supply is the return of ([`super::returns`]).
+    returns: Returns,
 }
 
 /// The supply each load and each power supply's or transformer's input is connected to: what the potentials its sides
@@ -502,7 +505,8 @@ impl NetLoads {
         }
         let drawn = drawn_by_each(doc, tree, &b);
         let at_once = at_once::of(doc, tree, &mut directions);
-        let mut out = NetLoads { past, wires, at_once, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn };
+        let returns = Returns::of(doc, tree, &|d| drawn.get(&d).map_or(0.0, |(amps, _)| *amps));
+        let mut out = NetLoads { past, wires, at_once, beside: BTreeMap::new(), together: BTreeMap::new(), partial_sources, drawn, returns };
         out.together = out.run_together(doc);
         for (key, (_, walk)) in &tree.sources {
             for (on, reached) in flows.read(key).map(|(ways, _)| directions.beside(ways, walk)).unwrap_or_default() {
@@ -618,6 +622,11 @@ impl NetLoads {
     /// The sources that feed wire `w` something past it, when it is on a net that several come to.
     pub(super) fn at_once(&self, w: WireId) -> Option<&[Fed]> {
         self.at_once.get(&w).map(|fed| &**fed)
+    }
+
+    /// What each wire on the way back to a supply is the return of.
+    pub(super) fn returns(&self) -> &Returns {
+        &self.returns
     }
 
     /// The current through wire `w`, also when it is none; nothing for a wire no source reaches.

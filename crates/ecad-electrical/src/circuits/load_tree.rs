@@ -461,7 +461,7 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
 }
 
 /// What reaching a connection point means for a walk.
-enum Reach {
+pub(super) enum Reach {
     Load(DeviceId),
     Branch(Vec<SourceKey>),
     Cross(Vec<ConnectionPointId>),
@@ -521,7 +521,8 @@ fn gives_out(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Option<Reach>
     (supply.iter().any(|(p, _)| *p == t) && !outs.is_empty()).then_some(Reach::Through(c, outs))
 }
 
-fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
+/// What connection point `t` leads to, or takes in.
+pub(super) fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
     let Some(c) = doc.connection_points().get(&t).and_then(|x| x.device()) else { return Reach::Stop };
     let Some(d) = doc.devices().get(&c) else { return Reach::Stop };
     if crate::terminal_strips::strip_of(doc, c).is_some() {

@@ -14,7 +14,8 @@
 //!   by different cables, the least is taken.
 //! - **At least**, with what is missing ([`Missing`]), whenever something on the way has no figure or rests on the known loads
 //!   only, or the way itself is not known.
-//! - A return or an earth has no figure: its drop is in its line's.
+//! - A return or an earth has no figure: its drop is in its line's. For a load, the way back is counted as drawn where all of it
+//!   has a figure ([`Dropped::with_own_back`]).
 //!
 //! Excludes: the drop of one wire or cable, and the check on a load ([`super::load_drop`]).
 
@@ -96,9 +97,31 @@ pub struct Dropped {
     pub most: Option<(RatedSubject, f64)>,
     /// A drop in it is worked out at the rating of a protective device, for want of a load's current.
     pub at_rating: bool,
+    /// The ways back counted in it, in percent: each as long as its own wire or cable and of its size.
+    pub back: f64,
+    /// What of [`Dropped::most`] is its way back.
+    pub back_of_most: f64,
+    /// The voltage the percent is of (V).
+    pub of_volts: Option<f64>,
 }
 
 impl Dropped {
+    /// With the way back as it is drawn, `back`: the volts lost in each of its wires, or in the cable it is a core of.
+    pub(super) fn with_own_back(mut self, doc: &Document, back: &[(WireId, f64)]) -> Dropped {
+        let Some(of) = self.of_volts.filter(|v| *v > 0.0) else { return self };
+        let mut by: BTreeMap<RatedSubject, f64> = BTreeMap::new();
+        if let Some((s, percent)) = self.most {
+            by.insert(s, percent - self.back_of_most);
+        }
+        for (w, volts) in back {
+            let s = doc.cables_of(*w).into_iter().next().map_or(RatedSubject::Wire(*w), RatedSubject::Cable);
+            *by.entry(s).or_default() += 100.0 * volts / of;
+        }
+        self.percent += back.iter().map(|(_, volts)| 100.0 * volts / of).sum::<f64>() - self.back;
+        self.most = by.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        self
+    }
+
     pub fn at_least(&self) -> bool {
         self.missing.any()
     }
@@ -135,6 +158,8 @@ pub enum Own {
         known_only: bool,
         at_rating: bool,
         there_and_back: bool,
+        /// The voltage the percent is of (V).
+        volts: f64,
     },
     /// A return or an earth.
     Back,
@@ -152,6 +177,7 @@ impl Own {
                 known_only: v.rests_on == RestsOn::KnownLoads,
                 at_rating: matches!(v.rests_on, RestsOn::Device(_)),
                 there_and_back: v.there_and_back,
+                volts: 100.0 * v.volts / v.percent,
             },
             Some(Err(why)) if why.iter().any(|w| matches!(w, NoDrop::Return | NoDrop::Earth)) => Own::Back,
             Some(Err(why)) if why.as_slice() == [NoDrop::Length] => Own::NoLength,
@@ -178,6 +204,9 @@ struct Way {
     cables: BTreeMap<CableId, Part>,
     /// The panel wire that adds the most.
     wire: Option<(WireId, f64)>,
+    /// The ways back counted in the panel wires' figures, and that of `wire`.
+    wires_back: f64,
+    wire_back: f64,
     /// The cables it has gone out by and not come back, in order.
     out: Vec<Pass>,
 }
@@ -239,15 +268,22 @@ impl Way {
             p.has |= part.has;
             p.percent += part.percent;
         }
-        by.wire.iter().for_each(|w| self.wire(*w));
+        by.wire.iter().for_each(|w| self.wire(*w, by.wire_back));
+        self.wires_back += by.wires_back;
+        self.sum.of_volts = self.sum.of_volts.or(by.sum.of_volts);
         by.out.iter().for_each(|p| self.pass(*p));
         self
     }
 
-    fn wire(&mut self, w: (WireId, f64)) {
+    fn wire(&mut self, w: (WireId, f64), back: f64) {
         if self.wire.is_none_or(|o| w.1 > o.1) {
-            self.wire = Some(w);
+            (self.wire, self.wire_back) = (Some(w), back);
         }
+    }
+
+    /// The ways back that are in the figure of cable `k`, or of all of them.
+    fn back_in(&self, k: Option<CableId>) -> f64 {
+        self.out.iter().filter(|p| k.is_none_or(|k| p.cable == k)).map(|p| p.back).sum()
     }
 
     /// The part that adds the most.
@@ -378,6 +414,12 @@ impl FromSupply {
         found.for_each(|w| worst.worst(w));
         worst.sum.cables = worst.cables.values().filter(|p| p.has).count();
         worst.sum.most = worst.most();
+        worst.sum.back = worst.wires_back + worst.back_in(None);
+        worst.sum.back_of_most = match worst.sum.most {
+            Some((RatedSubject::Cable(k), _)) => worst.back_in(Some(k)),
+            Some((RatedSubject::Wire(_), _)) => worst.wire_back,
+            None => 0.0,
+        };
         Some(worst.sum)
     }
 }
@@ -416,13 +458,18 @@ impl Known<'_> {
         let mut way = way.clone();
         let (cable, own) = self.of(doc, w);
         match own {
-            Own::Drop { percent, known_only, at_rating, .. } => {
+            Own::Drop { percent, known_only, at_rating, there_and_back, volts } => {
                 way.sum.percent += percent;
+                way.sum.of_volts = way.sum.of_volts.or(Some(volts).filter(|v| v.is_finite()));
                 way.sum.missing.loads |= known_only;
                 way.sum.at_rating |= at_rating;
                 match cable {
                     Some(k) => way.cables.entry(k).or_default().percent += percent,
-                    None => way.wire((w, percent)),
+                    None => {
+                        let back = if there_and_back { percent / 2.0 } else { 0.0 };
+                        way.wires_back += back;
+                        way.wire((w, percent), back);
+                    }
                 }
             }
             Own::Back => {}

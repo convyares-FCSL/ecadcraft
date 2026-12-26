@@ -515,6 +515,10 @@ impl Kept {
             && *power != *self.power
         {
             let conn = doc.connectivity();
+            for w in power.returns().changed(self.power.returns()) {
+                loaded.insert(RatedSubject::Wire(w));
+                loaded.extend(doc.cables_of(w).into_iter().map(RatedSubject::Cable));
+            }
             for n in power.changed(doc, &self.power) {
                 for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
                     loaded.insert(RatedSubject::Wire(*c));
@@ -634,6 +638,21 @@ impl Kept {
         self.epoch += 1;
         self.last = changed.clone();
         changed
+    }
+
+    /// The currents from Power these results are of.
+    pub(super) fn power(&self) -> &NetLoads {
+        &self.power
+    }
+
+    /// The wires the last update rated again, and the cores of its cables.
+    pub(super) fn wires_rated_again(&self, doc: &Document) -> BTreeSet<WireId> {
+        let cores = |k: &CableId| doc.cables().get(k).into_iter().flat_map(|c| c.cores.iter().filter_map(|m| m.wire())).collect::<Vec<_>>();
+        let of = |s: &RatedSubject| match s {
+            RatedSubject::Wire(w) => vec![*w],
+            RatedSubject::Cable(k) => cores(k),
+        };
+        self.last.iter().flat_map(of).collect()
     }
 
     pub fn tally_now(&self) -> &Tally {
