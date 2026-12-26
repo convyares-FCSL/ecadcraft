@@ -248,6 +248,9 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
     let folder = ecad_model::document::book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
     let path = crate::releases::revisions::folder_path(doc, folder);
     rows.push(Row::ro("folder", "Folder", if path.is_empty() { TOP_LEVEL.into() } else { path }));
+    rows.push(Row::ro("page_kind", "Page kind", pg.map(|x| x.kind.name().to_string()).unwrap_or_default()));
+    let page_type = crate::styles::page::type_of(doc, page);
+    rows.push(Row::ro("page_type", "Page type", ecad_model::registry::styles::name(doc, &crate::styles::page::CATALOGUE, &page_type)));
     for (key, label) in [(FUNCTION_KEY, "Function"), (LOCATION_KEY, "Location")] {
         // Stored as entry keys, shown as codes (page and project fields).
         let shown = |v: Option<String>| v.map(|v| crate::locations::designations::display(doc, key, &v));

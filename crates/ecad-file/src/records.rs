@@ -35,7 +35,7 @@ pub struct Page {
     pub number: Option<m::PageNo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<FolderId>,
-    #[serde(default, skip_serializing_if = "m::PageKind::is_schematic")]
+    #[serde(default, skip_serializing_if = "m::PageKind::is_drawn")]
     pub kind: m::PageKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_type: Option<m::StyleRef>,

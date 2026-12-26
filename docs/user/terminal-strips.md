@@ -289,7 +289,7 @@ drawn at different heights. A bar that would run through a PE terminal's earth m
 terminal it does not join (the next level of a multi-level terminal placed whole), is drawn beside the terminals too,
 with a dot on each it joins.
 
-To keep a jumper bar but stop drawing it on the schematic pages, hide it: right-click its line and pick **Hide jumper bar**,
+To keep a jumper bar but stop showing it on the drawn pages, hide it: right-click its line and pick **Hide jumper bar**,
 or right-click one of its terminals in Project ▸ Terminals and pick **Hide jumper bar 1-4 on the pages**. **Hide** in the
 Jumper bar tool does it before you finish. A hidden jumper bar still joins its positions into one net and is still on the
 parts list. The terminal plan and the strip page still show it, so the strip is built with it; in the Terminals table it says

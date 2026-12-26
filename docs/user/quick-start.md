@@ -1,6 +1,6 @@
 # Quick start
 
-ECAD is an electrical design program: schematic pages, devices with tags, wires, cables, terminal
+ECAD is an electrical design program: drawn pages, devices with tags, wires, cables, terminal
 strips and the reports that come from them. This page gets you from a fresh checkout to a saved
 drawing. The other guides in this folder go into each part; [Where next](#where-next) lists them.
 

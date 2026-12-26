@@ -102,12 +102,12 @@ fn page_kinds_and_their_words_round_trip() {
         assert_eq!(GenKind::parse(k.word()), Some(*k));
     }
     let strip = ecad_model::DeviceId(0xabc);
-    for kind in [PageKind::Schematic, PageKind::generated(GenKind::Cover), PageKind::TerminalStrip { strip }] {
+    for kind in [PageKind::Drawn, PageKind::generated(GenKind::Cover), PageKind::TerminalStrip { strip }] {
         let mut p = Page::titled("p").unwrap();
         p.kind = kind;
         let text = serde_json::to_string(&p).unwrap();
         assert_eq!(serde_json::from_str::<Page>(&text).unwrap(), p, "{text}");
-        assert_eq!(text.contains("kind"), kind != PageKind::Schematic, "a schematic page writes no kind: {text}");
+        assert_eq!(text.contains("kind"), kind != PageKind::Drawn, "a drawn page writes no kind: {text}");
     }
 }
 

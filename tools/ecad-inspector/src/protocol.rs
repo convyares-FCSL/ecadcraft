@@ -553,7 +553,7 @@ fn pages(d: &Document) -> Vec<Value> {
                 "number": page_number(d, *id),
                 "title": p.title,
                 "folder": folder,
-                "kind": p.kind.generated_kind().map_or("schematic", ecad_model::Word::word),
+                "kind": p.kind.generated_kind().map_or("drawn", ecad_model::Word::word),
                 "strip": p.kind.strip().map(|c| c.to_string()),
                 "page_type": p.page_type.as_ref().map(ToString::to_string),
                 "sheet": p.sheet.map(|s| s.text()),

@@ -539,7 +539,7 @@ impl DevicesPanel {
                             let ready = match &e.next {
                                 ecad_electrical::devices::next_symbol::Next::None(why) => Err(crate::devices::place::why_words(*why)),
                                 _ if !writable => Err(crate::text::label(crate::commands::actions::READ_ONLY)),
-                                _ if !self.page_takes => Err(tr!("devices.place.open_a_schematic_page")),
+                                _ if !self.page_takes => Err(tr!("devices.place.open_a_drawn_page")),
                                 _ => Ok(()),
                             };
                             let tag_or_none = e.shown().unwrap_or_else(|| tr!("devices.panel.no_tag").to_string());

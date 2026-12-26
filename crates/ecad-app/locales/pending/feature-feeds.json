@@ -72,7 +72,9 @@
     "inspector.shapes.solid": "Solid",
     "inspector.shapes.to_front": "Bring to front",
     "inspector.shapes.to_back": "Send to back",
-    "inspector.shapes.count": "Shapes: {count}"
+    "inspector.shapes.count": "Shapes: {count}",
+    "page_types.page_kind": "Page kind",
+    "page_types.drawn": "Drawn"
   },
   "fr": {
     "checks.which.tag_has_no_output_current": "{tag} n'a pas de courant de sortie",
@@ -147,7 +149,9 @@
     "inspector.shapes.solid": "Uni",
     "inspector.shapes.to_front": "Mettre au premier plan",
     "inspector.shapes.to_back": "Mettre à l'arrière-plan",
-    "inspector.shapes.count": "Formes : {count}"
+    "inspector.shapes.count": "Formes : {count}",
+    "page_types.page_kind": "Nature de la page",
+    "page_types.drawn": "Dessinée"
   },
   "de": {
     "checks.which.tag_has_no_output_current": "{tag} hat keinen Ausgangsstrom",
@@ -222,6 +226,8 @@
     "inspector.shapes.solid": "Voll",
     "inspector.shapes.to_front": "In den Vordergrund",
     "inspector.shapes.to_back": "In den Hintergrund",
-    "inspector.shapes.count": "Formen: {count}"
+    "inspector.shapes.count": "Formen: {count}",
+    "page_types.page_kind": "Seitenart",
+    "page_types.drawn": "Gezeichnet"
   }
 }

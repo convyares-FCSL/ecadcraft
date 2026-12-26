@@ -30,7 +30,7 @@ buttons act on the picked row: **Enclosure** gives a location with none an enclo
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
 right, each with its overall dimensions (the plate's height on its left, the door's on its right, so the gap
 between them stays clear) and a caption (`Mounting plate 530 × 730`), all inside the frame's drawing area, clear
-of the title block. The frame has its grid references round it, as on a schematic page. Rails show their centre
+of the title block. The frame has its grid references round it, as on a drawn page. Rails show their centre
 line, trunking its hatch and size (`60×80`, moved along the run clear of any text drafted over it), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, and it covers what it stands on: a rail or trunking run is not seen behind it, though a
 cut-out's dashes are. No line of the layout runs through a text; it stops either side. A device with no size is drawn dashed at the
@@ -136,7 +136,7 @@ another type loses it).
 
 **+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
 one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the code
-(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box drawn on a schematic page
+(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box on a drawn page
 adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the

@@ -93,7 +93,7 @@ nothing:
 
 | Command | Answers |
 | --- | --- |
-| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `schematic` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
+| `project {}` | the title and drawing number, the pages in book order (ID, number, title, kind: `drawn`, `panel` or what ECAD draws on it in `newpage`'s `generated` words, the strip of a one-strip terminal plan, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
 | `devices {tag?}` | the devices, each with its properties, its symbols and the pages they are on, and its connection points (`connection_points`: ID and label) |
 | `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, wire type, pages |
 | `references {…}` | the cross references between a device's symbols |

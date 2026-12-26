@@ -96,7 +96,7 @@ fn zoom_to_selection_fits_what_is_selected() {
         .representations()
         .iter()
         .find(|(_, r)| {
-            r.form == ecad_model::Form::Symbol && matches!(d.pages()[&r.page].kind, PageKind::Schematic) && matches!(r.subject, Subject::Device(_))
+            r.form == ecad_model::Form::Symbol && matches!(d.pages()[&r.page].kind, PageKind::Drawn) && matches!(r.subject, Subject::Device(_))
         })
         .map(|(id, r)| (*id, r.page))
         .unwrap();

@@ -171,7 +171,7 @@ Settings**, put the entry back in the list, and choose it again where it was use
 **What it means.** The device has two main symbols: two coils of one contactor, say. References and the contact table can follow only one
 of them.
 
-**The rule.** The main symbols of a device on schematic pages are counted. More than one is a row, which says where each is.
+**The rule.** The main symbols of a device on drawn pages are counted. More than one is a row, which says where each is.
 
 **What it leaves out.** An [additional main symbol](../devices.md#additional-main-symbols), which says that it is one. Placing a
 second main symbol makes one of those, so this comes from a merge only.
