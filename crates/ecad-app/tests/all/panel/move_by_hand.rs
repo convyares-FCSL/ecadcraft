@@ -155,7 +155,7 @@ fn a_rail_is_one_thing() {
 }
 
 #[test]
-fn m_moves_a_device_along_its_rail_by_the_millimetres_typed() {
+fn the_move_key_takes_a_device_along_its_rail_by_the_millimetres_typed() {
     for from_3d in [false, true] {
         let mut p = panel(from_3d);
         select_k01(&mut p);
