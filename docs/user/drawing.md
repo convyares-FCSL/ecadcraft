@@ -108,15 +108,17 @@ outside, closes it. Every slot shows its name beside it, outside the ring (brigh
 dim when greyed); a greyed slot's tooltip says why and may offer the next step.
 
 Slots mean the same on every wheel: bottom deletes, right goes to what the object relates to,
-bottom right shows its row in the Project workspace, and the three on the left copy, turn or
+bottom right shows its row in the Project workspace, and the three on the left copy, turn, hide or
 change it. An empty slot stays empty. Rest on a slot with a list and it opens beside it: a wire's **Edit number** also
-has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that symbol, such as **Link symbols**.
-Several wires picked together have **Make busbar**.
+has **Fix number** or **Free number**, and **Copy number**, and a symbol's **Edit symbol** has what else can be done to that
+symbol, such as **Link symbols**. Several wires picked together have **Make busbar**, and **Inline** or **Above** for their
+numbers, with **Align** beside it. A tag's wheel has **Align** at the top left and **Hide** at the bottom left; a hidden
+one, shown by **View ▸ Show hidden text**, has **Show** there. A wire's number has **Scoot** on the left, with **Move text** beside it.
 
 | Object | Top | Top right | Right | Bottom right | Bottom | Bottom left | Left | Top left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Device | Edit tag | Properties | Go to contacts | Show row | Delete device | Duplicate | Rotate | Edit symbol (Make symbol on a drawn device) |
-| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Join | Wire settings |
+| Wire | Edit number | Add to cable (Take off cable on a wire in one) | Show net | – | Delete | Set potential | Inline (Above where the number is inline) | Wire settings |
 | Wire end | Connect | Disconnect | Show net | – | Delete | – | – | – |
 | Cable | Cable view | Continue | Go to reference | Show row | Delete | Join | Core labels | Add reference |
 | Several objects | Move | Copy | Make symbol | – | Delete | Duplicate | Rotate | Mirror |

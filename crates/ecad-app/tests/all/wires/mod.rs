@@ -1,3 +1,4 @@
+mod align_tags;
 mod aux_contact;
 pub(crate) mod connector_half;
 mod fed_at_once;
@@ -15,6 +16,7 @@ mod looped_feed;
 mod minimum_size;
 mod motor_supply;
 mod multi;
+mod number_form;
 mod number_places;
 mod number_run;
 pub(crate) mod on_the_demo;

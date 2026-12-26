@@ -855,9 +855,19 @@ pub fn cable_length_ops(
 pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Option<ecad_model::Pt>) -> Result<Option<Op>, CmdError> {
     let Some(Subject::Route(r)) = doc.representations().get(&rep).map(|x| x.subject) else { return Err(CmdError::refused(NOT_A_LINE)) };
     let route = doc.routes().get(&r).ok_or(CmdError::refused(NOT_A_LINE))?;
+    let label_at = label_places(route, which, at)?;
+    let after = ecad_model::Route { label_at, ..route.clone() };
+    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
+}
+
+/// Where `route` keeps its labels once label `which` is at `at` (`None`: placed by the program again).
+///
+/// # Errors
+/// The point is not a finite place, or the line has no such leg or place.
+pub(crate) fn label_places(route: &ecad_model::Route, which: Which, at: Option<ecad_model::Pt>) -> Result<Vec<f64>, CmdError> {
     let along = |p: ecad_model::Pt| route.along(p).map(|x| x.0).ok_or(CmdError::refused(BAD_POINT));
     let others = |l: usize| route.label_at.iter().copied().filter(move |x| route.leg_of(*x) != Some(l)).collect::<Vec<f64>>();
-    let label_at = match (which, at) {
+    Ok(match (which, at) {
         (Which::Only, None) => Vec::new(),
         (Which::Only, Some(p)) => {
             // Of several, the nearest goes there.
@@ -884,7 +894,5 @@ pub fn wire_label_op(doc: &Document, rep: RepresentationId, which: Which, at: Op
             }
             places
         }
-    };
-    let after = ecad_model::Route { label_at, ..route.clone() };
-    Ok((after != *route).then(|| Op::ModifyRoute { id: r, before: route.clone(), after }))
+    })
 }

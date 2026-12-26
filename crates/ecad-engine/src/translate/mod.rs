@@ -1268,7 +1268,7 @@ fn copy_batch(
                 None => fresh_ends.push((new_r, end)),
             }
         }
-        t.ops.push(Op::AddRoute { id: new_r, route: Route::new(cx.page, points, ends) });
+        t.ops.push(Op::AddRoute { id: new_r, route: Route { label_form: src.label_form, ..Route::new(cx.page, points, ends) } });
         t.ops.extend(added);
         t.ops.push(Op::LinkRepresentation {
             id: new_rep,

@@ -1875,10 +1875,6 @@
     "en": "Show net",
     "status": "draft"
   },
-  "commands.actions.show_or_hide": {
-    "en": "Show or hide",
-    "status": "draft"
-  },
   "commands.actions.show_or_hide_text": {
     "en": "Show or hide text",
     "status": "draft"

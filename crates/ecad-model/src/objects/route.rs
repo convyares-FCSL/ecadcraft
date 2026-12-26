@@ -46,6 +46,11 @@ pub struct Route {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[merge(label = "label place")]
     pub label_at: Vec<f64>,
+    /// How its wire number is drawn, chosen for this line: above it or inline. Left out where it follows its wire's type
+    /// and the project's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "label form")]
+    pub label_form: Option<crate::connectivity::wiring::LabelForm>,
     /// Where the length of the cable drawn as text along it sits (`LEN = 5m`): millimetres along the route from its first
     /// point. Left out for the automatic place; a place no longer on the route is ignored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,7 +106,7 @@ pub enum RouteError {
 impl Route {
     /// A route on `page` through `points`, with its ends.
     pub fn new(page: PageId, points: Vec<Pt>, ends: [RouteEnd; 2]) -> Self {
-        Route { page, points, ends, potential: None, label_at: Vec::new(), length_at: None }
+        Route { page, points, ends, potential: None, label_at: Vec::new(), label_form: None, length_at: None }
     }
 
     /// Its first and its last point.
@@ -230,6 +235,9 @@ impl Route {
         if !self.label_at.is_empty() {
             let s: Vec<String> = self.label_at.iter().map(|s| format!("{s:.1}")).collect();
             v.push(("label at", format!("{} mm along", s.join(", "))));
+        }
+        if let Some(f) = self.label_form {
+            v.push(("label form", crate::naming::words::Word::word(f).to_string()));
         }
         if let Some(s) = self.length_at {
             v.push(("cable length at", format!("{s:.1} mm along")));

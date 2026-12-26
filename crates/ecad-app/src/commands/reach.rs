@@ -150,6 +150,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Renumber => Command("renumber"),
         App::RenumberWires | App::NumberWires(_) | App::TakeNumbersOff => Command("renumberwires"),
         App::FixWires(_) => Command("fixwirenumbers"),
+        App::NumberForm(_) => Command("wirelabelform"),
         App::Finalise => Command("finalise"),
         App::Background => Command("underlay"),
         // The action names the command its template types: [`of_action`] reads it.

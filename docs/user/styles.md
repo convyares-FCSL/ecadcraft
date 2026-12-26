@@ -126,7 +126,7 @@ a PLC device's once per run of its channels (at most `text.run.gap` apart). A te
 position number once: a block with two clamps (fuse, disconnect, each level of a multi-level block) beside clamp
 2, at its lower right; a feed-through or PE block beside its first side.
 
-- **Show or hide text** (type it in the search, or use the **Show or hide** slot of a selected
+- **Show or hide text** (type it in the search, or use the **Hide** slot of a selected
   text's wheel): click a tag or label to hide it; click a symbol to show its hidden texts. At the
   prompt choose **Device**, **Page** or **Project** first to act wider. Hiding keeps the data: only
   the drawing changes.
@@ -173,6 +173,26 @@ Typed: `textplace {"representation":"<id>","kind":"tag","anchor":"ne"}`;
 `{"representation":"<id>","rotation":90}` turns the tag to read upwards (`0` turns it back);
 `{"representation":"<id>","kind":"rating","shown":false}` hides a rating (a fuse terminal's, or the rating line of a motor or an indicator, each moved on its own like a tag);
 `"reset":true` puts it back at its default place. `pagetexts` marks a placed text `moved`.
+
+### Line tags up
+
+**Align** brings tags level with one of them: a wire's number slides along its own wire, a device's tag goes straight up or
+down, or left or right. Three places start it: **Align** in the list of Draw ▸ Schematic ▸ **Number**, **Align** on the top left
+of a tag's wheel, and the search.
+
+1. Click the tag to line up with. From a tag's wheel it is that one.
+2. Click the others, or draw a box round them: they show at their new places. A second click on one leaves it out. When the first
+   is a wire's number, a box takes the numbers of the wires in it; when it is a device's tag, the devices' tags.
+3. Press Enter. All of them move in one step of undo. Esc leaves them where they were.
+
+With several selected before you start, it asks only which of them to line up with, and that click sets them. Wire numbers line up
+by the end that is lower or further left. For device tags the prompt offers **Height**, **Side**, and **Auto**, which takes the
+shorter way for each. **Side** lines up the end the first is written from: the right-hand one for a tag that stands left of its symbol.
+
+A wire's number whose wire does not reach stays where it is, as does one whose wire runs the other way, and the message says how
+many. Tags may overlap: nothing else moves out of the way. An aligned tag counts as moved by hand, so it keeps its place;
+**Reset** in Move text gives it back to the program. Typed: `aligntags {"first":{"representation":"<id>"},
+"others":[{"representation":"<id>"}],"way":"height"}`, with the line's drawing for a wire's number and the symbol for a tag.
 
 ## Wire types
 

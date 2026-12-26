@@ -219,6 +219,16 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         c.exec("renumberwires", json!({}));
         json!({"wires": [f.conductor], "fixed": true})
     }),
+    ("aligntags", |c, _| {
+        c.exec("renumberwires", json!({}));
+        let made = [140, 180].map(|x| c.exec("place", json!({"symbol": "coil", "at": [x, 200 + x / 10]})));
+        let [first, other] = made.map(|v| json!({"representation": s(&v, "representation")}));
+        json!({"first": first, "others": [other], "way": "height"})
+    }),
+    ("wirelabelform", |c, f| {
+        c.exec("renumberwires", json!({}));
+        json!({"wires": [f.conductor], "form": "inline"})
+    }),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})

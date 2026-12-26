@@ -11,6 +11,7 @@
 "wiring.label_rule" = "net"
 "wiring.label_min_length" = 0.0
 "wiring.label_form" = "above"
+"wiring.label_box" = "no"
 "wiring.label_potential" = "yes"
 "wiring.label_size" = "yes"
 "wiring.label_colour" = "yes"

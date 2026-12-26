@@ -217,7 +217,7 @@ Typed: `scoot {"representations": ["<id>"], "by": 10}`: to the right or up, or b
   (`end A joins wire … (now one wire)`); the Wire tool shows `join` while you point at the end.
 - **Join off.** Type `J` while drawing: ends that meet another wire stay open. Checks then shows
   **Looks connected** with **Join**.
-- **Join Wires** (Ctrl+Space **Join wires**, or the wire wheel's **Join**): click where two open ends
+- **Join Wires** (Ctrl+Space **Join wires**, or **Join** in the list of Draw ▸ Schematic ▸ **Connect**): click where two open ends
   meet. Typed: `joinwires {"at":[50,0]}`.
 - **Different potentials are never joined:** `That wire carries 0V and this one 24V; joining them
   would short them.` Nothing is drawn. This holds for lines with a free end too, by the potential chosen for them.
@@ -420,9 +420,12 @@ Every wire shows a label made the same way everywhere: its net's number (never l
 one) (hovering a wire with no number says `Unnumbered` while numbering as you draw is off), its potential, its cross-section and colour. With numbering as you draw off, a wire with no number shows only
 its cross-section and colour (no `?`), and a core with no number shows no label. The potential is left out when the number already comes from its sequence or begins with its name: a wire numbered in 24V's sequence reads `24V-04 0.5 BU`, a fixed `24V-00` reads `24V-00 0.5 BU`, a fixed `11` on 24V reads `11 24V 0.5 BU`. Setting a
 potential on a wire with an automatic number numbers it in that potential's sequence and says so (`Wire 02 is now
-24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Move text** on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
+24V-01: …`), in the command line and under Properties' Potential field; vertical labels read bottom to top. A label sits where the program puts it until you move it: drag it, or select it and press **M**, or use **Scoot**, or **Move text** beside it, on its wheel. It follows the pointer along the straight of the wire it is on, shown where it will go, until you let go or click; it stops short of the corners, and **Esc** leaves it. **Reset** in the prompt gives it back to the program. It keeps that distance along the line while the line is drawn again; `textplace {"wire":"<the wire's id>","kind":"wire_label","at":[x,y]}` does the same by command (`route` names the line instead, `representation` its drawing; a wire drawn as several lines is refused until you name one) and `"reset":true` gives the place back to the program. If the wire is shortened so the place is no longer on it, the label goes back to the automatic place. Colours are IEC 60757 codes (`BN`, `BU`,
 `BK`, `GY`, `GNYE`). Numbers are stored on the wires once issued, so adding a wire never
 renumbers another net.
+
+**Numbers in a row.** **Align** slides wire numbers along their wires until they are level with one you click
+([Line tags up](styles.md#line-tags-up)).
 
 **The number at more than one place.** On a long wire, or one that turns away, click **Copy number**
 (Draw ▸ Schematic ▸ Number) and click the wire wherever the number helps: it is shown there too, and stays where it was.
@@ -430,7 +433,7 @@ Enter ends it. On the wire's wheel, **Copy number** beside **Edit number** puts 
 drawn in blue, so the number itself is told from its copies: Settings ▸ Standards ▸ Wire labels ▸ **Colour of a copied
 number** (`wiring.label_copy_colour`) takes another colour code, `#rrggbb`, or `none` to draw it as the number is. A wire you place a number on
 shows it whichever wire of its net the program picked. Drag each one along the wire as above; to take one away, use
-**Move text** on its wheel and click **Reset**. A place the number can't be shown at is refused with the reason (wire
+**Move text**, beside **Scoot** on its wheel, and click **Reset**. A place the number can't be shown at is refused with the reason (wire
 labels hidden, a wire type with no label, a wire with no number, a busbar), and nothing is changed. Typed:
 `textplace {"wire":"<id>","kind":"wire_label","at":[x,y],"another":true}`; `"place":1` names the first copy
 (0 is the number itself, then its copies in the order they were made), to move it with `at` or take it away with `"reset":true`.
@@ -456,12 +459,22 @@ numbers only those, and `"take_off":true` takes numbers off (with `"clear_fixed"
 drop, [Circuits](circuits.md), "Volt drop"; it is typed too as **Length** in the wire's Rating section). `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
-**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the number
-in a small box across the wire, the wire hidden inside the box, and the cross-section and colour in smaller text
-just below it (right of an upward-reading wire), the size towards the box's start and the colour towards its end.
-The box is 10 mm long, longer for a long number, and slides along the wire to stay clear of other labels, texts and
-wires. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own,
-which wins. Typed: `setdefault {"key": "wiring.label_form", "value": "inline"}`.
+**Label form.** A label is drawn **above** the wire, all of it in one run (the default), or **inline**: the wire breaks and
+the number stands in the gap, about 1 mm clear at each end, with the cross-section and colour in smaller text just below it
+(right of an upward-reading wire), the size towards its start and the colour towards its end. Only the drawing has the gap:
+the wire is still one wire. The number stands on the wire's longest straight, clear of symbols, other labels, texts and wires,
+and the label beside it moves along its own wire when there is no room for both; one you placed by hand stays where you put
+it. Settings ▸ Standards ▸ Wire labels ▸ **Wire label form** sets the project's; a wire type may set its own, which wins over
+the project's. **Box round an inline number**, beside it, draws a box round every inline number of the project, at least 10 mm
+long. It is off by default, because a box in a wire reads as a resistor or a fuse. Typed:
+`setdefault {"key": "wiring.label_box", "value": "yes"}`.
+
+One wire can differ from both: right-click it and click **Inline** on the left of the wheel, or **Above** where its number is
+inline now. The number's own wheel has it at the top right. With several wires picked, one click changes them all, in one step
+of undo; **Above / Inline** in the list of Draw ▸ Schematic ▸ **Number** does the same. **As the setting**, beside the slot,
+lets the wire follow its type and the project again. Where a wire's number is shown on another wire of its net, that number
+changes. Typed: `wirelabelform {"wires":["<id>"],"form":"inline"}` (`above`, or `setting`), and for the project
+`setdefault {"key": "wiring.label_form", "value": "inline"}`.
 
 **What a label shows.** The number is always there; the rest is the project's choice: Settings ▸ Standards ▸ Wire labels ▸
 **Potential on the wire label** (`wiring.label_potential`), **Size on the wire label** (`wiring.label_size`) and

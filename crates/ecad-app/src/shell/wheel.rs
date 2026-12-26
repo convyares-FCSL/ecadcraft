@@ -19,6 +19,7 @@ use ecad_electrical::symbols::lock::{Locksymbols, LocksymbolsParams};
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cables::commands::{CableviewParams, ViewParam};
 use ecad_engine::pointer::kind::{self, Target};
+use ecad_model::connectivity::wiring::LabelForm;
 use ecad_model::{PageId, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::wheel::{Event, Row, SlotSpec, Wheel};
@@ -166,6 +167,18 @@ impl crate::shell::app::App {
         {
             *slot = actions::find(TAKE_OFF);
         }
+        // A number is offered what it is not, and a hidden text to be shown.
+        let form = slots.iter().flatten().any(|a| a.id == "wire.inline").then(|| self.number_form(Some(&target)));
+        if form.flatten() == Some(LabelForm::Inline) {
+            for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "wire.inline")) {
+                *slot = actions::find("wire.above");
+            }
+        }
+        if self.is_text_switched_off(&target) {
+            for slot in slots.iter_mut().filter(|s| s.is_some_and(|a| a.id == "text.hide")) {
+                *slot = actions::find("text.show");
+            }
+        }
         let writable = self.writable();
         let cx = Context { target: Some(&target), writable };
         let mut specs: [Option<SlotSpec>; 8] = Default::default();
@@ -179,6 +192,8 @@ impl crate::shell::app::App {
                 spec.next = next.and_then(actions::find).map(|n| crate::text::label(n.label).to_string());
             } else if a.id == TAKE_OFF {
                 spec.greyed = in_cable.clone().flatten();
+            } else if a.id == "wire.inline" && form == Some(None) {
+                spec.greyed = Some(tr!("wires.numbers.no_number_here").to_string());
             } else if let Params::Choose(c) | Params::IdOrChoose(_, c) | Params::SelectedOrChoose(c) = a.params {
                 let list = self.choices(c, &target);
                 spec.quick = matches!(a.params, Params::IdOrChoose(..) | Params::SelectedOrChoose(_));
@@ -221,6 +236,7 @@ impl crate::shell::app::App {
     fn apply_to(&mut self, ids: &[&str], target: &Target) -> Vec<&'static Action> {
         let writable = self.writable();
         let open = ids.iter().filter_map(|id| actions::find(id)).filter(|a| (a.enabled)(&Context { target: Some(target), writable }) == Enabled::Ok);
+        let own_form = ids.contains(&"wire.formassetting") && self.numbers_have_their_own_form(target);
         let Some(p) = self.project.clone() else { return Vec::new() };
         p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
@@ -235,6 +251,9 @@ impl crate::shell::app::App {
                     let n = ecad_electrical::wires::commands::wires::numbers(doc, Some(&[w].into()));
                     if a.id == "wire.fix" { n.fixed == 0 && ecad_model::connectivity::wiring::wire_number(doc, w).is_some() } else { n.fixed > 0 }
                 }),
+                "wire.formassetting" => own_form,
+                // One wire's number has it on its own wheel.
+                "text.aligntool" => target.wires,
                 "wire.copynumberhere" => target.kind == ObjectKind::Wire,
                 "edit.scoot" => !target.free_text && rep.is_none_or(ecad_electrical::wires::scoot::stands_on_wires),
                 "terminal_block.toposition" => {
@@ -245,6 +264,12 @@ impl crate::shell::app::App {
             .collect()
         })
         .unwrap_or_default()
+    }
+
+    /// Whether `target` is a hidden text, drawn while hidden texts are shown.
+    fn is_text_switched_off(&self, target: &Target) -> bool {
+        let layer = |h| self.cad.session.doc().ok().and_then(|d| d.entity(h)).map(|e| e.common.layer.as_str());
+        target.kind == ObjectKind::Text && target.handles.first().and_then(|h| layer(*h)) == Some(ecad_engine::styles::draw::HIDDEN_LAYER)
     }
 
     /// The page row's wheel (the Pages tab's right-click).
@@ -870,6 +895,7 @@ impl crate::shell::app::App {
             App::RenumberWires => self.open_renumber(false, true, None),
             App::NumberWires(run) => self.number_wires(run)?,
             App::FixWires(fixed) => self.fix_wires(fixed, target)?,
+            App::NumberForm(form) => self.form_numbers(form, target)?,
             App::TakeNumbersOff => self.ask_take_off()?,
             App::Finalise => self.open_renumber(true, false, None),
             // New symbol.

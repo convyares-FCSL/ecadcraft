@@ -52,6 +52,12 @@ pub(crate) fn turned_box(
     (ecad_model::Pt::new(x0, y0), ecad_model::Pt::new(x1, y1))
 }
 
+/// The box on the page of text `d` as it is drawn.
+pub(crate) fn drawn_box(doc: &Document, d: &crate::devices::texts::DerivedText, m: &dyn Look) -> (ecad_model::Pt, ecad_model::Pt) {
+    let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
+    turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
+}
+
 /// Whether the line `a`–`b` runs through the inside of box `r` (one along its edge does not).
 pub(crate) fn runs_through(r: (ecad_model::Pt, ecad_model::Pt), a: ecad_model::Pt, b: ecad_model::Pt) -> bool {
     const TOUCH: f64 = 1e-6;
@@ -523,11 +529,7 @@ fn moving_text(doc: &Document, rep: RepresentationId, kind: TextKind, key: Optio
     let (def, pl) = crate::devices::tags::rep_definition(doc, r)?;
     let (lo, hi) = crate::devices::texts::placed_box(def, &pl)?;
     let all = crate::devices::texts::all_texts_measured(doc, r.page, None, m);
-    let measure = |t: &PageText| {
-        let d = &t.text;
-        let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-        turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
-    };
+    let measure = |t: &PageText| drawn_box(doc, &t.text, m);
     // The texts that move together: a tag block's lines, or the one label.
     let point = |t: &ecad_model::ConnectionPointId| crate::devices::texts::point_key(doc, *t);
     let moving = |t: &PageText| {
@@ -612,16 +614,8 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
 /// What the overlap test reads.
 pub fn shown_text_boxes(doc: &Document, page: ecad_model::PageId, m: &dyn Look) -> Vec<(String, (ecad_model::Pt, ecad_model::Pt))> {
     let texts = crate::devices::texts::all_texts_measured(doc, page, None, m);
-    let mut out: Vec<(String, (ecad_model::Pt, ecad_model::Pt))> = texts
-        .iter()
-        .filter(|t| t.shown)
-        .map(|t| {
-            let d = &t.text;
-            let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
-            let b = turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation);
-            (d.value.clone(), b)
-        })
-        .collect();
+    let mut out: Vec<(String, (ecad_model::Pt, ecad_model::Pt))> =
+        texts.iter().filter(|t| t.shown).map(|t| (t.text.value.clone(), drawn_box(doc, &t.text, m))).collect();
     let draws = crate::styles::wire::WireDraws::new(doc);
     out.extend(
         crate::wires::labels::labels_clear_of(

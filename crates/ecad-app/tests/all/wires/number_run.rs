@@ -15,7 +15,7 @@ use crate::canvas::mouse::{Deltas, screen};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
-fn run(h: &mut H, id: &str, p: Value) -> Value {
+pub(super) fn run(h: &mut H, id: &str, p: Value) -> Value {
     let v = h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     h.run_steps(3);
     v
@@ -32,13 +32,13 @@ fn ready(h: &mut H) -> PageId {
     page
 }
 
-fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
+pub(super) fn pointer(h: &mut H, at: Pos2, button: PointerButton, pressed: bool) {
     h.event(Event::PointerMoved(at));
     h.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
     h.run_steps(2);
 }
 
-fn click(h: &mut H, at: Pos2, button: PointerButton) {
+pub(super) fn click(h: &mut H, at: Pos2, button: PointerButton) {
     pointer(h, at, button, true);
     pointer(h, at, button, false);
     h.run_steps(4);
@@ -65,7 +65,7 @@ fn changed(a: &BTreeMap<WireId, Option<(String, bool)>>, b: &BTreeMap<WireId, Op
 }
 
 /// Pick everything drawn of `wires` on the page shown.
-fn pick(h: &mut H, wires: &[WireId]) {
+pub(super) fn pick(h: &mut H, wires: &[WireId]) {
     let page = h.state().panel.active.unwrap();
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -76,13 +76,13 @@ fn pick(h: &mut H, wires: &[WireId]) {
 }
 
 /// Start what the ribbon's button for action `id` starts.
-fn press(h: &mut H, id: &'static str) {
+pub(super) fn press(h: &mut H, id: &'static str) {
     h.state_mut().ribbon_run(Run::Action(id));
     h.run_steps(4);
 }
 
 /// What the bottom bar said last.
-fn said(h: &H, words: &str) {
+pub(super) fn said(h: &H, words: &str) {
     assert!(h.query_all_by_label_contains(words).next().is_some(), "the bottom bar says {words:?}");
 }
 

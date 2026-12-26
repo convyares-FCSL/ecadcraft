@@ -1,8 +1,8 @@
 //! Wire label forms and the tags' function and location on the demo (docs/user/wires.md, "Wire labels"; docs/user/devices.md, "Tags"):
-//! `above` (one run, the default) or `inline` (the number in a box across the wire, size and colour beside it); a
+//! `above` (one run, the default) or `inline` (the number in a gap of the wire or, when the project says so, in a box, size and colour beside it); a
 //! symbol's tag prefixed with its function and location where its box says otherwise, or bare.
 
-use ecad_electrical::wires::labels::{LabelShape, WireLabel, label_box};
+use ecad_electrical::wires::labels::{INLINE_LENGTH, LabelShape, WireLabel, label_box};
 use ecad_model::{Document, PageId, Pt};
 use serde_json::{Value, json};
 
@@ -60,7 +60,8 @@ fn inline_labels_sit_on_their_wires_clear_of_each_other() {
         assert!(on_wire, "{} sits on its wire", i.number);
         // The number alone in the box; size and colour beside it, smaller.
         assert!(i.size.as_deref().is_none_or(|s| !i.number.contains(s)), "{i:?}");
-        assert!(i.side_height < l.height && i.across > l.height && i.length > i.across, "{i:?}");
+        assert!(i.side_height < l.height && i.across >= l.height && i.length > i.across, "{i:?}");
+        assert!(!i.boxed && i.length < INLINE_LENGTH, "a gap as long as its number: {i:?}");
         assert!(i.size.is_some() || i.colour.is_some() || !l.text.contains(' '), "{l:?}");
     }
     for (k, a) in ls.iter().enumerate() {
@@ -68,15 +69,66 @@ fn inline_labels_sit_on_their_wires_clear_of_each_other() {
             assert!(!meet(label_box(a), label_box(b)), "{} and {} touch", a.text, b.text);
         }
     }
-    // Printed: a wipeout box hides the wire under each number.
+    // Printed: a wipeout hides the wire under each number.
     let out = dir.join("dxf");
     let _ = std::fs::remove_dir_all(&out);
     run(&mut h, "exportdxf", json!({"folder": out.to_string_lossy(), "scope": {"pages": "2"}}));
     let dxf: String = std::fs::read_dir(&out).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap_or_default()).collect();
-    assert!(dxf.lines().any(|l| l.trim() == "WIPEOUT"), "the boxes print");
-    // AutoCAD reads such a box only from a file that declares its class.
+    assert!(dxf.lines().any(|l| l.trim() == "WIPEOUT"), "the gaps print");
+    // AutoCAD reads such an area only from a file that declares its class.
     let lines: Vec<&str> = dxf.lines().map(str::trim).collect();
     assert!(lines.windows(3).any(|l| l == ["CLASS", "1", "WIPEOUT"]), "the file declares them");
+}
+
+/// The wipeouts on the page shown: whether each has its line drawn.
+fn outlined(h: &H) -> Vec<bool> {
+    let d = h.state().cad.session.doc().unwrap();
+    d.model.iter().filter_map(|e| if let ecad_canvas::doc::EntityKind::Wipeout(w) = &e.kind { Some(w.line) } else { None }).collect()
+}
+
+/// The box round an inline number is the project's choice and off until then; the wire is one wire either way, and with it off
+/// the project holds nothing of it.
+#[test]
+fn a_box_round_an_inline_number_is_a_choice() {
+    let (_tmp, mut h, _) = demo("label-box");
+    let p2 = page(&doc(&mut h), 2);
+    h.state_mut().show_page(p2).unwrap();
+    h.run_steps(3);
+    let checks = |h: &mut H| run(h, "checks", json!({}))["total"].clone();
+    let before = (doc(&mut h), checks(&mut h));
+    run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": "inline"}));
+    let gaps = outlined(&h);
+    assert!(!gaps.is_empty() && gaps.iter().all(|line| !line), "gaps: {gaps:?}");
+    run(&mut h, "setdefault", json!({"key": "wiring.label_box", "value": "yes"}));
+    assert!(outlined(&h).iter().all(|line| *line));
+    let d = doc(&mut h);
+    let boxed = |l: &WireLabel| matches!(&l.shape, LabelShape::Inline(i) if i.boxed && i.length >= INLINE_LENGTH && i.across > l.height);
+    assert!(labels(&d, p2).iter().all(boxed));
+    assert_eq!((d.routes(), d.wires()), (before.0.routes(), before.0.wires()));
+    run(&mut h, "setdefault", json!({"key": "wiring.label_box", "value": "no"}));
+    assert_eq!(doc(&mut h).display().get("wiring.label_box"), None, "left out when off");
+    assert_eq!(checks(&mut h), before.1, "a gap is no open end");
+}
+
+/// The pictures, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
+#[test]
+fn pictures_of_inline_numbers_with_and_without_a_box() {
+    let Some(out) = crate::pages::project_panel::shots() else { return };
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
+    h.set_size(eframe::egui::vec2(1920.0, 1080.0));
+    h.run_steps(3);
+    let p2 = page(&doc(&mut h), 2);
+    h.state_mut().show_page(p2).unwrap();
+    run(&mut h, "setdefault", json!({"key": "wiring.label_form", "value": "inline"}));
+    let at = labels(&doc(&mut h), p2).into_iter().find(|l| l.text.starts_with("L2-02")).unwrap().at;
+    for (name, value) in [("gap", "no"), ("box", "yes")] {
+        run(&mut h, "setdefault", json!({"key": "wiring.label_box", "value": value}));
+        run(&mut h, "zoom", json!({"mode": "extents"}));
+        drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("{name}-page.png"))));
+        run(&mut h, "zoom", json!({"mode": "window", "p1": [at.x - 60.0, at.y - 35.0], "p2": [at.x + 60.0, at.y + 35.0]}));
+        drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("{name}-near.png"))));
+    }
 }
 
 #[test]
