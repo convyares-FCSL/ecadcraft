@@ -32,7 +32,7 @@ use super::text::PlacedGlyph;
 /// How a picture is made.
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// How far a straight piece may lie from the curve it stands for, in page units: about half a pixel.
+    /// How far a straight piece may lie from the curve it stands for, in page units; a picture for a screen takes [`Options::CURVE`].
     pub tolerance: f64,
     /// Two pixels in page units: a shorter pattern is drawn solid, and small text simpler. 0 in print.
     pub min_dash: f64,
@@ -72,6 +72,9 @@ impl Default for Options {
 }
 
 impl Options {
+    /// How far, in pixels, a straight piece may lie from its curve before a circle is seen to have corners.
+    pub const CURVE: f64 = 0.1;
+
     pub(crate) fn cancelled(&self) -> bool {
         self.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed))
     }

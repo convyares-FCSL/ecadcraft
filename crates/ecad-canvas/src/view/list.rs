@@ -66,7 +66,7 @@ impl MarkIndex {
 
 /// How shapes that are only shown are drawn at `scale` screen points per drawing unit.
 pub(super) fn preview_options(scale: f64) -> Options {
-    Options { tolerance: 0.5 / scale, min_dash: 2.0 / scale, ..Default::default() }
+    Options { tolerance: Options::CURVE / scale, min_dash: 2.0 / scale, ..Default::default() }
 }
 
 /// The picture of shapes that are only shown: what a command is about to draw.
@@ -113,7 +113,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, ctx: &egui::Context) {
     c.job = None;
     let opts = Options {
         // Good enough for the nearest zoom of the band.
-        tolerance: 2f64.powi(band) * 0.5,
+        tolerance: 2f64.powi(band) * Options::CURVE,
         min_dash: 2f64.powi(band) * 2.0,
         lineweights,
         transparency,
